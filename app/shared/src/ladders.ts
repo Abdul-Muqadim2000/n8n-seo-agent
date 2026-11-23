@@ -1,4 +1,5 @@
-import type { LadderOverlap, LadderPageState, LadderStatus, PageSearchConsole, RankPoint } from './data';
+import type { LadderLeftOutPage, LadderOverlap, LadderPageState, LadderStatus, PageSearchConsole, RankPoint } from './data';
+import { LRU } from './ladder-rules';
 
 // Keyword ladders on the Pipeline page (PIPELINE_FEATURE_SPEC.md): when two keywords are the same search (rule R1, one search one
 // page, §5.4) and which state a ladder is in (§6.2-6.4). Pure functions: the server builds the ladder cards with them, the tool
@@ -98,6 +99,42 @@ export interface StatusPage {
   history: RankPoint[];
   /** R111: the written draft did not pass the quality check */
   needsFix?: boolean;
+  /** CR23-L: the page's keyword, rung and (stopped / set aside / failed) reason, for the "no pages left" line */
+  keyword?: string;
+  rung?: number;
+  reason?: string;
+}
+
+// ---------- CR23-L (client report 2026-11-23, techand.ai "the CRM ladder is stuck"): what is left of a ladder ----------
+// ONE rule with the engine (LRU.ladderState, v5/code/_ladder_rules.js): the Content Cadence reports such a ladder, the Rank Tracker says so,
+// and the app shows "No pages left" with its ways forward instead of "Every page is written".
+
+const ROW_STATUS: Record<LadderPageState, string> = { planned: 'planned', gated: 'planned', writing: 'writing', waiting: 'written', published: 'published', merged: 'merged', set_aside: 'set_aside', stopped: 'stopped', failed: 'failed' };
+
+/** What is left of a ladder, from its pages as the app shows them (the engine's rule, on the app's states). Pure. */
+export function ladderLeft(pages: readonly Pick<StatusPage, 'state' | 'keyword' | 'rung' | 'reason'>[], won = false) {
+  return LRU.ladderState(pages.map((p, i) => ({ keyword: p.keyword || `page ${i + 1}`, rung: p.rung ?? 0, status: ROW_STATUS[p.state] ?? 'planned', reason: p.reason ?? '' })), { won });
+}
+
+/** The pages left out of a ladder (stopped by our check, set aside, failed), each with its reason in the client's words. Pure. */
+export function leftOutPages(pages: readonly Pick<StatusPage, 'state' | 'keyword' | 'rung' | 'reason'>[]): LadderLeftOutPage[] {
+  const st = ladderLeft(pages);
+  return (['stopped', 'set_aside', 'failed'] as const).flatMap((kind) => st.closed[kind].map((c) => ({ keyword: c.keyword, kind, reason: c.reason })));
+}
+
+const listWords = (k: readonly string[]) => (k.length <= 1 ? k.join('') : `${k.slice(0, -1).join(', ')} and ${k[k.length - 1]}`);
+/** "3 planned pages were left out ("a": our check advised against it; "b" and "c": not the right searches for this ladder)". Pure. */
+export function leftOutText(list: readonly LadderLeftOutPage[]): string {
+  if (!list.length) return '';
+  const part = (kind: LadderLeftOutPage['kind']) => {
+    const k = list.filter((x) => x.kind === kind).map((x) => `"${x.keyword}"`);
+    if (!k.length) return '';
+    const one = k.length === 1;
+    const why = kind === 'stopped' ? `our check advised against ${one ? 'it' : 'them'}` : kind === 'failed' ? `${one ? 'its' : 'their'} writing stopped without a result` : `not the right ${one ? 'search' : 'searches'} for this ladder`;
+    return `${listWords(k)}: ${why}`;
+  };
+  const parts = (['stopped', 'set_aside', 'failed'] as const).map(part).filter(Boolean);
+  return `${plural(list.length, 'planned page')} ${list.length === 1 ? 'was' : 'were'} left out (${parts.join('; ')})`;
 }
 
 /** Stuck: pages are live, the first went live 8+ weeks ago, and none of them moved up over the last 8 weeks. */
@@ -162,13 +199,25 @@ export function ladderStatus(i: LadderStatusInput): { status: LadderStatus; stat
     };
   if (i.maxWaiting > 0 && i.siteWaiting >= i.maxWaiting && (waiting.length || toWrite))
     return { status: 'needs_you', statusText: `${plural(i.siteWaiting, 'page')} of this website wait to be published: publish them so the ladder can continue.` };
+  // CR23-L: nothing planned or on its way while pages were left out: the ladder cannot climb further on its own plan (never "climbing" with
+  // "Every page is written"); its page offers the ways forward
+  const left = ladderLeft(i.pages);
+  const headWords = head == null ? 'not checked yet' : head > 0 ? `at #${head}` : 'not in the top 50 yet';
+  if (left.exhausted)
+    return {
+      status: 'no_pages_left',
+      statusText: `${live ? `${live} of ${plural(total, 'page')} live` : `None of the ${plural(total, 'page')} is live`} and nothing is left to write: ${leftOutText(leftOutPages(i.pages))}. The main keyword is ${headWords}. Choose a way forward: add supporting pages, improve the main page, plan the ladder again, or stop here.`,
+    };
   if (st === 'stuck' || isStuck(i.pages, now))
     return { status: 'stuck', statusText: 'No live page has moved up in 8 weeks: links from other sites, a refresh of the best page or more internal links help.' };
   if (!written) return { status: 'planning', statusText: `Planned: ${plural(total, 'page')}, none written yet.` };
   if (!live) return { status: 'writing', statusText: `${written} of ${plural(total, 'page')} written, none live yet.` };
+  // CR23-L: every page live and none left out: said as such (the weekly check follows it; 8 weeks without a move is "stuck", with what to change)
+  if (!left.open.length && !left.waiting.length && !left.left_out && left.live.length === total)
+    return { status: 'climbing', statusText: `All ${plural(total, 'page')} live; the main keyword is ${headWords}. We check it every week; if no page moves up for 8 weeks, we say what to change.` };
   return {
     status: 'climbing',
-    statusText: `${live} of ${plural(total, 'page')} live; the main keyword is ${head == null ? 'not checked yet' : head > 0 ? `at #${head}` : 'not in the top 50 yet'}.`,
+    statusText: `${live} of ${plural(total, 'page')} live; the main keyword is ${headWords}.`,
   };
 }
 

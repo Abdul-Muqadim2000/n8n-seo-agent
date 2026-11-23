@@ -138,7 +138,35 @@ export declare const LRU: {
   coversHead(question: string, head: string, market?: string): boolean;
   isHeadRow(row: { keyword?: string; head_keyword?: string; rung?: number | string | null; part?: string }): boolean;
   questionPage(question: string, row: { keyword?: string; head_keyword?: string; rung?: number | string | null; part?: string }, market?: string): boolean;
+  /** CR23-L: what is left of a ladder (one rule for the cadence, the rank tracker and the app) */
+  ladderState(rows: readonly LadderStateRow[], o?: { won?: boolean }): LadderState;
 };
+
+/** CR23-L: a ladder row (or an app page with its state as the status) as LRU.ladderState reads it */
+export interface LadderStateRow {
+  keyword?: string | null;
+  rung?: number | string | null;
+  status?: string | null;
+  status_note?: string | null;
+  reason?: string | null;
+}
+
+export interface LadderLeftOut {
+  keyword: string;
+  rung: number;
+  reason: string;
+}
+
+export interface LadderState {
+  total: number;
+  open: string[];
+  waiting: string[];
+  live: string[];
+  closed: { stopped: LadderLeftOut[]; set_aside: LadderLeftOut[]; failed: LadderLeftOut[] };
+  left_out: number;
+  exhausted: boolean;
+  main: '' | 'open' | 'waiting' | 'live' | 'closed';
+}
 """
 
 

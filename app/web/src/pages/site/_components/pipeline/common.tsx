@@ -29,6 +29,7 @@ import {
   Trophy,
   Wrench,
   Zap,
+  Signpost,
 } from 'lucide-react';
 import { PAGE_TYPE_VALUES, type AutomationId, type LadderCard, type LadderMode, type LadderPageState, type LadderStatus, type PageType, type PlanType, type RankPoint } from '@seo/shared';
 import { Badge, type Tone } from '@/components/ui/badge';
@@ -95,6 +96,8 @@ export const LADDER_STATUS: Record<LadderStatus, { label: string; tone: Tone; ic
   queued: { label: 'Queued', tone: 'neutral', icon: <Clock className="size-3" aria-hidden />, hint: 'Starts when one of the active ladders is done or paused.' },
   stuck: { label: 'Stuck', tone: 'serious', icon: <AlertTriangle className="size-3" aria-hidden />, hint: 'No live page has improved for 8 weeks.' },
   needs_you: { label: 'Needs you', tone: 'warning', icon: <Hand className="size-3" aria-hidden />, hint: 'Something only you can do is holding it up.' },
+  // CR23-L (2026-11-23): nothing planned or on its way while pages were left out
+  no_pages_left: { label: 'No pages left', tone: 'warning', icon: <Signpost className="size-3" aria-hidden />, hint: 'Nothing is left to write: some pages were left out. Its page shows the ways forward.' },
 };
 
 export function LadderStatusBadge({ status, className }: { status: LadderStatus; className?: string }) {
@@ -281,6 +284,7 @@ export const STATUS_STRIPE: Record<LadderStatus, string> = {
   queued: 'bg-line-strong',
   stuck: 'bg-serious',
   needs_you: 'bg-warning',
+  no_pages_left: 'bg-warning',
 };
 
 export function LadderProgress({ counts, className, legend = true }: { counts: LadderCard['counts']; className?: string; legend?: boolean }) {

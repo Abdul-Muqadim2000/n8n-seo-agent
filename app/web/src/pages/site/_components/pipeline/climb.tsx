@@ -49,8 +49,9 @@ function pageLine(p: LadderPage, onDay: string): string {
     case 'gated':
       return 'Written once half the supporting pages are live';
     case 'set_aside':
-      // R16: the keyword rule refused this planned page (a competitor's brand, a government portal, an off-topic search)
-      return 'Set aside: not a search to target (see the weekly content note)';
+      // R16: the keyword rule refused this planned page (a competitor's brand, a government portal, an off-topic search). CR23-L: the row's own
+      // reason first (a repair can set a page aside for another reason than the keyword rule)
+      return p.reason ? `Set aside: ${p.reason}` : 'Set aside: not a search to target (see the weekly content note)';
     case 'stopped':
       // review M5: the row's own reason first (a page can be stopped for another reason than our check)
       return p.reason ? `Stopped: ${p.reason}` : 'Stopped: our check advised against this page';
@@ -244,12 +245,17 @@ function PagePanel({ page: p, ladder, onClose, onWrite }: { page: LadderPage; la
             <span className="font-medium text-ink">{p.action === 'improve' ? 'Improves an existing page' : 'A new page'}:</span> {p.why}
           </p>
         )}
-        {p.state === 'set_aside' && (
-          <p className="text-[13px] leading-snug text-ink-2">
-            This page was planned before the keyword rule existed, and the rule refuses the search: it names another company, a government portal, or something
-            your website does not sell. Nothing is written for it, and it is not tracked. The weekly content note gives the exact reason.
-          </p>
-        )}
+        {p.state === 'set_aside' &&
+          (p.reason ? (
+            <p className="text-[13px] leading-snug text-ink-2 [overflow-wrap:anywhere]">
+              Set aside: {p.reason}. Nothing is written for it, and it is not tracked.{ladder.status === 'no_pages_left' ? ' To keep the ladder climbing, choose a way forward on this page.' : ''}
+            </p>
+          ) : (
+            <p className="text-[13px] leading-snug text-ink-2">
+              This page was planned before the keyword rule existed, and the rule refuses the search: it names another company, a government portal, or something
+              your website does not sell. Nothing is written for it, and it is not tracked. The weekly content note gives the exact reason.
+            </p>
+          ))}
         <KeyValue
           items={[
             { label: 'Page type', value: p.pageType ? asPageType(p.pageType) : '-' },

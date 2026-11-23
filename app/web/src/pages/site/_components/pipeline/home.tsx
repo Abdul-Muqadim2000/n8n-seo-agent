@@ -30,6 +30,7 @@ import {
   Trophy,
   Workflow,
   XCircle,
+  Signpost,
 } from 'lucide-react';
 import { AUTOMATIONS, compactNumber, formatCredits, MODES, type LadderCard, type NeedsYouItem, type PipelineData, type PipelineStage, type ThisWeekItem } from '@seo/shared';
 import { Badge, StatusBadge } from '@/components/ui/badge';
@@ -189,6 +190,7 @@ const KIND_ICON: Record<NeedsYouItem['kind'], ReactNode> = {
   site_task: <ListChecks className="size-4" />,   // site tasks (2026-10-28): a step on your own website, checked by us
   hold: <Hand className="size-4" />,   // W0-D (2026-10-29): a page that waits for your OK before it is written
   ki: <Users className="size-4" />,   // KI (2026-11-08, A1): choose your competitors, quick wins found
+  ladder_pages: <Signpost className="size-4" />,   // CR23-L (2026-11-23): a ladder with no pages left: its ways forward
 };
 
 /** Older servers: the pages waiting to be published. */

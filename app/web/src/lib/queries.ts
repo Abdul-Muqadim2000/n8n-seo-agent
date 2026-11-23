@@ -635,6 +635,41 @@ export function useDeleteLadder(orgId: string, siteId: string) {
   });
 }
 
+// ---- CR23-L (client report 2026-11-23, PLAN D7): a ladder's ways forward ----
+const refreshLadder = (qc: ReturnType<typeof useQueryClient>, siteId: string, ladderId: string) =>
+  Promise.all([qc.invalidateQueries({ queryKey: qk.ladder(siteId, ladderId) }), qc.invalidateQueries({ queryKey: [...qk.site(siteId), 'data'] })]);
+
+/** "Add to this ladder": one more planned supporting page (its address and rung decided by the server) -> the ladder's card. */
+export function useAddLadderKeyword(orgId: string, siteId: string, ladderId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (keyword: string) => api<LadderCard>(`/api/orgs/${orgId}/sites/${siteId}/ladders/${encodeURIComponent(ladderId)}/keywords`, { method: 'POST', body: { keyword } }),
+    onSuccess: () => refreshLadder(qc, siteId, ladderId),
+  });
+}
+
+/** "Stop here": the ladder is archived (no new pages; its live pages keep their weekly rank check) -> its card. */
+export function useArchiveLadder(orgId: string, siteId: string, ladderId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<LadderCard>(`/api/orgs/${orgId}/sites/${siteId}/ladders/${encodeURIComponent(ladderId)}/archive`, { method: 'POST', body: {} }),
+    onSuccess: () => refreshLadder(qc, siteId, ladderId),
+  });
+}
+
+/** "Plan it again from your keyword research": a ladder run for the same main keyword; the old ladder is archived -> the run's id. */
+export function useReplanLadder(orgId: string, siteId: string, ladderId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<{ runId: string }>(`/api/orgs/${orgId}/sites/${siteId}/ladders/${encodeURIComponent(ladderId)}/replan`, { method: 'POST', body: {} }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['org', orgId, 'runs'] });
+      qc.invalidateQueries({ queryKey: [...qk.org(orgId), 'usage'] });
+      return refreshLadder(qc, siteId, ladderId);
+    },
+  });
+}
+
 /** The website's pipeline settings (default mode, opportunity posts, ladders at a time, the pile-up limit). */
 export function useUpdateAutomation(orgId: string, siteId: string) {
   const qc = useQueryClient();

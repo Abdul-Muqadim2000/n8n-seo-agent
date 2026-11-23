@@ -490,6 +490,8 @@ export function cadenceDetail(next: QueueItem[], plan: CadenceWeek, build: Pick<
         : `${plan.awaitingApproval.length} pages of Manual ladders wait for your OK`,
     );
   if (plan.waitingForSupport.length) why.push(`the main page of "${headOf(plan.waitingForSupport[0])}" waits until half of its supporting pages are live`);
+  // CR23-L: a ladder with nothing left to write while pages were left out is said, never only "nothing in the queue"
+  if (plan.exhausted?.length) why.push(`the keyword ladder "${plan.exhausted[0].head}" has no pages left to write: choose a way forward on its page`);
   if (plan.suggestions.length) why.push(`${plan.suggestions.length} suggestion${plan.suggestions.length === 1 ? ' waits' : 's wait'} for your OK`);
   return why.length ? `Nothing to write automatically: ${why.join('; ')}` : 'Nothing in the queue to write';
 }
@@ -625,7 +627,11 @@ export async function ladderDetailData(org: OrgRow, site: SiteRow, ladderId: str
       ? lineage('Did publishing this page help?', 'gsc_history', { period: lineagePeriod(from, to), sample: lineageSample(changeTests.length, 'page changes read'), basis: 'measured', note: CHANGE_TEST_METHOD })
       : lineageUnknown('Did publishing this page help?', 'no page of this ladder has a recorded publish date yet'),
   ];
-  return { ...d, reports: await ladderReports(org, site, ladderId, pageReports), annotations, changeTests, lineage: lineageList };
+  // CR23-L (client report 2026-11-23, PLAN D7): a ladder with no pages left (or stuck) shows its ways forward; any other ladder reads nothing more
+  const wf = d.status === 'no_pages_left' || d.status === 'stuck'
+    ? await import('./ladderWays').then(async (m) => m.ladderWaysForward(org, site, d, (await ladderAppSources(org, site).catch(() => null))?.plans ?? [])).catch(() => null)
+    : null;
+  return { ...d, reports: await ladderReports(org, site, ladderId, pageReports), annotations, changeTests, lineage: lineageList, ...(wf ? { waysForward: wf } : {}) };
 }
 
 /**
@@ -1016,7 +1022,8 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
   );
   // keyword-first: the autopilot's own Needs-you items (the keyword to choose, a proposal, a paused ladder, the level)
   // every ladder is won or has no page left to write: the client chooses the next keyword (a paused ladder is the client's own pause)
-  const laddersDone = build.cards.length && !build.cards.some((c) => c.counts.planned > 0 && c.status !== 'won')
+  // CR23-L: a ladder with no pages left has its own item (its ways forward), so it is not "done" here
+  const laddersDone = build.cards.length && !build.cards.some((c) => (c.counts.planned > 0 && c.status !== 'won') || c.status === 'no_pages_left')
     ? { head: (build.cards.find((c) => c.status === 'won') ?? build.cards[0]).head, won: build.cards.some((c) => c.status === 'won') }
     : null;
   const approvedCount = skips.filter((r) => String(r.decision) === 'approve').length;
