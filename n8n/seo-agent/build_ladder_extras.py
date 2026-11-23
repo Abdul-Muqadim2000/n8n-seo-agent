@@ -30,7 +30,8 @@ rd = lambda p: (seo_events.inline(_rd0(p)).replace('/*__ANCHOR__*/', _rd0('code/
                 .replace('/*__RANK_SERP__*/', _rd0('code/_serp_url.js').rstrip('\n') + '\n' + _rd0('code/_rank_serp.js').rstrip('\n'))   # SERP-GOTO (2026-11-08): RS reads hosts through SU
                 .replace('/*__REPLAN__*/', _rd0('code/_replan.js').rstrip('\n'))   # G32: the re-plan proposal for a stuck ladder
                 .replace('/*__MOVES__*/', _rd0('code/_moves.js').rstrip('\n'))   # build section 194 (client report 2026-11-17, F10): an address and its permanent move are one page
-                .replace('/*__LADDER_RULES__*/', _rd0('code/_ladder_rules.js').rstrip('\n'))   # section 189 (S2-07): a "-2" copy is never the page to refresh (LRU.copyOf)
+                .replace('/*__LADDER_RULES__*/', _rd0('code/_ladder_rules.js').rstrip('\n')).replace('/*__SITE_PAGES__*/', _rd0('code/_site_pages.js').rstrip('\n'))   # CR23 (section 202): SP after LRU
+                  # section 189 (S2-07): a "-2" copy is never the page to refresh (LRU.copyOf)
                 .replace('/*__SITE_TIME__*/', site_time_src()))   # 2026-10-19: the cycle run (ST.cycleOf) for the Rank Tracker's one-site input
 NS = uuid.UUID('5e0a9e1e-2a1f-4c0b-9d8e-0000a9e0c0de')
 nid = lambda name: str(uuid.uuid5(NS, 'extras:' + name))

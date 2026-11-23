@@ -66,10 +66,15 @@
    "read": "fitStored( or FITR.rungs(",
    "readers": {
     "SEO Agent - Keyword Intelligence / KI Plan": true,
+    "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Client Page Requests": false,
+    "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Collect Client Pages": false,
     "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Ladder Duplicate (Words)": true,
     "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Ladder Plan": true,
+    "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Ladder Row Written": false,
     "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Ladder Settings Rows": false,
+    "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Originality Check": false,
     "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Own Coverage (Run)": true,
+    "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Parse Verdict": false,
     "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Publish Check": false,
     "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Rank Keywords": true,
     "SEO Agent \u2014 AI Growth / AI Rank Plan": true,
@@ -177,7 +182,12 @@
    "SEO Agent \u2014 Site Admin / Prospect Rows (Admin)"
   ],
   "keyword fit | seo_ladders": [
+   "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Client Page Requests",
+   "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Collect Client Pages",
+   "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Ladder Row Written",
    "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Ladder Settings Rows",
+   "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Originality Check",
+   "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Parse Verdict",
    "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Publish Check",
    "SEO Agent \u2014 Audit Scheduler / Audit Candidates",
    "SEO Agent \u2014 Backlink Monitor / BL Plan",

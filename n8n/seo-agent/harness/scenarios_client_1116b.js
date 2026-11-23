@@ -64,13 +64,15 @@ module.exports = async (ctx) => {
     const ng = (g.facts.approved_not_written || []).find(x => x.keyword === 'crm implementation partner uae') || {};
     check('an approved item left out while another item shares its keyword is reported (no_longer_offered), never dropped in silence', !g.picks.some(p => p.keyword === 'crm implementation partner uae') && ng.reason === 'no_longer_offered', J({ picks: ks(g.picks), anw: g.facts.approved_not_written, sug: ks(g.facts.suggestions) }));
     // the ladder page and an approval on the same page: the approval is written, the ladder page waits as a suggestion with the reason
-    const same = caseOf('approval_by_source'); same.tables.ladders[0].page_exists = true; same.tables.ladders[0].target_url = X;
+    // CR23 (D9): the ladder row now OWNS /crm-implementation/ for its search, so a refresh of that page for ANOTHER search is never written onto it
+    // (scenarios_cr23_e1.js CR23E16). The one-page-one-rewrite case below is kept by making the decay's query one of the rung's supporting searches.
+    const same = caseOf('approval_by_source'); same.tables.ladders[0].page_exists = true; same.tables.ladders[0].target_url = X; same.tables.ladders[0].supporting = 'crm implementation partner uae';
     const c0 = await planCase(same);
     const lad = (c0.facts.suggestions || []).find(x => x.keyword === 'crm implementation cost uae') || {};
     check('the ladder page rewrites the approved page: the approval is written, the ladder page waits with the reason', c0.picks.length === 1 && c0.picks[0].source === 'decay' && /already rewrites https:\/\/techand\.ai\/crm-implementation\//.test(String(lad.why || '')) && !(c0.facts.approved_not_written || []).length, J({ picks: ks(c0.picks), lad, anw: c0.facts.approved_not_written }));
     // the 13 Nov shape (no approval in play at level 3): room 2, the second item is held on the first one's page, the third takes the freed slot
     const refill = caseOf('approval_by_source'); refill.tables.ladder_settings[0].autopilot_level = 3;
-    refill.tables.ladders[0].page_exists = true; refill.tables.ladders[0].target_url = X;
+    refill.tables.ladders[0].page_exists = true; refill.tables.ladders[0].target_url = X; refill.tables.ladders[0].supporting = 'crm implementation partner uae';   // CR23 (D9), as above
     refill.tables.query_history.push(striking('https://techand.ai/support-desk/'));
     const c = await planCase(refill);
     const heldS = (c.facts.suggestions || []).find(x => x.keyword === 'crm implementation partner uae') || {};

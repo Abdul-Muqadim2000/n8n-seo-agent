@@ -1,10 +1,16 @@
 // Read the client's own pages (existing page on the topic, homepage, one related service page) so the brief and the
 // copy are grounded in real facts instead of placeholders. One item per URL for "Read Client Pages".
 /*__SITE_MODEL__*/
+/*__LADDER_RULES__*/
+/*__SITE_PAGES__*/
 const d = $input.first().json;
 // D15 (system review 2026-10-11): every URL we emit uses the site model's canonical host (SITE_MODEL_SPEC.md §6) -- the bare domain
 // 308-redirects on a www site. With no model (an older run) or another site's domain, the bare domain keeps today's behaviour.
-let SITE_MODEL = null; try { SITE_MODEL = $('Site Model').first().json.site_model || null; } catch (e) {}
+// CR23 (section 202): the model the run carries already holds our own published pages (Own Coverage (Run), SP.siteModel); the Site Model
+// node's copy is the fallback, merged here with the content log / ladder rows the run loaded, so a page of ours is never invisible
+let SITE_MODEL0 = (d.site_model && typeof d.site_model === 'object') ? d.site_model : null; if (!SITE_MODEL0) { try { SITE_MODEL0 = $('Site Model').first().json.site_model || null; } catch (e) {} }
+const rowsCPR = (n) => { try { return $(n).all().map(i => i.json).filter(r => r && typeof r === 'object' && !r.error); } catch (e) { return []; } };
+const SITE_MODEL = SITE_MODEL0 ? SP.siteModel(SITE_MODEL0, rowsCPR('Load Drafts (Run)'), rowsCPR('Load Ladders (Run)'), { domain: d.domain || '' }) : null;
 const siteUrlOf = (dom, path) => SM.siteUrl(SITE_MODEL && SITE_MODEL.domain && SITE_MODEL.domain === SM.helpers.bare(dom) ? SITE_MODEL : { domain: dom }, path);
 // P2-5 (2026-10-12, Phase 2 live check §3): the page inventory (seo_pages, D11) reaches this path too. Run 444 asked for a verdict on
 // "uae e invoicing penalties" — live since 2026-08-21 — and `existing_page` was null, because *Collect Site URLs* only matches the sitemap
@@ -12,10 +18,13 @@ const siteUrlOf = (dom, path) => SM.siteUrl(SITE_MODEL && SITE_MODEL.domain && S
 // or impressions for the exact query), so the page is read as the EXISTING page and the verdict improves that URL instead of asking for a
 // second one. A page named by the request, or already found, still wins.
 const matched = (() => { if (d.existing_page && d.existing_page.url) return null;
-  const m = SITE_MODEL ? SM.matchPage(SITE_MODEL, d.keyword) : null;
+  let m = SITE_MODEL ? SM.matchPage(SITE_MODEL, d.keyword) : null;
+  // CR23 (D8): a "-2" / "-copy" copy of a live page is never the page to improve: its original is (exec 14919 matched /dynamics-365-crm-uae-2)
+  const origCPR = m ? SP.copyOf(m.url, SM.pages(SITE_MODEL)) : '';
+  if (origCPR) { const o = SM.pages(SITE_MODEL).find(p => LRU.urlKey(p.url) === LRU.urlKey(origCPR)); m = { ...m, url: o ? o.url : origCPR, title: o ? (o.title || m.title) : m.title, copy_of: m.url }; }
   // R56 (2026-10-16): a listing page's impressions name the dedicated page behind it; the listing travels as context
   return m ? { url: SM.canonUrl(SITE_MODEL, m.url), title: m.title || '', match: m.score == null ? 1 : m.score, matched_by: m.matched_by, source: m.matched_by === 'query' ? 'search console' : 'page inventory',
-    ...(m.listing ? { listing: m.listing } : {}) } : null; })();
+    ...(m.listing ? { listing: m.listing } : {}), ...(m.copy_of ? { copy_of: m.copy_of } : {}) } : null; })();
 const urls = []; const seen = new Set();
 const add = (u, kind) => { u = String(u || '').trim(); if (!u || seen.has(u.replace(/\/$/, ''))) return; seen.add(u.replace(/\/$/, '')); urls.push({ url: u, kind }); };
 // H2 (2026-10-27, R1 §2.4, exec 2575): a keyword-ladder page whose ladder planned a NEW page (a planned URL, no existing page handed in) is

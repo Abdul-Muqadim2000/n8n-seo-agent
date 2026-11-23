@@ -611,7 +611,11 @@ await guard('tracker', async () => {
   console.log('   week 2 checks ->', tp2.length, '|', (tp2[0].json.deferred_pages || []).length, 'unpublished pages carried (checked monthly)');
   console.log('   week 2 ->', JSON.stringify({ gains: tr2[0].json.gains.length, drops: tr2[0].json.drops, head_now: tr2[0].json.positions.find(p => p.rung === 4), next: tr2[0].json.next_step.action }));
   // v4.6: pages not published yet are checked monthly (their last position is carried in the report); live pages every week
-  const recent = pp.map(p => ({ json: { ...p.json, checked_at: new Date(Date.now() - 6 * 864e5).toISOString() } }));
+  // CR23 (section 202, D10): Ladder Plan now joins a rung of the SAME search (market words ignored) into the earlier page, so the plan has one
+  // row fewer and none of its planned rungs happens to sit at position 0 in the mock results any more; the deferral is exercised on the first
+  // planned rung below the main page made explicitly "not in the top 50" (what the rule reads), not on the mock's accident
+  const plannedKw0 = new Set(ladderRows.filter((r, i) => !(i % 2) && Number(r.json.rung) !== 4).map(r => r.json.keyword)); let zero0 = false;
+  const recent = pp.map(p => { const o = { ...p.json, checked_at: new Date(Date.now() - 6 * 864e5).toISOString() }; if (!zero0 && plannedKw0.has(o.keyword) && o.device !== 'mobile') { o.position = 0; zero0 = true; } return { json: o }; });
   const mixed = ladderRows.map((r, i) => ({ json: { ...r.json, status: i % 2 ? 'published' : 'planned', page_exists: i % 2 ? true : false } }));
   mock('Load Ladders', mixed); mock('Load History', recent);
   const tp5 = await run('Tracker Plan', recent); const dfr = tp5[0].json.deferred_pages || [];
@@ -19826,5 +19830,6 @@ await require('./scenarios_cr17_c')({ H, run, mock, store, guard, reset, begin }
 await require('./scenarios_cr17_i')({ H, run, mock, store, guard, reset, begin });   // CR17I1 (client report 2026-11-17, F8, package I): the weekly report counts the searches checked on Google once (ladder + your list) and the other written pages apart
 await require('./scenarios_cr17_f')({ H, run, mock, store, guard, reset, begin });   // CR17F1-CR17F8 (client report 2026-11-17 C5, section 196): one competitor role (CMP.role) for every path, one competitor list per site, KI service balance, retired prospects
 await require('./scenarios_cr17_fxs')({ H, run, mock, store, guard, reset, begin });   // CR17FXS1-CR17FXS2 (CR17 review fixes, FX-SERVER): Track my site clears an emptied competitor / brand list in the engine too (section 201); a delete never removes another website's rows keyed by a shared engine id (purge_ids, section 200)
+await require('./scenarios_cr23_e1')({ H, run, mock, store, guard, reset, begin });   // CR23E11-CR23E17 (techand.ai 2026-11-23, section 202): one search one page - the engine decides which page a run writes (SP.pageAction), our own pages are site pages, the run records it, the market-aware same search, page ownership (D9 / D10 / D11)
 H.report();
 })();

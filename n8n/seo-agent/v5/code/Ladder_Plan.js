@@ -764,7 +764,13 @@ const head_guard = (() => { if (!planned) return null;
   Object.assign(top, { target_url: g.to, exists: !!g.exists, status: g.exists ? 'improve' : 'new', existing_source: g.exists ? 'sitemap' : null,
     existing_confidence: g.exists && com && LRU.urlKey(com.url) === LRU.urlKey(g.to) ? (com.confidence ?? null) : null, existing_evidence: g.exists ? (com && LRU.urlKey(com.url) === LRU.urlKey(g.to) ? com.evidence || '' : 'the original of ' + LRU.pathOf(g.was)) : '' });
   return g; })();
-const one_url = planned ? LRU.oneUrl([top, ...rungPages], (kw) => plannedUrl(kw, kw === top.keyword ? 'Service Page' : ((rungPages.find(x => x && x.keyword === kw) || {}).page_type || 'Service Page'))) : { pages: [], moved: [] };
+// CR23 (D10, devaicon.com rungs 51 / 52 / 53 kept apart for one hire search): a rung of the SAME search as an earlier page of the plan (the main
+// page first) is given that page's address, so LRU.oneUrl below joins it as a supporting keyword instead of planning a second page for the search
+{ const mkJ = String(base.country_iso || base.country || ''); const seenJ = [top];
+  for (const p of rungPages) { if (!p || !p.keyword) continue; const into = seenJ.find(o => o && o.target_url && LRU.sameSearch(o.keyword, p.keyword, mkJ));
+    if (into && p.target_url && LRU.urlKey(p.target_url) !== LRU.urlKey(into.target_url)) p.target_url = into.target_url; else seenJ.push(p); } }
+// CR23 (D2 / D10): two rungs of ONE search share one page (the second joins it as a supporting keyword), with the market's own country words ignored
+const one_url = planned ? LRU.oneUrl([top, ...rungPages], (kw) => plannedUrl(kw, kw === top.keyword ? 'Service Page' : ((rungPages.find(x => x && x.keyword === kw) || {}).page_type || 'Service Page')), String(base.country_iso || base.country || '')) : { pages: [], moved: [] };
 if (planned) { const keepK = new Set(one_url.pages.filter(Boolean).map(p => p.keyword)); for (const r of rungs) r.pages = r.pages.filter(p => keepK.has(p.keyword)); rungPages = rungs.flatMap(r => r.pages); }
 // what each page is and why it sits at its address, in the client's words (the app's ladder page shows it per rung)
 for (const p of (planned ? [...rungPages, top] : [])) {
