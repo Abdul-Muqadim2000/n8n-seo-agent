@@ -83,3 +83,4 @@ export * from './legal';   // CR17-B (2026-11-17): the Terms / Privacy version a
 export * from './engine-purge';   // CR17-B (2026-11-17): the engine tables a deleted website's history is purged from (one list, ladder_common.SITE_PURGE)
 export * from './client-copy';   // CR17-H (client report 2026-11-17, F1): what a client may read, one guard for every screen and report
 export * from './recommendation-rules';   // CR17-H (Q4): a rule per recommendation family, one card per issue, the state machine
+export * from './search-duplicates';   // CR23 (client report 2026-11-23): one search, one page: the pairs of live pages that answer one search, and the words for them

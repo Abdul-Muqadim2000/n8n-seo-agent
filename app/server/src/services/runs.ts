@@ -77,6 +77,7 @@ import { assertConsistent, recordOverride, runWarnings } from './consistency';
 import { assertKiRunAllowed, invalidateKi, isKiStage, kiReportConds, kiTrialOf } from './ki';
 import type { FastifyRequest } from 'fastify';
 import type { Warning } from '@seo/shared';
+import { publishedDraftAddresses } from './twoPages';
 
 /**
  * R100: what the engine will reserve for this request, its own rolling figures (`engineCostTable`), the shipped table only when
@@ -349,6 +350,9 @@ export async function createRunWithMeta(a: OrgAccess, input: RunInput, opts: Cre
     if (dm?.title) body.draft_title = dm.title;
     if (dm?.h1) body.draft_h1 = dm.h1;
     if (dm?.images.length) body.delivered_images = dm.images;
+    // CR23 (client report 2026-11-23, PLAN D5): the live page the written page improves and where it was planned, from the content log
+    // and its ladder row (never the browser), so the publish check names a page published elsewhere; after the form's keys
+    Object.assign(body, await publishedDraftAddresses(site.domain, input.contentRequestId, input.keyword).catch(() => ({})));
   }
   if (input.mode === 'keyword' && input.ladder && site) {
     // the ladder's links and, since P2-7, the word count its verdict set for this page (the engine clamps the brief to `ladder_words`)

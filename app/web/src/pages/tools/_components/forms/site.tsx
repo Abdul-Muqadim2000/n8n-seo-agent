@@ -4,7 +4,7 @@ import { useForm, type DefaultValues } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import { CheckCircle2, FileSpreadsheet, Upload, X } from 'lucide-react';
-import { CRAWL_PAGE_OPTIONS, RUN_SCHEMAS, urlOnDomain, type ContentItem, type Site } from '@seo/shared';
+import { CRAWL_PAGE_OPTIONS, indexPath, publishAddressWarning, RUN_SCHEMAS, urlOnDomain, type ContentItem, type Site } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { useOrgCtx } from '@/lib/context';
 import { useSiteData } from '@/lib/queries';
@@ -230,8 +230,15 @@ export function PublishedForm({ initialSiteId, prefill }: ToolFormProps) {
     }
     form.setValue('keyword', d.keyword, { shouldDirty: true, shouldValidate: !!form.formState.touchedFields.keyword });
     form.setValue('contentRequestId', draftId(d), { shouldDirty: true });
-    if (!v.publishedUrl && d.existingPageUrl) form.setValue('publishedUrl', d.existingPageUrl, { shouldDirty: true });
+    // CR23: a page written to improve a live page is published there (the page it improves, from the content log or its ladder row)
+    const at = d.improvesUrl || d.existingPageUrl;
+    if (!v.publishedUrl && at) form.setValue('publishedUrl', at, { shouldDirty: true });
   };
+  // CR23 (client report 2026-11-23, PLAN D5): sent at another address than the page it improves (or than its planned address), the form
+  // says what happens; it never blocks (the client may have a reason, and the Pipeline then lists the redirect step)
+  const addressWarning = chosen
+    ? publishAddressWarning({ typed: v.publishedUrl ?? '', improvesUrl: chosen.improvesUrl || chosen.existingPageUrl, plannedUrl: chosen.plannedUrl, plannedSlug: chosen.plannedSlug, ladder: !!chosen.ladderId })
+    : null;
   return (
     <ToolShell
       onAccept={onAccept}
@@ -284,7 +291,22 @@ export function PublishedForm({ initialSiteId, prefill }: ToolFormProps) {
             )}
           </Field>
         )}
+        {chosen && (chosen.improvesUrl || chosen.existingPageUrl || chosen.plannedUrl) && (
+          <p className="text-[13px] leading-snug text-ink-2 [overflow-wrap:anywhere]" data-testid="publish-planned">
+            {chosen.improvesUrl || chosen.existingPageUrl ? `Written to improve ${indexPath(chosen.improvesUrl || chosen.existingPageUrl)}: publish it there, as an update of that page.` : `Planned at ${indexPath(chosen.plannedUrl ?? '')}.`}
+          </p>
+        )}
         <TextField label="Page address" reg={form.register('publishedUrl')} error={errMsg(e.publishedUrl)} inputMode="url" placeholder={site ? `https://${site.domain}/...` : 'https://...'} hint={site ? `The live URL on ${site.domain}.` : 'The live URL.'} />
+        {addressWarning && (
+          <Callout tone="warning" title={addressWarning.title}>
+            <p data-testid="publish-address-warning">{addressWarning.text}</p>
+            {addressWarning.kind === 'improves' && (
+              <div className="mt-2">
+                <GuideButton id="index-merge-improved" vars={{ domain: site?.domain, brokenUrl: chosen?.improvesUrl || chosen?.existingPageUrl, redirectTo: v.publishedUrl }} label="How to redirect the old page" />
+              </div>
+            )}
+          </Callout>
+        )}
         <TextField label="Target keyword" reg={form.register('keyword')} error={errMsg(e.keyword)} placeholder="e.g. dubai accounting software pricing" hint="The keyword the page was written for (the one in its report)." />
         <CheckList items={['Live (HTTP 200) and indexable', 'Title and meta description', 'One H1, canonical', 'Structured data, author and date', 'Images and alt text', 'Internal links to and from it']} />
         <EmailCopyField reg={form.register('emailCopy')} />

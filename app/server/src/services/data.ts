@@ -182,6 +182,8 @@ import { healGa4 } from './engineSite';
 import { linkStatusOf } from './linkBuilder';   // CR17-E (F9): the one link-building status model
 import { aiScheduleNextCheck, trackingStateOf } from './aiSchedule';   // CR17 review R5 L7: the one next AI check
 import { cycleIntentOf, loadCycleRows } from './cycles';
+import { draftAddressesFor } from './twoPages';   // CR23 (PLAN D5): what each written page improves and where it was planned
+import type { ContentItem } from '@seo/shared';
 
 // Dashboards: the n8n Data Tables of one domain (filtered server-side by `domain`), shaped for the client. JSON columns are parsed
 // here; the richer weekly reports (daily series, the question grid, the engine's own actions) come from the latest callback stored
@@ -899,6 +901,11 @@ export function liveCheckFor(row: Pick<ContentLogRow, 'request_id' | 'keyword'>,
 }
 
 /** prod 2026-11-10: the old address a live page improves, when our daily check of the website saw it redirect permanently to the page. Pure. */
+/** CR23: the planned-address fields of a Content item, only those that are known (pure). */
+export function addressFields(a: { improvesUrl: string; plannedUrl: string; plannedSlug: string }): Pick<ContentItem, 'improvesUrl' | 'plannedUrl' | 'plannedSlug'> {
+  return { ...(a.improvesUrl ? { improvesUrl: a.improvesUrl } : {}), ...(a.plannedUrl ? { plannedUrl: a.plannedUrl } : {}), ...(a.plannedSlug ? { plannedSlug: a.plannedSlug } : {}) };
+}
+
 export function movedFor(row: Pick<ContentLogRow, 'existing_page_url' | 'published_url'>, merged: readonly { from: string; to: string; at: string }[]): { from: string; at: string } | null {
   const from = s(row.existing_page_url).trim();
   const to = s(row.published_url).trim();
@@ -966,14 +973,17 @@ async function mergedPairs(siteId: string): Promise<{ from: string; to: string; 
 
 export async function contentData(org: OrgRow, site: SiteRow): Promise<ContentData> {
   const d = site.domain;
-  const [log, cadence, cases, profiles, generated] = await Promise.all([
+  const [log, cadence, cases, profiles, generated, ladderRows] = await Promise.all([
     siteRows<ContentLogRow>('contentLog', d, { sortBy: 'started_at:desc', max: 1000 }),
     siteRows<CadenceRow>('cadence', d, { max: 5 }),
     siteRows<CaseStudyRow>('caseStudies', d, { sortBy: 'created_at:desc', max: 200 }),
     siteRows<ProfileRow>('profiles', d, { max: 5 }),
     reportsList(org.id, { siteId: site.id, stages: ['content'], limit: 40 }),
+    // CR23 (PLAN D5): the ladder rows, for what each page was meant to improve and where it was planned (never fails the board)
+    siteRows<LadderRow>('ladders', d, { max: 2000 }).catch(() => [] as LadderRow[]),
   ]);
   const profile = profileFromRow(profiles[0]);
+  const addressesOf = draftAddressesFor(log, ladderRows);
   // H3 (2026-10-28): where each written page's review stands (questions, final version, approval, publishing); never fails the board
   const reviews = await import('./pageReview').then((m) => m.siteReviews(org.id, site)).catch(() => null);
   // prod 2026-11-10: what the publish check measured on the live page, and an old address the client redirected to it (never fails the board)
@@ -1015,6 +1025,7 @@ export async function contentData(org: OrgRow, site: SiteRow): Promise<ContentDa
       publishNote: s(r.publish_note),
       ...reviewOf(r),
       ...liveOf(r),
+      ...addressFields(addressesOf(r)),
     })),
     cadence: cadence[0] ? { pagesPerWeek: n(cadence[0].pages_per_week), status: s(cadence[0].status) } : null,
     caseStudies: cases.map((c) => ({

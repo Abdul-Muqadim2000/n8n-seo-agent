@@ -96,7 +96,8 @@ describe('the redirect step for a main page that moved (review H5)', () => {
       { status: 'planned', target_why: 'moved from https://www.techand.ai/x: ...', target_url: 'https://www.techand.ai/y', updatedAt: '' },
       { status: 'published', target_why: 'a page you do not have yet, at /z', target_url: 'https://www.techand.ai/z', updatedAt: '' },
     ]);
-    expect(moved).toEqual([{ url: 'https://www.techand.ai/dynamics-365-crm-uae-2', to: 'https://www.techand.ai/dynamics-365-crm-uae', at: '2026-11-12T10:00:00Z' }]);
+    // CR23: each pair now also says why (the prose "moved from") and its search ('' when the row has no keyword)
+    expect(moved).toEqual([{ url: 'https://www.techand.ai/dynamics-365-crm-uae-2', to: 'https://www.techand.ai/dynamics-365-crm-uae', at: '2026-11-12T10:00:00Z', why: 'moved', keyword: '' }]);
     // re-review N1: never a redirect from an address another ladder page holds
     const held = ladderMovesOf([
       { keyword: 'dynamics 365 erp system', status: 'published', target_why: 'moved from https://www.techand.ai/insights/guide: ...', target_url: 'https://www.techand.ai/dynamics-365-erp-system', updatedAt: '2026-11-12T10:00:00Z' },

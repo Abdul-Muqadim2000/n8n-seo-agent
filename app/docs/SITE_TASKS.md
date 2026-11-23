@@ -211,3 +211,24 @@ main content last changed, never the build time.
 - **The engine's next reading decides when newer**: a newer run with usable dates closes it, a newer run without reopens it.
 - Guide `index-sitemap-dates`; Needs-you `task:indexing:sitemap_dates` and the recommendation `ix:site_fix:sitemap_dates` open it. Severity
   info (it never keeps Google out of a page).
+
+## 7. Two pages for one search (CR23, 2026-11-23, techand.ai and devaicon.com)
+
+The `indexing:merge` step no longer depends on the content log's `existing_page_url` alone. `searchDuplicatesOf`
+(`shared/src/search-duplicates.ts`) reads the content log, the ladder rows and the page inventory (`seo_pages`, read by `site_id`) and
+returns every pair of live addresses of one search, each with its kind and the search: two of our published pages of one search (the
+market's own country words dropped: "crm service provider" = "crm service provider in uae" for a UAE site; cities stay), an improvement
+published at another address (content log, the ladder's `improves_url` / `moved_from`, "your page X already answers this search" on a row
+that went live elsewhere, a planned slug that is a live page), the ladder's `consolidate_json`, and "-2" / "-copy" copies of those pages.
+
+- **Direction (D12)**: never a redirect of a page Google shows, or of a live ladder page, into a copy or a page with no impressions; such a
+  pair is turned round ("put the improved text on the page, then redirect the copy"). Between two of our pages the page kept is never a
+  copy, then the one Google shows, then the ladder's page, then more impressions, then the older. A copy goes to the page it copies.
+- **Never**: the home page, an address the inventory reads as a redirect or gone, the live page of a ladder row of another search.
+- **Closing**: `indexMergeVerdict` as before, a 301 either way; a copy may also end on the page it copies (`also`).
+- **A done step** that now lists a new old address is open again for it ("needed again", checked at once); pairs our check found done
+  stay in the step, so the Content page keeps its "Moved" line.
+- **Where it shows**: Needs you and Recommendations (the step's title, e.g. "Four of your pages answer "crm service provider""), the ladder
+  climb panel and the Content page card (`TwoPagesNote`: the lines about that page, the guide `two-pages-one-search`, the check button).
+- `indexImprovementsOf` drops an improvement published at a copy of the page it improves (Index coverage never says the live page moved
+  into its copy).
