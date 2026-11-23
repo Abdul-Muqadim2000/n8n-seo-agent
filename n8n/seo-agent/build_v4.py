@@ -14965,3 +14965,26 @@ def _cr17f_checks():
     assert ('not_competitors', 'string') not in _mc and ('service', 'string') in _kk and ('retired_at', 'string') in _pc and ('software_json', 'string') in _av, 'section 196: columns missing (sync_tables.py adds them on deploy)'
     print('CR17-F (section 196): one competitor role (CMP.role) in the Link Builder, AI visibility, AI Growth, backlinks and the pulse; one competitor list (KI choices + Site settings - not a competitor); app copy written; 3 new columns declared')
 _cr17f_checks()
+
+# =============================================================================
+# CR23-L (2026-11-23, client report techand.ai "the CRM ladder is stuck", build section 204): a ladder with no pages left is honest. ONE rule
+# (LRU.ladderState, appended to v5/code/_ladder_rules.js; the app reads the generated copy) says when a ladder has nothing planned and nothing on
+# its way while pages were left out (stopped, set aside, failed): the Content Cadence reports it (`ladders_exhausted` + its reason), the Rank
+# Tracker says so (`refill`) and never asks to improve a main page published or improved in the last 4 weeks (`wait_top`). Section 204 checks
+# the generated workflows carry it.
+# =============================================================================
+def _cr23l_checks():
+    import json as _j204
+    def _nodes(f):
+        d = _j204.load(open(os.path.join(HERE0, 'workflows', f), encoding='utf-8'))
+        wf = d[0] if isinstance(d, list) else d
+        return {n['name']: n for n in wf['nodes']}
+    js = lambda nd, n: ((nd.get(n) or {}).get('parameters') or {}).get('jsCode') or ''
+    cad = js(_nodes('SEO_Agent_Content_Cadence.json'), 'Cadence Plan')
+    assert cad.count('LRU.ladderState = (rows, o) => {') == 1 and 'ladders_exhausted,' in cad and "(exhaustedText ? '; ' + exhaustedText : '')" in cad, 'section 204: the Content Cadence does not report a ladder with no pages left'
+    trk = js(_nodes('SEO_Agent_Rank_Tracker.json'), 'Tracker Report')
+    assert trk.count('LRU.ladderState = (rows, o) => {') == 1 and "action: 'refill'" in trk and "action: 'wait_top'" in trk, 'section 204: the Rank Tracker does not say a ladder has no pages left, or asks to improve a main page it just improved'
+    import ladder_rules_app as _lra204
+    assert 'ladderState(rows: readonly LadderStateRow[]' in _lra204.DTS, 'section 204: the app copy of the ladder rules has no ladderState type'
+    print('CR23-L (section 204): one ladder-state rule (LRU.ladderState) in the Content Cadence (ladders_exhausted) and the Rank Tracker (refill, wait_top); app copy typed')
+_cr23l_checks()

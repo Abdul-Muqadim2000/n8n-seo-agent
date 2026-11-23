@@ -1,14 +1,18 @@
 import type { FastifyInstance } from 'fastify';
-import { LADDER_ID_RE, ladderOrderSchema, ladderSettingsSchema, siteAutomationSchema, type LadderCard, type SiteAutomation } from '@seo/shared';
+import { LADDER_ID_RE, ladderOrderSchema, ladderSettingsSchema, parseRunInput, siteAutomationSchema, type LadderCard, type SiteAutomation } from '@seo/shared';
+import { eq } from 'drizzle-orm';
+import { db, schema } from '../db';
 import { requireVerified, siteAccess } from '../auth/access';
-import { notFound, parse } from '../lib/errors';
-import { addKeywordToLadder, deleteLadder, reorderLadders, updateLadderSettings, updateSiteAutomation } from '../services/ladderSettings';
+import { conflict, notFound, parse, validationError } from '../lib/errors';
+import { addKeywordToLadder, archiveLadder, deleteLadder, reorderLadders, restoreLadderStatus, updateLadderSettings, updateSiteAutomation } from '../services/ladderSettings';
+import { createRun } from '../services/runs';
+import { candidateKiOf } from '../services/ladderWays';
 import { mirrorAutopilotLevel } from '../services/autopilot';
 import { audit } from '../services/audit';
 import { invalidateForecast } from '../services/billing';
 import { proposalSwapSchema } from '@seo/shared';
 import { ladderCards } from '../services/pipeline';
-import { checkLadderAdd, checkSettings } from '../services/consistency';
+import { checkLadderAdd, checkSettings, takeAcknowledge } from '../services/consistency';
 import { closeProposalsAdded } from '../services/autoStart';
 
 type P = { orgId: string; siteId: string; ladderId?: string };
@@ -69,7 +73,8 @@ export async function ladderRoutes(app: FastifyInstance) {
     const { keyword } = parse(proposalSwapSchema, req.body);
     // MKT D4 (2026-10-27): checked like a new page (another ladder's search, a live page, a search nobody can win, another market or script)
     await checkLadderAdd(req, a, keyword, ladderId);
-    await addKeywordToLadder(a.site, ladderId, keyword);
+    // CR23-L: a search from the keyword research carries its stage and its page action (the address it improves)
+    await addKeywordToLadder(a.site, ladderId, keyword, await candidateKiOf(a.site, keyword).catch(() => null));
     // MKT D2: the keyword of a waiting suggestion added to a ladder instead of starting its own ladder closes the suggestion
     await Promise.resolve()
       .then(() => closeProposalsAdded(a.site.id, keyword, ladderId, a.user.id))
@@ -78,6 +83,44 @@ export async function ladderRoutes(app: FastifyInstance) {
     const card = (await ladderCards(a.org, a.site)).find((c) => c.id === ladderId);
     if (!card) throw notFound('Keyword ladder not found');
     return card;
+  });
+
+  // CR23-L (client report 2026-11-23, PLAN D7) "Stop here": the ladder is archived (no new pages; its live pages keep their weekly rank check)
+  app.post('/api/orgs/:orgId/sites/:siteId/ladders/:ladderId/archive', limit, async (req): Promise<LadderCard> => {
+    const a = await guard(req);
+    const ladderId = ladderIdOf(req);
+    const { from } = await archiveLadder(a.site, ladderId);
+    if (from !== 'archived')
+      await audit(req, a.org.id, { action: 'site.ladder_status_changed', target: { type: 'site', id: a.site.id, label: a.site.domain }, details: { ladderId, from, to: 'archived' } });
+    const card = (await ladderCards(a.org, a.site)).find((c) => c.id === ladderId);
+    if (!card) throw notFound('Keyword ladder not found');
+    return card;
+  });
+
+  // CR23-L (PLAN D7) "Plan it again from your keyword research": a ladder run for the same main keyword in the ladder's market. The old ladder
+  // is archived first (the engine's and the app's duplicate checks leave archived ladders out, so the new plan is not refused as a copy of it)
+  // and put back when the start is refused (credits, a warning the person cancelled) or when its plan comes back refused (runs.ts
+  // replanRestoreOf). The warnings ("Check this first") and the price are the run's own.
+  app.post('/api/orgs/:orgId/sites/:siteId/ladders/:ladderId/replan', limit, async (req): Promise<{ runId: string }> => {
+    const a = await guard(req);
+    const ladderId = ladderIdOf(req);
+    const card = (await ladderCards(a.org, a.site)).find((c) => c.id === ladderId);
+    if (!card) throw notFound('Keyword ladder not found');
+    if (card.status === 'won') throw conflict('This keyword ladder is won: its main keyword holds the top 3, so there is nothing to plan again.', 'ladder_won');
+    const { acknowledge } = takeAcknowledge(req.body);
+    const parsed = parseRunInput({ mode: 'ladder', siteId: a.site.id, keyword: card.head, country: card.country || a.site.country, chosenBy: 'client_typed', ladderPrefs: { mode: card.mode } });
+    if (!parsed.success) throw validationError(parsed.error);
+    const { from } = await archiveLadder(a.site, ladderId);
+    let run;
+    try {
+      run = await createRun(a, parsed.data, { acknowledge, req });
+    } catch (e) {
+      if (from !== 'archived') await restoreLadderStatus(a.site, ladderId, from).catch(() => false);
+      throw e;
+    }
+    await db.update(schema.runs).set({ input: { ...(run.input as Record<string, unknown>), replacesLadder: { id: ladderId, status: from } } }).where(eq(schema.runs.id, run.id));
+    await audit(req, a.org.id, { action: 'site.ladder_replanned', target: { type: 'site', id: a.site.id, label: a.site.domain }, details: { ladderId, from, runId: run.id } });
+    return { runId: run.id };
   });
 
   // the website's defaults (the '_site' row) -> the settings as they are now. keyword-first: `autopilotLevel` (1-3) is written to the

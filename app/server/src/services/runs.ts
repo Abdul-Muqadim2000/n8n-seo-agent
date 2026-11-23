@@ -60,7 +60,7 @@ import { badRequest, conflict, forbidden, HttpError, notFound } from '../lib/err
 import { insertRows, invalidateSite, rows as n8nRows, siteRows, startRun, updateRows } from '../n8n/client';
 import { assertGa4ForDomain } from './google';
 import { extractFiles, shownFileKind } from './files';
-import { applyLadderPrefs, markLadderWon } from './ladderSettings';
+import { applyLadderPrefs, markLadderWon, restoreLadderStatus } from './ladderSettings';
 import { deliverReport } from './reportDelivery';
 import { emitForCallback, emitRunsFailed } from './webhooks';
 import { engineCostTable } from './engineCost';
@@ -847,6 +847,19 @@ export function ladderPrefsOf(stage: string, body: Record<string, unknown>, run:
   return { ladderId: id, prefs: parsed.data };
 }
 
+/**
+ * CR23-L (client report 2026-11-23, PLAN D7): "Plan it again" archived the old ladder before its ladder run started (routes/ladders.ts); when
+ * that run's plan comes back refused (`planned: false`), the old ladder is put back to the status it had. -> { ladderId, status } or null. Pure.
+ */
+export function replanRestoreOf(stage: string, body: Record<string, unknown>, run: { mode: string; input: Record<string, unknown> } | null): { ladderId: string; status: string } | null {
+  if (stage !== 'ladder_plan' || run?.mode !== 'ladder') return null;
+  const r = run.input?.replacesLadder as { id?: unknown; status?: unknown } | undefined;
+  const id = typeof r?.id === 'string' ? r.id : '';
+  if (!LADDER_ID_RE.test(id) || id === '_site') return null;
+  if (!(body.planned === false || body.planned === 'false')) return null;
+  return { ladderId: id, status: typeof r?.status === 'string' && r.status ? r.status : 'active' };
+}
+
 /** The ladder a rank-tracker callback reports as won (`won: true`), else null. */
 export function wonLadderOf(stage: string, body: Record<string, unknown>): string | null {
   if (stage !== 'rank_tracker' || !(body.won === true || body.won === 'true')) return null;
@@ -1110,6 +1123,9 @@ export async function ingestCallback(
   let prefsApplied: boolean | undefined;
   const prefs = ladderPrefsOf(stage, body, run);
   if (prefs && site?.verifiedAt) prefsApplied = await applyLadderPrefs(site, prefs.ladderId, prefs.prefs).catch(() => false);
+  // CR23-L: a re-plan whose plan was refused gives the old ladder back its status
+  const restore = replanRestoreOf(stage, body, run);
+  if (restore && site?.verifiedAt) await restoreLadderStatus(site, restore.ladderId, restore.status).catch(() => false);
   // keyword-first: the "Coming up" plan is kept (and e-mailed once a week); a cadence report may make a queued ladder active (its keyword
   // is checked again when it was planned long ago); a won or finished ladder makes room for the next keyword. None of it may lose the
   // callback just stored, so each is logged and swallowed.

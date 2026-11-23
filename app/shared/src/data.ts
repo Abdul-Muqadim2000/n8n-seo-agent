@@ -1413,7 +1413,9 @@ export interface DetectedPage {
 /** Planning: nothing written yet · Writing: pages written, none live · Climbing: pages live, main keyword not top 3 ·
  *  Won: main keyword top 3 for 4 checks · Paused / Queued: by the settings · Stuck: no live page improved for 8 weeks ·
  *  Needs you: pages waiting to be published for 7+ days (or the pile-up guard stopped the writing) */
-export type LadderStatus = 'planning' | 'writing' | 'climbing' | 'won' | 'paused' | 'queued' | 'stuck' | 'needs_you';
+// CR23-L (client report 2026-11-23, techand.ai): `no_pages_left` = not won, nothing planned / gated / writing / waiting, and at least one page
+// left out (stopped by our check, set aside, failed): the ladder cannot climb further on its own plan; its page shows the ways forward
+export type LadderStatus = 'planning' | 'writing' | 'climbing' | 'won' | 'paused' | 'queued' | 'stuck' | 'needs_you' | 'no_pages_left';
 export type LadderMode = 'auto' | 'manual';
 export type PlanType = 'direct' | 'short' | 'full';
 /** planned · writing (run in progress) · waiting (written, not published) · published · gated (main page waiting for support) ·
@@ -1457,7 +1459,7 @@ export interface LadderPage {
   why?: string;
   /** the buyer's stage of the search: problem | solution | compare | hire | info ('' on rows from before) */
   stage?: string;
-  /** stopped / failed / merged: the reason, in the client's words */
+  /** stopped / failed / merged / set aside (CR23-L): the reason, in the client's words */
   reason?: string;
   /** prod 2026-11-10: a live page's own Search Console figures (every search and place, last 28 days), shown when Google reports no single
    *  search for it (rare searches are left out of the per-search rows); null when Search Console has not measured it */
@@ -1510,14 +1512,16 @@ export interface LadderCard {
   statusText: string;
   /** review S1 (2026-11-12): the ladder is archived (its card status reads `paused`): no Pause / Resume is offered, the server refuses both */
   archived?: boolean;
-  counts: { total: number; published: number; waiting: number; writing: number; planned: number };
+  /** CR23-L: `leftOut` = pages stopped by our check, set aside or failed (never written; absent on cards from before) */
+  counts: { total: number; published: number; waiting: number; writing: number; planned: number; leftOut?: number };
   headPosition: number | null;
   /** positive = moved up since the previous check */
   headChange: number | null;
   headSeries: RankPoint[];
   top10: number;
   top3: number;
-  next: { kind: 'write' | 'publish' | 'approve' | 'check' | 'wait' | 'none'; text: string; at: string | null };
+  /** CR23-L: `add_pages` = nothing is left to write while pages were left out: the ladder page shows the ways forward */
+  next: { kind: 'write' | 'publish' | 'approve' | 'check' | 'wait' | 'none' | 'add_pages'; text: string; at: string | null };
   /** expected months from the plan, e.g. "9-12", '' when unknown */
   months: string;
   /** credits (app/docs/CREDITS.md): about how many credits a month, at the platform's credit rate */
@@ -1563,6 +1567,48 @@ export interface LadderDetail extends LadderCard {
   lineage: Lineage[];
   /** LADDER PACKAGE (2026-11-09): the market this ladder is measured in (null when its rows carry no country) */
   market?: LadderMarketInfo | null;
+  /** CR23-L: what the client can do when the ladder has no pages left (or is stuck); absent otherwise */
+  waysForward?: LadderWaysForward | null;
+}
+
+/** CR23-L (client report 2026-11-23): one page of a ladder that was left out, and why, in plain words */
+export interface LadderLeftOutPage {
+  keyword: string;
+  kind: 'stopped' | 'set_aside' | 'failed';
+  reason: string;
+}
+
+/** CR23-L: a search that could become a new supporting page of the ladder (already checked: not a search of another page of the website,
+ *  not refused by the keyword rule), with the address it would get */
+export interface LadderCandidate {
+  keyword: string;
+  /** where it comes from: your keyword research, or the ladder's own plan */
+  source: 'research' | 'plan';
+  volume: number | null;
+  kd: number | null;
+  /** the buyer's stage: problem | solution | compare | hire | info */
+  stage: string;
+  /** what the page does: a new page, or improves a page you have */
+  action: 'new' | 'improve';
+  url: string;
+  why: string;
+}
+
+/** CR23-L: the ways forward of a ladder with no pages left (PLAN D7): add supporting pages, improve the main page now, plan it again from
+ *  keyword research (the old ladder is archived when the new plan is saved), stop here (archive) */
+export interface LadderWaysForward {
+  leftOut: LadderLeftOutPage[];
+  candidates: LadderCandidate[];
+  /** why there are no candidates, or where they come from ('' when nothing to say) */
+  candidatesNote: string;
+  /** the live main page, when it can be improved now (null when it is not live, or was improved in the last 4 weeks) */
+  improveMain: { keyword: string; url: string; position: number | null; pageType: string } | null;
+  /** the main page was published or improved recently: the date, so the panel says to give Google time ('' when not) */
+  mainChangedAt: string;
+  /** plan it again: the main keyword and its market (the run costs a ladder plan; the panel quotes it) */
+  replan: { keyword: string; country: string } | null;
+  /** the weekly rank check's own proposal for a stuck ladder (G32), when it made one */
+  proposal: { headline: string; reason: string; options: { action: string; title: string; detail: string }[] } | null;
 }
 
 export interface NeedsYouItem {
@@ -1580,7 +1626,9 @@ export interface NeedsYouItem {
     /** W0-D (2026-10-29): a page held for the client's OK before writing (the verdict scored the keyword under 50, or the website already has a page for it) */
     | 'hold'
     /** KI (2026-11-08, A1): keyword intelligence on an On website: choose your competitors, quick wins found (ids `ki:competitors`, `ki:quick-wins`) */
-    | 'ki';
+    | 'ki'
+    /** CR23-L (2026-11-23): a keyword ladder has no pages left to write while pages were left out: its ways forward */
+    | 'ladder_pages';
   severity: 'warning' | 'info';
   title: string;
   detail: string;

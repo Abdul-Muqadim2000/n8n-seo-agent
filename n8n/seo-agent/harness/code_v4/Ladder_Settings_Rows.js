@@ -271,7 +271,8 @@ for (const r of rowsOf('Load Domain Ladders')) { const lid = String(r.ladder_id 
 const existing = [...starts.entries()].map(([lid, x]) => ({ ladder_id: lid, start: x.start, head: x.head, st: settingOf.get(lid) || null }));
 let top = Math.max(0, ...[...settingOf.values()].map(r => prio(r) || 0));   // every priority of the site, the app's own row for this ladder included
 const out = [];
-for (const e of existing.filter(e => !prio(e.st)).sort((a, b) => a.start.localeCompare(b.start) || a.ladder_id.localeCompare(b.ladder_id))) {
+// CR23-L (D13, devaicon.com settings 12): an archived ladder is never written again here (its status could only come back as active)
+for (const e of existing.filter(e => !prio(e.st) && lc(e.st && e.st.status) !== 'archived').sort((a, b) => a.start.localeCompare(b.start) || a.ladder_id.localeCompare(b.ladder_id))) {
   top += 1;
   out.push(row(e.st ? { ...e.st, priority: top, chosen_by: lc(e.st.chosen_by) || rowChooser.get(e.ladder_id) || '' } : { ladder_id: e.ladder_id, head_keyword: e.head, mode: '', priority: top, status: '', plan_type: '', reach: null, source: 'system', chosen_by: rowChooser.get(e.ladder_id) || '' }));   // '' only for a legacy ladder
 }

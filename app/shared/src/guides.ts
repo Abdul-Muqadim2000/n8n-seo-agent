@@ -3420,6 +3420,39 @@ export const GUIDES = [
     keywords: ['held', 'waits', 'needs your ok', 'write it anyway', 'score', 'duplicate', 'existing page', 'improve'],
   },
   {
+    id: 'ladder-ways-forward',
+    area: 'autopilot',
+    title: 'A keyword ladder with no pages left to write',
+    why: 'A keyword ladder climbs to its main keyword one supporting page at a time. When every page that is left was stopped by our check, set aside as the wrong search, or stopped without a result, nothing is left to write and the ladder cannot climb further on its own plan. Its page says which pages were left out and why, and offers four ways forward.',
+    where: 'Pipeline > the ladder > Ways forward, and Pipeline > Needs you',
+    minutes: 5,
+    steps: [
+      {
+        title: 'Read what was left out',
+        body: 'The ladder\'s page lists each page that was not written and why: our check advised against it, it was not the right search for this ladder, or its writing stopped without a result.',
+      },
+      {
+        title: 'Add supporting pages',
+        body: 'We suggest searches from your keyword research on the same topic that no page of your website covers yet, each with the address it would get. **Add to this ladder** puts it in the plan: an Auto ladder writes it in your weekly run, a Manual one asks for your OK. You can also type your own search.',
+      },
+      {
+        title: 'Or improve the main page now',
+        body: '**Improve the main page** rewrites your live main page at its own address. It is not offered for a few weeks after the page was published or improved: Google needs time to read it again.',
+      },
+      {
+        title: 'Or plan it again, or stop here',
+        body: '**Plan it again** makes a new plan for the same main keyword from your keyword research; this ladder is archived when the new plan arrives. **Stop here** archives the ladder: no new pages, and its live pages keep their weekly rank check.',
+      },
+    ],
+    done: 'A new page is planned, the main page is being improved, a new plan is on its way, or the ladder is archived. The item leaves Needs you.',
+    trouble: [
+      { q: 'No searches are suggested', a: 'Your keyword research holds no search on this topic that your website does not cover yet, or keyword research is not switched on for your website. Type your own search, or plan the ladder again.' },
+      { q: 'A search I typed was refused', a: 'Another page of your website already answers the same search, or it was left out of this ladder for a reason. One search needs one page: improve that page instead, or choose another search.' },
+    ],
+    related: ['keyword-not-planned', 'page-held', 'coming-up-plan'],
+    keywords: ['ladder', 'no pages left', 'nothing left', 'ways forward', 'set aside', 'stopped', 'add pages', 'plan again', 'archive', 'stuck'],
+  },
+  {
     id: 'page-not-ready',
     area: 'autopilot',
     title: 'Finish a page that is not ready to publish',

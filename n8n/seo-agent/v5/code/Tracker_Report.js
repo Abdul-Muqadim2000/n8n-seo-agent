@@ -183,7 +183,10 @@ for (const [id, items] of byLadder) {
   // page, is not a page to write or improve, and does not hold its rung open (it is not set aside either: the client can still write it anyway)
   const STOPPED = ['stopped', 'merged', 'archived'];
   const stoppedKw = new Set(rowsK.filter(r => STOPPED.includes(String(rowOf(r.keyword).status || r.status || '').toLowerCase())).map(r => r.keyword));
-  const holdKw = new Set([...asideKw, ...stoppedKw]);
+  // CR23-L (client report 2026-11-23, techand.ai "crm for customers"): a rung published although our check advised against it, whose own note says
+  // to remove it or redirect it, is never a page to "write or improve" (the 11-19 report asked exactly that)
+  const removeKw = new Set(rowsK.filter(r => /consider removing it or redirecting it/i.test(String(rowOf(r.keyword).status_note || ''))).map(r => r.keyword));
+  const holdKw = new Set([...asideKw, ...stoppedKw, ...removeKw]);
   const rungs = rungStats(holdKw);   // C-12: set-aside rungs neither count as pages of their rung nor keep it from being reached
   // R87: a ladder whose MAIN keyword is set aside — by this check, by the plan, or already on its row — is paused: nothing asks for its
   // rungs (they exist only to climb towards that keyword), the head's row is written back `set_aside` with the reason, and the next step
@@ -219,6 +222,12 @@ for (const [id, items] of byLadder) {
   // asked before "write the main page", which used to match first and made this branch unreachable
   const mainNotReady = !!topRow && !mainLive && !mainWritten && !!notReadyOf(topRow.keyword);   // R111
   const ladderState = ladderStateOf(id);
+  // CR23-L: what is left of this ladder (one rule with the cadence and the app), and when its main page was last published or improved
+  const lstT = LRU.ladderState(ladderRows.filter(l => l.ladder_id === id).map(lr => { const st = String(lr.status || '').toLowerCase();
+    return { keyword: lr.keyword, rung: lr.rung, status_note: lr.status_note, status: asideKw.has(lr.keyword) ? 'set_aside' : ['stopped', 'failed', 'set_aside'].includes(st) ? st
+      : st === 'merged' || st === 'archived' ? 'merged' : !st || st === 'planned' ? (logOf(lr.keyword) ? 'published' : 'planned') : st }; }), { won: done });
+  const mainRecent = topRow ? (pubLog.filter(l => normK(l.keyword) === normK(topRow.keyword) && (!l.domain || normD(l.domain) === normD(head.domain)) && String(l.published_at || ''))
+    .map(l => String(l.published_at)).filter(t => Number.isFinite(Date.parse(t)) && Date.parse(nowCheck) - Date.parse(t) < 28 * 864e5 && Date.parse(t) <= Date.parse(nowCheck) + 864e5).sort().pop() || '') : '';
   if (ladderState) next = { action: 'paused', rung: 4, main_page: mainLive ? 'live' : 'planned', reason: ladderState === 'archived' ? 'archived' : 'paused_by_owner',
     text: (ladderState === 'archived' ? 'This ladder is archived' : 'This ladder is paused') + ' on your Pipeline page, so none of its pages is written or asked for'
       + (ladderState === 'archived' ? '.' : ' until you resume it.') + ' The pages that are already live keep being checked.', pages: [] };
@@ -232,6 +241,15 @@ for (const [id, items] of byLadder) {
     text: (mainFirst ? (rungs.length ? 'This plan writes the main page first: ' : 'The main page is the whole ladder for now: ') : 'Every rung is in the top 10: ') + 'write the main page "' + head.keyword + '"' + (rungs.length && mainFirst ? '; its supporting pages follow once it is live' : '') + '.', pages: [pageOf(topRow)] };
   else if (topRow && mainWritten && !mainLive && (mainFirst || allIn)) next = { action: 'publish_top', rung: 4, main_page: 'written', publish_url: topRow.target_url || '',
     text: 'The main page "' + head.keyword + '" is written but not live yet: publish it' + (topRow.target_url ? ' at ' + topRow.target_url : '') + '. Nothing climbs until it is published' + (rungs.length && mainFirst ? ', and its supporting pages wait for it' : '') + '.', pages: [] };
+  // CR23-L (client report 2026-11-23, techand.ai): a ladder with nothing left to write (LRU.ladderState: nothing planned or on its way, pages left
+  // out) was told "work on rung 2" or "improve the main page" two days after its main page was improved. It now says what was left out, and the
+  // ways forward the app offers (new supporting pages, a new plan from keyword research, stop here); a main page improved in the last 4 weeks is
+  // never asked to be improved again.
+  else if (lstT.exhausted) next = { action: 'refill', rung: 0, main_page: mainLive ? 'live' : mainWritten ? 'written' : 'planned', left_out: lstT.left_out,
+    text: 'Nothing is left to write in this ladder: ' + lstT.left_out + ' planned page' + (lstT.left_out === 1 ? ' was' : 's were') + ' left out ('
+      + ['stopped', 'set_aside', 'failed'].flatMap(k => lstT.closed[k].map(c => '"' + c.keyword + '": ' + (k === 'stopped' ? 'our check advised against it' : k === 'failed' ? 'its writing stopped without a result' : 'not the right search for this ladder'))).join('; ')
+      + '). ' + (mainRecent ? 'The main page was last published or improved on ' + mainRecent.slice(0, 10) + ', so give Google a few weeks to read it again before changing it. ' : '')
+      + 'Choose new supporting pages, plan the ladder again from your keyword research, or stop it here: the ways forward are on the ladder\'s page in the app.', pages: [] };
   else if (pending) {
     const target = rowsK.filter(x => x.rung === pending.rung && !holdKw.has(x.keyword));   // R16: never ask for a page we should not write; section 189: nor one our check stopped
     next = { action: 'write_rung_' + pending.rung, rung: pending.rung, main_page: mainLive ? 'live' : mainWritten ? 'written' : 'planned',
@@ -239,7 +257,9 @@ for (const [id, items] of byLadder) {
         return '"' + t.keyword + '"' + (() => { const nr = notReadyOf(t.keyword); const st = SM.pageStep({ keyword: t.keyword, covered_url: c ? c.url : '', written: ['writing', 'written', 'not_ready'].includes(t.status) && writtenOf(t.keyword), not_ready: !!nr, reasons: nr ? nr.qa_reasons : '', started: t.status === 'writing' });   // C-7: one page state, the Site Tracker's too
           return st.text ? ' (' + st.text + ')' : ''; })(); }).join(', ') + '.',
       pages: target.map(t => { const c = coveredBy(t); return c ? { ...pageOf(t), status: 'improve', target_url: c.url, covered_by: c.url } : pageOf(t); }) };
-  } else { const cTop = topRow ? coveredBy(topRow) : null;   // D11: the page that answers the main keyword may be one the site already had
+  } else if (mainRecent && mainLive) next = { action: 'wait_top', rung: 4, main_page: 'live',   // CR23-L: improved in the last 4 weeks: never "improve it" again yet
+      text: 'The main page "' + head.keyword + '" was last published or improved on ' + mainRecent.slice(0, 10) + ': Google needs a few weeks to read it again, so nothing more is asked of it before ' + new Date(Date.parse(mainRecent) + 28 * 864e5).toISOString().slice(0, 10) + '. The weekly check keeps following its position.', pages: [] };
+  else { const cTop = topRow ? coveredBy(topRow) : null;   // D11: the page that answers the main keyword may be one the site already had
     next = { action: 'improve_top', rung: 4, main_page: 'live',
       text: (allIn ? 'Every rung is in the top 10 and the main page is live' : 'The main page is live') + ': improve the main page "' + head.keyword + '"' + (cTop ? ' — it is ' + cTop.url + ', the page the site already has for this search' : '') + (() => { const ru = String((topRow && topRow.url) || ''), rp = topRow ? Number(topRow.current) : 0;   // C-13: the page Google ranks, when it is another one
         return ru && rp > 0 && ukeyT(ru) !== ukeyT(cTop ? cTop.url : (topRow.target_url || '')) && !MV.samePage(ru, cTop ? cTop.url : (topRow.target_url || ''), movesT) ? '. Google ranks a different page of yours for this search: ' + ru + ' (#' + rp + '). Decide which of the two answers it, improve that one and link the other to it (one search, one page)' : ''; })() + ' (depth, internal links from the rung pages, links from other sites) and keep it fresh.',

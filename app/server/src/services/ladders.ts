@@ -515,7 +515,9 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
         ...((rr) => ({ action: rr.state === 'improve' ? ('improve' as const) : rr.state === 'new' ? ('new' as const) : (r.page_exists === true || s(r.page_exists) === 'true') ? ('improve' as const) : ('new' as const),
           why: s((r as LadderRow & { target_why?: unknown }).target_why) || rr.why,
           stage: s((r as LadderRow & { stage?: unknown }).stage),
-          ...(['stopped', 'failed', 'merged'].includes(rr.state) ? { reason: rr.why } : {}) }))(rungReason(r as unknown as Record<string, unknown>)),
+          // CR23-L: a set-aside rung shows its own reason too (the 11-10 repair set two aside for another reason than the keyword rule); the
+          // repair's promise "it is re-planned from keyword research" is dropped (no code did it: the ladder's ways forward do)
+          ...(['stopped', 'failed', 'merged', 'set_aside'].includes(rr.state) ? { reason: leftOutReason(rr.why) } : {}) }))(rungReason(r as unknown as Record<string, unknown>)),
         publishedUrl,
         position: counted.latest,
         previousPosition: counted.previous,
@@ -676,7 +678,7 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
       now,
     });
     const count = (st: LadderPageState) => pages.filter((p) => p.state === st).length;
-    const counts = { total: pages.length, published: count('published'), waiting: count('waiting'), writing: count('writing'), planned: count('planned') + count('gated') };
+    const counts = { total: pages.length, published: count('published'), waiting: count('waiting'), writing: count('writing'), planned: count('planned') + count('gated'), ...((k) => (k ? { leftOut: k } : {}))(count('stopped') + count('set_aside') + count('failed')) };
     const valid = b.headHistory;
     const headPosition = valid.length ? valid[valid.length - 1].position : null;
     const headPage = pages.find((p) => norm(p.keyword) === norm(b.head)) ?? pages.find((p) => p.rung === 4);
@@ -843,6 +845,8 @@ function nextStep(
   if (status === 'queued') return { kind: 'wait', text: 'Queued: it starts when a ladder ahead of it is won, fully written or paused', at: null };
   if (status === 'won') return { kind: 'check', text: 'Won: the rank check keeps an eye on it', at: sched.rankNextAt };
   if (status === 'needs_you') return { kind: 'publish', text: waiting ? waitingText : 'Waiting for you: publish the waiting pages', at: null };
+  // CR23-L (client report 2026-11-23): nothing left to write while pages were left out is never "Every page is written"
+  if (status === 'no_pages_left') return { kind: 'add_pages', text: 'Nothing left to write: choose a way forward on this ladder\'s page', at: null };
   const writing = pages.find((p) => p.state === 'writing');
   if (writing) return { kind: 'write', text: `Writing ${q(writing.keyword)} now`, at: null };
   const firstPlanned = pages.find((p) => p.state === 'planned');
@@ -867,16 +871,22 @@ function nextStep(
       at: null,
     };
   if (pages.some((p) => p.state === 'gated')) return { kind: 'wait', text: 'The main page waits until half of the supporting pages are live', at: null };
-  if (sched.rankNextAt) return { kind: 'check', text: 'Every page is written: next rank check', at: sched.rankNextAt };
-  return { kind: 'none', text: 'Every page is written', at: null };
+  // CR23-L: a stuck ladder whose other pages were left out has nothing to write either: its ways forward, not "every page is written"
+  if (pages.some((p) => p.state === 'stopped' || p.state === 'set_aside' || p.state === 'failed')) return { kind: 'add_pages', text: 'Nothing left to write: choose a way forward on this ladder\'s page', at: null };
+  if (sched.rankNextAt) return { kind: 'check', text: 'All pages are live: next rank check', at: sched.rankNextAt };
+  return { kind: 'none', text: 'All pages are live', at: null };
 }
 
 // ---------------- Needs you (the ladders' part) ----------------
 
+/** CR23-L: a left-out rung's reason in the client's words: the repair's promise "it is re-planned from keyword research" is dropped (no code
+ *  re-plans a stored ladder; the ladder page's ways forward do). Pure. */
+export const leftOutReason = (why: string): string => String(why || '').replace(/[;,.]?\s*it is re-planned from keyword research\.?$/i, '');
+
 /** the same words: "e invoicing in uae" and "UAE e-invoicing" */
 const sameSearch = (a: string, b: string) => keywordTokens(a).sort().join(' ') === keywordTokens(b).sort().join(' ');
 
-const KIND_RANK: Record<NeedsYouItem['kind'], number> = { connection: 0, keyword: 1, profile: 1.5, proposal: 2, level: 3, recheck: 4, pileup: 5, publish: 6, failed: 7, duplicate: 8, overlap: 9, approve: 10, ai_panel: 11, questions: 6.5, site_task: 6.8, hold: 5.5, ki: 11.5 };   // W0-D: a page that waits for the client's OK comes before the pages to publish   // site tasks: a step on the website comes after the pages and their questions   // H3: questions on a written page come after the pages to publish   // AI-FOCUS: the AI panel's decisions come after the pages
+const KIND_RANK: Record<NeedsYouItem['kind'], number> = { connection: 0, keyword: 1, profile: 1.5, proposal: 2, level: 3, recheck: 4, pileup: 5, publish: 6, failed: 7, duplicate: 8, overlap: 9, approve: 10, ladder_pages: 10.5, ai_panel: 11, questions: 6.5, site_task: 6.8, hold: 5.5, ki: 11.5 };   // W0-D: a page that waits for the client's OK comes before the pages to publish   // site tasks: a step on the website comes after the pages and their questions   // H3: questions on a written page come after the pages to publish   // AI-FOCUS: the AI panel's decisions come after the pages
 
 /** Most urgent first: warnings, then by kind. */
 export function sortNeedsYou(items: NeedsYouItem[]): NeedsYouItem[] {
@@ -974,6 +984,19 @@ export function ladderNeedsYou(b: LadderBuild, cs: { creditValueUsd: number; mar
         });
       }
     }
+
+  // CR23-L (client report 2026-11-23, techand.ai): a ladder with nothing left to write while pages were left out asks the client for a way forward
+  for (const c of b.cards)
+    if (c.status === 'no_pages_left' && !c.archived)
+      out.push({
+        id: `ladder_pages:${c.id}`,
+        kind: 'ladder_pages',
+        severity: 'info',
+        title: `Your ladder for ${q(c.head)} has nothing left to write`,
+        detail: c.statusText,
+        action: { label: 'See the ways forward', ladderId: c.id },
+        ladderId: c.id,
+      });
 
   // Manual ladders: the next page waits for the person's OK (the button opens Write now with the ladder fields)
   for (const a of b.awaiting) {

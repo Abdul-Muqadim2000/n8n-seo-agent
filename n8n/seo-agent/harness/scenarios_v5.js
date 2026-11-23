@@ -19826,5 +19826,6 @@ await require('./scenarios_cr17_c')({ H, run, mock, store, guard, reset, begin }
 await require('./scenarios_cr17_i')({ H, run, mock, store, guard, reset, begin });   // CR17I1 (client report 2026-11-17, F8, package I): the weekly report counts the searches checked on Google once (ladder + your list) and the other written pages apart
 await require('./scenarios_cr17_f')({ H, run, mock, store, guard, reset, begin });   // CR17F1-CR17F8 (client report 2026-11-17 C5, section 196): one competitor role (CMP.role) for every path, one competitor list per site, KI service balance, retired prospects
 await require('./scenarios_cr17_fxs')({ H, run, mock, store, guard, reset, begin });   // CR17FXS1-CR17FXS2 (CR17 review fixes, FX-SERVER): Track my site clears an emptied competitor / brand list in the engine too (section 201); a delete never removes another website's rows keyed by a shared engine id (purge_ids, section 200)
+await require('./scenarios_cr23_l')({ H, run, mock, store, guard, reset, begin });   // CR23L1-CR23L3 (client report 2026-11-23, techand.ai "the CRM ladder is stuck", package CR23-L, build section 204): a ladder with no pages left is reported by the cadence, the Rank Tracker says so (refill) and never asks to improve a main page it just improved
 H.report();
 })();

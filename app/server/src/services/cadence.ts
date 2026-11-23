@@ -459,6 +459,9 @@ export interface CadencePlan {
   won: string[];
   /** ladders whose gated main page is all that is left */
   waitingForSupport: string[];
+  /** CR23-L (client report 2026-11-23, mirror of Cadence_Plan.js `ladders_exhausted`): active ladders with nothing planned or on its way while
+   *  pages were left out (stopped, set aside, failed): no page is written for them, and Coming up says so */
+  exhausted?: { ladderId: string; head: string; live: number; total: number; leftOut: { keyword: string; kind: 'stopped' | 'set_aside' | 'failed'; reason: string }[] }[];
   pausedReason: '' | 'pileup' | 'site_paused';
   /** distinct keywords written and not published (the pile-up count) */
   waitingPublish: number;
@@ -1387,6 +1390,12 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     queued: queued.map((x) => x.id),
     won: info.filter((x) => x.won || x.status === 'won').map((x) => x.id),
     waitingForSupport: info.filter((x) => x.mainWaiting && (x.status === 'active' || x.status === 'queued') && !x.won).map((x) => x.id),
+    // CR23-L: the engine's rule (LRU.ladderState), the same ladders as Cadence_Plan.js `ladders_exhausted`
+    exhausted: info
+      .filter((x) => (x.status === 'active' || x.status === 'queued' || x.status === 'stuck') && !x.won && !x.headSetAside)
+      .map((x) => ({ x, st: LRU.ladderState(x.rows, { won: x.won }) }))
+      .filter((o) => o.st.exhausted)
+      .map(({ x, st }) => ({ ladderId: String(x.id), head: x.head, live: st.live.length, total: st.total, leftOut: (['stopped', 'set_aside', 'failed'] as const).flatMap((kind) => st.closed[kind].map((c) => ({ keyword: c.keyword, kind, reason: c.reason }))) })),
     pausedReason,
     waitingPublish: W.keys.size,
     waitingKeywords: W.list.map((w) => w.keyword),

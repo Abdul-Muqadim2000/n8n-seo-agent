@@ -389,6 +389,14 @@ for (const s of list) {
     return { id, rows, top, head, mode, status, plan_type, priority, start, chosen_by, chosen_ok, head_position, head_url, won, won_checks: lastN.length, support: support.length, published, gate_open, main_waiting, remaining, eligible, recheck_due };
   }).sort((a, b) => a.priority - b.priority || String(a.start).localeCompare(String(b.start)) || String(a.id).localeCompare(String(b.id)));
   // R-K2: the ladders the client chose (any status except archived: a won ladder still tells us their topics)
+  // CR23-L (client report 2026-11-23, techand.ai): a ladder with nothing planned and nothing on its way, whose other pages were left out (stopped by
+  // our check, set aside, failed), gave no candidate and no word: the client read "Every page is written". It is reported (LRU.ladderState) with
+  // what was left out, so the app says "No pages left" and offers its ways forward. Mirror: app/server/src/services/cadence.ts (exhausted).
+  const ladders_exhausted = info.filter(x => ['active', 'queued', 'stuck'].includes(x.status) && !x.won && !x.head_aside).map(x => ({ x, st: LRU.ladderState(x.rows, { won: x.won }) }))
+    .filter(o => o.st.exhausted).map(({ x, st }) => ({ ladder_id: x.id, head: x.head, live: st.live.length, total: st.total,
+      left_out: ['stopped', 'set_aside', 'failed'].flatMap(k => st.closed[k].map(c => ({ keyword: c.keyword, rung: c.rung, kind: k, reason: c.reason }))) }));
+  const exhaustedText = ladders_exhausted.length ? 'the keyword ladder "' + ladders_exhausted[0].head + '" has no pages left to write (' + ladders_exhausted[0].left_out.length + ' planned page' + (ladders_exhausted[0].left_out.length === 1 ? ' was' : 's were') + ' left out): choose a way forward on its page in the app'
+    + (ladders_exhausted.length > 1 ? ', and ' + (ladders_exhausted.length - 1) + ' more ladder' + (ladders_exhausted.length === 2 ? '' : 's') + ' too' : '') : '';
   const clientLadders = info.filter(x => clientIds.has(String(x.id)));
   const waiting_for_keyword = level < 3 && !clientLadders.length;
   const writable = info.filter(x => ['active', 'queued'].includes(x.status) && !x.won);
@@ -772,6 +780,7 @@ for (const s of list) {
     ai_pages: { per_month: aiQuota, used_this_month: aiUsed, this_week: !!aiPick && picks.includes(aiPick), next: aiCand ? { keyword: aiCand.keyword, source: aiCand.source, target_id: aiCand.target_id, why: aiCand.why } : null, queued: aiQueue.length, on_top: level === 3 },
     queued_ladders: queued.map(x => ({ ladder_id: x.id, head: x.head, priority: Number.isFinite(x.priority) ? x.priority : null, reason: 'max_active' })),
     won_ladders: info.filter(x => x.won || x.status === 'won').map(x => ({ ladder_id: x.id, head: x.head, position: x.head_position, checks: x.won_checks })),
+    ladders_exhausted,   // CR23-L
     waiting_for_support: info.filter(x => x.main_waiting && ['active', 'queued'].includes(x.status) && !x.won).map(x => ({ ladder_id: x.id, head: x.head, published: x.published, supporting: x.support, needed: Math.ceil(x.support / 2), head_position: x.head_position })),
     // AIR (on only; an off or shadow website's output carries no such key): the reserved slot, the honoured topic verdicts, the protected pages
     ...(airOn ? { air: { mode: 'on', reserve: airReserve, reserved: airPick ? { keyword: airPick.keyword, source: airPick.source, target_id: airPick.target_id || '' } : null,
@@ -786,7 +795,7 @@ for (const s of list) {
     const reasonP = waiting_for_keyword ? 'waiting for your first keyword: choose the keyword you want to be found for' + (picks.length ? '; until then only what you approved is written' : profileP ? '; and ' + profileP : ', nothing is written until then')
       : paused_reason ? waitingKw.size + ' written pages are waiting to be published (limit ' + cfg.max_waiting + '): nothing new is written until they are'
       : profileP ? profileP
-      : !pages ? 'no pages a week are set for this website' : !picks.length ? 'nothing to write automatically in this cycle' : '';
+      : !pages ? 'no pages a week are set for this website' : !picks.length ? 'nothing to write automatically in this cycle' + (exhaustedText ? '; ' + exhaustedText : '') : '';
     out.push({ json: { preview: true, dry_run: true, site_id: s.site_id, domain: s.domain, email: s.email || '', callback_url: s.callback_url || '', country: s.country || '',
       request_id: cycle_request_id || 'prev_' + week.replace(/-/g, '') + '_' + s.site_id.replace(/^site_/, ''), pages_per_week: pages, items, reason: reasonP, upcoming, pending_publish: pending, candidates: uniq.length, week,
       est_ai_usd: 0, est_dfs_usd: 0, ...facts } });   // a preview spends nothing: the run ledger reserves 0 for it
@@ -805,7 +814,7 @@ for (const s of list) {
         ...(p.ai_target ? { ai_target: p.ai_target } : {}),
         ...(p.source === 'ladder' ? { ladder_id: p.ladder_id, ladder_rung: p.rung, ladder_head: p.head, ladder_page_no: p.page_no, ladder_target_url: p.target_url || '', ladder_links: (p.links || []).map(l => ({ url: l.url, path: String(l.url).replace(/^https?:\/\/[^\/]+/i, '') || '/', role: l.role, keyword: l.keyword, planned: true })) } : {}) } } }); });
   const dropped = set_aside.filter(x => x.dropped);   // R16: a rung nobody should write is a reason to report, not to go quiet
-  if (!picks.length && (isCycle || paused_reason || waiting_for_keyword || heldForProfile.length || awaiting_approval.length || suggestions.length || facts.waiting_for_support.length || dropped.length || facts.paused_ladders.length)) {
+  if (!picks.length && (isCycle || paused_reason || waiting_for_keyword || heldForProfile.length || awaiting_approval.length || suggestions.length || facts.waiting_for_support.length || dropped.length || facts.paused_ladders.length || ladders_exhausted.length)) {
     const fixK = new Set(needs_fix.map(w => norm(w.keyword)));
     const profileR = heldForProfile.length ? READY.REASON + ': ' + heldForProfile.length + ' page' + (heldForProfile.length === 1 ? '' : 's') + ' ' + (heldForProfile.length === 1 ? 'is' : 'are') + ' ready to write once you add ' + readiness.missing_text + ' (Website settings); nothing is written or charged until then' : '';
     const reason = waiting_for_keyword ? 'waiting for your first keyword: choose the keyword you want to be found for, nothing is written until you do'
@@ -815,7 +824,8 @@ for (const s of list) {
       : !pages ? 'no pages a week are set for this website, so nothing is written at any autopilot level'
       : profileR ? profileR
       : (pages && !room && spent) ? 'this cycle\'s ' + pages + ' page' + (pages === 1 ? '' : 's') + ' a week ' + (spent === 1 ? 'is' : 'are') + ' already used: ' + budget.spent_keywords.map(x => '"' + x.keyword + '" (' + x.how + ')').join(', ')
-      : dropped.length ? 'nothing to write automatically this week; ' + dropped.length + ' planned page(s) set aside: ' + dropped.slice(0, 3).map(x => x.note).join(' | ')
+      : (dropped.length || exhaustedText) ? 'nothing to write automatically this week' + (exhaustedText ? '; ' + exhaustedText : '')   // CR23-L: a ladder with no pages left is said first
+        + (dropped.length ? '; ' + dropped.length + ' planned page(s) set aside: ' + dropped.slice(0, 3).map(x => x.note).join(' | ') : '')
       : 'nothing to write automatically this week';
     out.push({ json: { nothing_to_do: true, report_only: true, reason, site_id: s.site_id, domain: s.domain, email: s.email || '', callback_url: s.callback_url || '', country: s.country || '', request_id: cycle_request_id || ridOf(0),
       pages_per_week: pages, upcoming, pending_publish: pending, candidates: uniq.length, dry_run, week, ...facts } });

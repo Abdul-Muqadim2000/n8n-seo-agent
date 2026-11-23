@@ -20,6 +20,7 @@ import {
   TrendingDown,
   TrendingUp,
   Trophy,
+  Signpost,
 } from 'lucide-react';
 import { CHANGE_TEST_METHOD, CHANGE_VERDICT_TONES, compactNumber, type LadderDetail, type LadderPage, type LadderTimelineEvent } from '@seo/shared';
 import { formatCredits } from '@/lib/credits';
@@ -40,6 +41,7 @@ import { plural, sortByDate } from './_components/format';
 import { PositionHistoryCard, type HistoryLine } from './_components/history';
 import { ranked } from './_components/positions';
 import { Climb } from './_components/pipeline/climb';
+import { WaysForward } from './_components/pipeline/ways-forward';
 import { LadderStatusBadge, ModeChip, monthsText, PLAN_HINT, PLAN_LABEL, PositionChange, positionWords, fmtShortDay, sparkRows, useSiteZone, validDate } from './_components/pipeline/common';
 import { DeleteLadderButton, LadderModeSwitch, LadderPauseButton, MODE_HELP } from './_components/pipeline/controls';
 import { HeroMeter, WarnLine } from './_components/pipeline/home';
@@ -100,7 +102,7 @@ function Ladder({ ladder: l, back }: { ladder: LadderDetail; back: ReactNode }) 
   const admin = can('admin');
   const [writing, setWriting] = useState<WriteNowItem | null>(null);
   const series = sparkRows(l.headSeries);
-  const liveHint = [l.counts.waiting ? `${l.counts.waiting} waiting for you to publish` : '', l.counts.writing ? `${l.counts.writing} being written` : '', l.counts.planned ? `${l.counts.planned} planned` : ''].filter(Boolean).join(' · ');
+  const liveHint = [l.counts.waiting ? `${l.counts.waiting} waiting for you to publish` : '', l.counts.writing ? `${l.counts.writing} being written` : '', l.counts.planned ? `${l.counts.planned} planned` : '', l.counts.leftOut ? `${l.counts.leftOut} left out` : ''].filter(Boolean).join(' · ');
   const meta = [
     l.country,
     // a plan without supporting pages (narrow topic: no long-tail keywords in the data) is the main page only, written first
@@ -222,6 +224,9 @@ function Ladder({ ladder: l, back }: { ladder: LadderDetail; back: ReactNode }) 
 
         <Climb ladder={l} onWrite={setWriting} />
 
+        {/* CR23-L (2026-11-23): no pages left (or stuck): what was left out and the ways forward */}
+        {l.waysForward && <WaysForward ladder={l} onWrite={setWriting} />}
+
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] xl:items-start">
           <Timeline events={l.timeline ?? []} />
           <div className="min-w-0 space-y-4">
@@ -246,6 +251,7 @@ const NEXT_ICON: Record<LadderDetail['next']['kind'], ReactNode> = {
   check: <Activity />,
   wait: <Hourglass />,
   none: <CheckCircle2 />,
+  add_pages: <Signpost />,   // CR23-L
 };
 
 /** The hero's headline: how many pages are live and where the main keyword stands. */
