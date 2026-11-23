@@ -508,6 +508,20 @@ const airKilled = (rows: { key?: string; value?: unknown }[] | undefined) => (ro
 
 const EMPTY_BUDGET = (pages: number, from: number) => ({ pagesPerWeek: pages, spent: 0, room: pages, windowStart: new Date(from).toISOString(), ladderStartWindow: new Date(from).toISOString(), spentKeywords: [] });
 const urlKey = (u: unknown) => S(u).toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+/** CR23-F: who holds a page this week (Cadence_Plan.js pageHeld): a page of this plan, an earlier run still writing it, held for the client's OK, or one that changed it */
+export interface CadenceHolder {
+  kind: 'plan' | 'running' | 'held' | 'earlier';
+  keyword: string;
+  /** the earlier run's start day (YYYY-MM-DD), '' for a page of this plan */
+  at: string;
+}
+/** CR23-F: the hold's reason, word for word the engine's (Cadence_Plan.js holdWhy) */
+export function cadenceHoldWhy(url: string, h: CadenceHolder | null): string {
+  if (h?.kind === 'running') return `; an earlier page run for "${h.keyword}" is still writing ${url} (started ${h.at}), so it waits`;
+  if (h?.kind === 'held') return `; an earlier page run for "${h.keyword}" on ${url} waits for your OK (${h.at}), and a page is changed only once a week, so it waits`;
+  if (h?.kind === 'earlier') return `; a page for "${h.keyword}" already changed ${url} on ${h.at}, and a page is changed only once a week, so it waits`;
+  return `; another page of this week's plan${h?.keyword ? ` ("${h.keyword}")` : ''} already rewrites ${url}, so it waits`;
+}
 const MAIN_WHY = '; it is your homepage or a main menu page, so it is only suggested and never rewritten on its own';
 
 /** The Content Cadence's plan for one website at `now` (Cadence_Plan.js for one site). */
@@ -1167,27 +1181,34 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   // run started in the last 7 days (AI ranking `on`), waits as a suggestion with the reason. The in-run rule holds for EVERY website.
   const pageOfPick = (x: Cand) => urlKey(x.existingPageUrl || '');
   const urlHeld: Cand[] = [];
-  const weekU = new Map<string, string>();
+  // CR23-F (the engine's rule, Cadence_Plan.js; INV_1 T7 / D2): the hold names its REAL holder, and a run of the last 7 days that stopped before
+  // it wrote the page (failed, or still `started` past the in-flight hours: canceled, crashed) changed nothing on the page, so it holds nothing
+  const stoppedRun = (l: ContentLogRow) => !S(l.published_url) && (S(l.status) === 'failed' || (S(l.status) === 'started' && !inFlight(l.started_at)));
+  const weekU = new Map<string, ContentLogRow>();
   for (const l of airOn ? slog : [])
-    if (at - ms(l.started_at) < 7 * 864e5)
+    if (at - ms(l.started_at) < 7 * 864e5 && !stoppedRun(l))
       for (const u of [l.existing_page_url, l.published_url]) {
         const k = urlKey(u);
-        if (k && !weekU.has(k)) weekU.set(k, norm(l.keyword));
+        if (k && !weekU.has(k)) weekU.set(k, l);
       }
-  const seenU = new Set<string>();
-  const pageHeld = (p: Cand): boolean => {
+  const seenU = new Map<string, Cand>();
+  const pageHeld = (p: Cand): CadenceHolder | null => {
     const u = pageOfPick(p);
-    if (!u) return false;
-    if (seenU.has(u) || (weekU.has(u) && weekU.get(u) !== norm(p.keyword))) return true;
-    seenU.add(u);
-    return false;
+    if (!u) return null;
+    const mine = seenU.get(u);
+    if (mine) return { kind: 'plan', keyword: mine.keyword, at: '' };
+    const l = weekU.get(u);
+    if (l && norm(l.keyword) !== norm(p.keyword)) return { kind: S(l.status) === 'started' ? 'running' : S(l.status) === 'held' ? 'held' : 'earlier', keyword: S(l.keyword), at: S(l.started_at).slice(0, 10) };
+    seenU.set(u, p);
+    return null;
   };
-  const holdPage = (p: Cand) => urlHeld.push({ ...p, auto: false, why: `${p.why}; another page of this week's plan already rewrites ${p.existingPageUrl}, so it waits` });
+  const holdPage = (p: Cand, h: CadenceHolder | null) => urlHeld.push({ ...p, auto: false, why: `${p.why}${cadenceHoldWhy(p.existingPageUrl, h)}` });
   const picks: Cand[] = [];
   for (const p of pickable) {
     if (picks.length >= room) break;
-    if (pageHeld(p)) {
-      holdPage(p);
+    const h = pageHeld(p);
+    if (h) {
+      holdPage(p, h);
       continue;
     }
     picks.push(p);
@@ -1203,7 +1224,8 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   const aiPick = level === 3 && pages > 0 && aiCand && aiCand === aiTop3 && aiDue && !blocked ? { ...aiCand, auto: true } : null;
   // the level-3 AI page (on top) obeys the one-page-one-rewrite rule too
   if (aiPick) {
-    if (pageHeld(aiPick)) holdPage(aiPick);
+    const h = pageHeld(aiPick);
+    if (h) holdPage(aiPick, h);
     else picks.push(aiPick);
   }
   // AIR RESERVE: the reserved AI ranking page of the week, on top of pages_per_week (never for 0 pages a week, never while blocked). RC-2: an AIR
@@ -1226,7 +1248,7 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
         if (!covered.some((c) => norm(c.keyword) === norm(o.keyword))) covered.push({ keyword: o.keyword, source: o.source, url: cv.url });
         continue;
       }
-      airHeldSug.push({ ...o, why: o.why + (ss ? `; a page of this week's plan already targets the same search ("${ss.keyword}"), so it waits` : `; another page of this week's plan already rewrites ${o.existingPageUrl}, so it waits`) });
+      airHeldSug.push({ ...o, why: o.why + (ss ? `; a page of this week's plan already targets the same search ("${ss.keyword}"), so it waits` : cadenceHoldWhy(o.existingPageUrl, { kind: 'plan', keyword: sp?.keyword ?? '', at: '' })) });
     }
   const airPick = airCand ? { ...airCand, auto: true, why: `${airCand.why}; the reserved AI ranking page of the week (on top of your pages a week)` } : null;
   if (airPick) picks.push(airPick);

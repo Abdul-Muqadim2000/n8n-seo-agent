@@ -2434,7 +2434,7 @@ const AQ = (() => {
   const pathOf = (u) => { const m = S(u).match(/^https?:\/\/[^\/?#]+([^?#]*)/i); return m ? (m[1] || '/') : S(u); };
   const day = (d) => S(d).slice(0, 10);
   const CODES = ['new_page', 'refresh_page', 'writing', 'written', 'live', 'won', 'lower_value', 'fresh_page', 'no_longer_lost', 'off_topic', 'other_market',
-    'same_search_page', 'run_failed', 'ai_rank', 'not_for_site', 'unjudged', 'draft_failed', 'lost_again', 'ladder_page', 'not_asked', 'off_panel', 'kept_by_you', 'too_few', 'suggested'];
+    'same_search_page', 'run_failed', 'ai_rank', 'not_for_site', 'unjudged', 'draft_failed', 'lost_again', 'ladder_page', 'not_asked', 'off_panel', 'kept_by_you', 'too_few', 'suggested', 'shared_search'];
   const reason = (code, args) => { const a = args || {}; const p = a.page_url ? pathOf(a.page_url) : 'your page';
     switch (code) {
       case 'new_page': return 'No page on your website answers this question yet, so a new answer page is planned.';
@@ -2460,6 +2460,8 @@ const AQ = (() => {
       case 'ladder_page': return 'It is written as the keyword ladder page "' + S(a.keyword) + '" (one search, one page).';
       case 'ai_rank': return 'Chosen by AI ranking: ' + (a.page_url ? 'improving ' + p : 'a page that answers it') + ' is the step most likely to get you named here.';
       case 'kept_by_you': return 'You chose not to write a page for it.';
+      // CR23-F (client report 2026-11-23, INV_1 T5): two questions of one search share one target, so one page answers both
+      case 'shared_search': return 'It is the same search as your question "' + S(a.question || a.keyword) + '", so one page answers both' + (a.page_url ? ': your page ' + p : '') + '. No second page is written for it.';
       case 'suggested': return 'It is listed as a suggestion' + (a.page_url ? ': your page ' + p + ' answers it' : '') + ', and no page is written for it on its own.';
       default: return '';
     } };
@@ -2663,15 +2665,41 @@ for (const s of sites) {
   const invTitle = new Map(invMine.map(x => [keyOf(x.url), x]));
   const farMarket = (keyword, u, alsoTitle) => { const x = invTitle.get(keyOf(u)) || { url: u, title: '', h1: '' }; return market ? DUP.otherMarket(keyword, { url: u, title: [x.title, alsoTitle || ''].filter(Boolean).join(' '), h1: x.h1 }, market) : null; };
   const isHeadRow = (l) => LRU.isHeadRow(l);   // review 2026-11-16 (L5): the one rule
+  // CR23-F: one search for two keywords: the question rule (scaffolding out, places as their market) or the ladder's same-search rule (E1 makes
+  // LRU.sameSearch market-aware, PLAN D2: the third argument is ignored by the older two-argument rule)
+  // PLAN D2: the words naming the website's OWN country are dropped, a city stays a search of its own ("crm service provider dubai" and "... abu
+  // dhabi" are two searches; "best crm service providers in the uae" and "crm service provider uae" are one). E1's LRU.sameSearch(a, b, market) is
+  // that rule once it lands; until then the city check below keeps the question rule (which reads every UAE place as the UAE) from merging cities.
+  const OWN_COUNTRY_WORDS = { AE: ['uae', 'u.a.e', 'emirates', 'united arab emirates'], SA: ['ksa', 'saudi', 'saudi arabia'], GB: ['uk', 'united kingdom', 'britain', 'great britain'], US: ['us', 'usa', 'united states', 'america'] };
+  const mIsoQ = (() => { const m = String(market || '').trim(); if (/^[A-Za-z]{2}$/.test(m)) return m.toUpperCase(); const cs = (LRU.CFG && LRU.CFG.countries) || {}; return Object.keys(cs).find(k => String(cs[k]).toLowerCase() === m.toLowerCase()) || ''; })();
+  const ownCountryQ = new Set([String(LRU.countryName ? LRU.countryName(mIsoQ) : '').toLowerCase(), ...(OWN_COUNTRY_WORDS[mIsoQ] || [])].filter(Boolean));
+  const cityKeyQ = (kw) => { let ps = []; try { ps = typeof fitPlaces === 'function' ? fitPlaces(kw) : []; } catch (e) { ps = []; } return ps.map(p => String(p.word || '').toLowerCase()).filter(w => w && !ownCountryQ.has(w)).sort().join('|'); };
+  const sameSearchQ = (a, b) => !!String(a || '').trim() && !!String(b || '').trim() && cityKeyQ(a) === cityKeyQ(b) && (LRU.sameQuestion(a, b) || LRU.sameSearch(a, b, market));
+  // CR23-F (client report 2026-11-23, techand.ai; INV_1 T4 / G5): a question is never parked on a page of ANOTHER search. The ERP cost question
+  // "dynamics erp cost uae" was matched to our CRM guide /insights/dynamics-365-crm-uae (its Search Console queries carry "dynamics", "cost" and
+  // "uae") and settled "already answered, up to date", so it was never worked. A page we wrote or a ladder holds belongs to its own search: it
+  // answers a question only when the question IS that search (or carries a ladder main page's words: LRU.questionPage, the one rule, in the
+  // website's market). A page with no known search of ours (a client page) is judged by the matches below as before. Ownership is read from the
+  // content log (published pages) and the ladder rows holding a live page (published, merged into it, or page_exists).
+  // (E1's SP.ownerOf / SP.mayRefresh is the one ownership rule for every refresh path once it lands; this is its question-side check.)
+  const pageOwners = (u) => { const k = keyOf(u); if (!k) return [];
+    return [...slog.filter(l => String(l.status || '') === 'published' && String(l.published_url || '').trim() && keyOf(l.published_url) === k).map(l => ({ keyword: l.keyword, rung: l.rung })),
+      ...lrowsAll.filter(l => l.target_url && keyOf(l.target_url) === k && (['published', 'merged'].includes(String(l.status || '')) || l.page_exists === true || l.page_exists === 'true'))
+        .map(l => ({ keyword: l.keyword, rung: l.rung, head_keyword: l.head_keyword, part: l.part }))].filter(o => String(o.keyword || '').trim()); };
+  // a page answers the question when the question IS its search (LRU.questionPage: a market's city is that market for a page), or carries every
+  // word of the page's own search (two words or more: "ai project engagement models" on the "engagement models" page; the one rule, read as a
+  // main page's search). A page AI already cites for THIS question is AI's own evidence that it answers it: kept (the cadence's refresh rule
+  // decides whether it may be rewritten for it)
+  const otherSearch = (keyword, u) => { const own = pageOwners(u); return own.length > 0 && !own.some(o => LRU.questionPage(keyword, o, market) || LRU.questionPage(keyword, { keyword: o.keyword, part: 'head' }, market) || LRU.sameSearch(keyword, o.keyword, market)); };
   const pageFor = (keyword, question, pid) => {
     const fromAi = cited.find(c => answers.some(a => a.site_id === s.site_id && a.prompt_id === pid && String(a.our_urls || '').includes(String(c.url || '').replace(/^https?:\/\/(www\.)?/, ''))) && !farMarket(keyword, c.url, c.title));
     if (fromAi) return { url: normU(fromAi.url), how: 'AI cited it for this question', src: 'cited' };
-    let best = null; for (const [u, imp] of byPage) { if (usedPages.has(keyOf(u)) || farMarket(keyword, u)) continue; const qs = sq.filter(q => keyOf(q.page) === keyOf(u)); const o = Math.max(0, ...qs.map(q => wcover(keyword, q.query))); if (o >= 0.7 && (!best || o * Math.log10(10 + imp) > best.s)) best = { url: u, s: o * Math.log10(10 + imp), how: 'ranks on Google for related searches', src: 'search' }; }
+    let best = null; for (const [u, imp] of byPage) { if (usedPages.has(keyOf(u)) || farMarket(keyword, u) || otherSearch(keyword, u)) continue; const qs = sq.filter(q => keyOf(q.page) === keyOf(u)); const o = Math.max(0, ...qs.map(q => wcover(keyword, q.query))); if (o >= 0.7 && (!best || o * Math.log10(10 + imp) > best.s)) best = { url: u, s: o * Math.log10(10 + imp), how: 'ranks on Google for related searches', src: 'search' }; }
     if (best) return best;
-    const lr = lrows.find(l => l.target_url && !usedPages.has(keyOf(l.target_url)) && (l.status === 'published' || l.page_exists === true || l.page_exists === 'true') && (wcover(keyword, l.keyword) >= 0.6 || LRU.questionPage(keyword, l, market)) && !farMarket(keyword, l.target_url, l.keyword)); if (lr) return { url: normU(lr.target_url), how: 'keyword ladder page', src: 'ladder' };
-    const lg = slog.find(l => l.published_url && !usedPages.has(keyOf(l.published_url)) && wcover(keyword, l.keyword) >= 0.6 && !farMarket(keyword, l.published_url, l.keyword)); if (lg) return { url: normU(lg.published_url), how: 'page written earlier', src: 'written' };
+    const lr = lrows.find(l => l.target_url && !usedPages.has(keyOf(l.target_url)) && (l.status === 'published' || l.page_exists === true || l.page_exists === 'true') && (wcover(keyword, l.keyword) >= 0.6 || LRU.questionPage(keyword, l, market)) && !farMarket(keyword, l.target_url, l.keyword) && !otherSearch(keyword, l.target_url)); if (lr) return { url: normU(lr.target_url), how: 'keyword ladder page', src: 'ladder' };
+    const lg = slog.find(l => l.published_url && !usedPages.has(keyOf(l.published_url)) && wcover(keyword, l.keyword) >= 0.6 && !farMarket(keyword, l.published_url, l.keyword) && !otherSearch(keyword, l.published_url)); if (lg) return { url: normU(lg.published_url), how: 'page written earlier', src: 'written' };
     // INV1 F2: a page of this market whose title, heading or address carries the question's own search is the page for it
-    const own = invMine.length ? DUP.targets(keyword, invMine, { market }).targets.find(t => !usedPages.has(keyOf(t.url))) : null;
+    const own = invMine.length ? DUP.targets(keyword, invMine, { market }).targets.find(t => !usedPages.has(keyOf(t.url)) && !otherSearch(keyword, t.url)) : null;
     if (own) return { url: normU(own.url), how: 'it is already the page for this search, so it is improved for the question rather than a second page written', src: 'same_search' };
     return null;
   };
@@ -2727,7 +2755,21 @@ for (const s of sites) {
       if (own) return { ...t, status: String(own.status) === 'not_ready' ? 'writing' : 'written', request_id: String(own.request_id || t.request_id || ''), written_at: String(own.started_at || iso), _settled: String(own.status), _log: own }; }
     return t; };
   const targets = []; const won_lost = []; const won_now = []; const stalled_targets = [];   // B9-4: what was won this run, with its evidence, and what was won before and is lost again
-  for (const g of gaps.filter(g => g && g.prompt && g.kind !== 'brand').slice(0, 10)) {
+  // CR23-F (client report 2026-11-23, techand.ai; INV_1 T5 / G7): two panel questions of ONE search ("best crm service provider uae" and "crm
+  // service provider dubai") made two targets, each settled on its own page, which kept two of our pages for one search looking useful. One
+  // search, one target: the questions of a search share the target of one of them (the one already being written / written / won, else the first
+  // in value order). The others are kept beside it (`shared_search`, the page it uses), never queued for a page of their own.
+  const gapList = gaps.filter(g => g && g.prompt && g.kind !== 'brand').slice(0, 10);
+  const gapKw = (g) => { const p0 = promptOf.get(g.prompt_id || '') || myPrompts.find(x => String(x.prompt || '').trim() === String(g.prompt).trim()) || {}; return { pid: g.prompt_id || p0.prompt_id || qid(g.prompt), keyword: String(p0.keyword || g.topic || '').toLowerCase().trim() || toks(g.prompt).slice(0, 5).join(' ') }; };
+  const twinOf = new Map();   // prompt id -> the prompt id of the question whose target it shares
+  { const LIVE_T = ['writing', 'written', 'won']; const ids = gapList.map(g => ({ g, ...gapKw(g) }));
+    const tid = (pid) => 'ait_' + s.site_id.replace(/^site_/, '') + '_' + pid;
+    for (const x of ids) { if (twinOf.has(x.pid)) continue;
+      const group = ids.filter(y => y.pid !== x.pid && !twinOf.has(y.pid) && sameSearchQ(x.keyword, y.keyword));
+      if (!group.length) continue;
+      const all = [x, ...group]; const lead = all.find(y => LIVE_T.includes(String((existing.get(tid(y.pid)) || {}).status || ''))) || x;
+      for (const y of all) if (y.pid !== lead.pid && !LIVE_T.includes(String((existing.get(tid(y.pid)) || {}).status || ''))) twinOf.set(y.pid, lead.pid); } }
+  for (const g of gapList) {
     const p0 = promptOf.get(g.prompt_id || '') || myPrompts.find(x => String(x.prompt || '').trim() === String(g.prompt).trim()) || {}; const pid = g.prompt_id || p0.prompt_id || qid(g.prompt); const keyword = String(p0.keyword || g.topic || '').toLowerCase().trim() || toks(g.prompt).slice(0, 5).join(' ');
     const target_id = 'ait_' + s.site_id.replace(/^site_/, '') + '_' + pid; const old = settleOf(existing.get(target_id) || {}, keyword);
     if (airOn && old.origin === 'ai_rank') continue;   // AIR guard: AIR owns this question's row while the site is on
@@ -2740,7 +2782,7 @@ for (const s of sites) {
     const tg = rescue ? rescue.g : tg0;
     const tev = tg.ok ? fitEvidence(rescue ? rescue.text : keyword, targetCtxWide.topics || [], { topic_label: 'what this website sells and the keywords you chose', services: targetDeclared }) : null;
     const unjudged = !!tev && tev.verdict === 'unknown';
-    const page = pageFor(keyword, g.prompt, pid); const ownPage0 = !!(page && OWN_PAGE.includes(page.src));
+    const page = twinOf.has(pid) ? null : pageFor(keyword, g.prompt, pid); const ownPage0 = !!(page && OWN_PAGE.includes(page.src));   // CR23-F: a shared question claims no page of its own
     // FX-B RB-2 (2026-11-06, REVIEW_B_SAFETY.md): the own-page rule keeps a question refused for its TOPIC only ("too broad", "off topic"), as the
     // rescue does: a question refused as another company's brand, a job search, another market, a government body or a portal is set aside even
     // when a page of the client's matches it
@@ -2830,6 +2872,12 @@ for (const s of sites) {
       created_at: old.created_at || iso, updated_at: iso, request_id: old.request_id || '', written_at: old.written_at || '', won_at: old.won_at || '' });
     if (page) addPage(page.url, 'target', 'answers "' + g.prompt.slice(0, 80) + '"', { question: g.prompt });
   }
+  // CR23-F: a question that shares its search's target follows it: the same page, kept beside it, never queued for a page of its own (a question
+  // refused by the fit gate stays set aside; one with live work of its own was not made a twin above)
+  for (const t of targets) { const lead0 = twinOf.get(t.prompt_id); if (!lead0 || t.status === 'set_aside') continue;
+    const lead = targets.find(x => x.prompt_id === lead0); if (!lead || lead.status === 'set_aside') continue;
+    const args = { question: lead.question, keyword: lead.keyword, ...(lead.page_url ? { page_url: lead.page_url } : {}), ...(market ? { market } : {}) };
+    Object.assign(t, { status: 'skipped', kind: lead.kind, page_url: lead.page_url || '', reason_code: 'shared_search', reason_args: JSON.stringify(args), reason: AQ.clean(AQ.reason('shared_search', args)) }); }
   // targets no longer lost: won (if written) or no longer needed
   const lostIds = new Set(targets.map(t => t.target_id));
   for (const [id, t0] of existing) if (!lostIds.has(id) && !['won', 'skipped', 'set_aside'].includes(t0.status) && v && !(airOn && t0.origin === 'ai_rank')) {

@@ -676,12 +676,24 @@ for (const s of list) {
   // last 7 days (AI ranking `on`), waits as a suggestion with the reason (never two concurrent rewrites of one page)
   const pageOfPick = (x) => keyOfU(x.existing_page_url || '');
   const urlHeld = [];
-  const weekU = new Map(); if (airOn) for (const l of slog) if ((at - new Date(l.started_at || 0)) < 7 * 864e5) for (const u of [l.existing_page_url, l.published_url]) { const k = keyOfU(u); if (k && !weekU.has(k)) weekU.set(k, norm(l.keyword)); }
-  const seenU = new Set();
-  const pageHeld = (p) => { const u = pageOfPick(p); if (!u) return false; if (seenU.has(u) || (weekU.has(u) && weekU.get(u) !== norm(p.keyword))) return true; seenU.add(u); return false; };
-  const holdPage = (p) => urlHeld.push({ ...p, why: p.why + '; another page of this week\'s plan already rewrites ' + p.existing_page_url + ', so it waits' });
+  // CR23-F (techand.ai 2026-11-19, devaicon.com 2026-11-13; INV_1 T7 / D2): the hold names its REAL holder. A run of the last 7 days that stopped
+  // before it wrote the page (failed, or still `started` past in_flight_hours: canceled at its time limit, crashed in a restart) changed nothing on
+  // the page, so it holds nothing (the 19 Nov plan held "microsoft dynamics ax abu dhabi" with "another page of this week's plan already rewrites"
+  // when the holder was a page run of 12 Nov that n8n had canceled). Kept: a page of this run's plan, a run still writing, a run that wrote.
+  const stoppedRun = (l) => { const st = String(l.status || ''); return !String(l.published_url || '').trim() && (st === 'failed' || (st === 'started' && !inFlight(l.started_at))); };
+  const weekU = new Map(); if (airOn) for (const l of slog) if ((at - new Date(l.started_at || 0)) < 7 * 864e5 && !stoppedRun(l)) for (const u of [l.existing_page_url, l.published_url]) { const k = keyOfU(u); if (k && !weekU.has(k)) weekU.set(k, l); }
+  const seenU = new Map();
+  // -> the holder ({ kind: 'plan' | 'running' | 'held' | 'earlier', keyword, at }) or null (the pick takes its page)
+  const pageHeld = (p) => { const u = pageOfPick(p); if (!u) return null; if (seenU.has(u)) return { kind: 'plan', keyword: seenU.get(u).keyword };
+    const l = weekU.get(u); if (l && norm(l.keyword) !== norm(p.keyword)) { const st = String(l.status || ''); return { kind: st === 'started' ? 'running' : st === 'held' ? 'held' : 'earlier', keyword: String(l.keyword || ''), at: String(l.started_at || '').slice(0, 10) }; }
+    seenU.set(u, p); return null; };
+  const holdWhy = (url, h) => h && h.kind === 'running' ? '; an earlier page run for "' + h.keyword + '" is still writing ' + url + ' (started ' + h.at + '), so it waits'
+    : h && h.kind === 'held' ? '; an earlier page run for "' + h.keyword + '" on ' + url + ' waits for your OK (' + h.at + '), and a page is changed only once a week, so it waits'
+    : h && h.kind === 'earlier' ? '; a page for "' + h.keyword + '" already changed ' + url + ' on ' + h.at + ', and a page is changed only once a week, so it waits'
+    : '; another page of this week\'s plan' + (h && h.keyword ? ' ("' + h.keyword + '")' : '') + ' already rewrites ' + url + ', so it waits';
+  const holdPage = (p, h) => urlHeld.push({ ...p, held_by: h ? h.kind : 'plan', why: p.why + holdWhy(p.existing_page_url, h) });
   const picks = [];
-  for (const p of pickable) { if (picks.length >= room) break; if (pageHeld(p)) { holdPage(p); continue; } picks.push(p); }
+  for (const p of pickable) { if (picks.length >= room) break; const h = pageHeld(p); if (h) { holdPage(p, h); continue; } picks.push(p); }
   // v4.12: the AI page of the week ON TOP of the pages a week — level 3 only, within the month's allowance, one a week, never while the
   // pile-up guard holds, and never for a site set to 0 pages a week
   for (const p of picks) if (p.source === 'ladder' && !p.ai_target) { const t = aiTargets.find(x => x.site_id === s.site_id && x.status === 'queued' && x.kind !== 'refresh' && LRU.questionPage(x.keyword, { keyword: p.keyword, rung: p.rung, head_keyword: p.head }, qMarket)); if (t) { p.ai_target = aiTargetOf(t); p.target_id = t.target_id; p.why += '; written to answer "' + t.question + '" in AI answers'; } }
@@ -689,7 +701,7 @@ for (const s of list) {
   const aiPick = level === 3 && pages > 0 && aiCand && aiCand === aiTop3 && aiDue && !blocked ? aiCand : null;
   // FX-C (owner 2026-11-06): the in-run rule holds for EVERY website (a decay refresh and the level-3 AI page rewrote one page twice); the 7-day
   // rule across runs stays for websites in AI ranking `on`. The level-3 AI page (on top) obeys it too.
-  if (aiPick) { if (pageHeld(aiPick)) holdPage(aiPick); else picks.push(aiPick); aiPick.on_top = true; }   // on_top: the app's plan view does not count it against the pages a week
+  if (aiPick) { const h = pageHeld(aiPick); if (h) holdPage(aiPick, h); else picks.push(aiPick); aiPick.on_top = true; }   // on_top: the app's plan view does not count it against the pages a week
   // AIR RESERVE: the reserved AI ranking page of the week, on top of pages_per_week (never for 0 pages a week, never while blocked). RC-2: an AIR
   // target that a page of this run already covers (the same search or the same page) or that a live page already answers is held, and the slot
   // passes to the next one
@@ -703,7 +715,7 @@ for (const s of list) {
     const reason = ss ? 'same search' : sp ? 'same page' : 'covered';
     air_held.push({ keyword: o.keyword, target_id: o.target_id || '', reason });
     if (cv) { if (!covered.some(c => norm(c.keyword) === norm(o.keyword))) covered.push({ keyword: o.keyword, source: o.source, url: cv.url, matched_by: cv.matched_by }); continue; }
-    airHeldSug.push({ ...o, why: o.why + (ss ? '; a page of this week\'s plan already targets the same search ("' + ss.keyword + '"), so it waits' : '; another page of this week\'s plan already rewrites ' + o.existing_page_url + ', so it waits') }); }
+    airHeldSug.push({ ...o, why: o.why + (ss ? '; a page of this week\'s plan already targets the same search ("' + ss.keyword + '"), so it waits' : holdWhy(o.existing_page_url, { kind: 'plan', keyword: sp.keyword })) }); }
   const airPick = airCand ? { ...airCand, on_top: true, why: airCand.why + '; the reserved AI ranking page of the week (on top of your pages a week)' } : null;
   if (airPick) picks.push(airPick);
   // ---- suggestions: every needs-OK candidate the gate let through, not skipped, not written this run — with its price (max 5, AI first) ----

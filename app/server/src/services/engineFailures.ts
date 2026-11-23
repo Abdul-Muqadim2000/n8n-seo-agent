@@ -5,8 +5,8 @@ import type { OrgAccess } from '../auth/access';
 import type { Role } from '@seo/shared';
 import { emitRunsFailed } from './webhooks';
 import { createRunWithMeta, releaseFailedPages, STALE_RUN_ERROR } from './runs';
-import { parseRunInput, runOverdueMinutes, RUN_RESULT_GRACE_MINUTES } from '@seo/shared';
-import { executionFailure, executionState, executions, isN8nNotFound, subExecutionOf, subExecutionsOf } from '../n8n/client';
+import { DEAD_PAGE_NOTE, deadPageRows, n8nSiteId, parseRunInput, runOverdueMinutes, RUN_RESULT_GRACE_MINUTES, type ContentLogRow } from '@seo/shared';
+import { executionFailure, executionState, executions, isN8nNotFound, siteRows, subExecutionOf, subExecutionsOf, updateRows } from '../n8n/client';
 
 // Without e-mail, a run that fails inside n8n would only show as failed after the 3-hour timeout (n8n's Error Handler mails the
 // operator, not the user). This watcher reads n8n's failed executions while runs are active, finds the request id the execution
@@ -73,7 +73,89 @@ async function sweep(): Promise<number> {
   if (closed.length) void emitRunsFailed(closed).catch(() => undefined);
   // W06-B (2026-10-30, WAVE05 3.2): a failed page run wrote no page, so its opening content-log row must not read as one
   if (closed.length) void releaseFailedPages(closed).catch(() => undefined);
+  // CR23-F: the page rows of engine-started runs that stopped before they wrote (no app run follows them), every DEAD_PAGE_SWEEP_MS
+  if (Date.now() - lastDeadPageSweep >= DEAD_PAGE_SWEEP_MS) {
+    lastDeadPageSweep = Date.now();
+    await checkDeadPageRows().catch(() => []);
+  }
   return closed.length;
+}
+
+// ---------------- CR23-F: the page rows of runs that stopped before they wrote the page ----------------
+// Client report 2026-11-23 (techand.ai, INV_1 T7): the Content Cadence's page runs of 2026-11-12 (n8n executions 13063-13065) were canceled. They
+// had no app run, so this watcher never saw them: their content-log rows said `started` for 11 days (the Content page, Coming up and the
+// cadence's one-page-one-rewrite hold read them as pages on their way) and the AI question one of them was writing said "being written" and was
+// never planned again. The engine's cycle dispatcher now closes such rows itself (CYC.deadPages); this sweep closes what it has not (the
+// dispatcher down, an older engine): a row still `started` DEAD_PAGE_HOURS after its run began, that no open app run follows, becomes `failed`
+// with the plain note, and an AI question its run was writing goes back to `queued` (its reason: the page could not be finished).
+const DEAD_PAGE_SWEEP_MS = 15 * 60_000;
+let lastDeadPageSweep = 0;
+
+export interface DeadPageDeps {
+  sites: () => Promise<{ id: string; domain: string }[]>;
+  /** the website's content-log rows still `started` */
+  started: (domain: string) => Promise<ContentLogRow[]>;
+  /** request ids of the runs the app still follows (submitting / accepted / running) */
+  openRequestIds: () => Promise<Set<string>>;
+  update: typeof updateRows;
+}
+
+export interface DeadPage {
+  domain: string;
+  requestId: string;
+  keyword: string;
+}
+
+const deadPageDefaults: DeadPageDeps = {
+  sites: () => db.select({ id: schema.sites.id, domain: schema.sites.domain }).from(schema.sites),
+  started: (domain) => siteRows<ContentLogRow>('contentLog', domain, { fresh: true, max: 500, extra: [{ columnName: 'status', condition: 'eq', value: 'started' }] }),
+  openRequestIds: async () =>
+    new Set(
+      (await db.select({ requestId: schema.runs.requestId }).from(schema.runs).where(inArray(schema.runs.status, ACTIVE)))
+        .map((r) => String(r.requestId ?? '').trim())
+        .filter(Boolean),
+    ),
+  update: updateRows,
+};
+
+/** One pass over every website: closes the page rows of runs that stopped before they wrote, and re-queues the AI questions they were writing. */
+export async function checkDeadPageRows(deps: DeadPageDeps = deadPageDefaults, now = Date.now()): Promise<DeadPage[]> {
+  const open = await deps.openRequestIds();
+  const closed: DeadPage[] = [];
+  const day = new Date(now).toISOString();
+  for (const site of await deps.sites()) {
+    const rows = await deps.started(site.domain).catch(() => [] as ContentLogRow[]);
+    for (const r of deadPageRows(rows, { now, openRequestIds: open })) {
+      const requestId = String(r.request_id ?? '');
+      const keyword = String(r.keyword ?? '');
+      const ok = await deps
+        .update(
+          'contentLog',
+          [
+            { columnName: 'site_id', condition: 'eq', value: n8nSiteId(site.domain) },
+            { columnName: 'request_id', condition: 'eq', value: requestId },
+            { columnName: 'keyword', condition: 'eq', value: keyword },
+            { columnName: 'status', condition: 'eq', value: 'started' },
+          ],
+          { status: 'failed', publish_note: DEAD_PAGE_NOTE, qa_reasons: `page run stopped without a result: the page row still said started on ${day.slice(0, 10)}, long after the run began, and no run follows it` },
+        )
+        .catch(() => false);
+      if (!ok) continue;
+      await deps
+        .update(
+          'aiTargets',
+          [
+            { columnName: 'domain', condition: 'eq', value: site.domain },
+            { columnName: 'request_id', condition: 'eq', value: requestId },
+            { columnName: 'status', condition: 'eq', value: 'writing' },
+          ],
+          { status: 'queued', request_id: '', reason_code: 'run_failed', reason_args: '{}', reason: 'The page could not be finished, so it is queued to be written again.', updated_at: day },
+        )
+        .catch(() => false);
+      closed.push({ domain: site.domain, requestId, keyword });
+    }
+  }
+  return closed;
 }
 
 // Prod 2026-11-02 (devaicon.com: "about 10 minutes", still running 2.5 hours later): the engine's host is a spot VM and was preempted five
