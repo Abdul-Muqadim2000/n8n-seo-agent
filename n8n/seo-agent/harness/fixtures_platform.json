@@ -289,6 +289,91 @@
     }
   },
   {
+    "name": "keyword: ladder page that improves the live page (CR23)",
+    "headers": {
+      "x-forwarded-for": "app:7a1c2d3e-org"
+    },
+    "body": {
+      "mode": "keyword",
+      "keyword": "erp implementation partner",
+      "country": "United Arab Emirates",
+      "domain": "northwind-erp.com",
+      "email": "",
+      "callback_url": "http://host.docker.internal:4000/api/hooks/n8n/tok_test_platform",
+      "business": "We implement Odoo and Dynamics 365 ERP for distributors in the UAE",
+      "customers": "distributors, wholesalers, finance teams",
+      "page_type": "Service Page",
+      "existing_page_url": "https://www.northwind-erp.com/erp-implementation/",
+      "local_area": "",
+      "business_facts": "12 years in the UAE; 40 ERP rollouts; Odoo Gold Partner",
+      "cta": "Book a free scoping call",
+      "tone": "Professional and direct",
+      "goal": "Get leads and enquiries",
+      "features": [],
+      "receive": [
+        "Keyword Report",
+        "Page Content"
+      ],
+      "ladder_id": "lad_test123",
+      "ladder_rung": 4,
+      "ladder_head": "erp implementation partner",
+      "ladder_page_no": 5,
+      "force_content": true,
+      "ladder_target_url": "https://www.northwind-erp.com/erp-implementation/"
+    },
+    "expect": {
+      "mode": "keyword",
+      "existing_page_url": "https://www.northwind-erp.com/erp-implementation/",
+      "ladder_target_url": "https://www.northwind-erp.com/erp-implementation/",
+      "ladder_id": "lad_test123",
+      "ladder_rung": 4,
+      "force_content": true,
+      "include_content": true
+    }
+  },
+  {
+    "name": "keyword: ladder page written as a separate page on purpose (CR23 page_choice)",
+    "headers": {
+      "x-forwarded-for": "app:7a1c2d3e-org"
+    },
+    "body": {
+      "mode": "keyword",
+      "keyword": "erp implementation partner",
+      "country": "United Arab Emirates",
+      "domain": "northwind-erp.com",
+      "email": "",
+      "callback_url": "http://host.docker.internal:4000/api/hooks/n8n/tok_test_platform",
+      "business": "We implement Odoo and Dynamics 365 ERP for distributors in the UAE",
+      "customers": "distributors, wholesalers, finance teams",
+      "page_type": "Service Page",
+      "existing_page_url": "",
+      "local_area": "",
+      "business_facts": "12 years in the UAE; 40 ERP rollouts; Odoo Gold Partner",
+      "cta": "Book a free scoping call",
+      "tone": "Professional and direct",
+      "goal": "Get leads and enquiries",
+      "features": [],
+      "receive": [
+        "Keyword Report",
+        "Page Content"
+      ],
+      "ladder_id": "lad_test123",
+      "ladder_rung": 4,
+      "ladder_head": "erp implementation partner",
+      "ladder_page_no": 5,
+      "force_content": true,
+      "page_choice": "new",
+      "ladder_target_url": "https://www.northwind-erp.com/erp-implementation-partner"
+    },
+    "expect": {
+      "mode": "keyword",
+      "existing_page_url": "",
+      "ladder_target_url": "https://www.northwind-erp.com/erp-implementation-partner",
+      "page_choice": "new",
+      "include_content": true
+    }
+  },
+  {
     "name": "keyword: written anyway after a hold (hold_ack)",
     "headers": {
       "x-forwarded-for": "app:7a1c2d3e-org"

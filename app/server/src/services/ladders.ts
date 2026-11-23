@@ -14,6 +14,7 @@ import {
   MONITOR_COSTS,
   normKeyword,
   rungReason,
+  rungPagePlan,
   LRU,
   COUNTRIES,
   countedPositions,
@@ -176,6 +177,9 @@ export interface LadderSources {
   /** prod 2026-11-10: pages whose improved version is live at another address (seo_index_pages `improved_to`), so a page and the address
    *  it moved to are read together */
   indexMoves?: { url: string; to: string }[];
+  /** CR23 (PLAN.md D1): the page inventory (seo_pages), so a rung's page plan (improve which page, or a new page) is the server's guarantee's
+   *  own (shared/src/page-plan.ts); absent = the plan reads the ladder rows and the content log only */
+  inventory?: SitePageRow[];
 }
 
 /** What the schedules do next (the Pipeline's automations and the Content Cadence mirror, cadence.ts). */
@@ -389,6 +393,9 @@ export function ladderMarketInfo(country: string, siteCountry: string, head: str
   return { country: c?.name ?? country, iso: c?.iso ?? '', siteCountry: site?.name ?? siteCountry, note };
 }
 
+/** CR23: the rung statuses a person can start a page run for (the climb's Write now / Write it anyway / Write it again) */
+const WRITABLE_STATUS = new Set(['planned', 'gated', 'stopped', 'failed']);
+
 export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { now?: number; gate?: boolean } = {}): LadderBuild {
   const now = opts.now ?? Date.now();
   const gate = opts.gate ?? MAIN_PAGE_GATE;
@@ -431,6 +438,14 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
 
   // ---- pages ----
   const existingPages = new Map<string, string>();
+  const planSrc = { ladders: src.ladders, logs: src.logs, pages: src.inventory ?? [], market: s(src.siteCountry), now };
+  const planOf = (r: LadderRow) => {
+    try {
+      return rungPagePlan(r, planSrc);
+    } catch {
+      return null;
+    }
+  };
   const built: Built[] = order.map((id) => {
     const rows = groups
       .get(id)!
@@ -450,7 +465,10 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
       const status = s(r.status) || 'planned';
       const kwRows = hist.get(`${id}|${s(r.keyword).toLowerCase()}`) ?? [];
       const series = rankSeries(kwRows);
-      if ((r.page_exists === true || s(r.page_exists) === 'true') && r.target_url) existingPages.set(`${id}|${k}`, s(r.target_url));
+      // CR23 (PLAN.md D1): what this rung's Write now does (improve which page, or a new page), the one rule the run's server guarantee
+      // applies; only for a rung a person can start (a page being written or live is shown as it is)
+      const plan = WRITABLE_STATUS.has(s(r.status) || 'planned') ? planOf(r) : null;
+      if (plan?.action === 'improve' && plan.existingPageUrl) existingPages.set(`${id}|${k}`, plan.existingPageUrl);
       let state: LadderPageState = 'planned';
       let writtenAt: string | null = null;
       let publishedAt: string | null = null;
@@ -512,8 +530,10 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
         state,
         targetUrl: s(r.target_url),
         // LADDER PACKAGE (2026-11-09): what the page does at its address and why, its buyer's stage, the reason of a stopped / failed / merged rung
-        ...((rr) => ({ action: rr.state === 'improve' ? ('improve' as const) : rr.state === 'new' ? ('new' as const) : (r.page_exists === true || s(r.page_exists) === 'true') ? ('improve' as const) : ('new' as const),
-          why: s((r as LadderRow & { target_why?: unknown }).target_why) || rr.why,
+        ...((rr) => ({ action: plan ? plan.action : rr.state === 'improve' ? ('improve' as const) : rr.state === 'new' ? ('new' as const) : (r.page_exists === true || s(r.page_exists) === 'true') ? ('improve' as const) : ('new' as const),
+          // CR23: the page the Write now improves, sent by the climb's buttons (the panel's "Improves an existing page" and the run say the same)
+          existingPageUrl: plan?.action === 'improve' ? plan.existingPageUrl : '',
+          why: plan && (plan.source !== 'ladder' || !s((r as LadderRow & { target_why?: unknown }).target_why)) ? plan.why || rr.why : s((r as LadderRow & { target_why?: unknown }).target_why) || rr.why,
           stage: s((r as LadderRow & { stage?: unknown }).stage),
           ...(['stopped', 'failed', 'merged'].includes(rr.state) ? { reason: rr.why } : {}) }))(rungReason(r as unknown as Record<string, unknown>)),
         publishedUrl,

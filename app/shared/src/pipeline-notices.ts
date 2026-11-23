@@ -3,6 +3,7 @@ import type { PipelineData, QueueItem } from './data';
 import { keywordsOverlap } from './ladders';
 import { cycleNorm } from './cycles';
 import { aiAnsweredSentence, aiFormPageType, aiQuestionAction, aiQuestionKey } from './ai-question-action';
+import { ownedByOtherSearch, pageOwnedWarning, sameSearchIn } from './page-plan';
 
 // What a manual run means for the website's automatic pipeline, shown on the tool forms before the run starts: nobody pays twice
 // for what the schedule already does, nobody writes a second page that competes with one already written, and everyone sees how
@@ -166,9 +167,28 @@ export function pipelineNotices(
 
   // ---- a page for a keyword ----
   if (mode === 'keyword' && kw && input.receiveContent !== false && !same && !ai && !(input.aiTarget?.question && aiOwnsNothing(input, data))) {
-    const done = data.written.find((w) => normKeyword(w.keyword) === kw);
+    // CR23 (PLAN.md D2): the same search in the website's market ("crm service provider" and "crm service provider in uae" for a UAE
+    // website), the exact keyword first
+    const market = input.country ?? '';
+    const done = data.written.find((w) => normKeyword(w.keyword) === kw) ?? data.written.find((w) => sameSearchIn(w.keyword, input.keyword ?? '', market));
     const rewrite = !!(done?.publishedUrl && input.existingPageUrl && urlKey(input.existingPageUrl) === urlKey(done.publishedUrl));
-    if (done && !rewrite) {
+    // D9 (ADDENDUM 1): the page to improve is the website's page for ANOTHER search: rewriting it would take it off that search
+    const owner = input.existingPageUrl ? ownedByOtherSearch(input.existingPageUrl, input.keyword ?? '', data.ownedPages ?? [], market) : '';
+    if (owner) {
+      const w = pageOwnedWarning(input.keyword ?? '', input.existingPageUrl ?? '', owner);
+      out.push({ id: w.id, tone: 'warning', title: w.title, body: w.body, short: w.short, confirm: w.confirm });
+    }
+    if (done && !rewrite && input.existingPageUrl && done.status === 'published' && done.publishedUrl) {
+      // CR23: this run improves ANOTHER page of the same search, it writes no second page; the two live pages still compete
+      out.push({
+        id: `written:${kw}`,
+        tone: 'info',
+        title: `Your page ${shortUrl(done.publishedUrl)} also answers "${input.keyword?.trim()}"`,
+        body: `This run improves ${shortUrl(input.existingPageUrl)}. ${shortUrl(done.publishedUrl)} (written for "${done.keyword}") answers the same search, and two pages for one search compete in Google: once the improved page is live, redirect ${shortUrl(done.publishedUrl)} to it, or point it at another search.`,
+        short: 'Another page answers this search',
+        link: { label: 'Open the pipeline', page: 'pipeline' },
+      });
+    } else if (done && !rewrite) {
       const by = done.source === 'cadence' ? ' by your weekly pages' : '';
       out.push({
         id: `written:${kw}`,
@@ -187,7 +207,8 @@ export function pipelineNotices(
       const next = data.queue.next.find((q) => normKeyword(q.keyword) === kw);
       const queued = next ?? data.queue.later.find((q) => normKeyword(q.keyword) === kw);
       const cadence = data.automations.find((a) => a.id === 'content_cadence');
-      const planned = queued?.ladder ? null : data.ladders.flatMap((l) => l.planned.map((p) => ({ ...p, head: l.head }))).find((p) => normKeyword(p.keyword) === kw);
+      const plannedAll = data.ladders.flatMap((l) => l.planned.map((p) => ({ ...p, head: l.head })));
+      const planned = queued?.ladder ? null : (plannedAll.find((p) => normKeyword(p.keyword) === kw) ?? plannedAll.find((p) => sameSearchIn(p.keyword, input.keyword ?? '', market)));
       if (queued) {
         const nextWrite = next && cadence?.state === 'on' && cadence.nextRunAt ? cadence.nextRunAt : null;
         const plan = queuePlan(queued);
@@ -206,14 +227,19 @@ export function pipelineNotices(
           short: nextWrite ? `Planned for ${f.day(nextWrite)}` : 'In the queue',
           usePlan: plan && urlKey(input.existingPageUrl ?? '') !== urlKey(plan.existingPageUrl) ? plan : undefined,
         });
-      } else if (planned)
+      } else if (planned) {
+        // CR23: the ladder page's own plan, said before the run (the server applies it whatever the form holds)
+        const improves = planned.existingPageUrl ?? '';
+        const same = normKeyword(planned.keyword) === kw ? '' : ` ("${planned.keyword}" is the same search)`;
         out.push({
           id: `ladder:${kw}`,
           tone: 'info',
           title: `This is a page of your keyword ladder "${planned.head}"`,
-          body: `It is written as that ladder page (page ${planned.pageNo}): linked to the ladder's other pages, tracked every week, and taken off the pipeline's queue so it is not written twice.`,
-          short: 'Ladder page',
+          body: `It is written as that ladder page (page ${planned.pageNo})${same}${improves ? `: it improves your page ${shortUrl(improves)}, which already answers this search, instead of writing a second page` : ''}. It is linked to the ladder's other pages, tracked every week, and taken off the pipeline's queue so it is not written twice.`,
+          short: improves ? `Ladder page, improves ${shortUrl(improves)}` : 'Ladder page',
+          ...(improves && urlKey(input.existingPageUrl ?? '') !== urlKey(improves) ? { usePlan: { label: `Improve ${shortUrl(improves)}`, pageType: planned.pageType, existingPageUrl: improves } } : {}),
         });
+      }
     }
   }
 

@@ -459,7 +459,7 @@ function PageRow({ page, country, siteId, writingNow }: { page: P; country: stri
       </div>
       {!writingNow && can('member') && (
         <ButtonLink
-          to={paths.tool(org.id, 'keyword', { siteId, prefill: keywordPrefill({ keyword: str(page.keyword), pageType: page.page_type, country, existingPageUrl: exists ? target : '' }) })}
+          to={paths.tool(org.id, 'keyword', { siteId, prefill: keywordPrefill({ keyword: str(page.keyword), pageType: page.page_type, country, existingPageUrl: '' }) })}
           variant="secondary"
           size="sm"
           icon={<PenLine className="size-3.5" />}

@@ -238,6 +238,8 @@ export interface LadderRung {
   pageType: string;
   targetUrl: string;
   pageExists: boolean;
+  /** CR23 (PLAN.md D1): the page a run of this rung improves (the server guarantee's plan), '' for a new page or a rung not to write */
+  existingPageUrl?: string;
   status: string;
   months: string;
   latestPosition: number | null;
@@ -1343,13 +1345,17 @@ export interface PipelineData {
   aiTargets?: AiTargetStat[];
   /** CR17 (Q3): when AI answers are next checked for the website (ISO), absent when unknown */
   nextAiCheck?: string;
+  /** CR23 D9 (ADDENDUM 1): the website's pages that belong to a search (a ladder row's page, our published page), so the form warns before
+   *  a page is rewritten for another search; absent from an older server */
+  ownedPages?: import('./page-plan').OwnedPage[];
   /** keyword ladders with the pages still to write */
   ladders: {
     id: string;
     head: string;
     pages: number;
     published: number;
-    planned: { keyword: string; rung: number; pageNo: number; pageType: string }[];
+    /** CR23: `existingPageUrl`: the page the rung's run improves (its page plan), absent for a new page */
+    planned: { keyword: string; rung: number; pageNo: number; pageType: string; existingPageUrl?: string }[];
     /** every page keyword of the ladder (the overlap check of a new ladder) */
     keywords?: string[];
   }[];
@@ -1454,6 +1460,8 @@ export interface LadderPage {
   qaReasons?: string[];
   /** LADDER PACKAGE (2026-11-09): what the page does at its address (a new page / improves your page) and why, in plain words */
   action?: 'new' | 'improve';
+  /** CR23 (PLAN.md D1): the page this rung's Write now improves ('' for a new page), the server guarantee's own plan */
+  existingPageUrl?: string;
   why?: string;
   /** the buyer's stage of the search: problem | solution | compare | hire | info ('' on rows from before) */
   stage?: string;

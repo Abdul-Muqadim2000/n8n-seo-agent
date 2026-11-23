@@ -250,6 +250,10 @@ export const keywordInput = z
      *  website's content log so the page is shown and counted as that kind of page. The app keeps it; the engine is not sent it (Normalize
      *  Input reads no `source` field, and the content log row the app writes at the start carries it, which the engine keeps). */
     source: z.enum(TOPIC_SOURCES).optional(),
+    /** CR23 (2026-11-23, PLAN.md D3): 'new' = the person chose a separate page on purpose while the plan improves a live page of the same
+     *  search (the Write now dialog's "Write a separate page instead"). It needs the `page.new_instead` acknowledgement (recorded in the
+     *  audit log) and reaches the engine as `page_choice: 'new'`. 'auto' or absent: the page plan decides (services/runs.ts). */
+    pageChoice: z.enum(['auto', 'new']).optional(),
     emailCopy,
   })
   .superRefine((v, ctx) => {
