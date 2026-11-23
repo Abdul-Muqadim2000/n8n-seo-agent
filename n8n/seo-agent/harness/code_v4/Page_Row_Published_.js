@@ -1,0 +1,2 @@
+// CR23 (section 203): the seo_pages row of the page recorded live (Publish Check `page_row`: exactly the table's columns)
+const r = $('Publish Check').first().json.page_row; return r ? [{ json: r }] : [{ json: { skip: true } }];

@@ -527,15 +527,25 @@ const IX = (() => {
    * devaicon.com: the publish check warned "planned as an update of /industries/bfsi, but you sent /services/industries-bfsi" and the client
    * confirmed it) at ANOTHER address (`to` = where it went live). -> [{ url: the improved page, to, at }]
    */
-  const improvementsOf = (logs) => (logs || []).filter(l => l && /^published$/i.test(S(l.status)) && S(l.existing_page_url) && S(l.published_url) && S(l.published_at))
+  // CR23 D12 (devaicon.com 2026-11-23, content-log row 73): an improvement published at a COPY address of the page it improves (/x-2, /x-copy,
+  // /x-old) is never "the improved version lives elsewhere, redirect this page there": that would send the original into its copy. The copy is
+  // the ladder's consolidation step (copy -> original, the publish check); here it makes no pair.
+  const copyAddr = (u, of) => { const a = key(u), b = key(of); return !!a && !!b && a.indexOf(b + '-') === 0 && /^(copy(-\d+)?|\d|old|draft|backup|bak)$/.test(a.slice(b.length + 1)); };
+  const improvementsOf = (logs) => (logs || []).filter(l => l && /^published$/i.test(S(l.status)) && S(l.existing_page_url) && S(l.published_url) && S(l.published_at) && !copyAddr(l.published_url, l.existing_page_url))
     .map(l => same(l.existing_page_url, l.published_url) ? { url: S(l.published_url), to: '', at: S(l.published_at) } : { url: S(l.existing_page_url), to: S(l.published_url), at: S(l.published_at) });
   /**
    * '' (no improvement that matters: in search, another reason, none), 'moved' (the improved version is live at another address while this
    * one still shows the old page: the two compete, the step is a permanent redirect), 'waiting' (Google has not read it since), 'read'
    * (Google read it since and still leaves it out)
    */
+  // CR23 (build section 203, PLAN D5, techand.ai 2026-11-18): an INDEXED page whose improved version went live at another address while it
+  // still answers (no redirect we read, not gone) is the cannibalisation case itself: two pages of one search, both in Google. It was '' here,
+  // so Index coverage said nothing and only the app's site step knew. It is 'moved' now (a step on the website: a permanent redirect).
+  const stillAnswers = (x) => { const st = n0(x.http_status); return !S(x.final_url) && !(st >= 300); };
   const improveState = (r) => {
-    const x = r || {}; if (S(x.state) === 'indexed' || !IMPROVABLE.includes(S(x.cause))) return '';
+    const x = r || {};
+    if (S(x.state) === 'indexed') { const at0 = ts(x.improved_at); return at0 && S(x.improved_to) && !same(x.improved_to, x.url) && stillAnswers(x) ? 'moved' : ''; }
+    if (!IMPROVABLE.includes(S(x.cause))) return '';
     const at = ts(x.improved_at); if (!at) return '';
     if (S(x.improved_to) && !same(x.improved_to, x.url)) return 'moved';
     return ts(x.last_crawl) >= at ? 'read' : 'waiting';

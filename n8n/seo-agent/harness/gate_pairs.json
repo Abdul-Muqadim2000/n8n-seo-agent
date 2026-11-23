@@ -72,6 +72,7 @@
     "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Own Coverage (Run)": true,
     "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Publish Check": false,
     "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Rank Keywords": true,
+    "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Updated Address Plan": false,
     "SEO Agent \u2014 AI Growth / AI Rank Plan": true,
     "SEO Agent \u2014 AI Growth / Growth Plan": true,
     "SEO Agent \u2014 AI Pulse / AI Plan": true,
@@ -179,6 +180,7 @@
   "keyword fit | seo_ladders": [
    "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Ladder Settings Rows",
    "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Publish Check",
+   "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Updated Address Plan",
    "SEO Agent \u2014 Audit Scheduler / Audit Candidates",
    "SEO Agent \u2014 Backlink Monitor / BL Plan",
    "SEO Agent \u2014 Console Alerts / Alert Target",

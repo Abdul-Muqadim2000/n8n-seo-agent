@@ -4,6 +4,7 @@
 // that already existed) cannot be told apart by its URL, so it is matched only when the sitemap says that URL changed after the page was written.
 /*__SITE_MODEL__*/
 /*__LADDER_RULES__*/
+/*__SITE_PAGES__*/
 // 2026-10-12 (FIX_PLAN D11): the sitemap is now read for EVERY tracked site, not only for the ones with a page waiting — the same one plain GET
 // also builds the week's page inventory (seo_pages), which is what stops the agent recommending a page the site already has. `detect` says
 // whether this site has anything to match; a site without a waiting page still makes no page fetch (only the sitemap is read).
@@ -49,7 +50,8 @@ plan.forEach((s, idx) => {
   const owners = [...LD.filter(l => l.target_url && l.status !== 'merged' && (l.status === 'published' || isTrue(l.page_exists))).map(l => ({ url: l.target_url, keyword: l.keyword, supporting: l.supporting, ladder_id: l.ladder_id })),
     ...L.filter(r => String(r.published_url || '').trim() && !String(r.existing_page_url || '').trim()).map(r => ({ url: r.published_url, keyword: r.keyword, ladder_id: r.ladder_id || '' }))];
   const list = [...cands.values()].map(c => {
-    let existing = String((c.log && c.log.existing_page_url) || '').trim() || (c.ladder && isTrue(c.ladder.page_exists) ? String(c.ladder.target_url || '').trim() : '');
+    // CR23 (build section 203): one rule with "I published a page" (SP.improvesOf, v5/code/_site_pages.js)
+    let existing = String(SP.improvesOf(c.log, c.ladder) || '').trim();
     // review H2: only a LADDER page is kept off another search's address (a cadence / AI refresh of a page is matched on that page, as before)
     const takenBy = (existing && c.ladder) ? LRU.ownerOf(existing, c.keyword, owners, String((c.ladder || {}).supporting || '').split(',').map(x => x.trim()).filter(Boolean)) : null;
     if (takenBy) existing = '';

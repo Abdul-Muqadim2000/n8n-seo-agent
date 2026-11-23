@@ -61,7 +61,11 @@ const out = state.map(st => {
     const pgLive = pages.get(p.url);
     const live = pgLive ? !!pgLive.ok : true;
     const owners = ((sites0.find(x => x.site_id === st.site_id) || {}).owners) || [];   // LADDER PACKAGE (rule 1): other searches' addresses
-    const { log_row, ladder_row, url_conflict } = publishedRows({ site_id: (c.log && c.log.site_id) || st.site_id, domain: st.domain, keyword, url: p.url, log: c.log, ladder: c.ladder, request_id: '', now, live, owners });
+    // CR23 (build section 203): the page it improves (Publish Candidates: SP.improvesOf), the live title / heading this run read (kept in the
+    // content log as published_title / published_h1), and the site's addresses, so a copy address never becomes a ladder target (D12)
+    const known = [...((st.inventory || []).map(u => u && u.url)), ...((sites0.find(x => x.site_id === st.site_id) || {}).known || [])].filter(Boolean);
+    const { log_row, ladder_row, url_conflict } = publishedRows({ site_id: (c.log && c.log.site_id) || st.site_id, domain: st.domain, keyword, url: p.url, log: c.log, ladder: c.ladder, request_id: '', now, live, owners,
+      improves: c.existing_url || '', title: pgLive ? pgLive.title : '', h1: pgLive ? pgLive.h1 : '', known });
     if (!live) continue;
     // review H2 (2026-11-10): the content log always records where a page went live (so no row waits as "written" for ever and trips the
     // pile-up guard); only the ladder row is left where it was when the address belongs to another search (a deliberate refresh comes back

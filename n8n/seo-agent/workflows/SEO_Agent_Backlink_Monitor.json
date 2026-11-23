@@ -989,6 +989,14 @@
               {
                 "name": "planned_h1",
                 "type": "string"
+              },
+              {
+                "name": "published_title",
+                "type": "string"
+              },
+              {
+                "name": "published_h1",
+                "type": "string"
               }
             ]
           },

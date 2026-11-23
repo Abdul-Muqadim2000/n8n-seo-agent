@@ -286,16 +286,56 @@ if (ladder) for (const l of ladders.filter(l => normD(l.domain) === domain && l.
 // left alone entirely rather than being moved backwards. The run still answers the owner (the page could not be fetched; the Site Tracker
 // looks again on Monday), and Monday's publish detection, which does prove it, is what closes the row.
 // o: { site_id, domain, keyword, url, live (what proved the page is there), log (content-log row or null), ladder (ladder row or null), request_id, now (ISO),
-//      owners (optional: [{ url, keyword, supporting?, ladder_id? }], the addresses other searches of the site hold; needs LRU inlined) }
+//      owners (optional: [{ url, keyword, supporting?, ladder_id? }], the addresses other searches of the site hold; needs LRU inlined),
+//      improves (CR23: the page this one improves, SP.improvesOf(log, ladder); '' = a new page), moved_here (CR23: that page answers with a
+//      permanent redirect to `url`), title / h1 (CR23: the live page's own <title> and main heading, read by whoever proved it live),
+//      consolidate (CR23: [{ from, to, kind: 'copy' | 'same_search' }] other pages of the site for this search, found at publish time),
+//      known (CR23 D12: the site's pages, addresses or { url, title }, to tell a "-2" / "-copy" / "-old" copy address; needs LRU) }
+// CR23 D12 (production 2026-11-23, devaicon.com ladder row 53, publish check 17668): a copy address of another page of the site never becomes a
+// ladder row's target. The row keeps its target, status and page_exists; it gets the consolidate step copy -> original; the content log still
+// records where the page went live (that is what happened).
+// CR23 (build section 203, production 2026-11-18 exec 15695, techand.ai ladder row 50): a publish never silently overwrites what the row knew
+// about the page it improves. The row's `improves_url` is kept (set at plan / run time; filled here only when it was empty and the page
+// improves one); when the improvement went live at ANOTHER address (accepted: the owner confirmed it, or the old address redirects there),
+// target_url follows the live page, `moved_from` names the old one and `consolidate_json` carries the step ({ from, to, kind
+// 'improved_elsewhere', raised_at, done_at: when we saw the permanent redirect }), and the content-log row records the page it improved
+// (existing_page_url), so Index coverage and the app's "Steps on your website" pair the two addresses from structured fields, not prose.
+// The content-log row also keeps the live page's own title and heading (published_title / published_h1): every later duplicate check can
+// then compare a search with OUR page the day it went live, not a week later when the sitemap read gives it a title.
 function publishedRows(o) {
   const log = o.log || null, ladder = o.ladder || null, now = o.now;
   const live = o.live === true;
-  const log_row = { site_id: o.site_id, domain: o.domain, keyword: o.keyword, source: (log || {}).source || (ladder ? 'ladder' : 'manual'), page_type: (log || {}).page_type || (ladder ? (ladder.page_type || '') : ''), existing_page_url: (log || {}).existing_page_url || '', rung: Number((log || ladder || {}).rung) || 0,
+  const s0 = (v) => String(v == null ? '' : v).trim();
+  const ukey = (u) => s0(u).toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  const improves = /^https?:\/\//i.test(s0(o.improves)) ? s0(o.improves) : '';
+  const elsewhere = !!improves && ukey(improves) !== ukey(o.url);
+  // our own rung page reported again at its own address is not an improvement of an older page (no record of one: Index coverage would read
+  // it as "improved" and move our new page out of its lane); the same page published at ANOTHER address still is a move
+  const ownAgain = !elsewhere && !!ladder && s0(ladder.status).toLowerCase() === 'published' && !s0((log || {}).existing_page_url) && !s0(ladder.improves_url) && ukey(ladder.target_url) === ukey(improves);
+  const recImp = ownAgain ? '' : improves;
+  const log_row = { site_id: o.site_id, domain: o.domain, keyword: o.keyword, source: (log || {}).source || (ladder ? 'ladder' : 'manual'), page_type: (log || {}).page_type || (ladder ? (ladder.page_type || '') : ''), existing_page_url: (log || {}).existing_page_url || recImp || '', rung: Number((log || ladder || {}).rung) || 0,
     ladder_id: (log || ladder || {}).ladder_id || '', request_id: (log || {}).request_id || o.request_id || '', started_at: (log || {}).started_at || now,
     status: live ? 'published' : ((log || {}).status || 'reported'),
     published_url: live ? o.url : ((log || {}).published_url || ''),
     published_at: live ? now : ((log || {}).published_at || ''),
-    week: live ? now.slice(0, 10) : ((log || {}).week || now.slice(0, 10)) };
+    week: live ? now.slice(0, 10) : ((log || {}).week || now.slice(0, 10)),
+    published_title: live ? (s0(o.title).slice(0, 300) || s0((log || {}).published_title)) : s0((log || {}).published_title),
+    published_h1: live ? (s0(o.h1).slice(0, 300) || s0((log || {}).published_h1)) : s0((log || {}).published_h1) };
+  // the ladder row's structured knowledge, always written whole (the update node sets every column it names: a field left out would be blanked)
+  const consolidateOf = () => {
+    let list = []; try { const j = JSON.parse(s0((ladder || {}).consolidate_json) || '[]'); if (Array.isArray(j)) list = j.filter(x => x && typeof x === 'object' && s0(x.from) && s0(x.to)); } catch (e) { list = []; }
+    const add = (from, to, kind, done) => { if (!s0(from) || !s0(to) || ukey(from) === ukey(to)) return; const was = list.find(x => ukey(x.from) === ukey(from) && ukey(x.to) === ukey(to));
+      if (was) { if (done && !s0(was.done_at)) was.done_at = now; return; }
+      list.push({ from: s0(from), to: s0(to), kind, raised_at: now, done_at: done ? now : '' }); };
+    if (live && copyOrig) add(o.url, copyOrig, 'copy', false);
+    else if (live && elsewhere) add(improves, o.url, 'improved_elsewhere', o.moved_here === true);
+    if (live) for (const c of (Array.isArray(o.consolidate) ? o.consolidate : [])) if (c && ['copy', 'same_search'].includes(s0(c.kind))) add(c.from, c.to, s0(c.kind), false);
+    return JSON.stringify(list.slice(-12));
+  };
+  const copyOrig = (live && ladder && typeof LRU !== 'undefined')
+    ? LRU.copyOf(o.url, [...(Array.isArray(o.known) ? o.known : []), ...(Array.isArray(o.owners) ? o.owners : []).map(x => x && x.url), (ladder || {}).target_url, improves].filter(Boolean)) : '';
+  const known = () => ({ improves_url: s0((ladder || {}).improves_url) || recImp,
+    moved_from: (live && elsewhere && !copyOrig) ? improves : s0((ladder || {}).moved_from), consolidate_json: consolidateOf() });
   // LADDER PACKAGE (2026-11-09, rule 1 at publish time, v5/code/_ladder_rules.js): a rung row is never moved onto an address that another search
   // of this website already holds (o.owners: the published / existing ladder pages and the published content-log pages). Production
   // 2026-10-29: three rungs of techand.ai's ERP ladder came to point at one blog address; every later write and check then treated three
@@ -308,9 +348,11 @@ function publishedRows(o) {
   // a page run that DELIBERATELY refreshed that page (its content-log row names it as the page it improves: the client's "Improve the existing
   // page") joins it: the rung is `merged` into that page, never a second rung published on it; anything else leaves the rung where it was
   const deliberate = !!conflict && !!log && typeof LRU !== 'undefined' && LRU.urlKey(log.existing_page_url) !== '' && LRU.urlKey(log.existing_page_url) === LRU.urlKey(o.url);
-  const ladder_row = ((ladder && live) && !conflict) ? { ladder_id: ladder.ladder_id, keyword: ladder.keyword, status: 'published', target_url: o.url, page_exists: true }
-    : (ladder && live && deliberate) ? { ladder_id: ladder.ladder_id, keyword: ladder.keyword, status: 'merged', target_url: o.url, page_exists: true } : null;
-  return { log_row, ladder_row, live, url_conflict, not_live_reason: live ? '' : 'nothing confirmed the page is there, so no row says it is' };
+  const ladder_row = (ladder && live && copyOrig) ? { ladder_id: ladder.ladder_id, keyword: ladder.keyword, status: s0(ladder.status) || 'planned', target_url: s0(ladder.target_url),
+      page_exists: ladder.page_exists === true || ladder.page_exists === 'true', ...known() }
+    : ((ladder && live) && !conflict) ? { ladder_id: ladder.ladder_id, keyword: ladder.keyword, status: 'published', target_url: o.url, page_exists: true, ...known() }
+    : (ladder && live && deliberate) ? { ladder_id: ladder.ladder_id, keyword: ladder.keyword, status: 'merged', target_url: o.url, page_exists: true, ...known() } : null;
+  return { log_row, ladder_row, live, url_conflict, copy_of: copyOrig || '', not_live_reason: live ? '' : 'nothing confirmed the page is there, so no row says it is' };
 }
 const keyword = (log || ladder || {}).keyword || String(d.keyword || '').trim() || kw;
 // 2026-10-27 (techand.ai on production): HTTP 200 proves the address answers, not that the draft is on it. A new draft reported at an
@@ -366,7 +408,11 @@ function verifyPublished(o) {
   const draft = o.draft || {};
   const draftMatch = [draft.title, draft.h1].filter(Boolean).some(dt => sim(dt, o.title) > 0 || sim(dt, o.h1) > 0);
   const log = o.log || null, ladder = o.ladder || null;
-  const refreshOf = String((log || {}).existing_page_url || '').trim();
+  // CR23 (build section 203, production 2026-11-18 exec 15695): the page this draft improves is SP.improvesOf (v5/code/_site_pages.js): the
+  // content log's existing_page_url, else the ladder row's own knowledge (improves_url, or page_exists at its target). The ladder's main page
+  // "crm service provider" was planned as an improvement of /dynamics-365-crm-uae, its content-log row said nothing, and a publish at
+  // /crm-service-provider-uae passed as a NEW page while the old one still answered 200: two pages for one search, accepted in silence.
+  const refreshOf = String((typeof SP !== 'undefined' ? SP.improvesOf(log, ladder) : (log || {}).existing_page_url) || '').trim();
   const refresh = !!refreshOf;
   const here = hostless(o.url);
   const kwKey = normK(o.keyword);
@@ -377,6 +423,14 @@ function verifyPublished(o) {
   for (const r of (o.logs || [])) if (r && onSite(r) && !sameRow(r) && String(r.status) === 'published' && hostless(r.published_url) === here && normK(r.keyword) && normK(r.keyword) !== kwKey) owners.push(String(r.keyword));
   for (const r of (o.ladders || [])) if (r && onSite(r) && !(ladder && r.ladder_id === ladder.ladder_id && r.keyword === ladder.keyword) && (String(r.status) === 'published' || r.page_exists === true || r.page_exists === 'true') && hostless(r.target_url) === here && normK(r.keyword) && normK(r.keyword) !== kwKey) owners.push(String(r.keyword));
   const others = [...new Set(owners.map(k => String(k).trim()))];
+  // CR23 D9 (production 2026-11-19, techand.ai publish check 16189): a refresh for "evergreen erp cloud dynamics 365" of the ERP ladder's main
+  // page passed with "the page now carries both keywords" while the ladder's three searches appeared 0 times in the new title, heading and
+  // text. The owner's search is READ on the live page: carried when it is in the title or the main heading, or in 2 or more sentences.
+  const textHitsOf = (k) => { const t = toks(k); return ent(o.text).split(/[.?!]\s+|\n+/).reduce((n, s) => n + (phraseIn(t, toks(s)) ? 1 : 0), 0); };
+  const carriedOf = (k) => { const t = toks(k); const inT = parts(o.title).some(p => phraseIn(t, p) || bagIn(t, p)), inH = parts(o.h1).some(p => phraseIn(t, p) || bagIn(t, p)); const n = textHitsOf(k);
+    return { keyword: k, in_title: inT, in_heading: inH, in_text: n, carried: inT || inH || n >= 2 }; };
+  const ownersRead = others.map(carriedOf);
+  const ownersLost = ownersRead.length > 0 && ownersRead.every(x => !x.carried);
   // production 2026-11-10 (devaicon.com): the client published four updates at new /services/ addresses, then redirected every old address
   // there with a permanent (301) redirect, as we had asked; "Re-check page" still answered "sent at another address than the page it
   // updates", because nothing here looked at the old address. A permanent redirect (301 / 308) from the page the draft updates to the
@@ -392,7 +446,7 @@ function verifyPublished(o) {
   const asNew = !refresh || (homeOf && !refreshHere);   // a home-page update published at its own address is judged as a new page
   const matched = byWords || (asNew && textHits >= 3);
   const evidence = { title, h1, keyword_in_title: inTitle, keyword_in_heading: inH1, keyword_in_text: textHits, draft_title: clip(draft.title, 160), draft_heading: clip(draft.h1, 160), draft_match: draftMatch,
-    refresh_of: refreshOf, used_by: others.slice(0, 3), ...(R0 ? { old_address: { status: Number(R0.status) || 0, location: absLoc(R0.location).slice(0, 300), moved_here: movedHere } } : {}) };
+    refresh_of: refreshOf, used_by: others.slice(0, 3), owners_read: ownersRead.slice(0, 5), ...(R0 ? { old_address: { status: Number(R0.status) || 0, location: absLoc(R0.location).slice(0, 300), moved_here: movedHere } } : {}) };
   const kwq = '"' + String(o.keyword || '').trim() + '"';
   const seen = 'Its title is "' + (title || 'none') + '" and its main heading is "' + (h1 || 'none') + '".';
   let verify = 'ok', message = '', missing = [], note = '';
@@ -415,7 +469,12 @@ function verifyPublished(o) {
   }
   if (verify === 'ok' && movedHere) note = 'The page this draft updates, ' + refreshOf + ', now redirects here permanently, so Google treats the two addresses as one page.';
   if (verify === 'ok' && homeOf && !refreshHere) note = 'This draft was planned as an update of your home page. You published it as a page of its own, so it is recorded at this address and your home page stays as it is.';
-  if (verify === 'ok' && refreshHere && others.length) note = (note ? note + ' ' : '') + 'This page was already the published page for "' + others[0] + '". This draft is its planned update, so the page now carries both keywords.';
+  if (verify === 'ok' && refreshHere && others.length && !ownersLost) note = (note ? note + ' ' : '') + 'This page was already the published page for "' + others[0] + '". This draft is its planned update, and the page still uses "' + (ownersRead.find(x => x.carried) || {}).keyword + '", so it now carries both keywords.';
+  // D9: the page no longer targets the search it was the page for: the check says so with the step (Publish Check adds it to the checks)
+  const owner_lost = (verify === 'ok' && refreshHere && ownersLost) ? { keywords: others.slice(0, 3),
+    text: 'This page was your page for "' + others[0] + '"' + (others.length > 1 ? ' (and ' + (others.length - 1) + ' more search' + (others.length > 2 ? 'es' : '') + ')' : '') + ', and its new title, main heading and text no longer use "' + others[0] + '". '
+      + 'Put the earlier text back on this address, or publish the new text at an address of its own and keep this page for "' + others[0] + '": one page answers one search.' } : null;
+  if (owner_lost) note = (note ? note + ' ' : '') + owner_lost.text;
   const confirmable = verify !== 'ok' && verify !== 'address_used_by_other_keyword';
   const confirmed = confirmable && o.confirm === true;
   // production 2026-11-05 (devaicon.com): an update confirmed at ANOTHER address leaves two pages for one search; the step is a redirect,
@@ -424,7 +483,7 @@ function verifyPublished(o) {
     + 'or put this text back on that address and remove this one, so Google treats them as one page; until then the two compete for the same search. We check the redirect every day under Steps on your website.';
   const accepted = verify === 'ok' || confirmed;
   const reasonShort = verify === 'ok' ? '' : verify === 'refresh_not_live' ? 'the update was not seen on the page' : verify === 'refresh_other_address' ? 'sent at another address than the page it updates' : verify === 'not_the_draft' ? 'the page did not match the draft (keyword not in the title, heading or text)' : 'the address is the published page of another keyword';
-  return { verified: verify === 'ok', verify, accepted, confirmed, confirmable, message, missing, note, evidence,
+  return { verified: verify === 'ok', verify, accepted, confirmed, confirmable, message, missing, note, evidence, owner_lost,
     publish_note: confirmed ? 'Marked published by you after a warning: ' + reasonShort + ' (checked ' + String(o.now || '').slice(0, 10) + ')' : '' };
 }
 // ---- LADDER PACKAGE (2026-11-09, docs/keyword-intel-2026-11-08/fixes/LADDER.md): the five ladder rules, ONE copy ----
@@ -847,12 +906,237 @@ const LRU = (() => {
   return { CFG, STAGES, COMMERCIAL, kiPool, ranksFor, urlKey, pathOf, isBlog, copyOf, wordsKey, sameSearch, ownerOf, plannedUrl, classOf, folderOf, folderFor, folderKind, folderEvidence, rowType, folderAddress, headTarget, oneUrl,
     stageOf, isCommercial, isDefinitional, definitionalOk, stageText, countryName, market, marketRefusal, verdictStop, stuck, rungState, qWords, sameQuestion, coversHead, isHeadRow, questionPage };
 })();
+// CR23 (build section 203): the site's pages with ours in them (SP, v5/code/_site_pages.js) and the duplicate rule of the page run (DUP)
+// ---- SP: the site's pages, ours included, and which page a page run improves (CR23, 2026-11-23, techand.ai "the CRM ladder is stuck") ----
+// One kit, pure, n8n-sandbox safe (no URL constructor, no defineProperty / setPrototypeOf / structuredClone). PLAN D1 names the API; this
+// copy was written by package E2 (the publish path) with ONLY the functions the publish path needs: improvesOf, ownPages, sitePages. Package
+// E1 owns the full kit (liveOf, pageAction, copyOf); the integrator keeps one copy with these three functions in it, unchanged in contract.
+//   SP.improvesOf(log, ladder) -> the address the written page improves ('' = a new page). Production 2026-11-18 (exec 15695): the ladder's
+//       main page "crm service provider" was planned as an improvement of /dynamics-365-crm-uae (ladder row 50: page_exists true, target_why
+//       "already answers this search, so it is improved"), the run's content-log row said nothing (existing_page_url ''), and the publish
+//       check accepted the page at /crm-service-provider-uae as a NEW page while the old one still answered 200, then overwrote the row's
+//       target. Order: the content log's existing_page_url (what the run decided, or the page the person named); the ladder row's
+//       improves_url (set when the plan found a live page, never overwritten by a publish); a ladder row that says page_exists at its
+//       target. The two ladder answers apply only when the run did not plan the page at ANOTHER address (its planned_slug, when kept, is
+//       the target's own last segment): a page the person deliberately wrote as a separate page is never "an update of" the ladder page.
+//   SP.ownPages(logs, ladders, { domain, home }) -> our own pages: [{ url, title, h1, source: 'ours', keyword, kind: 'published' | 'written',
+//       ladder_id, ai, http_status, status_at }]. A published page is a page of the site from the minute we know it is live, not a week
+//       later when the Site Tracker reads the sitemap (production: /insights/dynamics-365-crm-uae, live 2026-11-12, entered seo_pages
+//       2026-11-19, so every duplicate check in between was blind to it). `written` rows are reserved addresses (never inventory).
+//   SP.sitePages(pages, logs, ladders, o) -> the inventory (seo_pages rows, or any { url, title, h1, http_status, status_at } list) merged
+//       with our published pages by path (host and trailing slash ignored): a title / heading missing on one side is filled from the other,
+//       the newest status reading wins, our rows carry `keyword` and `ours: true`.
+const SP = (() => {
+  const S = (v) => String(v == null ? '' : v).trim();
+  const low = (v) => S(v).toLowerCase();
+  const truthy = (v) => v === true || v === 'true';
+  const isUrl = (u) => /^https?:\/\/[^\s]+$/i.test(S(u));
+  const urlKey = (u) => low(u).replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  const pathKey = (u) => { const k = urlKey(u); const i = k.indexOf('/'); return i < 0 ? '' : k.slice(i); };
+  const lastSeg = (u) => { const p = S(u).replace(/^https?:\/\/[^\/]+/i, '').replace(/[?#].*$/, '').split('/').filter(Boolean); return p.length ? low(p[p.length - 1]) : ''; };
+  const FRESH_DAYS = 14;
+  const ageDays = (at) => { const t = Date.parse(S(at)); return Number.isFinite(t) ? (Date.now() - t) / 864e5 : Infinity; };
+  // the ladder row's knowledge applies unless the run planned the page at another address (planned_slug kept since 2026-11-16)
+  const plannedElsewhere = (log, url) => { const ps = lastSeg('/' + S((log || {}).planned_slug)); return !!ps && !!lastSeg(url) && ps !== lastSeg(url); };
+  const improvesOf = (log, ladder) => {
+    const l = log || {}, r = ladder || {};
+    const named = S(l.existing_page_url); if (isUrl(named)) return named;
+    if (!ladder || low(r.status) === 'merged') return '';
+    const imp = S(r.improves_url); if (isUrl(imp) && !plannedElsewhere(log, imp)) return imp;
+    const tgt = S(r.target_url); if (truthy(r.page_exists) && isUrl(tgt) && !plannedElsewhere(log, tgt)) return tgt;
+    return '';
+  };
+  const onSite = (row, o) => { const d = low((o || {}).domain).replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, ''); return !d || low(row.domain).replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, '') === d; };
+  const AI_SRC = /^ai_/;   // the cadence's ai_answer / ai_refresh (Content_Log_Row.js keeps them)
+  const ownPages = (logs, ladders, o) => {
+    const opt = o || {}; const home = S(opt.home).replace(/\/+$/, '');
+    const out = new Map(); const add = (p) => { const k = urlKey(p.url); if (!k) return; const was = out.get(k);
+      if (!was) { out.set(k, p); return; }
+      if (was.kind === 'written' && p.kind === 'published') { out.set(k, { ...p, title: p.title || was.title, h1: p.h1 || was.h1 }); return; }
+      if (!was.title && p.title) was.title = p.title; if (!was.h1 && p.h1) was.h1 = p.h1; if (!was.keyword && p.keyword) was.keyword = p.keyword; };
+    const L = (Array.isArray(logs) ? logs : []).filter(r => r && typeof r === 'object' && onSite(r, opt));
+    const LD = (Array.isArray(ladders) ? ladders : []).filter(r => r && typeof r === 'object' && onSite(r, opt));
+    for (const r of L) {
+      const st = low(r.status);
+      if (st === 'published' && isUrl(r.published_url)) {
+        const at = S(r.published_at);
+        add({ url: S(r.published_url), title: S(r.published_title) || S(r.planned_title), h1: S(r.published_h1) || S(r.planned_h1), source: 'ours', keyword: S(r.keyword), kind: 'published',
+          ladder_id: S(r.ladder_id), ai: AI_SRC.test(low(r.source)), http_status: at && ageDays(at) <= FRESH_DAYS ? 200 : 0, status_at: at && ageDays(at) <= FRESH_DAYS ? at : '' });
+      } else if (['written', 'not_ready', 'started'].includes(st) && home && S(r.planned_slug)) {
+        add({ url: home + '/' + S(r.planned_slug).replace(/^\/+/, ''), title: S(r.planned_title), h1: S(r.planned_h1), source: 'ours', keyword: S(r.keyword), kind: 'written',
+          ladder_id: S(r.ladder_id), ai: AI_SRC.test(low(r.source)), http_status: 0, status_at: '' });
+      }
+    }
+    for (const r of LD) {
+      if (low(r.status) === 'merged' || !isUrl(r.target_url) || !(low(r.status) === 'published' || truthy(r.page_exists))) continue;
+      const lg = L.find(x => low(x.status) === 'published' && urlKey(x.published_url) === urlKey(r.target_url)) || null;
+      add({ url: S(r.target_url), title: lg ? (S(lg.published_title) || S(lg.planned_title)) : '', h1: lg ? (S(lg.published_h1) || S(lg.planned_h1)) : '', source: 'ours', keyword: S(r.keyword), kind: 'published',
+        ladder_id: S(r.ladder_id), ai: false, http_status: 0, status_at: '' });
+    }
+    return [...out.values()];
+  };
+  const sitePages = (pages, logs, ladders, o) => {
+    const out = []; const at = new Map();
+    // one website's pages: the path is the page (host form and a trailing slash ignored)
+    const put = (p, ours) => { const u = S(p && p.url); if (!u) return; const key = pathKey(u) || '/'; const i = at.get(key);
+      const row = { url: u, title: S(p.title), h1: S(p.h1), source: S(p.source) || (ours ? 'ours' : 'sitemap'), http_status: Number(p.http_status) || 0, status_at: S(p.status_at), lastmod: S(p.lastmod) };
+      if (ours) { row.keyword = S(p.keyword); row.ours = true; row.ladder_id = S(p.ladder_id); row.ai = !!p.ai; }
+      if (i === undefined) { at.set(key, out.length); out.push(row); return; }
+      const was = out[i];
+      if (!was.title && row.title) was.title = row.title; if (!was.h1 && row.h1) was.h1 = row.h1;
+      if (row.http_status && S(row.status_at) >= S(was.status_at)) { was.http_status = row.http_status; was.status_at = row.status_at; }
+      if (ours) { was.keyword = was.keyword || row.keyword; was.ours = true; was.ladder_id = was.ladder_id || row.ladder_id; was.ai = was.ai || row.ai; } };
+    for (const p of (Array.isArray(pages) ? pages : [])) if (p && typeof p === 'object') put(p, false);
+    for (const p of ownPages(logs, ladders, o)) if (p.kind === 'published') put(p, true);
+    return out;
+  };
+  return { improvesOf, ownPages, sitePages, urlKey, FRESH_DAYS };
+})();
+// ---- DUP: "the site already has a page aimed at this search", one rule (page-quality W0-D, 2026-10-29; PLAN §2.1, RE M7, R4 G4) ----
+// Inlined by build_v4.py into *Parse Verdict* (before the brief: a hit asks the client first) and *Originality Check* (after the copy:
+// the safety net it always was; the Page Finalize and the Publish Check copy that node's code). Before this the rule lived only in the
+// late check, so run 3299 paid for a brief, a copy and three editor rounds before it learned the site already had a page for the search.
+// The rule: the keyword's words (3+ characters) against each inventory page's title, H1 and address. A page carrying 75% or more of them
+// is a duplicate target. Since W0-D the share must ALSO hold WEIGHTED by how rare each word is on this site (a word every page carries, "dynamics"
+// or "365" on a Dynamics partner's site, says less than one only a page or two carry, "system" or "erp"), so a guide asking "is
+// microsoft dynamics 365 an erp system" is not the duplicate of a Business Central service page that shares the site's own product words
+// (owner priority 2026-10-29: the ranking guide of exec 949 must never be held or flagged by this rule), while "microsoft dynamics erp"
+// and "dynamics 365 erp system" are recognised as the guide's own searches. With every word equally rare (a small site) it is the old
+// unweighted share. No URL constructor (n8n sandbox), no defineProperty.
+//   targets(keyword, pages, opts) -> { targets, partial, self, keyword_words, basis }
+//     opts.skip   URLs never compared (the pages this run read and compares by text, the page being improved)
+//     opts.self   URLs of this run's own page (the ladder's planned address); with opts.self_aware a page at one of them is this run's own
+//                 page: listed in `self`, never a duplicate of itself
+//     opts.slug_self  (before the brief only) a page whose last address segment is the keyword's own slug is the keyword's own page too:
+//                 the run improves it (the verdict's existing page) rather than duplicating it. Not in the late check: there, an unread
+//                 page at the keyword's own address IS the clearest duplicate (harness CTF5)
+//     opts.ladder a page of a keyword ladder: a page that carries only PART of the keyword's weight is the ladder's planned neighbour
+//                 (the rung links up to it), listed in `partial` as advice; only a page carrying all of it is a duplicate target
+//     opts.max    targets kept (3)
+//     opts.market the run's market (ISO-2 or the country name, e.g. "United Arab Emirates"): a page whose title / heading / address names only
+//                 places OUTSIDE that market, for a keyword that names none, is aimed at another market's search: listed in `other_market`, never
+//                 a duplicate target (client report 2026-11-10: "ai automation services" for the UAE was held as the duplicate of devaicon's
+//                 "AI Automation Services in Pakistan" page; "ai" has 2 letters, so the rule compared only "automation services")
+const DUP = (() => {
+  const S = (v) => String(v == null ? '' : v);
+  // the fit gate's gazetteer (FIT_PLACES_SRC in _fit_gate.js), put here by the build (kit_src.py) so the two never drift; [] = no market check
+  const PLACES_SRC = [
+  ['AE', 'uae|united arab emirates|emirates|emirati|dubai|abu dhabi|sharjah|ajman|fujairah|ras al khaimah|umm al quwain|al ain'],
+  ['SA', 'saudi|saudi arabia|ksa|riyadh|jeddah|dammam|khobar|al khobar|mecca|makkah|medina|madinah'],
+  ['PK', 'pakistan|pakistani|lahore|karachi|islamabad|rawalpindi|faisalabad|multan|peshawar|quetta|sialkot|gujranwala'],
+  ['IN', 'india|indian|delhi|new delhi|mumbai|bangalore|bengaluru|chennai|pune|kolkata|ahmedabad|noida|gurgaon|gurugram'],
+  ['IN PK', 'hyderabad'],
+  ['GB', 'uk|united kingdom|britain|great britain|british|england|scotland|wales|london|manchester|birmingham|leeds|glasgow|edinburgh'],
+  ['US', 'usa|united states|united states of america|new york|nyc|california|texas|florida|chicago|los angeles|san francisco|houston|seattle|boston'],
+  ['CA', 'canada|canadian|ottawa|toronto|montreal|vancouver|calgary'],
+  ['AU', 'australia|australian|canberra|sydney|melbourne|brisbane'],
+  ['NZ', 'new zealand|wellington|auckland|christchurch'],
+  ['IE', 'ireland|irish|dublin|galway|limerick'],
+  ['SG', 'singapore|singaporean'],
+  ['ZA', 'south africa|south african|pretoria|johannesburg|cape town|durban'],
+  ['DE', 'germany|deutschland|berlin|hamburg|munich|cologne|frankfurt'],
+  ['FR', 'france|paris|marseille|lyon'],
+  ['ES', 'spain|madrid|barcelona|valencia|seville'],
+  ['IT', 'italy|rome|milan|naples|turin'],
+  ['NL', 'netherlands|holland|amsterdam|rotterdam|the hague|utrecht'],
+  ['BR', 'brazil|brazilian|brasilia|sao paulo|rio de janeiro'],
+  ['MX', 'mexico|mexican|mexico city|guadalajara|monterrey'],
+  // markets the product cannot measure (not in the COUNTRIES table): a keyword about them is flagged, and their rankings cannot be tracked
+  ['QA', 'qatar|qatari|doha'], ['OM', 'oman|omani|muscat'], ['BH', 'bahrain|bahraini|manama'], ['KW', 'kuwait|kuwaiti'],
+  ['EG', 'egypt|egyptian|cairo|alexandria'], ['JO', 'jordan|amman'], ['LB', 'lebanon|beirut'], ['TR', 'turkiye|istanbul|ankara'],
+  ['CN', 'china|beijing|shanghai|shenzhen'], ['JP', 'japan|tokyo|osaka'], ['MY', 'malaysia|kuala lumpur'], ['ID', 'indonesia|jakarta'],
+  ['PH', 'philippines|manila'], ['NG', 'nigeria|lagos|abuja'], ['KE', 'kenya|nairobi'], ['BD', 'bangladesh|dhaka'], ['LK', 'sri lanka|colombo'],
+  ['NP', 'nepal|kathmandu'], ['AF', 'afghanistan|kabul'],
+  // regions: the set of their countries ("gcc" is fine for a UAE website, not for a Pakistan one)
+  ['AE SA QA OM BH KW', 'gcc|gcc countries|gulf|gulf countries|gulf region|arabian gulf|persian gulf|khaleej'],
+  ['AE SA QA OM BH KW EG JO LB', 'middle east|mena|arab world|arab countries'],
+  ['DE FR ES IT NL IE GB', 'europe|european|eu|european union'],
+  ['US CA', 'north america'], ['BR MX', 'latin america|latam'], ['IN PK BD LK NP', 'south asia']];
+  const PL = PLACES_SRC.flatMap(([iso, ws]) => S(ws).split('|').map(w => ({ w, iso: S(iso).split(' ') }))).sort((a, b) => b.w.split(' ').length - a.w.split(' ').length || b.w.length - a.w.length);
+  const placeText = (t) => ' ' + S(t).toLowerCase().replace(/\./g, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  const placesIn = (t) => { let x = placeText(t); const out = [];
+    for (const p of PL) { const k = ' ' + p.w + ' '; let i = x.indexOf(k); while (i >= 0) { out.push({ word: p.w, iso: p.iso }); x = x.slice(0, i) + ' | ' + x.slice(i + k.length - 1); i = x.indexOf(k); } }
+    return out; };
+  const marketOf = (m) => { const s0 = S(m).trim(); if (/^[A-Za-z]{2}$/.test(s0)) return s0.toUpperCase(); const ps = placesIn(s0); return ps.length && ps.every(p => p.iso.length === 1 && p.iso[0] === ps[0].iso[0]) ? ps[0].iso[0] : ''; };
+  // the place words that put a page in ANOTHER market than `market` (null: same market, no place named, or the keyword itself names elsewhere)
+  const otherMarket = (keyword, page, market) => { const m = marketOf(market); if (!m || !PL.length) return null;
+    if (placesIn(keyword).some(p => !p.iso.includes(m))) return null;
+    const pp = placesIn(S(page && page.title) + ' ' + S(page && page.h1) + ' ' + S(page && page.url).replace(/^https?:\/\/[^\/]+/i, '').replace(/[-_\/]+/g, ' '));
+    if (!pp.length || pp.some(p => p.iso.includes(m))) return null;
+    return [...new Set(pp.map(p => p.word))]; };
+  const SHARE = 75, MAX = 3, FRESH_DAYS = 14;
+  const fresh = (at) => { const t = Date.parse(S(at)); return Number.isFinite(t) && (Date.now() - t) / 864e5 <= FRESH_DAYS; };
+  // the tokenizer of SHG (_shingle.js), character for character, so the late check finds what it always found
+  const norm = (t) => S(t)
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/https?:\/\/\S+|www\.\S+/g, ' ')
+    .replace(/[‘’ʼ]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-')
+    .toLowerCase().replace(/[^a-z0-9'\s]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const words = (t) => { const s = norm(t); return s ? s.split(' ') : []; };
+  const toks = (t) => new Set(words(t).filter(w => w.length > 2));
+  const keyOf = (u) => S(u).toLowerCase().replace(/[#?].*$/, '').replace(/\/+$/, '');
+  const pathKey = (u) => keyOf(u).replace(/^https?:\/\/[^\/]+/, '');
+  const slugOf = (u) => { const p = pathKey(u).split('/').filter(Boolean); return p.length ? p[p.length - 1].replace(/\.[a-z]{2,5}$/, '') : ''; };
+  const slugify = (k) => S(k).toLowerCase().replace(/[‘’ʼ']/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  // the page's words: title + H1 + address (the address with its separators as spaces, exactly as the late check always read it)
+  const pageToks = (p) => toks(S(p && p.title) + ' ' + S(p && p.h1) + ' ' + S(p && p.url).replace(/[-_/]+/g, ' '));
+  const targets = (keyword, pages, opts) => {
+    const o = opts || {};
+    const kw = toks(keyword);
+    const out = { targets: [], partial: [], self: [], other_market: [], not_live: [], keyword_words: kw.size, basis: '' };
+    if (!kw.size) { out.basis = 'the keyword has no word of 3 letters or more to compare'; return out; }
+    const list = (Array.isArray(pages) ? pages : []).filter(p => p && S(p.url));
+    const sets = list.map(pageToks);
+    // how many of the site's pages carry each keyword word: the rarer, the more it says about a page
+    const N = sets.length;
+    const w = {};
+    for (const t of kw) { let df = 0; for (const s of sets) if (s.has(t)) df++; w[t] = Math.log((N + 1) / (df + 1)) + 1; }
+    const total = [...kw].reduce((a, t) => a + w[t], 0);
+    const skip = new Set([...(o.skip || [])].map(keyOf).filter(Boolean));
+    const selfP = new Set([...(o.self || [])].map(pathKey).filter(Boolean));
+    const kslug = slugify(keyword);
+    const max = Number(o.max) > 0 ? Number(o.max) : MAX;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i]; const k = keyOf(p.url);
+      if (!k || skip.has(k)) continue;
+      // production review 2026-11-12 (S3-05, section 189): an address that redirects (3xx) or is gone (404 / 410), as the page inventory read
+      // it in the last FRESH_DAYS, is not a page of the site: never "the page for the same search" (/dynamics-365-business-central-uae had
+      // answered 308 for days). An older reading is not trusted either way (a stored 404 from weeks ago answered 200 again: F-03)
+      const st = Number(p.http_status) || 0;
+      if (((st >= 300 && st < 400) || st === 404 || st === 410) && fresh(p.status_at)) { out.not_live.push({ url: S(p.url), http_status: st }); continue; }
+      const set = sets[i]; if (!set.size) continue;
+      let hit = 0, hw = 0;
+      for (const t of kw) if (set.has(t)) { hit++; hw += w[t]; }
+      const plain = Math.round((hit / kw.size) * 100);
+      const share = Math.round((hw / total) * 100);
+      // both measures must reach the bar: the weighting only ever REMOVES a match the plain share made (a page that shares only the site's
+      // common words), it never adds one the late check did not make before
+      if (plain < SHARE || share < SHARE) continue;
+      const row = { url: S(p.url), title: S(p.title), keyword_words_shared_pct: plain, weighted_pct: share };
+      const om = o.market ? otherMarket(keyword, p, o.market) : null;
+      if (om) { out.other_market.push({ ...row, places: om }); continue; }
+      if (o.self_aware && ((selfP.size && selfP.has(pathKey(p.url))) || (o.slug_self && kslug && slugOf(p.url) === kslug))) { out.self.push(row); continue; }
+      if (o.ladder && hit < kw.size) { out.partial.push(row); continue; }
+      out.targets.push(row);
+      if (out.targets.length >= max) break;
+    }
+    out.basis = 'the keyword\'s ' + kw.size + ' word(s) of 3+ letters against the title, main heading and address of ' + N + ' page(s) of the site, '
+      + 'a page carrying ' + SHARE + '% or more of those words, and of their weight when each word counts by how few of the site\'s pages carry it, is aimed at the same search';
+    return out;
+  };
+  return { targets, words, slugify, slugOf, otherMarket, marketOf, placesIn, SHARE, MAX };
+})();
+// CR23: the page this draft improves, one rule with publish detection (SP.improvesOf: the content log, else the ladder row's own knowledge)
+const improvesUrl = SP.improvesOf(log, ladder);
 const h1Words = (body.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i) || [null, ''])[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const verifyText = mainHtml.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<(h[1-6]|p|li|td|th|div|section|br|dt|dd)\b[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/[ \t]+/g, ' ');
 const confirmMismatch = d.confirm_mismatch === true || String(d.confirm_mismatch) === 'true';
 // production 2026-11-10: how the page this draft updates answers now, read without following redirects (a permanent redirect to this address is
 // the move done right). Not read (no planned update, the step did not run, or another address was read) is null: the rule is then as before.
-const oldAddr = (() => { const want = String((log || {}).existing_page_url || '').trim(); if (!want) return null; let o0 = null;
+const oldAddr = (() => { const want = String(improvesUrl || '').trim(); if (!want) return null; let o0 = null;
   try { o0 = ($('Fetch Updated Address').first() || {}).json || null; } catch (e) { o0 = null; }
   if (!o0 || o0.error) return null; const st = Number(o0.statusCode != null ? o0.statusCode : o0.status) || 0; if (!st) return null;
   const H = o0.headers || {}; const loc = String(H.location || H.Location || '').trim(); return { status: st, location: loc }; })();
@@ -864,7 +1148,84 @@ const recorded_live = live && V.accepted === true;
 // LADDER PACKAGE (2026-11-09, rule 1): the addresses other searches of this website already hold, so a rung is never moved onto one of them
 const ownersPC = [...onSite.filter(l => l.target_url && String(l.status || '') !== 'merged' && (String(l.status || '') === 'published' || l.page_exists === true || l.page_exists === 'true')).map(l => ({ url: l.target_url, keyword: l.keyword, supporting: l.supporting, ladder_id: l.ladder_id })),
   ...logs.filter(l => normD(l.domain) === domain && String(l.published_url || '').trim() && !String(l.existing_page_url || '').trim()).map(l => ({ url: l.published_url, keyword: l.keyword, ladder_id: l.ladder_id || '' }))];   // review M2
-const { log_row, ladder_row, url_conflict } = publishedRows({ site_id, domain, keyword, url, log, ladder, request_id: rid, now, live: recorded_live, owners: ownersPC });
+// ---- CR23 (build section 203, D5): one search, one page at publish time ----
+// Production 2026-11-18 (techand.ai, exec 15695): the ladder's main page went live at /crm-service-provider-uae four days after our AI-answer
+// guide for the same search went live at /insights/dynamics-365-crm-uae, and the service page both were meant to improve still answered at
+// /dynamics-365-crm-uae. Nothing said so: the publish check compared nothing, and the page inventory had neither of our pages for a week.
+// Now, for a page recorded live, the duplicate rule of the page run (DUP) runs over the site's pages WITH OURS (SP.sitePages: the inventory
+// merged with the pages our content log and ladders hold, titled from what was written or read), plus our own pages written for the same
+// search (LRU.sameSearch in the site's market). It is advice, never a refusal (the page is live either way): a check that names the other
+// page and the step, and `consolidate` pairs the ladder row keeps (D4) and the app turns into a checked redirect step (D8: a "-2" / "-copy"
+// is consolidated into its original). The page this draft improves is left out here (the verify note above says what to do with it).
+const pagesStored = rowsOf('Load Pages (Published)').filter(p => p && p.url && (!p.site_id || p.site_id === site_id));
+const countryPC = String((ladder || {}).country || d.country || (log || {}).country || '').trim();
+const marketPC = DUP.marketOf(countryPC);
+const sitePagesPC = SP.sitePages(pagesStored, logs, ladders, { domain }).map(p => ({ ...p, title: p.title || (p.ours ? p.keyword : '') }));
+const sameSearch = (() => {
+  if (!recorded_live) return [];
+  const skip = [url, improvesUrl].filter(Boolean);
+  const isSkip = (u) => skip.some(x => LRU.urlKey(x) === LRU.urlKey(u));
+  const D0 = DUP.targets(keyword, sitePagesPC, { skip, self: [url], self_aware: true, ladder: !!ladder, market: marketPC, max: 3 });
+  const out = (D0.targets || []).map(t => ({ url: t.url, title: t.title, by: 'title' }));
+  const kwN = norm(keyword);
+  for (const p of sitePagesPC) {
+    if (!p.ours || !p.keyword || isSkip(p.url) || norm(p.keyword) === kwN && LRU.urlKey(p.url) === LRU.urlKey(url)) continue;
+    if (out.some(x => LRU.urlKey(x.url) === LRU.urlKey(p.url))) continue;
+    if (ladder && p.ladder_id && p.ladder_id === ladder.ladder_id && norm(p.keyword) !== kwN) continue;   // a sibling rung of the same ladder is another search by plan
+    if (LRU.sameSearch(keyword, p.keyword, marketPC)) out.push({ url: p.url, title: p.title, by: 'keyword', keyword: p.keyword });
+  }
+  const notLive = new Set((D0.not_live || []).map(x => LRU.urlKey(x.url)));
+  // CR23 D12: which page is kept (the other is redirected into it): never a copy (-2 / -copy / -old); the ladder's own page; else the page
+  // with more Search Console impressions; else the older page (the one already there). This page is new, so a tie keeps the other one.
+  const impr = (u) => Number(((pagesStored.find(p => LRU.urlKey(p.url) === LRU.urlKey(u)) || {}).impressions)) || 0;
+  const heldByLadder = (u) => ladders.some(l => normD(l.domain) === domain && String(l.status || '') !== 'merged' && (String(l.status || '') === 'published' || l.page_exists === true || l.page_exists === 'true') && LRU.urlKey(l.target_url) === LRU.urlKey(u));
+  const thisCopy = !!LRU.copyOf(url, sitePagesPC);
+  return out.filter(x => !notLive.has(LRU.urlKey(x.url))).slice(0, 3).map(x => {
+    const orig = LRU.copyOf(x.url, sitePagesPC);
+    const kind = orig && (LRU.urlKey(orig) === LRU.urlKey(url) || LRU.urlKey(orig) === LRU.urlKey(improvesUrl)) ? 'copy' : 'same_search';
+    const keepThis = kind === 'copy' ? true : thisCopy ? false : ladder ? true : heldByLadder(x.url) ? false : impr(x.url) > impr(url) ? false : !!ladder;
+    return { ...x, kind, from: keepThis ? x.url : url, to: keepThis ? url : x.url };
+  });
+})();
+// D12: a page published at a copy address of another page of the site (a "-2" beside its original) is consolidated INTO the original
+const copyOfThis = recorded_live ? LRU.copyOf(url, sitePagesPC.concat(improvesUrl ? [{ url: improvesUrl }] : [])) : '';
+const consolidatePC = [
+  ...((recorded_live && improvesUrl && LRU.urlKey(improvesUrl) !== LRU.urlKey(url) && !copyOfThis) ? [{ from: improvesUrl, to: url, kind: 'improved_elsewhere', done: !!(V.evidence && V.evidence.old_address && V.evidence.old_address.moved_here) }] : []),
+  ...(copyOfThis ? [{ from: url, to: copyOfThis, kind: 'copy' }] : []),
+  ...sameSearch.filter(x => !(copyOfThis && LRU.urlKey(x.url) === LRU.urlKey(copyOfThis))).map(x => ({ from: x.from, to: x.to, kind: x.kind }))];
+const duplicate_check = recorded_live
+  ? (sitePagesPC.length ? { checked: true, pages: sitePagesPC.length, found: sameSearch.length, basis: 'the keyword against the title, main heading and address of ' + sitePagesPC.length + ' page(s) of your site, our own published pages included, and our pages written for the same search' }
+    : { checked: false, pages: 0, found: 0, reason: 'no list of your website\'s pages was available, so other pages aimed at this search were not checked' })
+  : { checked: false, pages: 0, found: 0, reason: 'the page was not recorded as published' };
+const movedHerePC = !!(V.evidence && V.evidence.old_address && V.evidence.old_address.moved_here);
+const { log_row, ladder_row, url_conflict } = publishedRows({ site_id, domain, keyword, url, log, ladder, request_id: rid, now, live: recorded_live, owners: ownersPC,
+  improves: improvesUrl, moved_here: movedHerePC, title, h1: h1Words || h1, consolidate: consolidatePC.filter(x => x.kind !== 'improved_elsewhere'), known: sitePagesPC });
+const pathP = (u) => String(u || '').replace(/^https?:\/\/[^\/]+/i, '') || '/';
+const otherSame = sameSearch.filter(x => !(copyOfThis && LRU.urlKey(x.url) === LRU.urlKey(copyOfThis)));
+if (otherSame.length) {
+  const first = otherSame[0];
+  checksOut.push({ name: 'One page for this search', ok: false, detail: (otherSame.length === 1 ? 'Another page of your site answers this search: ' : otherSame.length + ' other pages of your site answer this search: ')
+    + otherSame.map(x => pathP(x.url) + (x.title && x.by === 'title' ? ' ("' + String(x.title).slice(0, 90) + '")' : '')).join(', ') + '. Two pages for one search compete in Google. '
+    + (first.kind === 'copy' ? 'It is a copy: redirect ' + pathP(first.url) + ' to this page with a permanent (301) redirect.'
+      : 'Keep one: move anything useful from ' + pathP(first.from) + ' into ' + pathP(first.to) + ', then redirect ' + pathP(first.from) + ' to ' + pathP(first.to) + ' with a permanent (301) redirect, or change ' + pathP(first.url) + ' so it answers another search.') });
+}
+// D12 (production 2026-11-23, devaicon.com publish check 17668): an address that is a copy of another page of the site never becomes the
+// ladder's page; the row keeps its own address and the step is said
+if (copyOfThis) checksOut.push({ name: 'Published at its own address', ok: false, detail: pathP(url) + ' is a copy address of ' + pathP(copyOfThis) + '. Put this text on ' + pathP(copyOfThis)
+  + ' and redirect ' + pathP(url) + ' to it with a permanent (301) redirect, so your site has one page for this search.' + (ladder ? ' The ladder keeps following ' + pathP((ladder || {}).target_url) + '.' : '') });
+// D9: the page no longer targets the search it was the page for
+if (V.owner_lost) checksOut.push({ name: 'Still the page for "' + V.owner_lost.keywords[0] + '"', ok: false, detail: V.owner_lost.text });
+// ---- CR23 (D5): the page inventory has our page the minute it is recorded live (seo_pages, upsert by site_id + url, exactly the table's
+// columns). A stored row of the same address (any host form) is updated in place, its Search Console measurement kept; the weekly
+// Site Tracker keeps stored rows, so the row stands until its next read. ----
+const PAGE_COLS = ["site_id", "url", "title", "h1", "source", "lastmod", "queries_json", "updated_at", "clicks", "impressions", "position", "prev_clicks", "yoy_clicks", "decay_state", "decay_pct", "decay_lost", "decay_kind", "decay_basis", "measured_at", "http_status", "status_at"];
+const storedPage = pagesStored.find(p => LRU.urlKey(p.url) === LRU.urlKey(url)) || null;
+const page_row = (recorded_live && PAGE_COLS.length) ? (() => {
+  const num = (v) => Number(v) || 0; const sv = (v) => String(v == null ? '' : v);
+  const base = {}; for (const c of PAGE_COLS) base[c] = ['clicks', 'impressions', 'position', 'prev_clicks', 'yoy_clicks', 'decay_pct', 'decay_lost', 'http_status'].includes(c) ? num((storedPage || {})[c]) : sv((storedPage || {})[c]);
+  return { ...base, site_id, url: storedPage ? sv(storedPage.url) : url, title: sv(title).slice(0, 300) || base.title, h1: sv(h1Words || h1).slice(0, 300) || base.h1,
+    source: base.source || 'ours', queries_json: base.queries_json || '[]', updated_at: now, http_status: 200, status_at: now };
+})() : null;
 if (url_conflict) checksOut.push({ name: 'One search, one page', ok: false, detail: url_conflict.text + '. Publish this page at its own address, or keep it as a section of that page.' });
 if (recorded_live && (V.publish_note || (log && log.publish_note))) log_row.publish_note = V.publish_note;   // the reason a page was marked without a match, cleared by a verified report
 const checksFinal = checksOut; const passed = checksFinal.filter(c => c.ok === true).length; const failed = checksFinal.filter(c => c.ok === false);
@@ -889,5 +1250,5 @@ const plain = summary + '\n\n' + checksFinal.map(c => '[' + mark(c) + '] ' + c.n
 const html = '<p><b>' + esc(keyword) + '</b> → <a href="' + esc(url) + '">' + esc(url) + '</a></p><p>' + esc(summary) + '</p><ul>' + checksFinal.map(c => '<li>' + (c.ok === true ? '✅' : c.ok === false ? '❌' : '⏸') + ' ' + esc(c.name) + ' — ' + esc(c.detail) + '</li>').join('') + '</ul>' +
   (link_from.length && !(live && !recorded_live) ? '<p><b>Add a link to the new page from:</b> ' + link_from.map(l => '<a href="' + esc(l.page) + '">' + esc(path(l.page)) + '</a>' + (l.ladder ? ' (ladder page)' : l.related ? ' (related)' : ' (high traffic)')).join(', ') + '</p>' : '') +
   (live && !recorded_live ? '' : '<p>Next: the Site Tracker\'s next weekly report says whether Google indexed the page, with its first impressions and positions' + (ladder ? '; the Rank Tracker follows its ladder position' : '') + '.</p>');
-return [{ json: { ...d, keyword, published_url: url, live, recorded_live, verified: V.verified, verify: V.verify, verify_message: V.message, verify_missing: V.missing, verify_note: V.note, verify_evidence: V.evidence, confirmable: V.confirmable, confirmed: V.confirmed, http_status: status, fetch_error: fetchErr, checks: checksFinal, images, page_signals, passed, failed: failed.map(c => c.name), link_from, log_row, ladder_row, ladder_found: !!ladder, log_found: !!log,
+return [{ json: { ...d, keyword, published_url: url, live, recorded_live, improves_url: improvesUrl, same_search: sameSearch, consolidate: consolidatePC, copy_of: copyOfThis, owner_lost: V.owner_lost || null, duplicate_check, page_row, verified: V.verified, verify: V.verify, verify_message: V.message, verify_missing: V.missing, verify_note: V.note, verify_evidence: V.evidence, confirmable: V.confirmable, confirmed: V.confirmed, http_status: status, fetch_error: fetchErr, checks: checksFinal, images, page_signals, passed, failed: failed.map(c => c.name), link_from, log_row, ladder_row, ladder_found: !!ladder, log_found: !!log,
   page_title: title, page_h1: h1, page_meta_description: metaDesc, canonical, jsonld_blocks: jsonld, words, summary, plain, html, subject: (live && !recorded_live ? '[Not marked published] ' + keyword + ' on ' + domain + ': check the address' : '[Published] ' + keyword + ' on ' + domain + ' — ' + (live ? passed + '/' + checksFinal.length + ' checks passed' : 'page not reachable yet')), status: 'completed', stage: 'published' } }];

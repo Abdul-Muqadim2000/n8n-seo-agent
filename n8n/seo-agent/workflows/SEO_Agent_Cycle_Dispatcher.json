@@ -966,6 +966,18 @@
               {
                 "name": "target_why",
                 "type": "string"
+              },
+              {
+                "name": "improves_url",
+                "type": "string"
+              },
+              {
+                "name": "moved_from",
+                "type": "string"
+              },
+              {
+                "name": "consolidate_json",
+                "type": "string"
               }
             ]
           },
@@ -2865,6 +2877,26 @@
               {
                 "id": "planned_h1",
                 "displayName": "planned_h1",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "published_title",
+                "displayName": "published_title",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "published_h1",
+                "displayName": "published_h1",
                 "required": false,
                 "defaultMatch": false,
                 "display": true,

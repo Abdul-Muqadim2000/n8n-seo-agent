@@ -107,6 +107,14 @@
               {
                 "name": "planned_h1",
                 "type": "string"
+              },
+              {
+                "name": "published_title",
+                "type": "string"
+              },
+              {
+                "name": "published_h1",
+                "type": "string"
               }
             ]
           },
@@ -1755,6 +1763,26 @@
                 "type": "string",
                 "canBeUsedToMatch": true,
                 "removed": false
+              },
+              {
+                "id": "published_title",
+                "displayName": "published_title",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "published_h1",
+                "displayName": "published_h1",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
               }
             ],
             "attemptToConvertTypes": true,
@@ -2086,6 +2114,36 @@
               {
                 "id": "target_why",
                 "displayName": "target_why",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "improves_url",
+                "displayName": "improves_url",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "moved_from",
+                "displayName": "moved_from",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "consolidate_json",
+                "displayName": "consolidate_json",
                 "required": false,
                 "defaultMatch": false,
                 "display": true,

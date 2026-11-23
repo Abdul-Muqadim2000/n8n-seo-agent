@@ -29,5 +29,10 @@ return [...pages, ...stoppedRows].map(p => ({ json: {
   stage: String(p.stage || ''),
   // review H5: a main page moved off an address that did not rank says where from, so the app asks for the redirect once it is live
   // (site task indexing:merge, app/server/src/services/siteTasks.ts ladderMovesOf); target_why is written only here, so it survives
-  target_why: ((p === L.top && L.ladder_rules && L.ladder_rules.head_guard && L.ladder_rules.head_guard.moved_from ? 'moved from ' + L.ladder_rules.head_guard.moved_from + ': ' : '') + String(p.target_why || '')).slice(0, 300)   // LADDER PACKAGE (2026-11-09): the buyer's stage and why the page sits at its address (ladder_common LADDER_COLS)
+  target_why: ((p === L.top && L.ladder_rules && L.ladder_rules.head_guard && L.ladder_rules.head_guard.moved_from ? 'moved from ' + L.ladder_rules.head_guard.moved_from + ': ' : '') + String(p.target_why || '')).slice(0, 300),   // LADDER PACKAGE (2026-11-09): the buyer's stage and why the page sits at its address (ladder_common LADDER_COLS)
+  // CR23 (PLAN D4; written here by package E2 so every row is exactly the table's columns, E1 owns the plan-time values): the page the rung
+  // improves when the plan put it on a live page, the address the main page was moved off, and the consolidation steps (none at plan time)
+  improves_url: p.exists ? String(p.target_url || '') : '',
+  moved_from: String((p === L.top && L.ladder_rules && L.ladder_rules.head_guard && L.ladder_rules.head_guard.moved_from) || ''),
+  consolidate_json: '[]'
 } }));
