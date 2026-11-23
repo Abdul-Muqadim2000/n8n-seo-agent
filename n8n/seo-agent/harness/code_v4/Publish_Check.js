@@ -493,16 +493,22 @@ const LRU = (() => {
   // the same search in other words: every word kept, joining words dropped, a plural folded (the H2 target_guard rule of Ladder_Plan.js)
   const JOIN = new Set(['in', 'the', 'a', 'an', 'of', 'for', 'to', 'on', 'at', 'and', 'with', 'by', 'from']);
   const wordsKey = (kw) => [...new Set(low(kw).split(/[^a-z0-9؀-ۿ]+/).filter(t => t && !JOIN.has(t)).map(t => t.length > 3 ? t.replace(/ies$/, 'y').replace(/([^s])s$/, '$1') : t))].sort().join(' ');
-  const sameSearch = (a, b) => { const x = low(a), y = low(b); if (!x || !y) return false; if (x === y) return true; const wa = wordsKey(x); return !!wa && wa === wordsKey(y); };
+  // CR23 (D2, 2026-11-23, techand.ai: "crm service provider" and "crm service provider in uae" were two searches, so two guides and the service
+  // page they were meant to improve went live for one search): with a `market` (ISO-2 or country name), the words naming that market's OWN
+  // country ("uae", "emirates", "united arab emirates" for AE) are dropped from both sides first. A city stays a word ("crm dubai" is not "crm")
+  // and another country is another search ("crm service provider saudi arabia"). No market: every word kept, as before.
+  const sameSearch = (a, b, market) => { const x = low(a), y = low(b); if (!x || !y) return false; if (x === y) return true;
+    if (S(market)) { const ka = marketKey(x, market); return !!ka && ka === marketKey(y, market); }
+    const wa = wordsKey(x); return !!wa && wa === wordsKey(y); };
   /** who already holds an address: owners [{ url, keyword, supporting?: [..], ladder_id?, by? }] -> the owner of `url` whose search is NOT
    *  `keyword` (nor one of its supporting keywords), or null. The same search may always improve its own page. */
-  const ownerOf = (url, keyword, owners, mine) => {
+  const ownerOf = (url, keyword, owners, mine, market) => {   // CR23 (D2): `market` makes the same search market-aware
     const k = urlKey(url); if (!k) return null;
     const kws = [keyword, ...(Array.isArray(mine) ? mine : [])].map(low).filter(Boolean);
     for (const o of (Array.isArray(owners) ? owners : [])) {
       if (!o || urlKey(o.url) !== k || !S(o.keyword)) continue;
       const theirs = [o.keyword, ...(Array.isArray(o.supporting) ? o.supporting : String(o.supporting || '').split(','))].map(low).filter(Boolean);
-      if (kws.some(a => theirs.some(b => sameSearch(a, b)))) continue;   // the same search: its own page (another owner may still hold it)
+      if (kws.some(a => theirs.some(b => sameSearch(a, b, market)))) continue;   // the same search: its own page (another owner may still hold it)
       return o;
     }
     return null;
@@ -653,13 +659,13 @@ const LRU = (() => {
   /** rule 1 inside one plan: pages [{ keyword, target_url, exists, rung, supporting }] in plan order (the main page first) -> { pages, moved }.
    *  Two pages on one address: the first keeps it; a later page of the SAME search joins it as a supporting keyword, any other gets its own
    *  new address (`planned(keyword)`). */
-  const oneUrl = (pages, planned) => {
+  const oneUrl = (pages, planned, market) => {   // CR23 (D2): `market` makes the same search market-aware
     const seen = new Map(); const out = []; const moved = [];
     for (const p of (Array.isArray(pages) ? pages : [])) {
       const k = urlKey(p && p.target_url); if (!p || !k) { out.push(p); continue; }
       const o = seen.get(k);
       if (!o) { seen.set(k, p); out.push(p); continue; }
-      if (sameSearch(o.keyword, p.keyword)) { o.supporting = [...new Set([...(o.supporting || []), p.keyword, ...(p.supporting || [])])]; moved.push({ keyword: p.keyword, to: o.keyword, url: o.target_url, how: 'joined', text: '"' + p.keyword + '" is the same search as "' + o.keyword + '", so it is a supporting keyword of that page' }); continue; }
+      if (sameSearch(o.keyword, p.keyword, market)) { o.supporting = [...new Set([...(o.supporting || []), p.keyword, ...(p.supporting || [])])]; moved.push({ keyword: p.keyword, to: o.keyword, url: o.target_url, how: 'joined', text: '"' + p.keyword + '" is the same search as "' + o.keyword + '", so it is a supporting keyword of that page' }); continue; }
       const nu = typeof planned === 'function' ? S(planned(p.keyword)) : '';
       if (!nu || seen.has(urlKey(nu))) { moved.push({ keyword: p.keyword, to: o.keyword, url: o.target_url, how: 'dropped', text: '"' + p.keyword + '" had the same address as "' + o.keyword + '" and no address of its own could be made, so it waits' }); continue; }
       moved.push({ keyword: p.keyword, from: p.target_url, url: nu, how: 'own address', text: '"' + p.keyword + '" had the same address as "' + o.keyword + '" (' + pathOf(p.target_url) + '): one search, one page, so it gets its own page at ' + pathOf(nu) });
@@ -758,6 +764,16 @@ const LRU = (() => {
   // place covers a question only in the website's own market ("crm service provider" does not take "best crm service provider saudi arabia" for
   // a UAE website). `market`: ISO-2 or a country name; with none given a question that names a place is not covered by a head that names none.
   const isoOfM = (m) => { const x = S(m).trim(); if (/^[A-Za-z]{2}$/.test(x)) return x.toUpperCase(); const k = Object.keys(CFG.countries).find(c => low(CFG.countries[c]) === low(x)); return k || ''; };
+  // CR23 (D2): the words that name a market's own country (the usual short forms too); "us" alone is not one (contact us)
+  CFG.market_words = { AE: ['united arab emirates', 'the emirates', 'emirates', 'uae'], SA: ['kingdom of saudi arabia', 'saudi arabia', 'saudi', 'ksa'],
+    US: ['united states of america', 'united states', 'usa', 'america'], GB: ['united kingdom', 'great britain', 'britain', 'uk'], CA: ['canada'], AU: ['australia'],
+    NZ: ['new zealand', 'nz'], IE: ['ireland'], PK: ['pakistan'], IN: ['india'], SG: ['singapore'], ZA: ['south africa'], DE: ['germany', 'deutschland'], FR: ['france'],
+    ES: ['spain'], IT: ['italy'], NL: ['netherlands', 'holland'], BR: ['brazil'], MX: ['mexico'] };
+  /** the search without the words naming the market's own country (then wordsKey): the one form LRU.sameSearch compares with a market */
+  const marketKey = (kw, market) => { const words = CFG.market_words[isoOfM(market)] || [];
+    let t = ' ' + low(kw).replace(/\./g, '').replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim() + ' ';
+    for (const w of words) { while (t.indexOf(' ' + w + ' ') >= 0) t = t.split(' ' + w + ' ').join(' '); }
+    return wordsKey(t); };
   const inMarket = (tags, market) => { const iso = isoOfM(market); return !!iso && tags.every(t => t.slice(3).split('+').includes(iso)); };
   /** the question carries every word of the ladder's main keyword: at least two topic words (place tags do not count), and the question's
    *  places are the head's own, or the website's market when the head names none */
@@ -844,7 +860,7 @@ const LRU = (() => {
       note: 'The supporting pages come from keyword intelligence: ' + heads.length + ' search groups of its last keyword research (' + cur + '), one search per group, with its verdict, page action and Search Console position.' };
   };
 
-  return { CFG, STAGES, COMMERCIAL, kiPool, ranksFor, urlKey, pathOf, isBlog, copyOf, wordsKey, sameSearch, ownerOf, plannedUrl, classOf, folderOf, folderFor, folderKind, folderEvidence, rowType, folderAddress, headTarget, oneUrl,
+  return { CFG, STAGES, COMMERCIAL, kiPool, ranksFor, urlKey, pathOf, isBlog, copyOf, wordsKey, marketKey, sameSearch, ownerOf, plannedUrl, classOf, folderOf, folderFor, folderKind, folderEvidence, rowType, folderAddress, headTarget, oneUrl,
     stageOf, isCommercial, isDefinitional, definitionalOk, stageText, countryName, market, marketRefusal, verdictStop, stuck, rungState, qWords, sameQuestion, coversHead, isHeadRow, questionPage };
 })();
 const h1Words = (body.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i) || [null, ''])[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();

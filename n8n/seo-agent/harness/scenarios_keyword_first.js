@@ -73,7 +73,10 @@ module.exports = async (ctx) => {
     // behaviour: the contract's function and the node's item keys agree on awkward input
     const samples = ['CRM — Service, Provider!', '  e-Invoicing   in the UAE ', 'D365 F&O partner (UAE)', 'crm', ''];
     const c0 = FX.cases.find(c => c.name === 'level1_ladder_only');
-    const r = await planCase({ ...c0, tables: { ...c0.tables, trends: [{ ...c0.tables.trends[0], rising: samples.filter(Boolean).map(x => x + ' (+50%)').join(', ') }], ai_targets: [], pages: [], query_history: [] } });
+    // CR23 (section 202): our own published pages are pages of the site now, so the ladder's live main page /crm-service-provider-uae/ would
+    // answer "crm" and "crm service" and the samples would be (rightly) left out as covered; its address is neutral here, the test is about keys
+    const lad0 = c0.tables.ladders.map(l => Number(l.rung) === 4 ? { ...l, target_url: 'https://techand.ai/p/' } : l);
+    const r = await planCase({ ...c0, tables: { ...c0.tables, ladders: lad0, trends: [{ ...c0.tables.trends[0], rising: samples.filter(Boolean).map(x => x + ' (+50%)').join(', ') }], ai_targets: [], pages: [], query_history: [] } });
     const sug = (r.facts.suggestions || []).concat(r.facts.refused || []);
     check('item keys: every suggestion carries cycleNorm(keyword), exactly as the contract computes it', (r.facts.suggestions || []).length > 0 && (r.facts.suggestions || []).every(s => s.item_key === cycleNormOf(s.keyword)), JSON.stringify(sug.map(s => [s.keyword, s.item_key])));
     check('cycleNorm itself: "CRM — Service, Provider!" -> "crm service provider", empty -> ""', cycleNormOf('CRM — Service, Provider!') === 'crm service provider' && cycleNormOf('') === '' && cycleNormOf('D365 F&O partner (UAE)') === 'd365 f o partner uae', cycleNormOf('D365 F&O partner (UAE)'));

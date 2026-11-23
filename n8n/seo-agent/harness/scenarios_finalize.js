@@ -261,7 +261,10 @@ module.exports = async (ctx) => {
       const c = JSON.parse(JSON.stringify(found.c)); const url = found.p.body.existing_page_url; const host = url.replace(/^https?:\/\/(www\.)?/, 'https://www.');
       c.tables.sites = c.tables.sites.map(s => ({ ...s, fact_answers_json: a.fact_answers_json }));
       check('without a content-log row the page is not ours', found.p.body.existing_page_ours === false && J(found.p.body.business_facts_kv) === '{}' && J(found.p.body.stored_fact_keys) === '[]', J({ o: found.p.body.existing_page_ours }));
-      c.tables.content_log = (c.tables.content_log || []).concat([{ site_id: c.tables.sites[0].site_id, domain: c.tables.sites[0].domain, keyword: 'an older page', source: 'cadence', status: 'published', published_url: host + '/', started_at: '2026-09-01T00:00:00.000Z', request_id: 'old1' }]);
+      // CR23 (D9): the page we published is ours FOR its own search, so the row is the same search in the website's market ("... in the uae":
+      // the market's own country words are ignored, and the keyword is not the refresh's own, which the cadence would skip as recent). A page published for another search
+      // is no longer rewritten by a refresh: it waits as a page of its own, scenarios_cr23_e1.js CR23E16)
+      c.tables.content_log = (c.tables.content_log || []).concat([{ site_id: c.tables.sites[0].site_id, domain: c.tables.sites[0].domain, keyword: found.p.keyword + ' in the uae', source: 'cadence', status: 'published', published_url: host + '/', started_at: '2026-09-01T00:00:00.000Z', request_id: 'old1' }]);
       const p2 = (await plan(c)).find(j => j.body.existing_page_url === url);
       check('with the page live in the content log (www and a trailing slash do not matter) it is ours, and the stored answers travel with the run', !!p2 && p2.body.existing_page_ours === true
         && J(p2.body.business_facts_kv) === J({ 'credential.microsoft_partner_since_2015': 'Nova& has been a Microsoft partner since 2015.' }) && J(p2.body.stored_fact_keys) === J(['credential.microsoft_partner_since_2015', 'service.release_testing', 'service.x']), J(p2 && { o: p2.body.existing_page_ours, kv: p2.body.business_facts_kv, k: p2.body.stored_fact_keys }));

@@ -989,6 +989,10 @@
               {
                 "name": "planned_h1",
                 "type": "string"
+              },
+              {
+                "name": "existing_page_source",
+                "type": "string"
               }
             ]
           },

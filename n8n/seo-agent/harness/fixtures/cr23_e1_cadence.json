@@ -1,0 +1,576 @@
+{
+ "_doc": "CR23-E1 (2026-11-23, build section 202): one search one page in the Content Cadence. Run through the engine (harness/scenarios_cr23_e1.js, the real Cadence Plan) and the app mirror (app/server/test/cadenceOwnership.test.ts, server/src/services/cadence.ts): both must give the same answer.",
+ "cases": [
+  {
+   "name": "techand_erp_striking",
+   "doc": "INV_1 T2: the striking query \"evergreen erp cloud dynamics 365\" ranks on the ERP ladder's main page; it never rewrites that page (a suggestion for a page of its own)",
+   "level": 2,
+   "now": "2026-11-19T06:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"Microsoft Dynamics 365 ERP implementation\", \"Dynamics 365 Business Central\", \"Dynamics 365 Finance and Operations\", \"ERP cloud migration\", \"Dynamics 365 CRM\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 2,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_mvjsa7995bsr",
+      "domain": "techand.ai",
+      "head_keyword": "dynamics 365 erp system",
+      "rung": 2,
+      "page_no": 1,
+      "keyword": "is microsoft dynamics 365 an erp system",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+      "page_exists": true,
+      "status": "published",
+      "start_date": "2026-10-20T00:00:00.000Z",
+      "request_id": "r-lad_mvjsa7995bsr",
+      "chosen_by": "client_typed",
+      "country": "United Arab Emirates"
+     },
+     {
+      "ladder_id": "lad_mvjsa7995bsr",
+      "domain": "techand.ai",
+      "head_keyword": "dynamics 365 erp system",
+      "rung": 2,
+      "page_no": 2,
+      "keyword": "microsoft dynamics erp",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+      "page_exists": true,
+      "status": "merged",
+      "start_date": "2026-10-20T00:00:00.000Z",
+      "request_id": "r-lad_mvjsa7995bsr",
+      "chosen_by": "client_typed",
+      "country": "United Arab Emirates"
+     },
+     {
+      "ladder_id": "lad_mvjsa7995bsr",
+      "domain": "techand.ai",
+      "head_keyword": "dynamics 365 erp system",
+      "rung": 4,
+      "page_no": 3,
+      "keyword": "dynamics 365 erp system",
+      "supporting": "",
+      "page_type": "Service Page",
+      "target_url": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+      "page_exists": true,
+      "status": "published",
+      "start_date": "2026-10-20T00:00:00.000Z",
+      "request_id": "r-lad_mvjsa7995bsr",
+      "chosen_by": "client_typed",
+      "country": "United Arab Emirates"
+     }
+    ],
+    "ladder_settings": [
+     {
+      "ladder_id": "_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "mode": "auto",
+      "opportunities": "",
+      "max_active": 2,
+      "max_waiting": 9,
+      "autopilot_level": 2
+     },
+     {
+      "ladder_id": "lad_mvjsa7995bsr",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "mode": "auto",
+      "status": "active",
+      "priority": 1
+     }
+    ],
+    "content_log": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "is microsoft dynamics 365 an erp system",
+      "source": "ladder",
+      "page_type": "Guide",
+      "existing_page_url": "",
+      "rung": 2,
+      "ladder_id": "lad_mvjsa7995bsr",
+      "request_id": "r",
+      "started_at": "2026-10-23T09:00:00.000Z",
+      "status": "published",
+      "published_url": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+      "published_at": "2026-10-23T09:00:00.000Z",
+      "week": "2026-10-23"
+     }
+    ],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "query": "evergreen erp cloud dynamics 365",
+      "page": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+      "position": 19,
+      "impressions": 34,
+      "clicks": 0,
+      "period_end": "2026-11-17"
+     }
+    ],
+    "trends": [],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+      "title": "Is Microsoft Dynamics 365 an ERP System? UAE Buyer's Guide",
+      "h1": "Dynamics 365 ERP System for UAE and GCC Companies",
+      "source": "sitemap",
+      "queries_json": "[]",
+      "http_status": 200,
+      "status_at": "2026-11-18T10:45:34.200Z"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://www.techand.ai/dynamics-365-crm-uae",
+      "title": "Dynamics 365 CRM in Dubai & UAE: Sales and Service | Tech&",
+      "h1": "",
+      "source": "sitemap",
+      "queries_json": "[]",
+      "http_status": 200,
+      "status_at": "2026-11-18T10:45:34.200Z"
+     }
+    ],
+    "ai_targets": [],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": ""
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ]
+   },
+   "expect": {
+    "keyword": "evergreen erp cloud dynamics 365",
+    "never_existing": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+    "owner_search": "dynamics 365 erp system"
+   }
+  },
+  {
+   "name": "devaicon_rung_53",
+   "doc": "INV_1 D1: rung 53 \"ai app development\" is written at its own address, never onto rung 52's page \"ai app development companies\" (another search)",
+   "level": 1,
+   "now": "2026-11-20T06:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_devaicon-com",
+      "domain": "devaicon.com",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"AI app development\", \"Agentic AI development\", \"AI development services\", \"AI automation\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_devaicon-com",
+      "domain": "devaicon.com",
+      "pages_per_week": 2,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_mw28vc20jc4w",
+      "domain": "devaicon.com",
+      "head_keyword": "agentic ai development in uae",
+      "rung": 2,
+      "page_no": 1,
+      "keyword": "ai development companies",
+      "supporting": "",
+      "page_type": "Service Page",
+      "target_url": "https://devaicon.com/services/ai-development-companies",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-10-20T00:00:00.000Z",
+      "request_id": "r-lad_mw28vc20jc4w",
+      "chosen_by": "client_typed",
+      "country": "United Arab Emirates"
+     },
+     {
+      "ladder_id": "lad_mw28vc20jc4w",
+      "domain": "devaicon.com",
+      "head_keyword": "agentic ai development in uae",
+      "rung": 2,
+      "page_no": 2,
+      "keyword": "ai app development companies",
+      "supporting": "",
+      "page_type": "Service Page",
+      "target_url": "https://devaicon.com/services/ai-app-development-companies",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-10-20T00:00:00.000Z",
+      "request_id": "r-lad_mw28vc20jc4w",
+      "chosen_by": "client_typed",
+      "country": "United Arab Emirates"
+     },
+     {
+      "ladder_id": "lad_mw28vc20jc4w",
+      "domain": "devaicon.com",
+      "head_keyword": "agentic ai development in uae",
+      "rung": 2,
+      "page_no": 3,
+      "keyword": "ai app development",
+      "supporting": "",
+      "page_type": "Service Page",
+      "target_url": "https://devaicon.com/services/ai-app-development",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-10-20T00:00:00.000Z",
+      "request_id": "r-lad_mw28vc20jc4w",
+      "chosen_by": "client_typed",
+      "country": "United Arab Emirates"
+     },
+     {
+      "ladder_id": "lad_mw28vc20jc4w",
+      "domain": "devaicon.com",
+      "head_keyword": "agentic ai development in uae",
+      "rung": 4,
+      "page_no": 4,
+      "keyword": "agentic ai development in uae",
+      "supporting": "",
+      "page_type": "Service Page",
+      "target_url": "https://devaicon.com/services/agentic-ai-development-in-uae",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-10-20T00:00:00.000Z",
+      "request_id": "r-lad_mw28vc20jc4w",
+      "chosen_by": "client_typed",
+      "country": "United Arab Emirates"
+     }
+    ],
+    "ladder_settings": [
+     {
+      "ladder_id": "_site",
+      "site_id": "site_devaicon-com",
+      "domain": "devaicon.com",
+      "mode": "auto",
+      "opportunities": "",
+      "max_active": 2,
+      "max_waiting": 9,
+      "autopilot_level": 1
+     },
+     {
+      "ladder_id": "lad_mw28vc20jc4w",
+      "site_id": "site_devaicon-com",
+      "domain": "devaicon.com",
+      "mode": "auto",
+      "status": "active",
+      "priority": 1
+     }
+    ],
+    "content_log": [
+     {
+      "site_id": "site_devaicon-com",
+      "domain": "devaicon.com",
+      "keyword": "ai development companies",
+      "source": "ladder",
+      "page_type": "Service Page",
+      "existing_page_url": "",
+      "rung": 2,
+      "ladder_id": "lad_mw28vc20jc4w",
+      "request_id": "r51",
+      "started_at": "2026-11-05T09:00:00.000Z",
+      "status": "published",
+      "published_url": "https://devaicon.com/services/ai-development-companies",
+      "published_at": "2026-11-05T09:00:00.000Z",
+      "week": "2026-11-05"
+     },
+     {
+      "site_id": "site_devaicon-com",
+      "domain": "devaicon.com",
+      "keyword": "ai app development companies",
+      "source": "ladder",
+      "page_type": "Service Page",
+      "existing_page_url": "",
+      "rung": 2,
+      "ladder_id": "lad_mw28vc20jc4w",
+      "request_id": "r52",
+      "started_at": "2026-11-06T09:00:00.000Z",
+      "status": "published",
+      "published_url": "https://devaicon.com/services/ai-app-development-companies",
+      "published_at": "2026-11-06T09:00:00.000Z",
+      "week": "2026-11-06"
+     },
+     {
+      "site_id": "site_devaicon-com",
+      "domain": "devaicon.com",
+      "keyword": "agentic ai development in uae",
+      "source": "ladder",
+      "page_type": "Service Page",
+      "existing_page_url": "",
+      "rung": 4,
+      "ladder_id": "lad_mw28vc20jc4w",
+      "request_id": "r54",
+      "started_at": "2026-11-01T09:00:00.000Z",
+      "status": "published",
+      "published_url": "https://devaicon.com/services/agentic-ai-development-in-uae",
+      "published_at": "2026-11-01T09:00:00.000Z",
+      "week": "2026-11-01"
+     }
+    ],
+    "query_history": [],
+    "trends": [],
+    "pages": [
+     {
+      "site_id": "site_devaicon-com",
+      "url": "https://devaicon.com/services/ai-development-companies",
+      "title": "AI Development Companies in the UAE",
+      "h1": "",
+      "source": "sitemap",
+      "queries_json": "[]",
+      "http_status": 200,
+      "status_at": "2026-11-18T10:45:34.200Z"
+     },
+     {
+      "site_id": "site_devaicon-com",
+      "url": "https://devaicon.com/services/ai-app-development-companies",
+      "title": "AI App Development Companies in the UAE",
+      "h1": "",
+      "source": "sitemap",
+      "queries_json": "[]",
+      "http_status": 200,
+      "status_at": "2026-11-18T10:45:34.200Z"
+     },
+     {
+      "site_id": "site_devaicon-com",
+      "url": "https://devaicon.com/services/agentic-ai-development-in-uae",
+      "title": "Agentic AI Development in UAE",
+      "h1": "",
+      "source": "sitemap",
+      "queries_json": "[]",
+      "http_status": 200,
+      "status_at": "2026-11-18T10:45:34.200Z"
+     },
+     {
+      "site_id": "site_devaicon-com",
+      "url": "https://devaicon.com/services/engagement-models",
+      "title": "Engagement Models",
+      "h1": "",
+      "source": "sitemap",
+      "queries_json": "[]",
+      "http_status": 200,
+      "status_at": "2026-11-18T10:45:34.200Z"
+     },
+     {
+      "site_id": "site_devaicon-com",
+      "url": "https://devaicon.com/services/industries-bfsi",
+      "title": "BFSI",
+      "h1": "",
+      "source": "sitemap",
+      "queries_json": "[]",
+      "http_status": 200,
+      "status_at": "2026-11-18T10:45:34.200Z"
+     }
+    ],
+    "ai_targets": [],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_devaicon-com",
+      "domain": "devaicon.com",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": ""
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_devaicon-com",
+      "domain": "devaicon.com",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ]
+   },
+   "expect": {
+    "keyword": "ai app development",
+    "target_url": "https://devaicon.com/services/ai-app-development",
+    "existing": ""
+   }
+  },
+  {
+   "name": "techand_crm_adopt",
+   "doc": "ADOPT: the main page \"crm service provider\" has no page at its address yet while our guide for \"crm service provider in uae\" (the same search in the UAE) is live: that guide is improved, not a second page",
+   "level": 1,
+   "now": "2026-11-16T06:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"Dynamics 365 CRM implementation\", \"CRM consulting\", \"CRM data migration\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 2,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_mw0goinsniv1",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider",
+      "rung": 4,
+      "page_no": 1,
+      "keyword": "crm service provider",
+      "supporting": "",
+      "page_type": "Service Page",
+      "target_url": "https://www.techand.ai/crm-service-provider",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-10-20T00:00:00.000Z",
+      "request_id": "r-lad_mw0goinsniv1",
+      "chosen_by": "client_typed",
+      "country": "United Arab Emirates"
+     }
+    ],
+    "ladder_settings": [
+     {
+      "ladder_id": "_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "mode": "auto",
+      "opportunities": "",
+      "max_active": 2,
+      "max_waiting": 9,
+      "autopilot_level": 1
+     },
+     {
+      "ladder_id": "lad_mw0goinsniv1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "mode": "auto",
+      "status": "active",
+      "priority": 1
+     }
+    ],
+    "content_log": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm service provider in uae",
+      "source": "app",
+      "page_type": "Guide",
+      "existing_page_url": "",
+      "rung": 0,
+      "ladder_id": "",
+      "request_id": "r64",
+      "started_at": "2026-11-12T13:25:57.624Z",
+      "status": "published",
+      "published_url": "https://www.techand.ai/insights/dynamics-365-crm-uae",
+      "published_at": "2026-11-12T13:25:57.624Z",
+      "week": "2026-11-12"
+     }
+    ],
+    "query_history": [],
+    "trends": [],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://www.techand.ai/whatwedo",
+      "title": "What We Do | Tech",
+      "h1": "",
+      "source": "sitemap",
+      "queries_json": "[]",
+      "http_status": 200,
+      "status_at": "2026-11-18T10:45:34.200Z"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://www.techand.ai/dynamics-365-crm-uae-2",
+      "title": "Dynamics 365 CRM Services UAE | Tech",
+      "h1": "",
+      "source": "sitemap",
+      "queries_json": "[]",
+      "http_status": 200,
+      "status_at": "2026-11-18T10:45:34.200Z"
+     }
+    ],
+    "ai_targets": [],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": ""
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ]
+   },
+   "expect": {
+    "keyword": "crm service provider",
+    "existing": "https://www.techand.ai/insights/dynamics-365-crm-uae"
+   }
+  }
+ ]
+}

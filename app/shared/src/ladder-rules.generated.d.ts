@@ -85,8 +85,11 @@ export declare const LRU: {
   isBlog(u: string): boolean;
   copyOf(u: string, known: readonly (string | { url: string })[]): string;
   wordsKey(keyword: string): string;
-  sameSearch(a: string, b: string): boolean;
-  ownerOf(url: string, keyword: string, owners: readonly LadderOwner[], mine?: readonly string[]): LadderOwner | null;
+  /** CR23 (D2): the search without the words naming the market's own country */
+  marketKey(keyword: string, market: string): string;
+  /** CR23 (D2): with a market (ISO-2 or country name), the market's own country words are ignored */
+  sameSearch(a: string, b: string, market?: string): boolean;
+  ownerOf(url: string, keyword: string, owners: readonly LadderOwner[], mine?: readonly string[], market?: string): LadderOwner | null;
   plannedUrl(home: string, keyword: string, slash?: boolean, folder?: string | { folder: string } | null): string;
   classOf(pageType: string): 'service' | 'article';
   folderOf(u: string): string;

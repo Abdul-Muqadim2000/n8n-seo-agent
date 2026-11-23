@@ -1,5 +1,7 @@
 /*__SHINGLE__*/
 /*__SITE_MODEL__*/
+/*__LADDER_RULES__*/
+/*__SITE_PAGES__*/
 /*__DUP_TARGETS__*/
 // Originality check (FIX_PLAN G5, 2026-10-13). Runs between *Content QA* and *Needs Revision?*, so a draft that repeats someone else's
 // words -- or our own page's -- never reaches the customer: the quality check fails, the editor is sent in with the passage named, and the
@@ -62,9 +64,13 @@ const measured = sources.map((s, i) => {
 }).sort((a, b) => b.overlap_pct - a.overlap_pct);
 
 // ---- the rest of the inventory: a page aimed at the same search, checked by title and slug (no text of it in hand) ----
-let MODEL = null;
-try { MODEL = $('Site Model').first().json.site_model || null; } catch (e) {}
-if (!MODEL && d.site_model && typeof d.site_model === 'object') MODEL = d.site_model;
+// CR23 (section 202, D6): the model the run carries first (Own Coverage (Run) merged our own published pages into it), then the Site Model
+// node's; both through SP.siteModel, so a page of ours the inventory has not read yet is seen here too. The separate Publish Check and
+// Page Finalize workflows have neither: the check then says "not checked" instead of a silent 0 (inventory_checked false).
+let MODEL0 = (d.site_model && typeof d.site_model === 'object') ? d.site_model : null;
+if (!MODEL0) { try { MODEL0 = $('Site Model').first().json.site_model || null; } catch (e) {} }
+const rowsOC = (n) => { try { return $(n).all().map(i => i.json).filter(r => r && typeof r === 'object' && !r.error); } catch (e) { return []; } };
+const MODEL = MODEL0 ? SP.siteModel(MODEL0, rowsOC('Load Drafts (Run)'), rowsOC('Load Ladders (Run)'), { domain: S(d.domain) }) : null;
 // W0-D (page-quality 2026-10-29): the rule is the kit DUP (v5/code/_dup_targets.js), the one *Parse Verdict* now applies BEFORE the
 // brief; this late check stays as the safety net. Two refinements, both only ever removing a match: a page that shares only the site's
 // common words is not a duplicate (the weighted share), and the ladder's planned address for this very page is never its own duplicate.
@@ -101,6 +107,8 @@ const originality = {
   improved_page: improved ? { source: improved.source, overlap_pct: improved.overlap_pct } : null,
   duplicate_targets,
   duplicate_advice,
+  inventory_checked: !!MODEL,   // CR23 (D6): false = the site's pages were not available to this check (never read as "no duplicate")
+  ...(MODEL ? {} : { inventory_note: 'not checked: the list of your website\'s pages was not available to this check, so another page aimed at the same search could not be looked for' }),
   passed: !failing,
   basis: measured.length
     ? 'the share of the draft\'s ' + SHG.N + '-word windows found on one page, measured against ' + measured.length + ' page(s) this run read ('

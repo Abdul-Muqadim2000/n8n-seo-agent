@@ -12,6 +12,7 @@ import {
   fitTokens,
   LADDER_SITE_ROW,
   LRU,
+  SP,
   type AiTargetRow,
   type AutopilotLevel,
   type ChosenBy,
@@ -467,6 +468,8 @@ export interface CadencePlan {
   needsFix: string[];
   /** D11: candidates a live page of the website already answers */
   coveredByLivePages: Array<{ keyword: string; source: QueueItem['source']; url: string }>;
+  /** CR23 (D9): refreshes held because the page belongs to another search (they wait as suggestions for a page of their own) */
+  ownerHeld?: Array<{ keyword: string; source: QueueItem['source']; url: string; ownerSearch: string }>;
   /** the AI pages of the month */
   aiPages: { perMonth: number; usedThisMonth: number; thisWeek: boolean; onTop: boolean };
   /** AIR (on only; absent for a website that is off or in shadow): the reserved AI ranking page, the topic verdicts the reserved slot honoured,
@@ -585,6 +588,30 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     }
   const allRanks = (input.history ?? []).filter((r) => r && r.ladder_id && r.keyword) as RankLike[];
   const headRanks = allRanks.filter((r) => Number(r.rung) === 4 || String(r.rung ?? '') === '' || r.rung == null);
+  // CR23 (D9 / D11, mirror of Cadence_Plan.js): a page a ladder row holds, or that we published for a search, belongs to that search (SP.ownerOf);
+  // a decay / striking / AI refresh for another search waits as a suggestion for a page of its own, with the reason. The same search: words
+  // first (the market's own country words ignored), then the stored results pages of the last 30 days (3 of the top 7 shared)
+  const marketC = S(input.country);
+  const topOf = (v: unknown): unknown[] => {
+    try {
+      const o = typeof v === 'string' ? JSON.parse(v) : v;
+      return o && typeof o === 'object' && Array.isArray((o as { top?: unknown }).top) ? ((o as { top: unknown[] }).top) : [];
+    } catch {
+      return [];
+    }
+  };
+  const serpsC = SP.serpIndex(
+    allRanks.filter((r) => (!r.domain || normD(S(r.domain)) === domain) && !poisonedRow(r)).map((r) => ({ keyword: S(r.keyword), checked_at: S(r.checked_at), top: topOf(r.snapshot_json) as string[] })),
+    { since: new Date(at - 30 * 864e5).toISOString() },
+  );
+  const ownC = { ladders: lrows, logs: slog, market: marketC, serps: serpsC, domain, settings: input.settings }; // an archived ladder owns no page
+  const ownerHeld: Array<Cand & { ownerUrl: string; ownerSearch: string }> = [];
+  const ownerHold = (o: Cand, mr: ReturnType<typeof SP.mayRefresh>) => ownerHeld.push({ ...o, existingPageUrl: '', ownerUrl: o.existingPageUrl, ownerSearch: mr.owner ? mr.owner.search : '', why: `${o.why}; ${mr.why}` });
+  const pushOwned = (list: Cand[], o: Cand) => {
+    const mr = o.existingPageUrl ? SP.mayRefresh(o.existingPageUrl, o.keyword, ownC) : null;
+    if (!mr || mr.ok) list.push(o);
+    else ownerHold(o, mr);
+  };
   const serpFor = (kw: string): string[] => {
     const h = prevReading(allRanks, { keyword: kw, domain, before: nowIso, withSnapshot: true });
     return h && at - ms(h.checked_at) <= 60 * 864e5 ? serpHosts(h, 10) : [];
@@ -741,10 +768,12 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     ...lrows.filter((r) => r.target_url && S(r.status) !== 'merged' && (S(r.status) === 'published' || r.page_exists === true || String(r.page_exists) === 'true')).map((r) => ({ url: r.target_url, keyword: r.keyword, supporting: r.supporting, ladder_id: r.ladder_id })),
     ...slog.filter((l) => S(l.published_url) && !S(l.existing_page_url)).map((l) => ({ url: l.published_url, keyword: l.keyword })),
   ];
+  // CR23: the inventory + our published pages (SP.sitePages), as Cadence Plan
+  const sitePagesC = SP.sitePages((input.pages ?? []).filter((p) => p && p.url && (!p.site_id || p.site_id === siteId)), slog, lrows, { domain });
   // re-review N3: titles travel with the addresses, so the copy rule reads the pages as Ladder Plan / Cadence Plan do
   const knownC = (() => {
     const m = new Map<string, { url: string; title: string }>();
-    for (const p of (input.pages ?? []).filter((p) => p && p.url && (!p.site_id || p.site_id === siteId))) if (!m.has(LRU.urlKey(S(p.url)))) m.set(LRU.urlKey(S(p.url)), { url: S(p.url), title: S(p.title) || S(p.h1) });
+    for (const p of sitePagesC) if (!m.has(LRU.urlKey(S(p.url)))) m.set(LRU.urlKey(S(p.url)), { url: S(p.url), title: S(p.title) || S(p.h1) });
     for (const o of ownersC) if (S(o.url) && !m.has(LRU.urlKey(S(o.url)))) m.set(LRU.urlKey(S(o.url)), { url: S(o.url), title: '' });
     return [...m.values()];
   })();
@@ -775,9 +804,14 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
       const ranks = LRU.ranksFor(was, l.keyword, { rank: x && x.headPosition != null ? { position: x.headPosition, url: x.headUrl ?? '' } : null, pages: pagesQ });   // re-review Low: the head's own address
       if (LRU.isBlog(was) && !ranks && ['solution', 'compare', 'hire'].includes(LRU.stageOf(l.keyword, '', S((l as LadderRow & { stage?: string }).stage)))) { const nu = own(was); if (LRU.urlKey(nu) !== LRU.urlKey(was)) return { existing: '', target: nu }; }
     }
-    if (exists && was && LRU.ownerOf(was, l.keyword, ownersC, S(l.supporting).split(',').map((x) => x.trim()).filter(Boolean))) {
+    if (exists && was && LRU.ownerOf(was, l.keyword, ownersC, S(l.supporting).split(',').map((x) => x.trim()).filter(Boolean), marketC)) {
       const nu = own(was);
       if (LRU.urlKey(nu) !== LRU.urlKey(was)) return { existing: '', target: nu };
+    }
+    // CR23 (ADOPT, mirror of Cadence_Plan.js): our own live page of the same search is improved rather than a second page written
+    if (!exists && !['published', 'merged'].includes(S(l.status))) {
+      const ad = SP.sameSearchOwn(l.keyword, { ...ownC, pages: sitePagesC, skip: [was] })[0];
+      if (ad) return { existing: ad.url, target: ad.url };
     }
     return { existing: exists ? was : '', target: was };
   };
@@ -832,7 +866,8 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     .slice(0, CADENCE.decayPerWeek);
   const item = (o: Omit<Cand, 'itemKey' | 'auto' | 'estUsd' | 'ladder'> & { ladder?: QueueItem['ladder'] }): Cand => ({ ladder: null, ...o, itemKey: cycleNorm(o.keyword), auto: false, estUsd: estPageUsd });
   for (const x of decayCands)
-    opps.push(
+    pushOwned(
+      opps,
       item({
         keyword: x.q!.query,
         source: 'decay',
@@ -866,7 +901,9 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   const decayUrls = new Set(decayCands.map((x) => pageKey(x.row.url)));
   for (const q of strikes) {
     if (q.page && decayUrls.has(pageKey(q.page))) continue;
-    opps.push(
+    // CR23 (D9): the striking refresh never rewrites another search's page
+    pushOwned(
+      opps,
       item({
         keyword: q.query,
         source: 'striking',
@@ -963,6 +1000,11 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
       refuse(o, g);
       continue;
     }
+    const mrA = o.existingPageUrl ? SP.mayRefresh(o.existingPageUrl, o.keyword, ownC) : null; // CR23 (D9): an AI refresh never rewrites another search's page
+    if (mrA && !mrA.ok) {
+      ownerHold(o, mrA);
+      continue;
+    }
     if (isSkipped(o.keyword)) {
       noteSkip(o.keyword, o.source);
       continue;
@@ -1021,7 +1063,8 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   const autoOpps = [...okOpps.filter(autoFor), ...(aiAuto2 ? [aiAuto2] : [])];
   // the level-3 AI page needs evidence too
   const aiTop3 = level === 3 && aiCand0 && aiCand0.inTopic === true && !aiCand0.mainPage && !airClaims && !(airOn && airProtect.size && airProtect.has(urlKey(aiCand0.existingPageUrl))) ? aiCand0 : null;
-  const needOk = [...okOpps.filter((o) => !autoFor(o)), ...aiQueue.filter((o) => o !== aiAuto2 && o !== aiTop3)];
+  // CR23 (D9, mirror): a refresh held because its page belongs to another search is offered as a page of its own (needs your OK)
+  const needOk = [...okOpps.filter((o) => !autoFor(o)), ...aiQueue.filter((o) => o !== aiAuto2 && o !== aiTop3), ...ownerHeld];
   // while the website waits for its first keyword the level's automatic items are shown as suggestions, so they may be approved too
   // FX-C RC-5 (on only): an automatic item or an active ladder's rung that AIR's protect list holds is suggested, so the client may approve it
   const protUrlOf = (x: Cand) => {
@@ -1067,7 +1110,9 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
 
   // ---- D11: one search, one page ----
   const covered: CadencePlan['coveredByLivePages'] = [];
-  const coverOf = (x: Cand) => (x.existingPageUrl || !invRows.length ? null : matchPage(invRows, x.keyword));
+  // CR23 (RC3): our own published pages answer searches too (SP.sitePages)
+  const coverRows = SP.sitePages(invRows, slog, lrows, { domain }) as SitePageRow[];
+  const coverOf = (x: Cand) => (x.existingPageUrl || !coverRows.length ? null : matchPage(coverRows, x.keyword));
   const seen = new Set<string>();
   const uniq = cands.filter((x) => {
     const k = norm(x.keyword);
@@ -1075,6 +1120,8 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     seen.add(k);
     const c = coverOf(x);
     if (!c) return true;
+    // CR23 (D10): a rung is never mapped onto a page another search owns unless it is the same search: written at its own address
+    if (x.source === 'ladder' && !SP.mayRefresh(c.url, x.keyword, ownC).ok) return true;
     covered.push({ keyword: x.keyword, source: x.source, url: c.url });
     if (x.source !== 'ladder') return false;
     x.existingPageUrl = c.url;
@@ -1234,7 +1281,7 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   // ---- suggestions: every needs-OK candidate the gate let through, not skipped, not written now (max 5, AI first) ----
   const pickedK = new Set(picks.map((p) => norm(p.keyword)));
   const sugSeen = new Set<string>();
-  const sugPool = [...airHeldSug, ...urlHeld, ...(airReserve && airQueue[0] && aiDue && !airPick && !airHeld.length ? [airQueue[0]] : []), ...(aiCand && aiDue && aiCand !== aiAuto2 && !(aiPick && norm(aiPick.keyword) === norm(aiCand.keyword)) ? [aiCand] : []), ...protectedItems, ...needOk.filter((o) => !isAi(o)), ...autoOpps.filter((o) => !pickedK.has(norm(o.keyword)) && blocked)];
+  const sugPool = [...airHeldSug, ...urlHeld, ...(airReserve && airQueue[0] && aiDue && !airPick && !airHeld.length ? [airQueue[0]] : []), ...(aiCand && aiDue && aiCand !== aiAuto2 && !(aiPick && norm(aiPick.keyword) === norm(aiCand.keyword)) ? [aiCand] : []), ...protectedItems, ...ownerHeld.filter(isAi), ...needOk.filter((o) => !isAi(o)), ...autoOpps.filter((o) => !pickedK.has(norm(o.keyword)) && blocked)];
   const suggestions = sugPool
     .filter((o) => {
       const k = norm(o.keyword);
@@ -1392,6 +1439,7 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     waitingKeywords: W.list.map((w) => w.keyword),
     needsFix: W.list.filter((w) => w.needsFix).map((w) => w.keyword),
     coveredByLivePages: covered,
+    ownerHeld: ownerHeld.slice(0, 10).map((o) => ({ keyword: o.keyword, source: o.source, url: o.ownerUrl, ownerSearch: o.ownerSearch })),
     aiPages: { perMonth: aiQuota, usedThisMonth: aiUsed, thisWeek: !!aiPick && picks.includes(aiPick), onTop: level === 3 },
     ...(airOn
       ? {
