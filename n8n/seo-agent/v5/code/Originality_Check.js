@@ -87,6 +87,9 @@ const DT = MODEL ? DUP.targets(d.keyword, SM.pages(MODEL), { skip: [...readKeys,
 // search (the run's keyword) like any page, so a page of the same market that owns that search is a duplicate (techand.ai's AI guide beside
 // the ladder's page for "crm service provider in uae"); a page of another market stays advice (devaicon's UAE question beside its Pakistan page).
 const duplicate_targets = DT.targets;
+// CR23 (build section 203, PLAN D6): the Publish Check and Page Finalize workflows have no Site Model, so this rule saw no page and said
+// "0 pages for the same search" as if it had looked. Without a page list it now says it did not check, and why (never a silent 0).
+const sameSearchChecked = !!MODEL;
 const duplicate_advice = (DT.other_market || []).map(x => ({ ...x, why: 'other_market' }));
 
 const worst = measured.filter(m => m.kind !== 'improved')[0] || null;
@@ -100,7 +103,8 @@ const originality = {
   pages_compared: measured.length,
   competitor_pages: sources.filter(s => s.kind === 'competitor').length,
   own_pages: sources.filter(s => s.kind !== 'competitor').length,
-  inventory_pages_by_title: duplicate_targets.length,
+  inventory_pages_by_title: sameSearchChecked ? duplicate_targets.length : null,
+  same_search_check: sameSearchChecked ? { checked: true } : { checked: false, reason: 'no list of the website\'s pages was available here, so other pages aimed at this search were not checked' },
   top_overlaps: measured.slice(0, 5),
   highest_pct: worst ? worst.overlap_pct : null,
   highest_source: worst ? worst.source : null,

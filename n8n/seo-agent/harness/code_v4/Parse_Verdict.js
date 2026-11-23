@@ -1462,8 +1462,10 @@ const SP = (() => {
     const out = []; const at = new Map();
     for (const p of arr(pages)) { const k = pk(p.url); if (!S(p.url) || at.has(k)) continue; at.set(k, out.length); out.push({ ...p }); }
     for (const p of own) { const k = pk(p.url); const i = at.get(k);
-      if (i == null) { at.set(k, out.length); out.push({ url: p.url, title: p.title, h1: p.h1, source: 'ours', http_status: p.http_status, status_at: p.status_at, ours: true, keyword: p.keyword }); continue; }
+      if (i == null) { at.set(k, out.length); out.push({ url: p.url, title: p.title, h1: p.h1, source: 'ours', http_status: p.http_status, status_at: p.status_at, ours: true, keyword: p.keyword, ladder_id: p.ladder_id }); continue; }
+      // an inventory page that is ours carries the search we wrote it for (Publish Check's same-search advice reads it, CR23E2-4)
       const x = out[i]; x.ours = true; if (!S(x.title) && p.title) x.title = p.title; if (!S(x.h1) && p.h1) x.h1 = p.h1;
+      if (!S(x.keyword) && p.keyword) x.keyword = p.keyword; if (!S(x.ladder_id) && p.ladder_id) x.ladder_id = p.ladder_id;
       if (p.http_status && S(p.status_at) > S(x.status_at)) { x.http_status = p.http_status; x.status_at = p.status_at; } }
     return out;
   };
@@ -1496,9 +1498,22 @@ const SP = (() => {
   /** a "-2" / "-copy" / "-old" copy of another LIVE page of the site -> the original's full address, or '' */
   const copyOf = (url, pages) => { const known = (Array.isArray(pages) ? pages : []).map(p => (typeof p === 'string' ? { url: p } : p)).filter(p => p && typeof p === 'object' && !goneSt(status(p))).map(p => ({ url: S(p.url), title: S(p.title || p.h1) }));
     const c = LRU.copyOf(url, known); return c ? abs(c, url) : ''; };
-  /** the page an improvement was meant for (the publish side, E2): the content log's existing page, the ladder row's improves_url, else
-   *  the address of a ladder row that says the page exists */
-  const improvesOf = (log, ladder) => S((log || {}).existing_page_url) || improvesRow(ladder) || (ladder && yes(ladder.page_exists) ? S(ladder.target_url) : '');
+  /** the page an improvement was meant for (the publish side, E2): the content log's existing page, the ladder row's improves_url (or, on a row
+   *  from before the column, the page its target_why names), else the address of a ladder row that says the page exists. A merged row improves
+   *  nothing; the two ladder answers apply only when the run did not plan the page at ANOTHER address (its planned_slug, kept since 11-16,
+   *  is not the address's last segment): a page the person deliberately wrote as a separate page (PLAN D1 choice 'new') is never "an update
+   *  of" the ladder page (CR23 integration: E1's improvesRow + E2's guards, HANDOFF_E2 "SP merge") */
+  const isUrl = (u) => /^https?:\/\/[^\s]+$/i.test(S(u));
+  const lastSeg = (u) => { const p = S(u).replace(/^https?:\/\/[^\/]+/i, '').replace(/[?#].*$/, '').split('/').filter(Boolean); return p.length ? low(p[p.length - 1]) : ''; };
+  const plannedElsewhere = (log, url) => { const ps = lastSeg('/' + S((log || {}).planned_slug)); return !!ps && !!lastSeg(url) && ps !== lastSeg(url); };
+  const improvesOf = (log, ladder) => {
+    const l = log || {}, r = ladder || {};
+    const named = S(l.existing_page_url); if (isUrl(named)) return named;
+    if (!ladder || low(r.status) === 'merged') return '';
+    const imp = improvesRow(r); if (isUrl(imp) && !plannedElsewhere(log, imp)) return imp;
+    const tgt = S(r.target_url); if (yes(r.page_exists) && isUrl(tgt) && !plannedElsewhere(log, tgt)) return tgt;
+    return '';
+  };
   /** the ladder row of a run: ladder id + keyword (the same search), else ladder id + rung 4 for a main-page run */
   const rowFor = (ladders, ladder_id, keyword, rung) => { const id = S(ladder_id); if (!id) return null; const rows = arr(ladders).filter(r => S(r.ladder_id) === id);
     return rows.find(r => low(r.keyword) === low(keyword)) || rows.find(r => LRU.sameSearch(r.keyword, keyword)) || (Number(rung) === 4 ? rows.find(r => Number(r.rung) === 4) : null) || null; };

@@ -81,7 +81,7 @@ rd = lambda p: (seo_events.inline(_rdt(p)).replace('/*__SITE_MODEL__*/', SITE_MO
                 .replace('/*__SITE_TIME__*/', site_time_src()).replace('/*__GONE__*/', _rdt('code/_gone.js').rstrip('\n'))
                 .replace('/*__AI_QUESTION__*/', _rdt('code/_ai_question.js').rstrip('\n'))   # client reports 2026-11-16 (INV1): AQ, the plain reasons of an AI question's state
                 .replace('/*__DUP_TARGETS__*/', __import__('kit_src').dup_src(_rdt))   # client reports 2026-11-16 (INV1 F2): the page that owns an AI question's search, by market
-                .replace('/*__LADDER_RULES__*/', _rdt('code/_ladder_rules.js').rstrip('\n')).replace('/*__SITE_PAGES__*/', _rdt('code/_site_pages.js').rstrip('\n'))   # CR23 (section 202): SP after LRU   # LADDER PACKAGE (2026-11-09, build_v4.py section 183): one search, one address at write and publish time
+                .replace('/*__LADDER_RULES__*/', _rdt('code/_ladder_rules.js').rstrip('\n')).replace('/*__SITE_PAGES__*/', _rdt('code/_site_pages.js').rstrip('\n'))   # CR23 (sections 202 / 203): SP after LRU   # LADDER PACKAGE (2026-11-09, build_v4.py section 183): one search, one address at write and publish time
                 .replace('/*__AI_MEASURE__*/', _rdt('code/_ai_measure.js').rstrip('\n'))
                 .replace('/*__AI_RANK_FLAGS__*/', _rdt('code/_ai_rank_flags.js').rstrip('\n'))   # AIR (2026-11-06, CONTRACTS.md §2, P4): Site Admin validates the AI-ranking settings with the one rule (AIRF)
                 .replace('/*__FACT_ANSWERS__*/', _rdt('code/_fact_answers.js').rstrip('\n'))   # H3 (2026-10-28): the client's stored answers (Site Admin facts, the cadence's page runs)
@@ -241,7 +241,8 @@ N.append(iff('Any Case Studies Detected?', '{{ !$json.skip && !$json.error }}', 
 N.append(node('Mark Case Study Published (Detect)', DT_TYPE, DT_VERSION, dt_update_params(CASE_TABLE, CASE_COLS, [('site_id', '={{ $json.site_id }}'), ('keyword', '={{ $json.keyword }}')], {'status': 'published', 'page_url': '={{ $json.page_url }}'}), at(27, -5), onError='continueRegularOutput', alwaysOutputData=True))
 N.append(code('Detected Ladder Rows', dsrc('code/Detected_Ladder_Rows.js'), at(28, -4), **SAFE))
 N.append(iff('Any Ladder Detected?', '{{ !$json.skip && !$json.error }}', at(29, -4)))
-N.append(node('Mark Ladder Published (Detect)', DT_TYPE, DT_VERSION, dt_update_params(LADDER_TABLE, LADDER_COLS, [('ladder_id', '={{ $json.ladder_id }}'), ('keyword', '={{ $json.keyword }}')], {'status': '={{ $json.status }}', 'target_url': '={{ $json.target_url }}', 'page_exists': '={{ $json.page_exists }}'}), at(30, -5), onError='continueRegularOutput', alwaysOutputData=True))
+N.append(node('Mark Ladder Published (Detect)', DT_TYPE, DT_VERSION, dt_update_params(LADDER_TABLE, LADDER_COLS, [('ladder_id', '={{ $json.ladder_id }}'), ('keyword', '={{ $json.keyword }}')], {'status': '={{ $json.status }}', 'target_url': '={{ $json.target_url }}', 'page_exists': '={{ $json.page_exists }}',
+    'improves_url': '={{ $json.improves_url }}', 'moved_from': '={{ $json.moved_from }}', 'consolidate_json': '={{ $json.consolidate_json }}'}), at(30, -5), onError='continueRegularOutput', alwaysOutputData=True))
 # ---- G19: the weekly site-model resolver (canonical host, name / NAP / logo, services, nav pages) ----
 N.append(code('Model Targets (Site)', rd('code/Model_Targets.js'), at(12, -1), **SAFE))
 N.append(iff('Need Homepage (Site)?', '{{ !$json.skip }}', at(13, -1)))
@@ -399,6 +400,11 @@ assert "grabAll('Fetch Page Status (Site)')" in _code['Page Inventory (Site)'] a
 assert 'const GONE = (() => {' in _code['Site Metrics'] and 'GONE.action(' in _code['Site Metrics'] and 'gone_pages' in _code['Brief Input'], 'RV-1: the weekly report does not name the pages that no longer answer'
 assert any(n['name'] == 'Fetch Pages (Detect)' and n.get('retryOnFail') for n in N), 'R34: the title read must keep the retry rule (retry_lint)'
 assert 'function publishedRows(' in _code['Detect Published'], 'Detect Published: published-page rows not inlined'
+# CR23 (build_v4.py section 203): one "which page does it improve" rule with Publish Check, the copy rule and the ladder row's knowledge kept
+assert 'const SP = (() =>' in _code['Publish Candidates'] and 'SP.improvesOf(c.log, c.ladder)' in _code['Publish Candidates'] and _code['Publish Candidates'].index('const LRU = (() =>') < _code['Publish Candidates'].index('const SP = (() =>'), 'CR23: Publish Candidates does not use SP.improvesOf'
+assert 'improves: c.existing_url' in _code['Detect Published'] and 'consolidate_json' in _code['Detect Published'], 'CR23: Detect Published does not hand publishedRows the improved page'
+assert all(k in json.dumps([n for n in N if n['name'] == 'Mark Ladder Published (Detect)'][0]['parameters']) for k in ('improves_url', 'moved_from', 'consolidate_json')), 'CR23: the detected ladder row update does not write the three CR23 columns'
+assert not any('/*__SITE_PAGES__*/' in c_ for c_ in _code.values()), 'CR23: SP placeholder left in the Site Tracker'
 assert not any(('/*__OVERLAP__*/' in c_) or ('/*__PUBLISH_ROWS__*/' in c_) for c_ in _code.values()), 'placeholder left in the Site Tracker'
 # FIX_PLAN 2026-10-12: G9 (every Search Console row, the anonymised share, brand vs non-brand, the audit's scraper rule), G28 (a traffic alert
 # fires on a two-sample Poisson z-test, not on a fixed percentage) and D21 (a sparse Trends series carries no percentage into the brief)

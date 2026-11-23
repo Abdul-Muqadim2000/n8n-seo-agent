@@ -14287,6 +14287,64 @@ site_pages_app.write_app_files(_rd0('code/_site_pages.js'))
 log('One search, one page (CR23, section 202): the engine decides which page a page run writes (SP.pageAction in Own Coverage (Run): the named page, the ladder\'s live address, our own live page of the same search, else a new page; a copy is never written onto) whatever the caller sent; our own published pages are pages of the site in every page-path node (SP.siteModel, site_pages_lint.py); the content log and the ladder row record the decision; LRU.sameSearch is market-aware; a page a ladder row or our publish holds is never rewritten for another search (SP.mayRefresh); the app copy is generated (site-pages.generated.js)')
 
 # =============================================================================
+# 203. ONE SEARCH, ONE PAGE ON THE PUBLISH PATH (CR23, client report 2026-11-23, techand.ai "the CRM ladder is stuck"; package E2; private:
+#      ~/seo-agent-secrets/client-reports-2026-11-23/PLAN.md D4 / D5 / D6 / D9 / D12, INV_3_engine.md C). Production exec 15695: the ladder's main
+#      page "crm service provider" was planned as an improvement of /dynamics-365-crm-uae (ladder row 50: page_exists true), went live at
+#      /crm-service-provider-uae while the old page still answered 200, and the publish check said `ok` (refresh_of ''), then overwrote the
+#      row's target. Now:
+#        * the page a draft improves is SP.improvesOf(log, ladder) (v5/code/_site_pages.js) in Publish Check, Updated Address Plan and the
+#          Site Tracker's Publish Candidates: one rule; publishedRows keeps improves_url, writes moved_from / consolidate_json, the content
+#          log's existing_page_url and the live title / heading (published_title / published_h1), and never makes a copy address (-2) a
+#          ladder target (D12);
+#        * Publish Check runs the page run's duplicate rule (DUP) over the site's pages WITH OURS (SP.sitePages) and our pages written for the
+#          same search: advice "One page for this search" + `consolidate` pairs in the kept-page direction (D12); it reads the search the page
+#          was the page for in the live title / heading / text before saying "carries both keywords" (D9);
+#        * the page inventory gets our page the minute it is recorded (Load Pages (Published) -> Page Row (Published) -> Save Page Row
+#          (Published), upsert by site_id + url, exactly the seo_pages columns);
+#        * Originality Check (also in the Publish Check API workflow and Page Finalize) says "not checked" without a page list (D6);
+#        * Index coverage: an indexed old page whose improvement went live elsewhere while it still answers is `moved` (_index_kit.js + the app twin).
+#      Harness CR23E2-1..CR23E2-9 (harness/scenarios_cr23_e2.js).
+# =============================================================================
+from ladder_common import PAGES_TABLE as _PT203, PAGES_COLS as _PC203, LADDER_COLS as _LC203, LOG_COLS as _LGC203
+_SP203 = _rd0('code/_site_pages.js').rstrip('\n')
+assert _SP203.count('const SP = (() =>') == 1 and 'improvesOf' in _SP203 and 'sitePages' in _SP203, 'CR23: _site_pages.js must define SP with improvesOf and sitePages'
+for _n203 in ('Publish Check', 'Updated Address Plan'):
+    # CR23 integration: section 202's rd() already inlines /*__SITE_PAGES__*/ when the node's source is read; replace here only if still a marker
+    if '/*__SITE_PAGES__*/' in code(_n203): setcode(_n203, code(_n203).replace('/*__SITE_PAGES__*/', _SP203))
+    assert code(_n203).count('const SP = (() =>') == 1 and '/*__SITE_PAGES__*/' not in code(_n203), 'CR23: ' + _n203 + ' must inline SP exactly once'
+    assert code(_n203).index('const LRU = (() =>') < code(_n203).index('const SP = (() =>'), 'CR23: ' + _n203 + ': SP needs LRU inlined before it'
+assert code('Publish Check').count('/*__DUP_TARGETS__*/') == 1 and code('Publish Check').count('/*__PAGES_COLS__*/[]') == 1, 'CR23: Publish Check markers'
+setcode('Publish Check', code('Publish Check').replace('/*__DUP_TARGETS__*/', DUP_SRC153).replace('/*__PAGES_COLS__*/[]', json.dumps([c for c, _ in _PC203])))
+assert code('Publish Check').count('const DUP = (() => {') == 1 and 'SP.improvesOf(log, ladder)' in code('Publish Check') and 'SP.sitePages(pagesStored' in code('Publish Check'), 'CR23: Publish Check does not use SP / DUP'
+assert 'improves: improvesUrl' in code('Publish Check') and 'known: sitePagesPC' in code('Publish Check') and 'V.owner_lost' in code('Publish Check'), 'CR23: Publish Check does not hand publishedRows the improved page / the site pages, or drops the D9 check'
+assert 'SP.improvesOf(log, ladder)' in code('Updated Address Plan'), 'CR23: Updated Address Plan reads another rule than Publish Check'
+for _c203 in ('improves_url', 'moved_from', 'consolidate_json'): assert (_c203, 'string') in _LC203, 'CR23: seo_ladders.' + _c203 + ' missing (ladder_common.py)'
+for _c203 in ('published_title', 'published_h1'): assert (_c203, 'string') in _LGC203, 'CR23: seo_content_log.' + _c203 + ' missing (ladder_common.py)'
+assert 'copyOrig' in code('Publish Check') and "kind: 'improved_elsewhere'" in code('Publish Check') and 'published_title:' in code('Publish Check'), 'CR23: publishedRows in Publish Check is not the CR23 one'
+assert 'owner_lost' in code('Publish Check') and 'ownersLost' in code('Publish Check'), 'CR23 D9: the verify kit does not read the owner search'
+# the ladder update writes the three structured columns (publishedRows always carries them whole, so nothing is blanked)
+nodes['Mark Ladder Published']['parameters']['columns']['value'].update({'improves_url': '={{ $json.improves_url }}', 'moved_from': '={{ $json.moved_from }}', 'consolidate_json': '={{ $json.consolidate_json }}'})
+# the stored inventory rows of the site, read before Publish Check (the duplicate advice, the stored row the page row is merged onto)
+_lq203 = pos('Load Query History (Published)')
+add_node('Load Pages (Published)', DT_TYPE, DT_VERSION, dt_get_where_params(_PT203, 'site_id', 'eq',
+    "={{ 'site_' + String($('Normalize Input').first().json.domain || '').toLowerCase().trim().replace(/^https?:\\/\\//, '').replace(/^www\\./, '').replace(/[\\/?#].*$/, '').replace(/[^a-z0-9]+/g, '-') }}"),
+    [_lq203[0] + 110, _lq203[1] + 200], LOAD13)
+disconnect('Load Query History (Published)', 'Updated Address Plan')
+connect('Load Query History (Published)', 'Load Pages (Published)'); connect('Load Pages (Published)', 'Updated Address Plan')
+# the page row, saved only for a page recorded live (behind Page Live? (Published)), before the case-study / ladder updates
+_mc203 = pos('Mark Case Study Published')
+add_node('Page Row (Published)', 'n8n-nodes-base.code', 2, {'jsCode': "// CR23 (section 203): the seo_pages row of the page recorded live (Publish Check `page_row`: exactly the table's columns)\nconst r = $('Publish Check').first().json.page_row; return r ? [{ json: r }] : [{ json: { skip: true } }];"}, [_mc203[0] - 40, _mc203[1] + 200])
+if_node('Page Row? (Published)', '{{ !$json.skip }}', [_mc203[0] + 120, _mc203[1] + 200])
+add_node('Save Page Row (Published)', DT_TYPE, DT_VERSION, dt_upsert_params_keys(_PT203, _PC203, ['site_id', 'url']), [_mc203[0] + 300, _mc203[1] + 260], {'onError': 'continueRegularOutput', 'alwaysOutputData': True})
+disconnect('Page Live? (Published)', 'Mark Case Study Published')
+connect('Page Live? (Published)', 'Page Row (Published)', 0); connect('Page Row (Published)', 'Page Row? (Published)')
+connect('Page Row? (Published)', 'Save Page Row (Published)', 0); connect('Page Row? (Published)', 'Mark Case Study Published', 1)
+connect('Save Page Row (Published)', 'Mark Case Study Published')
+assert [t['node'] for t in conns['Page Live? (Published)']['main'][0]] == ['Page Row (Published)'], 'CR23: the page row must be written only for a page recorded live'
+assert [t['node'] for t in conns['Load Pages (Published)']['main'][0]] == ['Updated Address Plan'], 'CR23: Load Pages (Published) must feed the old-address plan and Publish Check'
+log('CR23 (section 203, package E2): one "which page does it improve" rule on the publish path (SP.improvesOf), the ladder row keeps improves_url and gets moved_from / consolidate_json (a copy address is never its target), the content log keeps the live title / heading, the page inventory has our page at once (Save Page Row (Published)), "One page for this search" advice at publish time, the owner search read before "carries both keywords", Originality says "not checked" without a page list')
+
+# =============================================================================
 # 9. WRITE
 # =============================================================================
 # A-28 / B-8 (2026-10-18): the count bodies of sections 62 / 76 carry a placeholder where the agent's system message and parser tool go;

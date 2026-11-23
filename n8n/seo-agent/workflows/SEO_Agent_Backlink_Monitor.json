@@ -993,6 +993,14 @@
               {
                 "name": "existing_page_source",
                 "type": "string"
+              },
+              {
+                "name": "published_title",
+                "type": "string"
+              },
+              {
+                "name": "published_h1",
+                "type": "string"
               }
             ]
           },

@@ -17,6 +17,8 @@ if (!pc.target_words_given) nc.push({ check: 'length', reason: 'no target_words 
 if (pc.domain_given && !pc.internal_links_given) nc.push({ check: 'internal_links_exist', reason: 'no internal_links list was sent, so the links to the site\'s own pages were trusted, not verified to exist' });
 // A-14 (2026-10-17): a content run fetches every outbound link (Outbound Link Check) and fails on a dead one; this check fetches nothing
 if ((v.outbound_links || []).length) nc.push({ check: 'outbound_links_live', reason: 'this check fetches nothing, so whether the page\'s ' + v.outbound_links.length + ' outbound link(s) answer was not checked (a content run fetches each one and refuses a dead link)' });
+// CR23 (build section 203, PLAN D6): this check has no list of the website's pages, so it cannot say whether another page already answers the search
+if (!(v.originality && v.originality.same_search_check && v.originality.same_search_check.checked)) nc.push({ check: 'same_search_pages', reason: 'no list of the website\'s pages is available here, so whether another page of the site already answers this search was not checked (a content run and "I published a page" check it)' });
 nc.push({ check: 'author_box', reason: 'the byline, author box and Person schema are added by the blog package from the business profile; they are not part of the Markdown sent' });
 const R = v.readability || {};
 const advice = [R.note, ...(Array.isArray(v.style_notes) ? v.style_notes : []), ...(Array.isArray(v.eeat_notes) ? v.eeat_notes : [])].filter(Boolean).slice(0, 12);

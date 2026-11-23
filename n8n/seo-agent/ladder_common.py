@@ -135,7 +135,10 @@ LOG_COLS = [('site_id', 'string'), ('domain', 'string'), ('keyword', 'string'), 
             ('planned_slug', 'string'), ('planned_title', 'string'), ('planned_h1', 'string'),
             # CR23 (2026-11-23, build section 202, D4): who decided the page the run improved (existing_page_url): named (the caller), ladder (the
             # ladder's planned address is a live page), own_page (our own page of the same search, ADOPT), found (the verdict's inventory match), ''
-            ('existing_page_source', 'string')]
+            ('existing_page_source', 'string'),
+            # CR23 (2026-11-23, PLAN D4 / D5, package E2): the live page's own <title> and main heading when it was recorded published (Publish Check,
+            # publish detection), so every duplicate check reads OUR page by its title the day it goes live. '' on rows from before.
+            ('published_title', 'string'), ('published_h1', 'string')]
 TRENDS_COLS = [('site_id', 'string'), ('domain', 'string'), ('keyword', 'string'), ('checked_at', 'string'), ('period_end', 'string'), ('direction', 'string'), ('change_pct', 'number'), ('peak_date', 'string'),
                ('latest', 'number'), ('average', 'number'), ('rising', 'string'), ('top', 'string')]
 CADENCE_COLS = [('site_id', 'string'), ('domain', 'string'), ('pages_per_week', 'number'), ('status', 'string'), ('updated_at', 'string'), ('request_id', 'string')]

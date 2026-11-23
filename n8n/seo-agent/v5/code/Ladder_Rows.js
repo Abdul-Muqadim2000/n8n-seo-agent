@@ -35,5 +35,5 @@ return [...pages, ...stoppedRows].map(p => ({ json: {
     ? JSON.stringify([{ from: String(L.ladder_rules.head_guard.moved_from), to: String(p.target_url), kind: 'copy', raised_at: now, done_at: '' }]) : '[]',
   // review H5: a main page moved off an address that did not rank says where from, so the app asks for the redirect once it is live
   // (site task indexing:merge, app/server/src/services/siteTasks.ts ladderMovesOf); target_why is written only here, so it survives
-  target_why: ((p === L.top && L.ladder_rules && L.ladder_rules.head_guard && L.ladder_rules.head_guard.moved_from ? 'moved from ' + L.ladder_rules.head_guard.moved_from + ': ' : '') + String(p.target_why || '')).slice(0, 300)   // LADDER PACKAGE (2026-11-09): the buyer's stage and why the page sits at its address (ladder_common LADDER_COLS)
+  target_why: ((p === L.top && L.ladder_rules && L.ladder_rules.head_guard && L.ladder_rules.head_guard.moved_from ? 'moved from ' + L.ladder_rules.head_guard.moved_from + ': ' : '') + String(p.target_why || '')).slice(0, 300),   // LADDER PACKAGE (2026-11-09): the buyer's stage and why the page sits at its address (ladder_common LADDER_COLS)
 } }));

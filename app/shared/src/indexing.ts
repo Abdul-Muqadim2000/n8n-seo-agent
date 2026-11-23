@@ -311,9 +311,16 @@ const isoMs = (v: unknown): number => {
   return Number.isFinite(t) ? t : 0;
 };
 export type ImproveState = '' | 'moved' | 'waiting' | 'read';
-/** 'moved' (production 2026-11-05): the improved version is live at ANOTHER address (`improved_to`) while this page still opens. */
-export function improveStateOf(r: { url?: unknown; state?: unknown; cause?: unknown; improved_at?: unknown; improved_to?: unknown; last_crawl?: unknown }): ImproveState {
-  if (String(r.state ?? '') === 'indexed' || !INDEX_IMPROVABLE_CAUSES.has(String(r.cause ?? ''))) return '';
+/** 'moved' (production 2026-11-05): the improved version is live at ANOTHER address (`improved_to`) while this page still opens. CR23
+ *  (techand.ai 2026-11-18, the engine's IX.improveState): also for a page Google has IN SEARCH that still answers (no redirect read, not
+ *  gone): two pages of one search both in Google is the case the step exists for. */
+export function improveStateOf(r: { url?: unknown; state?: unknown; cause?: unknown; improved_at?: unknown; improved_to?: unknown; last_crawl?: unknown; http_status?: unknown; final_url?: unknown }): ImproveState {
+  if (String(r.state ?? '') === 'indexed') {
+    const to0 = String(r.improved_to ?? '').trim();
+    const st = Number(r.http_status) || 0;
+    return isoMs(r.improved_at) && to0 && !samePageUrl(to0, String(r.url ?? '')) && !String(r.final_url ?? '').trim() && !(st >= 300) ? 'moved' : '';
+  }
+  if (!INDEX_IMPROVABLE_CAUSES.has(String(r.cause ?? ''))) return '';
   const at = isoMs(r.improved_at);
   if (!at) return '';
   const to = String(r.improved_to ?? '').trim();
@@ -329,9 +336,17 @@ export interface IndexImprovement {
 }
 /** The content-log rows that improve a page (`existing_page_url`): at that very address, or confirmed at another one (the engine's
  *  improvementsOf). */
+/** CR23 D12 (the engine's IX copyAddr): `u` is a copy address of `of` (/x-2, /x-copy, /x-old ...). An improvement published at a copy of the
+ *  page it improves makes no "improved elsewhere" pair: that pair would send the original into its copy. */
+function copyAddressOf(u: string, of: string): boolean {
+  const k = (x: string) => String(x ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/#.*$/, '').replace(/\/+$/, '');
+  const a = k(u), b = k(of);
+  return !!a && !!b && a.startsWith(b + '-') && /^(copy(-\d+)?|\d|old|draft|backup|bak)$/.test(a.slice(b.length + 1));
+}
 export function indexImprovementsOf(logs: readonly { status?: unknown; existing_page_url?: unknown; published_url?: unknown; published_at?: unknown }[]): IndexImprovement[] {
   return logs
-    .filter((l) => /^published$/i.test(String(l.status ?? '').trim()) && String(l.published_at ?? '').trim() && String(l.existing_page_url ?? '').trim() && String(l.published_url ?? '').trim())
+    .filter((l) => /^published$/i.test(String(l.status ?? '').trim()) && String(l.published_at ?? '').trim() && String(l.existing_page_url ?? '').trim() && String(l.published_url ?? '').trim()
+      && !copyAddressOf(String(l.published_url), String(l.existing_page_url)))
     .map((l) => {
       const from = String(l.existing_page_url).trim(), pub = String(l.published_url).trim(), at = String(l.published_at).trim();
       return samePageUrl(from, pub) ? { url: pub, to: '', at } : { url: from, to: pub, at };

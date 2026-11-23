@@ -728,7 +728,7 @@
    {
     "fail": "",
     "gates": [
-     "Page Live? (Published)"
+     "Page Row? (Published)"
     ],
     "how": "put the write behind an IF that reads what proved it (*Any Case Studies Detected?* and *Ladder Page?* both do), or let a Code node build the row so the state can be refused there",
     "mints": [
@@ -737,7 +737,7 @@
     "node": "Mark Case Study Published",
     "ok": true,
     "proven_by": [
-     "Page Live? (Published)"
+     "Page Row? (Published)"
     ],
     "table": "seo_case_studies",
     "why": "a Data Table node writes its literal into the row with no code in between, so nothing above can refuse it: *Mark Case Study Published* marked the case study live the moment the owner said so, whatever the page answered",

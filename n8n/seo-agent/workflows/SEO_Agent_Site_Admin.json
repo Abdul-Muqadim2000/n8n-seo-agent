@@ -158,6 +158,14 @@
               {
                 "name": "existing_page_source",
                 "type": "string"
+              },
+              {
+                "name": "published_title",
+                "type": "string"
+              },
+              {
+                "name": "published_h1",
+                "type": "string"
               }
             ]
           },
@@ -4058,6 +4066,26 @@
               {
                 "id": "existing_page_source",
                 "displayName": "existing_page_source",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "published_title",
+                "displayName": "published_title",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "published_h1",
+                "displayName": "published_h1",
                 "required": false,
                 "defaultMatch": false,
                 "display": true,
