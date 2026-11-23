@@ -65,5 +65,7 @@ export async function sitePagePlan<T extends PagePlanInput>(
   // the site's own form of its address (www or not), from a page it has; else the bare domain
   const seen = [...src.pages.map((p) => String(p.url ?? '')), ...src.logs.map((l) => String(l.published_url ?? ''))].find((u) => /^https?:\/\/[^/]+/i.test(u)) ?? '';
   const home = (seen.match(/^https?:\/\/[^/?#]+/i) ?? [`https://${site.domain}`])[0];
-  return { ...resolvePagePlan(input, { ...src, market: String(site.country ?? ''), home, now }), src };
+  // review M1: the run's own market (the form's country), else the website's
+  const market = String((input as { country?: unknown }).country ?? '') || String(site.country ?? '');
+  return { ...resolvePagePlan(input, { ...src, domain: site.domain, market, home, now }), src: { ...src, domain: site.domain } };
 }

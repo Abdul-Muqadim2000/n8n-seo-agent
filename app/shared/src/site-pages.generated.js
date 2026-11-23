@@ -10,8 +10,8 @@ const SP = (() => {
   const FRESH_DAYS = 14;
   // D2: the words that name a market's OWN country (cities stay their own searches)
   const MARKET_WORDS = {
-    AE: ['united arab emirates', 'u.a.e', 'uae', 'emirates'], SA: ['kingdom of saudi arabia', 'saudi arabia', 'ksa', 'saudi'],
-    GB: ['united kingdom', 'great britain', 'britain', 'uk'], US: ['united states of america', 'united states', 'usa', 'us'],
+    AE: ['united arab emirates', 'u.a.e', 'uae'],   // not a bare "emirates" (Emirates is also a brand: review L6) SA: ['kingdom of saudi arabia', 'saudi arabia', 'ksa', 'saudi'],
+    GB: ['united kingdom', 'great britain', 'britain', 'uk'], US: ['united states of america', 'united states', 'usa', 'in the us', 'in us'],   // not a bare "us" ("contact us": review L6)
     PK: ['pakistan'], IN: ['india'], CA: ['canada'], AU: ['australia'], NZ: ['new zealand'], IE: ['ireland'], SG: ['singapore'],
     ZA: ['south africa'], DE: ['germany'], FR: ['france'], ES: ['spain'], IT: ['italy'], NL: ['netherlands'], BR: ['brazil'], MX: ['mexico'],
   };
@@ -131,6 +131,13 @@ const SP = (() => {
       if (isLadder) {
         const r = row || {}; const st = low(r.status);
         const target = S(x.ladder_target_url) || S(r.target_url);
+        if (st === 'published') {
+          // D4 / D12 (review M3): the page this rung was planned to improve stays the kept page while it is live and not a copy, even when the
+          // improvement was published at another address (techand row 50: improves_url /dynamics-365-crm-uae, published at /crm-service-provider-uae)
+          const planned = S(r.improves_url) || S((logs.find((l) => l && low(l.status) === 'published' && S(l.existing_page_url) && LRU.sameSearch(l.keyword, r.keyword)) || {}).existing_page_url);
+          if (planned && !copyOf(planned, pages) && liveOf(planned, lctx).live !== false && counts(liveOf(planned, lctx)))
+            return { improve: planned, source: 'ladder', why: 'your page ' + pathOf(planned) + ' is the page this step improves, so this run improves it' };
+        }
         if (st === 'published') { const pub = logs.find((l) => l && low(l.status) === 'published' && S(l.published_url) && LRU.sameSearch(l.keyword, r.keyword) && (!S(l.ladder_id) || S(l.ladder_id) === S(r.ladder_id)));
           const u = S(pub && pub.published_url) || target; if (u) return { improve: u, source: 'ladder', why: 'this page is live at ' + pathOf(u) + ', so this run improves it' }; }
         if (target) {

@@ -168,6 +168,7 @@ import {
   trackedKeywordsLine,
   trackedKeywordsOf,
   rungPagePlan,
+  WRITABLE_RUNG,
   type SitePageRow,
   n8nSiteId,
 } from '@seo/shared';
@@ -684,9 +685,9 @@ export async function rankingsData(site: SiteRow): Promise<RankingsData> {
     tableRows<SitePageRow>('pages', { filters: [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(d) }], max: 3000 }).catch(() => [] as SitePageRow[]),
   ]);
   const rkCtx = competitorSiteOf(site, Array.isArray(rkMons) ? rkMons[0] : undefined, kiComps);
-  const planSrc = { ladders: ladderRows, logs: planLogs, pages: planPages, market: String(site.country ?? '') };
+  const planSrc = { ladders: ladderRows, logs: planLogs, pages: planPages, market: String(site.country ?? ''), domain: d };
   const improvesOf = (r: LadderRow): string => {
-    if (!['planned', 'gated', 'stopped', 'failed'].includes(s(r.status) || 'planned')) return '';
+    if (!WRITABLE_RUNG.has(s(r.status))) return '';
     try {
       const p = rungPagePlan(r, planSrc);
       return p.action === 'improve' ? p.existingPageUrl : '';
@@ -2114,7 +2115,7 @@ export function aiDecisionInputs(o: {
 }): AiQuestionInputs & { written: AiWrittenPage[]; ladderHeads: string[]; nextAiCheck: string } {
   const now = o.now ?? Date.now();
   const ladders = (o.ladders ?? []).filter((l) => !['archived', 'deleted', 'removed'].includes(s(l.status)));
-  const written = aiQuestionPages({ logs: o.logs, ladders, aiRuns: o.aiRuns?.questions, failed: o.aiRuns?.failed, moves: aiPermanentMoves(o.moves ?? []), now, inFlightHours: PAGE_IN_FLIGHT_HOURS });
+  const written = aiQuestionPages({ logs: o.logs, ladders, aiRuns: o.aiRuns?.questions, failed: o.aiRuns?.failed, moves: aiPermanentMoves(o.moves ?? []), now, inFlightHours: PAGE_IN_FLIGHT_HOURS, market: o.market });
   const ladderHeads = [...new Set(ladders.map((l) => s(l.head_keyword).toLowerCase().trim()).filter(Boolean))];
   return { written, ladderHeads, market: o.market, nextAiCheck: o.nextAiCheck ?? '' };
 }

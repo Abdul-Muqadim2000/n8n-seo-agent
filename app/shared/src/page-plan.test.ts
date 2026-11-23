@@ -178,3 +178,95 @@ describe('D9 (ADDENDUM 1): a page belongs to its search', () => {
     expect(ownedByOtherSearch(`${T}/some-client-page`, 'crm migration services', owned, AE)).toBe('');
   });
 });
+
+// ---------------- review fixes (REVIEW_A1.md, 2026-11-23) ----------------
+
+describe('review M1: another market\'s ladder owns no search here', () => {
+  it('a UAE run is never written as a Saudi ladder\'s page', () => {
+    const ksa = lad({ id: 80, ladder_id: 'lad_ksa', head_keyword: 'crm service provider', rung: 4, page_no: 1, keyword: 'crm service provider', target_url: `${T}/crm-service-provider-ksa`, country: 'Saudi Arabia', location_code: 2682 });
+    const rows = [ksa];
+    expect(rungFor({ keyword: 'crm service provider uae' }, rows, AE)).toBeNull();
+    const r = resolvePagePlan({ keyword: 'crm service provider uae' } as PagePlanInput, src({ ladders: rows, logs: [] }));
+    expect(r.input.ladder).toBeUndefined();
+    expect(r.body.ladder_target_url).toBeUndefined();
+    // the same ladder for a run in its own market
+    expect(rungFor({ keyword: 'crm service provider' }, rows, 'Saudi Arabia')?.id).toBe(80);
+  });
+});
+
+describe('review M2 / L1: which rungs a typed keyword becomes', () => {
+  it('a stopped rung is not taken by a typed keyword; its own "Write it anyway" (the ladder named) still is', () => {
+    const typed = resolvePagePlan({ keyword: 'what is a crm company' } as PagePlanInput, src());
+    expect(typed.input.ladder).toBeUndefined();
+    const own = resolvePagePlan({ keyword: 'what is a crm company', ladder: { id: 'lad_mw0goinsniv1', rung: 2, head: 'crm service provider', pageNo: 2 } } as PagePlanInput, src());
+    expect(own.input.ladder?.id).toBe('lad_mw0goinsniv1');
+  });
+  it('a gated main page is (the gate only waits for supporting pages, the client asked for this page)', () => {
+    const rows = ladders1116().map((r) => (r.id === 50 ? { ...r, status: 'gated' } : r));
+    const r = resolvePagePlan({ keyword: 'crm service provider' } as PagePlanInput, src({ ladders: rows }));
+    expect(r.input.ladder?.id).toBe('lad_mw0goinsniv1');
+  });
+  it('a caller\'s ladder whose row is set aside: the ladder is dropped, never written onto the set-aside row', () => {
+    const r = resolvePagePlan({ keyword: 'crm service module', ladder: { id: 'lad_mw0goinsniv1', rung: 2, head: '', pageNo: 4 } } as PagePlanInput, src());
+    expect(r.input.ladder).toBeUndefined();
+    expect(r.changed).toContain('ladder');
+  });
+});
+
+describe('review L3: a run attached to a rung takes the rung\'s page type', () => {
+  it('a typed Blog Post of the main keyword improves the service page as a service page', () => {
+    const r = resolvePagePlan({ keyword: 'crm service provider', pageType: 'Blog Post' } as PagePlanInput, src());
+    expect(r.input.pageType).toBe('Service Page');
+    expect(r.changed).toContain('pageType');
+  });
+});
+
+describe('review M6: only pages of the website\'s own host are improved', () => {
+  it('our page published on a subdomain is not adopted: a new page instead', () => {
+    const logs = [log({ id: 95, keyword: 'erp consulting', status: 'published', published_url: 'https://blog.techand.ai/erp-consulting', published_at: '2026-11-14T08:00:00Z' })];
+    const r = resolvePagePlan({ keyword: 'erp consulting uae' } as PagePlanInput, { ...src({ logs, ladders: [] }), domain: 'techand.ai' });
+    expect(r.plan.action).toBe('new');
+    expect(r.input.existingPageUrl).toBe('');
+  });
+});
+
+describe('review L6: market words that are also ordinary words', () => {
+  // the market word list is the kit's (E1's LRU.CFG.market_words wins): only what holds on every list is pinned here. Open with E1: a bare
+  // "emirates" (also an airline's brand) is a market word in E1's list ("emirates airline crm" = "airline crm" for a UAE website)
+  it('"us" alone is a word of the search ("contact us" is not "contact")', () => {
+    expect(sameSearchIn('contact us', 'contact', 'US')).toBe(false);
+  });
+});
+
+describe('review L7: an archived ladder owns no page', () => {
+  it('its rows give no owner', () => {
+    const owned = ownedPagesOf(ladders1116(), [], new Set(['lad_mw0goinsniv1']));
+    expect(owned.find((o) => o.url === `${T}/insights/crm-for-customers`)).toBeUndefined();
+  });
+});
+
+// review M3 (E1's kit): today's production rows, after the 11-18 publish moved row 50's target onto the new guide. The kept page is the one
+// the rung was planned to improve (D4 improves_url, D12). DEPENDS ON THE REAL SP KIT (E1): the A1 stand-in implements the same rule, so it
+// passes here; the integrator re-runs it on E1's generated site-pages.generated.js.
+describe('review M3: production rows of 2026-11-23 (depends on E1\'s real SP kit)', () => {
+  const today = () => {
+    const ladders = ladders1116().map((r) =>
+      r.id === 50 ? ({ ...r, status: 'published', target_url: `${T}/crm-service-provider-uae`, improves_url: `${T}/dynamics-365-crm-uae` } as typeof r) : r,
+    );
+    const logs = [
+      ...logs1116(),
+      log({ id: 68, keyword: 'crm service provider', source: 'ladder', page_type: 'Service Page', rung: 4, ladder_id: 'lad_mw0goinsniv1', started_at: '2026-11-16T12:19:41Z', status: 'published', published_url: `${T}/crm-service-provider-uae`, published_at: '2026-11-18T10:29:59Z' }),
+    ];
+    const pages = [...pages1116(), page(`${T}/insights/dynamics-365-crm-uae`, 'CRM Service Provider in UAE: How to Choose'), page(`${T}/crm-service-provider-uae`, 'CRM Service Provider in the UAE: How to Choose')];
+    return { ladders, logs, pages, market: AE, home: T, domain: 'techand.ai', now: Date.parse('2026-11-23T10:00:00Z') };
+  };
+  it('a run of "crm service provider" improves /dynamics-365-crm-uae, never the guide or the copy', () => {
+    const r = resolvePagePlan({ keyword: 'crm service provider' } as PagePlanInput, today());
+    expect(r.plan.action).toBe('improve');
+    expect(r.input.existingPageUrl).toBe(`${T}/dynamics-365-crm-uae`);
+  });
+  it('"Improve /dynamics-365-crm-uae" for it raises no "another page than the ladder\'s"', () => {
+    const r = resolvePagePlan({ keyword: 'crm service provider', existingPageUrl: `${T}/dynamics-365-crm-uae` } as PagePlanInput, today());
+    expect(r.warnings.filter((w) => w.code === 'page.other_page')).toEqual([]);
+  });
+});

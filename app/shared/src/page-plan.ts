@@ -20,13 +20,20 @@
 
 import { cycleNorm } from './cycles';
 import { LRU } from './ladder-rules';
-import { isoOfCountry } from './markets';
+import { countryOf, countryOfCode, isoOfCountry } from './markets';
+import { urlOnHost } from './domain';
+import { PAGE_TYPE_VALUES } from './constants';
 import { SP } from './site-pages.generated.js';
-import type { SpConsolidate } from './site-pages.generated.js';
 import type { Warning } from './consistency';
 import type { ContentLogRow, LadderRow, SitePageRow } from './tables';
 
-export type { SpConsolidate, SpPageAction, SpLive, SpOwnPage } from './site-pages.generated.js';
+/** One consolidation step of a plan (the SP kit's own shape, restated here so the module builds on E1's generated types and on the
+ *  stand-in alike: E1 names it ConsolidateStep, the stand-in SpConsolidate) */
+export interface PlanConsolidate {
+  from: string;
+  to: string;
+  kind: 'copy' | 'same_search' | 'improved_elsewhere';
+}
 export { SP };
 
 const S = (v: unknown) => (v == null ? '' : String(v).trim());
@@ -64,6 +71,10 @@ export interface PagePlanInput {
   ladder?: Partial<PageLadder> | null;
   /** 'new': the person chose a separate page on purpose (the Write now dialog's second button, the form tick); anything else = the plan */
   pageChoice?: string | null;
+  /** the run's page type (a run attached to a ladder rung takes the rung's: review L3) */
+  pageType?: string;
+  /** an AI page keeps its own page type (aiFormPageType) */
+  aiTarget?: unknown;
 }
 
 /** The website's rows the plan reads (the engine's tables): ladder rows of every status, the content log, the page inventory. */
@@ -73,36 +84,54 @@ export interface PagePlanSources {
   pages: readonly SitePageRow[];
   /** ladder ids that no longer claim their searches (archived or deleted ladders) */
   inactive?: ReadonlySet<string>;
+  /** the website's domain: only its own host's pages are read, adopted or improved (review M6: a subdomain page is refused by the engine) */
+  domain?: string;
 }
 
-/** the statuses whose page a person can start now (the climb's Write now / Write it anyway / Write it again) */
+/** the statuses whose page a person can start from the ladder page itself (Write now / Write it anyway / Write it again) */
 export const WRITABLE_RUNG = new Set(['planned', 'gated', 'stopped', 'failed', '']);
+/** review M2: the statuses a typed keyword (the form, an AI question, a recommendation, Coming up, the API) is written as the rung's page.
+ *  A stopped or failed rung is started only from its own button (Write it anyway / Write it again), never by a keyword typed elsewhere. */
+export const ATTACHABLE_RUNG = new Set(['planned', 'gated', '']);
 const IGNORED_RUNG = new Set(['merged', 'set_aside', 'archived', 'deleted']);
 
+/** review M1: the market a ladder row is measured in (ISO-2 from its country or location code, '' when the row says none) */
+export const rowMarketIso = (r: Pick<LadderRow, 'country' | 'location_code'>): string => countryOf(S(r.country))?.iso ?? countryOfCode(r.location_code)?.iso ?? '';
+/** a row of the run's market (or one that names none) */
+const inMarket = (r: LadderRow, iso: string) => { const m = rowMarketIso(r); return !m || !iso || m === iso; };
+
 /**
- * The ladder row a page run is for: the caller's ladder (its row of the same search, else of the same rung and page number), else any ladder
- * row of the same search (D2) on the website, a writable one first, then a live one. Rows set aside or merged into another page, and rows of
- * archived ladders, own no search. Null when no ladder plans this search.
+ * The ladder row a page run is for: the caller's ladder (its row of the same search), else any ladder row of the same search (D2) on the
+ * website in the run's market (review M1: a ladder measured in another country is another search), a writable one first, then a live one.
+ * Rows set aside or merged into another page, and rows of archived ladders, own no search: a caller naming such a row gets no rung (review
+ * L1: its ladder is dropped rather than written onto a set-aside row). Null when no ladder plans this search.
  */
 export function rungFor(input: Pick<PagePlanInput, 'keyword' | 'ladder'>, rows: readonly LadderRow[], market: string | null | undefined, inactive?: ReadonlySet<string>): LadderRow | null {
   const kw = S(input.keyword);
   if (!kw) return null;
-  const live = rows.filter((r) => r && S(r.ladder_id) && S(r.keyword) && !IGNORED_RUNG.has(low(r.status)) && !inactive?.has(S(r.ladder_id)));
+  const iso = marketIso(market);
+  const ofMarket = rows.filter((r) => r && S(r.ladder_id) && S(r.keyword) && inMarket(r, iso));
+  const ignored = (r: LadderRow) => IGNORED_RUNG.has(low(r.status)) || !!inactive?.has(S(r.ladder_id));
   const id = S(input.ladder?.id);
   if (id) {
-    const mine = live.filter((r) => S(r.ladder_id) === id);
-    const exact = mine.find((r) => cycleNorm(r.keyword) === cycleNorm(kw));
-    if (exact) return exact;
-    const same = mine.find((r) => sameSearchIn(r.keyword, kw, market));
-    if (same) return same;
-    const rung = Number(input.ladder?.rung);
-    const pageNo = Number(input.ladder?.pageNo);
-    const byPos = mine.find((r) => Number(r.rung) === rung && (!pageNo || Number(r.page_no) === pageNo) && sameSearchIn(r.keyword, kw, market));
-    if (byPos) return byPos;
+    const mine = ofMarket.filter((r) => S(r.ladder_id) === id);
+    const hit = mine.find((r) => cycleNorm(r.keyword) === cycleNorm(kw)) ?? mine.find((r) => sameSearchIn(r.keyword, kw, market));
+    if (hit) return ignored(hit) ? null : hit;
   }
-  const same = live.filter((r) => sameSearchIn(r.keyword, kw, market));
+  const same = ofMarket.filter((r) => !ignored(r) && sameSearchIn(r.keyword, kw, market));
   const rank = (r: LadderRow) => (WRITABLE_RUNG.has(low(r.status)) ? 0 : low(r.status) === 'published' ? 1 : 2);
   return same.sort((a, b) => rank(a) - rank(b) || Number(b.rung) - Number(a.rung))[0] ?? null;
+}
+
+/** The rows the SP kit may read for this run: active ladders of the run's market, pages and content-log pages of the website's own host. */
+export function planRows(src: PagePlanSources, market: string): { ladders: LadderRow[]; logs: ContentLogRow[]; pages: SitePageRow[] } {
+  const iso = marketIso(market);
+  const onHost = (u: string) => !S(u) || !src.domain || urlOnHost(S(u), src.domain);
+  const ladders = src.ladders.filter((r) => r && !src.inactive?.has(S(r.ladder_id)) && inMarket(r, iso) && onHost(S(r.target_url)));
+  const away = new Set(src.ladders.filter((r) => r && (!!src.inactive?.has(S(r.ladder_id)) || !inMarket(r, iso))).map((r) => S(r.ladder_id)));
+  const logs = src.logs.filter((l) => l && onHost(S(l.published_url)) && !(S(l.ladder_id) && away.has(S(l.ladder_id))));
+  const pages = src.pages.filter((p) => p && onHost(S(p.url)));
+  return { ladders, logs, pages };
 }
 
 /** The address a ladder row's page is written at: its folder address (the cadence's LRU.folderAddress), else its own (CR17 review R5 M1). */
@@ -132,20 +161,22 @@ export interface PagePlan {
   why: string;
   /** the ladder the run is a page of (from the row, complete), null when no ladder plans this search */
   ladder: PageLadder | null;
-  /** the ladder row's keyword (a typed keyword of the same search is written as that row) and status */
+  /** the ladder row's keyword (a typed keyword of the same search is written as that row), status and page type */
   ladderKeyword: string;
   rowStatus: string;
+  rowPageType: string;
   /** the page the plan would improve when the person chose a separate page ('' otherwise) */
   insteadOf: string;
   /** pages of the same search to bring together after this run (a copy into its original, a second page of the search) */
-  consolidate: SpConsolidate[];
+  consolidate: PlanConsolidate[];
   choice: '' | 'new';
 }
 
 /** The plan for one page run on a website: the engine's rule (SP.pageAction) on the app's rows. `row`: rungFor's answer. */
 export function pagePlanOf(input: PagePlanInput, row: LadderRow | null, src: PagePlanSources & { market: string; home?: string; now?: number }): PagePlan {
   const choice = low(input.pageChoice) === 'new' ? 'new' : '';
-  const addressOf = ladderAddress(src.logs, src.ladders, src.pages);
+  const rows = planRows(src, src.market);
+  const addressOf = ladderAddress(rows.logs, rows.ladders, rows.pages);
   const keyword = row ? S(row.keyword) : S(input.keyword);
   const call = (ch: '' | 'new', named: string) =>
     SP.pageAction({
@@ -156,13 +187,16 @@ export function pagePlanOf(input: PagePlanInput, row: LadderRow | null, src: Pag
       ladder_target_url: row ? addressOf(row) : '',
       existing_page_url: named,
       ladder_row: (row as unknown as Record<string, unknown>) ?? null,
-      pages: src.pages as unknown as Record<string, unknown>[],
-      logs: src.logs as unknown as Record<string, unknown>[],
-      ladders: src.ladders as unknown as Record<string, unknown>[],
+      pages: rows.pages as unknown as Record<string, unknown>[],
+      logs: rows.logs as unknown as Record<string, unknown>[],
+      ladders: rows.ladders as unknown as Record<string, unknown>[],
       choice: ch,
-      now: src.now,
+      domain: src.domain,
     });
-  const a = call(choice, choice ? '' : S(input.existingPageUrl));
+  const a0 = call(choice, choice ? '' : S(input.existingPageUrl));
+  // review M6: a page off the website's own host is never improved (the engine refuses it after the run is quoted): a new page instead
+  const offHost = a0.action === 'improve' && !!src.domain && !!S(a0.existing_url) && !urlOnHost(S(a0.existing_url), src.domain);
+  const a = offHost ? { ...a0, action: 'new' as const, existing_url: '', url: '', source: '', why: `${path(a0.existing_url)} is not on your website's own address, so this run writes a new page` } : a0;
   const ladder = row
     ? { id: S(row.ladder_id), rung: Number(row.rung) || 0, head: S(row.head_keyword) || S(input.ladder?.head), pageNo: Number(row.page_no) || Number(input.ladder?.pageNo) || 0 }
     : null;
@@ -175,7 +209,10 @@ export function pagePlanOf(input: PagePlanInput, row: LadderRow | null, src: Pag
     ladder,
     ladderKeyword: row ? S(row.keyword) : '',
     rowStatus: row ? low(row.status) || 'planned' : '',
-    insteadOf: choice && a.adopted ? S(a.adopted.url) : '',
+    rowPageType: row ? LRU.rowType(row) : '',
+    // the page the person chose a separate page INSTEAD of: what the plan improves without that choice (asked again, so it does not depend
+    // on how a kit reports the choice: E1's leaves `adopted` empty for a ladder page)
+    insteadOf: choice ? ((b) => (b.action === 'improve' ? S(b.existing_url) : ''))(call('', '')) : '',
     consolidate: a.consolidate,
     choice,
   };
@@ -199,12 +236,23 @@ export function applyPagePlan<T extends PagePlanInput>(input: T, plan: PagePlan 
   if (!plan) return { input, body: { existing_page_url: S(input.existingPageUrl) }, changed: [] };
   const changed: string[] = [];
   let out: T = input;
-  const attach = !!plan.ladder && (WRITABLE_RUNG.has(plan.rowStatus) || (!!input.ladder && S(input.ladder.id) === plan.ladder.id));
+  // review M2: a typed keyword becomes a planned or gated rung's page; a stopped or failed rung only from its own button (the caller names that
+  // ladder: Write it anyway / Write it again). Review L1: a caller's ladder that owns no row of this search here is dropped, never written onto.
+  const own = !!plan.ladder && S(input.ladder?.id) === plan.ladder.id;
+  const attach = !!plan.ladder && (ATTACHABLE_RUNG.has(plan.rowStatus) || (own && WRITABLE_RUNG.has(plan.rowStatus)));
   if (attach && plan.ladder) {
     const was = input.ladder;
     if (!was || S(was.id) !== plan.ladder.id || Number(was.rung) !== plan.ladder.rung || Number(was.pageNo ?? 0) !== plan.ladder.pageNo || S(was.head) !== plan.ladder.head) changed.push('ladder');
     if (plan.ladderKeyword && plan.ladderKeyword !== input.keyword) changed.push('keyword');
     out = { ...out, ladder: { ...plan.ladder }, keyword: plan.ladderKeyword || input.keyword };
+    // review L3: the rung's own page type (the main page is a service page), unless it is an AI page (its type follows the question)
+    if (!input.aiTarget && plan.rowPageType && (PAGE_TYPE_VALUES as readonly string[]).includes(plan.rowPageType) && plan.rowPageType !== input.pageType) {
+      changed.push('pageType');
+      out = { ...out, pageType: plan.rowPageType };
+    }
+  } else if (input.ladder) {
+    changed.push('ladder');
+    out = { ...out, ladder: undefined };
   }
   const existing = plan.action === 'improve' ? plan.existingPageUrl : '';
   if (S(input.existingPageUrl) !== existing) changed.push('existingPageUrl');
@@ -310,7 +358,9 @@ export interface OwnedPage {
 }
 
 /** D9: the website's pages that belong to a search, from its ladder rows and content log (SP.ownerOf's sources), one per address. */
-export function ownedPagesOf(ladders: readonly LadderRow[], logs: readonly ContentLogRow[]): OwnedPage[] {
+export function ownedPagesOf(allLadders: readonly LadderRow[], logs: readonly ContentLogRow[], inactive?: ReadonlySet<string>): OwnedPage[] {
+  // review L7: an archived ladder's rows own nothing
+  const ladders = allLadders.filter((r) => r && !inactive?.has(S(r.ladder_id)));
   const seen = new Map<string, OwnedPage>();
   const urls = [...ladders.map((r) => S(r.target_url)), ...logs.filter((l) => low(l.status) === 'published').map((l) => S(l.published_url))].filter(Boolean);
   for (const u of urls) {
@@ -377,7 +427,8 @@ export function resolvePagePlan<T extends PagePlanInput>(input: T, src: PagePlan
   // D9: a page improved for another search than the one it belongs to (a named page, or our own page the plan adopted)
   if (plan.action === 'improve' && plan.existingPageUrl) {
     const kw = S(applied.input.keyword);
-    const r = SP.mayRefresh(plan.existingPageUrl, kw, { ladders: src.ladders as unknown as Record<string, unknown>[], logs: src.logs as unknown as Record<string, unknown>[], market: marketIso(src.market) });
+    const rows = planRows(src, src.market);
+    const r = SP.mayRefresh(plan.existingPageUrl, kw, { ladders: rows.ladders as unknown as Record<string, unknown>[], logs: rows.logs as unknown as Record<string, unknown>[], market: marketIso(src.market) });
     if (!r.ok && r.owner) warnings.push(pageOwnedWarning(kw, plan.existingPageUrl, r.owner.search));
   }
   return { input: applied.input, plan, auto, body: applied.body, warnings, changed: applied.changed };

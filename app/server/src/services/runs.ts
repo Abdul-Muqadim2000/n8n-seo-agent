@@ -300,17 +300,6 @@ export async function createRunWithMeta(a: OrgAccess, input: RunInput, opts: Cre
   const free = !!opts.free || kiRun.trial;
   input = ladderChoice(inputForRole(input, a.role, { planOnly: !!opts.proposalId }), auto);
 
-  // CR23 (techand.ai 2026-11-23, PLAN.md D3): the ONE page plan of every page run on a website, whatever the caller sent. A typed keyword
-  // (Coming up, the form, an AI question, the API) that is the same search as a ladder rung is written as that ladder page (linked, tracked,
-  // marked "writing"); a rung the plan improves carries the page it improves (the ladder's Write now sent none and the engine wrote a new
-  // page at the address of a live page); a separate page only with the person's acknowledged choice. Ladder rows that cannot be read: 503,
-  // before anything is quoted or charged.
-  let pagePlan: Awaited<ReturnType<typeof sitePagePlan<Extract<RunInput, { mode: 'keyword' }>>>> | null = null;
-  if (site && input.mode === 'keyword' && isPagePlanRun(site, input)) {
-    pagePlan = await sitePagePlan(site, input);
-    input = pagePlan.input;
-  }
-
   // P1 (2026-10-20, rehearsal §4 item 1): an Auto ladder start on a website without its author profile or business facts keeps its plan, and
   // the engine holds the first page (Ladder Plan, v5/code/_readiness.js) until both are on file: the run is quoted for the plan alone, and
   // the run says so. A Manual start writes nothing anyway. A caller's own `pagesHeld` is never trusted. Unreadable profile = not decided here.
@@ -326,6 +315,21 @@ export async function createRunWithMeta(a: OrgAccess, input: RunInput, opts: Cre
   // audit log). An automatic start sends no acknowledgement, so it stops here and its caller turns it into a "Needs you" item. A repeat of a
   // request with the same Idempotency-Key is answered from its run, whatever the warnings say now.
   const replay = opts.idempotency ? await findIdempotentRun(org.id, opts.idempotency.key).catch(() => null) : null;
+  // CR23 (techand.ai 2026-11-23, PLAN.md D3): the ONE page plan of every page run on a website, whatever the caller sent. A typed keyword
+  // (Coming up, the form, an AI question, the API) that is the same search as a ladder rung is written as that ladder page (linked, tracked,
+  // marked "writing"); a rung the plan improves carries the page it improves (the ladder's Write now sent none and the engine wrote a new
+  // page at the address of a live page); a separate page only with the person's acknowledged choice. Ladder rows that cannot be read: 503,
+  // before anything is quoted or charged.
+  let pagePlan: Awaited<ReturnType<typeof sitePagePlan<Extract<RunInput, { mode: 'keyword' }>>>> | null = null;
+  // review L2: a repeat of an earlier request (same Idempotency-Key) is answered from its run: no plan, no read that could refuse it
+  if (site && !replay && input.mode === 'keyword' && isPagePlanRun(site, input)) {
+    pagePlan = await sitePagePlan(site, input);
+    input = pagePlan.input;
+    // review M6: the plan's page is checked like a typed one, before anything is quoted (the engine refuses a page off the website's host)
+    if (input.mode === 'keyword' && input.existingPageUrl && !urlOnHost(input.existingPageUrl, site.domain))
+      throw badRequest(`The existing page must be on ${site.domain} (not a subdomain)`, { existingPageUrl: `Must be a page on ${site.domain}` });
+  }
+
   const warnings = replay
     ? []
     : withPlanWarnings(opts.warnings ?? (await runWarnings(org, site, input, { proposal: !!opts.proposalId, auto, role: a.role, pagePlan })), pagePlan?.warnings ?? []);

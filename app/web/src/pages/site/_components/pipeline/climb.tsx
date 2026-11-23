@@ -214,7 +214,7 @@ function PagePanel({ page: p, ladder, onClose, onWrite }: { page: LadderPage; la
           )}
           {canWrite && (
             <Button size="sm" variant={p.state === 'gated' || p.state === 'stopped' ? 'secondary' : 'primary'} icon={<PenSquare className="size-4" />} onClick={() => write()}>
-              {p.state === 'stopped' ? 'Write it anyway' : p.state === 'failed' ? 'Write it again' : improves ? `Improve ${urlPath(improves)}` : 'Write now'}
+              {p.state === 'stopped' ? 'Write it anyway' : p.state === 'failed' ? 'Write it again' : improves ? <span className="inline-block max-w-[14rem] truncate align-bottom" title={`Improve ${urlPath(improves)}`}>Improve {urlPath(improves)}</span> : 'Write now'}
             </Button>
           )}
 

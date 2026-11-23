@@ -94,3 +94,14 @@ describe('an AI question of a search a ladder already plans (run 13215)', () => 
     expect(a.note).not.toMatch(/already written or being written/);
   });
 });
+
+describe('review M2: a stopped rung of the same search is said on the form', () => {
+  it('the person is told the run is outside the ladder and how to write the ladder page', () => {
+    const ladders = [{ ...crmLadder(), stopped: [{ keyword: 'what is a crm company', rung: 2, pageNo: 2, status: 'stopped' as const, reason: 'our check advised against this page (AVOID, score 22)' }] }];
+    const n = pipelineNotices('keyword', { keyword: 'what is a crm company', country: AE, receiveContent: true }, pipe({ ladders }), { now: new Date(NOW) });
+    const w = n.find((x) => x.id.startsWith('ladder-stopped:'));
+    expect(w?.title).toBe('This search is stopped in your keyword ladder "crm service provider"');
+    expect(w?.body).toMatch(/outside the ladder/);
+    expect(w?.body).toMatch(/Write it anyway/);
+  });
+});

@@ -63,6 +63,8 @@ export interface SpPageActionInput {
   logs?: readonly Row[];
   ladders?: readonly Row[];
   choice?: '' | 'auto' | 'new';
+  /** E1's kit takes the website's domain too (only its own host's pages count) */
+  domain?: string;
   now?: number;
 }
 

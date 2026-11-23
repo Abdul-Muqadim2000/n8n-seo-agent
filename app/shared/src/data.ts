@@ -1358,6 +1358,9 @@ export interface PipelineData {
     planned: { keyword: string; rung: number; pageNo: number; pageType: string; existingPageUrl?: string }[];
     /** every page keyword of the ladder (the overlap check of a new ladder) */
     keywords?: string[];
+    /** CR23 review M2: rungs stopped (our check advised against them) or failed, with their reason: a keyword typed elsewhere is not written as
+     *  that ladder page (only its own "Write it anyway" / "Write it again" does), and the form says so */
+    stopped?: { keyword: string; rung: number; pageNo: number; status: 'stopped' | 'failed'; reason: string }[];
   }[];
   /** v4.8 Pipeline home (PIPELINE_FEATURE_SPEC.md §4.1): one card per keyword ladder, in priority order */
   ladderCards: LadderCard[];

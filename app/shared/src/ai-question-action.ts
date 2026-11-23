@@ -19,7 +19,8 @@ import { PAGE_TYPE_VALUES, type PageType } from './constants';
 import { LRU } from './ladder-rules';
 import { isoOfCountry, placesIn } from './markets';
 import { aiDay, aiPagePath, type AiTargetState } from './ai-target-status';
-import type { ContentLogRow, LadderRow } from './tables';
+import type { ContentLogRow, LadderRow, SitePageRow } from './tables';
+import { ATTACHABLE_RUNG, rungPagePlan } from './page-plan';
 
 const S = (v: unknown) => (v == null ? '' : String(v));
 const low = (v: unknown) => S(v).toLowerCase().replace(/\s+/g, ' ').trim();
@@ -283,6 +284,8 @@ export function aiQuestionPages(o: {
   moves?: readonly { from: string; to: string }[];
   now?: number;
   inFlightHours?: number;
+  /** CR23: the website's market, for the ladder rungs' page plan (another market's rung owns no question here) */
+  market?: string;
 }): AiWrittenPage[] {
   const now = o.now ?? Date.now();
   const hours = o.inFlightHours ?? 6;
@@ -319,13 +322,19 @@ export function aiQuestionPages(o: {
   }
   // CR23: a planned ladder page that improves a live page of the website owns its search (run 13215 wrote "crm service provider in uae" as a
   // separate guide while the CRM ladder planned to improve /dynamics-365-crm-uae for "crm service provider"); a "-2" copy points at its original
-  const known = [...(o.ladders ?? []).map((r) => S(r.target_url)), ...o.logs.map((l) => S(l.published_url))].filter(Boolean);
+  // review L4: the rung's own page plan (page-plan.ts rungPagePlan, the server guarantee's rule), the rungs a question's run is written as
+  const planSrc = { ladders: (o.ladders ?? []) as LadderRow[], logs: o.logs as ContentLogRow[], pages: [] as SitePageRow[], market: S(o.market) };
   for (const r of o.ladders ?? []) {
     const st = S(r.status) || 'planned';
-    const exists = (r as { page_exists?: unknown }).page_exists === true || String((r as { page_exists?: unknown }).page_exists) === 'true';
-    if (!S(r.keyword) || !['planned', 'gated'].includes(st) || !exists || !S(r.target_url)) continue;
-    const improves = follow(LRU.copyOf(S(r.target_url), known) || S(r.target_url));
-    out.push({ keyword: S(r.keyword), status: 'planned', publishedUrl: '', startedAt: '', source: 'ladder', improves, ...(LRU.isHeadRow(r) ? { ladderHead: true } : {}) });
+    if (!S(r.keyword) || !ATTACHABLE_RUNG.has(st) || !S(r.target_url)) continue;
+    let improves = '';
+    try {
+      const plan = rungPagePlan(r as LadderRow, planSrc);
+      improves = plan.action === 'improve' ? follow(plan.existingPageUrl) : '';
+    } catch {
+      improves = '';
+    }
+    if (improves) out.push({ keyword: S(r.keyword), status: 'planned', publishedUrl: '', startedAt: '', source: 'ladder', improves, ...(LRU.isHeadRow(r) ? { ladderHead: true } : {}) });
   }
   return out.slice(0, 600);
 }

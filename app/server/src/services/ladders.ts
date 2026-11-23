@@ -15,6 +15,7 @@ import {
   normKeyword,
   rungReason,
   rungPagePlan,
+  WRITABLE_RUNG,
   LRU,
   COUNTRIES,
   countedPositions,
@@ -393,8 +394,6 @@ export function ladderMarketInfo(country: string, siteCountry: string, head: str
   return { country: c?.name ?? country, iso: c?.iso ?? '', siteCountry: site?.name ?? siteCountry, note };
 }
 
-/** CR23: the rung statuses a person can start a page run for (the climb's Write now / Write it anyway / Write it again) */
-const WRITABLE_STATUS = new Set(['planned', 'gated', 'stopped', 'failed']);
 
 export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { now?: number; gate?: boolean } = {}): LadderBuild {
   const now = opts.now ?? Date.now();
@@ -438,7 +437,7 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
 
   // ---- pages ----
   const existingPages = new Map<string, string>();
-  const planSrc = { ladders: src.ladders, logs: src.logs, pages: src.inventory ?? [], market: s(src.siteCountry), now };
+  const planSrc = { ladders: src.ladders, logs: src.logs, pages: src.inventory ?? [], market: s(src.siteCountry), domain: s(src.ladders[0]?.domain), now };
   const planOf = (r: LadderRow) => {
     try {
       return rungPagePlan(r, planSrc);
@@ -467,7 +466,7 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
       const series = rankSeries(kwRows);
       // CR23 (PLAN.md D1): what this rung's Write now does (improve which page, or a new page), the one rule the run's server guarantee
       // applies; only for a rung a person can start (a page being written or live is shown as it is)
-      const plan = WRITABLE_STATUS.has(s(r.status) || 'planned') ? planOf(r) : null;
+      const plan = WRITABLE_RUNG.has(s(r.status)) ? planOf(r) : null;
       if (plan?.action === 'improve' && plan.existingPageUrl) existingPages.set(`${id}|${k}`, plan.existingPageUrl);
       let state: LadderPageState = 'planned';
       let writtenAt: string | null = null;

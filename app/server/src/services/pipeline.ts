@@ -5,6 +5,8 @@ import {
   holdTitle,
   normKeyword,
   ownedPagesOf,
+  ATTACHABLE_RUNG,
+  rungReason,
   AI_PROMPTS_DEFAULT,
   aiPulseQuestions,
   estimateAiPanelCost,
@@ -548,12 +550,16 @@ export function ladderSummaries(ladders: LadderRow[], existingPages?: ReadonlyMa
     head: rows[0].head_keyword || '',
     pages: rows.length,
     published: rows.filter((r) => r.status === 'published').length,
+    // CR23 review M2: planned and gated rungs, the ones a typed keyword is written as (page-plan.ts ATTACHABLE_RUNG)
     planned: rows
-      .filter((r) => String(r.status || 'planned') === 'planned' && r.keyword)
+      .filter((r) => ATTACHABLE_RUNG.has(String(r.status || 'planned')) && r.keyword)
       .sort((a, b) => (Number(a.rung) || 0) - (Number(b.rung) || 0) || (Number(a.page_no) || 0) - (Number(b.page_no) || 0))
       // CR23: the page the rung improves (its page plan, buildLadders), so the form says it before the run starts
       .map((r) => ({ keyword: r.keyword, rung: Number(r.rung) || 0, pageNo: Number(r.page_no) || 0, pageType: r.page_type || 'Service Page', ...(existingPages?.get(`${id}|${norm(r.keyword)}`) ? { existingPageUrl: existingPages.get(`${id}|${norm(r.keyword)}`)! } : {}) })),
     keywords: rows.map((r) => r.keyword).filter(Boolean),
+    stopped: rows
+      .filter((r) => (r.status === 'stopped' || r.status === 'failed') && r.keyword)
+      .map((r) => ({ keyword: r.keyword, rung: Number(r.rung) || 0, pageNo: Number(r.page_no) || 0, status: r.status as 'stopped' | 'failed', reason: rungReason(r as unknown as Record<string, unknown>).why })),
   }));
 }
 
@@ -1084,7 +1090,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       return { aiPages: dec.written, aiTargets: aiTargets.map((t) => targetStat(t, logs, false, dec)), ...(aiNext ? { nextAiCheck: aiNext } : {}) };
     })(),
     ladders: ladderSummaries(ladders, build.existingPages),
-    ownedPages: ownedPagesOf(ladders, logs),   // CR23 D9: the pages that belong to a search (the form's "your page for S" warning)
+    ownedPages: ownedPagesOf(ladders, logs, new Set(settingsRows.filter((r) => ['archived', 'deleted'].includes(String(r.status ?? '').toLowerCase())).map((r) => String(r.ladder_id)))),   // CR23 D9: the pages that belong to a search (the form's "your page for S" warning)
     ladderCards: build.cards,
     needsYou,
     thisWeek,

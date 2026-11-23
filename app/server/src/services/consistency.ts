@@ -101,7 +101,13 @@ export async function runWarnings(org: OrgRow, site: SiteRow | null, input: RunI
   let plan = opts.pagePlan;
   if (plan === undefined && input.mode === 'keyword' && input.receiveContent !== false) {
     const kin = input;
-    plan = await import('./pagePlan').then((m) => m.sitePagePlan(site, kin)).catch(() => null);
+    // review L8: unreadable ladder rows answer the dry run as they answer the start (503); anything else is "no plan here"
+    plan = await import('./pagePlan')
+      .then((m) => m.sitePagePlan(site, kin))
+      .catch((e: unknown) => {
+        if ((e as { statusCode?: number })?.statusCode === 503) throw e;
+        return null;
+      });
   }
   if (plan) input = plan.input;
   const own = await runWarningsOf(org, site, input, opts);

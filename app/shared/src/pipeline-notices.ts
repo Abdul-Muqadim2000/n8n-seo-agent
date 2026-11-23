@@ -227,7 +227,20 @@ export function pipelineNotices(
           short: nextWrite ? `Planned for ${f.day(nextWrite)}` : 'In the queue',
           usePlan: plan && urlKey(input.existingPageUrl ?? '') !== urlKey(plan.existingPageUrl) ? plan : undefined,
         });
-      } else if (planned) {
+      } else if (!planned && !queued) {
+        // CR23 review M2: a stopped or failed rung of the same search is written only from its own button on the ladder page
+        const st = data.ladders.flatMap((l) => (l.stopped ?? []).map((p) => ({ ...p, head: l.head, id: l.id }))).find((p) => normKeyword(p.keyword) === kw || sameSearchIn(p.keyword, input.keyword ?? '', market));
+        if (st)
+          out.push({
+            id: `ladder-stopped:${kw}`,
+            tone: 'info',
+            title: `This search is ${st.status === 'stopped' ? 'stopped' : 'on hold'} in your keyword ladder "${st.head}"`,
+            body: `${st.reason ? `Its page "${st.keyword}" ${st.status === 'stopped' ? 'was stopped' : 'stopped without a result'}: ${st.reason}. ` : ''}This run writes it as a page of its own, outside the ladder, and our check may hold it again. To write it as the ladder's page, open the ladder and choose ${st.status === 'stopped' ? 'Write it anyway' : 'Write it again'} on that page.`,
+            short: 'Stopped in your ladder',
+            link: { label: 'Open the ladder', page: 'pipeline', ladderId: st.id },
+          });
+      }
+      if (planned && !queued) {
         // CR23: the ladder page's own plan, said before the run (the server applies it whatever the form holds)
         const improves = planned.existingPageUrl ?? '';
         const same = normKeyword(planned.keyword) === kw ? '' : ` ("${planned.keyword}" is the same search)`;
