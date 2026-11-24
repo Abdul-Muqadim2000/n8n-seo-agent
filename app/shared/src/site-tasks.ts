@@ -31,6 +31,7 @@ import {
 import { aiExportTaskKey, aiRankAddressLabel, aiRankAddressNeed, aiRankGuideOf, aiRankLeverLabel, type AiRankStep } from './ai-rank';
 import { aiRankWhyPlain } from './ai-rank-client';
 import { clientText } from './client-copy';
+import { duplicateStepGuide, duplicateStepWords, SEARCH_DUPLICATE_KINDS, type SearchDuplicateKind } from './search-duplicates';
 
 /** `index_links` (wave 2, DESIGN_WAVE2 §3.2): the one step `indexing:links`, pages that need a link from another page of the website */
 /** AIR (2026-11-06, docs/ai-ranking-2026-11-05/DESIGN.md §6.7): `ai_rank` = a step the AI-ranking plan needs from the client on their website or
@@ -108,6 +109,9 @@ export interface SiteTask {
   waitingForGoogle?: boolean;
   /** CR17-C (client report 2026-11-17 F3): a done step that closed because it was not needed any more (distinct from "done by you") */
   notNeeded?: boolean;
+  /** CR23 (`index_merge` only): the step's pairs with their kind and search, so a page (ladder climb panel, Content page) can say which
+   *  pair concerns it; pairs our last check found one page again are left out */
+  pairs?: MergePair[];
 }
 
 /** CR17-C: the label of a step closed because it was not needed any more (the web shows it instead of "Done"). */
@@ -142,7 +146,7 @@ export interface SiteTaskInputs {
   } | null;
   /** 2026-11-05 (production, devaicon.com): improvements the client confirmed at ANOTHER address than the page they update (the content
    *  log; `indexMergePairs`). Absent or null: not read (a stored step keeps its state). */
-  merges?: { pairs: { from: string; to: string; at: string }[] } | null;
+  merges?: { pairs: MergePair[] } | null;
   /** AIR (2026-11-06): the AI-ranking plan of a website in `on` mode: the human steps of its newest run (the ai_growth callback's
    *  `ai_rank.steps`) and the engine's status of every action (seo_ai_rank_actions). Absent or null: the website is off or in its trial, or
    *  nothing was read: no AI-ranking step is shown (a stored one is kept, hidden, and comes back if the website is switched on again). */
@@ -295,9 +299,59 @@ function mergeDraft(m: SiteTaskInputs['merges'], stored: StoredSiteTask | undefi
   if (pairs.length) return { key: INDEXING_MERGE_KEY, kind: 'index_merge', engine: null, payload: { pairs } };
   return stored ? { key: INDEXING_MERGE_KEY, kind: 'index_merge', engine: null, payload: stored.payload } : null;
 }
+/** One pair of the merge step. CR23 (client report 2026-11-23): `why` / `keyword` / `also` from searchDuplicatesOf (absent on a step stored
+ *  before, which keeps its old words). */
+export interface MergePair {
+  from: string;
+  to: string;
+  at: string;
+  why?: SearchDuplicateKind;
+  keyword?: string;
+  also?: string[];
+  reverse?: boolean;
+}
+/**
+ * CR23: the payload a stored merge step takes from a new reading. Pairs our last check found one page again stay in it (the Content page's
+ * "Moved: X now redirects here" reads them, and the daily check keeps confirming them) when the new reading no longer lists them (an old
+ * address the inventory now reads as a redirect is not derived again). New pairs first; at most twice the step's cap.
+ */
+export function mergePayloadKeepingDone(stored: Record<string, unknown> | null | undefined, last: SiteTaskCheck | null | undefined, next: Record<string, unknown>): Record<string, unknown> {
+  const k = (u: string) => indexPath(u).toLowerCase().replace(/\/+$/, '');
+  const fresh = Array.isArray(next.pairs) ? (next.pairs as Record<string, unknown>[]) : [];
+  const have = new Set(fresh.map((x) => k(str(x?.from))));
+  const done = new Set(mergedPairsOf({ payload: stored ?? {}, lastCheck: last ?? null }).map((x) => k(x.from)));
+  const kept = (Array.isArray(stored?.pairs) ? (stored!.pairs as Record<string, unknown>[]) : []).filter((x) => done.has(k(str(x?.from))) && !have.has(k(str(x?.from))));
+  return kept.length ? { ...next, pairs: [...fresh, ...kept].slice(0, 2 * INDEXING_MERGE_MAX_PAIRS) } : next;
+}
+/** CR23: the merge step's pairs that our last check did not find one page again. */
+function openMergePairs(payload: Record<string, unknown>, last: SiteTaskCheck | null): MergePair[] {
+  const done = new Set((last?.pairs ?? []).filter((x) => x.done).map((x) => indexPath(x.from).toLowerCase().replace(/\/+$/, '')));
+  return mergePairsOf(payload).filter((x) => !done.has(indexPath(x.from).toLowerCase().replace(/\/+$/, '')));
+}
+/** CR23: the derived merge step lists an old address the stored step did not (a new pair of one search): a done step is open again for it.
+ *  CR23 fix round (REVIEW_APP M5): "did not" means neither the stored pairs nor any pair our check ever read (`last`, done ones included), so a
+ *  pair that drops out of the capped list and comes back never reopens a done step. */
+export function mergeHasNewPairs(stored: Record<string, unknown> | null | undefined, next: Record<string, unknown>, last?: SiteTaskCheck | null): boolean {
+  const had = new Set([...mergePairsOf(stored ?? {}), ...(last?.pairs ?? [])].map((x) => indexPath(x.from).toLowerCase().replace(/\/+$/, '')));
+  return mergePairsOf(next).some((x) => !had.has(indexPath(x.from).toLowerCase().replace(/\/+$/, '')));
+}
 // prod 2026-11-10: a pair whose old address is the home page (stored before that rule) is never asked for nor checked (isSiteRoot)
-export const mergePairsOf = (p: Record<string, unknown>): { from: string; to: string; at: string }[] =>
-  (Array.isArray(p.pairs) ? (p.pairs as Record<string, unknown>[]) : []).map((x) => ({ from: str(x?.from), to: str(x?.to), at: str(x?.at) })).filter((x) => x.from && x.to && !isSiteRoot(x.from));
+export const mergePairsOf = (p: Record<string, unknown>): MergePair[] =>
+  (Array.isArray(p.pairs) ? (p.pairs as Record<string, unknown>[]) : [])
+    .map((x) => {
+      const why = str(x?.why);
+      const also = Array.isArray(x?.also) ? (x.also as unknown[]).map(str).filter(Boolean) : [];
+      return {
+        from: str(x?.from),
+        to: str(x?.to),
+        at: str(x?.at),
+        ...((SEARCH_DUPLICATE_KINDS as readonly string[]).includes(why) ? { why: why as SearchDuplicateKind } : {}),
+        ...(str(x?.keyword) ? { keyword: str(x?.keyword) } : {}),
+        ...(also.length ? { also } : {}),
+        ...(x?.reverse === true ? { reverse: true } : {}),
+      };
+    })
+    .filter((x) => x.from && x.to && !isSiteRoot(x.from));
 
 function redirectDrafts(r: SiteTaskInputs['reclaim'], stored: StoredSiteTask[]): Draft[] {
   const out: Draft[] = [];
@@ -572,6 +626,9 @@ function doneDetail(d: Draft, domain: string): string {
     }
     case 'index_merge': {
       const n = mergePairsOf(p).length;
+      // CR23: pairs of one search (not only improvements) say so
+      if (mergePairsOf(p).some((x) => x.why && x.why !== 'improved_elsewhere'))
+        return `${n === 1 ? 'The two pages are' : `All ${n} pairs of pages are`} one page again, so they no longer compete for the same search. Google moves to the page you kept when it reads the old address again.`;
       return `${n === 1 ? 'The old address and its improved version are' : `All ${n} old addresses and their improved versions are`} one page again, so they no longer compete. Google moves to the improved version when it reads the old address again.`;
     }
     case 'index_links': {
@@ -731,6 +788,15 @@ function presentCrawlers(p: Record<string, unknown>, domain: string): Pick<SiteT
 function presentMerge(p: Record<string, unknown>): Pick<SiteTask, 'title' | 'detail' | 'values' | 'guide' | 'guideVars'> {
   const pairs = mergePairsOf(p);
   const one = pairs.length === 1;
+  // CR23 (client report 2026-11-23): pairs that carry their kind and search say which case each is ("Four of your pages answer ...")
+  const words = duplicateStepWords(pairs.map((x) => ({ ...x, why: x.why ?? ('' as SearchDuplicateKind), keyword: x.keyword ?? '' })));
+  if (words)
+    return {
+      ...words,
+      values: pairs.map((x) => ({ label: `Redirect ${indexPath(x.from)} to`, value: x.to })),
+      guide: duplicateStepGuide(pairs.map((x) => ({ why: x.why ?? 'improved_elsewhere' }))),
+      guideVars: { brokenUrl: pairs[0]?.from ?? '', redirectTo: pairs[0]?.to ?? '' },
+    };
   return {
     title: one ? `Redirect ${indexPath(pairs[0].from)} to its improved version` : 'Redirect your old pages to their improved versions',
     detail:
@@ -858,6 +924,7 @@ export function deriveSiteTasks(inputs: SiteTaskInputs, stored: StoredSiteTask[]
       skipped: s?.skippedAt ? { at: s.skippedAt, who: s.skippedBy ?? '' } : null,
       ...addressOf(d),
       ...(state === 'done' && d.pendingGoogle ? { waitingForGoogle: true } : {}),
+      ...(d.kind === 'index_merge' ? { pairs: openMergePairs(d.payload, decided) } : {}),
     };
   });
   const rank = (t: SiteTask) => (t.state === 'todo' ? (t.severity === 'warning' ? 0 : 1) : t.state === 'done' ? 2 : 3);

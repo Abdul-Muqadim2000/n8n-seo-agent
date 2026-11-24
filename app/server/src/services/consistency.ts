@@ -63,6 +63,9 @@ export interface RunWarningOpts {
   /** started by the system on the owner's behalf */
   auto?: boolean;
   role?: Role;
+  /** CR23 (PLAN.md D3): the run's page plan, resolved by the caller (createRunWithMeta); absent = resolved here for a page run (the API's
+   *  dry run), null = none. Its warnings are added and the notices read the input with the plan applied. */
+  pagePlan?: { input: RunInput; warnings: Warning[] } | null;
 }
 
 /** The website's live pages that already answer a keyword (seo_pages, the Content Cadence's own matcher). Unreadable = none. */
@@ -94,13 +97,33 @@ async function ladderQuotes(input: RunInput, site: SiteRow): Promise<Pick<StartC
 /** The warnings of a run start: the forms' duplicate warnings, the market checks and the money / data checks, on the website's own data. */
 export async function runWarnings(org: OrgRow, site: SiteRow | null, input: RunInput, opts: RunWarningOpts = {}): Promise<Warning[]> {
   if (!site) return [];
+  // CR23: the page plan (a typed keyword of a ladder's search is that ladder page; a rung that improves a page carries it), best effort here
+  let plan = opts.pagePlan;
+  if (plan === undefined && input.mode === 'keyword' && input.receiveContent !== false) {
+    const kin = input;
+    // review L8: unreadable ladder rows answer the dry run as they answer the start (503); anything else is "no plan here"
+    plan = await import('./pagePlan')
+      .then((m) => m.sitePagePlan(site, kin))
+      .catch((e: unknown) => {
+        if ((e as { statusCode?: number })?.statusCode === 503) throw e;
+        return null;
+      });
+  }
+  if (plan) input = plan.input;
+  const own = await runWarningsOf(org, site, input, opts);
+  const seen = new Set(own.map((w) => w.id));
+  return [...own, ...(plan?.warnings ?? []).filter((w) => !seen.has(w.id))];
+}
+
+async function runWarningsOf(org: OrgRow, site: SiteRow, input: RunInput, opts: RunWarningOpts): Promise<Warning[]> {
   // read lazily: pipeline.ts imports half the server, and runs.ts (which imports this file) is one of its readers
   const wantsPipeline = NOTICE_MODES.includes(input.mode) || input.mode === 'track';
   const keywords = input.mode === 'ladder' || (input.mode === 'keyword' && input.receiveContent !== false && !input.existingPageUrl) ? [input.keyword] : [];
-  const [pipeline, livePages] = await Promise.all([
+  const [pipeline0, livePages] = await Promise.all([
     site.verifiedAt && wantsPipeline ? import('./pipeline').then((m) => m.pipelineData(org, site)).catch(() => null) : Promise.resolve(null),
     site.verifiedAt ? livePagesFor(site.domain, keywords).catch(() => [] as LivePage[]) : Promise.resolve([] as LivePage[]),
   ]);
+  const pipeline = pipelineForRun(pipeline0, input);
   // the quote only matters to the new-ladder confirmation (D1); the ladder's mode decides it, as the run path does (pagesHeld)
   const quotes = opts.proposal && !opts.auto ? await ladderQuotes(withHeld(input, pipeline), site) : {};
   return consistencyWarnings('run', input as unknown as Record<string, unknown>, {
@@ -112,6 +135,13 @@ export async function runWarnings(org: OrgRow, site: SiteRow | null, input: RunI
     start: { proposal: !!opts.proposal, auto: !!opts.auto, admin: opts.role ? roleAtLeast(opts.role, 'admin') : undefined, ...quotes },
     livePages,
   });
+}
+
+/** CR23-R2 (review M3): "Plan it again" is no second ladder of the ladder it replaces (that ladder is archived when the new plan is saved), so
+ *  the run's warnings read the pipeline without it. Pure. */
+export function pipelineForRun<P extends { ladders: readonly { id: string }[] }>(pipeline: P | null, input: RunInput): P | null {
+  if (!pipeline || input.mode !== 'ladder' || !input.replacesLadder) return pipeline;
+  return { ...pipeline, ladders: pipeline.ladders.filter((l) => l.id !== input.replacesLadder) };
 }
 
 /** The ladder as the run path will quote it: Manual (the request's or the website's default) or held for the profile writes no page now. */

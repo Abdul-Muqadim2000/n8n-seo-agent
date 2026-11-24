@@ -389,6 +389,8 @@ export interface ComingUpView {
   nextDueAt?: string | null;
   /** F-KW: approvals the cycle does not write, each with why (an approval that names only a keyword two pages share is `ambiguous`) */
   approvedNotWritten: ComingUpNotWritten[];
+  /** CR23-F: once the run is done, the plan's automatic pages it did not write, each with why in plain words (never silently gone) */
+  dropped?: { keyword: string; itemKey: string; source: string; reason: string; message: string }[];
   /** F-KW: ladders planned long ago whose keyword is checked again before their first page */
   recheckLadders: { ladderId: string; head: string; plannedAt: string }[];
   /** R-K7: the cycle's pages a week, how many are already used, and from when ladder starts count */

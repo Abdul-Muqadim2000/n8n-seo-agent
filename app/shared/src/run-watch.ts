@@ -40,3 +40,47 @@ export const PAGE_WAITING_NOTE = 'Pages are written two at a time; yours starts 
 export const PAGE_IN_FLIGHT_HOURS = 8;
 /** the engine's Cadence_Plan.js `in_flight_hours` (the cadence's "already started this week" window): 8 with the writing slots (P1) */
 export const CADENCE_IN_FLIGHT_HOURS = 8;
+
+/**
+ * CR23-F (client report 2026-11-23, techand.ai; INV_1 T7): a page run the Content Cadence started has no app run, so when n8n cancels it (its time
+ * limit, a restart) nothing closed its content-log row: rows 61-63 said `started` for 11 days and the AI question its run was writing said
+ * "being written" all that time. A `started` row this long after its run began is a run that stopped before it wrote the page: no page run lives
+ * that long (PAGE_IN_FLIGHT_HOURS in line and writing, plus margin). The engine's cycle dispatcher closes it with the same rule (_cycle.js
+ * CYC.deadPages, CYC.DEAD_PAGE_HOURS); the app's run watcher closes the ones the engine has not (engineFailures.ts checkDeadPageRows).
+ */
+export const DEAD_PAGE_HOURS = 12;
+/** the plain note a dead page run's content-log row carries (publish_note), word for word the engine's CYC.DEAD_PAGE_NOTE */
+export const DEAD_PAGE_NOTE = 'the run was stopped before it wrote the page';
+
+/** A content-log row as the watcher reads it (engine spelling). */
+export interface DeadPageLogRow {
+  keyword?: string | null;
+  status?: string | null;
+  request_id?: string | null;
+  started_at?: string | null;
+  published_url?: string | null;
+}
+
+/**
+ * (pure) the content-log rows of page runs that stopped before they wrote the page: `started`, no published address, started DEAD_PAGE_HOURS ago
+ * or more, and not the row of a run the app still follows (`openRequestIds`: an open app run is the run watcher's, which closes it itself).
+ * One entry per request id and keyword.
+ */
+export function deadPageRows<T extends DeadPageLogRow>(rows: readonly T[], o: { now: number; openRequestIds?: ReadonlySet<string>; hours?: number }): T[] {
+  const hours = o.hours && o.hours > 0 ? o.hours : DEAD_PAGE_HOURS;
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const r of rows) {
+    const rid = String(r?.request_id ?? '').trim();
+    const kw = String(r?.keyword ?? '').trim();
+    if (!r || String(r.status ?? '') !== 'started' || !rid || !kw || String(r.published_url ?? '').trim()) continue;
+    const t = Date.parse(String(r.started_at ?? ''));
+    if (!Number.isFinite(t) || o.now - t < hours * 3600_000) continue;
+    if (o.openRequestIds?.has(rid)) continue;
+    const k = `${rid}|${kw.toLowerCase()}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(r);
+  }
+  return out;
+}

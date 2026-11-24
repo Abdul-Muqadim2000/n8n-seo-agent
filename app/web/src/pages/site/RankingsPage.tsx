@@ -317,7 +317,7 @@ function NextRung({ ladders, readiness }: { ladders: Ladder[]; readiness?: Ranki
   if (!pick) return null;
   const { l, r, v } = pick;
   const pageType = (PAGE_TYPE_VALUES as readonly string[]).includes(r.pageType) ? r.pageType : undefined;
-  const write = tool('keyword', { keyword: r.keyword, ...(pageType ? { pageType } : {}), ...(r.pageExists && r.targetUrl ? { existingPageUrl: r.targetUrl } : {}) });
+  const write = tool('keyword', { keyword: r.keyword, ...(pageType ? { pageType } : {}), ...(r.existingPageUrl ? { existingPageUrl: r.existingPageUrl } : {}) });
   const title =
     v.state === 'written'
       ? `Publish "${r.keyword}" and report its URL`
@@ -325,7 +325,9 @@ function NextRung({ ladders, readiness }: { ladders: Ladder[]; readiness?: Ranki
         ? `Finish the draft for "${r.keyword}" by hand, then publish it`
         : v.state === 'held'
           ? `"${r.keyword}" waits for your author profile and business facts`
-          : `${r.pageExists ? 'Improve' : 'Write'} the page for "${r.keyword}"`;
+          : r.existingPageUrl
+            ? `Improve ${urlPath(r.existingPageUrl)} for "${r.keyword}"`
+            : `Write the page for "${r.keyword}"`;
   return (
     <HeroNextStep
       icon={v.state === 'written' ? <Send /> : <PenSquare />}
@@ -347,7 +349,7 @@ function NextRung({ ladders, readiness }: { ladders: Ladder[]; readiness?: Ranki
             </ButtonLink>
           ) : (
             <ButtonLink to={write} size="sm" variant="secondary">
-              {r.pageExists ? 'Improve page' : 'Write page'}
+              {r.existingPageUrl ? 'Improve page' : 'Write page'}
             </ButtonLink>
           )}
           <HeroLink to={paths.ladder(org.id, site.id, l.ladderId)}>Open the ladder</HeroLink>
@@ -621,8 +623,8 @@ function RungAction({ r, v, can, tool, profileTo, ladderTo }: { r: LadderRung; v
     );
   const pageType = (PAGE_TYPE_VALUES as readonly string[]).includes(r.pageType) ? r.pageType : undefined;
   return (
-    <ButtonLink to={tool('keyword', { keyword: r.keyword, ...(pageType ? { pageType } : {}), ...(r.pageExists && r.targetUrl ? { existingPageUrl: r.targetUrl } : {}) })} size="sm">
-      {r.pageExists ? 'Improve page' : 'Write page'}
+    <ButtonLink to={tool('keyword', { keyword: r.keyword, ...(pageType ? { pageType } : {}), ...(r.existingPageUrl ? { existingPageUrl: r.existingPageUrl } : {}) })} size="sm">
+      {r.existingPageUrl ? 'Improve page' : 'Write page'}
     </ButtonLink>
   );
 }

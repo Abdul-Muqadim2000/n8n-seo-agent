@@ -25,6 +25,7 @@ export const GUIDE_FOR_NEEDS_YOU_KIND: Record<NeedsYouItem['kind'], GuideId> = {
   site_task: 'indexnow-key-file',   // site tasks (2026-10-28): refined by the item's id below
   hold: 'page-held',   // W0-D (2026-10-29): a page that waits for your OK before it is written
   ki: 'ki-choose-competitors',   // KI (2026-11-08): 'ki:quick-wins' is refined to 'ki-read-keyword-research' in guideForNeedsYou
+  ladder_pages: 'ladder-ways-forward',   // CR23-L (2026-11-23): a ladder with no pages left: its ways forward
 };
 
 /** Index coverage: the guide of each indexing step (the same ids as INDEX_CAUSE_INFO in indexing.ts; a test holds the two together). */

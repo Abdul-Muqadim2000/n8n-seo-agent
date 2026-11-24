@@ -3,7 +3,7 @@ import type { ContentLogRow, LadderRow } from '@seo/shared';
 
 import { checkStuckRungs, stuckRungsOf } from '../src/services/ladderWatch';
 import { ladderMarketInfo } from '../src/services/ladders';
-import { ladderMovesOf } from '../src/services/siteTasks';
+import { mergeReadingOf } from '../src/services/siteTasks';
 import { unfinishedVia, type ExecutionSummary } from '../src/n8n/client';
 
 // LADDER PACKAGE (2026-11-09, rule 5): techand.ai's rung "what is a crm company" sat at `writing` from 2026-11-05 01:33 with its page run gone
@@ -89,26 +89,28 @@ describe('the ladder market line (rule 3)', () => {
   });
 });
 
-describe('the redirect step for a main page that moved (review H5)', () => {
+describe('the redirect step for a main page that moved (review H5; CR23 fix round: through the one consolidation, REVIEW_APP L1)', () => {
+  const L = { status: 'published', domain: 'techand.ai' } as const;
+  const lr = (r: Record<string, unknown>) => ({ id: 1, createdAt: '', updatedAt: '', ...L, ...r }) as unknown as Parameters<typeof mergeReadingOf>[0]['ladders'][number];
   it('a published main page whose row says "moved from <old>" asks for the redirect from the old address; anything else asks nothing', () => {
-    const moved = ladderMovesOf([
-      { status: 'published', target_why: 'moved from https://www.techand.ai/dynamics-365-crm-uae-2: /dynamics-365-crm-uae-2 is a copy of /dynamics-365-crm-uae', target_url: 'https://www.techand.ai/dynamics-365-crm-uae', updatedAt: '2026-11-12T10:00:00Z' },
-      { status: 'planned', target_why: 'moved from https://www.techand.ai/x: ...', target_url: 'https://www.techand.ai/y', updatedAt: '' },
-      { status: 'published', target_why: 'a page you do not have yet, at /z', target_url: 'https://www.techand.ai/z', updatedAt: '' },
-    ]);
-    expect(moved).toEqual([{ url: 'https://www.techand.ai/dynamics-365-crm-uae-2', to: 'https://www.techand.ai/dynamics-365-crm-uae', at: '2026-11-12T10:00:00Z' }]);
-    // re-review N1: never a redirect from an address another ladder page holds
-    const held = ladderMovesOf([
-      { keyword: 'dynamics 365 erp system', status: 'published', target_why: 'moved from https://www.techand.ai/insights/guide: ...', target_url: 'https://www.techand.ai/dynamics-365-erp-system', updatedAt: '2026-11-12T10:00:00Z' },
-      { keyword: 'is microsoft dynamics 365 an erp system', status: 'published', target_why: '', target_url: 'https://techand.ai/insights/guide/', updatedAt: '' },
-    ]);
-    expect(held).toEqual([]);
+    const moved = mergeReadingOf({ logs: [], pages: [], market: 'AE', ladders: [
+      lr({ keyword: 'crm service provider', target_why: 'moved from https://www.techand.ai/blog/crm: /blog/crm is a blog address', target_url: 'https://www.techand.ai/crm-service-provider', updatedAt: '2026-11-12T10:00:00Z' }),
+      lr({ keyword: 'x', status: 'planned', target_why: 'moved from https://www.techand.ai/x: ...', target_url: 'https://www.techand.ai/y', updatedAt: '' }),
+      lr({ keyword: 'z', target_why: 'a page you do not have yet, at /z', target_url: 'https://www.techand.ai/z', updatedAt: '' }),
+    ] });
+    expect(moved.pairs.map((p) => [p.from, p.to, p.why, p.keyword])).toEqual([['https://www.techand.ai/blog/crm', 'https://www.techand.ai/crm-service-provider', 'moved', 'crm service provider']]);
+    // re-review N1: never a redirect from an address another ladder page holds (it answers another search)
+    const held = mergeReadingOf({ logs: [], pages: [], market: 'AE', ladders: [
+      lr({ keyword: 'dynamics 365 erp system', target_why: 'moved from https://www.techand.ai/insights/guide: ...', target_url: 'https://www.techand.ai/dynamics-365-erp-system', updatedAt: '2026-11-12T10:00:00Z' }),
+      lr({ keyword: 'is microsoft dynamics 365 an erp system', target_why: '', target_url: 'https://techand.ai/insights/guide/', updatedAt: '' }),
+    ] });
+    expect(held.pairs).toEqual([]);
   });
 
-  it('prod 2026-11-10 (devaicon.com): never a redirect from the home page, the step could never be done', () => {
-    expect(ladderMovesOf([
-      { status: 'published', target_why: 'moved from https://novaand-demo.com/: the home page answers another search', target_url: 'https://novaand-demo.com/ai-automation-services-pakistan', updatedAt: '2026-10-30T07:52:35Z' },
-      { status: 'published', target_why: 'moved from https://www.novaand-demo.com: the home page', target_url: 'https://novaand-demo.com/ai-automation', updatedAt: '' },
-    ])).toEqual([]);
+  it('prod 2026-11-10 (devaicon.com): never a redirect from the home page, the step could never be done (K0)', () => {
+    expect(mergeReadingOf({ logs: [], pages: [], market: 'PK', ladders: [
+      lr({ keyword: 'ai automation services pakistan', target_why: 'moved from https://novaand-demo.com/: the home page answers another search', target_url: 'https://novaand-demo.com/ai-automation-services-pakistan', updatedAt: '2026-10-30T07:52:35Z' }),
+      lr({ keyword: 'ai automation', target_why: 'moved from https://www.novaand-demo.com: the home page', target_url: 'https://novaand-demo.com/ai-automation', updatedAt: '' }),
+    ] }).pairs).toEqual([]);
   });
 });

@@ -3,6 +3,7 @@
 /*__OWN_COVER__*/
 /*__READER__*/
 /*__LADDER_RULES__*/
+/*__SITE_PAGES__*/
 // Accepts an object (from the Structured Output Parser) or a string with/without code fences or surrounding text
 const parseAgentJson = (raw) => {
   if (raw && typeof raw === 'object') return raw;
@@ -150,6 +151,7 @@ const VIS77 = (() => {
     note: c.traffic_note, model_estimate: model, loss_applied: KWI.lossText(SF77.features_present || []) };
 })();
 const EXP = (prev.existing_page && prev.existing_page.url) ? prev.existing_page : null;
+const PAV = (prev.page_action && typeof prev.page_action === 'object') ? prev.page_action : null;   // CR23 (section 202)
 let verdict_changes = Array.isArray(verdict.what_must_change) ? verdict.what_must_change.map(x => PC.fta(noFaqSchema(x))).filter(Boolean) : [];   // R7: never FAQPage schema
 let existing_page_action = null;
 if (EXP) {
@@ -231,8 +233,12 @@ const HOLD = (() => {
   // owns it is improved for the question (the first alternative, `ai_refresh`), never copied; a page of another market is advice only.
   const exemptDup = caseStudy ? 'a case study' : refresh ? 'a refresh of a page your website already has' : '';
   // ---- the duplicate gate (the late check's rule, before the brief) ----
-  let MODEL = prev.site_model && typeof prev.site_model === 'object' ? prev.site_model : null;
-  if (!MODEL) { try { MODEL = ($('Site Model').first().json || {}).site_model || null; } catch (e) { MODEL = null; } }
+  let MODEL0 = prev.site_model && typeof prev.site_model === 'object' ? prev.site_model : null;
+  if (!MODEL0) { try { MODEL0 = ($('Site Model').first().json || {}).site_model || null; } catch (e) { MODEL0 = null; } }
+  // CR23 (section 202, RC3): our own published pages are pages of the site here too (the guide published on 11-12 was not in the 49 pages
+  // the duplicate check of exec 14919 read: the inventory only learned it on 11-19)
+  const rowsPV = (n) => { try { return $(n).all().map(i => i.json).filter(r => r && typeof r === 'object' && !r.error); } catch (e) { return []; } };
+  const MODEL = MODEL0 ? SP.siteModel(MODEL0, rowsPV('Load Drafts (Run)'), rowsPV('Load Ladders (Run)'), { domain: S(prev.domain) }) : null;
   const ownUrl = EXP ? EXP.url : '';
   let dup = (MODEL && !exemptDup) ? DUP.targets(prev.keyword, SM.pages(MODEL), { skip: [ownUrl, S(prev.existing_page_url)], self: [S(prev.ladder_target_url)], self_aware: true, slug_self: true, ladder: ladderPage, market: S(prev.country) })
     : { targets: [], partial: [], self: [], basis: MODEL ? '' : 'no page inventory of the website was available, so a duplicate could not be checked' };
@@ -391,6 +397,9 @@ return [{
     page_claims_dropped,
     verdict_exclusions: EXC.fromVerdict(verdict_changes, verdict.topics_to_skip),   // A-18: what this page must not cover
     existing_page_action,
+    // CR23 (section 202): the run's page decision (Own Coverage (Run), SP.pageAction) and the steps that make one page answer the search:
+    // a copy of the page redirects to it, another page of ours for the same search is merged into it (advice, never a stop)
+    page_action: PAV, consolidate: PAV ? PAV.consolidate : [], consolidate_text: PAV ? SP.consolidateText(PAV.consolidate) : [],
     expected_visits_top3: EV56.withheld ? null : (VIS77.visits ?? null),
     expected_visits: EV56.withheld ? null : VIS77,
     time_to_rank_months: EV56.withheld ? null : (verdict.time_to_rank_months ?? null),   // kept for the ladder and older readers: it is the MODEL's own number and every surface now says so

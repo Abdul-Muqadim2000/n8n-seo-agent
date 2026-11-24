@@ -48,6 +48,35 @@ describe('improveStateOf (the engine rule IX.improveState)', () => {
   });
 });
 
+// CR23 (client report 2026-11-23, techand.ai; engine harness CR23E2-10): a page Google HAS in search whose improved version went live at another
+// address while it still answers is two pages of one search in Google: "moved", a step on the website, on the Indexing page too.
+describe('improveStateOf for a page in search (CR23)', () => {
+  const X = 'https://www.techand.ai/dynamics-365-crm-uae', Y = 'https://www.techand.ai/crm-service-provider-uae', AT = '2026-11-18T10:29:59.434Z';
+  it('indexed and still answering (200, or never read by us) = moved; redirected, gone or improved in place = nothing', () => {
+    expect(improveStateOf({ url: X, state: 'indexed', cause: '', improved_at: AT, improved_to: Y, http_status: 200 })).toBe('moved');
+    expect(improveStateOf({ url: X, state: 'indexed', cause: '', improved_at: AT, improved_to: Y })).toBe('moved');
+    expect(improveStateOf({ url: X, state: 'indexed', cause: '', improved_at: AT, improved_to: Y, final_url: Y, http_status: 200 })).toBe('');
+    expect(improveStateOf({ url: X, state: 'indexed', cause: '', improved_at: AT, improved_to: Y, http_status: 301, fetch_at: '2026-11-22T05:00:00Z' })).toBe('');
+    // REVIEW_APP L6 (CR23 fix round): a stored status with no fetch time is no reading (techand index row 59: a stale 404, live 200)
+    expect(improveStateOf({ url: X, state: 'indexed', cause: '', improved_at: AT, improved_to: Y, http_status: 404 })).toBe('moved');
+    // K0: the home page is never "moved" (devaicon index row 2)
+    expect(improveStateOf({ url: 'https://devaicon.com/', state: 'indexed', cause: '', improved_at: AT, improved_to: 'https://devaicon.com/services/ai-automation-services-pakistan' })).toBe('');
+    expect(improveStateOf({ url: X, state: 'indexed', cause: '', improved_at: AT, improved_to: 'https://techand.ai/dynamics-365-crm-uae/' })).toBe('');
+  });
+  it('an improvement published at a copy address of the page it improves (devaicon row 73: -2) makes no pair (never the original into its copy)', () => {
+    const C = 'https://devaicon.com/services/ai-app-development-companies';
+    expect(indexImprovementsOf([{ status: 'published', existing_page_url: C, published_url: C + '-2', published_at: AT }])).toEqual([]);
+    expect(indexImprovementsOf([{ status: 'published', existing_page_url: C, published_url: C + '-copy/', published_at: AT }])).toEqual([]);
+    expect(indexImprovementsOf([{ status: 'published', existing_page_url: C, published_url: C + '-uae', published_at: AT }])).toHaveLength(1);
+  });
+  it('the Indexing page shows it as "Improved version published at another address", a site step (the merge task)', () => {
+    const p = indexPageOf({ site_id: 'site_techand-ai', domain: 'techand.ai', url: X, lane: 'existing', state: 'indexed', cause: '', action: 'none', improved_at: AT, improved_to: Y, title: 'Dynamics 365 CRM' });
+    expect(p.action).toBe('site_fix');
+    expect(p.improvedTo).toBe(Y);
+    expect(indexGroupCauseOf(p)).toBe('improved_elsewhere');
+  });
+});
+
 describe('indexImprovementsOf / withImprovements (the content log overlay)', () => {
   it('keeps the published rows that improve a page: at its own address (host and trailing slash ignored) or at another one', () => {
     const xs = indexImprovementsOf([logRow(), logRow({ published_url: `https://${D}/bfsi-software` }), logRow({ status: 'written' }), logRow({ existing_page_url: '' })]);

@@ -521,7 +521,10 @@
   "publish_note",
   "planned_slug",
   "planned_title",
-  "planned_h1"
+  "planned_h1",
+  "existing_page_source",
+  "published_title",
+  "published_h1"
  ],
  "LADDER": [
   "ladder_id",
@@ -547,7 +550,10 @@
   "status_note",
   "chosen_by",
   "stage",
-  "target_why"
+  "target_why",
+  "improves_url",
+  "moved_from",
+  "consolidate_json"
  ],
  "HISTORY": [
   "ladder_id",

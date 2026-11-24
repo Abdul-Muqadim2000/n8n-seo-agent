@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { PenSquare } from 'lucide-react';
-import { aiFormPageType, aiTargetInput, contentReadiness, readinessPage, urlOnHost, type QueueItem, type Site } from '@seo/shared';
+import { aiFormPageType, aiTargetInput, contentReadiness, pageNewInsteadId, readinessPage, separatePageWarning, urlOnHost, type QueueItem, type Site } from '@seo/shared';
 import { PRICES } from '@/lib/prices';
 import { formatCredits } from '@/lib/credits';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -29,6 +29,10 @@ export interface WriteNowItem {
   credits?: number;
   /** LADDER PACKAGE (2026-11-09, rule 4): "Write it anyway" on a ladder page our check stopped (the engine writes it, the report says so) */
   writeAnyway?: boolean;
+  /** CR23 (PLAN.md D3): 'new' = "Write a separate page instead" of improving `insteadOf` (the dialog shows why two pages for one search
+   *  compete; the person's click is the `page.new_instead` acknowledgement, recorded on the run and in the audit log) */
+  pageChoice?: 'new';
+  insteadOf?: string;
 }
 
 const SOURCE_WHAT: Record<QueueItem['source'], string> = {
@@ -45,7 +49,8 @@ const SOURCE_WHAT: Record<QueueItem['source'], string> = {
  * the suggestion came from (`source`, kept on the website's content log, R-K5). The server checks every field again.
  */
 export function writeNowRequest(item: WriteNowItem, site: Pick<Site, 'id' | 'domain' | 'country' | 'tone' | 'goal'>) {
-  const existing = item.existingPageUrl && urlOnHost(item.existingPageUrl, site.domain) ? item.existingPageUrl : '';
+  const separate = item.pageChoice === 'new' && !!item.insteadOf;
+  const existing = !separate && item.existingPageUrl && urlOnHost(item.existingPageUrl, site.domain) ? item.existingPageUrl : '';
   // the run's AI target takes the schema's shape (the shared resolver's rule; the server checks the lengths again). Client report 2026-11-16:
   // an AI page's type is one the form accepts ("Comparison Page" is a guide, never the service-page default)
   const aiTarget = aiTargetInput(item.aiTarget ?? null);
@@ -64,6 +69,7 @@ export function writeNowRequest(item: WriteNowItem, site: Pick<Site, 'id' | 'dom
     ...(aiTarget ? { aiTarget } : {}),
     ...(item.source ? { source: item.source } : {}),
     ...(item.writeAnyway ? { holdAck: { score: null } } : {}),
+    ...(separate ? { pageChoice: 'new' as const, acknowledge: [pageNewInsteadId(item.keyword, item.insteadOf!)] } : {}),
     emailCopy: false,
   };
 }
@@ -98,6 +104,8 @@ export function WriteNowDialog({ item, onClose, note }: { item: WriteNowItem; on
   const body = writeNowRequest(item, site);
   const aiTarget = body.aiTarget ?? null;
   const existing = body.existingPageUrl;
+  // CR23: a separate page chosen on purpose: said before the click, in the server warning's own words
+  const separatePage = 'pageChoice' in body && item.insteadOf ? separatePageWarning(item.keyword, item.insteadOf) : null;
   const write = () =>
     start.mutate(
       body,
@@ -130,11 +138,16 @@ export function WriteNowDialog({ item, onClose, note }: { item: WriteNowItem; on
             </ButtonLink>
           )}
           <Button loading={start.isPending} icon={<PenSquare className="size-4" />} onClick={write}>
-            {notReady ? 'Write anyway' : 'Write it'} (about {item.credits ? formatCredits(item.credits) : PRICES.page()})
+            {separatePage ? 'Write a separate page anyway' : notReady ? 'Write anyway' : 'Write it'} (about {item.credits ? formatCredits(item.credits) : PRICES.page()})
           </Button>
         </>
       }
     >
+      {separatePage && (
+        <Callout tone="warning" title={separatePage.title} className="mb-4">
+          {separatePage.body}
+        </Callout>
+      )}
       {notReady && (
         <Callout tone="warning" title="The page will be a draft with blanks to fill" className="mb-4">
           Your website has no {readiness!.missingText} on file yet, so the byline, the author box and some claims come back as bracketed fields to complete

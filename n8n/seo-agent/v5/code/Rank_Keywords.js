@@ -5,6 +5,8 @@
 /*__SITE_MODEL__*/
 /*__GONE__*/
 /*__KW_INPUTS__*/
+/*__LADDER_RULES__*/
+/*__SITE_PAGES__*/
 // Applies the AI relevance verdicts, computes the final opportunity score, builds topic clusters and the content plan,
 // and chooses the priority keywords (live SERP check next) and the keyword for the content pipeline.
 // v4.8: with a website, every keyword is labelled against the site's reach (difficulty_for_you, plan_type, months) and "Now" means easy or
@@ -70,8 +72,12 @@ const siteModelD = (() => { try { const m = $('Site Model').first().json.site_mo
 // Pages -> Research Page Status; null when that read did not run). A gone page joins the inventory as gone (newest reading wins in withPages).
 const pageStatusD = (() => { try { const x = $('Research Page Status').first().json.page_status; return (x && typeof x === 'object' && x.ran) ? x : null; } catch (e) { return null; } })();
 const statusReadD = new Map(((pageStatusD || {}).pages || []).map(p => [GONE.keyOf(p.url), p]));
-const pageModelD = SM.withPages(siteModelD || SM.from({ domain: base.domain || '' }, {}), [...(base.site_urls || []).map(u => ({ url: u, source: 'sitemap' })),
-  ...((pageStatusD || {}).pages || []).filter(p => p.state === 'gone' || p.state === 'live').map(p => ({ url: p.url, source: 'status check', http_status: p.http_status, status_at: pageStatusD.read_at }))]);
+// CR23 fix round (REVIEW_ENGINE M7, PLAN D6): our own published pages answer searches too (SP.siteModel, the content log and ladder rows this
+// run loaded; none loaded = the inventory as before), so research never offers a "new page" for a search our page already answers
+const rowsRK = (n) => { try { return $(n).all().map(i => i.json).filter(r => r && typeof r === 'object' && !r.error && Object.keys(r).length); } catch (e) { return []; } };
+const pageModelD = SP.siteModel(SM.withPages(siteModelD || SM.from({ domain: base.domain || '' }, {}), [...(base.site_urls || []).map(u => ({ url: u, source: 'sitemap' })),
+  ...((pageStatusD || {}).pages || []).filter(p => p.state === 'gone' || p.state === 'live').map(p => ({ url: p.url, source: 'status check', http_status: p.http_status, status_at: pageStatusD.read_at }))]),
+  rowsRK('Load Drafts (Run)'), rowsRK('Load Ladders (Run)'), { domain: base.domain || '' });
 // R36 (2026-10-16, re-rating 2026-10-15): the keyword's OWN Search Console row was never consulted, so six searches the site already ranks
 // for with /dynamics-365-finance-and-operations-uae (one at #6.2) were offered as new "Landing / Location Page" cards. A Search Console row
 // whose page is on this site is the strongest evidence there is: the keyword is covered by that page (with its position), and only a

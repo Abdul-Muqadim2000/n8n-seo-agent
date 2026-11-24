@@ -611,7 +611,11 @@ await guard('tracker', async () => {
   console.log('   week 2 checks ->', tp2.length, '|', (tp2[0].json.deferred_pages || []).length, 'unpublished pages carried (checked monthly)');
   console.log('   week 2 ->', JSON.stringify({ gains: tr2[0].json.gains.length, drops: tr2[0].json.drops, head_now: tr2[0].json.positions.find(p => p.rung === 4), next: tr2[0].json.next_step.action }));
   // v4.6: pages not published yet are checked monthly (their last position is carried in the report); live pages every week
-  const recent = pp.map(p => ({ json: { ...p.json, checked_at: new Date(Date.now() - 6 * 864e5).toISOString() } }));
+  // CR23 (section 202, D10): Ladder Plan now joins a rung of the SAME search (market words ignored) into the earlier page, so the plan has one
+  // row fewer and none of its planned rungs happens to sit at position 0 in the mock results any more; the deferral is exercised on the first
+  // planned rung below the main page made explicitly "not in the top 50" (what the rule reads), not on the mock's accident
+  const plannedKw0 = new Set(ladderRows.filter((r, i) => !(i % 2) && Number(r.json.rung) !== 4).map(r => r.json.keyword)); let zero0 = false;
+  const recent = pp.map(p => { const o = { ...p.json, checked_at: new Date(Date.now() - 6 * 864e5).toISOString() }; if (!zero0 && plannedKw0.has(o.keyword) && o.device !== 'mobile') { o.position = 0; zero0 = true; } return { json: o }; });
   const mixed = ladderRows.map((r, i) => ({ json: { ...r.json, status: i % 2 ? 'published' : 'planned', page_exists: i % 2 ? true : false } }));
   mock('Load Ladders', mixed); mock('Load History', recent);
   const tp5 = await run('Tracker Plan', recent); const dfr = tp5[0].json.deferred_pages || [];
@@ -2118,7 +2122,8 @@ await guard('publish detection', async () => {
   const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString(), dayAgo = (n) => daysAgo(n).slice(0, 10);
   const pathOf = (u) => String(u).replace(/^https?:\/\/[^/]+/, '');
   const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const LCOLS = ['site_id', 'domain', 'keyword', 'source', 'page_type', 'existing_page_url', 'rung', 'ladder_id', 'request_id', 'started_at', 'status', 'published_url', 'published_at', 'week'];
+  // CR23 (section 203): a page recorded live also keeps its live title / heading (published_title / published_h1, seo_content_log columns)
+  const LCOLS = ['site_id', 'domain', 'keyword', 'source', 'page_type', 'existing_page_url', 'rung', 'ladder_id', 'request_id', 'started_at', 'status', 'published_url', 'published_at', 'week', 'published_title', 'published_h1'];
   const keysAre = (o, cols) => eq(Object.keys(o).sort(), [...cols].sort());
   const EMPTY = [{ json: {} }];
   // ---- the tables ----
@@ -2215,12 +2220,14 @@ await guard('publish detection', async () => {
   // the same rows as "I published a page" (one shared builder): Publish Check for the same page
   mock('Normalize Input', { mode: 'published', domain: D, keyword: 'e invoicing uae fta', published_url: W + '/blog/e-invoicing-uae-fta', content_request_id: '', via_webhook: true });
   mock('Fetch Published Page', T.publishedPage(W + '/blog/e-invoicing-uae-fta', 'e invoicing uae fta')); mock('Load Content Log (Published)', LOGS); mock('Load Ladders (Published)', LADDERS); mock('Load Query History (Published)', EMPTY);
-  const pck = await run('Publish Check', EMPTY); const strip = (r) => { const { started_at, published_at, ...rest } = r; return rest; };
+  // CR23 (section 203): the live title / heading come from what each path read (the publish check reads the page, a slug match of the
+  // detection does not), so they are left out of the comparison like the timestamps
+  const pck = await run('Publish Check', EMPTY); const strip = (r) => { const { started_at, published_at, published_title, published_h1, ...rest } = r; return rest; };
   check('identical to the row "I published a page" writes (timestamps aside), ladder row too', eq(strip(pck[0].json.log_row), strip(rf)) && eq(pck[0].json.ladder_row, d1.ladder_rows.find(r => r.keyword === 'e invoicing uae fta')), JSON.stringify([strip(pck[0].json.log_row), strip(rf)]));
   const cr = await run('Detected Case Rows', lr);
   check('case study found live -> its proof row (site_id, keyword, page_url)', cr.length === 1 && eq(cr[0].json, { site_id: SITE, keyword: 'ifrs 17 case study', page_url: W + '/case-studies/ifrs-17-case-study/' }), JSON.stringify(cr.map(x => x.json)));
   const lrr = await run('Detected Ladder Rows', cr); const LRR = lrr.map(x => x.json);
-  check('ladder rows: the 3 ladder pages found (fta, requirements, distributors), status published + live URL + page_exists', LRR.length === 3 && LRR.every(r => keysAre(r, ['ladder_id', 'keyword', 'status', 'target_url', 'page_exists']) && r.status === 'published' && r.page_exists === true && r.ladder_id === 'lad_D') && eq(LRR.map(r => r.keyword).sort(), ['e invoicing uae fta', 'erp for distributors', 'uae e invoicing requirements']), JSON.stringify(LRR));
+  check('ladder rows: the 3 ladder pages found (fta, requirements, distributors), status published + live URL + page_exists', LRR.length === 3 && LRR.every(r => keysAre(r, ['ladder_id', 'keyword', 'status', 'target_url', 'page_exists', 'improves_url', 'moved_from', 'consolidate_json']) && r.status === 'published' && r.page_exists === true && r.ladder_id === 'lad_D') && eq(LRR.map(r => r.keyword).sort(), ['e invoicing uae fta', 'erp for distributors', 'uae e invoicing requirements']), JSON.stringify(LRR));
   // ---- 5. no candidates -> nothing to match (the sitemap is still read: D11 builds the page inventory from it) ----
   const savedLogs = store['Load Content Log'], savedLad = store['Load Ladders'];
   mock('Load Content Log', LOGS.filter(l => l.json.status === 'published')); mock('Load Ladders', LADDERS.map(l => ({ json: { ...l.json, status: l.json.status === 'writing' ? 'planned' : l.json.status } })));
@@ -19826,5 +19833,11 @@ await require('./scenarios_cr17_c')({ H, run, mock, store, guard, reset, begin }
 await require('./scenarios_cr17_i')({ H, run, mock, store, guard, reset, begin });   // CR17I1 (client report 2026-11-17, F8, package I): the weekly report counts the searches checked on Google once (ladder + your list) and the other written pages apart
 await require('./scenarios_cr17_f')({ H, run, mock, store, guard, reset, begin });   // CR17F1-CR17F8 (client report 2026-11-17 C5, section 196): one competitor role (CMP.role) for every path, one competitor list per site, KI service balance, retired prospects
 await require('./scenarios_cr17_fxs')({ H, run, mock, store, guard, reset, begin });   // CR17FXS1-CR17FXS2 (CR17 review fixes, FX-SERVER): Track my site clears an emptied competitor / brand list in the engine too (section 201); a delete never removes another website's rows keyed by a shared engine id (purge_ids, section 200)
+await require('./scenarios_cr23_e1')({ H, run, mock, store, guard, reset, begin });   // CR23E11-CR23E17 (techand.ai 2026-11-23, section 202): one search one page - the engine decides which page a run writes (SP.pageAction), our own pages are site pages, the run records it, the market-aware same search, page ownership (D9 / D10 / D11)
+await require('./scenarios_cr23_e2')({ H, run, mock, store, guard, reset, begin });   // CR23E2-1..CR23E2-11 (client report 2026-11-23, techand.ai / devaicon.com, package E2, section 203): one search one page on the publish path - the page a draft improves from the ladder row, nothing overwritten, a copy never a ladder target, the owner search read, our page in the inventory at once, indexed old pages moved, no silent 0
+await require('./scenarios_cr23_l')({ H, run, mock, store, guard, reset, begin });   // CR23L1-CR23L3 (client report 2026-11-23, techand.ai "the CRM ladder is stuck", package CR23-L, build section 204): a ladder with no pages left is reported by the cadence, the Rank Tracker says so (refill) and never asks to improve a main page it just improved
+await require('./scenarios_cr23_f')({ H, run, mock, store, guard, reset, begin });   // CR23F1-CR23F6 (client report 2026-11-23, package CR23-F, section 205): dead page rows closed every sweep, the hold names its real holder, no AI question parked on another search's page, one search one AI target
+await require('./scenarios_cr23_r1')({ H, run, mock, store, guard, reset, begin });   // CR23R11-CR23R16 (CR23 fix round R1, PLAN ADDENDUM 2 / 3): the one consolidation on production rows, no flip over three cycles, the REVIEW_ENGINE probes, page_choice new, the run's own match, Index coverage moves
+await require('./scenarios_cr23_r2')({ H, run, mock, store, guard, reset, begin });   // CR23R2-1..CR23R2-3 (client report 2026-11-23, review M1 / M2, section 206): "Plan it again" archives the old ladder only when the new plan is saved (replaces_ladder)
 H.report();
 })();

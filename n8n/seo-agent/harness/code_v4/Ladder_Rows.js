@@ -27,7 +27,13 @@ return [...pages, ...stoppedRows].map(p => ({ json: {
   language_code: String(d.language_code || 'en'), email: String(d.email || ''), callback_url: String(d.callback_url || ''), request_id: String(d.request_id || ''),
   chosen_by,
   stage: String(p.stage || ''),
+  // CR23 (section 202, D4): set at plan time. improves_url = the live page this rung improves (never overwritten by a publish), moved_from = the
+  // address the main page left (a copy, a blog address), consolidate_json = the copy -> original step the app raises (never parsed from prose)
+  improves_url: p.exists ? String(p.target_url || '') : '',
+  moved_from: (p === L.top && L.ladder_rules && L.ladder_rules.head_guard && L.ladder_rules.head_guard.moved_from) ? String(L.ladder_rules.head_guard.moved_from) : '',
+  consolidate_json: (p === L.top && L.ladder_rules && L.ladder_rules.head_guard && L.ladder_rules.head_guard.moved_from && L.ladder_rules.head_guard.reason === 'copy' && p.target_url)
+    ? JSON.stringify([{ from: String(L.ladder_rules.head_guard.moved_from), to: String(p.target_url), kind: 'copy', raised_at: now, done_at: '' }]) : '[]',
   // review H5: a main page moved off an address that did not rank says where from, so the app asks for the redirect once it is live
   // (site task indexing:merge, app/server/src/services/siteTasks.ts ladderMovesOf); target_why is written only here, so it survives
-  target_why: ((p === L.top && L.ladder_rules && L.ladder_rules.head_guard && L.ladder_rules.head_guard.moved_from ? 'moved from ' + L.ladder_rules.head_guard.moved_from + ': ' : '') + String(p.target_why || '')).slice(0, 300)   // LADDER PACKAGE (2026-11-09): the buyer's stage and why the page sits at its address (ladder_common LADDER_COLS)
+  target_why: ((p === L.top && L.ladder_rules && L.ladder_rules.head_guard && L.ladder_rules.head_guard.moved_from ? 'moved from ' + L.ladder_rules.head_guard.moved_from + ': ' : '') + String(p.target_why || '')).slice(0, 300),   // LADDER PACKAGE (2026-11-09): the buyer's stage and why the page sits at its address (ladder_common LADDER_COLS)
 } }));

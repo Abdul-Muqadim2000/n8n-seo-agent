@@ -670,6 +670,54 @@ export const GUIDES = [
     related: ['redirect-broken-page', 'index-coverage'],
     keywords: ['redirect', '301', 'improved page', 'new address', 'duplicate', 'two pages', 'merge'],
   },
+  // CR23 (client report 2026-11-23, techand.ai): two pages of one search (ours, or a copy), the step `indexing:merge` with its kind
+  {
+    id: 'two-pages-one-search',
+    area: 'website',
+    title: 'Make one page of two pages that answer the same search',
+    why: 'Two pages of your website answer the same search (or one is a copy of the other, such as an address ending in -2). They compete with each other in Google, and neither ranks as well as one page would. Keeping one page and redirecting the other to it gives that page the visits, the links and the ranking of both.',
+    where: 'Your website editor and its redirect settings',
+    who: 'Whoever manages your website or its content',
+    minutes: 20,
+    vars: [V.domain, V.brokenUrl, V.redirectTo],
+    steps: [
+      {
+        title: 'Check which page to keep',
+        body: 'The step on your Pipeline names the page to keep for each pair: the one Google shows most, else the one Google has in search, else the page your keyword ladder plans, else the older one. A copy is never kept and your home page is never redirected. You can keep the other one instead; the check accepts either. The first pair is filled in below; do the same for every pair the step lists.',
+        copy: [
+          { label: 'Page to keep (first pair)', value: '{{redirectTo}}' },
+          { label: 'Page to redirect (first pair)', value: '{{brokenUrl}}' },
+        ],
+      },
+      {
+        title: 'Move what is worth keeping into the page you keep',
+        body: 'Read both pages. Copy any section, figure, example or question the kept page lacks into it, and keep its title and main heading for the search. A copy (an address ending in -2 or -copy) usually has nothing to move.',
+      },
+      {
+        title: 'Redirect the other page to it with a permanent (301) redirect',
+        body: 'Use a 301 (or 308), not a 302: a temporary redirect tells Google the old page is coming back.',
+        choices: [
+          { label: 'WordPress', body: 'A redirect plugin (Redirection, Rank Math or Yoast Premium): paste the old path as the source and the kept page as the target, type 301.' },
+          { label: 'Shopify', body: 'Online Store > Navigation > URL redirects > Create URL redirect. Shopify only redirects an address that no longer opens, so unpublish the old page first.' },
+          { label: 'Webflow', body: 'Site settings > Publishing > 301 redirects. Add the old path and the kept path, then publish the site.' },
+          { label: 'Wix / Squarespace', body: 'Wix: SEO > URL redirect manager. Squarespace: Settings > Developer tools > URL mappings, one line `/old-path -> /kept-path 301`.' },
+          { label: 'Apache / nginx / Next.js', body: 'Apache: `Redirect 301 /old-path https://{{domain}}/kept-path` in `.htaccess`. nginx: a `return 301` in a `location` block. Next.js: `redirects()` in `next.config.js` with `permanent: true`.' },
+        ],
+      },
+      {
+        title: 'Point your own links at the kept page',
+        body: 'Change menus and links inside your other pages that still point at the redirected address, and take that address out of your sitemap.',
+      },
+      { title: 'Press "I\'ve done it, check now"', body: 'It is on the Pipeline under Steps on your website. We open each redirected address, follow the redirect and check that it is permanent and lands on the kept page, and we check again every day.' },
+    ],
+    done: 'The step shows Done on the Pipeline. Google moves to the kept page when it reads the redirected address again; the Indexing page then shows that address as a redirect, which is normal.',
+    trouble: [
+      { q: 'The check says the redirect is temporary', a: 'Your redirect answers 302 or 307. Change its type to 301 (sometimes called "permanent") and check again.' },
+      { q: 'The two pages are for different things', a: 'Then make each clearly about its own search (title, main heading and text), and press Skip on the step. Two near-identical pages for one search compete with each other.' },
+    ],
+    related: ['index-merge-improved', 'redirect-broken-page', 'index-coverage'],
+    keywords: ['two pages', 'same search', 'duplicate', 'copy', '-2', 'cannibalisation', 'redirect', '301', 'merge', 'consolidate'],
+  },
   // ---------------------------------------------------------------- Index coverage (2026-10-29)
   {
     id: 'index-coverage',
@@ -3418,6 +3466,39 @@ export const GUIDES = [
     ],
     related: ['keyword-not-planned', 'page-not-ready', 'coming-up-plan'],
     keywords: ['held', 'waits', 'needs your ok', 'write it anyway', 'score', 'duplicate', 'existing page', 'improve'],
+  },
+  {
+    id: 'ladder-ways-forward',
+    area: 'autopilot',
+    title: 'A keyword ladder with no pages left to write',
+    why: 'A keyword ladder climbs to its main keyword one supporting page at a time. When every page that is left was stopped by our check, set aside as the wrong search, or stopped without a result, nothing is left to write and the ladder cannot climb further on its own plan. Its page says which pages were left out and why, and offers four ways forward.',
+    where: 'Pipeline > the ladder > Ways forward, and Pipeline > Needs you',
+    minutes: 5,
+    steps: [
+      {
+        title: 'Read what was left out',
+        body: 'The ladder\'s page lists each page that was not written and why: our check advised against it, it was not the right search for this ladder, or its writing stopped without a result.',
+      },
+      {
+        title: 'Add supporting pages',
+        body: 'We suggest searches from your keyword research on the same topic that no page of your website covers yet, each with the address it would get. **Add to this ladder** puts it in the plan: an Auto ladder writes it in your weekly run, a Manual one asks for your OK. You can also type your own search.',
+      },
+      {
+        title: 'Or improve the main page now',
+        body: '**Improve the main page** rewrites your live main page at its own address. It is not offered for a few weeks after the page was published or improved: Google needs time to read it again.',
+      },
+      {
+        title: 'Or plan it again, or stop here',
+        body: '**Plan it again** makes a new plan for the same main keyword from your keyword research; this ladder stays as it is until the new plan is saved, then it is archived. If no new plan can be made, nothing changes. **Stop here** archives the ladder: no new pages, and its live pages keep their weekly rank check.',
+      },
+    ],
+    done: 'A new page is planned, the main page is being improved, a new plan is on its way, or the ladder is archived. The item leaves Needs you.',
+    trouble: [
+      { q: 'No searches are suggested', a: 'Your keyword research holds no search on this topic that your website does not cover yet, or keyword research is not switched on for your website. Type your own search, or plan the ladder again.' },
+      { q: 'A search I typed was refused', a: 'Another page of your website already answers the same search, or it was left out of this ladder for a reason. One search needs one page: improve that page instead, or choose another search.' },
+    ],
+    related: ['keyword-not-planned', 'page-held', 'coming-up-plan'],
+    keywords: ['ladder', 'no pages left', 'nothing left', 'ways forward', 'set aside', 'stopped', 'add pages', 'plan again', 'archive', 'stuck'],
   },
   {
     id: 'page-not-ready',

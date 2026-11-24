@@ -440,7 +440,10 @@ let SITE_MODEL = null; try { SITE_MODEL = $('Site Model').first().json.site_mode
 const siteUrlOf = (dom, path) => SM.siteUrl(SITE_MODEL && SITE_MODEL.domain && SITE_MODEL.domain === SM.helpers.bare(dom) ? SITE_MODEL : { domain: dom }, path);
 // Builds the list of REAL pages on the user's site (from sitemap files) so the brief and the
 // copywriter only link to URLs that exist, and detects whether a page for this keyword already exists.
-const ctx = $('Prepare Keyword Run').first().json;
+// CR23 (section 202): the item of Own Coverage (Run) (what the site already holds, the page this run writes, the site model with our own pages);
+// it used to start again from Prepare Keyword Run, so own_coverage never reached the verdict (production exec 14919)
+let ctx = null; try { ctx = $('Own Coverage (Run)').first().json; } catch (e) { ctx = null; }
+if (!ctx || !ctx.keyword) ctx = $('Prepare Keyword Run').first().json;
 const bodies = ctx.domain ? $input.all().map(i => String((i.json || {}).sitemap_xml || (i.json || {}).body || '')) : [];
 
 const STOP = new Set(['the','a','an','and','or','of','for','to','in','on','with','by','at','from','your','our','best','top','services','service','company','how','what','is','are','near','me','vs','page','pages','html','php','index','home']);

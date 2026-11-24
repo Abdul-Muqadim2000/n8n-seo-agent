@@ -16,6 +16,7 @@ import { PositionHistoryCard } from '../history';
 import { asPageType, PageStateBadge, PositionChange, positionWords, rungLabel } from './common';
 import { BEFORE_PUBLISH_NOTE, pageGscText } from './rank-notes';
 import type { WriteNowItem } from './WriteNowDialog';
+import { TwoPagesNote } from '@/components/site/TwoPages';
 
 const RUNG_HINT: Record<number, string> = {
   1: 'easiest',
@@ -49,8 +50,9 @@ function pageLine(p: LadderPage, onDay: string): string {
     case 'gated':
       return 'Written once half the supporting pages are live';
     case 'set_aside':
-      // R16: the keyword rule refused this planned page (a competitor's brand, a government portal, an off-topic search)
-      return 'Set aside: not a search to target (see the weekly content note)';
+      // R16: the keyword rule refused this planned page (a competitor's brand, a government portal, an off-topic search). CR23-L: the row's own
+      // reason first (a repair can set a page aside for another reason than the keyword rule)
+      return p.reason ? `Set aside: ${p.reason}` : 'Set aside: not a search to target (see the weekly content note)';
     case 'stopped':
       // review M5: the row's own reason first (a page can be stopped for another reason than our check)
       return p.reason ? `Stopped: ${p.reason}` : 'Stopped: our check advised against this page';
@@ -151,22 +153,35 @@ export function Climb({ ladder, onWrite }: { ladder: LadderDetail; onWrite: (i: 
   );
 }
 
+/**
+ * CR23 (techand.ai 2026-11-23): what the ladder page panel's buttons start. Pure (tested). The rung's page plan decides the page: an improve
+ * rung sends the page it improves (the panel said "Improves an existing page" while the button sent none, and the engine wrote a second page
+ * for the search); `choice: 'new'` is "Write a separate page instead", sent with the page it is separate from.
+ */
+export function climbWriteItem(p: LadderPage, ladder: Pick<LadderDetail, 'id' | 'head'>, choice?: 'new'): WriteNowItem {
+  const improves = p.action === 'improve' ? (p.existingPageUrl ?? '') : '';
+  return {
+    keyword: p.keyword,
+    why: `Keyword ladder "${ladder.head}", ${p.rung >= 4 ? 'the main page' : `rung ${p.rung}`}`,
+    pageType: p.pageType,
+    existingPageUrl: choice === 'new' ? '' : improves,
+    ladder: { id: ladder.id, rung: p.rung, head: ladder.head, pageNo: p.pageNo },
+    ...(p.state === 'stopped' ? { writeAnyway: true } : {}),
+    ...(choice === 'new' && improves ? { pageChoice: 'new' as const, insteadOf: improves } : {}),
+  };
+}
+
 function PagePanel({ page: p, ladder, onClose, onWrite }: { page: LadderPage; ladder: LadderDetail; onClose: () => void; onWrite: (i: WriteNowItem) => void }) {
   const { org, can } = useOrgCtx();
   const { site } = useSiteCtx();
   const day = useCycleDay(site);
   const canWrite = can('member') && (p.state === 'planned' || p.state === 'gated' || p.state === 'stopped' || p.state === 'failed');
   const history = sortByDate(p.history ?? [], (h) => h.checkedAt);
-  const write = () => {
+  // CR23: the panel's "Improves <page>" and the buttons send the same page (all three: Write now, Write it anyway, Write it again)
+  const improves = p.action === 'improve' ? (p.existingPageUrl ?? '') : '';
+  const write = (choice?: 'new') => {
     onClose();
-    onWrite({
-      keyword: p.keyword,
-      why: `Keyword ladder "${ladder.head}", ${p.rung >= 4 ? 'the main page' : `rung ${p.rung}`}`,
-      pageType: p.pageType,
-      existingPageUrl: '',
-      ladder: { id: ladder.id, rung: p.rung, head: ladder.head, pageNo: p.pageNo },
-      ...(p.state === 'stopped' ? { writeAnyway: true } : {}),
-    });
+    onWrite(climbWriteItem(p, ladder, choice));
   };
   return (
     <Dialog
@@ -194,9 +209,14 @@ function PagePanel({ page: p, ladder, onClose, onWrite }: { page: LadderPage; la
               I published it
             </ButtonLink>
           )}
+          {canWrite && improves && (
+            <Button size="sm" variant="ghost" onClick={() => write('new')}>
+              Write a separate page instead
+            </Button>
+          )}
           {canWrite && (
-            <Button size="sm" variant={p.state === 'gated' || p.state === 'stopped' ? 'secondary' : 'primary'} icon={<PenSquare className="size-4" />} onClick={write}>
-              {p.state === 'stopped' ? 'Write it anyway' : p.state === 'failed' ? 'Write it again' : 'Write now'}
+            <Button size="sm" variant={p.state === 'gated' || p.state === 'stopped' ? 'secondary' : 'primary'} icon={<PenSquare className="size-4" />} onClick={() => write()}>
+              {p.state === 'stopped' ? 'Write it anyway' : p.state === 'failed' ? 'Write it again' : improves ? <span className="inline-block max-w-[14rem] truncate align-bottom" title={`Improve ${urlPath(improves)}`}>Improve {urlPath(improves)}</span> : 'Write now'}
             </Button>
           )}
 
@@ -241,15 +261,22 @@ function PagePanel({ page: p, ladder, onClose, onWrite }: { page: LadderPage; la
         )}
         {p.why && p.state !== 'stopped' && p.state !== 'failed' && p.state !== 'merged' && p.state !== 'published' && (
           <p className="text-[13px] leading-snug text-ink-2 [overflow-wrap:anywhere]">
-            <span className="font-medium text-ink">{p.action === 'improve' ? 'Improves an existing page' : 'A new page'}:</span> {p.why}
+            <span className="font-medium text-ink">{p.action === 'improve' ? (improves ? `Improves ${urlPath(improves)}` : 'Improves an existing page') : 'A new page'}:</span> {p.why}
           </p>
         )}
-        {p.state === 'set_aside' && (
-          <p className="text-[13px] leading-snug text-ink-2">
-            This page was planned before the keyword rule existed, and the rule refuses the search: it names another company, a government portal, or something
-            your website does not sell. Nothing is written for it, and it is not tracked. The weekly content note gives the exact reason.
-          </p>
-        )}
+        {p.state === 'set_aside' &&
+          (p.reason ? (
+            <p className="text-[13px] leading-snug text-ink-2 [overflow-wrap:anywhere]">
+              Set aside: {p.reason}. Nothing is written for it, and it is not tracked.{ladder.status === 'no_pages_left' ? ' To keep the ladder climbing, choose a way forward on this page.' : ''}
+            </p>
+          ) : (
+            <p className="text-[13px] leading-snug text-ink-2">
+              This page was planned before the keyword rule existed, and the rule refuses the search: it names another company, a government portal, or something
+              your website does not sell. Nothing is written for it, and it is not tracked. The weekly content note gives the exact reason.
+            </p>
+          ))}
+        {/* CR23 (client report 2026-11-23): another live page answers this page's search, and the step that makes them one page */}
+        <TwoPagesNote url={p.publishedUrl || p.targetUrl} />
         <KeyValue
           items={[
             { label: 'Page type', value: p.pageType ? asPageType(p.pageType) : '-' },

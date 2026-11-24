@@ -118,7 +118,8 @@ describe('ladder pages: states', () => {
       'erp software uae': 'gated',
     });
     // 3 pages, 2 of them still to write (the set-aside one is neither planned nor waiting nor written)
-    expect(ab.cards[0].counts).toEqual({ total: 3, published: 0, waiting: 0, writing: 0, planned: 2 });
+    // CR23-L: the card counts the page left out too
+    expect(ab.cards[0].counts).toEqual({ total: 3, published: 0, waiting: 0, writing: 0, planned: 2, leftOut: 1 });
     // no Monday is promised for it, even though the mirror's queue still carried it
     expect(ab.cards[0].next.text).toBe('Writes page 1: "erp software dubai"');
     expect(ab.details.get('l1')!.timeline.filter((e) => e.kind === 'next' && /facts erp/.test(e.text))).toEqual([]);
@@ -553,7 +554,8 @@ describe('a live page: readings after it went live, its own Search Console figur
   it('a main page whose only check came before it went live: no position, and the note says the check did not count', () => {
     const d = build({ history: [history[0]] });
     expect(d.headPosition).toBeNull();
-    expect(d.statusText).toBe('2 of 2 pages live; the main keyword is not checked yet.');
+    // CR23-L (2026-11-23): every page live and none left out is said as such (it was "2 of 2 pages live")
+    expect(d.statusText).toBe('All 2 pages live; the main keyword is not checked yet. We check it every week; if no page moves up for 8 weeks, we say what to change.');
     expect(d.headNote).toMatch(/^Our last check, on 30 Oct 2026, was taken before the page went live on 30 Oct 2026, so it does not count/);
   });
 });

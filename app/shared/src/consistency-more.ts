@@ -5,6 +5,7 @@ import { cycleNorm } from './cycles';
 import { formatCredits } from './billing';
 import { FIT_FAMILIES, fitGate } from './fit-gate';
 import { keywordsOverlap } from './ladders';
+import { activeLadders } from './pipeline-notices';
 import { countryOf } from './markets';
 import { cleanDomain, registrableDomain, urlOnDomain } from './domain';
 import { readinessPage } from './readiness';
@@ -194,7 +195,7 @@ const SAME_FAMILY = check('money.same_family', 'money', ['run'], (_a, input, ctx
   const fam = productFamilies(kw);
   if (!fam.length) return [];
   const out: Warning[] = [];
-  for (const l of ctx.pipeline?.ladders ?? []) {
+  for (const l of ctx.pipeline ? activeLadders(ctx.pipeline) : []) {
     // the same search (or 75% the same) is the forms' own "overlaps your ladder" warning already
     if (cycleNorm(l.head) === cycleNorm(kw) || keywordsOverlap(l.head, kw) || (l.keywords ?? []).some((k) => keywordsOverlap(k, kw))) continue;
     const shared = productFamilies(l.head).find((f) => fam.includes(f));
@@ -255,7 +256,7 @@ const LADDER_ADD = check('money.ladder_add', 'money', ['ladder_add'], (_a, input
   const target = str(input.ladderId);
   if (!kw) return [];
   const out: Warning[] = [];
-  const other = (ctx.pipeline?.ladders ?? []).find((l) => l.id !== target && [l.head, ...(l.keywords ?? [])].some((k) => k && (cycleNorm(k) === cycleNorm(kw) || keywordsOverlap(k, kw))));
+  const other = (ctx.pipeline ? activeLadders(ctx.pipeline) : []).find((l) => l.id !== target && [l.head, ...(l.keywords ?? [])].some((k) => k && (cycleNorm(k) === cycleNorm(kw) || keywordsOverlap(k, kw))));
   if (other)
     out.push(
       warning({

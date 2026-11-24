@@ -772,7 +772,7 @@ RADIUS_SRC = _rd0('code/_radius.js').rstrip('\n')   # 2026-10-13 (G32): the topi
 import seo_events   # 2026-10-13 (G12 / G29): the dated event registry and the lineage / annotation / change-test kits, one copy each
 SERP_URL_SRC = _rd0('code/_serp_url.js').rstrip('\n')   # SERP-GOTO (2026-11-08): the real host behind a Google redirect link (SU), inlined with every SERP reader
 SERP_CACHE_SRC = SERP_URL_SRC + '\n' + _rd0('code/_serp_cache.js').rstrip('\n')   # KW-SERP (RV-12, 2026-10-21): one results-page reading per search and day, shared by every path (section 145)
-rd = lambda p: seo_events.inline(_rd0(p)).replace('/*__SERP_CACHE__*/', SERP_CACHE_SRC).replace('/*__REACH__*/', _rd0('code/_reach.js').rstrip('\n')).replace('/*__LADDER_DUP__*/', _rd0('code/_ladder_dup.js').rstrip('\n')).replace('/*__PUBLISH_ROWS__*/', _rd0('code/_publish_rows.js').rstrip('\n')).replace('/*__PUBLISH_VERIFY__*/', _rd0('code/_publish_verify.js').rstrip('\n')).replace('/*__RDAP__*/', _rd0('code/_rdap.js').rstrip('\n')).replace('/*__FIT_GATE__*/', FIT_GATE_SRC).replace('/*__SERP_OBS__*/', SERP_OBS_SRC).replace('/*__SITE_MODEL__*/', SITE_MODEL_SRC).replace('/*__SOURCES__*/', SOURCES_SRC).replace('/*__ANCHOR__*/', ANCHOR_SRC).replace('/*__PAGE_TYPE__*/', PAGE_TYPE_SRC).replace('/*__GSC_QUERIES__*/', GSC_QUERIES_SRC).replace('/*__KW_INPUTS__*/', KW_INPUTS_SRC).replace('/*__COMPETITORS__*/', COMPETITORS_SRC).replace('/*__RADIUS__*/', RADIUS_SRC).replace('/*__WAITING__*/', _rd0('code/_waiting.js').rstrip('\n')).replace('/*__READINESS__*/', _rd0('code/_readiness.js').rstrip('\n')).replace('/*__GONE__*/', _rd0('code/_gone.js').rstrip('\n')).replace('/*__SERP_URL__*/', SERP_URL_SRC).replace('/*__LADDER_RULES__*/', _rd0('code/_ladder_rules.js').rstrip('\n')).replace('/*__JOB_TITLE__*/', _rd0('code/_job_title.js').rstrip('\n'))   # section 189 (F-29): a placeholder job title is never printed   # LADDER PACKAGE (2026-11-09, section 183): the ladder rules kit (LRU)   # shared kits (RV-1 2026-10-21: _gone.js, the pages that no longer answer) (reach, published-page rows, RDAP, fit gate, SERP observations, site model, sources, anchors, page types, Search Console queries, discovery inputs), one copy each, inlined where a node asks for them
+rd = lambda p: seo_events.inline(_rd0(p)).replace('/*__SERP_CACHE__*/', SERP_CACHE_SRC).replace('/*__REACH__*/', _rd0('code/_reach.js').rstrip('\n')).replace('/*__LADDER_DUP__*/', _rd0('code/_ladder_dup.js').rstrip('\n')).replace('/*__PUBLISH_ROWS__*/', _rd0('code/_publish_rows.js').rstrip('\n')).replace('/*__PUBLISH_VERIFY__*/', _rd0('code/_publish_verify.js').rstrip('\n')).replace('/*__RDAP__*/', _rd0('code/_rdap.js').rstrip('\n')).replace('/*__FIT_GATE__*/', FIT_GATE_SRC).replace('/*__SERP_OBS__*/', SERP_OBS_SRC).replace('/*__SITE_MODEL__*/', SITE_MODEL_SRC).replace('/*__SOURCES__*/', SOURCES_SRC).replace('/*__ANCHOR__*/', ANCHOR_SRC).replace('/*__PAGE_TYPE__*/', PAGE_TYPE_SRC).replace('/*__GSC_QUERIES__*/', GSC_QUERIES_SRC).replace('/*__KW_INPUTS__*/', KW_INPUTS_SRC).replace('/*__COMPETITORS__*/', COMPETITORS_SRC).replace('/*__RADIUS__*/', RADIUS_SRC).replace('/*__WAITING__*/', _rd0('code/_waiting.js').rstrip('\n')).replace('/*__READINESS__*/', _rd0('code/_readiness.js').rstrip('\n')).replace('/*__GONE__*/', _rd0('code/_gone.js').rstrip('\n')).replace('/*__SERP_URL__*/', SERP_URL_SRC).replace('/*__LADDER_RULES__*/', _rd0('code/_ladder_rules.js').rstrip('\n')).replace('/*__JOB_TITLE__*/', _rd0('code/_job_title.js').rstrip('\n')).replace('/*__SITE_PAGES__*/', _rd0('code/_site_pages.js').rstrip('\n'))   # CR23 (section 202): the site-pages kit (SP), after LRU   # section 189 (F-29): a placeholder job title is never printed   # LADDER PACKAGE (2026-11-09, section 183): the ladder rules kit (LRU)   # shared kits (RV-1 2026-10-21: _gone.js, the pages that no longer answer) (reach, published-page rows, RDAP, fit gate, SERP observations, site model, sources, anchors, page types, Search Console queries, discovery inputs), one copy each, inlined where a node asks for them
 def set_prompt(name, file): nodes[name]['parameters']['text'] = '=' + rd('prompts/' + file)
 def set_schema(parser_name, schema): nodes[parser_name]['parameters']['inputSchema'] = json.dumps(schema, ensure_ascii=False)
 def get_schema(parser_name): return json.loads(nodes[parser_name]['parameters']['inputSchema'])
@@ -879,7 +879,8 @@ PV_KITS = {'EXCLUSIONS': 'code/_exclusions.js', 'SITE_MODEL': 'code/_site_model.
            'PAGE_CLAIMS': 'code/_page_claims.js', 'VERDICT_OWN': 'code/_verdict_own.js', 'REMEASURE': 'code/_remeasure.js',
            'DUP_TARGETS': 'code/_dup_targets.js',   # W0-D (2026-10-29, section 153): the duplicate rule before the brief
            'READER': 'code/_reader.js',   # W07-A (2026-10-31, section 179): pages the page reader refused are never judged
-           'LADDER_RULES': 'code/_ladder_rules.js'}   # LADDER PACKAGE (2026-11-09, section 183): an AVOID / clearly-low verdict stops a ladder page
+           'LADDER_RULES': 'code/_ladder_rules.js',
+           'SITE_PAGES': 'code/_site_pages.js'}   # CR23 (section 202): our own pages in the duplicate check, the run's page decision   # LADDER PACKAGE (2026-11-09, section 183): an AVOID / clearly-low verdict stops a ladder page
 def pv_source():
     src = _rd0('code/Parse_Verdict.js')
     for _k in PV_KITS:
@@ -14238,6 +14239,128 @@ assert "cleared.has('competitors')" in code('Monitor Row (Track)') and "cleared.
 log('An empty list the client saves is cleared in the engine too (section 201, FX-SERVER / review R3 M2): Track my site sends clear_lists for the competitors / brand names the client emptied, Monitor Row (Track) stores them empty; a list left out of the request keeps the stored one')
 
 # =============================================================================
+# 202. ONE SEARCH, ONE PAGE: THE ENGINE DECIDES WHICH PAGE A RUN WRITES, AND OUR OWN PAGES ARE PAGES OF THE SITE (CR23, 2026-11-23, techand.ai
+#      "the CRM ladder is stuck"; private: ~/seo-agent-secrets/client-reports-2026-11-23/PLAN.md D1 D2 D4 D6 + ADDENDUM 1 D9 D10 D11, package E1).
+#      The ladder's "Write now" (exec 14919) sent the main page's live address as ladder_target_url and no existing page: the engine took the
+#      address to mean "a new page", read its "-2" copy as a related page and wrote a new guide beside the live service page; four days earlier
+#      an AI-answer run had produced our own guide for the same search ("crm service provider in uae"), which no duplicate check saw (our pages
+#      reach seo_pages a week late); on 11-19 a striking-distance refresh rewrote techand.ai's ERP main page for another search; on 11-20
+#      devaicon.com's rung "ai app development" was written onto rung 52's page. One kit, v5/code/_site_pages.js (SP, shared with the app):
+#        * Own Coverage (Run) decides the page ONCE (SP.pageAction: named page, else the ladder's live address, else our own live page of the
+#          same search (ADOPT), else a new page; a copy is never written onto) and carries it on (existing_page_url / ladder_target_url /
+#          page_action); Collect Site URLs now hands the Own Coverage item on (own_coverage never reached the verdict before: found here);
+#        * every page-path node reads the site's pages with ours in them (SP.siteModel; site_pages_lint.py fails the build otherwise);
+#        * the content log and the ladder row record what the run did (existing_page_source, improves_url, moved_from, consolidate_json);
+#        * LRU.sameSearch is market-aware (the market's own country words are ignored) for every hard "same search" rule;
+#        * a page a ladder row or our publish holds belongs to its search (SP.ownerOf / SP.mayRefresh): the cadence (decay, striking, AI
+#          refresh, the D11 cover rule), the Rank Tracker and AI Growth never rewrite it for another search.
+# =============================================================================
+patch('Normalize Input', "    market_ack: p2.market_ack === true,",
+      "    page_choice: String(p2.page_choice || '').trim().toLowerCase() === 'new' ? 'new' : '',   // CR23 (section 202): the person chose a separate page on purpose (the only way to a second page for one search)\n"
+      "    market_ack: p2.market_ack === true,")
+patch('Collect Site URLs', "const ctx = $('Prepare Keyword Run').first().json;",
+      "// CR23 (section 202): the item of Own Coverage (Run) (what the site already holds, the page this run writes, the site model with our own pages);\n"
+      "// it used to start again from Prepare Keyword Run, so own_coverage never reached the verdict (production exec 14919)\n"
+      "let ctx = null; try { ctx = $('Own Coverage (Run)').first().json; } catch (e) { ctx = null; }\n"
+      "if (!ctx || !ctx.keyword) ctx = $('Prepare Keyword Run').first().json;")
+# D4: the ladder row's page fields, only when the row was read (Ladder_Row_Written.js `page`), never a blank over what it holds
+_mlr202 = pos('Mark Ladder Row Written')
+if_node('Ladder Row Page?', "{{ !!$json.page && !!$json.ladder_id }}", [_mlr202[0], _mlr202[1] + 200])
+add_node('Mark Ladder Row Page', DT_TYPE, DT_VERSION, dt_update_params(LADDER_TABLE, LADDER_COLS,
+    [('ladder_id', '={{ $json.ladder_id }}'), ('keyword', '={{ $json.keyword }}')],
+    {'target_url': '={{ $json.page.target_url }}', 'page_exists': '={{ $json.page.page_exists }}', 'improves_url': '={{ $json.page.improves_url }}',
+     'moved_from': '={{ $json.page.moved_from }}', 'consolidate_json': '={{ $json.page.consolidate_json }}'}),
+    [_mlr202[0] + 220, _mlr202[1] + 200], {'onError': 'continueRegularOutput', 'alwaysOutputData': True})
+connect('Ladder Row To Follow?', 'Ladder Row Page?', 0); connect('Ladder Row Page?', 'Mark Ladder Row Page', 0)
+for _n202 in ('Own Coverage (Run)', 'Client Page Requests', 'Collect Client Pages', 'Parse Verdict', 'Originality Check'):
+    assert code(_n202).count('const SP = (() => {') == 1 and code(_n202).count('const LRU = (() => {') == 1 and '/*__SITE_PAGES__*/' not in code(_n202), 'CR23 (section 202): ' + _n202 + ' must inline LRU and SP exactly once'
+assert 'SP.pageAction(' in code('Own Coverage (Run)') and 'page_action,' in code('Own Coverage (Run)'), 'CR23: Own Coverage (Run) does not decide the page'
+assert "$('Own Coverage (Run)').first()" in code('Content Log Row') and 'existing_page_source' in code('Content Log Row'), 'CR23 D4: the content log does not record the decided page'
+assert "$('Own Coverage (Run)').first()" in code('Ladder Row Written') and 'improves_url' in code('Ladder Row Written'), 'CR23 D4: the ladder row does not record the decided page'
+assert 'SP.copyOf(m.url' in code('Client Page Requests') and 'paCC.source' in code('Collect Client Pages') and 'page_action: PAV' in code('Parse Verdict'), 'CR23: the page decision is not consumed'
+assert 'inventory_checked: !!MODEL' in code('Originality Check'), 'CR23 D6: Originality Check would report a silent 0 without the site\'s pages'
+assert 'LRU.oneUrl([top, ...rungPages]' in code('Ladder Plan') and 'LRU.sameSearch(o.keyword, p.keyword, mkJ)' in code('Ladder Plan'), 'CR23 D10: Ladder Plan keeps two rungs of one search'
+from ladder_common import LOG_COLS as _LC202, LADDER_COLS as _LDC202
+assert ('existing_page_source', 'string') in _LC202 and all((c, 'string') in _LDC202 for c in ('improves_url', 'moved_from', 'consolidate_json')), 'CR23 D4: columns missing (sync_tables.py adds them on deploy)'
+import site_pages_app
+site_pages_app.write_app_files(_rd0('code/_site_pages.js'))
+log('One search, one page (CR23, section 202): the engine decides which page a page run writes (SP.pageAction in Own Coverage (Run): the named page, the ladder\'s live address, our own live page of the same search, else a new page; a copy is never written onto) whatever the caller sent; our own published pages are pages of the site in every page-path node (SP.siteModel, site_pages_lint.py); the content log and the ladder row record the decision; LRU.sameSearch is market-aware; a page a ladder row or our publish holds is never rewritten for another search (SP.mayRefresh); the app copy is generated (site-pages.generated.js)')
+
+# =============================================================================
+# 203. ONE SEARCH, ONE PAGE ON THE PUBLISH PATH (CR23, client report 2026-11-23, techand.ai "the CRM ladder is stuck"; package E2; private:
+#      ~/seo-agent-secrets/client-reports-2026-11-23/PLAN.md D4 / D5 / D6 / D9 / D12, INV_3_engine.md C). Production exec 15695: the ladder's main
+#      page "crm service provider" was planned as an improvement of /dynamics-365-crm-uae (ladder row 50: page_exists true), went live at
+#      /crm-service-provider-uae while the old page still answered 200, and the publish check said `ok` (refresh_of ''), then overwrote the
+#      row's target. Now:
+#        * the page a draft improves is SP.improvesOf(log, ladder) (v5/code/_site_pages.js) in Publish Check, Updated Address Plan and the
+#          Site Tracker's Publish Candidates: one rule; publishedRows keeps improves_url, writes moved_from / consolidate_json, the content
+#          log's existing_page_url and the live title / heading (published_title / published_h1), and never makes a copy address (-2) a
+#          ladder target (D12);
+#        * Publish Check runs the page run's duplicate rule (DUP) over the site's pages WITH OURS (SP.sitePages) and our pages written for the
+#          same search: advice "One page for this search" + `consolidate` pairs in the kept-page direction (D12); it reads the search the page
+#          was the page for in the live title / heading / text before saying "carries both keywords" (D9);
+#        * the page inventory gets our page the minute it is recorded (Load Pages (Published) -> Page Row (Published) -> Save Page Row
+#          (Published), upsert by site_id + url, exactly the seo_pages columns);
+#        * Originality Check (also in the Publish Check API workflow and Page Finalize) says "not checked" without a page list (D6);
+#        * Index coverage: an indexed old page whose improvement went live elsewhere while it still answers is `moved` (_index_kit.js + the app twin).
+#      Harness CR23E2-1..CR23E2-9 (harness/scenarios_cr23_e2.js).
+# =============================================================================
+from ladder_common import PAGES_TABLE as _PT203, PAGES_COLS as _PC203, LADDER_COLS as _LC203, LOG_COLS as _LGC203
+_SP203 = _rd0('code/_site_pages.js').rstrip('\n')
+assert _SP203.count('const SP = (() =>') == 1 and 'improvesOf' in _SP203 and 'sitePages' in _SP203, 'CR23: _site_pages.js must define SP with improvesOf and sitePages'
+for _n203 in ('Publish Check', 'Updated Address Plan'):
+    # CR23 integration: section 202's rd() already inlines /*__SITE_PAGES__*/ when the node's source is read; replace here only if still a marker
+    if '/*__SITE_PAGES__*/' in code(_n203): setcode(_n203, code(_n203).replace('/*__SITE_PAGES__*/', _SP203))
+    assert code(_n203).count('const SP = (() =>') == 1 and '/*__SITE_PAGES__*/' not in code(_n203), 'CR23: ' + _n203 + ' must inline SP exactly once'
+    assert code(_n203).index('const LRU = (() =>') < code(_n203).index('const SP = (() =>'), 'CR23: ' + _n203 + ': SP needs LRU inlined before it'
+assert code('Publish Check').count('/*__DUP_TARGETS__*/') == 1 and code('Publish Check').count('/*__PAGES_COLS__*/[]') == 1, 'CR23: Publish Check markers'
+setcode('Publish Check', code('Publish Check').replace('/*__DUP_TARGETS__*/', DUP_SRC153).replace('/*__PAGES_COLS__*/[]', json.dumps([c for c, _ in _PC203])))
+assert code('Publish Check').count('const DUP = (() => {') == 1 and 'SP.improvesOf(log, ladder)' in code('Publish Check') and 'SP.sitePages(pagesStored' in code('Publish Check'), 'CR23: Publish Check does not use SP / DUP'
+assert 'improves: improvesUrl' in code('Publish Check') and 'known: sitePagesPC' in code('Publish Check') and 'V.owner_lost' in code('Publish Check'), 'CR23: Publish Check does not hand publishedRows the improved page / the site pages, or drops the D9 check'
+assert 'SP.improvesOf(log, ladder)' in code('Updated Address Plan'), 'CR23: Updated Address Plan reads another rule than Publish Check'
+for _c203 in ('improves_url', 'moved_from', 'consolidate_json'): assert (_c203, 'string') in _LC203, 'CR23: seo_ladders.' + _c203 + ' missing (ladder_common.py)'
+for _c203 in ('published_title', 'published_h1'): assert (_c203, 'string') in _LGC203, 'CR23: seo_content_log.' + _c203 + ' missing (ladder_common.py)'
+assert 'copyOrig' in code('Publish Check') and "kind: 'improved_elsewhere'" in code('Publish Check') and 'published_title:' in code('Publish Check'), 'CR23: publishedRows in Publish Check is not the CR23 one'
+assert 'owner_lost' in code('Publish Check') and 'ownersLost' in code('Publish Check'), 'CR23 D9: the verify kit does not read the owner search'
+# the ladder update writes the three structured columns (publishedRows always carries them whole, so nothing is blanked)
+nodes['Mark Ladder Published']['parameters']['columns']['value'].update({'improves_url': '={{ $json.improves_url }}', 'moved_from': '={{ $json.moved_from }}', 'consolidate_json': '={{ $json.consolidate_json }}'})
+# the stored inventory rows of the site, read before Publish Check (the duplicate advice, the stored row the page row is merged onto)
+_lq203 = pos('Load Query History (Published)')
+add_node('Load Pages (Published)', DT_TYPE, DT_VERSION, dt_get_where_params(_PT203, 'site_id', 'eq',
+    "={{ 'site_' + String($('Normalize Input').first().json.domain || '').toLowerCase().trim().replace(/^https?:\\/\\//, '').replace(/^www\\./, '').replace(/[\\/?#].*$/, '').replace(/[^a-z0-9]+/g, '-') }}"),
+    [_lq203[0] + 110, _lq203[1] + 200], LOAD13)
+disconnect('Load Query History (Published)', 'Updated Address Plan')
+connect('Load Query History (Published)', 'Load Pages (Published)'); connect('Load Pages (Published)', 'Updated Address Plan')
+# the page row, saved only for a page recorded live (behind Page Live? (Published)), before the case-study / ladder updates
+_mc203 = pos('Mark Case Study Published')
+add_node('Page Row (Published)', 'n8n-nodes-base.code', 2, {'jsCode': "// CR23 (section 203): the seo_pages row of the page recorded live (Publish Check `page_row`: exactly the table's columns)\nconst r = $('Publish Check').first().json.page_row; return r ? [{ json: r }] : [{ json: { skip: true } }];"}, [_mc203[0] - 40, _mc203[1] + 200])
+if_node('Page Row? (Published)', '{{ !$json.skip }}', [_mc203[0] + 120, _mc203[1] + 200])
+add_node('Save Page Row (Published)', DT_TYPE, DT_VERSION, dt_upsert_params_keys(_PT203, _PC203, ['site_id', 'url']), [_mc203[0] + 300, _mc203[1] + 260], {'onError': 'continueRegularOutput', 'alwaysOutputData': True})
+disconnect('Page Live? (Published)', 'Mark Case Study Published')
+connect('Page Live? (Published)', 'Page Row (Published)', 0); connect('Page Row (Published)', 'Page Row? (Published)')
+connect('Page Row? (Published)', 'Save Page Row (Published)', 0); connect('Page Row? (Published)', 'Mark Case Study Published', 1)
+connect('Save Page Row (Published)', 'Mark Case Study Published')
+assert [t['node'] for t in conns['Page Live? (Published)']['main'][0]] == ['Page Row (Published)'], 'CR23: the page row must be written only for a page recorded live'
+assert [t['node'] for t in conns['Load Pages (Published)']['main'][0]] == ['Updated Address Plan'], 'CR23: Load Pages (Published) must feed the old-address plan and Publish Check'
+log('CR23 (section 203, package E2): one "which page does it improve" rule on the publish path (SP.improvesOf), the ladder row keeps improves_url and gets moved_from / consolidate_json (a copy address is never its target), the content log keeps the live title / heading, the page inventory has our page at once (Save Page Row (Published)), "One page for this search" advice at publish time, the owner search read before "carries both keywords", Originality says "not checked" without a page list')
+
+# =============================================================================
+# CR23-R2 (2026-11-24, client report CR23 review REVIEW_APP M1 / M2, PLAN D7; build section 206): "Plan it again" archives the old ladder
+# only when the new plan is SAVED. The app no longer archives before the run: it sends the ladder the plan replaces as `replaces_ladder`
+# (exact key, after the fuzzy-matched head). Ladder Duplicate (Words) and Ladder Plan treat that ladder as archived for this plan (no
+# duplicate refusal, its searches free, no active slot), and Ladder Settings Rows archives it in the same run, only once the new ladder's
+# rows are stored. A re-plan that is refused or dies leaves the old ladder exactly as it was.
+# =============================================================================
+patch('Normalize Input', "    market_ack: p2.market_ack === true,",
+      "    replaces_ladder: /^lad_[A-Za-z0-9_-]{1,76}$/.test(String(p2.replaces_ladder || '').trim()) ? String(p2.replaces_ladder).trim() : '',   // CR23-R2 (section 206): the ladder a re-plan replaces (archived when the new plan is saved)\n"
+      "    market_ack: p2.market_ack === true,")
+assert "rep !== own) archived.push(rep);" in code('Ladder Duplicate (Words)'), 'section 206: Ladder Duplicate (Words) refuses a re-plan as a duplicate of the ladder it replaces'
+assert "{ ...r, status: 'archived' }" in code('Ladder Plan') and 'const replacesLP = ' in code('Ladder Plan'), 'section 206: Ladder Plan counts the replaced ladder as a live ladder'
+assert 'prio(own) || takeOver || top + 1' in code('Ladder Settings Rows'), 'section 206: the new ladder of a re-plan does not take over the replaced ladder\'s priority'
+assert "const replaces = " in code('Ladder Settings Rows') and "status: 'archived', priority: null, chosen_by" in code('Ladder Settings Rows') and "if (!id || L.planned === false || !stored) return [{ json: { skip: true } }];" in code('Ladder Settings Rows'), 'section 206: Ladder Settings Rows does not archive the replaced ladder (or not only after the new plan is stored)'
+log('CR23-R2 (section 206): a re-plan names the ladder it replaces (replaces_ladder); it is no duplicate for the new plan, and Ladder Settings Rows archives it only once the new plan is stored')
+
+# =============================================================================
 # 9. WRITE
 # =============================================================================
 # A-28 / B-8 (2026-10-18): the count bodies of sections 62 / 76 carry a placeholder where the agent's system message and parser tool go;
@@ -14965,3 +15088,74 @@ def _cr17f_checks():
     assert ('not_competitors', 'string') not in _mc and ('service', 'string') in _kk and ('retired_at', 'string') in _pc and ('software_json', 'string') in _av, 'section 196: columns missing (sync_tables.py adds them on deploy)'
     print('CR17-F (section 196): one competitor role (CMP.role) in the Link Builder, AI visibility, AI Growth, backlinks and the pulse; one competitor list (KI choices + Site settings - not a competitor); app copy written; 3 new columns declared')
 _cr17f_checks()
+
+# CR23 (section 202, D6): every page-path node of every workflow reads the site's pages with ours in them; run after every builder wrote its file
+_r202 = subprocess.run([sys.executable, os.path.join(HERE0, 'site_pages_lint.py')], cwd=HERE0)
+assert _r202.returncode == 0, 'CR23 (section 202): site_pages_lint.py failed (a page-path node reads the site\'s pages without our own pages)'
+# =============================================================================
+# CR23-L (2026-11-23, client report techand.ai "the CRM ladder is stuck", build section 204): a ladder with no pages left is honest. ONE rule
+# (LRU.ladderState, appended to v5/code/_ladder_rules.js; the app reads the generated copy) says when a ladder has nothing planned and nothing on
+# its way while pages were left out (stopped, set aside, failed): the Content Cadence reports it (`ladders_exhausted` + its reason), the Rank
+# Tracker says so (`refill`) and never asks to improve a main page published or improved in the last 4 weeks (`wait_top`). Section 204 checks
+# the generated workflows carry it.
+# =============================================================================
+def _cr23l_checks():
+    import json as _j204
+    def _nodes(f):
+        d = _j204.load(open(os.path.join(HERE0, 'workflows', f), encoding='utf-8'))
+        wf = d[0] if isinstance(d, list) else d
+        return {n['name']: n for n in wf['nodes']}
+    js = lambda nd, n: ((nd.get(n) or {}).get('parameters') or {}).get('jsCode') or ''
+    cad = js(_nodes('SEO_Agent_Content_Cadence.json'), 'Cadence Plan')
+    assert cad.count('LRU.ladderState = (rows, o) => {') == 1 and 'ladders_exhausted,' in cad and "(exhaustedText ? '; ' + exhaustedText : '')" in cad, 'section 204: the Content Cadence does not report a ladder with no pages left'
+    trk = js(_nodes('SEO_Agent_Rank_Tracker.json'), 'Tracker Report')
+    assert trk.count('LRU.ladderState = (rows, o) => {') == 1 and "action: 'refill'" in trk and "action: 'wait_top'" in trk, 'section 204: the Rank Tracker does not say a ladder has no pages left, or asks to improve a main page it just improved'
+    import ladder_rules_app as _lra204
+    assert 'ladderState(rows: readonly LadderStateRow[]' in _lra204.DTS, 'section 204: the app copy of the ladder rules has no ladderState type'
+    print('CR23-L (section 204): one ladder-state rule (LRU.ladderState) in the Content Cadence (ladders_exhausted) and the Rank Tracker (refill, wait_top); app copy typed')
+_cr23l_checks()
+
+# =============================================================================
+# CR23-F (2026-11-23, client report CR23, techand.ai / devaicon.com; INV_1 T4 T5 T7 D2; build section 205): runs never die silently and plans
+# never lose items without a reason.
+#  (1) a page run that died while nothing watched it (techand content-log rows 61-63 `started` 11 days, AI question 23 `writing`): the Cycle
+#      Dispatcher closes, every sweep (not only one that released a ledger row), a content-log row still `started` CYC.DEAD_PAGE_HOURS after its
+#      run began with no open ledger row of its request (CYC.deadPages): `failed` + publish_note "the run was stopped before it wrote the page";
+#      the AI question its run was writing goes back to `queued` with reason_code run_failed. The app's run watcher does the same for what the
+#      engine has not closed (app/server/src/services/engineFailures.ts checkDeadPageRows, shared run-watch.ts deadPageRows, same note, same hours).
+#  (2) the cadence's one-page-one-rewrite hold names its real holder (a page of this plan / an earlier run still writing / held for an OK / an
+#      earlier run that changed the page), and a run that stopped before it wrote holds nothing (Cadence_Plan.js + app cadence.ts mirror).
+#  (3) a plan item the run did not write keeps a line with its reason: the app works it out when the run's report arrives (plan_dropped, kept in the
+#      report) and Coming up shows it (app/shared/src/plan-dropped.ts) - the engine's own lists (suggestions, refusals, held) are the reasons.
+#  (4) AI Growth never parks a question on a page of another search (a page we wrote or a ladder holds answers only its own search, LRU.questionPage)
+#      and two panel questions of one search share one target (the others `shared_search`, AQ.CODES).
+# =============================================================================
+def _cr23f_checks():
+    import json as _j205, re as _re205
+    def _wf(f):
+        d = _j205.load(open(os.path.join(HERE0, 'workflows', f), encoding='utf-8'))
+        wf = d[0] if isinstance(d, list) else d
+        return {n['name']: n for n in wf['nodes']}, wf.get('connections') or {}
+    js = lambda nd, n: ((nd.get(n) or {}).get('parameters') or {}).get('jsCode') or ''
+    cyc, cconn = _wf('SEO_Agent_Cycle_Dispatcher.json')
+    assert 'CYC.deadPages(rows, ledger' in js(cyc, 'Cycle Page Releases') and "mode === 'start'" in js(cyc, 'Cycle Page Releases'), 'section 205: Cycle Page Releases does not close dead page rows (or not only in start mode)'
+    falseOut = [t['node'] for t in (cconn.get('Any Releases?', {}).get('main') or [[], []])[1]]
+    assert 'Started Pages (Cycle)' in falseOut and 'Cycle Start Items' in falseOut, 'section 205: a sweep that released nothing never looks for dead page rows: %r' % falseOut
+    mark = _j205.dumps(cyc['Mark Dead Pages (Cycle)']['parameters']); req = _j205.dumps(cyc['Requeue Dead AI Targets (Cycle)']['parameters'])
+    assert 'publish_note' in mark and 'run_failed' in req and 'cad_' not in req, 'section 205: the dead page row has no plain note, or the requeued question keeps a stale code'
+    kit = _rd0('code/_cycle.js'); rw = open(os.path.join(HERE0, '..', '..', 'app', 'shared', 'src', 'run-watch.ts'), encoding='utf-8').read()
+    note = _re205.search(r"const DEAD_PAGE_NOTE = '([^']+)'", kit).group(1); hours = _re205.search(r'const DEAD_PAGE_HOURS = (\d+);', kit).group(1)
+    assert ("export const DEAD_PAGE_NOTE = '%s';" % note) in rw and ('export const DEAD_PAGE_HOURS = %s;' % hours) in rw, 'section 205: the engine and the app close dead page rows with different words or hours'
+    cad, _ = _wf('SEO_Agent_Content_Cadence.json'); cp = js(cad, 'Cadence Plan')
+    assert 'const stoppedRun = ' in cp and 'const holdWhy = ' in cp and "holdPage(p, h)" in cp, 'section 205: the cadence hold does not name its holder'
+    ct = open(os.path.join(HERE0, '..', '..', 'app', 'server', 'src', 'services', 'cadence.ts'), encoding='utf-8').read()
+    for phrase in ('is still writing', 'waits for your OK (', 'already changed', 'and a page is changed only once a week, so it waits', "already rewrites"):
+        assert phrase in cp and phrase in ct, 'section 205: the hold reason "%s" differs between Cadence_Plan.js and the app mirror cadence.ts' % phrase
+    assert 'const stoppedRun = ' in ct, 'section 205: the app mirror still holds a page for a run that stopped before it wrote'
+    gro, _ = _wf('SEO_Agent_AI_Growth.json'); gp = js(gro, 'Growth Plan')
+    # CR23 fix round (REVIEW_ENGINE M5): F's second ownership rule (otherSearch) is replaced by the one rule, SP.mayRefresh with the AI-question
+    # source, on every path of pageFor
+    assert "SP.mayRefresh(u, keyword, { ...ownG, market, source: 'ai' }).ok" in gp and gp.count('okFor(') >= 5 and 'otherSearch(keyword' not in gp and 'const twinOf = new Map()' in gp and "reason_code: 'shared_search'" in gp, 'section 205: Growth Plan can park a question on a page of another search, or gives one search two targets'
+    assert "'shared_search'" in _rd0('code/_ai_question.js'), 'section 205: AQ has no shared_search code'
+    print('CR23-F (section 205): dead page rows closed every sweep (engine + app, %s h, one note), hold names its holder (engine == app), plan pages not written keep a line, one search one AI target, no question parked on another search\'s page' % hours)
+_cr23f_checks()

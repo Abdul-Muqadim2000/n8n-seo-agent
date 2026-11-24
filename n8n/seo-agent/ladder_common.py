@@ -28,7 +28,13 @@ LADDER_COLS = [('ladder_id', 'string'), ('domain', 'string'), ('head_keyword', '
                # stopped), written by Ladder Rows; '' on rows from before. New statuses (no column): `stopped` (rule 4, an AVOID / clearly-low
                # verdict, status_note "stopped: ..."), `failed` (rule 5, a stuck rung closed by the app's watcher, "failed: ..."), `merged`
                # (a rung folded into another rung's page as a section, "merged: ..."). Run sync_tables.py after deploying.
-               ('stage', 'string'), ('target_why', 'string')]
+               ('stage', 'string'), ('target_why', 'string'),
+               # CR23 (2026-11-23, build section 202, D4): what a page run DID with the row's page. improves_url = the live page the rung improves
+               # (set when a run improves it, never overwritten by a publish), moved_from = the address the row held before the run moved it (a
+               # "-2" copy -> its original, a planned address -> our own page of the same search), consolidate_json = the steps that make one page
+               # answer the search ([{ from, to, kind: 'copy' | 'improved_elsewhere' | 'same_search', raised_at, done_at }], E2 adds publish moves).
+               # Run sync_tables.py after deploying.
+               ('improves_url', 'string'), ('moved_from', 'string'), ('consolidate_json', 'string')]
 HISTORY_COLS = [('ladder_id', 'string'), ('keyword', 'string'), ('checked_at', 'string'), ('position', 'number'), ('url', 'string'), ('serp_features', 'string'), ('domain', 'string'), ('rung', 'number')]
 HISTORY_COLS = [('ladder_id', 'string'), ('keyword', 'string'), ('checked_at', 'string'), ('position', 'number'), ('url', 'string'), ('serp_features', 'string'), ('domain', 'string'), ('rung', 'number'),
                 # v4.16 (G6, 2026-10-12 system review): the whole results page of the same SERP call, so a reading can be read back and
@@ -126,7 +132,13 @@ LOG_COLS = [('site_id', 'string'), ('domain', 'string'), ('keyword', 'string'), 
             # client reports 2026-11-16 (INV1 F4): the page as it was WRITTEN (Blog Package meta: slug, <title>, H1), so publish detection finds the
             # page at its own address and compares a live title with the written one, never only with the keyword (devaicon.com's AI guide was
             # recorded live at its service page, whose title carries every word of the broad keyword). '' on rows written before.
-            ('planned_slug', 'string'), ('planned_title', 'string'), ('planned_h1', 'string')]
+            ('planned_slug', 'string'), ('planned_title', 'string'), ('planned_h1', 'string'),
+            # CR23 (2026-11-23, build section 202, D4): who decided the page the run improved (existing_page_url): named (the caller), ladder (the
+            # ladder's planned address is a live page), own_page (our own page of the same search, ADOPT), found (the verdict's inventory match), ''
+            ('existing_page_source', 'string'),
+            # CR23 (2026-11-23, PLAN D4 / D5, package E2): the live page's own <title> and main heading when it was recorded published (Publish Check,
+            # publish detection), so every duplicate check reads OUR page by its title the day it goes live. '' on rows from before.
+            ('published_title', 'string'), ('published_h1', 'string')]
 TRENDS_COLS = [('site_id', 'string'), ('domain', 'string'), ('keyword', 'string'), ('checked_at', 'string'), ('period_end', 'string'), ('direction', 'string'), ('change_pct', 'number'), ('peak_date', 'string'),
                ('latest', 'number'), ('average', 'number'), ('rising', 'string'), ('top', 'string')]
 CADENCE_COLS = [('site_id', 'string'), ('domain', 'string'), ('pages_per_week', 'number'), ('status', 'string'), ('updated_at', 'string'), ('request_id', 'string')]

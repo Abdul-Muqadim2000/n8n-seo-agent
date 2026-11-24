@@ -93,7 +93,7 @@ return list.slice(0, CONFIG.max_sites_per_run).map(s => {
   // the weekly report's "Tracked keywords: N" is the app's number; and only a page that was written (or is live) is a page we follow
   const UNTRACKED = ['set_aside', 'stopped', 'merged', 'archived'];
   const tracked = []; const seen = new Set();
-  const has = (k) => seen.has(k) || tracked.some(t => LRU.sameSearch(t.keyword, k));
+  const has = (k) => seen.has(k) || tracked.some(t => LRU.sameSearch(t.keyword, k, s.country || ''));   // CR23 fix round (R3): in the website's market, as the app's tracked-keywords.ts
   for (const k of s.keywords) if (!has(k)) { seen.add(k); tracked.push({ keyword: k, source: 'site', rung: 0, ladder_id: '', head_keyword: '' }); }
   for (const l of lrows) { const k = String(l.keyword).toLowerCase().trim(); if (UNTRACKED.includes(String(l.status || '').toLowerCase().trim())) continue;
     if (!has(k)) { seen.add(k); tracked.push({ keyword: k, source: 'ladder', rung: Number(l.rung) || 0, ladder_id: l.ladder_id, head_keyword: String(l.head_keyword || '').toLowerCase() }); } }

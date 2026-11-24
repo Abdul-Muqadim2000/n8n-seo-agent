@@ -250,6 +250,10 @@ export const keywordInput = z
      *  website's content log so the page is shown and counted as that kind of page. The app keeps it; the engine is not sent it (Normalize
      *  Input reads no `source` field, and the content log row the app writes at the start carries it, which the engine keeps). */
     source: z.enum(TOPIC_SOURCES).optional(),
+    /** CR23 (2026-11-23, PLAN.md D3): 'new' = the person chose a separate page on purpose while the plan improves a live page of the same
+     *  search (the Write now dialog's "Write a separate page instead"). It needs the `page.new_instead` acknowledgement (recorded in the
+     *  audit log) and reaches the engine as `page_choice: 'new'`. 'auto' or absent: the page plan decides (services/runs.ts). */
+    pageChoice: z.enum(['auto', 'new']).optional(),
     emailCopy,
   })
   .superRefine((v, ctx) => {
@@ -334,6 +338,12 @@ export const ladderInput = z.object({
    * the website's author profile or business facts are missing, so the run is quoted for the plan alone. KW-APP D8 (2026-10-21): 'manual'
    * when the ladder starts Manual (asked for, or the website's default): the engine writes nothing at start, so nothing is quoted for pages */
   pagesHeld: z.enum(['profile', 'manual']).optional(),
+  /** CR23-R2 (client report 2026-11-23, PLAN D7, review M1): set by the SERVER only (the "Plan it again" route; any value a caller sends is
+   *  dropped): the ladder this plan replaces. That ladder is left exactly as it is until the new plan is saved; the engine archives it then */
+  replacesLadder: z
+    .string()
+    .regex(/^lad_[A-Za-z0-9_-]{1,76}$/)
+    .optional(),
   emailCopy,
 });
 
@@ -745,6 +755,9 @@ export const comingUpDecisionSchema = z.object({
 });
 /** POST .../keyword-proposals/:id/swap */
 export const proposalSwapSchema = z.object({ keyword: keywordField });
+/** POST .../ladders/:ladderId/keywords: one more planned page of a ladder. `from`: the ladder page's "Ways forward" panel (its row says so);
+ *  none = keyword-first "Add to my ladder" (CR23-R2, review L4) */
+export const ladderKeywordAddSchema = z.object({ keyword: keywordField, from: z.enum(['ways_forward']).optional() });
 /** POST /api/orgs/:orgId/reports/:reportId/feedback ("Not what I wanted") */
 export const contentFeedbackSchema = z.object({ verdict: z.literal('reject', { message: 'Unknown verdict' }), reason: opt(1000) });
 

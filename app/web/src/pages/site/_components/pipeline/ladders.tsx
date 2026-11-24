@@ -1,7 +1,7 @@
 // Pipeline home: one card per keyword ladder, in priority order (the order the weekly posts go to them).
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Activity, ArrowRight, CheckCircle2, Hand, Hourglass, Inbox, Loader2, PenSquare, Plus, TrendingUp } from 'lucide-react';
+import { Activity, ArrowRight, CheckCircle2, Hand, Hourglass, Inbox, Loader2, PenSquare, Plus, Signpost, TrendingUp } from 'lucide-react';
 import { normKeyword, type LadderCard, type PipelineData, type SiteAutomation } from '@seo/shared';
 import { formatCredits } from '@/lib/credits';
 import { ButtonLink } from '@/components/ui/button';
@@ -26,9 +26,10 @@ const NEXT_ICON: Record<LadderCard['next']['kind'], ReactNode> = {
   check: <Activity className="size-3.5" />,
   wait: <Hourglass className="size-3.5" />,
   none: <CheckCircle2 className="size-3.5" />,
+  add_pages: <Signpost className="size-3.5" />,   // CR23-L: nothing left to write: choose a way forward
 };
 /** what the next step asks for: the person (publish, approve), the engine (write, check), nothing (wait, none) */
-const NEXT_TONE: Record<LadderCard['next']['kind'], IconTileTone> = { write: 'blue', publish: 'warning', approve: 'warning', check: 'blue', wait: 'neutral', none: 'good' };
+const NEXT_TONE: Record<LadderCard['next']['kind'], IconTileTone> = { write: 'blue', publish: 'warning', approve: 'warning', check: 'blue', wait: 'neutral', none: 'good', add_pages: 'warning' };
 
 export function LadderCards({ cards, automation, planning = [] }: { cards: LadderCard[]; automation?: SiteAutomation; planning?: PipelineData['activeRuns'] }) {
   const { org, can } = useOrgCtx();

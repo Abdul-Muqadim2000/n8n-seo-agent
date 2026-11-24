@@ -191,6 +191,9 @@ export function buildN8nPayload(input: RunInput, site: SiteContext | null, d: De
         // W0-D (2026-10-29): the client chose "Write it anyway" on a held page (exact key, after the fuzzy-matched head; Normalize Input passes it
         // through as hold_ack: { score }, harness S23)
         ...(input.holdAck ? { hold_ack: { score: input.holdAck.score ?? null } } : {}),
+        // CR23 (2026-11-23, PLAN.md D3): a separate page chosen on purpose (acknowledged): the engine writes a new page at its own address,
+        // never onto the page the plan would improve. Exact key, LAST in the keyword body (Normalize Input passes it through as page_choice)
+        ...(input.pageChoice === 'new' ? { page_choice: 'new' } : {}),
       };
     }
 
@@ -241,6 +244,9 @@ export function buildN8nPayload(input: RunInput, site: SiteContext | null, d: De
         ...(input.ladderMode ? { ladder_mode: input.ladderMode } : {}),
         // LADDER PACKAGE (2026-11-09, rule 3): the client confirmed measuring a keyword that names no place outside the website's market (exact key)
         ...(input.marketAck ? { market_ack: true } : {}),
+        // CR23-R2 (PLAN D7, review M1): "Plan it again": the ladder this plan replaces; the engine leaves it as it is and archives it only once the
+        // new plan is saved (exact key, last; Normalize Input passes it through as replaces_ladder, build section 206)
+        ...(input.replacesLadder ? { replaces_ladder: input.replacesLadder } : {}),
       };
 
     case 'track':

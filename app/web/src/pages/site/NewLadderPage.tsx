@@ -7,6 +7,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { Activity, ArrowLeft, ArrowRight, Building2, CalendarClock, CheckCircle2, ClipboardList, Coins, Hand, ListOrdered, PenSquare, Play, Rocket, Route, Search, Settings2, ShieldCheck, SlidersHorizontal, Sparkles, TrendingUp, Wand2 } from 'lucide-react';
 import {
+  activeLadders,
   checkEvidenceLines,
   chooseForMe,
   COUNTRIES,
@@ -62,7 +63,8 @@ export interface LadderChoices {
   pagesNow: 1 | 2 | 3;
 }
 
-const ladderKeywords = (d: PipelineData | undefined): LadderKeywords[] => (d?.ladders ?? []).map((l) => ({ id: l.id, head: l.head, keywords: l.keywords ?? l.planned.map((p) => p.keyword) }));
+// CR23-R2 (review M3): an archived ladder claims no search, so it never makes a new ladder a duplicate (the server and the engine agree)
+const ladderKeywords = (d: PipelineData | undefined): LadderKeywords[] => (d ? activeLadders(d) : []).map((l) => ({ id: l.id, head: l.head, keywords: l.keywords ?? l.planned.map((p) => p.keyword) }));
 
 export default function NewLadderPage() {
   useEngineCal();   // R99 / R100: re-render with the engine's own prices once they arrive

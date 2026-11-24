@@ -1387,6 +1387,9 @@ const CYC = (() => {
   // page runs one request id) still `started` become `failed` with the reason. Rows in any other state are never touched. Pure.
   // release: CYC.plan's `release` entries ({run_id, page, request_id, keyword, reason}); rows: seo_content_log rows status `started`.
   const normK = (x) => S(x).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+  // CR23-F: the plain note a dead page run's row carries (the app's run-watch.ts DEAD_PAGE_NOTE, word for word), and how old a `started` row is before it is dead
+  const DEAD_PAGE_NOTE = 'the run was stopped before it wrote the page';
+  const DEAD_PAGE_HOURS = 12;
   const pageReleases = (release, rows) => {
     const out = [], seen = new Set();
     for (const r of release || []) {
@@ -1395,13 +1398,39 @@ const CYC = (() => {
         if (!l || l.error || S(l.status) !== 'started' || S(l.request_id) !== S(r.request_id) || normK(l.keyword) !== normK(r.keyword)) continue;
         const k = S(l.request_id) + '|' + S(l.keyword);
         if (seen.has(k)) continue; seen.add(k);
-        out.push({ request_id: S(l.request_id), keyword: S(l.keyword), status: 'failed', run_id: S(r.run_id),
+        out.push({ request_id: S(l.request_id), keyword: S(l.keyword), status: 'failed', run_id: S(r.run_id), publish_note: DEAD_PAGE_NOTE,
           qa_reasons: ('page run stopped without a result (n8n execution ' + S(r.run_id) + '): ' + S(r.reason)).slice(0, 480) });
       }
     }
     return out;
   };
-  return { pageReleases, plan, deployWindow, DEPLOY, outcome, execReads, runsFrom, claimFree, claimToken, refusalOf, refusedSince, settingsOf, jobsFor, skipEvidence, LEDGER_RUNS, payload, newCycleRow, cycleRow, anchorOf, ANCHOR, siteIdOf, read, nextAfter, mostRecent, local, validTz, dueAt,
+  // ---- CR23-F (client report 2026-11-23, techand.ai; INV_1 T7): the page of a run that died while nothing watched it ----
+  // Content-log rows 61-63 said `started` from 2026-11-12 on and AI question 23 said `writing` for 11 days: their page runs (executions
+  // 13063-13065) were canceled by n8n and pageReleases never saw them, because it frees only the page of a run whose ledger row the dispatcher
+  // sees die young (a row that went `stale` by the 2-hour rule first, a run that died while the dispatcher was down or before this release
+  // existed, a run with no ledger row at all are never freed). The cadence then held the next week's pick on that page with a false reason,
+  // and the question was never planned again. deadPages closes, every sweep, a content-log row still `started` DEAD_PAGE_HOURS after it began
+  // when no open ledger row of its request is younger than that: no page run lives that long (6 h in line + 2 h writing = the cadence's
+  // in_flight_hours 8). The row becomes `failed` with a plain note (publish_note) and the team's detail (qa_reasons); the AI question its run
+  // was writing goes back to `queued` (*Requeue Dead AI Targets (Cycle)*, by the request id). Pure; rows in any other state are never touched.
+  // rows: seo_content_log rows (status `started`); ledger: seo_run_ledger rows (the dispatcher reads two days); o: { now, hours, skip: request ids }
+  const deadPages = (rows, ledger, o) => {
+    const x = o || {}; const now = ms(x.now) || Date.now(); const hours = Number(x.hours) > 0 ? Number(x.hours) : DEAD_PAGE_HOURS;
+    const skip = new Set((Array.isArray(x.skip) ? x.skip : []).map(S));
+    const open = new Set((Array.isArray(ledger) ? ledger : []).filter(l => l && OPEN_ROW.has(S(l.status)) && S(l.request_id) && ms(l.created_at) > now - hours * H).map(l => S(l.request_id)));
+    const out = [], seen = new Set();
+    for (const l of (Array.isArray(rows) ? rows : [])) {
+      if (!l || l.error || S(l.status) !== 'started' || !S(l.request_id) || !normK(l.keyword) || S(l.published_url).trim()) continue;
+      const t = ms(l.started_at); if (!t || now - t < hours * H) continue;
+      if (open.has(S(l.request_id)) || skip.has(S(l.request_id))) continue;
+      const k = S(l.request_id) + '|' + S(l.keyword); if (seen.has(k)) continue; seen.add(k);
+      const age = Math.round((now - t) / H);
+      out.push({ request_id: S(l.request_id), keyword: S(l.keyword), status: 'failed', run_id: '', publish_note: DEAD_PAGE_NOTE, dead: true,
+        qa_reasons: ('page run stopped without a result: the page row still said started ' + age + ' hours after the run began (no page run lives over ' + hours + ' hours) and nothing of the run was holding a run-guard slot').slice(0, 480) });
+    }
+    return out;
+  };
+  return { pageReleases, deadPages, DEAD_PAGE_NOTE, DEAD_PAGE_HOURS, plan, deployWindow, DEPLOY, outcome, execReads, runsFrom, claimFree, claimToken, refusalOf, refusedSince, settingsOf, jobsFor, skipEvidence, LEDGER_RUNS, payload, newCycleRow, cycleRow, anchorOf, ANCHOR, siteIdOf, read, nextAfter, mostRecent, local, validTz, dueAt,
     dateAdd, weekdayOf, cycleKey, dateOfKey, requestId, ledgerKey, periodKey, monthlyDayOf, jobRow, cycleRowOf, JOBS, PREVIEW, BY_JOB, NAMES, DEFAULTS, TERMINAL, LIVE, DEAD, CAPACITY };
 })();
 // ---- fit gate (2026-10-11, FIX_PLAN D4 / D8): ONE rule for keywords that no page of this website should target. Inlined by the build

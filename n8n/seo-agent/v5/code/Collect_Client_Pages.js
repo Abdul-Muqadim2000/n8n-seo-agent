@@ -1,4 +1,6 @@
 /*__SITE_MODEL__*/
+/*__LADDER_RULES__*/
+/*__SITE_PAGES__*/
 // Cleans the client's pages and extracts cheap trust signals (phone, email, years, certifications, counts).
 // R38 (2026-10-16): the verdict told a customer their page "has no mandate dates, no tables, no author or date" about a page that has all
 // three — three cuts (9,000 characters here, 3,500 in the analyzer's prompt, 5,000 in the copywriter's) and a reader (Jina, with the header /
@@ -129,6 +131,13 @@ const digestOf = (req, raw, text, html, given) => {
   return d;
 };
 
+// CR23 (section 202): the site's pages with ours in them (SP.siteModel), one way for every check of this node
+const siteModelCC = () => { let m0 = (ctx.site_model && typeof ctx.site_model === 'object') ? ctx.site_model : null;
+  if (!m0) { try { m0 = ($('Site Model').first().json || {}).site_model || null; } catch (e) { m0 = null; } }
+  if (!m0) return null;
+  const rowsCC = (n) => { try { return $(n).all().map(i => i.json).filter(r => r && typeof r === 'object' && !r.error); } catch (e) { return []; } };
+  const merged = SP.siteModel(m0, rowsCC('Load Drafts (Run)'), rowsCC('Load Ladders (Run)'), { domain: ctx.domain || '' });
+  return merged; };
 let existingDigest = null;
 let existingReaderTitle = null;
 const pages = reqs.map((r, i) => {
@@ -185,8 +194,7 @@ const ignoredIdentity = (() => {
     if (title || h1) from = 'read in this run';
   }
   if (!title && !h1 && typeof SM !== 'undefined') {
-    let model = (ctx.site_model && typeof ctx.site_model === 'object') ? ctx.site_model : null;
-    if (!model) { try { model = ($('Site Model').first().json || {}).site_model || null; } catch (e) { model = null; } }
+    const model = siteModelCC();
     const inv = model ? SM.pages(model).find(p => key(p.url) === key(ig.url)) : null;
     if (inv) { title = String(inv.title || '').slice(0, 200); h1 = String(inv.h1 || '').slice(0, 200); if (title || h1) from = 'the page inventory'; }
   }
@@ -212,11 +220,14 @@ const client_signals = {
 const EXCONF = (() => {
   const cand = inventoryPage || ((ctx.existing_page && ctx.existing_page.url) ? ctx.existing_page : null);
   if (!cand || ignoredReq || String(cand.source || '') === 'provided' || String(ctx.existing_page_url || '').trim()) return null;
+  // CR23 (section 202): the page the run's page action decided on (the ladder's live address, our own page of the same search) needs no
+  // confirmation: it was decided by the address the ladder planned or the search we wrote it for, not by a word match
+  const paCC = ctx.page_action && typeof ctx.page_action === 'object' ? ctx.page_action : null;
+  if (paCC && paCC.action === 'improve' && ['ladder', 'own_page', 'named'].includes(String(paCC.source || '')) && LRU.urlKey(paCC.existing_url) === LRU.urlKey(cand.url)) return null;
   if (typeof SM === 'undefined') return null;
   const key = (u) => String(u || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
   if (String(ctx.ladder_target_url || '').trim() && key(ctx.ladder_target_url) === key(cand.url)) return null;   // the keyword ladder planned this very address for the keyword
-  let model = (ctx.site_model && typeof ctx.site_model === 'object') ? ctx.site_model : null;
-  if (!model) { try { model = ($('Site Model').first().json || {}).site_model || null; } catch (e) { model = null; } }
+  const model = siteModelCC();
   const inv = model ? SM.pages(model).find(p => key(p.url) === key(cand.url)) : null;
   const page = { url: cand.url, title: (inv && inv.title) || cand.title || '', h1: (inv && inv.h1) || '', queries: (inv && inv.queries) || [] };
   const readNow = existingDigest && key(existingDigest.url) === key(cand.url) ? existingDigest : null;

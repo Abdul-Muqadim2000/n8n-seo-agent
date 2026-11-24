@@ -106,6 +106,27 @@ const cases: Case[] = [
     expect: { mode: 'keyword', email: '', ladder_id: 'lad_test123', ladder_rung: 1, ladder_head: 'e invoicing in uae', force_content: true, include_content: true, page_type: 'Guide' },
   },
   {
+    // CR23 (2026-11-23, PLAN.md D3): "Write now" on a ladder rung the plan improves: the server fills existing_page_url with the live page
+    // and sends ladder_target_url = that same page (one page, its own address)
+    name: 'keyword: ladder page that improves the live page (CR23)',
+    mode: 'keyword',
+    input: { siteId: SITE_ID, keyword: 'erp implementation partner', country: 'United Arab Emirates', pageType: 'Service Page', existingPageUrl: 'https://www.northwind-erp.com/erp-implementation/', ladder: { id: 'lad_test123', rung: 4, head: 'erp implementation partner', pageNo: 5 } },
+    site,
+    mail: false,
+    extra: { ladder_target_url: 'https://www.northwind-erp.com/erp-implementation/' },
+    expect: { mode: 'keyword', existing_page_url: 'https://www.northwind-erp.com/erp-implementation/', ladder_target_url: 'https://www.northwind-erp.com/erp-implementation/', ladder_id: 'lad_test123', ladder_rung: 4, force_content: true, include_content: true },
+  },
+  {
+    // CR23 (PLAN.md D3): a separate page chosen on purpose (acknowledged page.new_instead): page_choice 'new', the LAST key of the body
+    name: 'keyword: ladder page written as a separate page on purpose (CR23 page_choice)',
+    mode: 'keyword',
+    input: { siteId: SITE_ID, keyword: 'erp implementation partner', country: 'United Arab Emirates', pageType: 'Service Page', ladder: { id: 'lad_test123', rung: 4, head: 'erp implementation partner', pageNo: 5 }, pageChoice: 'new' },
+    site,
+    mail: false,
+    extra: { ladder_target_url: 'https://www.northwind-erp.com/erp-implementation-partner' },
+    expect: { mode: 'keyword', existing_page_url: '', ladder_target_url: 'https://www.northwind-erp.com/erp-implementation-partner', page_choice: 'new', include_content: true },
+  },
+  {
     // W0-D (2026-10-29): "Write it anyway" on a page the engine held for the client's OK; Normalize Input passes hold_ack through
     name: 'keyword: written anyway after a hold (hold_ack)',
     mode: 'keyword',

@@ -207,11 +207,14 @@ node('Release Dead Runs', DT_TYPE, DT_VERSION, dt_update_params(RUN_LEDGER_TABLE
 # (Not named `Load ...`: Cycle Plan never reads it - it runs after the plan; an unreadable table frees nothing this sweep and the next one tries.)
 node('Started Pages (Cycle)', DT_TYPE, DT_VERSION, dt_get_where_params(LOG_TABLE, 'status', 'eq', 'started'), at(27, -1), **LOAD)
 code('Cycle Page Releases', 'Cycle_Page_Releases.js', at(28, -1)); iff('Any Page Releases?', '{{ !$json.skip }}', at(29, -1))
+# CR23-F (section 205): the row also says in plain words that the run stopped before it wrote the page (publish_note, CYC.DEAD_PAGE_NOTE)
 node('Mark Dead Pages (Cycle)', DT_TYPE, DT_VERSION, dt_update_where_params(LOG_TABLE, LOG_COLS, [('request_id', 'eq', '={{ $json.request_id }}'), ('keyword', 'eq', '={{ $json.keyword }}'), ('status', 'eq', 'started')],
-     {'status': 'failed', 'qa_reasons': '={{ $json.qa_reasons }}'}), at(30, -2), **SAVE)
+     {'status': 'failed', 'qa_reasons': '={{ $json.qa_reasons }}', 'publish_note': "={{ $json.publish_note || '' }}"}), at(30, -2), **SAVE)
 # review S1: only after its content-log row was really freed (the input is that update's output: the rows it changed; none = '__none__')
 node('Requeue Dead AI Targets (Cycle)', DT_TYPE, DT_VERSION, dt_update_where_params(AI_TARGETS_TABLE, AI_TARGETS_COLS, [('request_id', 'eq', "={{ $json.request_id || '__none__' }}"), ('status', 'eq', 'writing')],
-     {'status': 'queued', 'request_id': '', 'reason': "={{ 'the page run stopped without a result (request ' + $json.request_id + '): the question is queued again rather than left saying being written' }}",
+     {'status': 'queued', 'request_id': '', 'reason': 'The page could not be finished, so it is queued to be written again. The page run stopped without a result: the question is queued again rather than left saying being written.',
+      # CR23-F (section 205): the code the app words itself (AQ run_failed), so the row never keeps the `writing` code of the dead run
+      'reason_code': 'run_failed', 'reason_args': '{}',
       'updated_at': '={{ new Date().toISOString() }}'}), at(30, 0), **SAVE)
 # ---- the starts: RECORD, read the claim back, then start - one at a time ----
 code('Cycle Start Items', 'Cycle_Start_Items.js', at(26, 1)); iff('Any Cycle Starts?', '{{ !$json.skip }}', at(27, 1))
@@ -258,6 +261,8 @@ link('Any Cycle Rows?', 'Save Cycle Rows', 0); link('Any Cycle Rows?', 'Cycle St
 link('Any Cycle Updates?', 'Update Cycle Rows', 0); link('Any Cycle Updates?', 'Cycle Job Rows', 1)
 link('Any Job Rows?', 'Save Cycle Job Rows', 0); link('Any Job Rows?', 'Cycle Release Rows', 1)
 link('Any Releases?', 'Release Dead Runs', 0); link('Any Releases?', 'Cycle Start Items', 1)
+# CR23-F (section 205): a sweep that released no ledger row still looks for dead page rows (CYC.deadPages inside Cycle Page Releases)
+link('Any Releases?', 'Started Pages (Cycle)', 1)
 link('Release Dead Runs', 'Started Pages (Cycle)'); link('Started Pages (Cycle)', 'Cycle Page Releases'); link('Cycle Page Releases', 'Any Page Releases?')
 link('Any Page Releases?', 'Mark Dead Pages (Cycle)', 0); link('Mark Dead Pages (Cycle)', 'Requeue Dead AI Targets (Cycle)')
 link('Any Cycle Starts?', 'Loop Cycle Starts', 0); link('Any Cycle Starts?', 'Cycle Retention', 1)

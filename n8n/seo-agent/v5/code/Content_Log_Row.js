@@ -59,6 +59,19 @@ const rung = Number(d.ladder_rung != null && d.ladder_rung !== '' ? d.ladder_run
 // again" instead; `written` keeps meaning exactly "passed QA, waiting to be published". A package with no verdict at all (an older
 // path) is never invented as failed.
 const meta = page.article_meta || {};
+// CR23 (section 202, D4; techand.ai content log rows 64 and 68 both say existing_page_url ''): the row records the page the run IMPROVED,
+// whoever decided it: the caller (named), the run's page action (the ladder's live address, our own page of the same search), or the page
+// the verdict found and confirmed (found); a held or unread run wrote nothing and records nothing. Every "Improved at another address" rule
+// (publish check, index coverage, the merge step) keys on this column.
+let PAC = null; try { PAC = (($('Own Coverage (Run)').first() || {}).json || {}).page_action || null; } catch (e) { PAC = null; }
+const namedC = String(d.existing_page_url || '').trim();
+const pvExisting = PVH.existing_page_action === 'improve' && PVH.existing_page && String(PVH.existing_page.url || '').trim() ? String(PVH.existing_page.url).trim() : '';
+const decided = (() => {
+  if (heldRun || unreadRun) return { url: '', source: '' };
+  if (namedC) return { url: namedC, source: 'named' };
+  if (PAC && PAC.applied && PAC.action === 'improve' && String(PAC.existing_url || '').trim()) return { url: String(PAC.existing_url).trim(), source: String(PAC.source || '') || 'found' };
+  if (pvExisting) return { url: pvExisting, source: String((PVH.existing_page || {}).source || '') === 'provided' ? 'named' : 'found' };
+  return { url: '', source: '' }; })();
 const held = heldRun && !String(page.article_html || page.page_markdown || '').trim();
 const unread = unreadRun && !String(page.article_html || page.page_markdown || '').trim();
 if (unread && (!prior || !['', 'started', 'held', 'failed'].includes(String(prior.status || ''))))   // W07-A: only this run's own opening row, never a page that exists
@@ -78,7 +91,8 @@ const row = {
   keyword: String((prior && prior.keyword) || keyword),
   source,
   page_type: String(d.page_type || (prior && prior.page_type) || ''),
-  existing_page_url: String(d.existing_page_url || (prior && prior.existing_page_url) || ''),
+  existing_page_url: String(decided.url || (prior && prior.existing_page_url) || ''),
+  existing_page_source: decided.url ? decided.source : String((prior && prior.existing_page_source) || ''),   // CR23 (D4): named | ladder | own_page | found | ''
   rung,
   ladder_id: String(d.ladder_id || (prior && prior.ladder_id) || ''),
   request_id: rid || String((prior && prior.request_id) || ''),
@@ -92,7 +106,9 @@ const row = {
   // client reports 2026-11-16 (INV1 F4): the page as written, so publish detection looks for it at its own address and by its own title
   planned_slug: String(meta.slug || page.article_slug || (prior && prior.planned_slug) || '').slice(0, 200),
   planned_title: String(meta.title || page.article_title || (prior && prior.planned_title) || '').replace(/\s+/g, ' ').trim().slice(0, 300),
-  planned_h1: String(meta.h1 || (prior && prior.planned_h1) || '').replace(/\s+/g, ' ').trim().slice(0, 300)
+  planned_h1: String(meta.h1 || (prior && prior.planned_h1) || '').replace(/\s+/g, ' ').trim().slice(0, 300),
+  // CR23 (PLAN D5, package E2): the live title / heading the publish path read, kept like published_url (exactly the table's columns)
+  published_title: String((prior && prior.published_title) || ''), published_h1: String((prior && prior.published_h1) || '')
 };
 if (held) { row.status = 'held'; row.qa_reasons = reasons.join('; ').slice(0, 1500); }   // W0-D: what was held and why, for the cadence and the app
 if (unread) { row.status = 'failed'; row.qa_reasons = ('page run failed: the pages it needs could not be read, so nothing was written: ' + String(PVH.pages_unread.client_reason || 'the service we use to read web pages did not answer')).slice(0, 1500); }   // W07-A

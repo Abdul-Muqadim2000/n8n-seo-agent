@@ -59,6 +59,9 @@ export * from './credit-forecast';   // CR17-I (2026-11-17, M2): the credit fore
 export * from './tracked-keywords';   // CR17-I (2026-11-17, F8): what "tracked keywords" means, one definition for every screen
 export * from './cycle-clock'; // the per-website cycle's clock (v5/code/_cycle.js mirrored): due times, monthly cycles, previews
 export * from './ladder-rules';   // LADDER PACKAGE (2026-11-09): the engine's ladder rules (v5/code/_ladder_rules.js), generated: market lock, rung reasons, stuck rungs
+export * from './site-pages';   // CR23 (2026-11-23): the engine's page action and site pages (v5/code/_site_pages.js), generated
+export * from './ladder-ways';   // CR23-L (2026-11-23): a ladder with no pages left: its ways forward (candidates, the new rung's row, the panel's data)
+export * from './page-plan';   // CR23 (2026-11-23, PLAN.md D1-D3): one page plan for every page run (improve which page, or a new page), the engine's SP kit
 export * from './competitor-roles';   // CR17-F (2026-11-17): the engine's one competitor role classifier (v5/code/_competitors.js), generated: roles, one list, AI named split
 export * from './fit-gate';  // the engine's fit gate (v5/code/_fit_gate.js), generated from the kit by build_v4.py (KW-PARITY), the same code
 export * from './search-advice';   // F-10 (2026-11-12): the fit gate + address searches + the client's brand names, for every keyword list Recommendations shows
@@ -75,6 +78,7 @@ export * from './ai-rank';   // AIR (2026-11-06, docs/ai-ranking-2026-11-05): th
 export * from './ai-rank-client';   // FX-C RC-1 (2026-11-06): the AI ranking plan in the client's words (the engine kit's AIRC.view, mirrored)
 export * from './hold';   // W0-D (2026-10-29): a page held for the client's OK before writing (verdict under 50, or a page the website already has)
 export * from './run-watch';   // 2026-11-05: when a run with no result is overdue (the watcher and the run page share it)
+export * from './plan-dropped';   // CR23-F (2026-11-23): a plan item the run did not write keeps a line with its reason
 export * from './ki-api';   // KI A1 (2026-11-08): the KI routes' response shapes and readers (fixes/A1_ROUTES.md)
 export * from './ki';   // KI (2026-11-08, docs/keyword-intel-2026-11-08/CONTRACTS.md): keyword intelligence rows, callbacks, words, the per-site switch
 export * from './alerts';   // CR17-D (2026-11-17, build section 194): alert states (open / seen / resolved), the open count, check-in numbers that were not recorded
@@ -83,3 +87,4 @@ export * from './legal';   // CR17-B (2026-11-17): the Terms / Privacy version a
 export * from './engine-purge';   // CR17-B (2026-11-17): the engine tables a deleted website's history is purged from (one list, ladder_common.SITE_PURGE)
 export * from './client-copy';   // CR17-H (client report 2026-11-17, F1): what a client may read, one guard for every screen and report
 export * from './recommendation-rules';   // CR17-H (Q4): a rule per recommendation family, one card per issue, the state machine
+export * from './search-duplicates';   // CR23 (client report 2026-11-23): one search, one page: the pairs of live pages that answer one search, and the words for them

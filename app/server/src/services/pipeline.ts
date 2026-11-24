@@ -4,6 +4,9 @@ import {
   HOLD_THRESHOLD,
   holdTitle,
   normKeyword,
+  ownedPagesOf,
+  ATTACHABLE_RUNG,
+  rungReason,
   AI_PROMPTS_DEFAULT,
   aiPulseQuestions,
   estimateAiPanelCost,
@@ -490,6 +493,8 @@ export function cadenceDetail(next: QueueItem[], plan: CadenceWeek, build: Pick<
         : `${plan.awaitingApproval.length} pages of Manual ladders wait for your OK`,
     );
   if (plan.waitingForSupport.length) why.push(`the main page of "${headOf(plan.waitingForSupport[0])}" waits until half of its supporting pages are live`);
+  // CR23-L: a ladder with nothing left to write while pages were left out is said, never only "nothing in the queue"
+  if (plan.exhausted?.length) why.push(`the keyword ladder "${plan.exhausted[0].head}" has no pages left to write: choose a way forward on its page`);
   if (plan.suggestions.length) why.push(`${plan.suggestions.length} suggestion${plan.suggestions.length === 1 ? ' waits' : 's wait'} for your OK`);
   return why.length ? `Nothing to write automatically: ${why.join('; ')}` : 'Nothing in the queue to write';
 }
@@ -538,20 +543,28 @@ export function writtenPages(
   return [...best.values()].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 300);
 }
 
-/** Keyword ladders with the pages still to write. */
-export function ladderSummaries(ladders: LadderRow[]): PipelineData['ladders'] {
+/** Keyword ladders with the pages still to write. CR23-R2 (review M3): an archived or deleted ladder (`inactive`) is marked `archived`: it
+ *  writes nothing and claims no search (the engine's duplicate checks and the page plan leave it out too), so "You already have a ladder for X"
+ *  and the overlap warnings never name it (shared `activeLadders`). */
+export function ladderSummaries(ladders: LadderRow[], existingPages?: ReadonlyMap<string, string>, inactive: ReadonlySet<string> = new Set()): PipelineData['ladders'] {
   const by = new Map<string, LadderRow[]>();
   for (const l of ladders) if (l.ladder_id) by.set(l.ladder_id, [...(by.get(l.ladder_id) ?? []), l]);
   return [...by.entries()].map(([id, rows]) => ({
     id,
+    ...(inactive.has(id) ? { archived: true as const } : {}),
     head: rows[0].head_keyword || '',
     pages: rows.length,
     published: rows.filter((r) => r.status === 'published').length,
+    // CR23 review M2: planned and gated rungs, the ones a typed keyword is written as (page-plan.ts ATTACHABLE_RUNG)
     planned: rows
-      .filter((r) => String(r.status || 'planned') === 'planned' && r.keyword)
+      .filter((r) => ATTACHABLE_RUNG.has(String(r.status || 'planned')) && r.keyword)
       .sort((a, b) => (Number(a.rung) || 0) - (Number(b.rung) || 0) || (Number(a.page_no) || 0) - (Number(b.page_no) || 0))
-      .map((r) => ({ keyword: r.keyword, rung: Number(r.rung) || 0, pageNo: Number(r.page_no) || 0, pageType: r.page_type || 'Service Page' })),
+      // CR23: the page the rung improves (its page plan, buildLadders), so the form says it before the run starts
+      .map((r) => ({ keyword: r.keyword, rung: Number(r.rung) || 0, pageNo: Number(r.page_no) || 0, pageType: r.page_type || 'Service Page', ...(existingPages?.get(`${id}|${norm(r.keyword)}`) ? { existingPageUrl: existingPages.get(`${id}|${norm(r.keyword)}`)! } : {}) })),
     keywords: rows.map((r) => r.keyword).filter(Boolean),
+    stopped: rows
+      .filter((r) => (r.status === 'stopped' || r.status === 'failed') && r.keyword)
+      .map((r) => ({ keyword: r.keyword, rung: Number(r.rung) || 0, pageNo: Number(r.page_no) || 0, status: r.status as 'stopped' | 'failed', reason: rungReason(r as unknown as Record<string, unknown>).why })),
   }));
 }
 
@@ -625,7 +638,11 @@ export async function ladderDetailData(org: OrgRow, site: SiteRow, ladderId: str
       ? lineage('Did publishing this page help?', 'gsc_history', { period: lineagePeriod(from, to), sample: lineageSample(changeTests.length, 'page changes read'), basis: 'measured', note: CHANGE_TEST_METHOD })
       : lineageUnknown('Did publishing this page help?', 'no page of this ladder has a recorded publish date yet'),
   ];
-  return { ...d, reports: await ladderReports(org, site, ladderId, pageReports), annotations, changeTests, lineage: lineageList };
+  // CR23-L (client report 2026-11-23, PLAN D7): a ladder with no pages left (or stuck) shows its ways forward; any other ladder reads nothing more
+  const wf = d.status === 'no_pages_left' || d.status === 'stuck'
+    ? await import('./ladderWays').then(async (m) => m.ladderWaysForward(org, site, d, (await ladderAppSources(org, site).catch(() => null))?.plans ?? [])).catch(() => null)
+    : null;
+  return { ...d, reports: await ladderReports(org, site, ladderId, pageReports), annotations, changeTests, lineage: lineageList, ...(wf ? { waysForward: wf } : {}) };
 }
 
 /**
@@ -1011,12 +1028,13 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       ? { at: lastAt, waiting: Number(cp.waiting_publish) || 0, max: Number(cp.max_waiting) || week0.config.maxWaiting }
       : null;
   const build = buildLadders(
-    { ladders, history, logs, queries, settings: settingsRows, ...app, siteCountry: String(site.country ?? '') },   // LADDER PACKAGE: the market line
+    { ladders, history, logs, queries, settings: settingsRows, ...app, siteCountry: String(site.country ?? ''), inventory: sitePages },   // LADDER PACKAGE: the market line; CR23: the page plan reads the inventory
     { ...cadenceSchedule(weeks, cadenceOn), cadenceRuns: cadenceCycles.map((c) => c.at), rankNextAt: on('rank_tracker')?.nextRunAt ?? null, lastRunPileup, held: readiness.ready ? null : READINESS_REASON },
   );
   // keyword-first: the autopilot's own Needs-you items (the keyword to choose, a proposal, a paused ladder, the level)
   // every ladder is won or has no page left to write: the client chooses the next keyword (a paused ladder is the client's own pause)
-  const laddersDone = build.cards.length && !build.cards.some((c) => c.counts.planned > 0 && c.status !== 'won')
+  // CR23-L: a ladder with no pages left has its own item (its ways forward), so it is not "done" here
+  const laddersDone = build.cards.length && !build.cards.some((c) => (c.counts.planned > 0 && c.status !== 'won') || c.status === 'no_pages_left')
     ? { head: (build.cards.find((c) => c.status === 'won') ?? build.cards[0]).head, won: build.cards.some((c) => c.status === 'won') }
     : null;
   const approvedCount = skips.filter((r) => String(r.decision) === 'approve').length;
@@ -1050,6 +1068,8 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
   const month = new Date().toISOString().slice(0, 7);
   const top10 = build.cards.reduce((t, c) => t + c.top10, 0);
 
+  // CR23 D9 / CR23-R2 M3: archived and deleted ladders write nothing and claim no search
+  const inactiveLadders = new Set(settingsRows.filter((r) => ['archived', 'deleted'].includes(String(r.status ?? '').toLowerCase())).map((r) => String(r.ladder_id)));
   const data: PipelineData = {
     timezone: tz,
     tracking: { status, verified, reportsToThisApp: x.settings.tracking.reportsToThisApp, engineEmails: config.engineEmails },
@@ -1081,7 +1101,8 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       const dec = aiDecisionInputs({ logs, ladders, aiRuns: { questions: aiQ, failed: failedReq }, moves: watchRows, market: site.country ?? '', nextAiCheck: aiNext });
       return { aiPages: dec.written, aiTargets: aiTargets.map((t) => targetStat(t, logs, false, dec)), ...(aiNext ? { nextAiCheck: aiNext } : {}) };
     })(),
-    ladders: ladderSummaries(ladders),
+    ladders: ladderSummaries(ladders, build.existingPages, inactiveLadders),
+    ownedPages: ownedPagesOf(ladders, logs, inactiveLadders, site.country ?? ''),   // CR23 D9 + R3: the pages that belong to a search (the form's "your page for S" warning), in the website's market
     ladderCards: build.cards,
     needsYou,
     thisWeek,

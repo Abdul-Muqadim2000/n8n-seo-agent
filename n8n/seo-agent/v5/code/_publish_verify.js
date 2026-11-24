@@ -47,7 +47,11 @@ function verifyPublished(o) {
   const draft = o.draft || {};
   const draftMatch = [draft.title, draft.h1].filter(Boolean).some(dt => sim(dt, o.title) > 0 || sim(dt, o.h1) > 0);
   const log = o.log || null, ladder = o.ladder || null;
-  const refreshOf = String((log || {}).existing_page_url || '').trim();
+  // CR23 (build section 203, production 2026-11-18 exec 15695): the page this draft improves is SP.improvesOf (v5/code/_site_pages.js): the
+  // content log's existing_page_url, else the ladder row's own knowledge (improves_url, or page_exists at its target). The ladder's main page
+  // "crm service provider" was planned as an improvement of /dynamics-365-crm-uae, its content-log row said nothing, and a publish at
+  // /crm-service-provider-uae passed as a NEW page while the old one still answered 200: two pages for one search, accepted in silence.
+  const refreshOf = String((typeof SP !== 'undefined' ? SP.improvesOf(log, ladder) : (log || {}).existing_page_url) || '').trim();
   const refresh = !!refreshOf;
   const here = hostless(o.url);
   const kwKey = normK(o.keyword);
@@ -58,6 +62,19 @@ function verifyPublished(o) {
   for (const r of (o.logs || [])) if (r && onSite(r) && !sameRow(r) && String(r.status) === 'published' && hostless(r.published_url) === here && normK(r.keyword) && normK(r.keyword) !== kwKey) owners.push(String(r.keyword));
   for (const r of (o.ladders || [])) if (r && onSite(r) && !(ladder && r.ladder_id === ladder.ladder_id && r.keyword === ladder.keyword) && (String(r.status) === 'published' || r.page_exists === true || r.page_exists === 'true') && hostless(r.target_url) === here && normK(r.keyword) && normK(r.keyword) !== kwKey) owners.push(String(r.keyword));
   const others = [...new Set(owners.map(k => String(k).trim()))];
+  // CR23 D9 (production 2026-11-19, techand.ai publish check 16189): a refresh for "evergreen erp cloud dynamics 365" of the ERP ladder's main
+  // page passed with "the page now carries both keywords" while the ladder's three searches appeared 0 times in the new title, heading and
+  // text. The owner's search is READ on the live page: carried when it is in the title or the main heading, or in 2 or more sentences.
+  const textHitsOf = (k) => { const t = toks(k); return ent(o.text).split(/[.?!]\s+|\n+/).reduce((n, s) => n + (phraseIn(t, toks(s)) ? 1 : 0), 0); };
+  const carriedOf = (k) => { const t = toks(k); const inT = parts(o.title).some(p => phraseIn(t, p) || bagIn(t, p)), inH = parts(o.h1).some(p => phraseIn(t, p) || bagIn(t, p)); const n = textHitsOf(k);
+    return { keyword: k, in_title: inT, in_heading: inH, in_text: n, carried: inT || inH || n >= 2 }; };
+  // CR23 fix round (REVIEW_ENGINE M4): the search the page BELONGS to is read (SP.ownerOf: its ladder row's search, else the search it was
+  // first published for), never every keyword a refresh ever published there: one old refresh word in the new title must not hide that the
+  // page no longer targets its own search
+  const ownerV = (typeof SP !== 'undefined') ? SP.ownerOf(o.url, { ladders: (o.ladders || []).filter(r => r && onSite(r)), logs: (o.logs || []).filter(r => r && onSite(r)), market: String(o.market || (ladder || {}).country || '') }) : null;
+  const ownerKws = ownerV ? (SP.same(o.keyword, ownerV.search, { market: String(ownerV.market || o.market || '') }) ? [] : [ownerV.search]) : others;
+  const ownersRead = ownerKws.map(carriedOf);
+  const ownersLost = ownersRead.length > 0 && ownersRead.every(x => !x.carried);
   // production 2026-11-10 (devaicon.com): the client published four updates at new /services/ addresses, then redirected every old address
   // there with a permanent (301) redirect, as we had asked; "Re-check page" still answered "sent at another address than the page it
   // updates", because nothing here looked at the old address. A permanent redirect (301 / 308) from the page the draft updates to the
@@ -73,7 +90,7 @@ function verifyPublished(o) {
   const asNew = !refresh || (homeOf && !refreshHere);   // a home-page update published at its own address is judged as a new page
   const matched = byWords || (asNew && textHits >= 3);
   const evidence = { title, h1, keyword_in_title: inTitle, keyword_in_heading: inH1, keyword_in_text: textHits, draft_title: clip(draft.title, 160), draft_heading: clip(draft.h1, 160), draft_match: draftMatch,
-    refresh_of: refreshOf, used_by: others.slice(0, 3), ...(R0 ? { old_address: { status: Number(R0.status) || 0, location: absLoc(R0.location).slice(0, 300), moved_here: movedHere } } : {}) };
+    refresh_of: refreshOf, used_by: others.slice(0, 3), owners_read: ownersRead.slice(0, 5), ...(R0 ? { old_address: { status: Number(R0.status) || 0, location: absLoc(R0.location).slice(0, 300), moved_here: movedHere } } : {}) };
   const kwq = '"' + String(o.keyword || '').trim() + '"';
   const seen = 'Its title is "' + (title || 'none') + '" and its main heading is "' + (h1 || 'none') + '".';
   let verify = 'ok', message = '', missing = [], note = '';
@@ -96,7 +113,12 @@ function verifyPublished(o) {
   }
   if (verify === 'ok' && movedHere) note = 'The page this draft updates, ' + refreshOf + ', now redirects here permanently, so Google treats the two addresses as one page.';
   if (verify === 'ok' && homeOf && !refreshHere) note = 'This draft was planned as an update of your home page. You published it as a page of its own, so it is recorded at this address and your home page stays as it is.';
-  if (verify === 'ok' && refreshHere && others.length) note = (note ? note + ' ' : '') + 'This page was already the published page for "' + others[0] + '". This draft is its planned update, so the page now carries both keywords.';
+  if (verify === 'ok' && refreshHere && others.length && !ownersLost) note = (note ? note + ' ' : '') + 'This page was already the published page for "' + others[0] + '". This draft is its planned update, and the page still uses "' + (ownersRead.find(x => x.carried) || {}).keyword + '", so it now carries both keywords.';
+  // D9: the page no longer targets the search it was the page for: the check says so with the step (Publish Check adds it to the checks)
+  const owner_lost = (verify === 'ok' && refreshHere && ownersLost) ? { keywords: ownerKws.slice(0, 3),
+    text: 'This page was your page for "' + ownerKws[0] + '"' + (ownerKws.length > 1 ? ' (and ' + (ownerKws.length - 1) + ' more search' + (ownerKws.length > 2 ? 'es' : '') + ')' : '') + ', and its new title, main heading and text no longer use "' + ownerKws[0] + '". '
+      + 'Put the earlier text back on this address, or publish the new text at an address of its own and keep this page for "' + ownerKws[0] + '": one page answers one search.' } : null;
+  if (owner_lost) note = (note ? note + ' ' : '') + owner_lost.text;
   const confirmable = verify !== 'ok' && verify !== 'address_used_by_other_keyword';
   const confirmed = confirmable && o.confirm === true;
   // production 2026-11-05 (devaicon.com): an update confirmed at ANOTHER address leaves two pages for one search; the step is a redirect,
@@ -105,6 +127,6 @@ function verifyPublished(o) {
     + 'or put this text back on that address and remove this one, so Google treats them as one page; until then the two compete for the same search. We check the redirect every day under Steps on your website.';
   const accepted = verify === 'ok' || confirmed;
   const reasonShort = verify === 'ok' ? '' : verify === 'refresh_not_live' ? 'the update was not seen on the page' : verify === 'refresh_other_address' ? 'sent at another address than the page it updates' : verify === 'not_the_draft' ? 'the page did not match the draft (keyword not in the title, heading or text)' : 'the address is the published page of another keyword';
-  return { verified: verify === 'ok', verify, accepted, confirmed, confirmable, message, missing, note, evidence,
+  return { verified: verify === 'ok', verify, accepted, confirmed, confirmable, message, missing, note, evidence, owner_lost,
     publish_note: confirmed ? 'Marked published by you after a warning: ' + reasonShort + ' (checked ' + String(o.now || '').slice(0, 10) + ')' : '' };
 }

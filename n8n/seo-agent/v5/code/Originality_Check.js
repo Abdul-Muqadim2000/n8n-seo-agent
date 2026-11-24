@@ -1,5 +1,7 @@
 /*__SHINGLE__*/
 /*__SITE_MODEL__*/
+/*__LADDER_RULES__*/
+/*__SITE_PAGES__*/
 /*__DUP_TARGETS__*/
 // Originality check (FIX_PLAN G5, 2026-10-13). Runs between *Content QA* and *Needs Revision?*, so a draft that repeats someone else's
 // words -- or our own page's -- never reaches the customer: the quality check fails, the editor is sent in with the passage named, and the
@@ -62,9 +64,13 @@ const measured = sources.map((s, i) => {
 }).sort((a, b) => b.overlap_pct - a.overlap_pct);
 
 // ---- the rest of the inventory: a page aimed at the same search, checked by title and slug (no text of it in hand) ----
-let MODEL = null;
-try { MODEL = $('Site Model').first().json.site_model || null; } catch (e) {}
-if (!MODEL && d.site_model && typeof d.site_model === 'object') MODEL = d.site_model;
+// CR23 (section 202, D6): the model the run carries first (Own Coverage (Run) merged our own published pages into it), then the Site Model
+// node's; both through SP.siteModel, so a page of ours the inventory has not read yet is seen here too. The separate Publish Check and
+// Page Finalize workflows have neither: the check then says "not checked" instead of a silent 0 (inventory_checked false).
+let MODEL0 = (d.site_model && typeof d.site_model === 'object') ? d.site_model : null;
+if (!MODEL0) { try { MODEL0 = $('Site Model').first().json.site_model || null; } catch (e) {} }
+const rowsOC = (n) => { try { return $(n).all().map(i => i.json).filter(r => r && typeof r === 'object' && !r.error); } catch (e) { return []; } };
+const MODEL = MODEL0 ? SP.siteModel(MODEL0, rowsOC('Load Drafts (Run)'), rowsOC('Load Ladders (Run)'), { domain: S(d.domain) }) : null;
 // W0-D (page-quality 2026-10-29): the rule is the kit DUP (v5/code/_dup_targets.js), the one *Parse Verdict* now applies BEFORE the
 // brief; this late check stays as the safety net. Two refinements, both only ever removing a match: a page that shares only the site's
 // common words is not a duplicate (the weighted share), and the ladder's planned address for this very page is never its own duplicate.
@@ -81,6 +87,9 @@ const DT = MODEL ? DUP.targets(d.keyword, SM.pages(MODEL), { skip: [...readKeys,
 // search (the run's keyword) like any page, so a page of the same market that owns that search is a duplicate (techand.ai's AI guide beside
 // the ladder's page for "crm service provider in uae"); a page of another market stays advice (devaicon's UAE question beside its Pakistan page).
 const duplicate_targets = DT.targets;
+// CR23 (build section 203, PLAN D6): the Publish Check and Page Finalize workflows have no Site Model, so this rule saw no page and said
+// "0 pages for the same search" as if it had looked. Without a page list it now says it did not check, and why (never a silent 0).
+const sameSearchChecked = !!MODEL;
 const duplicate_advice = (DT.other_market || []).map(x => ({ ...x, why: 'other_market' }));
 
 const worst = measured.filter(m => m.kind !== 'improved')[0] || null;
@@ -94,13 +103,16 @@ const originality = {
   pages_compared: measured.length,
   competitor_pages: sources.filter(s => s.kind === 'competitor').length,
   own_pages: sources.filter(s => s.kind !== 'competitor').length,
-  inventory_pages_by_title: duplicate_targets.length,
+  inventory_pages_by_title: sameSearchChecked ? duplicate_targets.length : null,
+  same_search_check: sameSearchChecked ? { checked: true } : { checked: false, reason: 'no list of the website\'s pages was available here, so other pages aimed at this search were not checked' },
   top_overlaps: measured.slice(0, 5),
   highest_pct: worst ? worst.overlap_pct : null,
   highest_source: worst ? worst.source : null,
   improved_page: improved ? { source: improved.source, overlap_pct: improved.overlap_pct } : null,
   duplicate_targets,
   duplicate_advice,
+  inventory_checked: !!MODEL,   // CR23 (D6): false = the site's pages were not available to this check (never read as "no duplicate")
+  ...(MODEL ? {} : { inventory_note: 'not checked: the list of your website\'s pages was not available to this check, so another page aimed at the same search could not be looked for' }),
   passed: !failing,
   basis: measured.length
     ? 'the share of the draft\'s ' + SHG.N + '-word windows found on one page, measured against ' + measured.length + ' page(s) this run read ('

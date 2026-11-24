@@ -61,6 +61,8 @@ export const AI_TARGET_REASON_CODES = [
   'not_asked',
   'off_panel',
   'too_few',
+  // CR23-F: two questions of one search share one target (one page answers both)
+  'shared_search',
 ] as const;
 export type AiTargetReasonCode = (typeof AI_TARGET_REASON_CODES)[number];
 
@@ -71,7 +73,7 @@ export type AiTargetReasonCode = (typeof AI_TARGET_REASON_CODES)[number];
 export const AI_TARGET_ENGINE_CODES = [
   'new_page', 'refresh_page', 'writing', 'written', 'live', 'won', 'lower_value', 'fresh_page', 'no_longer_lost', 'off_topic', 'other_market',
   'same_search_page', 'run_failed', 'ai_rank', 'not_for_site', 'unjudged', 'draft_failed', 'lost_again', 'ladder_page', 'not_asked', 'off_panel',
-  'kept_by_you', 'too_few', 'suggested',
+  'kept_by_you', 'too_few', 'suggested', 'shared_search',
 ] as const;
 /** The engine's spelling -> the app's code where the two differ (not_for_site is read with its `reason_args.reason`). */
 const ENGINE_ALIAS: Record<string, AiTargetReasonCode> = { ladder_page: 'ladder', kept_by_you: 'kept', draft_failed: 'needs_fix' };
@@ -138,14 +140,14 @@ const urlOfLog = (l: AiLogLike) => S(l.published_url ?? l.publishedUrl).trim();
 const startedOf = (l: AiLogLike) => S(l.started_at ?? l.startedAt);
 const publishedOf = (l: AiLogLike) => S(l.published_at ?? l.publishedAt);
 const low = (v: unknown) => S(v).toLowerCase().replace(/\s+/g, ' ').trim();
-const sameKw = (a: unknown, b: unknown) => !!low(a) && !!low(b) && (low(a) === low(b) || LRU.sameSearch(low(a), low(b)));
+const sameKw = (a: unknown, b: unknown, market?: string) => !!low(a) && !!low(b) && (low(a) === low(b) || LRU.sameSearch(low(a), low(b), S(market)));   // CR23 fix round (R3): in the website's market
 /**
  * CR17 review R5 (H1): the page of a content-log row is the question's page by the ENGINE's one rule (LRU.questionPage, shared with the settle
  * at publish time, AI Growth and AI Target Settle): the same search, or a ladder's MAIN page whose words the question carries, in the website's
  * market. The app used to accept the same search only, so a question the engine had settled on its ladder's main page went back to "Write the page".
  */
 const pageOfQuestion = (t: AiTargetLike, l: AiLogLike, market?: string) =>
-  sameKw(l.keyword, t.keyword) || (!!S(t.keyword) && !!S(l.keyword) && LRU.questionPage(S(t.keyword), { keyword: S(l.keyword), rung: l.rung ?? null }, S(market)));
+  sameKw(l.keyword, t.keyword, market) || (!!S(t.keyword) && !!S(l.keyword) && LRU.questionPage(S(t.keyword), { keyword: S(l.keyword), rung: l.rung ?? null }, S(market)));
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "13 Nov 2026" (UTC), '' for no date */
@@ -254,7 +256,7 @@ export function aiTargetLog(t: AiTargetLike, logs: readonly AiLogLike[] = [], ma
   if (!kw) return null;
   const st = S(t.status);
   const rows = logs
-    .filter((l) => sameKw(l.keyword, kw))
+    .filter((l) => sameKw(l.keyword, kw, market))
     // a queued / skipped question counts only a page written FOR an AI question of that search (a refresh of a page is planned, not done)
     .filter((l) => ['writing', 'written'].includes(st) || (/^ai_/.test(S(l.source)) && S(t.kind) !== 'refresh'))
     .sort((a, b) => startedOf(b).localeCompare(startedOf(a)));
@@ -328,6 +330,11 @@ export function aiTargetView(t: AiTargetLike, logs: readonly AiLogLike[] = [], o
   if (status === 'skipped') {
     if (code === 'no_longer_lost') return V('named', 'Named', 'good', 'AI already names you here.', { hidden: true, code });
     if (code === 'fresh_page') return V('covered', 'Covered', 'good', `Your page ${path} already answers it and is up to date.`, { pageUrl, code });
+    // CR23-F (client report 2026-11-23): another question of the same search holds the target; one page answers both
+    if (code === 'shared_search') {
+      const q = S(args.question) || S(args.keyword);
+      return V('covered', 'Covered', 'good', `It is the same search as ${q ? `your question "${q}"` : 'another of your questions'}, so one page answers both${pageUrl ? ` (${path})` : ''}. No second page is written for it.`, { pageUrl, code });
+    }
     if (code === 'needs_fix') return V('needs_fix', 'Needs a fix', 'warning', 'The page written for it needs a fix before it can be published. Open it on the Content page.', { code });
     if (code === 'ladder') return V('queued', 'Via the ladder', 'accent', `Your keyword ladder page${ladderKw ? ` for "${ladderKw}"` : ''} is written to answer it.`, { viaLadder: true, code });
     return V('later', 'Later', 'neutral', 'Other questions are worth more this week. It is checked again next week.', { code });

@@ -49,7 +49,7 @@ def src(p):   # a Code node source with the shared snippets inlined
     s = s.replace('/*__SITE_MODEL__*/', rd('code/_site_model.js').rstrip('\n'))   # G19 (SITE_MODEL_SPEC.md): the one site model, one copy per node that asks for it
     s = s.replace('/*__FIT_GATE__*/', rd('code/_fit_gate.js').rstrip('\n'))   # B-G1 / B-G2 (2026-10-15): the fit gate, on the READ path too (FITR, INVARIANTS rule 2)
     s = s.replace('/*__AI_QUESTION__*/', rd('code/_ai_question.js').rstrip('\n'))   # client reports 2026-11-16 (INV1): an AI question's page, its search and its plain reasons (AQ)
-    s = s.replace('/*__LADDER_RULES__*/', rd('code/_ladder_rules.js').rstrip('\n'))   # client reports 2026-11-16 (INV1 F7): LRU.sameQuestion / coversHead in AI Growth
+    s = s.replace('/*__LADDER_RULES__*/', rd('code/_ladder_rules.js').rstrip('\n')).replace('/*__SITE_PAGES__*/', rd('code/_site_pages.js').rstrip('\n'))   # CR23 (section 202): SP after LRU   # client reports 2026-11-16 (INV1 F7): LRU.sameQuestion / coversHead in AI Growth
     s = s.replace('/*__DUP_TARGETS__*/', __import__('kit_src').dup_src(rd)) if '/*__DUP_TARGETS__*/' in s else s   # client reports 2026-11-16 (INV1 F2 / F5): the page that owns a question's search, by market
     s = s.replace('/*__AI_ACCESS_KIT__*/', rd('code/_ai_access_kit.js').rstrip('\n'))   # B9-9: the one robots.txt matcher (AI Access + Growth Robots)
     s = s.replace('/*__DRAFTS__*/', rd('code/_drafts.js').rstrip('\n'))   # P34-1: which stored outreach draft may still be offered

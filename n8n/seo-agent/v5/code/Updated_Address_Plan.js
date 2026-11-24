@@ -10,7 +10,15 @@ const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').tr
 const hostless = (u) => String(u || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
 const domain = normD(d.domain); const kw = norm(d.keyword); const rid = String(d.content_request_id || '').trim();
 const log = (rid ? logs.find(l => normD(l.domain) === domain && String(l.request_id) === rid) : null) || (kw ? logs.find(l => normD(l.domain) === domain && norm(l.keyword) === kw) : null) || null;
-const old = String((log || {}).existing_page_url || '').trim();
+// CR23 (build section 203): the page the draft updates is SP.improvesOf, the rule Publish Check uses (the content log, else the ladder row's own
+// knowledge), with the ladder row found exactly as Publish Check finds it (the draft's ladder id + keyword, the draft's keyword, the typed one)
+/*__LADDER_RULES__*/
+/*__SITE_PAGES__*/
+const ladders = rowsOf('Load Ladders (Published)').filter(l => normD(l.domain) === domain);
+const logKw = log ? norm(log.keyword) : '';
+const ladder = (log && log.ladder_id && logKw ? ladders.find(l => l.ladder_id === log.ladder_id && norm(l.keyword) === logKw) : null)
+  || (logKw ? ladders.find(l => norm(l.keyword) === logKw) : null) || (kw ? ladders.find(l => norm(l.keyword) === kw) : null) || null;
+const old = String(SP.improvesOf(log, ladder) || '').trim();
 // only an address of this website, over http(s), and not the address that was sent (that page is read by Fetch Published Page already)
 const ok = /^https?:\/\/[^\s]+$/i.test(old) && normD(old) === domain && hostless(old) !== hostless(d.published_url);
 return [{ json: { skip: !ok, old_url: ok ? old : '' } }];

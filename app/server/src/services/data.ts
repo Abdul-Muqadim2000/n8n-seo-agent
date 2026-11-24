@@ -167,6 +167,10 @@ import {
   checkinNotIndexed,
   trackedKeywordsLine,
   trackedKeywordsOf,
+  rungPagePlan,
+  WRITABLE_RUNG,
+  type SitePageRow,
+  n8nSiteId,
 } from '@seo/shared';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
@@ -182,6 +186,8 @@ import { healGa4 } from './engineSite';
 import { linkStatusOf } from './linkBuilder';   // CR17-E (F9): the one link-building status model
 import { aiScheduleNextCheck, trackingStateOf } from './aiSchedule';   // CR17 review R5 L7: the one next AI check
 import { cycleIntentOf, loadCycleRows } from './cycles';
+import { draftAddressesFor } from './twoPages';   // CR23 (PLAN D5): what each written page improves and where it was planned
+import type { ContentItem } from '@seo/shared';
 
 // Dashboards: the n8n Data Tables of one domain (filtered server-side by `domain`), shaped for the client. JSON columns are parsed
 // here; the richer weekly reports (daily series, the question grid, the engine's own actions) come from the latest callback stored
@@ -668,7 +674,7 @@ export function rankSeries(rows: RankHistoryRow[]): { history: RankPoint[]; late
 
 export async function rankingsData(site: SiteRow): Promise<RankingsData> {
   const d = site.domain;
-  const [ladderRows, history, profiles, rkMons, kiComps] = await Promise.all([
+  const [ladderRows, history, profiles, rkMons, kiComps, planLogs, planPages] = await Promise.all([
     siteRows<LadderRow>('ladders', d, { max: 1000 }),
     siteRows<RankHistoryRow>('rankHistory', d, { sortBy: 'checked_at:asc', max: 5000 }),
     // B6 (pre-launch run 2026-10-21): the rungs the profile hold keeps from being written say so, as the Pipeline does
@@ -676,8 +682,21 @@ export async function rankingsData(site: SiteRow): Promise<RankingsData> {
     // CR17-F: the client's competitor choices, for the role of each site above you
     siteRows<MonitorsRow>('monitors', d, { max: 5 }).catch(() => [] as MonitorsRow[]),
     kiCompetitorRows(d),
+    // CR23 (PLAN.md D1): a rung's page plan (improve which page, or a new page), the run's own rule
+    siteRows<ContentLogRow>('contentLog', d, { sortBy: 'started_at:desc', max: 1000 }).catch(() => [] as ContentLogRow[]),
+    tableRows<SitePageRow>('pages', { filters: [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(d) }], max: 3000 }).catch(() => [] as SitePageRow[]),
   ]);
   const rkCtx = competitorSiteOf(site, Array.isArray(rkMons) ? rkMons[0] : undefined, kiComps);
+  const planSrc = { ladders: ladderRows, logs: planLogs, pages: planPages, market: String(site.country ?? ''), domain: d };
+  const improvesOf = (r: LadderRow): string => {
+    if (!WRITABLE_RUNG.has(s(r.status))) return '';
+    try {
+      const p = rungPagePlan(r, planSrc);
+      return p.action === 'improve' ? p.existingPageUrl : '';
+    } catch {
+      return '';
+    }
+  };
   const histBy = new Map<string, RankHistoryRow[]>();
   for (const h of history) {
     const k = `${h.ladder_id}|${s(h.keyword).toLowerCase()}`;
@@ -707,6 +726,7 @@ export async function rankingsData(site: SiteRow): Promise<RankingsData> {
           pageType: s(r.page_type),
           targetUrl: s(r.target_url),
           pageExists: b(r.page_exists),
+          existingPageUrl: improvesOf(r),
           status: s(r.status) || 'planned',
           months: s(r.months),
           latestPosition: series.latest,
@@ -784,7 +804,7 @@ export async function rankingsData(site: SiteRow): Promise<RankingsData> {
   ];
   const r = contentReadiness({ profile: profiles[0] ?? null, businessFacts: site.businessFacts });
   // CR17-I (F8): the one count of "tracked keywords" (ladder keywords + the own list, each search once)
-  const t = trackedKeywordsOf({ own: site.keywords, ladder: out.flatMap((l) => l.rungs.map((x) => ({ keyword: x.keyword, status: x.status }))) });
+  const t = trackedKeywordsOf({ own: site.keywords, ladder: out.flatMap((l) => l.rungs.map((x) => ({ keyword: x.keyword, status: x.status }))), market: site.country ?? '' });
   const tracked = { total: t.total, fromLadders: t.fromLadders, fromYourList: t.fromYourList, line: trackedKeywordsLine(t) };
   return { ladders: out, keywords, tracked, lineage: lineageList, readiness: { ready: r.ready, missingText: r.missingText, page: readinessPage(r) } };
 }
@@ -898,6 +918,11 @@ export function liveCheckFor(row: Pick<ContentLogRow, 'request_id' | 'keyword'>,
   return { at: c.receivedAt, passed: Math.min(c.passed, c.total), total: c.total, failed: c.failed.slice(0, 20), url: c.url, reportId: c.id, live: c.live, ...(c.imagesFound != null ? { imagesFound: c.imagesFound } : {}) };
 }
 
+/** CR23: the planned-address fields of a Content item, only those that are known (pure). */
+export function addressFields(a: { improvesUrl: string; plannedUrl: string; plannedSlug: string }): Pick<ContentItem, 'improvesUrl' | 'plannedUrl' | 'plannedSlug'> {
+  return { ...(a.improvesUrl ? { improvesUrl: a.improvesUrl } : {}), ...(a.plannedUrl ? { plannedUrl: a.plannedUrl } : {}), ...(a.plannedSlug ? { plannedSlug: a.plannedSlug } : {}) };
+}
+
 /** prod 2026-11-10: the old address a live page improves, when our daily check of the website saw it redirect permanently to the page. Pure. */
 export function movedFor(row: Pick<ContentLogRow, 'existing_page_url' | 'published_url'>, merged: readonly { from: string; to: string; at: string }[]): { from: string; at: string } | null {
   const from = s(row.existing_page_url).trim();
@@ -966,14 +991,17 @@ async function mergedPairs(siteId: string): Promise<{ from: string; to: string; 
 
 export async function contentData(org: OrgRow, site: SiteRow): Promise<ContentData> {
   const d = site.domain;
-  const [log, cadence, cases, profiles, generated] = await Promise.all([
+  const [log, cadence, cases, profiles, generated, ladderRows] = await Promise.all([
     siteRows<ContentLogRow>('contentLog', d, { sortBy: 'started_at:desc', max: 1000 }),
     siteRows<CadenceRow>('cadence', d, { max: 5 }),
     siteRows<CaseStudyRow>('caseStudies', d, { sortBy: 'created_at:desc', max: 200 }),
     siteRows<ProfileRow>('profiles', d, { max: 5 }),
     reportsList(org.id, { siteId: site.id, stages: ['content'], limit: 40 }),
+    // CR23 (PLAN D5): the ladder rows, for what each page was meant to improve and where it was planned (never fails the board)
+    siteRows<LadderRow>('ladders', d, { max: 2000 }).catch(() => [] as LadderRow[]),
   ]);
   const profile = profileFromRow(profiles[0]);
+  const addressesOf = draftAddressesFor(log, ladderRows);
   // H3 (2026-10-28): where each written page's review stands (questions, final version, approval, publishing); never fails the board
   const reviews = await import('./pageReview').then((m) => m.siteReviews(org.id, site)).catch(() => null);
   // prod 2026-11-10: what the publish check measured on the live page, and an old address the client redirected to it (never fails the board)
@@ -1015,6 +1043,7 @@ export async function contentData(org: OrgRow, site: SiteRow): Promise<ContentDa
       publishNote: s(r.publish_note),
       ...reviewOf(r),
       ...liveOf(r),
+      ...addressFields(addressesOf(r)),
     })),
     cadence: cadence[0] ? { pagesPerWeek: n(cadence[0].pages_per_week), status: s(cadence[0].status) } : null,
     caseStudies: cases.map((c) => ({
@@ -2097,7 +2126,7 @@ export function aiDecisionInputs(o: {
 }): AiQuestionInputs & { written: AiWrittenPage[]; ladderHeads: string[]; nextAiCheck: string } {
   const now = o.now ?? Date.now();
   const ladders = (o.ladders ?? []).filter((l) => !['archived', 'deleted', 'removed'].includes(s(l.status)));
-  const written = aiQuestionPages({ logs: o.logs, ladders, aiRuns: o.aiRuns?.questions, failed: o.aiRuns?.failed, moves: aiPermanentMoves(o.moves ?? []), now, inFlightHours: PAGE_IN_FLIGHT_HOURS });
+  const written = aiQuestionPages({ logs: o.logs, ladders, aiRuns: o.aiRuns?.questions, failed: o.aiRuns?.failed, moves: aiPermanentMoves(o.moves ?? []), now, inFlightHours: PAGE_IN_FLIGHT_HOURS, market: o.market });
   const ladderHeads = [...new Set(ladders.map((l) => s(l.head_keyword).toLowerCase().trim()).filter(Boolean))];
   return { written, ladderHeads, market: o.market, nextAiCheck: o.nextAiCheck ?? '' };
 }

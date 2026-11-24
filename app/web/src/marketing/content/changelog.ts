@@ -34,6 +34,26 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 
 export const changelog: ChangelogEntry[] = [
   {
+    date: '2026-11-24',
+    version: '4.19',
+    title: 'One search, one page, on every path',
+    summary:
+      'When a page on your website already answers a search, every way of writing (Write now, the weekly autopilot, AI answer pages) improves that page instead of starting a second one. Two pages for one search are found and made one, keyword ladders say honestly when they have run out of pages, and nothing planned goes missing without a reason.',
+    highlights: [
+      'One page for each search: when a page on your website already answers a search, every writing path (your Write now, the weekly autopilot, AI answer pages) improves that page instead of writing a second one, and pages we wrote for you count from the day they go live',
+      'A search with or without your country\'s name (for example with "UAE") is the same search, so we warn before a second page is written for it, and an AI question your ladder already covers improves that ladder\'s page',
+      'Keyword ladder pages now improve the page they say they improve: Write now on such a step rewrites that page at its own address. You can still choose a separate page; we tell you first that two pages for one search compete',
+      'A refresh never rewrites a page that belongs to another search: a page your keyword ladder holds is only improved for its own search, and a different search gets its own page or waits for your OK',
+      'When you report a page as published, we check it against every page of your website, including the pages we wrote for you, and tell you at once if another page already answers the same search, which page to keep and what to redirect',
+      'An improved page published at a new address no longer replaces the page it improves in your plan without a word: we keep both addresses on record and give you the redirect step to check, and the publish form shows which page a draft was written to improve',
+      'When two pages of your website answer the same search (including a copy such as an address ending in -2), the Pipeline says so, names the page to keep and the one to redirect, and checks the redirect every day. The page Google already shows is never redirected into a newer one',
+      'Keyword ladders never say every page is written when pages were left out: a ladder with nothing left to write names each page that was left out and why, and offers ways forward: add supporting pages from your keyword research, improve the main page, plan the ladder again, or stop here',
+      'Nothing goes missing without a word: when a planned page is not written in a weekly run, Coming up and the run\'s report say which one and why, and a page run that stops before it writes is closed by itself and its AI question goes back in line',
+      'Each AI question is answered by a page of its own search, and two questions of one search share one page',
+    ],
+    features: ['keyword-ladders', 'content', 'index-coverage', 'ai-growth', 'autopilot'],
+  },
+  {
     date: '2026-11-17',
     version: '4.18',
     title: 'Recommendations you can finish, and one number for each thing',

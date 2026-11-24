@@ -10,6 +10,7 @@
 /*__OWN_COVER__*/
 /*__READINESS__*/
 /*__LADDER_RULES__*/
+/*__SITE_PAGES__*/
 // Ladder mode: applies the AI relevance screen, assigns keywords to rungs by difficulty, builds one page per topic
 // cluster, maps internal links, matches existing pages, estimates the timeline and picks the pages to write now.
 // v4.8 (PIPELINE_FEATURE_SPEC §5.3-5.5): everything is measured against the site's REACH (stored 30 days in seo_cache, else measured from this
@@ -64,7 +65,15 @@ const topic_authority = reachTopic(rankedAll, head, reachInfo.reach, { domain, m
 const reach = topic_authority.reach;
 
 // ---- the site's other ladders (rule R1: one search, one page) ----
-const settingsRows = rowsOf('Load Domain Ladder Settings');
+// CR23-R2 (client report 2026-11-23, PLAN D7, review M1; build section 206): "Plan it again" sends the ladder it replaces (`replaces_ladder`).
+// That ladder stays exactly as it is until this plan is saved (Ladder Settings Rows archives it then, in the same run), so a re-plan that is
+// refused or dies leaves it untouched; for this plan it already counts as archived (its searches are free to be planned again, it is no
+// duplicate of the new ladder, it takes no active slot).
+const replacesLP = (() => { let v = ''; try { v = String(($('Normalize Input').first().json || {}).replaces_ladder || ''); } catch (e) { v = ''; }
+  v = v || String(base.replaces_ladder || ''); return /^lad_[A-Za-z0-9_-]{1,76}$/.test(v) && v !== ladderId ? v : ''; })();
+const settingsRows = (() => { const rs = rowsOf('Load Domain Ladder Settings'); if (!replacesLP) return rs;
+  const out = rs.map(r => String(r.ladder_id) === replacesLP ? { ...r, status: 'archived' } : r);
+  return out.some(r => String(r.ladder_id) === replacesLP) ? out : [...out, { ladder_id: replacesLP, status: 'archived' }]; })();
 const archived = new Set(settingsRows.filter(r => String(r.status || '').toLowerCase() === 'archived').map(r => String(r.ladder_id)));
 const others = rowsOf('Load Domain Ladders').filter(r => r.ladder_id && String(r.ladder_id) !== ladderId && reachDomain(r.domain) === reachDomain(domain) && !archived.has(String(r.ladder_id)));
 const otherHeads = new Map(); for (const r of others) { const h = String(r.head_keyword || (Number(r.rung) === 4 ? r.keyword : '') || '').toLowerCase().trim(); if (h && !otherHeads.has(String(r.ladder_id))) otherHeads.set(String(r.ladder_id), h); }
@@ -227,7 +236,11 @@ const invPages = [...(base.site_urls || []).map(u => ({ url: u, source: 'sitemap
   // KW-LADDER (review item 10): a page the title read just saw answer 404 / 410 enters the inventory with that status, so the gone rule
   // (SM.isGone) keeps it from being "the page to improve" (/ai-consultant answered 404 and still matched "ai consultant" by its address)
   ...((PAGE_TITLES || {}).failed || []).filter(f => f && f.url && [404, 410].includes(Number(f.status))).map(f => ({ url: f.url, title: '', source: 'sitemap', http_status: Number(f.status), status_at: String((PAGE_TITLES || {}).read_at || '9999') }))];
-const pageModel = SM.withPages(siteModel || SM.from({ domain }, {}), invPages);
+// CR23 fix round (REVIEW_ENGINE M7, PLAN D6): the plan reads the site's pages WITH our own published pages in them (SP.siteModel: the content
+// log's and the ladders' published pages, the day we see them), so a ladder planned in the week after one of our publishes never plans a new
+// page for a search our page already answers
+const pageModel = SP.siteModel(SM.withPages(siteModel || SM.from({ domain }, {}), invPages), rowsOf('Load Content Log (Ladder)').filter(r => reachDomain(r.domain) === reachDomain(domain)),
+  rowsOf('Load Domain Ladders').filter(r => reachDomain(r.domain) === reachDomain(domain)), { domain });
 // KW-LADDER (review item 15): an address the title read saw redirect to ANOTHER page (a retired URL sent home or elsewhere) is not a page
 // to improve: it leaves the inventory here and the plan says where it redirects
 const redirectedLP = ((PAGE_TITLES || {}).redirected || []).filter(r => r && r.url);
@@ -665,7 +678,8 @@ const avoidLP = (() => { const out = [];
       out.push({ keyword: String(r.keyword).toLowerCase().trim(), source: 'content log', why: 'our check advised against "' + String(r.keyword).trim() + '" when it was written on ' + String(r.started_at || r.createdAt || '').slice(0, 10) }); }
   for (const k of ((KI_LP && KI_LP.used) ? (KI_LP.avoid || []) : [])) out.push({ keyword: String(k).toLowerCase().trim(), source: 'keyword intelligence', why: 'keyword intelligence marks "' + k + '" as one to avoid' });
   return out; })();
-const avoidOfLP = (kw) => avoidLP.find(a => LRU.sameSearch(a.keyword, kw)) || null;
+const mkLP = String(base.country_iso || base.country || '');   // CR23 fix round (R3): every same-search question in the ladder's market
+const avoidOfLP = (kw) => avoidLP.find(a => LRU.sameSearch(a.keyword, kw, mkLP)) || null;
 const stoppedLP = [], definitionalLP = [];
 if (planned) for (const r of rungs) r.pages = r.pages.filter(pg => {
   const av = avoidOfLP(pg.keyword);
@@ -699,7 +713,7 @@ if (planned && plan_type !== 'direct' && rungs.some(r => r.pages.length)) {
   replanLP.commercial_before = rungs.some(r => r.pages.some(pg => LRU.isCommercial(stageOfLP(pg))));
   if (!replanLP.commercial_before) {
     const used = new Set([head, ...(top.supporting || []), ...rungs.flatMap(r => r.pages.flatMap(pg => [pg.keyword, ...(pg.supporting || []), ...((pg.keywords || []).map(k => k.keyword))]))].map(x => String(x || '').toLowerCase().trim()));
-    const cand = onTopic.filter(k => !used.has(String(k.keyword).toLowerCase().trim()) && !avoidOfLP(k.keyword) && !LRU.isDefinitional(k.keyword) && LRU.isCommercial(stageOfLP(k)) && !LRU.sameSearch(k.keyword, head))
+    const cand = onTopic.filter(k => !used.has(String(k.keyword).toLowerCase().trim()) && !avoidOfLP(k.keyword) && !LRU.isDefinitional(k.keyword) && LRU.isCommercial(stageOfLP(k)) && !LRU.sameSearch(k.keyword, head, mkLP))
       .sort((a, b) => b.opportunity - a.opportunity)[0] || null;
     if (cand) {
       const rr = Math.max(...rungs.filter(r => r.pages.length).map(r => r.rung), rungMap.get(cand.keyword) || 0, 1);
@@ -709,7 +723,7 @@ if (planned && plan_type !== 'direct' && rungs.some(r => r.pages.length)) {
         const total = rungs.reduce((n, r) => n + r.pages.length, 0);
         if (total >= CAP) { const last = [...rungs].reverse().find(r => r.pages.length); const out = last.pages.pop(); later.unshift({ keyword: out.keyword, volume: out.volume, kd: out.kd, held_back: true }); }
         rung.pages.push(pg);
-        later.splice(0, later.length, ...later.filter(l => !LRU.sameSearch(l.keyword, cand.keyword)));
+        later.splice(0, later.length, ...later.filter(l => !LRU.sameSearch(l.keyword, cand.keyword, mkLP)));
         replanLP.added = { keyword: pg.keyword, rung: rr, stage: stageOfLP(cand) };
         replanLP.note = 'The supporting pages had no page for people comparing or choosing a provider, so "' + pg.keyword + '" (' + LRU.stageText(stageOfLP(cand)) + ') was added as the last step before the main page.';
       }
@@ -764,7 +778,13 @@ const head_guard = (() => { if (!planned) return null;
   Object.assign(top, { target_url: g.to, exists: !!g.exists, status: g.exists ? 'improve' : 'new', existing_source: g.exists ? 'sitemap' : null,
     existing_confidence: g.exists && com && LRU.urlKey(com.url) === LRU.urlKey(g.to) ? (com.confidence ?? null) : null, existing_evidence: g.exists ? (com && LRU.urlKey(com.url) === LRU.urlKey(g.to) ? com.evidence || '' : 'the original of ' + LRU.pathOf(g.was)) : '' });
   return g; })();
-const one_url = planned ? LRU.oneUrl([top, ...rungPages], (kw) => plannedUrl(kw, kw === top.keyword ? 'Service Page' : ((rungPages.find(x => x && x.keyword === kw) || {}).page_type || 'Service Page'))) : { pages: [], moved: [] };
+// CR23 (D10, devaicon.com rungs 51 / 52 / 53 kept apart for one hire search): a rung of the SAME search as an earlier page of the plan (the main
+// page first) is given that page's address, so LRU.oneUrl below joins it as a supporting keyword instead of planning a second page for the search
+{ const mkJ = String(base.country_iso || base.country || ''); const seenJ = [top];
+  for (const p of rungPages) { if (!p || !p.keyword) continue; const into = seenJ.find(o => o && o.target_url && LRU.sameSearch(o.keyword, p.keyword, mkJ));
+    if (into && p.target_url && LRU.urlKey(p.target_url) !== LRU.urlKey(into.target_url)) p.target_url = into.target_url; else seenJ.push(p); } }
+// CR23 (D2 / D10): two rungs of ONE search share one page (the second joins it as a supporting keyword), with the market's own country words ignored
+const one_url = planned ? LRU.oneUrl([top, ...rungPages], (kw) => plannedUrl(kw, kw === top.keyword ? 'Service Page' : ((rungPages.find(x => x && x.keyword === kw) || {}).page_type || 'Service Page')), String(base.country_iso || base.country || '')) : { pages: [], moved: [] };
 if (planned) { const keepK = new Set(one_url.pages.filter(Boolean).map(p => p.keyword)); for (const r of rungs) r.pages = r.pages.filter(p => keepK.has(p.keyword)); rungPages = rungs.flatMap(r => r.pages); }
 // what each page is and why it sits at its address, in the client's words (the app's ladder page shows it per rung)
 for (const p of (planned ? [...rungPages, top] : [])) {

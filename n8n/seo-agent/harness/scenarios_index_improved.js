@@ -152,8 +152,11 @@ module.exports = async (ctx) => {
     check('improvementsOf keeps the published rows only: one at the address it improved (to = \'\'), one at another address (url = the improved page, to = where it went live)',
       Array.isArray(imps) && imps.length === 2 && /industries\/bfsi$/.test(imps[0].url) && imps[0].to === '' && imps[0].at === REPORTED && /industries\/bfsi\/$/.test(imps[1].url) && /\/elsewhere$/.test(imps[1].to), J(imps));
     const mv = (o) => T(() => IX.improveState({ url: PAGE, state: 'not_indexed', cause: 'crawled_not_indexed', improved_at: REPORTED, improved_to: W + '/services/industries-bfsi', last_crawl: '2026-10-30T08:00:00Z', ...o }));
-    check('an improvement live at another address = moved (whatever Google read since); at the same address (other host form) = not moved; in search = nothing', mv({}) === 'moved' && mv({ last_crawl: '2026-11-07T00:00:00Z' }) === 'moved'
-      && mv({ improved_to: 'https://example.com/industries/bfsi/' }) === 'waiting' && mv({ state: 'indexed', cause: '' }) === '', J([mv({}), mv({ improved_to: 'https://example.com/industries/bfsi/' }), mv({ state: 'indexed', cause: '' })]));
+    // CR23 (build section 203, techand.ai 2026-11-18): this check said "in search = nothing", which was the defect itself: an indexed page whose
+    // improved version went live at another address while it still answers is two pages of one search in Google. It is `moved` now; once we
+    // read a redirect (or it is gone) it is nothing.
+    check('an improvement live at another address = moved (whatever Google read since, in search too while the old address still answers); at the same address (other host form) = not moved; in search and redirected = nothing', mv({}) === 'moved' && mv({ last_crawl: '2026-11-07T00:00:00Z' }) === 'moved'
+      && mv({ improved_to: 'https://example.com/industries/bfsi/' }) === 'waiting' && mv({ state: 'indexed', cause: '' }) === 'moved' && mv({ state: 'indexed', cause: '', final_url: W + '/services/industries-bfsi', http_status: 200 }) === '' && mv({ state: 'indexed', cause: '', http_status: 301, fetch_at: '2026-11-07T00:00:00Z' }) === '', J([mv({}), mv({ improved_to: 'https://example.com/industries/bfsi/' }), mv({ state: 'indexed', cause: '' })]));
   });
   // =================================================================================================================================
   await guard('IXI4 improvement published at another address', async () => {

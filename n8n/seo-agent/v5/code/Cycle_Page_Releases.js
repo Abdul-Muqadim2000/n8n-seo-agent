@@ -12,4 +12,9 @@ try { released = new Set($('Release Dead Runs').all().map(i => i.json || {}).fil
 const release = ($('Cycle Plan').first().json.release || []).filter(r => r && released.has(String(r.run_id)));
 let rows = []; try { rows = $input.all().map(i => i.json || {}).filter(r => r && r.request_id && !r.error); } catch (e) { rows = []; }
 const out = CYC.pageReleases(release, rows);
+// CR23-F (client report 2026-11-23, techand.ai rows 61-63 / question 23): every sweep, not only one that released a ledger row, a page row still
+// `started` CYC.DEAD_PAGE_HOURS after its run began with nothing of the run open in the ledger is closed too (CYC.deadPages). Never in plan_only.
+let mode = 'plan_only'; try { mode = String($('Cycle Plan').first().json.mode || 'plan_only'); } catch (e) { mode = 'plan_only'; }
+let ledger = []; try { ledger = $('Load Run Ledger (Cycle)').all().map(i => i.json || {}); } catch (e) { ledger = null; }
+if (mode === 'start' && Array.isArray(ledger) && !ledger.some(r => r && r.error)) out.push(...CYC.deadPages(rows, ledger, { now: new Date().toISOString(), skip: out.map(r => r.request_id) }));
 return out.length ? out.map(r => ({ json: r })) : [{ json: { skip: true } }];

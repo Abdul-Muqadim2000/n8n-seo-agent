@@ -319,6 +319,8 @@ function ComingUpPanel({ view, cycle, onWrite, live }: { view: ComingUpView; cyc
           </>
         )}
         {(view.approvedNotWritten ?? []).length > 0 && <NotWritten list={view.approvedNotWritten} past={done} />}
+        {/* CR23-F: a page the plan said would be written on its own and the run did not write keeps a line with its reason */}
+        {done && (view.dropped ?? []).length > 0 && <PlanDropped list={view.dropped ?? []} />}
         {!done && view.refused.length > 0 && <Refused list={view.refused} />}
       </div>
     </Panel>
@@ -389,6 +391,22 @@ export function NotWritten({ list, past = false }: { list: ComingUpView['approve
       <ul className="mt-1 space-y-1">
         {list.map((x) => (
           <li key={`${x.keyword}:${x.reason}`} className="text-[13px] leading-snug">
+            {x.message}
+          </li>
+        ))}
+      </ul>
+    </Callout>
+  );
+}
+
+/** CR23-F: the plan's automatic pages the finished run did not write, each with its reason (never silently gone). */
+export function PlanDropped({ list }: { list: NonNullable<ComingUpView['dropped']> }) {
+  const title = list.length === 1 ? 'One planned page was not written in that run' : `${list.length} planned pages were not written in that run`;
+  return (
+    <Callout tone="info" title={title}>
+      <ul className="mt-1 space-y-1">
+        {list.map((x) => (
+          <li key={x.itemKey || x.keyword} className="text-[13px] leading-snug">
             {x.message}
           </li>
         ))}
