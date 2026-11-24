@@ -18,6 +18,8 @@ const replan = !!(own && (lad || []).some(r => String(r.ladder_id) === own));   
 const dupOf = () => {
   if (!lad || !lad.length || replan) return null;   // not read (or no ladder yet): Ladder Plan judges it
   const archived = (rowsOf('Load Ladder Settings (Dup Check)') || []).filter(r => String(r.status || '').toLowerCase() === 'archived').map(r => String(r.ladder_id));
+  // CR23-R2 (PLAN D7, review M1, section 206): the ladder a re-plan replaces is archived only when the new plan is saved; until then it is no duplicate
+  const rep = String(d.replaces_ladder || ''); if (/^lad_[A-Za-z0-9_-]{1,76}$/.test(rep) && rep !== own) archived.push(rep);
   return LDUP.byWords(d.keyword, lad, { ladder_id: own, domain: d.domain, archived }); };
 const m = dupOf();
 if (m) return [{ json: { ...d, validation_error: LDUP.message(m, String(d.keyword || '').toLowerCase().trim()),

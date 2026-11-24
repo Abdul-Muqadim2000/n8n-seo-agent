@@ -76,6 +76,19 @@ describe('Ways forward on the ladder page', () => {
     expect(strip(render({ ...WF, candidates: [], candidatesNote: 'No keyword research is on file for this website, so there is nothing to suggest yet. Type your own search, or plan the ladder again.' }))).toContain('No keyword research is on file for this website');
   });
 
+  // CR23-R2 (review M1 / M3 copy): the panel says what the server does: the ladder stays as it is until the new plan is saved
+  it('plan it again: this ladder stays as it is until the new plan is saved; while a new plan is being made it is not offered twice', () => {
+    const t = strip(render(WF));
+    expect(t).toContain('This ladder stays as it is until the new plan is saved; then it is archived');
+    expect(t).toContain('If no new plan can be made, nothing changes here.');
+    expect(t).not.toMatch(/archived when the new plan arrives/);
+    const going = strip(render({ ...WF, replanRunId: 'run-1' }));
+    expect(going).toContain('A new plan is being made. This ladder is archived when it is saved.');
+    expect(going).not.toMatch(/Plan it again \(about|>Plan it again</);
+    expect((going.match(/Plan it again/g) ?? []).length).toBe(1);   // the step title only, no button
+    expect(going).not.toMatch(tell);
+  });
+
   it('the status badge has words for "No pages left"', () => {
     expect(LADDER_STATUS.no_pages_left.label).toBe('No pages left');
     expect(LADDER_STATUS.no_pages_left.hint).not.toMatch(tell);

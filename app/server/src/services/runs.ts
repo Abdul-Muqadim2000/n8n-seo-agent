@@ -64,7 +64,7 @@ import { badRequest, conflict, forbidden, HttpError, notFound } from '../lib/err
 import { insertRows, invalidateSite, rows as n8nRows, siteRows, startRun, updateRows } from '../n8n/client';
 import { assertGa4ForDomain } from './google';
 import { extractFiles, shownFileKind } from './files';
-import { applyLadderPrefs, markLadderWon, restoreLadderStatus } from './ladderSettings';
+import { applyLadderPrefs, archiveReplacedLadder, markLadderWon } from './ladderSettings';
 import { deliverReport } from './reportDelivery';
 import { emitForCallback, emitRunsFailed } from './webhooks';
 import { engineCostTable } from './engineCost';
@@ -238,6 +238,9 @@ export interface CreateRunOptions {
   warnings?: Warning[];
   /** the request, for the audit row of a "Continue anyway" */
   req?: FastifyRequest | null;
+  /** CR23-R2 (PLAN D7, review M1): only the "Plan it again" route: the ladder a ladder run's plan replaces. A caller's own `replacesLadder`
+   *  is never trusted (dropped); this one is kept on the run's input BEFORE the start and sent to the engine as replaces_ladder */
+  replacesLadder?: string;
 }
 
 /** CR23: the run's warnings with the page plan's own (a separate page chosen on purpose, another page than the ladder's, a page of another
@@ -300,6 +303,9 @@ export async function createRunWithMeta(a: OrgAccess, input: RunInput, opts: Cre
   const kiRun = await assertKiRunAllowed(input, site, user);
   const free = !!opts.free || kiRun.trial;
   input = ladderChoice(inputForRole(input, a.role, { planOnly: !!opts.proposalId }), auto);
+  // CR23-R2 (review M1 / L5): the ladder a re-plan replaces comes from the route only, and is on the input before anything starts (the stored run
+  // input, the warnings that leave that ladder out, the engine's body)
+  if (input.mode === 'ladder') input = { ...input, replacesLadder: opts.replacesLadder || undefined };
 
   // P1 (2026-10-20, rehearsal §4 item 1): an Auto ladder start on a website without its author profile or business facts keeps its plan, and
   // the engine holds the first page (Ladder Plan, v5/code/_readiness.js) until both are on file: the run is quoted for the plan alone, and
@@ -907,16 +913,19 @@ export function ladderPrefsOf(stage: string, body: Record<string, unknown>, run:
 }
 
 /**
- * CR23-L (client report 2026-11-23, PLAN D7): "Plan it again" archived the old ladder before its ladder run started (routes/ladders.ts); when
- * that run's plan comes back refused (`planned: false`), the old ladder is put back to the status it had. -> { ladderId, status } or null. Pure.
+ * CR23-R2 (client report 2026-11-23, PLAN D7, review M1): "Plan it again" leaves the old ladder exactly as it is until the new plan is saved.
+ * The ladder_plan callback of that run that planned a NEW ladder (`planned` not false, a ladder id other than the old one) archives the old
+ * ladder (archiveReplacedLadder checks the new ladder's rows are stored; the engine has normally archived it already in the same run). A refused
+ * plan, a failed, canceled or expired run: nothing to do, nothing to restore. -> { oldId, newId } or null. Pure.
  */
-export function replanRestoreOf(stage: string, body: Record<string, unknown>, run: { mode: string; input: Record<string, unknown> } | null): { ladderId: string; status: string } | null {
+export function replanArchiveOf(stage: string, body: Record<string, unknown>, run: { mode: string; input: Record<string, unknown> } | null): { oldId: string; newId: string } | null {
   if (stage !== 'ladder_plan' || run?.mode !== 'ladder') return null;
-  const r = run.input?.replacesLadder as { id?: unknown; status?: unknown } | undefined;
-  const id = typeof r?.id === 'string' ? r.id : '';
-  if (!LADDER_ID_RE.test(id) || id === '_site') return null;
-  if (!(body.planned === false || body.planned === 'false')) return null;
-  return { ladderId: id, status: typeof r?.status === 'string' && r.status ? r.status : 'active' };
+  const oldId = typeof run.input?.replacesLadder === 'string' ? run.input.replacesLadder : '';
+  if (!LADDER_ID_RE.test(oldId) || oldId === '_site') return null;
+  if (body.planned === false || body.planned === 'false') return null;
+  const newId = typeof body.ladder_id === 'string' ? body.ladder_id.trim() : '';
+  if (!LADDER_ID_RE.test(newId) || newId === '_site' || newId === oldId) return null;
+  return { oldId, newId };
 }
 
 /** The ladder a rank-tracker callback reports as won (`won: true`), else null. */
@@ -1182,9 +1191,9 @@ export async function ingestCallback(
   let prefsApplied: boolean | undefined;
   const prefs = ladderPrefsOf(stage, body, run);
   if (prefs && site?.verifiedAt) prefsApplied = await applyLadderPrefs(site, prefs.ladderId, prefs.prefs).catch(() => false);
-  // CR23-L: a re-plan whose plan was refused gives the old ladder back its status
-  const restore = replanRestoreOf(stage, body, run);
-  if (restore && site?.verifiedAt) await restoreLadderStatus(site, restore.ladderId, restore.status).catch(() => false);
+  // CR23-R2: the plan of a re-plan is saved: the ladder it replaces is archived now (never before)
+  const replaced = replanArchiveOf(stage, body, run);
+  if (replaced && site?.verifiedAt) await archiveReplacedLadder(site, replaced.oldId, replaced.newId).catch((err) => deliveryLog.error({ err: String(err), ladderId: replaced.oldId }, 'replaced ladder not archived'));
   // keyword-first: the "Coming up" plan is kept (and e-mailed once a week); a cadence report may make a queued ladder active (its keyword
   // is checked again when it was planned long ago); a won or finished ladder makes room for the next keyword. None of it may lose the
   // callback just stored, so each is logged and swallowed.

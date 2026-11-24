@@ -643,7 +643,8 @@ const refreshLadder = (qc: ReturnType<typeof useQueryClient>, siteId: string, la
 export function useAddLadderKeyword(orgId: string, siteId: string, ladderId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (keyword: string) => api<LadderCard>(`/api/orgs/${orgId}/sites/${siteId}/ladders/${encodeURIComponent(ladderId)}/keywords`, { method: 'POST', body: { keyword } }),
+    // CR23-R2 (review L4): the page's row says it was added from the ladder's ways forward (keyword-first "Add to my ladder" sends no `from`)
+    mutationFn: (keyword: string) => api<LadderCard>(`/api/orgs/${orgId}/sites/${siteId}/ladders/${encodeURIComponent(ladderId)}/keywords`, { method: 'POST', body: { keyword, from: 'ways_forward' } }),
     onSuccess: () => refreshLadder(qc, siteId, ladderId),
   });
 }
@@ -657,11 +658,12 @@ export function useArchiveLadder(orgId: string, siteId: string, ladderId: string
   });
 }
 
-/** "Plan it again from your keyword research": a ladder run for the same main keyword; the old ladder is archived -> the run's id. */
+/** "Plan it again from your keyword research": a ladder run for the same main keyword; the old ladder stays as it is until the new plan is saved,
+ *  then it is archived -> the run's id (`replayed`: a new plan was already being made, that run). */
 export function useReplanLadder(orgId: string, siteId: string, ladderId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api<{ runId: string }>(`/api/orgs/${orgId}/sites/${siteId}/ladders/${encodeURIComponent(ladderId)}/replan`, { method: 'POST', body: {} }),
+    mutationFn: () => api<{ runId: string; replayed?: true }>(`/api/orgs/${orgId}/sites/${siteId}/ladders/${encodeURIComponent(ladderId)}/replan`, { method: 'POST', body: {} }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org', orgId, 'runs'] });
       qc.invalidateQueries({ queryKey: [...qk.org(orgId), 'usage'] });

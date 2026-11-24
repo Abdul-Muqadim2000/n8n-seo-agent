@@ -28,6 +28,10 @@ const row = (o) => ({ ladder_id: o.ladder_id, site_id, domain, head_keyword: o.h
 let req = {}; try { req = $('Normalize Input').first().json || {}; } catch (e) { req = {}; }
 const reqChosen = CHOSEN.includes(lc(req.chosen_by)) ? lc(req.chosen_by) : (CHOSEN.includes(lc(d.chosen_by)) ? lc(d.chosen_by) : '');
 const reqMode = ['auto', 'manual'].includes(lc(req.ladder_mode)) ? lc(req.ladder_mode) : (['auto', 'manual'].includes(lc(d.ladder_mode)) ? lc(d.ladder_mode) : '');
+// CR23-R2 (client report 2026-11-23, PLAN D7, review M1; build section 206): "Plan it again" names the ladder it replaces. That ladder is
+// archived HERE, in the same run, once this new plan is stored (never before: a re-plan that is refused or dies leaves it exactly as it was).
+// Only a ladder of this website, never the new ladder itself; its other settings (mode, priority) are kept.
+const replaces = (() => { const v = String(req.replaces_ladder || ''); return /^lad_[A-Za-z0-9_-]{1,76}$/.test(v) && v !== id ? v : ''; })();
 // the site's other ladders (from seo_ladders), oldest first
 const starts = new Map();
 // F-KW (2026-10-20, finding 9): a back-filled row takes the chooser its ladder's OWN rows carry (the ladder run writes chosen_by there first);
@@ -39,10 +43,14 @@ const existing = [...starts.entries()].map(([lid, x]) => ({ ladder_id: lid, star
 let top = Math.max(0, ...[...settingOf.values()].map(r => prio(r) || 0));   // every priority of the site, the app's own row for this ladder included
 const out = [];
 // CR23-L (D13, devaicon.com settings 12): an archived ladder is never written again here (its status could only come back as active)
-for (const e of existing.filter(e => !prio(e.st) && lc(e.st && e.st.status) !== 'archived').sort((a, b) => a.start.localeCompare(b.start) || a.ladder_id.localeCompare(b.ladder_id))) {
+for (const e of existing.filter(e => !prio(e.st) && lc(e.st && e.st.status) !== 'archived' && e.ladder_id !== replaces).sort((a, b) => a.start.localeCompare(b.start) || a.ladder_id.localeCompare(b.ladder_id))) {
   top += 1;
   out.push(row(e.st ? { ...e.st, priority: top, chosen_by: lc(e.st.chosen_by) || rowChooser.get(e.ladder_id) || '' } : { ladder_id: e.ladder_id, head_keyword: e.head, mode: '', priority: top, status: '', plan_type: '', reach: null, source: 'system', chosen_by: rowChooser.get(e.ladder_id) || '' }));   // '' only for a legacy ladder
 }
+const replaced = replaces ? existing.find(e => e.ladder_id === replaces) || null : null;
+if (replaced && lc(replaced.st && replaced.st.status) !== 'archived')
+  out.push(row(replaced.st ? { ...replaced.st, status: 'archived', chosen_by: lc(replaced.st.chosen_by) || rowChooser.get(replaced.ladder_id) || '' }
+    : { ladder_id: replaced.ladder_id, head_keyword: replaced.head, mode: '', priority: null, status: 'archived', plan_type: '', reach: null, source: 'system', chosen_by: rowChooser.get(replaced.ladder_id) || '' }));
 const own = settingOf.get(id) || null;
 const siteMode = siteRow && ['auto', 'manual'].includes(lc(siteRow.mode)) ? lc(siteRow.mode) : 'auto';
 out.push(row({ ladder_id: id, head_keyword: (L.head || {}).keyword || d.keyword || '', mode: reqMode || (own && ['auto', 'manual'].includes(lc(own.mode)) ? lc(own.mode) : siteMode),

@@ -3362,7 +3362,15 @@ const topic_authority = reachTopic(rankedAll, head, reachInfo.reach, { domain, m
 const reach = topic_authority.reach;
 
 // ---- the site's other ladders (rule R1: one search, one page) ----
-const settingsRows = rowsOf('Load Domain Ladder Settings');
+// CR23-R2 (client report 2026-11-23, PLAN D7, review M1; build section 206): "Plan it again" sends the ladder it replaces (`replaces_ladder`).
+// That ladder stays exactly as it is until this plan is saved (Ladder Settings Rows archives it then, in the same run), so a re-plan that is
+// refused or dies leaves it untouched; for this plan it already counts as archived (its searches are free to be planned again, it is no
+// duplicate of the new ladder, it takes no active slot).
+const replacesLP = (() => { let v = ''; try { v = String(($('Normalize Input').first().json || {}).replaces_ladder || ''); } catch (e) { v = ''; }
+  v = v || String(base.replaces_ladder || ''); return /^lad_[A-Za-z0-9_-]{1,76}$/.test(v) && v !== ladderId ? v : ''; })();
+const settingsRows = (() => { const rs = rowsOf('Load Domain Ladder Settings'); if (!replacesLP) return rs;
+  const out = rs.map(r => String(r.ladder_id) === replacesLP ? { ...r, status: 'archived' } : r);
+  return out.some(r => String(r.ladder_id) === replacesLP) ? out : [...out, { ladder_id: replacesLP, status: 'archived' }]; })();
 const archived = new Set(settingsRows.filter(r => String(r.status || '').toLowerCase() === 'archived').map(r => String(r.ladder_id)));
 const others = rowsOf('Load Domain Ladders').filter(r => r.ladder_id && String(r.ladder_id) !== ladderId && reachDomain(r.domain) === reachDomain(domain) && !archived.has(String(r.ladder_id)));
 const otherHeads = new Map(); for (const r of others) { const h = String(r.head_keyword || (Number(r.rung) === 4 ? r.keyword : '') || '').toLowerCase().trim(); if (h && !otherHeads.has(String(r.ladder_id))) otherHeads.set(String(r.ladder_id), h); }

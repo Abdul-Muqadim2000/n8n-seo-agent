@@ -1366,6 +1366,9 @@ export interface PipelineData {
     /** CR23 review M2: rungs stopped (our check advised against them) or failed, with their reason: a keyword typed elsewhere is not written as
      *  that ladder page (only its own "Write it anyway" / "Write it again" does), and the form says so */
     stopped?: { keyword: string; rung: number; pageNo: number; status: 'stopped' | 'failed'; reason: string }[];
+    /** CR23-R2 (review M3): an archived (or deleted) ladder: it writes nothing and claims no search, so no duplicate or overlap warning names
+     *  it (`activeLadders`); its live pages are still rank-checked every week (the "already checked by a ladder" warning still counts it) */
+    archived?: true;
   }[];
   /** v4.8 Pipeline home (PIPELINE_FEATURE_SPEC.md §4.1): one card per keyword ladder, in priority order */
   ladderCards: LadderCard[];
@@ -1623,6 +1626,8 @@ export interface LadderWaysForward {
   mainChangedAt: string;
   /** plan it again: the main keyword and its market (the run costs a ladder plan; the panel quotes it) */
   replan: { keyword: string; country: string } | null;
+  /** CR23-R2: a new plan of this ladder is being made (the run's id): this ladder stays as it is until that plan is saved, then it is archived */
+  replanRunId?: string;
   /** the weekly rank check's own proposal for a stuck ladder (G32), when it made one */
   proposal: { headline: string; reason: string; options: { action: string; title: string; detail: string }[] } | null;
 }

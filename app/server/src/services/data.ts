@@ -918,12 +918,12 @@ export function liveCheckFor(row: Pick<ContentLogRow, 'request_id' | 'keyword'>,
   return { at: c.receivedAt, passed: Math.min(c.passed, c.total), total: c.total, failed: c.failed.slice(0, 20), url: c.url, reportId: c.id, live: c.live, ...(c.imagesFound != null ? { imagesFound: c.imagesFound } : {}) };
 }
 
-/** prod 2026-11-10: the old address a live page improves, when our daily check of the website saw it redirect permanently to the page. Pure. */
 /** CR23: the planned-address fields of a Content item, only those that are known (pure). */
 export function addressFields(a: { improvesUrl: string; plannedUrl: string; plannedSlug: string }): Pick<ContentItem, 'improvesUrl' | 'plannedUrl' | 'plannedSlug'> {
   return { ...(a.improvesUrl ? { improvesUrl: a.improvesUrl } : {}), ...(a.plannedUrl ? { plannedUrl: a.plannedUrl } : {}), ...(a.plannedSlug ? { plannedSlug: a.plannedSlug } : {}) };
 }
 
+/** prod 2026-11-10: the old address a live page improves, when our daily check of the website saw it redirect permanently to the page. Pure. */
 export function movedFor(row: Pick<ContentLogRow, 'existing_page_url' | 'published_url'>, merged: readonly { from: string; to: string; at: string }[]): { from: string; at: string } | null {
   const from = s(row.existing_page_url).trim();
   const to = s(row.published_url).trim();

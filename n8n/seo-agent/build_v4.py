@@ -14345,6 +14345,21 @@ assert [t['node'] for t in conns['Load Pages (Published)']['main'][0]] == ['Upda
 log('CR23 (section 203, package E2): one "which page does it improve" rule on the publish path (SP.improvesOf), the ladder row keeps improves_url and gets moved_from / consolidate_json (a copy address is never its target), the content log keeps the live title / heading, the page inventory has our page at once (Save Page Row (Published)), "One page for this search" advice at publish time, the owner search read before "carries both keywords", Originality says "not checked" without a page list')
 
 # =============================================================================
+# CR23-R2 (2026-11-24, client report CR23 review REVIEW_APP M1 / M2, PLAN D7; build section 206): "Plan it again" archives the old ladder
+# only when the new plan is SAVED. The app no longer archives before the run: it sends the ladder the plan replaces as `replaces_ladder`
+# (exact key, after the fuzzy-matched head). Ladder Duplicate (Words) and Ladder Plan treat that ladder as archived for this plan (no
+# duplicate refusal, its searches free, no active slot), and Ladder Settings Rows archives it in the same run, only once the new ladder's
+# rows are stored. A re-plan that is refused or dies leaves the old ladder exactly as it was.
+# =============================================================================
+patch('Normalize Input', "    market_ack: p2.market_ack === true,",
+      "    replaces_ladder: /^lad_[A-Za-z0-9_-]{1,76}$/.test(String(p2.replaces_ladder || '').trim()) ? String(p2.replaces_ladder).trim() : '',   // CR23-R2 (section 206): the ladder a re-plan replaces (archived when the new plan is saved)\n"
+      "    market_ack: p2.market_ack === true,")
+assert "rep !== own) archived.push(rep);" in code('Ladder Duplicate (Words)'), 'section 206: Ladder Duplicate (Words) refuses a re-plan as a duplicate of the ladder it replaces'
+assert "{ ...r, status: 'archived' }" in code('Ladder Plan') and 'const replacesLP = ' in code('Ladder Plan'), 'section 206: Ladder Plan counts the replaced ladder as a live ladder'
+assert "const replaces = " in code('Ladder Settings Rows') and "status: 'archived', chosen_by" in code('Ladder Settings Rows') and "if (!id || L.planned === false || !stored) return [{ json: { skip: true } }];" in code('Ladder Settings Rows'), 'section 206: Ladder Settings Rows does not archive the replaced ladder (or not only after the new plan is stored)'
+log('CR23-R2 (section 206): a re-plan names the ladder it replaces (replaces_ladder); it is no duplicate for the new plan, and Ladder Settings Rows archives it only once the new plan is stored')
+
+# =============================================================================
 # 9. WRITE
 # =============================================================================
 # A-28 / B-8 (2026-10-18): the count bodies of sections 62 / 76 carry a placeholder where the agent's system message and parser tool go;

@@ -517,6 +517,7 @@ return [{
     ai_target,
     hold_ack: (p2.hold_ack && typeof p2.hold_ack === 'object' && !Array.isArray(p2.hold_ack)) ? { score: Number.isFinite(Number(p2.hold_ack.score)) && p2.hold_ack.score !== '' && p2.hold_ack.score != null ? Math.round(Number(p2.hold_ack.score)) : null } : (p2.hold_ack === true ? { score: null } : null),   // W0-D (section 153): the client chose "Write it anyway"
     page_choice: String(p2.page_choice || '').trim().toLowerCase() === 'new' ? 'new' : '',   // CR23 (section 202): the person chose a separate page on purpose (the only way to a second page for one search)
+    replaces_ladder: /^lad_[A-Za-z0-9_-]{1,76}$/.test(String(p2.replaces_ladder || '').trim()) ? String(p2.replaces_ladder).trim() : '',   // CR23-R2 (section 206): the ladder a re-plan replaces (archived when the new plan is saved)
     market_ack: p2.market_ack === true,   // LADDER PACKAGE (section 183): the client chose another market than the website's on purpose
     force_content: !!p2.force_content,
     publish_wordpress: !!CONFIG.wordpress_publish && !!wordpress_url,

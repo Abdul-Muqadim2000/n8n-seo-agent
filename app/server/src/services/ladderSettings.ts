@@ -238,19 +238,20 @@ export function assertLadderOfSite(ladders: LadderRow[], ladderId: string) {
 /**
  * CR23-L (D13, devaicon.com settings row 12): a ladder archived by the 11-10 repair came back `active` the next day in the same millisecond as
  * another ladder's settings write (a bulk write / reorder). No write of the app may change an archived ladder's status except an explicit
- * archive or the re-plan's own restore (`unarchive`); its other columns (priority, mode) may still change. Pure.
+ * archive; its other columns (priority, mode) may still change. CR23-R2 (review M2): there is no way back to active at all any more (the
+ * re-plan's restore is gone: a re-plan never archives before its new plan is saved, so it has nothing to put back). Pure.
  */
-export function keepArchived(writes: SettingsWrite[], settings: LadderSettingsRow[], unarchive: readonly string[] = []): SettingsWrite[] {
+export function keepArchived(writes: SettingsWrite[], settings: LadderSettingsRow[]): SettingsWrite[] {
   const archived = new Set(settings.filter((r) => String(r.status || '').trim().toLowerCase() === 'archived').map((r) => String(r.ladder_id)));
   return writes.flatMap((w) => {
-    if (!archived.has(w.ladderId) || unarchive.includes(w.ladderId) || !('status' in w.data) || String(w.data.status).toLowerCase() === 'archived') return [w];
+    if (!archived.has(w.ladderId) || !('status' in w.data) || String(w.data.status).toLowerCase() === 'archived') return [w];
     const data = Object.fromEntries(Object.entries(w.data).filter(([k]) => k !== 'status'));
     return Object.keys(data).some((k) => k !== 'updated_at') ? [{ ...w, insert: false, data }] : [];
   });
 }
 
-async function apply(site: SiteRow, writes0: SettingsWrite[], settings: LadderSettingsRow[] = [], unarchive: readonly string[] = []) {
-  const writes = keepArchived(writes0, settings, unarchive);
+async function apply(site: SiteRow, writes0: SettingsWrite[], settings: LadderSettingsRow[] = []) {
+  const writes = keepArchived(writes0, settings);
   if (!writes.length) return;
   await ensureTable('ladderSettings', LADDER_SETTINGS_COLUMNS);
   // one ladder at a time: n8n's upsert runs in a transaction per call
@@ -287,9 +288,8 @@ export async function reorderLadders(site: SiteRow, ladderIds: string[]): Promis
 }
 
 /**
- * CR23-L (PLAN D7, "Stop here"): archives a ladder: no new pages, its live pages keep their weekly rank check. Also the first step of "Plan it
- * again" (the engine's duplicate checks leave archived ladders out, so the new plan of the same main keyword is not refused). -> the status
- * before, so a re-plan that is refused can put it back.
+ * CR23-L (PLAN D7, "Stop here"): archives a ladder: no new pages, its live pages keep their weekly rank check. -> the status before (audited by
+ * the caller). "Plan it again" never archives up front (CR23-R2): see archiveReplacedLadder.
  */
 export async function archiveLadder(site: SiteRow, ladderId: string): Promise<{ from: string }> {
   const cur = await current(site);
@@ -301,13 +301,26 @@ export async function archiveLadder(site: SiteRow, ladderId: string): Promise<{ 
   return { from };
 }
 
-/** CR23-L: a re-plan that did not happen (its start or its plan was refused) puts the old ladder back to the status it had. */
-export async function restoreLadderStatus(site: SiteRow, ladderId: string, status: string): Promise<boolean> {
-  const st = ['active', 'paused', 'queued', 'won'].includes(status) ? status : 'active';
+/**
+ * CR23-R2 (client report 2026-11-23, PLAN D7, review M1 / M2): "Plan it again" leaves the old ladder exactly as it is while the new plan is
+ * made; the engine archives it in the run that stores the new plan (Ladder Settings Rows, build section 206). When that plan's callback
+ * arrives, this makes sure of it (an engine from before section 206, or a write the engine did not finish): the old ladder is archived only
+ * when the NEW ladder's rows are stored. A refused plan, a run that died and a plan with no stored rows change nothing, so there is never a
+ * status to restore. -> the decision, for the caller's log and tests.
+ */
+export function replacedLadderWrite(o: { site: { domain: string }; ladders: LadderRow[]; settings: LadderSettingsRow[]; oldId: string; newId: string; now: string }): SettingsWrite | 'new_not_stored' | 'not_of_site' | 'already_archived' {
+  if (!o.oldId || o.oldId === o.newId || o.oldId === LADDER_SITE_ROW) return 'not_of_site';
+  if (!o.ladders.some((r) => r.ladder_id === o.newId)) return 'new_not_stored';
+  if (!o.ladders.some((r) => r.ladder_id === o.oldId)) return 'not_of_site';
+  if (ladderStatusOf(o.settings, o.oldId) === 'archived') return 'already_archived';
+  return write(o.site, o.ladders, o.settings.find((r) => r.ladder_id === o.oldId), o.oldId, { status: 'archived' }, o.now);
+}
+
+export async function archiveReplacedLadder(site: SiteRow, oldId: string, newId: string): Promise<boolean> {
   const cur = await current(site);
-  if (!cur.ladders.some((r) => r.ladder_id === ladderId) || ladderStatusOf(cur.settings, ladderId) !== 'archived') return false;
-  const existing = cur.settings.find((r) => r.ladder_id === ladderId);
-  await apply(site, [write(site, cur.ladders, existing, ladderId, { status: st }, new Date().toISOString())], cur.settings, [ladderId]);
+  const w = replacedLadderWrite({ site, ...cur, oldId, newId, now: new Date().toISOString() });
+  if (typeof w === 'string') return w === 'already_archived';
+  await apply(site, [w], cur.settings);
   return true;
 }
 
@@ -390,20 +403,21 @@ export function ladderKeywordRow(o: {
   pages?: SitePageRow[];
   ki?: CandidateKi | null;
   market?: string;
+  from?: 'ways_forward';
 }): Record<string, unknown> {
-  const r = ladderRungRow({ site: o.site, ladders: o.ladders, logs: o.logs ?? [], pages: o.pages ?? [], ladderId: o.ladderId, keyword: o.keyword.trim(), market: o.market, ki: o.ki ?? null, now: o.now });
+  const r = ladderRungRow({ site: o.site, ladders: o.ladders, logs: o.logs ?? [], pages: o.pages ?? [], ladderId: o.ladderId, keyword: o.keyword.trim(), market: o.market, ki: o.ki ?? null, now: o.now, ...(o.from ? { from: o.from } : {}) });
   if ('refused' in r) throw r.code === 'not_found' ? notFound(r.refused) : conflict(r.refused, r.code);
   return r.row;
 }
 
 /** POST .../ladders/:ladderId/keywords {keyword}: adds the planned page to the ladder in the engine (with its address, CR23-L). */
-export async function addKeywordToLadder(site: SiteRow, ladderId: string, keyword: string, ki: CandidateKi | null = null): Promise<Record<string, unknown>> {
+export async function addKeywordToLadder(site: SiteRow, ladderId: string, keyword: string, ki: CandidateKi | null = null, from?: 'ways_forward'): Promise<Record<string, unknown>> {
   const [cur, logs, pages] = await Promise.all([
     current(site),
     siteRows<ContentLogRow>('contentLog', site.domain, { max: 1000, fresh: true }),
     n8nRows<SitePageRow>('pages', { filters: [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(site.domain) }], max: 3000 }).catch(() => [] as SitePageRow[]),
   ]);
-  const row = ladderKeywordRow({ site, ladders: cur.ladders, ladderId, keyword, now: new Date().toISOString(), logs, pages, ki, market: isoOfCountry(site.country) });
+  const row = ladderKeywordRow({ site, ladders: cur.ladders, ladderId, keyword, now: new Date().toISOString(), logs, pages, ki, market: isoOfCountry(site.country), from });
   const ok = await insertRows('ladders', [row]);
   if (!ok) throw new HttpError(502, 'The SEO engine did not save the page. Try again in a minute.', 'engine_failed');
   return row;

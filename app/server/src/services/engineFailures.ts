@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import type { RunRow } from '../db/schema';
 import type { OrgAccess } from '../auth/access';
@@ -107,7 +107,9 @@ export interface DeadPage {
 }
 
 const deadPageDefaults: DeadPageDeps = {
-  sites: () => db.select({ id: schema.sites.id, domain: schema.sites.domain }).from(schema.sites),
+  // CR23-R2 (review L8): verified websites only (one per domain; an unverified website has no engine rows, runs need a verified owner).
+  // Not only tracked ones: a verified website that does not track can still have a page run of its own that stopped.
+  sites: () => db.select({ id: schema.sites.id, domain: schema.sites.domain }).from(schema.sites).where(isNotNull(schema.sites.verifiedAt)),
   started: (domain) => siteRows<ContentLogRow>('contentLog', domain, { fresh: true, max: 500, extra: [{ columnName: 'status', condition: 'eq', value: 'started' }] }),
   openRequestIds: async () =>
     new Set(

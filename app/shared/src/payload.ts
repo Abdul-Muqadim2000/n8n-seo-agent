@@ -244,6 +244,9 @@ export function buildN8nPayload(input: RunInput, site: SiteContext | null, d: De
         ...(input.ladderMode ? { ladder_mode: input.ladderMode } : {}),
         // LADDER PACKAGE (2026-11-09, rule 3): the client confirmed measuring a keyword that names no place outside the website's market (exact key)
         ...(input.marketAck ? { market_ack: true } : {}),
+        // CR23-R2 (PLAN D7, review M1): "Plan it again": the ladder this plan replaces; the engine leaves it as it is and archives it only once the
+        // new plan is saved (exact key, last; Normalize Input passes it through as replaces_ladder, build section 206)
+        ...(input.replacesLadder ? { replaces_ladder: input.replacesLadder } : {}),
       };
 
     case 'track':
