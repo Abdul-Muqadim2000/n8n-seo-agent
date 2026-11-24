@@ -48,14 +48,17 @@ for (const e of existing.filter(e => !prio(e.st) && lc(e.st && e.st.status) !== 
   out.push(row(e.st ? { ...e.st, priority: top, chosen_by: lc(e.st.chosen_by) || rowChooser.get(e.ladder_id) || '' } : { ladder_id: e.ladder_id, head_keyword: e.head, mode: '', priority: top, status: '', plan_type: '', reach: null, source: 'system', chosen_by: rowChooser.get(e.ladder_id) || '' }));   // '' only for a legacy ladder
 }
 const replaced = replaces ? existing.find(e => e.ladder_id === replaces) || null : null;
+// owner decision (CR23-R2): the new ladder takes over the replaced ladder's place in the priority order, in the same write that archives it;
+// the archived ladder leaves the order (priority empty) and every other ladder keeps its number
+const takeOver = replaced && lc(replaced.st && replaced.st.status) !== 'archived' ? prio(replaced.st) : null;
 if (replaced && lc(replaced.st && replaced.st.status) !== 'archived')
-  out.push(row(replaced.st ? { ...replaced.st, status: 'archived', chosen_by: lc(replaced.st.chosen_by) || rowChooser.get(replaced.ladder_id) || '' }
+  out.push(row(replaced.st ? { ...replaced.st, status: 'archived', priority: null, chosen_by: lc(replaced.st.chosen_by) || rowChooser.get(replaced.ladder_id) || '' }
     : { ladder_id: replaced.ladder_id, head_keyword: replaced.head, mode: '', priority: null, status: 'archived', plan_type: '', reach: null, source: 'system', chosen_by: rowChooser.get(replaced.ladder_id) || '' }));
 const own = settingOf.get(id) || null;
 const siteMode = siteRow && ['auto', 'manual'].includes(lc(siteRow.mode)) ? lc(siteRow.mode) : 'auto';
 out.push(row({ ladder_id: id, head_keyword: (L.head || {}).keyword || d.keyword || '', mode: reqMode || (own && ['auto', 'manual'].includes(lc(own.mode)) ? lc(own.mode) : siteMode),
   chosen_by: reqChosen || (own && CHOSEN.includes(lc(own.chosen_by)) ? lc(own.chosen_by) : 'client_typed'),
-  priority: prio(own) || top + 1, status: own && lc(own.status) ? lc(own.status) : 'active', plan_type: L.plan_type || '', reach: L.reach, source: own && own.source ? own.source : 'ladder',
+  priority: prio(own) || takeOver || top + 1, status: own && lc(own.status) ? lc(own.status) : 'active', plan_type: L.plan_type || '', reach: L.reach, source: own && own.source ? own.source : 'ladder',
   opportunities: own ? own.opportunities : '', auto_start: own ? own.auto_start : false, max_active: own ? own.max_active : null, max_waiting: own ? own.max_waiting : null, created_at: own && own.created_at ? own.created_at : now,
   rechecked_at: own ? own.rechecked_at : '' }));
 return out.map(r => ({ json: r }));

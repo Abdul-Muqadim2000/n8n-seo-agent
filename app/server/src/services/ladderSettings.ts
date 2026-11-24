@@ -306,21 +306,27 @@ export async function archiveLadder(site: SiteRow, ladderId: string): Promise<{ 
  * made; the engine archives it in the run that stores the new plan (Ladder Settings Rows, build section 206). When that plan's callback
  * arrives, this makes sure of it (an engine from before section 206, or a write the engine did not finish): the old ladder is archived only
  * when the NEW ladder's rows are stored. A refused plan, a run that died and a plan with no stored rows change nothing, so there is never a
- * status to restore. -> the decision, for the caller's log and tests.
+ * status to restore. Owner decision (CR23-R2): the new ladder takes over the replaced ladder's place in the priority order in the same writes
+ * (the archived ladder leaves the order; every other ladder keeps its number), as the engine does. -> the writes, or why there are none. Pure.
  */
-export function replacedLadderWrite(o: { site: { domain: string }; ladders: LadderRow[]; settings: LadderSettingsRow[]; oldId: string; newId: string; now: string }): SettingsWrite | 'new_not_stored' | 'not_of_site' | 'already_archived' {
+export function replacedLadderWrites(o: { site: { domain: string }; ladders: LadderRow[]; settings: LadderSettingsRow[]; oldId: string; newId: string; now: string }): SettingsWrite[] | 'new_not_stored' | 'not_of_site' | 'already_archived' {
   if (!o.oldId || o.oldId === o.newId || o.oldId === LADDER_SITE_ROW) return 'not_of_site';
   if (!o.ladders.some((r) => r.ladder_id === o.newId)) return 'new_not_stored';
   if (!o.ladders.some((r) => r.ladder_id === o.oldId)) return 'not_of_site';
   if (ladderStatusOf(o.settings, o.oldId) === 'archived') return 'already_archived';
-  return write(o.site, o.ladders, o.settings.find((r) => r.ladder_id === o.oldId), o.oldId, { status: 'archived' }, o.now);
+  const old = o.settings.find((r) => r.ladder_id === o.oldId);
+  const place = Number(old?.priority) >= 1 ? Number(old?.priority) : null;
+  const writes = [write(o.site, o.ladders, old, o.oldId, { status: 'archived', priority: null }, o.now)];
+  const mine = o.settings.find((r) => r.ladder_id === o.newId);
+  if (place != null && Number(mine?.priority) !== place) writes.push(write(o.site, o.ladders, mine, o.newId, { priority: place }, o.now));
+  return writes;
 }
 
 export async function archiveReplacedLadder(site: SiteRow, oldId: string, newId: string): Promise<boolean> {
   const cur = await current(site);
-  const w = replacedLadderWrite({ site, ...cur, oldId, newId, now: new Date().toISOString() });
+  const w = replacedLadderWrites({ site, ...cur, oldId, newId, now: new Date().toISOString() });
   if (typeof w === 'string') return w === 'already_archived';
-  await apply(site, [w], cur.settings);
+  await apply(site, w, cur.settings);
   return true;
 }
 

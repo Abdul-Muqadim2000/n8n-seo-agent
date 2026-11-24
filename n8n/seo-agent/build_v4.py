@@ -14356,7 +14356,8 @@ patch('Normalize Input', "    market_ack: p2.market_ack === true,",
       "    market_ack: p2.market_ack === true,")
 assert "rep !== own) archived.push(rep);" in code('Ladder Duplicate (Words)'), 'section 206: Ladder Duplicate (Words) refuses a re-plan as a duplicate of the ladder it replaces'
 assert "{ ...r, status: 'archived' }" in code('Ladder Plan') and 'const replacesLP = ' in code('Ladder Plan'), 'section 206: Ladder Plan counts the replaced ladder as a live ladder'
-assert "const replaces = " in code('Ladder Settings Rows') and "status: 'archived', chosen_by" in code('Ladder Settings Rows') and "if (!id || L.planned === false || !stored) return [{ json: { skip: true } }];" in code('Ladder Settings Rows'), 'section 206: Ladder Settings Rows does not archive the replaced ladder (or not only after the new plan is stored)'
+assert 'prio(own) || takeOver || top + 1' in code('Ladder Settings Rows'), 'section 206: the new ladder of a re-plan does not take over the replaced ladder\'s priority'
+assert "const replaces = " in code('Ladder Settings Rows') and "status: 'archived', priority: null, chosen_by" in code('Ladder Settings Rows') and "if (!id || L.planned === false || !stored) return [{ json: { skip: true } }];" in code('Ladder Settings Rows'), 'section 206: Ladder Settings Rows does not archive the replaced ladder (or not only after the new plan is stored)'
 log('CR23-R2 (section 206): a re-plan names the ladder it replaces (replaces_ladder); it is no duplicate for the new plan, and Ladder Settings Rows archives it only once the new plan is stored')
 
 # =============================================================================

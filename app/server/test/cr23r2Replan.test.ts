@@ -64,7 +64,7 @@ vi.mock('../src/services/ladderReplan', async () => {
 
 const { ladderRoutes } = await import('../src/routes/ladders');
 const { HttpError } = await import('../src/lib/errors');
-const { replacedLadderWrite } = await import('../src/services/ladderSettings');
+const { replacedLadderWrites } = await import('../src/services/ladderSettings');
 const { replanIdempotency } = await vi.importActual<typeof import('../src/services/ladderReplan')>('../src/services/ladderReplan');
 const { pipelineForRun } = await import('../src/services/consistency');
 
@@ -123,14 +123,22 @@ describe('CR23-R2 (M1): the old ladder is archived only when the new plan is sav
   it('the plan arrives: the old ladder is archived only when the new ladder\'s rows are stored; a refused plan or a run that died writes nothing', () => {
     const settings = st.settings;
     const stored = [...st.ladders, row({ ladder_id: 'lad_new', keyword: 'crm service provider', rung: 4 })];
-    const w = replacedLadderWrite({ site: { domain: 'techand.ai' }, ladders: stored, settings, oldId: OLD, newId: 'lad_new', now: 'x' });
-    expect(w).toMatchObject({ ladderId: OLD, data: { status: 'archived' } });
+    const w = replacedLadderWrites({ site: { domain: 'techand.ai' }, ladders: stored, settings, oldId: OLD, newId: 'lad_new', now: 'x' });
+    // owner decision: the new ladder takes the replaced ladder's place (priority 1); the archived one leaves the order
+    expect(w).toEqual([
+      { ladderId: OLD, insert: false, data: { status: 'archived', priority: null, updated_at: 'x' } },
+      expect.objectContaining({ ladderId: 'lad_new', data: expect.objectContaining({ priority: 1 }) }),
+    ]);
     // the run died or the plan stored no rows: the new ladder has no rows, so the old ladder stays as it was
-    expect(replacedLadderWrite({ site: { domain: 'techand.ai' }, ladders: st.ladders, settings, oldId: OLD, newId: 'lad_new', now: 'x' })).toBe('new_not_stored');
+    expect(replacedLadderWrites({ site: { domain: 'techand.ai' }, ladders: st.ladders, settings, oldId: OLD, newId: 'lad_new', now: 'x' })).toBe('new_not_stored');
     // the engine archived it already in the same run (build section 206): nothing more to write
-    expect(replacedLadderWrite({ site: { domain: 'techand.ai' }, ladders: stored, settings: [{ ...settings[0], status: 'archived' } as LadderSettingsRow], oldId: OLD, newId: 'lad_new', now: 'x' })).toBe('already_archived');
+    expect(replacedLadderWrites({ site: { domain: 'techand.ai' }, ladders: stored, settings: [{ ...settings[0], status: 'archived' } as LadderSettingsRow], oldId: OLD, newId: 'lad_new', now: 'x' })).toBe('already_archived');
+    // the engine already gave the new ladder its place (section 206): only the archive write; the other ladders are never written
+    const twoLadders = [...settings, { ladder_id: 'lad_erp', domain: 'techand.ai', status: 'active', priority: 2 } as unknown as LadderSettingsRow, { ladder_id: 'lad_new', domain: 'techand.ai', status: 'active', priority: 1 } as unknown as LadderSettingsRow];
+    const w2 = replacedLadderWrites({ site: { domain: 'techand.ai' }, ladders: stored, settings: twoLadders, oldId: OLD, newId: 'lad_new', now: 'x' });
+    expect(Array.isArray(w2) && w2.map((x) => x.ladderId)).toEqual([OLD]);
     // a ladder that is not one of this website's is never archived
-    expect(replacedLadderWrite({ site: { domain: 'techand.ai' }, ladders: stored, settings, oldId: 'lad_other', newId: 'lad_new', now: 'x' })).toBe('not_of_site');
+    expect(replacedLadderWrites({ site: { domain: 'techand.ai' }, ladders: stored, settings, oldId: 'lad_other', newId: 'lad_new', now: 'x' })).toBe('not_of_site');
   });
 });
 
