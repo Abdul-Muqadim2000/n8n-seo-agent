@@ -61,6 +61,8 @@ export const AI_TARGET_REASON_CODES = [
   'not_asked',
   'off_panel',
   'too_few',
+  // CR23-F: two questions of one search share one target (one page answers both)
+  'shared_search',
 ] as const;
 export type AiTargetReasonCode = (typeof AI_TARGET_REASON_CODES)[number];
 
@@ -71,7 +73,7 @@ export type AiTargetReasonCode = (typeof AI_TARGET_REASON_CODES)[number];
 export const AI_TARGET_ENGINE_CODES = [
   'new_page', 'refresh_page', 'writing', 'written', 'live', 'won', 'lower_value', 'fresh_page', 'no_longer_lost', 'off_topic', 'other_market',
   'same_search_page', 'run_failed', 'ai_rank', 'not_for_site', 'unjudged', 'draft_failed', 'lost_again', 'ladder_page', 'not_asked', 'off_panel',
-  'kept_by_you', 'too_few', 'suggested',
+  'kept_by_you', 'too_few', 'suggested', 'shared_search',
 ] as const;
 /** The engine's spelling -> the app's code where the two differ (not_for_site is read with its `reason_args.reason`). */
 const ENGINE_ALIAS: Record<string, AiTargetReasonCode> = { ladder_page: 'ladder', kept_by_you: 'kept', draft_failed: 'needs_fix' };
@@ -328,6 +330,11 @@ export function aiTargetView(t: AiTargetLike, logs: readonly AiLogLike[] = [], o
   if (status === 'skipped') {
     if (code === 'no_longer_lost') return V('named', 'Named', 'good', 'AI already names you here.', { hidden: true, code });
     if (code === 'fresh_page') return V('covered', 'Covered', 'good', `Your page ${path} already answers it and is up to date.`, { pageUrl, code });
+    // CR23-F (client report 2026-11-23): another question of the same search holds the target; one page answers both
+    if (code === 'shared_search') {
+      const q = S(args.question) || S(args.keyword);
+      return V('covered', 'Covered', 'good', `It is the same search as ${q ? `your question "${q}"` : 'another of your questions'}, so one page answers both${pageUrl ? ` (${path})` : ''}. No second page is written for it.`, { pageUrl, code });
+    }
     if (code === 'needs_fix') return V('needs_fix', 'Needs a fix', 'warning', 'The page written for it needs a fix before it can be published. Open it on the Content page.', { code });
     if (code === 'ladder') return V('queued', 'Via the ladder', 'accent', `Your keyword ladder page${ladderKw ? ` for "${ladderKw}"` : ''} is written to answer it.`, { viaLadder: true, code });
     return V('later', 'Later', 'neutral', 'Other questions are worth more this week. It is checked again next week.', { code });

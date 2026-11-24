@@ -15099,3 +15099,45 @@ def _cr23l_checks():
     print('CR23-L (section 204): one ladder-state rule (LRU.ladderState) in the Content Cadence (ladders_exhausted) and the Rank Tracker (refill, wait_top); app copy typed')
 _cr23l_checks()
 
+# =============================================================================
+# CR23-F (2026-11-23, client report CR23, techand.ai / devaicon.com; INV_1 T4 T5 T7 D2; build section 205): runs never die silently and plans
+# never lose items without a reason.
+#  (1) a page run that died while nothing watched it (techand content-log rows 61-63 `started` 11 days, AI question 23 `writing`): the Cycle
+#      Dispatcher closes, every sweep (not only one that released a ledger row), a content-log row still `started` CYC.DEAD_PAGE_HOURS after its
+#      run began with no open ledger row of its request (CYC.deadPages): `failed` + publish_note "the run was stopped before it wrote the page";
+#      the AI question its run was writing goes back to `queued` with reason_code run_failed. The app's run watcher does the same for what the
+#      engine has not closed (app/server/src/services/engineFailures.ts checkDeadPageRows, shared run-watch.ts deadPageRows, same note, same hours).
+#  (2) the cadence's one-page-one-rewrite hold names its real holder (a page of this plan / an earlier run still writing / held for an OK / an
+#      earlier run that changed the page), and a run that stopped before it wrote holds nothing (Cadence_Plan.js + app cadence.ts mirror).
+#  (3) a plan item the run did not write keeps a line with its reason: the app works it out when the run's report arrives (plan_dropped, kept in the
+#      report) and Coming up shows it (app/shared/src/plan-dropped.ts) - the engine's own lists (suggestions, refusals, held) are the reasons.
+#  (4) AI Growth never parks a question on a page of another search (a page we wrote or a ladder holds answers only its own search, LRU.questionPage)
+#      and two panel questions of one search share one target (the others `shared_search`, AQ.CODES).
+# =============================================================================
+def _cr23f_checks():
+    import json as _j205, re as _re205
+    def _wf(f):
+        d = _j205.load(open(os.path.join(HERE0, 'workflows', f), encoding='utf-8'))
+        wf = d[0] if isinstance(d, list) else d
+        return {n['name']: n for n in wf['nodes']}, wf.get('connections') or {}
+    js = lambda nd, n: ((nd.get(n) or {}).get('parameters') or {}).get('jsCode') or ''
+    cyc, cconn = _wf('SEO_Agent_Cycle_Dispatcher.json')
+    assert 'CYC.deadPages(rows, ledger' in js(cyc, 'Cycle Page Releases') and "mode === 'start'" in js(cyc, 'Cycle Page Releases'), 'section 205: Cycle Page Releases does not close dead page rows (or not only in start mode)'
+    falseOut = [t['node'] for t in (cconn.get('Any Releases?', {}).get('main') or [[], []])[1]]
+    assert 'Started Pages (Cycle)' in falseOut and 'Cycle Start Items' in falseOut, 'section 205: a sweep that released nothing never looks for dead page rows: %r' % falseOut
+    mark = _j205.dumps(cyc['Mark Dead Pages (Cycle)']['parameters']); req = _j205.dumps(cyc['Requeue Dead AI Targets (Cycle)']['parameters'])
+    assert 'publish_note' in mark and 'run_failed' in req and 'cad_' not in req, 'section 205: the dead page row has no plain note, or the requeued question keeps a stale code'
+    kit = _rd0('code/_cycle.js'); rw = open(os.path.join(HERE0, '..', '..', 'app', 'shared', 'src', 'run-watch.ts'), encoding='utf-8').read()
+    note = _re205.search(r"const DEAD_PAGE_NOTE = '([^']+)'", kit).group(1); hours = _re205.search(r'const DEAD_PAGE_HOURS = (\d+);', kit).group(1)
+    assert ("export const DEAD_PAGE_NOTE = '%s';" % note) in rw and ('export const DEAD_PAGE_HOURS = %s;' % hours) in rw, 'section 205: the engine and the app close dead page rows with different words or hours'
+    cad, _ = _wf('SEO_Agent_Content_Cadence.json'); cp = js(cad, 'Cadence Plan')
+    assert 'const stoppedRun = ' in cp and 'const holdWhy = ' in cp and "holdPage(p, h)" in cp, 'section 205: the cadence hold does not name its holder'
+    ct = open(os.path.join(HERE0, '..', '..', 'app', 'server', 'src', 'services', 'cadence.ts'), encoding='utf-8').read()
+    for phrase in ('is still writing', 'waits for your OK (', 'already changed', 'and a page is changed only once a week, so it waits', "already rewrites"):
+        assert phrase in cp and phrase in ct, 'section 205: the hold reason "%s" differs between Cadence_Plan.js and the app mirror cadence.ts' % phrase
+    assert 'const stoppedRun = ' in ct, 'section 205: the app mirror still holds a page for a run that stopped before it wrote'
+    gro, _ = _wf('SEO_Agent_AI_Growth.json'); gp = js(gro, 'Growth Plan')
+    assert 'const otherSearch = ' in gp and gp.count('!otherSearch(keyword') >= 3 and '|| otherSearch(keyword, u)) continue;' in gp and 'const twinOf = new Map()' in gp and "reason_code: 'shared_search'" in gp, 'section 205: Growth Plan can park a question on a page of another search, or gives one search two targets'
+    assert "'shared_search'" in _rd0('code/_ai_question.js'), 'section 205: AQ has no shared_search code'
+    print('CR23-F (section 205): dead page rows closed every sweep (engine + app, %s h, one note), hold names its holder (engine == app), plan pages not written keep a line, one search one AI target, no question parked on another search\'s page' % hours)
+_cr23f_checks()

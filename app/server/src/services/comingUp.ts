@@ -8,6 +8,9 @@ import {
   itemKey as itemKeyOf,
   n8nSiteId,
   PAGE_IN_FLIGHT_HOURS,
+  planDropped,
+  type PlanDroppedLine,
+  type PlanDroppedTarget,
   roleAtLeast,
   skipKey,
   type AutopilotLevel,
@@ -71,6 +74,7 @@ export function previewOf(body: Record<string, unknown>): CyclePreview {
         auto: x.auto === true,
         est_usd: Number(x.est_usd) > 0 ? Number(x.est_usd) : 0,
         ai_target: x.ai_target && typeof x.ai_target === 'object' ? (x.ai_target as CyclePreviewItem['ai_target']) : null,
+        ...(S(x.target_id) ? { target_id: S(x.target_id) } : {}),
         // the engine marks the item, or lists its ladder in recheck_ladders (its preview items do not carry the flag)
         recheck: x.recheck === true || recheckIds.has(S(x.ladder_id)),
         // P1: held until the author profile and the business facts are on file
@@ -480,6 +484,9 @@ export function comingUpView(o: { site: Pick<SiteRow, 'id' | 'domain'>; preview:
   // done: each approved row carries its own result; the list keeps only what no row of the plan shows
   const rowKeys = new Set([...items, ...suggestions].filter((i) => i.result).map((i) => i.itemKey));
   const notWritten = outcome ? [...(reported ?? []), ...(p.approved_not_written ?? [])].filter((x, n, all) => !rowKeys.has(itemKeyOf(x.keyword)) && all.findIndex((y) => itemKeyOf(y.keyword) === itemKeyOf(x.keyword)) === n) : (p.approved_not_written ?? []);
+  // CR23-F: the plan's automatic pages the finished run did not write, each with why (stored with the run's report when it arrived, else read now)
+  const decided = new Set([...items, ...suggestions].filter((i) => i.decision).map((i) => i.itemKey));
+  const dropped = outcome?.known ? droppedOf(o.run?.report?.payload ?? null, p.items, decided) : [];
   return {
     available: true,
     cycleKey: p.cycle_key,
@@ -502,11 +509,51 @@ export function comingUpView(o: { site: Pick<SiteRow, 'id' | 'domain'>; preview:
     outcome,
     ...next,
     approvedNotWritten: notWritten.map((x) => notWrittenMessage(x, { pagesPerWeek: p.pages_per_week })),
+    ...(dropped.length ? { dropped } : {}),
     recheckLadders: (p.recheck_ladders ?? []).map((r) => ({ ladderId: r.ladder_id, head: r.head, plannedAt: r.planned_at })),
     budget: p.budget ? { pagesPerWeek: p.budget.pages_per_week, spent: p.budget.spent, room: p.budget.room, ladderStartWindow: p.budget.ladder_start_window || null } : null,
     waitingForProfile: p.waiting_for_profile === true,
     missingText: S(p.readiness?.missing_text),
   };
+}
+
+/**
+ * CR23-F (pure): the plan's automatic pages the run did not write. The lines the app stored with the run's report when it arrived (the AI
+ * questions as they stood then) come first; a report stored before this rule is read now, from the run's own lists only.
+ */
+export function droppedOf(report: Record<string, unknown> | null, items: readonly CyclePreviewItem[], decided: ReadonlySet<string>): PlanDroppedLine[] {
+  if (!report) return [];
+  const kept = arrOf(report.plan_dropped)
+    .map((x) => ({ keyword: S(x.keyword), itemKey: S(x.itemKey), source: S(x.source), reason: S(x.reason) as PlanDroppedLine['reason'], message: S(x.message) }))
+    .filter((x) => x.keyword && x.message && !decided.has(x.itemKey));
+  if (Array.isArray(report.plan_dropped)) return kept;
+  return planDropped({ items, report, decided });
+}
+
+/**
+ * CR23-F: when a cycle's content_cadence report arrives, the plan's automatic pages it did not write are worked out at once, with the AI questions
+ * as they stand at that moment (the weekly AI settle runs just before the writing run), and kept in the report (`plan_dropped`): the report and
+ * Coming up show the same lines for good, whatever the questions do later. Best effort; a plan or a question that cannot be read leaves the
+ * report as it came (Coming up then reads the run's own lists).
+ */
+export async function onCadenceReport(site: SiteRow, payload: Record<string, unknown>, reportId: string): Promise<PlanDroppedLine[] | null> {
+  const cycleKey = S(payload.cycle_key);
+  if (!cycleKey || !reportId) return null;
+  const row = await db.query.cyclePreviews.findFirst({ where: and(eq(schema.cyclePreviews.siteId, site.id), eq(schema.cyclePreviews.cycleKey, cycleKey)) });
+  if (!row) return null;
+  const p = previewOf(row.body);
+  const [targets, skips] = await Promise.all([
+    siteRows<PlanDroppedTarget>('aiTargets', site.domain, { fresh: true, max: 500 }).catch(() => [] as PlanDroppedTarget[]),
+    skipsOf(site, true),
+  ]);
+  const siteId = n8nSiteId(site.domain);
+  const decided = new Set([...p.items, ...p.suggestions].filter((x) => decisionOf(skips, siteId, cycleKey, x.item_key, row.receivedAt.getTime())).map((x) => x.item_key));
+  const lines = planDropped({ items: p.items, report: payload, targets, decided });
+  await db
+    .update(schema.reports)
+    .set({ payload: sql`${schema.reports.payload} || ${JSON.stringify({ plan_dropped: lines })}::jsonb` })
+    .where(and(eq(schema.reports.id, reportId), eq(schema.reports.siteId, site.id)));
+  return lines;
 }
 
 /** An instant still to come, as ISO (a stale "next" time from the engine row is not shown). */

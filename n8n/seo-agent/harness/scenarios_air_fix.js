@@ -127,8 +127,10 @@ module.exports = async (ctx) => {
     const pages = [{ site_id: M.SITE, domain: M.DOMAIN, url: url(1), kind: 'cited', checked_at: day(5), score: 50, updated_on: '' },                           // read, no date on the page
       { site_id: M.SITE, domain: M.DOMAIN, url: url(2), kind: 'cited', checked_at: day(5), score: 50, updated_on: day(200).slice(0, 10) },                      // read, 200 days old
       { site_id: M.SITE, domain: M.DOMAIN, url: url(3), kind: 'cited', checked_at: day(5), score: 50, updated_on: day(200).slice(0, 10) }];                     // 200 days on the page, published again 10 days ago
-    const log = [{ site_id: M.SITE, domain: M.DOMAIN, keyword: 'bc 3', source: 'ladder', status: 'published', published_url: url(3), published_at: day(10), started_at: day(14) },
-      { site_id: M.SITE, domain: M.DOMAIN, keyword: 'bc 0', source: 'ladder', status: 'published', published_url: url(0), published_at: day(10), started_at: day(14) }];   // url(0): published 10 days ago, never read
+    // CR23 integration (PLAN ADDENDUM 1 D9): a page we published belongs to the search it was written for, and a question of ANOTHER search is never
+    // parked on it; our two pages here were written for the questions' own searches (was the placeholders 'bc 3' / 'bc 0'), so the case stays about dates
+    const log = [{ site_id: M.SITE, domain: M.DOMAIN, keyword: qs[3].keyword, source: 'ladder', status: 'published', published_url: url(3), published_at: day(10), started_at: day(14) },
+      { site_id: M.SITE, domain: M.DOMAIN, keyword: qs[0].keyword, source: 'ladder', status: 'published', published_url: url(0), published_at: day(10), started_at: day(14) }];   // url(0): published 10 days ago, never read
     const G = await growth({ gaps: qs.map(q => gap(q.prompt_id, q.prompt, 'business central')), prompts: qs, answers, pages, log, cited: qs.map((_, k) => ({ url: url(k), citations: 1, engines: ['chatgpt'] })) });
     const t = (k) => G.targets.find(x => x.prompt_id === 'h' + (k + 1)) || {};
     console.log('   targets ->', JSON.stringify(G.targets.map(x => [x.prompt_id, x.status, String(x.reason).slice(0, 160)])));

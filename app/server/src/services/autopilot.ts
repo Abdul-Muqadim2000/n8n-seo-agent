@@ -26,7 +26,7 @@ import { assessKeyword } from './keywordChecks';
 import { markLadderRechecked, updateLadderSettings, updateSiteAutomation } from './ladderSettings';
 import { baseUrlFor, senderFor } from './portalMail';
 import { wonLadderOf } from './runs';
-import { onPreview, skipsOf } from './comingUp';
+import { onCadenceReport, onPreview, skipsOf } from './comingUp';
 import { ownerOf } from './companyOwner';
 
 // The autopilot level of a website and what follows from it (SCHEDULING_KEYWORDS_PLAN.md §5.5 / §5.6, contract app/shared/src/cycles.ts):
@@ -368,6 +368,8 @@ export function autopilotNeedsYou(o: AutopilotNeedsInput): NeedsYouItem[] {
 /** Called by ingestCallback after a callback is stored (runs.ts). Each part is independent and logged. */
 export async function afterCallback(org: OrgRow, site: SiteRow, stage: string, payload: Record<string, unknown>, reportId: string, log: Log = consoleLog): Promise<void> {
   if (stage === 'cycle_preview') await onPreview(org, site, payload, reportId, log).catch((err) => log.error({ err: String(err), site: site.domain }, '"Coming up" plan not kept'));
+  // CR23-F: a plan page the run did not write keeps a line with its reason in the run's report and in Coming up
+  if (stage === 'content_cadence') await onCadenceReport(site, payload, reportId).catch((err) => log.error({ err: String(err), site: site.domain }, 'plan pages not written not kept'));
   if (stage === 'content_cadence' || stage === 'cycle_preview') await recheckActivated(org, site, payload, reportId, log).catch((err) => log.error({ err: String(err), site: site.domain }, 'queued ladder re-check failed'));
   // a won ladder (or a cadence report naming one) makes room for the next keyword; fresh keyword research gives one to propose
   const won = wonLadderOf(stage, payload) || (stage === 'content_cadence' && wonOf(payload).length ? wonOf(payload)[0] : null);

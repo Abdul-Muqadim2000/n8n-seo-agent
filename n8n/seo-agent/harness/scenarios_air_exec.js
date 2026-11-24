@@ -77,7 +77,8 @@ module.exports = async (ctx) => {
       check(c.name + ': no internal id in any reason', ![...r.picks, ...(f.suggestions || [])].some(p => /\bair_[a-z0-9]|\baip_|\bait_/.test(String(p.why || ''))), J([...r.picks, ...(f.suggestions || [])].map(p => p.why).filter(w => /\bair_|\bait_|\baip_/.test(w))));
       if (e.air) { const us = r.picks.map(p => String(p.existing_page_url || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '')).filter(Boolean);
         check(c.name + ': no page address is written twice in one run', new Set(us).size === us.length, J(us)); }
-      if (e.held_reason) check(c.name + ': the suggestions held because this week\'s plan already covers their page or search say why', e.held_reason.every(k => (f.suggestions || []).some(x => x.keyword === k && /already (rewrites|targets)/.test(x.why) && !EMDASH.test(x.why))), J((f.suggestions || []).map(x => [x.keyword, x.why.slice(-140)])));
+      // CR23-F: a page changed by an earlier run names that run ("a page for ... already changed ... on <day>"), not this week's plan
+      if (e.held_reason) check(c.name + ': the suggestions held because this week\'s plan already covers their page or search say why', e.held_reason.every(k => (f.suggestions || []).some(x => x.keyword === k && /already (rewrites|targets|changed)/.test(x.why) && !EMDASH.test(x.why))), J((f.suggestions || []).map(x => [x.keyword, x.why.slice(-140)])));
       if (e.protect_reason) check(c.name + ': the suggestions that rewrite a protected page say why', e.protect_reason.every(k => (f.suggestions || []).some(x => x.keyword === k && /AI answers cite this page/.test(x.why))), J((f.suggestions || []).map(x => [x.keyword, x.why.slice(-120)])));
       if (e.same_as_stripped) { const r0 = await planCase(stripAir(c));
         check(c.name + ': byte-identical to the same tables without any AIR column or row', J(r.out) === J(r0.out), J(r.out).slice(0, 300) + ' vs ' + J(r0.out).slice(0, 300)); }

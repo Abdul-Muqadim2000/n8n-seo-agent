@@ -373,6 +373,7 @@ export function CadenceReport({ report }: { report: ReportDetail }) {
   const pages = objs(p.pages);
   const upcoming = objs(p.upcoming);
   const pending = objs(p.pending_publish);
+  const dropped = objs(p.plan_dropped).filter((x) => str(x.message));
   return (
     <Stagger className="space-y-5">
       <ReportHero
@@ -422,6 +423,18 @@ export function CadenceReport({ report }: { report: ReportDetail }) {
       {pending.length > 0 && (
         <Callout tone="warning" title="Waiting to be published">
           {pending.map((x) => str(x.keyword)).join(', ')}. Publish them and report the URL so they can be tracked.
+        </Callout>
+      )}
+      {/* CR23-F: the plan's pages this run did not write, each with its reason (kept with the report when it arrived) */}
+      {dropped.length > 0 && (
+        <Callout tone="info" title={dropped.length === 1 ? 'One planned page was not written' : `${dropped.length} planned pages were not written`}>
+          <ul className="mt-1 space-y-1">
+            {dropped.map((x, i) => (
+              <li key={i} className="text-[13px] leading-snug">
+                {str(x.message)}
+              </li>
+            ))}
+          </ul>
         </Callout>
       )}
     </Stagger>

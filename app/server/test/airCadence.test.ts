@@ -84,7 +84,7 @@ describe('the shared AIR cadence cases (n8n/seo-agent/harness/air_cadence_cases.
         });
       if (c.expect.held_reason)
         it('the suggestions held because this week already covers their page or search say why', () => {
-          for (const k of c.expect.held_reason!) expect(p.suggestions.find((x) => x.keyword === k)?.why ?? '').toMatch(/already (rewrites|targets)/);
+          for (const k of c.expect.held_reason!) expect(p.suggestions.find((x) => x.keyword === k)?.why ?? '').toMatch(/already (rewrites|targets|changed)/); // CR23-F: a page changed by an earlier run names that run ("a page for ... already changed ... on <day>"), not this week's plan
         });
       it('no internal id in any reason (FX-C RC-1)', () => {
         for (const x of [...p.picks, ...p.suggestions]) expect(x.why).not.toMatch(/\bair_[a-z0-9]|\baip_|\bait_/);

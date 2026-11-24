@@ -604,6 +604,8 @@ async function recordPageInEngine(site: SiteRow, input: Extract<RunInput, { mode
     status: 'started',
     week: now.slice(0, 10),
     qa_reasons: '',
+    // CR23-F: a row reopened after a run that stopped before it wrote no longer carries that run's note
+    publish_note: '',
   };
   const rows = await siteRows<ContentLogRow>('contentLog', site.domain, { sortBy: 'started_at:desc', max: 1000, fresh: true }).catch(() => null);
   const prior = rows ? pageRowFor(rows, input.keyword) : null;
