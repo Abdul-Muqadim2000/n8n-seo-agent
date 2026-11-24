@@ -683,10 +683,10 @@ export const GUIDES = [
     steps: [
       {
         title: 'Check which page to keep',
-        body: 'The step on your Pipeline names the page to keep for each pair: the one Google already shows, else the page your keyword ladder tracks, else the older one, and never a copy. You can keep the other one instead; the check accepts either.',
+        body: 'The step on your Pipeline names the page to keep for each pair: the one Google shows most, else the one Google has in search, else the page your keyword ladder plans, else the older one. A copy is never kept and your home page is never redirected. You can keep the other one instead; the check accepts either. The first pair is filled in below; do the same for every pair the step lists.',
         copy: [
-          { label: 'Page to keep', value: '{{redirectTo}}' },
-          { label: 'Page to redirect', value: '{{brokenUrl}}' },
+          { label: 'Page to keep (first pair)', value: '{{redirectTo}}' },
+          { label: 'Page to redirect (first pair)', value: '{{brokenUrl}}' },
         ],
       },
       {

@@ -37,7 +37,18 @@ const existingCand = (d.existing_page && d.existing_page.url) ? d.existing_page.
 // or "Write it anyway"). "Write it anyway" (hold_ack) on a page this run FOUND (not one the client named) means a separate new page: the
 // found page is read as a related page and left as it is. "Improve the existing page" names its address, so it never reaches this rule.
 const ackNew = !!(d.hold_ack && typeof d.hold_ack === 'object') && !String(d.existing_page_url || '').trim() && !(d.existing_page && d.existing_page.source === 'provided');
-const ignoredExisting = existingCand && ((ladderNew && ukeyC(existingCand) !== ukeyC(d.ladder_target_url)) || (!ladderNew && ackNew)) ? existingCand : '';
+// CR23 fix round (REVIEW_ENGINE M3): the run's own inventory match never overrides the page decision where the decision said no. A person's
+// "separate page" choice (page_choice 'new') and a page the one rule refused because another search owns it (SP.pageAction owner_refused)
+// keep the run a NEW page: a page the sitemap / the inventory matches is read as a related page and left as it is; and a matched page another
+// search owns (SP.mayRefresh, R2) is never this run's existing page either. A client's page that simply answers the search is still found
+// here (P2-5: the run improves it rather than writing a second page).
+const paC = (d.page_action && typeof d.page_action === 'object') ? d.page_action : null;
+const provided = !!(d.existing_page && d.existing_page.source === 'provided');
+const decidedNew = !!(paC && paC.applied === true && paC.action === 'new' && (paC.choice === 'new' || paC.owner_refused)) && !String(d.existing_page_url || '').trim();
+const ownedByOther = (u) => !!u && !SP.mayRefresh(u, String(d.keyword || ''), { ladders: rowsCPR('Load Ladders (Run)'), logs: rowsCPR('Load Drafts (Run)'), settings: rowsCPR('Load Ladder Settings (Run)'),
+  market: String(d.country || ''), source: d.ai_target && typeof d.ai_target === 'object' ? 'ai' : '' }).ok;
+const refusedC = !provided && !!existingCand && ownedByOther(existingCand);
+const ignoredExisting = existingCand && ((ladderNew && ukeyC(existingCand) !== ukeyC(d.ladder_target_url)) || (!ladderNew && ackNew) || (decidedNew && !provided) || refusedC) ? existingCand : '';
 if (ignoredExisting) add(ignoredExisting, 'related');
 else if (d.existing_page && d.existing_page.url) add(d.existing_page.url, 'existing');
 else if (matched) add(matched.url, 'existing');
@@ -56,5 +67,7 @@ const sameSite = (u) => { const h = (String(u).match(/^https?:\/\/([^\/?#]+)/i) 
 const hub = hubPool.filter(u => sameSite(u) && HUB_RE.test(pathOfC(u))).sort((a, b) => pathOfC(a).length - pathOfC(b).length)[0];
 if (hub) add(SITE_MODEL && SM.canonUrl ? SM.canonUrl(SITE_MODEL, hub) : hub, 'services');
 return urls.slice(0, 4).map((u, i) => ({ json: { ...u, ...(matched && !ignoredExisting && u.kind === 'existing' ? { existing_page: matched } : {}),
-  ...(i === 0 && ignoredExisting ? { ignored_existing: ladderNew ? { url: ignoredExisting, planned_url: String(d.ladder_target_url), why: 'the keyword ladder planned a new page for this keyword, so this page is read as a related page and left as it is' }
+  ...(i === 0 && ignoredExisting ? { ignored_existing: refusedC ? { url: ignoredExisting, why: 'this page belongs to another search of your site, so it is read as a related page and left as it is' }
+    : (decidedNew && !ladderNew && !ackNew) ? { url: ignoredExisting, why: String((paC && paC.why) || 'a new page is written for this search') + ', so this page is read as a related page and left as it is' }
+    : ladderNew ? { url: ignoredExisting, planned_url: String(d.ladder_target_url), why: 'the keyword ladder planned a new page for this keyword, so this page is read as a related page and left as it is' }
     : { url: ignoredExisting, why: 'you chose "Write it anyway", so a separate new page is written and this page is read as a related page and left as it is' } } : {}) } }));

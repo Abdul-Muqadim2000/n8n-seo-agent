@@ -1304,10 +1304,12 @@ const LRU = (() => {
     NZ: ['new zealand', 'nz'], IE: ['ireland'], PK: ['pakistan'], IN: ['india'], SG: ['singapore'], ZA: ['south africa'], DE: ['germany', 'deutschland'], FR: ['france'],
     ES: ['spain'], IT: ['italy'], NL: ['netherlands', 'holland'], BR: ['brazil'], MX: ['mexico'] };
   /** the search without the words naming the market's own country (then wordsKey): the one form LRU.sameSearch compares with a market */
+  // CR23 fix round (REVIEW_ENGINE L1): a country word right after "of" is part of a name ("bank of america", "university of pakistan"): kept
   const marketKey = (kw, market) => { const words = CFG.market_words[isoOfM(market)] || [];
-    let t = ' ' + low(kw).replace(/\./g, '').replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim() + ' ';
-    for (const w of words) { while (t.indexOf(' ' + w + ' ') >= 0) t = t.split(' ' + w + ' ').join(' '); }
-    return wordsKey(t); };
+    const toks = low(kw).replace(/\./g, '').replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim().split(' ').filter(Boolean);
+    for (const w of words) { const ph = w.split(' ');
+      for (let i = 0; i + ph.length <= toks.length;) { if (ph.every((x, j) => toks[i + j] === x) && toks[i - 1] !== 'of') toks.splice(i, ph.length); else i++; } }
+    return wordsKey(toks.join(' ')); };
   const inMarket = (tags, market) => { const iso = isoOfM(market); return !!iso && tags.every(t => t.slice(3).split('+').includes(iso)); };
   /** the question carries every word of the ladder's main keyword: at least two topic words (place tags do not count), and the question's
    *  places are the head's own, or the website's market when the head names none */
@@ -1575,7 +1577,7 @@ return list.slice(0, CONFIG.max_sites_per_run).map(s => {
   // the weekly report's "Tracked keywords: N" is the app's number; and only a page that was written (or is live) is a page we follow
   const UNTRACKED = ['set_aside', 'stopped', 'merged', 'archived'];
   const tracked = []; const seen = new Set();
-  const has = (k) => seen.has(k) || tracked.some(t => LRU.sameSearch(t.keyword, k));
+  const has = (k) => seen.has(k) || tracked.some(t => LRU.sameSearch(t.keyword, k, s.country || ''));   // CR23 fix round (R3): in the website's market, as the app's tracked-keywords.ts
   for (const k of s.keywords) if (!has(k)) { seen.add(k); tracked.push({ keyword: k, source: 'site', rung: 0, ladder_id: '', head_keyword: '' }); }
   for (const l of lrows) { const k = String(l.keyword).toLowerCase().trim(); if (UNTRACKED.includes(String(l.status || '').toLowerCase().trim())) continue;
     if (!has(k)) { seen.add(k); tracked.push({ keyword: k, source: 'ladder', rung: Number(l.rung) || 0, ladder_id: l.ladder_id, head_keyword: String(l.head_keyword || '').toLowerCase() }); } }

@@ -328,9 +328,11 @@ function openMergePairs(payload: Record<string, unknown>, last: SiteTaskCheck | 
   const done = new Set((last?.pairs ?? []).filter((x) => x.done).map((x) => indexPath(x.from).toLowerCase().replace(/\/+$/, '')));
   return mergePairsOf(payload).filter((x) => !done.has(indexPath(x.from).toLowerCase().replace(/\/+$/, '')));
 }
-/** CR23: the derived merge step lists an old address the stored step did not (a new pair of one search): a done step is open again for it. */
-export function mergeHasNewPairs(stored: Record<string, unknown> | null | undefined, next: Record<string, unknown>): boolean {
-  const had = new Set(mergePairsOf(stored ?? {}).map((x) => indexPath(x.from).toLowerCase().replace(/\/+$/, '')));
+/** CR23: the derived merge step lists an old address the stored step did not (a new pair of one search): a done step is open again for it.
+ *  CR23 fix round (REVIEW_APP M5): "did not" means neither the stored pairs nor any pair our check ever read (`last`, done ones included), so a
+ *  pair that drops out of the capped list and comes back never reopens a done step. */
+export function mergeHasNewPairs(stored: Record<string, unknown> | null | undefined, next: Record<string, unknown>, last?: SiteTaskCheck | null): boolean {
+  const had = new Set([...mergePairsOf(stored ?? {}), ...(last?.pairs ?? [])].map((x) => indexPath(x.from).toLowerCase().replace(/\/+$/, '')));
   return mergePairsOf(next).some((x) => !had.has(indexPath(x.from).toLowerCase().replace(/\/+$/, '')));
 }
 // prod 2026-11-10: a pair whose old address is the home page (stored before that rule) is never asked for nor checked (isSiteRoot)

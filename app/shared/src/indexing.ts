@@ -5,6 +5,7 @@
 // a server). The engine's contract is DESIGN.md §2 / §4; a code the app does not know is shown as "Other", never dropped.
 import type { GoogleEventRow, IndexHistoryRow, IndexPageRow, IndexRunRow, UpdateImpactRow } from './tables';
 import { LRU } from './ladder-rules.generated.js';
+import { SP } from './site-pages.generated.js';
 
 /** The engine's action classes (DESIGN §4) plus two the app derives for pages the engine files under `none` without being in search
  *  (fix wave 1, A3): `retry` (Google's inspection did not answer: never "in search", never "left out") and `review` (Google left the page
@@ -315,10 +316,13 @@ export type ImproveState = '' | 'moved' | 'waiting' | 'read';
 /** 'moved' (production 2026-11-05): the improved version is live at ANOTHER address (`improved_to`) while this page still opens. CR23
  *  (techand.ai 2026-11-18, the engine's IX.improveState): also for a page Google has IN SEARCH that still answers (no redirect read, not
  *  gone): two pages of one search both in Google is the case the step exists for. */
-export function improveStateOf(r: { url?: unknown; state?: unknown; cause?: unknown; improved_at?: unknown; improved_to?: unknown; last_crawl?: unknown; http_status?: unknown; final_url?: unknown }): ImproveState {
+export function improveStateOf(r: { url?: unknown; state?: unknown; cause?: unknown; improved_at?: unknown; improved_to?: unknown; last_crawl?: unknown; http_status?: unknown; final_url?: unknown; fetch_at?: unknown }): ImproveState {
+  // CR23 fix round (ADDENDUM 3 K0): the home page is never "moved" into another address (an improvement of it published elsewhere is a page of its own)
+  if (isSiteRoot(String(r.url ?? ''))) return '';
   if (String(r.state ?? '') === 'indexed') {
     const to0 = String(r.improved_to ?? '').trim();
-    const st = Number(r.http_status) || 0;
+    // REVIEW_APP L6: a stored status with no fetch time is not a reading (techand index row 59: a stale 404 while the page answers 200)
+    const st = String(r.fetch_at ?? '').trim() ? Number(r.http_status) || 0 : 0;
     return isoMs(r.improved_at) && to0 && !samePageUrl(to0, String(r.url ?? '')) && !String(r.final_url ?? '').trim() && !(st >= 300) ? 'moved' : '';
   }
   if (!INDEX_IMPROVABLE_CAUSES.has(String(r.cause ?? ''))) return '';
@@ -337,24 +341,27 @@ export interface IndexImprovement {
 }
 /** The content-log rows that improve a page (`existing_page_url`): at that very address, or confirmed at another one (the engine's
  *  improvementsOf). */
-/** CR23 D12 (the engine's IX copyAddr): `u` is a copy address of `of` (/x-2, /x-copy, /x-old ...). An improvement published at a copy of the
- *  page it improves makes no "improved elsewhere" pair: that pair would send the original into its copy. */
-function copyAddressOf(u: string, of: string): boolean {
-  const k = (x: string) => String(x ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/#.*$/, '').replace(/\/+$/, '');
-  const a = k(u), b = k(of);
-  return !!a && !!b && a.startsWith(b + '-') && /^(copy(-\d+)?|\d|old|draft|backup|bak)$/.test(a.slice(b.length + 1));
-}
-export function indexImprovementsOf(logs: readonly { status?: unknown; existing_page_url?: unknown; published_url?: unknown; published_at?: unknown }[]): IndexImprovement[] {
-  return logs
-    .filter((l) => /^published$/i.test(String(l.status ?? '').trim()) && String(l.published_at ?? '').trim() && String(l.existing_page_url ?? '').trim() && String(l.published_url ?? '').trim()
-      && !copyAddressOf(String(l.published_url), String(l.existing_page_url)))
+export function indexImprovementsOf(
+  logs: readonly { status?: unknown; existing_page_url?: unknown; published_url?: unknown; published_at?: unknown }[],
+  site?: { pages?: readonly object[]; ladders?: readonly object[]; index?: readonly object[]; market?: string | null } | null,
+): IndexImprovement[] {
+  const imps = logs
+    .filter((l) => /^published$/i.test(String(l.status ?? '').trim()) && String(l.published_at ?? '').trim() && String(l.existing_page_url ?? '').trim() && String(l.published_url ?? '').trim())
     // CR23 D12 (devaicon.com 2026-11-23): an improvement published at a "-2" / "-copy" copy of the page it improves never makes the page
-    // "moved there" (that would ask to redirect a live page into its copy); the merge step (search-duplicates.ts) redirects the copy instead
+    // "moved there" (that would ask to redirect a live page into its copy); the merge step redirects the copy instead. CR23 fix round
+    // (REVIEW_APP M6): ONE copy rule, the kit's (LRU.copyOf; no titles here, so a one-digit suffix counts as a copy), not a second regex
     .filter((l) => !LRU.copyOf(String(l.published_url).trim(), [String(l.existing_page_url).trim()]))
     .map((l) => {
       const from = String(l.existing_page_url).trim(), pub = String(l.published_url).trim(), at = String(l.published_at).trim();
       return samePageUrl(from, pub) ? { url: pub, to: '', at } : { url: from, to: pub, at };
     });
+  if (!site) return imps;
+  // CR23 fix round (PLAN ADDENDUM 3 K0 / K3 / K4): with the website's rows, an improvement live at ANOTHER address is a move only when the one
+  // consolidation (SP.consolidation, the engine's Index Inventory rule) follows it: never when that address is itself merged into a stronger
+  // page of the search (techand.ai's service page stays), never from the home page; an old address that already redirects keeps its move
+  const c = SP.consolidation({ logs: logs as unknown as Record<string, unknown>[], pages: (site.pages ?? []) as Record<string, unknown>[], ladders: (site.ladders ?? []) as Record<string, unknown>[], index: (site.index ?? []) as Record<string, unknown>[], market: String(site.market ?? '') });
+  const gone = (u: string) => (site.pages ?? []).some((p) => samePageUrl(String((p as { url?: unknown }).url ?? ''), u) && (Number((p as { http_status?: unknown }).http_status) || 0) >= 300);
+  return imps.filter((i) => !i.to || gone(i.url) || c.pairs.some((p) => p.kind === 'improved_elsewhere' && samePageUrl(p.from, i.url) && samePageUrl(p.to, i.to)) || c.done.some((p) => samePageUrl(p.from, i.url)));
 }
 /**
  * The engine records an improvement on its next daily run; the app shows it at once: each row takes the newest of its own `improved_at` and

@@ -25,7 +25,7 @@ vi.mock('../src/n8n/client', async (orig) => {
   return { ...real, siteRows };
 });
 
-const { ladderMovesOf, mergeReadingOf } = await import('../src/services/siteTasks');
+const { mergeReadingOf, mergeDoneOf } = await import('../src/services/siteTasks');
 const { publishedDraftAddresses } = await import('../src/services/twoPages');
 const { addressFields } = await import('../src/services/data');
 
@@ -73,12 +73,23 @@ const PAGES = [
 const path = (u: string) => u.replace(H, '');
 
 describe('the merge step reads every pair of one search (CR23)', () => {
-  it('ladder row 50 (planned to improve /dynamics-365-crm-uae, live at /crm-service-provider-uae) is a pair; before CR23 it was none', () => {
-    expect(ladderMovesOf([ROW50]).map((m) => [path(m.url), path(m.to), m.why])).toEqual([['/dynamics-365-crm-uae', '/crm-service-provider-uae', 'improved_elsewhere']]);
-    // the structured fields come first, the "moved from" prose still works, and a live page of another ladder row is never redirected
-    expect(ladderMovesOf([{ ...ROW50, target_why: `moved from ${H}/blog/crm: x` }]).map((m) => [path(m.url), m.why])).toEqual([['/blog/crm', 'moved']]);
-    expect(ladderMovesOf([{ ...ROW50, target_why: '', moved_from: `${H}/dynamics-365-crm-uae-2` }]).map((m) => [path(m.url), m.why])).toEqual([['/dynamics-365-crm-uae-2', 'copy']]);
-    expect(ladderMovesOf([ROW50, row<LadderRow>({ ...L, keyword: 'dynamics 365 crm', target_url: `${H}/dynamics-365-crm-uae`, status: 'published' })])).toEqual([]);
+  it('ladder row 50 (planned to improve /dynamics-365-crm-uae, live at /crm-service-provider-uae): one rule decides, not the row alone (CR23 fix round, REVIEW_APP L1)', () => {
+    // unmeasured, the ladder's own page is kept and the client's move is followed (K3); a "moved from" row is a move; a live page of another
+    // ladder row is never redirected
+    expect(mergeReadingOf({ logs: [], ladders: [ROW50], pages: [], market: 'AE' }).pairs.map((m) => [path(m.from), path(m.to), m.why])).toEqual([['/dynamics-365-crm-uae', '/crm-service-provider-uae', 'improved_elsewhere']]);
+    expect(mergeReadingOf({ logs: [], ladders: [{ ...ROW50, target_why: `moved from ${H}/blog/crm: x` }], pages: [], market: 'AE' }).pairs.map((m) => [path(m.from), m.why])).toEqual([['/blog/crm', 'moved']]);
+    expect(mergeReadingOf({ logs: [], ladders: [ROW50, row<LadderRow>({ ...L, keyword: 'dynamics 365 crm', target_url: `${H}/dynamics-365-crm-uae`, status: 'published' })], pages: [], market: 'AE' }).pairs).toEqual([]);
+  });
+
+  it('K4 (CR23 fix round): a pair our check found done stays done: a stale inventory reading never reopens or reverses it', () => {
+    const D = 'https://devaicon.com';
+    const logs = [row<ContentLogRow>({ keyword: 'application & software development', status: 'published', published_url: `${D}/services/capabilities-application-software-development`, published_at: '2026-11-11T09:47:59Z', existing_page_url: `${D}/capabilities/application-software-development` })];
+    const pages = [row<SitePageRow>({ url: `${D}/capabilities/application-software-development`, http_status: 200, impressions: 1 }), row<SitePageRow>({ url: `${D}/services/capabilities-application-software-development`, http_status: 200, impressions: 0 })];
+    // never reversed (the new page starts at 0 impressions: the client's move is followed), and once done it is no open pair at all
+    expect(mergeReadingOf({ logs, ladders: [], pages, market: 'AE' }).pairs.map((p) => [p.from.replace(D, ''), p.to.replace(D, '')])).toEqual([['/capabilities/application-software-development', '/services/capabilities-application-software-development']]);
+    const done = mergeDoneOf([{ taskKey: 'indexing:merge', lastCheck: { at: 'x', by: 'daily', ok: true, message: '', pairs: [{ from: `${D}/capabilities/application-software-development`, to: `${D}/services/capabilities-application-software-development`, done: true }, { from: `${D}/a`, to: `${D}/b`, done: false }] } }]);
+    expect(done).toEqual([{ from: `${D}/capabilities/application-software-development`, to: `${D}/services/capabilities-application-software-development` }]);
+    expect(mergeReadingOf({ logs, ladders: [], pages, market: 'AE', done }).pairs).toEqual([]);
   });
 
   it("techand's reading: the ladder page with no impressions goes into the guide Google shows; the copy into the service page it copies", () => {
@@ -106,7 +117,8 @@ describe('the merge step reads every pair of one search (CR23)', () => {
       ],
       market: 'AE',
     });
-    expect(r.pairs.map((p) => [p.from.replace(D, ''), p.to.replace(D, ''), p.reverse === true])).toEqual([['/services/ai-app-development-companies-2', '/services/ai-app-development-companies', true]]);
+    // K1: the copy goes into its original, which takes the improved text the copy holds (never the original into the copy)
+    expect(r.pairs.map((p) => [p.from.replace(D, ''), p.to.replace(D, ''), p.improved === true])).toEqual([['/services/ai-app-development-companies-2', '/services/ai-app-development-companies', true]]);
   });
 });
 

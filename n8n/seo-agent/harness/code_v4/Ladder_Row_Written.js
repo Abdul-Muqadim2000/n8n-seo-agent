@@ -28,16 +28,26 @@ const normL = (x) => String(x || '').toLowerCase().trim();
 const priorL = rowsL.find(r => String(r.ladder_id || '') === ladder_id && normL(r.keyword) === normL(keyword)) || {};
 const jarr = (v) => { if (Array.isArray(v)) return v; try { const a = JSON.parse(String(v || '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
 const keyL = (u) => String(u || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+// CR23 fix round (ADDENDUM 2 R1 / ADDENDUM 3, REVIEW_ENGINE H1 / M2): consolidate_json is the one consolidation's answer for this row's page,
+// RECOMPUTED (SP.consolidation through SP.pageAction), never appended to an older answer, so a pair can never be stored in both directions;
+// a pair our check or the client already closed (done_at) stays done. target_url follows the page kept for the search; improves_url is
+// never overwritten (set once, at plan or run time); a page the person chose to write separately (page_choice 'new') does not exist yet.
 const keepOf = (wrote) => {
-  const pa = wrote && PAL && PAL.applied ? PAL : null;   // a stopped run wrote nothing: the row keeps its page, only the steps are added
+  const pa = wrote && PAL && PAL.applied ? PAL : null;   // a stopped run wrote nothing: the row keeps its page, only the steps are refreshed
   const at = new Date().toISOString();
-  const cons = jarr(priorL.consolidate_json);
-  for (const c of ((PAL && PAL.applied && PAL.consolidate) || [])) if (c && c.from && c.to && !cons.some(x => x && keyL(x.from) === keyL(c.from) && keyL(x.to) === keyL(c.to))) cons.push({ from: c.from, to: c.to, kind: c.kind, raised_at: at, done_at: '' });
+  const prior = jarr(priorL.consolidate_json).filter(x => x && typeof x === 'object');
+  const doneP = prior.filter(x => String(x.done_at || '').trim());
+  const doneK = new Set(doneP.map(x => keyL(x.from)));
+  const cons = [...doneP];
+  for (const c of ((PAL && PAL.applied && PAL.consolidate) || [])) if (c && c.from && c.to && !doneK.has(keyL(c.from)) && !cons.some(x => keyL(x.from) === keyL(c.from))) {
+    const was = prior.find(x => keyL(x.from) === keyL(c.from) && keyL(x.to) === keyL(c.to));   // the same pair keeps the day it was first raised
+    cons.push({ from: c.from, to: c.to, kind: c.kind, raised_at: (was && was.raised_at) || at, done_at: '' }); }
   const imp = pa && pa.action === 'improve' ? String(pa.existing_url || '') : '';
   const was = String(priorL.target_url || d.ladder_target_url_planned || d.ladder_target_url || '');
   const target = pa && pa.url ? String(pa.url) : was;
+  const isNew = !!pa && pa.action === 'new';
   if (!priorL.ladder_id) return {};   // the row was not read: nothing about its page is written (never a blank over what it holds)
-  return { page: { target_url: target, page_exists: imp ? true : (priorL.page_exists === true || priorL.page_exists === 'true'), improves_url: imp || String(priorL.improves_url || ''),
+  return { page: { target_url: target, page_exists: imp ? true : isNew ? false : (priorL.page_exists === true || priorL.page_exists === 'true'), improves_url: String(priorL.improves_url || '') || imp,
     moved_from: was && target && keyL(was) !== keyL(target) ? was : String(priorL.moved_from || ''), consolidate_json: JSON.stringify(cons.slice(0, 20)) } }; };
 if ((!row.skip && String(row.status || '') === 'held' && PVL.verdict_hold === true && PVL.hold) || ladderStopL) {
   let savedH = false; try { savedH = $('Save Content Log (Run)').all().some(i => i.json && !i.json.error && Object.keys(i.json).length > 0); } catch (e) { savedH = false; }

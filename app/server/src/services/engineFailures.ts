@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import type { RunRow } from '../db/schema';
 import type { OrgAccess } from '../auth/access';
@@ -107,7 +107,9 @@ export interface DeadPage {
 }
 
 const deadPageDefaults: DeadPageDeps = {
-  sites: () => db.select({ id: schema.sites.id, domain: schema.sites.domain }).from(schema.sites),
+  // REVIEW_APP L8 (CR23 fix round): only verified websites (the engine runs pages for no other) are swept every 15 minutes; a paused or not yet
+  // tracked one still had manual page runs, so it stays in
+  sites: () => db.select({ id: schema.sites.id, domain: schema.sites.domain }).from(schema.sites).where(isNotNull(schema.sites.verifiedAt)),
   started: (domain) => siteRows<ContentLogRow>('contentLog', domain, { fresh: true, max: 500, extra: [{ columnName: 'status', condition: 'eq', value: 'started' }] }),
   openRequestIds: async () =>
     new Set(

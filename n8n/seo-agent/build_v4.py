@@ -15137,7 +15137,9 @@ def _cr23f_checks():
         assert phrase in cp and phrase in ct, 'section 205: the hold reason "%s" differs between Cadence_Plan.js and the app mirror cadence.ts' % phrase
     assert 'const stoppedRun = ' in ct, 'section 205: the app mirror still holds a page for a run that stopped before it wrote'
     gro, _ = _wf('SEO_Agent_AI_Growth.json'); gp = js(gro, 'Growth Plan')
-    assert 'const otherSearch = ' in gp and gp.count('!otherSearch(keyword') >= 3 and '|| otherSearch(keyword, u)) continue;' in gp and 'const twinOf = new Map()' in gp and "reason_code: 'shared_search'" in gp, 'section 205: Growth Plan can park a question on a page of another search, or gives one search two targets'
+    # CR23 fix round (REVIEW_ENGINE M5): F's second ownership rule (otherSearch) is replaced by the one rule, SP.mayRefresh with the AI-question
+    # source, on every path of pageFor
+    assert "SP.mayRefresh(u, keyword, { ...ownG, market, source: 'ai' }).ok" in gp and gp.count('okFor(') >= 5 and 'otherSearch(keyword' not in gp and 'const twinOf = new Map()' in gp and "reason_code: 'shared_search'" in gp, 'section 205: Growth Plan can park a question on a page of another search, or gives one search two targets'
     assert "'shared_search'" in _rd0('code/_ai_question.js'), 'section 205: AQ has no shared_search code'
     print('CR23-F (section 205): dead page rows closed every sweep (engine + app, %s h, one note), hold names its holder (engine == app), plan pages not written keep a line, one search one AI target, no question parked on another search\'s page' % hours)
 _cr23f_checks()

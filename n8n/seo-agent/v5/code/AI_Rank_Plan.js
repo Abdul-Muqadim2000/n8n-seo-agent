@@ -22,6 +22,8 @@
 /*__AI_RANK_DIAG__*/
 /*__AI_RANK_LEARN__*/
 /*__AI_QUESTION__*/
+/*__LADDER_RULES__*/
+/*__SITE_PAGES__*/
 const AIR_CFG = { H: 25, window_min_days: 28, expire_grace_days: 14, sources_max: 200, actions_max: 300, growth_add_max: 3, protect_days: 28,
   // capacities: ARL's own defaults (own_pages 1 a week, pitches 5, human_new 3, human_open_max 8) in shadow AND on, so the shadow plan is what on would do
   open: ['proposed', 'queued', 'in_progress', 'done'], json_max: 60000 };
@@ -330,6 +332,11 @@ for (const g of gateSites) {
         // a refresh with no address could never be written by the cadence, so it is refused here with its reason, never stored
         const pageUrl = S0((a.ref || {}).url) || S0(a.page_url) || S0(st.page_url);
         if (a.lever === 'L06' && !pageUrl) { refused.push({ what: a.action_id || a.lever, why: 'a refresh with no page address: no page of the site is known for this question' }); continue; }
+        // CR23 fix round (REVIEW_ENGINE H4, PLAN ADDENDUM 2 R2): the page L06 picked (the page that best matches the question) is rewritten only
+        // when it may be (SP.mayRefresh, the one ownership check: its ladder row's search or the search it was first published for, an AI
+        // question asked about that search): a page another search owns is never refreshed for this question
+        if (a.lever === 'L06') { const mrL = SP.mayRefresh(pageUrl, S0(p.keyword || p.topic || p.prompt), { ladders: lrows, logs: logSite, market: S0((market || {}).cc || site.country || ''), source: 'air' });
+          if (!mrL.ok) { refused.push({ what: a.action_id || a.lever, why: 'not refreshed: ' + mrL.why }); continue; } }
         sinks.targets.push({ target_id: tid, site_id: sid, domain: dom, prompt_id: pid, question: S0(p.prompt), keyword: S0(p.keyword || p.topic), kind: a.lever === 'L06' ? 'refresh' : 'answer',
           page_url: a.lever === 'L06' ? pageUrl : S0(st.page_url), page_type: a.lever === 'L06' ? '' : (a.screen && a.screen.page_type ? a.screen.page_type : (S0(st.page_type) || 'Guide')), fanout: ARD.fanoutOf({ prompt_id: pid, answers8, evidence: evidenceOf.get(pid) || '' }).slice(0, 8).map(f => f.query).join(' | '),
           sources_json: J(qs.map(x => ({ u: x.url, t: '', n: Number(x.cites_28d) || 1 }))), competitors: [...new Set(qs.flatMap(x => x.rivals_named || []))].slice(0, 8).join(', '), engines: (a.engines || []).join(', '), stage: S0(p.stage),

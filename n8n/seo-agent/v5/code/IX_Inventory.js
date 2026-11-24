@@ -13,6 +13,8 @@
 // stored (W5, `unread_parents`); the plan carries its outlook for the app (`will_submit`, `blocked`, W1).
 /*__PAGE_WATCH__*/
 /*__INDEX_KIT__*/
+/*__LADDER_RULES__*/
+/*__SITE_PAGES__*/
 const S = (v) => String(v == null ? '' : v).trim();
 const now = Date.now();
 const rowsOf = (name) => { try { return $(name).all().map(i => i.json).filter(r => r && typeof r === 'object' && !r.error); } catch (e) { return []; } };
@@ -70,7 +72,14 @@ for (const s of sites) {
     // 2026-11-05: a page the client IMPROVED (published at the address it improved) is not a page we wrote: it keeps its lane and is
     // "improved, waiting for Google" (IX.improvementsOf / IX.improveState); every other published row is ours
     const siteLogs = logs.filter(l => S(l.published_url) && (S(l.site_id) === s.site_id || IX.bare(S(l.domain)) === dom) && /^published$/i.test(S(l.status)));
-    const improved = IX.improvementsOf(siteLogs);
+    // CR23 fix round (PLAN ADDENDUM 3 K0 / K3 / K4, REVIEW_ENGINE H1): an improvement live at ANOTHER address makes the old page "moved" (a
+    // redirect step) only when the one consolidation (SP.consolidation: the content log, the page inventory with its impressions, the index
+    // rows' states, in the site's market) follows that move: never when the new address is itself merged into a stronger page of the same
+    // search, never from or into the home page, and a move already done stays done. The app and the page run answer the same.
+    const allLogs = logs.filter(l => (S(l.site_id) === s.site_id || IX.bare(S(l.domain)) === dom));
+    const consIX = SP.consolidation({ pages: inventory.filter(r => r.site_id === s.site_id), index: mineStored, logs: allLogs, ladders: [], market: S(s.country), domain: s.domain });
+    const followed = (i) => consIX.pairs.some(p => p.kind === 'improved_elsewhere' && IX.same(p.from, i.url) && IX.same(p.to, i.to)) || consIX.done.some(p => IX.same(p.from, i.url));
+    const improved = IX.improvementsOf(siteLogs).filter(i => !i.to || followed(i));
     const isImp = (l) => S(l.existing_page_url) && IX.same(l.existing_page_url, l.published_url);   // an improvement at ANOTHER address is our new page there (lane new) and a step on the old one
     const ours = siteLogs.filter(l => !isImp(l)).map(l => ({ url: S(l.published_url), published_at: S(l.published_at) }));
     const m = IX.merge({ site, now, stored: mineStored, inventory: inventory.filter(r => r.site_id === s.site_id),

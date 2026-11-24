@@ -254,8 +254,10 @@ for (const s of list) {
   const serpsC = SP.serpIndex(allRanks.filter(r => (!r.domain || normD(r.domain) === s.domain) && !RS.poisonedRow(r)).map(r => ({ keyword: r.keyword, checked_at: r.checked_at, top: ((RS.unpack(r.snapshot_json, null) || {}).top) || [] })), { since: new Date(Number(at) - 30 * 864e5).toISOString() });
   const ownC = { ladders: lrows, logs: slog, market: marketC, serps: serpsC, domain: s.domain, settings };   // settings: an archived ladder owns no page
   const ownerHeld = [];
-  const ownerHold = (o, mr) => ownerHeld.push({ ...o, existing_page_url: '', owner_url: o.existing_page_url, owner_search: mr.owner ? mr.owner.search : '', why: o.why + '; ' + mr.why });
-  const pushOwned = (list, o) => { const mr = o.existing_page_url ? SP.mayRefresh(o.existing_page_url, o.keyword, ownC) : { ok: true }; if (mr.ok) list.push(o); else ownerHold(o, mr); };
+  // CR23 fix round (REVIEW_ENGINE H3 / M1): the ownership check knows the item's source (only an AI question may use the question rule), and a
+  // held item is marked: it is a suggestion for a page of its own, never "covered" by the very page it was held off
+  const ownerHold = (o, mr) => ownerHeld.push({ ...o, existing_page_url: '', owner_held: true, owner_url: o.existing_page_url, owner_search: mr.owner ? mr.owner.search : '', why: o.why + '; ' + mr.why });
+  const pushOwned = (list, o) => { const mr = o.existing_page_url ? SP.mayRefresh(o.existing_page_url, o.keyword, { ...ownC, market: marketC, source: o.source }) : { ok: true }; if (mr.ok) list.push(o); else ownerHold(o, mr); };
   for (const l of lrows) if (WAITING.LADDER_WRITTEN.has(l.status) || l.status === 'published') recent.add(norm(l.keyword));   // A-20: writing, written, not_ready
   // R16: every stored rung goes through the fit gate before it can be written. Context: the website's own domain, the competitors it
   // declared (seo_monitors / the site model) and, PROTECTED so that the ladder's own topic can never look like a brand, the ladder head
@@ -431,6 +433,8 @@ for (const s of list) {
     ...slog.filter(l => String(l.published_url || '').trim() && !String(l.existing_page_url || '').trim()).map(l => ({ url: l.published_url, keyword: l.keyword }))];
   // re-review N3: the page titles travel with the addresses, so the copy rule reads the pages exactly as Ladder Plan does
   const sitePagesC = SP.sitePages(pageRows.filter(r => r.site_id === s.site_id), slog, lrows, { domain: s.domain });   // CR23: the inventory + our published pages
+  // CR23 fix round (ADDENDUM 3): the one consolidation of the site's pages (which page each search keeps), as the page run decides it
+  const consC = SP.consolidation({ pages: pageRows.filter(r => r.site_id === s.site_id), logs: slog, ladders: lrows, settings, market: marketC, serps: serpsC, domain: s.domain });
   const knownC = (() => { const m = new Map(); for (const r of sitePagesC) if (r.url && !m.has(LRU.urlKey(r.url))) m.set(LRU.urlKey(r.url), { url: String(r.url), title: String(r.title || r.h1 || '') });
     for (const o of ownersC) if (o.url && !m.has(LRU.urlKey(o.url))) m.set(LRU.urlKey(o.url), { url: String(o.url), title: '' }); return [...m.values()]; })();
   const pagesQ = pageRows.filter(r => r.site_id === s.site_id).map(r => ({ url: r.url, queries: (() => { try { const q = JSON.parse(r.queries_json || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } })() }));
@@ -457,7 +461,9 @@ for (const s of list) {
       if (o) { const nu = own(was); if (LRU.urlKey(nu) !== LRU.urlKey(was)) return { existing: '', target: nu, note: LRU.pathOf(was) + ' is already the page for "' + o.keyword + '": "' + l.keyword + '" gets its own page at ' + LRU.pathOf(nu) }; } }
     // CR23 (section 202, ADOPT): a rung whose own address is not a page yet, while our own live page of the same search is (an AI guide, a page
     // the client published elsewhere), improves that page instead of writing a second one (SP.pageAction rule 3)
-    if (!exists && !['published', 'merged'].includes(String(l.status || ''))) { const ad = SP.sameSearchOwn(l.keyword, { ...ownC, pages: sitePagesC, skip: [was] })[0];
+    // CR23 fix round (ADDENDUM 3, REVIEW_ENGINE H2): the page adopted is the one the consolidation keeps for the search, and it must belong to it
+    if (!exists && !['published', 'merged'].includes(String(l.status || ''))) { const ad0 = SP.sameSearchOwn(l.keyword, { ...ownC, market: marketC, pages: sitePagesC, skip: [was] })[0];
+      const adU = ad0 ? consC.final(ad0.url) : ''; const ad = ad0 && SP.mayRefresh(adU, l.keyword, { ...ownC, market: marketC, source: 'ladder' }).ok ? { ...ad0, url: adU } : null;
       if (ad) return { existing: ad.url, target: ad.url, note: 'your page ' + LRU.pathOf(ad.url) + ' (written for "' + ad.keyword + '") already answers this search, so it is improved rather than a second page written' }; }
     return { existing: exists ? was : '', target: was, note: '' }; };
   const ladderCand = (x, l) => {
@@ -562,7 +568,7 @@ for (const s of list) {
     .sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0))) {
     const o = aiCandOf(t); const g = gateOf(o);   // R-K4: the AI target's keyword passes the same gate (the Techand D365 refresh did not)
     if (!g.ok) { refuse(o, g); continue; }
-    const mrA = o.existing_page_url ? SP.mayRefresh(o.existing_page_url, o.keyword, ownC) : { ok: true };   // CR23 (D9): an AI refresh never rewrites another search's page
+    const mrA = o.existing_page_url ? SP.mayRefresh(o.existing_page_url, o.keyword, { ...ownC, market: marketC, source: o.source }) : { ok: true };   // CR23 (D9): an AI refresh never rewrites another search's page
     if (!mrA.ok) { ownerHold(o, mrA); continue; }
     if (isSkipped(o.keyword)) { noteSkip(o); continue; }
     aiQueue.push(markTopic(o));
@@ -585,6 +591,9 @@ for (const s of list) {
     const o = aiCandOf(t); const g = gateOf(o);
     if (!g.ok && !(AIR_TOPIC_REASONS.has(String(g.reason || '')) && airSvcMatch(o.keyword))) { refuse(o, g); continue; }
     if (isSkipped(o.keyword)) { noteSkip(o); continue; }
+    // CR23 fix round (REVIEW_ENGINE H4): an AI-ranking refresh (L06: the page that best matches the question) is checked like every other
+    // refresh: a page another search owns is never rewritten; the question waits as a suggestion for a page of its own
+    if (o.existing_page_url) { const mrR = SP.mayRefresh(o.existing_page_url, o.keyword, { ...ownC, market: marketC, source: 'air' }); if (!mrR.ok) { ownerHold({ ...o, air: true }, mrR); continue; } }
     markTopic(o); o.air = true; o.why += '; chosen by AI ranking';   // FX-C RC-1: never an internal id in a reason
     if (!g.ok) { o.air_honoured = String(g.reason); air_honoured.push({ keyword: o.keyword, target_id: t.target_id, reason: g.reason, detail: g.detail || '' });
       o.why += '; the keyword rule reads it as ' + g.reason + ', and it is kept because it is one of the AI questions you track'; }
@@ -629,12 +638,16 @@ for (const s of list) {
   const invModel = SM.pages(invModel1).length ? invModel1 : null;
   const ukeyP = (u) => String(u || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
   const covered = [];
-  const coverOf = (x) => { if (!invModel || x.existing_page_url) return null; const m = SM.matchPage(invModel, x.keyword); return (m && ukeyP(m.url) !== ukeyP(x.existing_page_url)) ? m : null; };
+  // CR23 fix round (REVIEW_ENGINE M1): a page "answers" a candidate only when the candidate may be written on it (SP.mayRefresh): a striking
+  // query held off the ERP ladder's main page matches that page by its Search Console queries, and was then dropped as "covered" while the
+  // plan said it waits as a suggestion; an approval of it was dropped the same way
+  const coverOf = (x) => { if (!invModel || x.existing_page_url) return null; const m = SM.matchPage(invModel, x.keyword); if (!m || ukeyP(m.url) === ukeyP(x.existing_page_url)) return null;
+    return SP.mayRefresh(m.url, x.keyword, { ...ownC, market: marketC, source: x.source }).ok ? m : null; };
   const seen = new Set(); const uniq = cands.filter(x => { const k = norm(x.keyword); if (!k || seen.has(k)) return false; seen.add(k);
     const c = coverOf(x); if (!c) return true;
     // CR23 (D10, devaicon.com rung 53 written onto rung 52's page): a rung is never mapped onto a page another search owns (another rung of
     // this or another ladder, our page for another search) unless it is the same search: it is written at its own address as planned
-    if (x.source === 'ladder' && !SP.mayRefresh(c.url, x.keyword, ownC).ok) return true;
+    if (x.source === 'ladder' && !SP.mayRefresh(c.url, x.keyword, { ...ownC, market: marketC, source: 'ladder' }).ok) return true;
     covered.push({ keyword: x.keyword, source: x.source, url: c.url, matched_by: c.matched_by });
     if (x.source !== 'ladder') return false;   // an opportunity post would be a second page for the same search
     x.existing_page_url = c.url; x.covered_by = c.url; x.why += '; ' + c.url + ' already answers this search, so it is refreshed, not written again';

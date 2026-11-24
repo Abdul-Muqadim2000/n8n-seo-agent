@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import {
+  INDEXING_MERGE_KEY,
   aiRankAddressCheck,
   aiRankAddressNeed,
   aiRankPageNames,
@@ -12,13 +13,11 @@ import {
   cleanDomain,
   deriveSiteTasks,
   indexMergeVerdict,
-  isSiteRoot,
   type SiteTaskPairCheck,
   mergePairsOf,
   mergeHasNewPairs,
   mergePayloadKeepingDone,
   searchDuplicatesOf,
-  ladderConsolidations,
   type SearchDuplicatePair,
   type SitePageRow,
   type ContentLogRow,
@@ -103,37 +102,17 @@ const s = (v: unknown) => (v == null ? '' : String(v));
  * and the latest FULL backlink report (the weekly light watch does not look for broken pages, so its silence would read as "fixed").
  */
 /**
- * LADDER PACKAGE (review H5): the old address of a ladder page that went live elsewhere, once the page is live there (pure; tested).
- * CR23 (client report 2026-11-23, PLAN D4 / D8): the engine's structured fields first (`consolidate_json`: copies, improvements published
- * elsewhere, same-search pages; `moved_from`; `improves_url`), then what a published row says in words ("moved from <url>:", and "your page
- * X already answers this search" on a row that went live at another address: production row 50).
- */
-export function ladderMovesOf(
-  rows: readonly (Pick<LadderRow, 'status' | 'target_why' | 'target_url' | 'updatedAt'> & Partial<Pick<LadderRow, 'keyword' | 'page_exists' | 'improves_url' | 'moved_from' | 'consolidate_json'>>)[],
-): { url: string; to: string; at: string; why: SearchDuplicatePair['why']; keyword: string }[] {
-  const out: { url: string; to: string; at: string; why: SearchDuplicatePair['why']; keyword: string }[] = [];
-  const key = (u: string) => String(u || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
-  const seen = new Set<string>();
-  for (const p of ladderConsolidations(rows)) {
-    // prod 2026-11-10: never ask a client to redirect their home page (a main page planned as an update of it is a page of its own)
-    if (isSiteRoot(p.from) || seen.has(key(p.from))) continue;
-    // re-review N1: never a redirect from an address another ladder page holds (it may be a live rung page)
-    if (rows.some((o) => key(String(o.target_url ?? '')) === key(p.from) && !['merged', 'set_aside', 'stopped', 'failed'].includes(String(o.status ?? '')))) continue;
-    seen.add(key(p.from));
-    out.push({ url: p.from, to: p.to, at: p.at, why: p.why, keyword: p.keyword });
-  }
-  return out;
-}
-
-/**
  * CR23: the pairs of the merge step (`indexing:merge`) from the content log, the ladder rows and the page inventory: every pair of live
  * addresses that answer one search (searchDuplicatesOf), in the step's pair shape. Pure; the server reads the three tables.
  */
-export function mergeReadingOf(o: { logs: readonly ContentLogRow[]; ladders: readonly LadderRow[]; pages: readonly SitePageRow[]; market?: string | null }): { pairs: { from: string; to: string; at: string; why: SearchDuplicatePair['why']; keyword: string; also?: string[]; reverse?: boolean }[] } {
-  return { pairs: searchDuplicatesOf(o).map((p) => ({ from: p.from, to: p.to, at: p.at, why: p.why, keyword: p.keyword, ...(p.also?.length ? { also: p.also } : {}), ...(p.reverse ? { reverse: true } : {}) })) };
+// CR23 fix round (REVIEW_APP L1): `ladderMovesOf` (its own pairs, with no direction rule) is gone: every pair comes from the one consolidation.
+export function mergeReadingOf(o: { logs: readonly ContentLogRow[]; ladders: readonly LadderRow[]; pages: readonly SitePageRow[]; market?: string | null; done?: readonly { from: string; to: string }[] }): {
+  pairs: { from: string; to: string; at: string; why: SearchDuplicatePair['why']; keyword: string; also?: string[]; improved?: boolean }[];
+} {
+  return { pairs: searchDuplicatesOf(o).map((p) => ({ from: p.from, to: p.to, at: p.at, why: p.why, keyword: p.keyword, ...(p.also?.length ? { also: p.also } : {}), ...(p.improved ? { improved: true } : {}) })) };
 }
 
-export async function engineReadings(org: Pick<OrgRow, 'id'>, site: Pick<SiteRow, 'id' | 'domain'> & Partial<Pick<SiteRow, 'country'>>): Promise<SiteTaskInputs> {
+export async function engineReadings(org: Pick<OrgRow, 'id'>, site: Pick<SiteRow, 'id' | 'domain'> & Partial<Pick<SiteRow, 'country'>>, opts: { mergeDone?: readonly { from: string; to: string }[] } = {}): Promise<SiteTaskInputs> {
   const d = site.domain;
   const [growth, vis, full, indexing, merges, air] = await Promise.all([
     siteRows<AiGrowthRow>('aiGrowth', d, { sortBy: 'checked_at:desc', max: 1 }).catch(() => [] as AiGrowthRow[]),
@@ -156,7 +135,8 @@ export async function engineReadings(org: Pick<OrgRow, 'id'>, site: Pick<SiteRow
     ])
       // CR23: every pair of live pages of one search (improvements published elsewhere, our pages of one search at two addresses, copies,
       // the ladder's structured advice), not only the content log's confirmed improvements
-      .then(([xs, ls, pages]) => mergeReadingOf({ logs: xs, ladders: ls, pages, market: site.country }))
+      // CR23 fix round (K4): the pairs our own check already found one page stay done: never reversed or reopened by a stale inventory reading
+      .then(([xs, ls, pages]) => mergeReadingOf({ logs: xs, ladders: ls, pages, market: site.country, done: opts.mergeDone ?? [] }))
       .catch(() => null),
     aiRankReading(org, site),
   ]);
@@ -339,7 +319,9 @@ interface TaskState {
 }
 
 async function stateOf(org: Pick<OrgRow, 'id'>, site: Pick<SiteRow, 'id' | 'domain'>): Promise<TaskState> {
-  const [inputs, rows] = await Promise.all([engineReadings(org, site), rowsOf(site.id)]);
+  // CR23 fix round (PLAN ADDENDUM 3 K4): the stored merge step is read first, so the reading keeps the pairs our check already found done
+  const rows = await rowsOf(site.id);
+  const inputs = await engineReadings(org, site, { mergeDone: mergeDoneOf(rows) });
   const stored = await storedOf(rows);
   return { inputs, rows, stored, tasks: deriveSiteTasks(inputs, stored) };
 }
@@ -378,7 +360,7 @@ async function materialize(org: OrgRow, site: SiteRow, st: TaskState, log?: Log)
     const next = t.kind === 'index_merge' ? mergePayloadKeepingDone(row.payload, row.lastCheck ?? null, p.payload) : p.payload;
     if (t.state === 'todo' && !samePayload(row.payload, next)) set.payload = next;
     // CR23: a done merge step that now lists a NEW old address (another page of one search) is open again for it, and checked at once
-    else if (t.kind === 'index_merge' && t.state === 'done' && mergeHasNewPairs(row.payload, p.payload)) {
+    else if (t.kind === 'index_merge' && t.state === 'done' && mergeHasNewPairs(row.payload, p.payload, row.lastCheck ?? null)) {
       set.payload = next;
       // the per-pair results stay (the done pairs keep their "Moved" line); the step reads open with the reason until the check below
       set.lastCheck = { ...(row.lastCheck ?? { by: 'daily' as const }), at: new Date().toISOString(), ok: false, message: 'We found another pair of pages that answer one search, so this step is open again for it.' };
@@ -405,6 +387,12 @@ function engineIndexReading(t: SiteTask, row: SiteTaskRow | undefined): SiteTask
   const had = row?.lastCheck ?? null;
   if (had && (had.at > c.at || (had.at === c.at && had.ok === c.ok && had.by === c.by && had.message === c.message))) return null;
   return c;
+}
+
+/** K4: the merge step's pairs our own check found one page again (its last check's done pairs), as the consolidation takes them. */
+export function mergeDoneOf(rows: readonly Pick<SiteTaskRow, 'taskKey' | 'lastCheck'>[]): { from: string; to: string }[] {
+  const r = rows.find((x) => x.taskKey === INDEXING_MERGE_KEY);
+  return ((r?.lastCheck?.pairs ?? []) as { from?: unknown; to?: unknown; done?: unknown }[]).filter((p) => p && p.done === true && p.from && p.to).map((p) => ({ from: String(p.from), to: String(p.to) }));
 }
 
 /** The website's steps, for the Pipeline, Recommendations, the Overview and the tasks endpoint. */

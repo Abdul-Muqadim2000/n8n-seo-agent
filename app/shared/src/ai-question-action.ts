@@ -317,7 +317,7 @@ export function aiQuestionPages(o: {
     if (!S(r.keyword) || !['published', 'writing', 'written', 'not_ready'].includes(st)) continue;
     const url = st === 'published' ? follow(S(r.target_url)) : '';
     // the content log already holds this page (same search, same address, or the same search still on its way)
-    if (out.some((w) => LRU.sameSearch(low(w.keyword), low(r.keyword)) && (!url || !S(w.publishedUrl) || urlKeyQ(w.publishedUrl) === urlKeyQ(url)))) continue;
+    if (out.some((w) => LRU.sameSearch(low(w.keyword), low(r.keyword), S(o.market)) && (!url || !S(w.publishedUrl) || urlKeyQ(w.publishedUrl) === urlKeyQ(url)))) continue;
     add({ keyword: S(r.keyword), status: st === 'published' ? 'published' : st === 'writing' ? 'writing' : st, publishedUrl: url, startedAt: '', source: 'ladder', ...(LRU.isHeadRow(r) ? { ladderHead: true } : {}) });
   }
   // CR23: a planned ladder page that improves a live page of the website owns its search (run 13215 wrote "crm service provider in uae" as a
@@ -359,7 +359,7 @@ export function aiPermanentMoves(rows: readonly { url?: unknown; status?: unknow
 }
 
 const isLivePage = (w: AiWrittenPage) => !!S(w.publishedUrl).trim();
-const sameQ = (keyword: string, w: AiWrittenPage) => !!keyword && (LRU.sameQuestion(keyword, S(w.keyword)) || LRU.sameSearch(low(w.keyword), keyword));
+const sameQ = (keyword: string, w: AiWrittenPage, market?: string) => !!keyword && (LRU.sameQuestion(keyword, S(w.keyword)) || LRU.sameSearch(low(w.keyword), keyword, S(market)));
 
 /**
  * The LIVE page that answers an AI question now, by one rule for every screen: (1) a page written FOR this question that is its own search,
@@ -376,8 +376,8 @@ export function aiAnswerPage(
   const q = aiQuestionKey(ref.question);
   const kw = low(ref.keyword);
   const live = pages.filter(isLivePage);
-  const mine = live.filter((w) => forQuestion(w, S(ref.targetId), q, kw)).sort((a, b) => S(b.publishedAt || b.startedAt).localeCompare(S(a.publishedAt || a.startedAt)));
-  const own = mine.find((w) => sameQ(kw, w));
+  const mine = live.filter((w) => forQuestion(w, S(ref.targetId), q, kw, market)).sort((a, b) => S(b.publishedAt || b.startedAt).localeCompare(S(a.publishedAt || a.startedAt)));
+  const own = mine.find((w) => sameQ(kw, w, market));
   if (own) return { page: own, how: 'written_for' };
   const owner = aiSearchOwner(kw, live, market, ladderHeads);
   if (owner) return { page: owner, how: 'owner' };
@@ -429,8 +429,8 @@ const pick = <T extends { promptId?: string; prompt?: string; question?: string 
   (list ?? []).find((x) => (id && x.promptId === id) || (!!q && aiQuestionKey(x.prompt ?? x.question) === q));
 
 /** Was this page written for this very question (the run carried its target, or its question, or it is an AI page of the same search)? */
-const forQuestion = (w: AiWrittenPage, targetId: string, q: string, keyword: string) =>
-  (!!targetId && w.aiTargetId === targetId) || (!!q && !!w.aiQuestion && aiQuestionKey(w.aiQuestion) === q) || (/^ai_/.test(S(w.source)) && !!keyword && LRU.sameSearch(low(w.keyword), keyword));
+const forQuestion = (w: AiWrittenPage, targetId: string, q: string, keyword: string, market?: string) =>
+  (!!targetId && w.aiTargetId === targetId) || (!!q && !!w.aiQuestion && aiQuestionKey(w.aiQuestion) === q) || (/^ai_/.test(S(w.source)) && !!keyword && LRU.sameSearch(low(w.keyword), keyword, S(market)));
 const isLive = (w: AiWrittenPage) => S(w.status) === 'published' || !!S(w.publishedUrl).trim();
 
 export function aiQuestionAction(ref: AiQuestionRef, inputs: AiQuestionInputs = {}): AiQuestionAction {
@@ -516,7 +516,7 @@ export function aiQuestionAction(ref: AiQuestionRef, inputs: AiQuestionInputs = 
 
   // 2. a page written for this very question (by any run: the app's, the weekly pages, an older engine)
   const written = inputs.written ?? [];
-  const own = written.filter((w) => forQuestion(w, targetId, q, keyword)).sort((a, b) => Number(isLive(b)) - Number(isLive(a)) || S(b.startedAt).localeCompare(S(a.startedAt)))[0];
+  const own = written.filter((w) => forQuestion(w, targetId, q, keyword, inputs.market)).sort((a, b) => Number(isLive(b)) - Number(isLive(a)) || S(b.startedAt).localeCompare(S(a.startedAt)))[0];
   if (own) {
     if (isLive(own)) {
       // CR17 (Q3): the one answering page (a page written for the question under another search yields to the page that owns its search)
@@ -552,7 +552,7 @@ export function aiQuestionAction(ref: AiQuestionRef, inputs: AiQuestionInputs = 
   // 5. a page for the same search is being written or waits to be published: no second page
   // (a `started` row older than a day is a run that stopped without a page, never a page on its way)
   const stale = (w: AiWrittenPage) => S(w.status) === 'started' && Date.now() - Date.parse(S(w.startedAt) || '1970-01-01') >= 864e5;
-  const pending = written.find((w) => S(w.status) !== 'planned' && !isLive(w) && !stale(w) && keyword && LRU.sameSearch(low(w.keyword), keyword));
+  const pending = written.find((w) => S(w.status) !== 'planned' && !isLive(w) && !stale(w) && keyword && LRU.sameSearch(low(w.keyword), keyword, S(inputs.market)));
   if (pending) return out('none', { note: `A page for "${pending.keyword}" is already written or being written. Publish it first, then improve it for this question.`, basis: 'pending' });
   return out('write', { basis: target ? 'target' : '' });
 }

@@ -32,7 +32,7 @@ import type { ContentLogRow, LadderRow, SitePageRow } from './tables';
 export interface PlanConsolidate {
   from: string;
   to: string;
-  kind: 'copy' | 'same_search' | 'improved_elsewhere';
+  kind: 'copy' | 'same_search' | 'improved_elsewhere' | 'moved';
 }
 export { SP };
 
@@ -170,6 +170,9 @@ export interface PagePlan {
   /** pages of the same search to bring together after this run (a copy into its original, a second page of the search) */
   consolidate: PlanConsolidate[];
   choice: '' | 'new';
+  /** CR23 fix round (REVIEW_ENGINE H2): the page the rule would have improved belongs to another search (SP.mayRefresh): the engine writes a
+   *  page of its own instead, and the person is warned (page.owned) */
+  ownerRefused?: { url: string; search: string } | null;
 }
 
 /** The plan for one page run on a website: the engine's rule (SP.pageAction) on the app's rows. `row`: rungFor's answer. */
@@ -192,6 +195,8 @@ export function pagePlanOf(input: PagePlanInput, row: LadderRow | null, src: Pag
       ladders: rows.ladders as unknown as Record<string, unknown>[],
       choice: ch,
       domain: src.domain,
+      // the engine's Own Coverage (Run) passes 'ai' for an AI question run: the same question rule here (SP.mayRefresh, REVIEW_ENGINE H3)
+      source: input.aiTarget ? 'ai' : '',
     });
   const a0 = call(choice, choice ? '' : S(input.existingPageUrl));
   // review M6: a page off the website's own host is never improved (the engine refuses it after the run is quoted): a new page instead
@@ -215,6 +220,7 @@ export function pagePlanOf(input: PagePlanInput, row: LadderRow | null, src: Pag
     insteadOf: choice ? ((b) => (b.action === 'improve' ? S(b.existing_url) : ''))(call('', '')) : '',
     consolidate: a.consolidate,
     choice,
+    ownerRefused: a.owner_refused ? { url: S(a.owner_refused.url), search: S(a.owner_refused.search) } : null,
   };
 }
 
@@ -358,7 +364,7 @@ export interface OwnedPage {
 }
 
 /** D9: the website's pages that belong to a search, from its ladder rows and content log (SP.ownerOf's sources), one per address. */
-export function ownedPagesOf(allLadders: readonly LadderRow[], logs: readonly ContentLogRow[], inactive?: ReadonlySet<string>): OwnedPage[] {
+export function ownedPagesOf(allLadders: readonly LadderRow[], logs: readonly ContentLogRow[], inactive?: ReadonlySet<string>, market?: string | null): OwnedPage[] {
   // review L7: an archived ladder's rows own nothing
   const ladders = allLadders.filter((r) => r && !inactive?.has(S(r.ladder_id)));
   const seen = new Map<string, OwnedPage>();
@@ -366,7 +372,7 @@ export function ownedPagesOf(allLadders: readonly LadderRow[], logs: readonly Co
   for (const u of urls) {
     const k = LRU.urlKey(u);
     if (seen.has(k)) continue;
-    const o = SP.ownerOf(u, { ladders: ladders as unknown as Record<string, unknown>[], logs: logs as unknown as Record<string, unknown>[] });
+    const o = SP.ownerOf(u, { ladders: ladders as unknown as Record<string, unknown>[], logs: logs as unknown as Record<string, unknown>[], market: marketIso(market) });   // CR23 fix round (R3)
     if (o) seen.set(k, { url: u, search: o.search, ...(o.supporting?.length ? { supporting: o.supporting } : {}) });
   }
   return [...seen.values()];
@@ -428,9 +434,11 @@ export function resolvePagePlan<T extends PagePlanInput>(input: T, src: PagePlan
   if (plan.action === 'improve' && plan.existingPageUrl) {
     const kw = S(applied.input.keyword);
     const rows = planRows(src, src.market);
-    const r = SP.mayRefresh(plan.existingPageUrl, kw, { ladders: rows.ladders as unknown as Record<string, unknown>[], logs: rows.logs as unknown as Record<string, unknown>[], market: marketIso(src.market) });
+    const r = SP.mayRefresh(plan.existingPageUrl, kw, { ladders: rows.ladders as unknown as Record<string, unknown>[], logs: rows.logs as unknown as Record<string, unknown>[], market: marketIso(src.market), source: input.aiTarget ? 'ai' : '' });
     if (!r.ok && r.owner) warnings.push(pageOwnedWarning(kw, plan.existingPageUrl, r.owner.search));
   }
+  // the engine's own rule refused the page (it belongs to another search): the person is told before the run, the engine writes a page of its own
+  if (plan.ownerRefused && plan.ownerRefused.url && !warnings.some((w) => w.code === 'page.owned')) warnings.push(pageOwnedWarning(S(applied.input.keyword), plan.ownerRefused.url, plan.ownerRefused.search));
   return { input: applied.input, plan, auto, body: applied.body, warnings, changed: applied.changed };
 }
 

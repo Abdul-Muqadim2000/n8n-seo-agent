@@ -194,8 +194,14 @@ module.exports = async (ctx) => {
     const ev = SP.mayRefresh(ERP, 'evergreen erp cloud dynamics 365', o);
     console.log('   evergreen ->', J(ev));
     check('T2: "evergreen erp cloud dynamics 365" may not rewrite the ERP main page (it belongs to "dynamics 365 erp system"), the reason in plain words', !ev.ok && ev.owner.search === 'dynamics 365 erp system' && ev.owner.rung === 4 && /would rewrite your page/.test(ev.why) && !TELL.test(ev.why), J(ev));
-    check('its own searches may: the main keyword, a merged rung, a supporting keyword, an AI question on its search; a near variant may not (only the same search)', !SP.mayRefresh(ERP, 'dynamics 365 erp cost', o).ok && ['dynamics 365 erp system', 'microsoft dynamics erp', 'erp dynamics 365', 'best dynamics 365 erp system uae'].every(k => SP.mayRefresh(ERP, k, o).ok),
-      J(['dynamics 365 erp system', 'microsoft dynamics erp', 'erp dynamics 365', 'best dynamics 365 erp system uae'].map(k => [k, SP.mayRefresh(ERP, k, o).how])));
+    // CR23 fix round (REVIEW_ENGINE H3): the question rule is for AI questions only (source ai); a striking / decay query that contains the head
+    // words is another search (was: every source, so "evergreen dynamics 365 erp system" could rewrite the main page as a striking refresh)
+    const oAi = { ...o, source: 'ai_answer' };
+    check('its own searches may: the main keyword, a merged rung, a supporting keyword, an AI question on its search; a near variant may not (only the same search)', !SP.mayRefresh(ERP, 'dynamics 365 erp cost', o).ok && ['dynamics 365 erp system', 'microsoft dynamics erp', 'erp dynamics 365'].every(k => SP.mayRefresh(ERP, k, o).ok) && SP.mayRefresh(ERP, 'best dynamics 365 erp system uae', oAi).ok,
+      J(['dynamics 365 erp system', 'microsoft dynamics erp', 'erp dynamics 365'].map(k => [k, SP.mayRefresh(ERP, k, o).how]).concat([['best dynamics 365 erp system uae (ai)', SP.mayRefresh(ERP, 'best dynamics 365 erp system uae', oAi).how]])));
+    const sup = ['evergreen dynamics 365 erp system', 'dynamics 365 erp system cost', 'dynamics 365 erp system implementation partner abu dhabi', 'dynamics 365 erp system saudi arabia'];
+    check('H3: a longer query that carries the head words is another search for a striking / decay / trend refresh (each refused), never "a question"', sup.every(k => ['striking', 'decay', 'trend', ''].every(src => !SP.mayRefresh(ERP, k, { ...o, source: src }).ok)),
+      J(sup.map(k => [k, SP.mayRefresh(ERP, k, { ...o, source: 'striking' }).how])));
     const D = 'https://devaicon.com';
     const dv = [{ ladder_id: 'lad_mw28vc20jc4w', keyword: 'ai app development companies', rung: 2, page_no: 2, status: 'published', target_url: D + '/services/ai-app-development-companies' },
       { ladder_id: 'lad_mw28vc20jc4w', keyword: 'ai app development', rung: 2, page_no: 3, status: 'planned', target_url: D + '/services/ai-app-development' }];
@@ -233,6 +239,11 @@ module.exports = async (ctx) => {
       if (e.never_existing) {
         check(c.name + ': ' + c.doc, !(pick && pick.body.existing_page_url === e.never_existing) && !out.some(j => j.body && j.body.existing_page_url === e.never_existing && kw(j) === e.keyword), J(pick && pick.body));
         check(c.name + ': it waits as a suggestion with the owner\'s search named', all.includes('"owner_held"') && all.includes(e.owner_search) && /would rewrite your page/.test(all), all.slice(0, 600));
+        // CR23 fix round (REVIEW_ENGINE M1): with the page's real Search Console queries the held item is still IN the suggestions (never
+        // dropped as "a live page already answers" by the very page it was held off); H3: a superset query is held the same way
+        const sugs = out.flatMap(j => ((j.facts || {}).suggestions || j.suggestions || []).map(x => String(x.keyword || '').toLowerCase()));
+        if (e.suggested) check(c.name + ': M1, the held item is listed in the suggestions (suggestions), not under covered_by_live_pages', sugs.includes(e.keyword) && !out.some(j => ((j.facts || {}).covered_by_live_pages || j.covered_by_live_pages || []).some(x => String(x.keyword || '').toLowerCase() === e.keyword)), J(sugs));
+        for (const a of e.also || []) check(c.name + ': H3, "' + a.keyword + '" is never written onto the main page and waits as a suggestion', !out.some(j => j.body && j.body.existing_page_url === a.never_existing && kw(j) === a.keyword) && sugs.includes(a.keyword), J(sugs));
       } else if (e.target_url != null) {
         check(c.name + ': ' + c.doc, pick && pick.body.ladder_target_url === e.target_url && (pick.body.existing_page_url || '') === e.existing, J(pick && pick.body));
       } else {
@@ -251,16 +262,21 @@ module.exports = async (ctx) => {
     const pagesNow = PAGES.concat([{ url: Y, title: 'CRM Service Provider in the UAE: How to Choose | Tech&', http_status: 200, status_at: '2026-11-19T01:20:00.000Z' }, { url: G, title: 'CRM Service Provider in UAE: How to Choose', http_status: 200, status_at: '2026-11-19T01:20:00.000Z' }]);
     const pa = SP.pageAction({ keyword: 'crm service provider', market: 'United Arab Emirates', ladder_id: LID, ladder_rung: 4, ladder_target_url: Y, ladder_row: row50, pages: pagesNow, logs: logsNow, ladders: [LADDERS[0], row50] });
     console.log('   today ->', J({ action: pa.action, existing: pa.existing_url, consolidate: pa.consolidate, why: pa.why }));
-    check('M3: the run improves the page row 50 was planned to improve (target_why, no improves_url column yet), not /crm-service-provider-uae', pa.action === 'improve' && pa.existing_url === X && pa.source === 'ladder', J(pa));
-    check('M3: the address the improvement landed on, our AI guide and the copy are consolidation steps INTO the kept page (D12 direction)', pa.consolidate.some(c => c.from === Y && c.to === X && c.kind === 'improved_elsewhere')
-      && pa.consolidate.some(c => c.from === G && c.to === X) && pa.consolidate.some(c => c.from === X2 && c.to === X && c.kind === 'copy') && !pa.consolidate.some(c => c.to === Y || c.to === X2), J(pa.consolidate));
-    check('M3: with improves_url on the row the same answer; the kept page gone (404) gives the landed address back', SP.pageAction({ keyword: 'crm service provider', market: 'AE', ladder_id: LID, ladder_target_url: Y, ladder_row: { ...row50, target_why: '', improves_url: X }, pages: pagesNow, logs: logsNow, ladders: [row50] }).existing_url === X
-      && SP.pageAction({ keyword: 'crm service provider', market: 'AE', ladder_id: LID, ladder_target_url: Y, ladder_row: { ...row50, improves_url: X }, pages: pagesNow.map(p => p.url === X ? { ...p, http_status: 404, status_at: '2026-11-22T00:00:00Z' } : p), logs: logsNow, ladders: [row50] }).existing_url === Y, '');
+    // CR23 fix round (PLAN ADDENDUM 3, REVIEW_ENGINE H1): the page kept is the one consolidation's answer (K2 / K3), not E1's "the page the row
+    // was meant to improve" (which flipped against the publish check every cycle). This fixture has no impressions: the ladder's own page is
+    // kept (K2 third criterion), so the client's move /dynamics-365-crm-uae -> /crm-service-provider-uae is followed (K3) and the guide and the
+    // copy go into it. With production's measurements (CR23R11) the guide is kept and the service page stays.
+    check('ADDENDUM 3 (unmeasured): the run improves the ladder\'s own live page /crm-service-provider-uae, the page the consolidation keeps', pa.action === 'improve' && pa.existing_url === Y && pa.source === 'ladder', J(pa));
+    check('ADDENDUM 3 (unmeasured): the guide, the improved page and the copy all go INTO the kept page, never the other way, never a chain', pa.consolidate.some(c => c.from === G && c.to === Y && c.kind === 'same_search')
+      && pa.consolidate.some(c => c.from === X && c.to === Y && c.kind === 'improved_elsewhere') && pa.consolidate.some(c => c.from === X2 && c.to === Y && c.kind === 'copy') && !pa.consolidate.some(c => c.to !== Y), J(pa.consolidate));
+    const meas = pagesNow.map(p => ({ ...p, impressions: p.url === X ? 707 : p.url === X2 ? 25 : p.url === G ? 484 : p.url === Y ? 0 : 0 }));
+    const pm = SP.pageAction({ keyword: 'crm service provider', market: 'AE', ladder_id: LID, ladder_target_url: Y, ladder_row: row50, pages: meas, logs: logsNow, ladders: [LADDERS[0], row50] });
+    check('ADDENDUM 3 (measured as on production): the guide Google shows is kept and improved; our 0-impression page goes into it; the service page keeps its copy', pm.existing_url === G && pm.consolidate.some(c => c.from === Y && c.to === G && c.kind === 'same_search') && !pm.consolidate.some(c => c.from === X), J(pm));
     check('improvesOf reads the old row\'s target_why too (E2 publish side)', SP.improvesOf({ existing_page_url: '' }, row50) === X, SP.improvesOf({}, row50));
-    const own = SP.ownerOf(X, { ladders: [row50], logs: logsNow, market: 'AE' });
-    check('ownerOf: the kept page and the landed address both belong to row 50 ("crm service provider")', own && own.search === 'crm service provider' && SP.ownerOf(Y, { ladders: [row50], logs: logsNow }).search === 'crm service provider', J(own));
-    const arch = SP.ownerOf(X, { ladders: [row50], logs: logsNow, settings: [{ ladder_id: LID, status: 'archived' }] });
-    check('an archived ladder owns no page', arch === null && SP.mayRefresh(X, 'evergreen crm', { ladders: [row50], logs: [], settings: [{ ladder_id: LID, status: 'archived' }] }).ok, J(arch));
+    const own = SP.ownerOf(Y, { ladders: [row50], logs: logsNow, market: 'AE' });
+    check('ownerOf: the ladder\'s live page belongs to row 50; the page it was meant to improve is no longer held once the row is live elsewhere (K3 decides it)', own && own.search === 'crm service provider' && SP.ownerOf(X, { ladders: [row50], logs: logsNow, market: 'AE' }) === null, J(own));
+    const arch = SP.ownerOf(Y, { ladders: [row50], logs: [], market: 'AE', settings: [{ ladder_id: LID, status: 'archived' }] });
+    check('an archived ladder owns no page', arch === null && SP.mayRefresh(Y, 'evergreen crm', { ladders: [row50], logs: [], market: 'AE', settings: [{ ladder_id: LID, status: 'archived' }] }).ok, J(arch));
     const pk = { ladder_id: 'lad_pk', keyword: 'crm service provider', rung: 4, status: 'published', target_url: T + '/crm-pakistan', page_exists: true, country: 'Pakistan' };
     const mr = SP.mayRefresh(T + '/crm-pakistan', 'crm service provider', { ladders: [pk], logs: [], market: 'United Arab Emirates' });
     check('a ladder row\'s own market: the Pakistan row\'s page is not rewritten for the UAE search of the same words, and it is never adopted for it', !mr.ok && mr.how === 'other_market' && !TELL.test(mr.why)
@@ -273,7 +289,7 @@ module.exports = async (ctx) => {
   await guard('CR23E17 the Rank Tracker sends the improvement', async () => {
     reset(); const SN = 'CR23E17 RC1 sibling — the Rank Tracker\'s next page for a rung whose planned address is a live page is an improvement of that page'; begin(SN); const check = mkCheck(SN);
     const src = fs.readFileSync(path.join(CD, 'Tracker_Report.js'), 'utf8');
-    check('Tracker Report decides the page by the one rule (SP.pageAction) and never maps a rung onto another search\'s page (SP.mayRefresh)', /const pageActT = \(p\) => \{ const pa = SP\.pageAction\(/.test(src) && /SP\.mayRefresh\(m\.url, r\.keyword, ownT\)/.test(src) && src.includes(': pageActT(firstPending)'), 'Tracker_Report.js');
+    check('Tracker Report decides the page by the one rule (SP.pageAction) and never maps a rung onto another search\'s page (SP.mayRefresh)', /const pageActT = \(p\) => \{ const pa = SP\.pageAction\(/.test(src) && /SP\.mayRefresh\(m\.url, r\.keyword, \{ \.\.\.ownT, market: ownT\.market, source: 'ladder' \}\)/.test(src) && src.includes(': pageActT(firstPending)'), 'Tracker_Report.js');
     if (!SP) return;
     const pa = SP.pageAction({ keyword: 'crm service provider', market: 'United Arab Emirates', ladder_id: LID, ladder_target_url: X, ladder_row: LADDERS[2], pages: PAGES, logs: LOGS, ladders: LADDERS });
     check('the rule it calls: the live main page is improved', pa.action === 'improve' && pa.existing_url === X, J(pa));

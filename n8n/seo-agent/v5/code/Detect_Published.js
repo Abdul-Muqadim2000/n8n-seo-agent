@@ -3,6 +3,7 @@
 // code as "I published a page" (Publish Check), so a detected page is stored exactly like a reported one. The live publish check itself is not
 // run here; the Site Tracker inspects the page in Search Console (index status) in this same run and tracks its keyword from now on.
 /*__LADDER_RULES__*/
+/*__SITE_PAGES__*/
 /*__PUBLISH_ROWS__*/
 /*__OVERLAP__*/
 const CONFIG = { title_share: 0.8, max_html_chars: 300000 };
@@ -28,7 +29,18 @@ const pages = new Map();
 fetchReq.forEach((q, i) => { const r = fetchRes[i] || {}; const st = Number(r.statusCode) || (r.error ? 0 : (fetchRes[i] ? 200 : 0)); const b = st === 200 ? bodyOf(r).slice(0, CONFIG.max_html_chars) : '';
   pages.set(q.url, { ok: st === 200 && !r.error && !!b, status: st, title: pick1(b, /<title[^>]*>([\s\S]*?)<\/title>/i), h1: pick1(b, /<h1[^>]*>([\s\S]*?)<\/h1>/i) }); });
 const now = new Date().toISOString();
+// CR23 fix round (PLAN ADDENDUM 3): a detected page is stored by the one consolidation too (publishedRows with the site's rows: the page kept
+// for its search, the pairs, a copy never the ladder's page), so a detected and a reported page leave the same rows
+const rowsDP = (n) => { try { return $(n).all().map(i => i.json).filter(r => r && typeof r === 'object' && !r.error); } catch (e) { return []; } };
+const logsDP = rowsDP('Load Content Log'), ladsDP = rowsDP('Load Ladders'), pagesDP = rowsDP('Load Pages (Site)'), sitesDP = rowsDP('Load Sites');
+const bareDP = (x) => String(x || '').toLowerCase().trim().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, '');
+const siteOfDP = (st) => { const dm = bareDP(st.domain); const srow = sitesDP.find(r => r.site_id === st.site_id) || {};
+  const lads = ladsDP.filter(r => bareDP(r.domain) === dm);
+  const n = {}; for (const r of lads) { const c = String(r.country || '').trim(); if (c) n[c] = (n[c] || 0) + 1; }
+  return { logs: logsDP.filter(r => bareDP(r.domain) === dm), ladders: lads, market: String(srow.country || '') || Object.keys(n).sort((a, b) => n[b] - n[a])[0] || '',
+    pages: [...pagesDP.filter(r => r.site_id === st.site_id), ...(st.inventory || []).filter(u => u && u.url && !pagesDP.some(r => r.site_id === st.site_id && LRU.urlKey(r.url) === LRU.urlKey(u.url))).map(u => ({ url: u.url, http_status: 0 }))] }; };
 const out = state.map(st => {
+  const siteDP = siteOfDP(st);
   const matched = new Map((st.slug_matches || []).map(p => [p.key, p])), claimed = new Set((st.slug_matches || []).map(p => p.ukey));
   const pairs = [];
   for (const ch of st.title_checks || []) {
@@ -65,7 +77,7 @@ const out = state.map(st => {
     // content log as published_title / published_h1), and the site's addresses, so a copy address never becomes a ladder target (D12)
     const known = [...((st.inventory || []).map(u => u && u.url)), ...((sites0.find(x => x.site_id === st.site_id) || {}).known || [])].filter(Boolean);
     const { log_row, ladder_row, url_conflict } = publishedRows({ site_id: (c.log && c.log.site_id) || st.site_id, domain: st.domain, keyword, url: p.url, log: c.log, ladder: c.ladder, request_id: '', now, live, owners,
-      improves: c.existing_url || '', title: pgLive ? pgLive.title : '', h1: pgLive ? pgLive.h1 : '', known });
+      improves: c.existing_url || '', title: pgLive ? pgLive.title : '', h1: pgLive ? pgLive.h1 : '', known, market: String((c.ladder || {}).country || '') || siteDP.market, site: siteDP });
     if (!live) continue;
     // review H2 (2026-11-10): the content log always records where a page went live (so no row waits as "written" for ever and trips the
     // pile-up guard); only the ladder row is left where it was when the address belongs to another search (a deliberate refresh comes back

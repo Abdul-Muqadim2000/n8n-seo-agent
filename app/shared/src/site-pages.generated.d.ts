@@ -78,7 +78,47 @@ export interface PageLive {
 export interface ConsolidateStep {
   from: string;
   to: string;
-  kind: 'copy' | 'same_search' | 'improved_elsewhere';
+  kind: 'copy' | 'same_search' | 'improved_elsewhere' | 'moved';
+  /** a copy that holds the improved text (K1: put it on the original first) */
+  improved?: boolean;
+}
+
+/** one pair of the consolidation (ADDENDUM 3 K0-K4): `from` goes into `to` with a permanent redirect */
+export interface ConsolidationPair extends ConsolidateStep {
+  keyword: string;
+  at: string;
+  /** why `to` is kept, in plain words */
+  why?: string;
+  /** a copy whose original itself goes into `to`: redirecting it to that original counts too */
+  also?: string[];
+}
+
+export interface ConsolidationInput {
+  pages?: readonly SpRow[];
+  logs?: readonly SpRow[];
+  ladders?: readonly SpRow[];
+  settings?: readonly SpRow[];
+  market?: string;
+  serps?: Record<string, string[]>;
+  index?: readonly SpRow[];
+  metrics?: readonly { url: string; impressions?: number | null; indexed?: boolean | null }[];
+  done?: readonly { from: string; to: string; kind?: string; keyword?: string; at?: string }[];
+  involve?: readonly (string | { url: string })[];
+  also?: readonly { url: string; keyword: string; market?: string }[];
+  domain?: string;
+  home?: string;
+  keyword?: string;
+}
+
+export interface Consolidation {
+  /** the open pairs, newest first */
+  pairs: ConsolidationPair[];
+  /** the pairs already done (K4), kept done */
+  done: (ConsolidationPair & { done: true })[];
+  /** the addresses kept for a search that several pages answer */
+  kept: string[];
+  /** where an address ends up: itself when it is kept or in no pair */
+  final(url: string): string;
 }
 
 export interface PageAction {
@@ -93,6 +133,8 @@ export interface PageAction {
   consolidate: ConsolidateStep[];
   ladder_row: { ladder_id: string; keyword: string; rung: number; target_url: string; page_exists: boolean; status: string } | null;
   choice: '' | 'new';
+  /** the page the rule would improve belongs to another search (SP.mayRefresh): a page of its own is written instead */
+  owner_refused: { url: string; search: string; why: string } | null;
   why: string;
 }
 
@@ -112,6 +154,12 @@ export interface PageActionInput {
   choice?: string | null;
   settings?: readonly SpRow[];
   moves?: readonly { from: string; to: string }[];
+  /** 'ai' for an AI question run (the question rule of SP.mayRefresh) */
+  source?: string;
+  serps?: Record<string, string[]>;
+  index?: readonly SpRow[];
+  metrics?: ConsolidationInput['metrics'];
+  done?: ConsolidationInput['done'];
 }
 
 export interface PageOwner {
@@ -136,6 +184,8 @@ export interface OwnCtx {
   market?: string;
   serps?: Record<string, string[]>;
   domain?: string;
+  /** what writes the page: 'ai' / 'ai_answer' / 'ai_refresh' / 'air' (an AI question: it may use the question rule), anything else a search */
+  source?: string;
 }
 
 export declare const SP: {
@@ -158,4 +208,10 @@ export declare const SP: {
   same(a: string, b: string, o?: { market?: string; serps?: Record<string, string[]> }): boolean;
   ownerOf(url: string, o: OwnCtx): PageOwner | null;
   mayRefresh(url: string, keyword: string, o: OwnCtx): { ok: boolean; owner: PageOwner | null; why: string; how: 'no_owner' | 'same_search' | 'supporting' | 'question' | 'other_search' | 'other_market' };
+  /** ADDENDUM 3 (K0-K4): the one consolidation of the website's pages */
+  consolidation(o: ConsolidationInput): Consolidation;
+  /** K1 + K2 over addresses that answer one search */
+  keptPage(urls: readonly (string | { url: string })[], o: ConsolidationInput): { keep: string; redirect: { from: string; why: string }[]; why: string };
+  measuresOf(o: { pages?: readonly SpRow[]; index?: readonly SpRow[]; metrics?: ConsolidationInput['metrics'] }): Map<string, { imp: number | null; indexed: boolean | null }>;
+  isAiSource(source: string | null | undefined): boolean;
 };

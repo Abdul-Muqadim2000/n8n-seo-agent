@@ -68,7 +68,12 @@ function verifyPublished(o) {
   const textHitsOf = (k) => { const t = toks(k); return ent(o.text).split(/[.?!]\s+|\n+/).reduce((n, s) => n + (phraseIn(t, toks(s)) ? 1 : 0), 0); };
   const carriedOf = (k) => { const t = toks(k); const inT = parts(o.title).some(p => phraseIn(t, p) || bagIn(t, p)), inH = parts(o.h1).some(p => phraseIn(t, p) || bagIn(t, p)); const n = textHitsOf(k);
     return { keyword: k, in_title: inT, in_heading: inH, in_text: n, carried: inT || inH || n >= 2 }; };
-  const ownersRead = others.map(carriedOf);
+  // CR23 fix round (REVIEW_ENGINE M4): the search the page BELONGS to is read (SP.ownerOf: its ladder row's search, else the search it was
+  // first published for), never every keyword a refresh ever published there: one old refresh word in the new title must not hide that the
+  // page no longer targets its own search
+  const ownerV = (typeof SP !== 'undefined') ? SP.ownerOf(o.url, { ladders: (o.ladders || []).filter(r => r && onSite(r)), logs: (o.logs || []).filter(r => r && onSite(r)), market: String(o.market || (ladder || {}).country || '') }) : null;
+  const ownerKws = ownerV ? (SP.same(o.keyword, ownerV.search, { market: String(ownerV.market || o.market || '') }) ? [] : [ownerV.search]) : others;
+  const ownersRead = ownerKws.map(carriedOf);
   const ownersLost = ownersRead.length > 0 && ownersRead.every(x => !x.carried);
   // production 2026-11-10 (devaicon.com): the client published four updates at new /services/ addresses, then redirected every old address
   // there with a permanent (301) redirect, as we had asked; "Re-check page" still answered "sent at another address than the page it
@@ -110,9 +115,9 @@ function verifyPublished(o) {
   if (verify === 'ok' && homeOf && !refreshHere) note = 'This draft was planned as an update of your home page. You published it as a page of its own, so it is recorded at this address and your home page stays as it is.';
   if (verify === 'ok' && refreshHere && others.length && !ownersLost) note = (note ? note + ' ' : '') + 'This page was already the published page for "' + others[0] + '". This draft is its planned update, and the page still uses "' + (ownersRead.find(x => x.carried) || {}).keyword + '", so it now carries both keywords.';
   // D9: the page no longer targets the search it was the page for: the check says so with the step (Publish Check adds it to the checks)
-  const owner_lost = (verify === 'ok' && refreshHere && ownersLost) ? { keywords: others.slice(0, 3),
-    text: 'This page was your page for "' + others[0] + '"' + (others.length > 1 ? ' (and ' + (others.length - 1) + ' more search' + (others.length > 2 ? 'es' : '') + ')' : '') + ', and its new title, main heading and text no longer use "' + others[0] + '". '
-      + 'Put the earlier text back on this address, or publish the new text at an address of its own and keep this page for "' + others[0] + '": one page answers one search.' } : null;
+  const owner_lost = (verify === 'ok' && refreshHere && ownersLost) ? { keywords: ownerKws.slice(0, 3),
+    text: 'This page was your page for "' + ownerKws[0] + '"' + (ownerKws.length > 1 ? ' (and ' + (ownerKws.length - 1) + ' more search' + (ownerKws.length > 2 ? 'es' : '') + ')' : '') + ', and its new title, main heading and text no longer use "' + ownerKws[0] + '". '
+      + 'Put the earlier text back on this address, or publish the new text at an address of its own and keep this page for "' + ownerKws[0] + '": one page answers one search.' } : null;
   if (owner_lost) note = (note ? note + ' ' : '') + owner_lost.text;
   const confirmable = verify !== 'ok' && verify !== 'address_used_by_other_keyword';
   const confirmed = confirmable && o.confirm === true;

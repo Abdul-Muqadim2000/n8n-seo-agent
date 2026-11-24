@@ -1,0 +1,1775 @@
+{
+ "_doc": "CR23 fix round R1 (2026-11-24): production rows of both client sites, read READ ONLY on 2026-11-24 (seo_ladders 15, seo_content_log 30, seo_pages 111, seo_ladder_settings 5; status notes left out) and devaicon.com's stored `indexing:merge` step (app site_tasks, its four pairs our daily check found done on 2026-11-23). PLAN ADDENDUM 3 pins what the ONE consolidation (SP.consolidation) gives on them: the engine harness (scenarios_cr23_r1.js) and the app (app/shared/src/consolidation.prod.test.ts) read this same file.",
+ "ladders": [
+  {
+   "id": 34,
+   "domain": "techand.ai",
+   "ladder_id": "lad_mvjsa7995bsr",
+   "head_keyword": "dynamics 365 erp system",
+   "rung": 2,
+   "keyword": "is microsoft dynamics 365 an erp system",
+   "status": "published",
+   "target_url": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+   "target_why": "the guide; the ladder's main page improves this same page towards the buying search",
+   "page_exists": true,
+   "country": "United Arab Emirates",
+   "stage": "info",
+   "improves_url": null,
+   "moved_from": null,
+   "consolidate_json": null,
+   "updatedAt": "2026-11-10T12:42:38.149Z"
+  },
+  {
+   "id": 35,
+   "domain": "techand.ai",
+   "ladder_id": "lad_mvjsa7995bsr",
+   "head_keyword": "dynamics 365 erp system",
+   "rung": 2,
+   "keyword": "ms 365 erp",
+   "status": "published",
+   "target_url": "https://www.techand.ai/ms-365-erp-uae",
+   "target_why": "its own page",
+   "page_exists": true,
+   "country": "United Arab Emirates",
+   "stage": "solution",
+   "improves_url": null,
+   "moved_from": null,
+   "consolidate_json": null,
+   "updatedAt": "2026-11-10T12:42:38.385Z"
+  },
+  {
+   "id": 36,
+   "domain": "techand.ai",
+   "ladder_id": "lad_mvjsa7995bsr",
+   "head_keyword": "dynamics 365 erp system",
+   "rung": 3,
+   "keyword": "microsoft dynamics erp",
+   "status": "merged",
+   "target_url": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+   "target_why": null,
+   "page_exists": true,
+   "country": "United Arab Emirates",
+   "stage": "solution",
+   "improves_url": null,
+   "moved_from": null,
+   "consolidate_json": null,
+   "updatedAt": "2026-11-10T12:42:38.586Z"
+  },
+  {
+   "id": 37,
+   "domain": "techand.ai",
+   "ladder_id": "lad_mvjsa7995bsr",
+   "head_keyword": "dynamics 365 erp system",
+   "rung": 4,
+   "keyword": "dynamics 365 erp system",
+   "status": "published",
+   "target_url": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+   "target_why": "this page already ranks for \"dynamics 365 erp system\" (#16), so the main page improves it, retitled towards the buying search, instead of a second page that would compete with it",
+   "page_exists": true,
+   "country": "United Arab Emirates",
+   "stage": "solution",
+   "improves_url": null,
+   "moved_from": null,
+   "consolidate_json": null,
+   "updatedAt": "2026-11-10T12:42:38.785Z"
+  },
+  {
+   "id": 38,
+   "domain": "devaicon.com",
+   "ladder_id": "lad_mvpd7x01f657",
+   "head_keyword": "ai automation services pakistan",
+   "rung": 2,
+   "keyword": "ai in industrial automation",
+   "status": "published",
+   "target_url": "https://devaicon.com/insights/ai-in-industrial-automation",
+   "target_why": null,
+   "page_exists": true,
+   "country": "Pakistan",
+   "stage": null,
+   "improves_url": null,
+   "moved_from": null,
+   "consolidate_json": null,
+   "updatedAt": "2026-10-28T16:40:56.578Z"
+  },
+  {
+   "id": 39,
+   "domain": "devaicon.com",
+   "ladder_id": "lad_mvpd7x01f657",
+   "head_keyword": "ai automation services pakistan",
+   "rung": 4,
+   "keyword": "ai automation services pakistan",
+   "status": "published",
+   "target_url": "https://devaicon.com/services/ai-automation-services-pakistan",
+   "target_why": null,
+   "page_exists": true,
+   "country": "Pakistan",
+   "stage": null,
+   "improves_url": null,
+   "moved_from": null,
+   "consolidate_json": null,
+   "updatedAt": "2026-11-18T09:33:11.619Z"
+  },
+  {
+   "id": 46,
+   "domain": "techand.ai",
+   "ladder_id": "lad_mw0goinsniv1",
+   "head_keyword": "crm service provider",
+   "rung": 2,
+   "keyword": "crm for customers",
+   "status": "published",
+   "target_url": "https://www.techand.ai/insights/crm-for-customers",
+   "target_why": null,
+   "page_exists": true,
+   "country": "United Arab Emirates",
+   "stage": "solution",
+   "improves_url": null,
+   "moved_from": null,
+   "consolidate_json": null,
+   "updatedAt": "2026-11-10T12:42:39.689Z"
+  },
+  {
+   "id": 47,
+   "domain": "techand.ai",
+   "ladder_id": "lad_mw0goinsniv1",
+   "head_keyword": "crm service provider",
+   "rung": 2,
+   "keyword": "what is a crm company",
+   "status": "stopped",
+   "target_url": "https://www.techand.ai/what-is-a-crm-company",
+   "target_why": null,
+   "page_exists": false,
+   "country": "United Arab Emirates",
+   "stage": "info",
+   "improves_url": null,
+   "moved_from": null,
+   "consolidate_json": null,
+   "updatedAt": "2026-11-10T15:10:06.355Z"
+  },
+  {
+   "id": 48,
+   "domain": "techand.ai",
+   "ladder_id": "lad_mw0goinsniv1",
+   "head_keyword": "crm service provider",
+   "rung": 2,
+   "keyword": "best crm software for customer service",
+   "status": "set_aside",
+   "target_url": "https://www.techand.ai/best-crm-software-for-customer-service",
+   "target_why": null,
+   "page_exists": false,
+   "country": "United Arab Emirates",
+   "stage": "compare",
+   "improves_url": null,
+   "moved_from": null,
+   "consolidate_json": null,
+   "updatedAt": "2026-11-19T01:13:33.785Z"
+  },
+  {
+   "id": 49,
+   "domain": "techand.ai",
+   "ladder_id": "lad_mw0goinsniv1",
+   "head_keyword": "crm service provider",
+   "rung": 2,
+   "keyword": "crm service module",
+   "status": "set_aside",
+   "target_url": "https://www.techand.ai/crm-service-module",
+   "target_why": null,
+   "page_exists": false,
+   "country": "United Arab Emirates",
+   "stage": "solution",
+   "improves_url": null,
+   "moved_from": null,
+   "consolidate_json": null,
+   "updatedAt": "2026-11-19T01:13:33.834Z"
+  },
+  {
+   "id": 50,
+   "domain": "techand.ai",
+   "ladder_id": "lad_mw0goinsniv1",
+   "head_keyword": "crm service provider",
+   "rung": 4,
+   "keyword": "crm service provider",
+   "status": "published",
+   "target_url": "https://www.techand.ai/crm-service-provider-uae",
+   "target_why": "your page /dynamics-365-crm-uae already answers this search, so it is improved, not its copy -2",
+   "page_exists": true,
+   "country": "United Arab Emirates",
+   "stage": "hire",
+   "improves_url": null,
+   "moved_from": null,
+   "consolidate_json": null,
+   "updatedAt": "2026-11-18T10:30:16.413Z"
+  },
+  {
+   "id": 51,
+   "domain": "devaicon.com",
+   "ladder_id": "lad_mw28vc20jc4w",
+   "head_keyword": "agentic ai development in uae",
+   "rung": 2,
+   "keyword": "ai development companies",
+   "status": "published",
+   "target_url": "https://devaicon.com/services/ai-development-companies",
+   "target_why": null,
+   "page_exists": true,
+   "country": "United Arab Emirates",
+   "stage": "hire",
+   "improves_url": null,
+   "moved_from": null,
+   "consolidate_json": null,
+   "updatedAt": "2026-11-10T12:42:40.992Z"
+  },
+  {
+   "id": 52,
+   "domain": "devaicon.com",
+   "ladder_id": "lad_mw28vc20jc4w",
+   "head_keyword": "agentic ai development in uae",
+   "rung": 2,
+   "keyword": "ai app development companies",
+   "status": "published",
+   "target_url": "https://devaicon.com/services/ai-app-development-companies",
+   "target_why": null,
+   "page_exists": true,
+   "country": "United Arab Emirates",
+   "stage": "hire",
+   "improves_url": null,
+   "moved_from": null,
+   "consolidate_json": null,
+   "updatedAt": "2026-11-10T12:42:41.207Z"
+  },
+  {
+   "id": 53,
+   "domain": "devaicon.com",
+   "ladder_id": "lad_mw28vc20jc4w",
+   "head_keyword": "agentic ai development in uae",
+   "rung": 2,
+   "keyword": "ai app development",
+   "status": "published",
+   "target_url": "https://devaicon.com/services/ai-app-development-companies-2",
+   "target_why": "a page you do not have yet, at /services/ai-app-development: your service pages live under /services/ (8 of the 8 you published or moved recently)",
+   "page_exists": true,
+   "country": "United Arab Emirates",
+   "stage": "solution",
+   "improves_url": null,
+   "moved_from": null,
+   "consolidate_json": null,
+   "updatedAt": "2026-11-23T08:44:05.425Z"
+  },
+  {
+   "id": 54,
+   "domain": "devaicon.com",
+   "ladder_id": "lad_mw28vc20jc4w",
+   "head_keyword": "agentic ai development in uae",
+   "rung": 4,
+   "keyword": "agentic ai development in uae",
+   "status": "published",
+   "target_url": "https://devaicon.com/services/agentic-ai-development-in-uae",
+   "target_why": null,
+   "page_exists": true,
+   "country": "United Arab Emirates",
+   "stage": "solution",
+   "improves_url": null,
+   "moved_from": null,
+   "consolidate_json": null,
+   "updatedAt": "2026-11-13T09:30:49.480Z"
+  }
+ ],
+ "logs": [
+  {
+   "id": 10,
+   "domain": "techand.ai",
+   "keyword": "is microsoft dynamics 365 an erp system",
+   "source": "ladder",
+   "status": "published",
+   "published_url": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+   "published_at": "2026-10-23T13:21:06.099Z",
+   "existing_page_url": "",
+   "planned_slug": null,
+   "ladder_id": "lad_mvjsa7995bsr",
+   "started_at": "2026-10-22T17:21:51.322Z"
+  },
+  {
+   "id": 11,
+   "domain": "techand.ai",
+   "keyword": "ms 365 erp",
+   "source": "app",
+   "status": "published",
+   "published_url": "https://www.techand.ai/ms-365-erp-uae",
+   "published_at": "2026-10-28T11:50:37.760Z",
+   "existing_page_url": "",
+   "planned_slug": null,
+   "ladder_id": "",
+   "started_at": "2026-10-28T10:00:31.634Z"
+  },
+  {
+   "id": 12,
+   "domain": "devaicon.com",
+   "keyword": "ai in industrial automation",
+   "source": "ladder",
+   "status": "published",
+   "published_url": "https://devaicon.com/insights/ai-in-industrial-automation",
+   "published_at": "2026-10-27T09:28:16.369Z",
+   "existing_page_url": "",
+   "planned_slug": null,
+   "ladder_id": "lad_mvpd7x01f657",
+   "started_at": "2026-10-26T15:06:20.527Z"
+  },
+  {
+   "id": 14,
+   "domain": "techand.ai",
+   "keyword": "ms 365 erp",
+   "source": "app",
+   "status": "published",
+   "published_url": "https://www.techand.ai/ms-365-erp-uae",
+   "published_at": "2026-10-28T11:50:37.760Z",
+   "existing_page_url": "",
+   "planned_slug": null,
+   "ladder_id": "",
+   "started_at": "2026-10-28T10:00:31.634Z"
+  },
+  {
+   "id": 15,
+   "domain": "techand.ai",
+   "keyword": "microsoft dynamics erp",
+   "source": "ladder",
+   "status": "published",
+   "published_url": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+   "published_at": "2026-10-29T13:14:55.211Z",
+   "existing_page_url": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+   "planned_slug": null,
+   "ladder_id": "lad_mvjsa7995bsr",
+   "started_at": "2026-10-29T01:28:12.704Z"
+  },
+  {
+   "id": 16,
+   "domain": "techand.ai",
+   "keyword": "dynamics 365 erp system",
+   "source": "ladder",
+   "status": "published",
+   "published_url": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+   "published_at": "2026-11-02T11:06:52.041Z",
+   "existing_page_url": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+   "planned_slug": null,
+   "ladder_id": "lad_mvjsa7995bsr",
+   "started_at": "2026-10-29T01:28:12.704Z"
+  },
+  {
+   "id": 17,
+   "domain": "devaicon.com",
+   "keyword": "ai automation services pakistan",
+   "source": "ladder",
+   "status": "published",
+   "published_url": "https://devaicon.com/services/ai-automation-services-pakistan",
+   "published_at": "2026-10-30T07:52:35.680Z",
+   "existing_page_url": "https://devaicon.com/",
+   "planned_slug": null,
+   "ladder_id": "lad_mvpd7x01f657",
+   "started_at": "2026-10-30T01:28:10.291Z"
+  },
+  {
+   "id": 18,
+   "domain": "devaicon.com",
+   "keyword": "privacy policy",
+   "source": "app",
+   "status": "failed",
+   "published_url": "",
+   "published_at": "",
+   "existing_page_url": "https://devaicon.com/privacy",
+   "planned_slug": null,
+   "ladder_id": "",
+   "started_at": "2026-10-30T09:27:29.962Z"
+  },
+  {
+   "id": 19,
+   "domain": "devaicon.com",
+   "keyword": "application & software development",
+   "source": "app",
+   "status": "published",
+   "published_url": "https://devaicon.com/services/capabilities-application-software-development",
+   "published_at": "2026-11-11T09:47:59.440Z",
+   "existing_page_url": "https://devaicon.com/capabilities/application-software-development",
+   "planned_slug": null,
+   "ladder_id": "",
+   "started_at": "2026-11-02T09:51:48.243Z"
+  },
+  {
+   "id": 20,
+   "domain": "devaicon.com",
+   "keyword": "strategic consulting & transformation",
+   "source": "app",
+   "status": "published",
+   "published_url": "https://devaicon.com/services/capabilities-consulting-transformation",
+   "published_at": "2026-11-11T09:51:36.986Z",
+   "existing_page_url": "https://devaicon.com/capabilities/consulting-transformation",
+   "planned_slug": null,
+   "ladder_id": "",
+   "started_at": "2026-11-02T11:39:12.418Z"
+  },
+  {
+   "id": 22,
+   "domain": "devaicon.com",
+   "keyword": "banking & financial services technology",
+   "source": "app",
+   "status": "published",
+   "published_url": "https://devaicon.com/services/industries-bfsi",
+   "published_at": "2026-11-11T09:36:27.419Z",
+   "existing_page_url": "https://devaicon.com/industries/bfsi",
+   "planned_slug": null,
+   "ladder_id": "",
+   "started_at": "2026-11-02T17:11:21.126Z"
+  },
+  {
+   "id": 23,
+   "domain": "techand.ai",
+   "keyword": "crm for customers",
+   "source": "ladder",
+   "status": "published",
+   "published_url": "https://www.techand.ai/insights/crm-for-customers",
+   "published_at": "2026-11-06T07:37:59.297Z",
+   "existing_page_url": "",
+   "planned_slug": null,
+   "ladder_id": "lad_mw0goinsniv1",
+   "started_at": "2026-11-03T09:34:13.805Z"
+  },
+  {
+   "id": 24,
+   "domain": "devaicon.com",
+   "keyword": "engagement models",
+   "source": "app",
+   "status": "published",
+   "published_url": "https://devaicon.com/services/engagement-models",
+   "published_at": "2026-11-11T09:29:10.607Z",
+   "existing_page_url": "https://devaicon.com/engagement-models",
+   "planned_slug": null,
+   "ladder_id": "",
+   "started_at": "2026-11-03T11:18:16.617Z"
+  },
+  {
+   "id": 25,
+   "domain": "devaicon.com",
+   "keyword": "ai development companies",
+   "source": "ladder",
+   "status": "published",
+   "published_url": "https://devaicon.com/services/ai-development-companies",
+   "published_at": "2026-11-05T09:38:51.409Z",
+   "existing_page_url": "",
+   "planned_slug": null,
+   "ladder_id": "lad_mw28vc20jc4w",
+   "started_at": "2026-11-04T15:36:47.469Z"
+  },
+  {
+   "id": 26,
+   "domain": "techand.ai",
+   "keyword": "what is a crm company",
+   "source": "app",
+   "status": "failed",
+   "published_url": "",
+   "published_at": "",
+   "existing_page_url": "",
+   "planned_slug": null,
+   "ladder_id": "",
+   "started_at": "2026-11-10T15:24:02.947Z"
+  },
+  {
+   "id": 59,
+   "domain": "devaicon.com",
+   "keyword": "ai app development companies",
+   "source": "ladder",
+   "status": "published",
+   "published_url": "https://devaicon.com/services/ai-app-development-companies",
+   "published_at": "2026-11-06T09:22:28.110Z",
+   "existing_page_url": "",
+   "planned_slug": null,
+   "ladder_id": "lad_mw28vc20jc4w",
+   "started_at": "2026-11-06T01:28:11.144Z"
+  },
+  {
+   "id": 60,
+   "domain": "devaicon.com",
+   "keyword": "ai automation services",
+   "source": "app",
+   "status": "published",
+   "published_url": "https://devaicon.com/insights/ai-automation-services-uae",
+   "published_at": "2026-11-16T09:19:25.682Z",
+   "existing_page_url": "",
+   "planned_slug": null,
+   "ladder_id": "",
+   "started_at": "2026-11-10T14:54:51.745Z"
+  },
+  {
+   "id": 61,
+   "domain": "techand.ai",
+   "keyword": "dynamics ax dubai",
+   "source": "striking",
+   "status": "started",
+   "published_url": "",
+   "published_at": "",
+   "existing_page_url": "https://www.techand.ai/dynamics-ax-to-d365-upgrade-uae",
+   "planned_slug": null,
+   "ladder_id": "",
+   "started_at": "2026-11-12T01:28:25.455Z"
+  },
+  {
+   "id": 62,
+   "domain": "techand.ai",
+   "keyword": "business central implementation uae",
+   "source": "striking",
+   "status": "started",
+   "published_url": "",
+   "published_at": "",
+   "existing_page_url": "https://www.techand.ai/business-central-implementation-uae",
+   "planned_slug": null,
+   "ladder_id": "",
+   "started_at": "2026-11-12T01:28:25.455Z"
+  },
+  {
+   "id": 63,
+   "domain": "techand.ai",
+   "keyword": "erp project management uae",
+   "source": "ai_answer",
+   "status": "started",
+   "published_url": "",
+   "published_at": "",
+   "existing_page_url": "",
+   "planned_slug": null,
+   "ladder_id": "",
+   "started_at": "2026-11-12T01:28:25.455Z"
+  },
+  {
+   "id": 64,
+   "domain": "techand.ai",
+   "keyword": "crm service provider in uae",
+   "source": "app",
+   "status": "published",
+   "published_url": "https://www.techand.ai/insights/dynamics-365-crm-uae",
+   "published_at": "2026-11-12T13:25:57.624Z",
+   "existing_page_url": "",
+   "planned_slug": null,
+   "ladder_id": "",
+   "started_at": "2026-11-12T10:00:08.087Z"
+  },
+  {
+   "id": 65,
+   "domain": "devaicon.com",
+   "keyword": "agentic ai development in uae",
+   "source": "ladder",
+   "status": "published",
+   "published_url": "https://devaicon.com/services/agentic-ai-development-in-uae",
+   "published_at": "2026-11-13T09:30:35.792Z",
+   "existing_page_url": "",
+   "planned_slug": null,
+   "ladder_id": "lad_mw28vc20jc4w",
+   "started_at": "2026-11-13T01:28:16.132Z"
+  },
+  {
+   "id": 66,
+   "domain": "devaicon.com",
+   "keyword": "governed vs autonomous ai agents",
+   "source": "ai_answer",
+   "status": "published",
+   "published_url": "https://devaicon.com/insights/governed-vs-autonomous-ai-agents",
+   "published_at": "2026-11-13T11:08:43.759Z",
+   "existing_page_url": "",
+   "planned_slug": null,
+   "ladder_id": "",
+   "started_at": "2026-11-13T01:28:16.132Z"
+  },
+  {
+   "id": 67,
+   "domain": "devaicon.com",
+   "keyword": "custom ai solutions uae",
+   "source": "ai_answer",
+   "status": "published",
+   "published_url": "https://devaicon.com/insights/custom-ai-solutions-uae",
+   "published_at": "2026-11-16T11:40:49.841Z",
+   "existing_page_url": "",
+   "planned_slug": "custom-ai-solutions-uae",
+   "ladder_id": "",
+   "started_at": "2026-11-16T09:20:37.207Z"
+  },
+  {
+   "id": 68,
+   "domain": "techand.ai",
+   "keyword": "crm service provider",
+   "source": "ladder",
+   "status": "published",
+   "published_url": "https://www.techand.ai/crm-service-provider-uae",
+   "published_at": "2026-11-18T10:29:59.434Z",
+   "existing_page_url": "",
+   "planned_slug": "dynamics-365-crm-uae",
+   "ladder_id": "lad_mw0goinsniv1",
+   "started_at": "2026-11-16T12:19:41.582Z"
+  },
+  {
+   "id": 69,
+   "domain": "techand.ai",
+   "keyword": "cloud vs on-premise erp",
+   "source": "ai_answer",
+   "status": "published",
+   "published_url": "https://www.techand.ai/insights/cloud-vs-on-premise-erp-uae",
+   "published_at": "2026-11-19T13:38:52.273Z",
+   "existing_page_url": "",
+   "planned_slug": "cloud-vs-on-premise-erp-uae",
+   "ladder_id": "",
+   "started_at": "2026-11-18T11:13:52.323Z"
+  },
+  {
+   "id": 70,
+   "domain": "devaicon.com",
+   "keyword": "choose ai automation provider",
+   "source": "ai_answer",
+   "status": "published",
+   "published_url": "https://devaicon.com/insights/choose-ai-automation-provider-uae",
+   "published_at": "2026-11-18T14:27:18.919Z",
+   "existing_page_url": "",
+   "planned_slug": "choose-ai-automation-provider-uae",
+   "ladder_id": "",
+   "started_at": "2026-11-18T11:46:30.413Z"
+  },
+  {
+   "id": 71,
+   "domain": "techand.ai",
+   "keyword": "evergreen erp cloud dynamics 365",
+   "source": "striking",
+   "status": "published",
+   "published_url": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+   "published_at": "2026-11-19T14:32:30.249Z",
+   "existing_page_url": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+   "planned_slug": "is-microsoft-dynamics-365-an-erp-system",
+   "ladder_id": "",
+   "started_at": "2026-11-19T01:28:19.875Z"
+  },
+  {
+   "id": 72,
+   "domain": "techand.ai",
+   "keyword": "dynamics 365 cloud migration services uae",
+   "source": "ai_refresh",
+   "status": "published",
+   "published_url": "https://www.techand.ai/dynamics-365-cloud-migration-uae",
+   "published_at": "2026-11-23T10:53:48.397Z",
+   "existing_page_url": "https://www.techand.ai/dynamics-365-cloud-migration-uae",
+   "planned_slug": "dynamics-365-cloud-migration-uae",
+   "ladder_id": "",
+   "started_at": "2026-11-19T01:28:19.875Z"
+  },
+  {
+   "id": 73,
+   "domain": "devaicon.com",
+   "keyword": "ai app development",
+   "source": "ladder",
+   "status": "published",
+   "published_url": "https://devaicon.com/services/ai-app-development-companies-2",
+   "published_at": "2026-11-23T08:42:54.087Z",
+   "existing_page_url": "https://devaicon.com/services/ai-app-development-companies",
+   "planned_slug": "ai-app-development",
+   "ladder_id": "lad_mw28vc20jc4w",
+   "started_at": "2026-11-20T01:28:13.151Z"
+  }
+ ],
+ "pages": [
+  {
+   "id": 131,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai",
+   "title": "Tech& | Turning Technology into measurable Business Impact",
+   "http_status": 200,
+   "impressions": 463,
+   "status_at": "2026-11-18T10:45:34.200Z"
+  },
+  {
+   "id": 132,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/whatwedo",
+   "title": "What We Do | Tech",
+   "http_status": 200,
+   "impressions": 280,
+   "status_at": "2026-11-04T10:45:29.439Z"
+  },
+  {
+   "id": 133,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/capabilities",
+   "title": "Capabilities | Tech",
+   "http_status": 200,
+   "impressions": 16,
+   "status_at": "2026-11-04T10:45:29.439Z"
+  },
+  {
+   "id": 134,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/industries",
+   "title": "Industries We Serve | Tech",
+   "http_status": 200,
+   "impressions": 5,
+   "status_at": "2026-11-18T10:45:34.200Z"
+  },
+  {
+   "id": 135,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/whatwedo/assess-envision",
+   "title": "Assess Envision | What We Do | Tech",
+   "http_status": 200,
+   "impressions": 3,
+   "status_at": "2026-11-18T10:45:34.200Z"
+  },
+  {
+   "id": 136,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/whatwedo/build-implement",
+   "title": "Build Implement | What We Do | Tech",
+   "http_status": 200,
+   "impressions": 11,
+   "status_at": "2026-11-18T10:45:34.200Z"
+  },
+  {
+   "id": 137,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/whatwedo/run-optimize",
+   "title": "Run Optimize | What We Do | Tech",
+   "http_status": 200,
+   "impressions": 2,
+   "status_at": "2026-11-18T10:45:34.200Z"
+  },
+  {
+   "id": 138,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/whatwedo/managed-services",
+   "title": "Managed Services | What We Do | Tech",
+   "http_status": 0,
+   "impressions": 3,
+   "status_at": ""
+  },
+  {
+   "id": 139,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/whatwedo/global-rollouts",
+   "title": "Global Rollouts | What We Do | Tech",
+   "http_status": 200,
+   "impressions": 4,
+   "status_at": "2026-11-18T10:45:34.200Z"
+  },
+  {
+   "id": 140,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/whatwedo/ai-automation",
+   "title": "AI Automation | What We Do | Tech",
+   "http_status": 0,
+   "impressions": 1,
+   "status_at": ""
+  },
+  {
+   "id": 141,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/capabilities/business-applications",
+   "title": "Business Applications | Tech",
+   "http_status": 0,
+   "impressions": 5,
+   "status_at": ""
+  },
+  {
+   "id": 142,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/capabilities/cloud-services",
+   "title": "Cloud Services | Tech",
+   "http_status": 0,
+   "impressions": 1,
+   "status_at": ""
+  },
+  {
+   "id": 143,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/capabilities/data",
+   "title": "Data Analytics | Tech",
+   "http_status": 200,
+   "impressions": 72,
+   "status_at": "2026-11-18T10:45:34.200Z"
+  },
+  {
+   "id": 144,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/insights",
+   "title": "Insights | Tech&",
+   "http_status": 200,
+   "impressions": 102,
+   "status_at": "2026-11-18T10:45:34.200Z"
+  },
+  {
+   "id": 145,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/whywith-techand",
+   "title": "Why Tech& | Tech&",
+   "http_status": 200,
+   "impressions": 224,
+   "status_at": "2026-11-18T10:45:34.200Z"
+  },
+  {
+   "id": 146,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/contact-us",
+   "title": "Contact Us | Tech",
+   "http_status": 200,
+   "impressions": 21,
+   "status_at": "2026-11-04T10:45:29.439Z"
+  },
+  {
+   "id": 147,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/privacy",
+   "title": "Privacy Policy | Tech",
+   "http_status": 0,
+   "impressions": 9,
+   "status_at": ""
+  },
+  {
+   "id": 148,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/security",
+   "title": "Security Policy | Tech",
+   "http_status": 0,
+   "impressions": 2,
+   "status_at": ""
+  },
+  {
+   "id": 149,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/cookies",
+   "title": "Cookie Policy | Tech",
+   "http_status": 0,
+   "impressions": 3,
+   "status_at": ""
+  },
+  {
+   "id": 150,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/insights/microsofts-saudi-arabia-east-datacenter-goes-live-in-november-2026-what-it-means-for-your-d365-roadmap",
+   "title": "Microsoft Saudi Arabia Datacenter Your D365 Roadmap",
+   "http_status": 200,
+   "impressions": 520,
+   "status_at": "2026-11-19T01:20:12.466Z"
+  },
+  {
+   "id": 151,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/dynamics-365-project-operations-uae",
+   "title": "Dynamics 365 Project Operations Implementation UAE | Tech&",
+   "http_status": 200,
+   "impressions": 263,
+   "status_at": "2026-11-19T01:20:12.466Z"
+  },
+  {
+   "id": 152,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/dynamics-365-crm-uae",
+   "title": "Dynamics 365 CRM in Dubai & UAE: Sales and Service | Tech&",
+   "http_status": 200,
+   "impressions": 707,
+   "status_at": "2026-11-18T10:45:34.200Z"
+  },
+  {
+   "id": 153,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/insights/the-financial-reporting-trap-why-d365-fo-users-still-reach-for-excel",
+   "title": "D365 F O Financial Reporting: Why Users Still Rely on Excel",
+   "http_status": 200,
+   "impressions": 74,
+   "status_at": "2026-11-19T01:20:12.466Z"
+  },
+  {
+   "id": 154,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/insights/your-current-pdf-invoices-will-be-illegal-in-the-uae-by-2027-and-how-to-fix-it",
+   "title": "UAE E-Invoicing: Why PDF Invoices Must Change.",
+   "http_status": 200,
+   "impressions": 229,
+   "status_at": "2026-11-19T01:20:12.466Z"
+  },
+  {
+   "id": 155,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/insights/upgrading-your-erp-for-uae-peppol-pint-ae-compliance-a-technical-integration-guide",
+   "title": "UAE Peppol PINT-AE - ERP Integration Guide",
+   "http_status": 200,
+   "impressions": 1227,
+   "status_at": "2026-11-19T01:20:12.466Z"
+  },
+  {
+   "id": 156,
+   "site_id": "site_techand-ai",
+   "url": "https://techand.ai/ai-copilot-advisory-uae",
+   "title": "",
+   "http_status": 404,
+   "impressions": 18,
+   "status_at": "2026-10-22T17:00:21.156Z"
+  },
+  {
+   "id": 157,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/business-central-implementation-uae",
+   "title": "Business Central ERP Solutions in UAE | Tech&",
+   "http_status": 200,
+   "impressions": 120,
+   "status_at": "2026-11-19T01:20:12.466Z"
+  },
+  {
+   "id": 158,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/business-central-post-go-live-support-uae",
+   "title": "Business Central Support UAE | Post-Go-Live Support | Tech",
+   "http_status": 200,
+   "impressions": 42,
+   "status_at": "2026-11-19T01:20:12.466Z"
+  },
+  {
+   "id": 159,
+   "site_id": "site_techand-ai",
+   "url": "https://techand.ai/d365-finance-operations-implementation-rollout-uae",
+   "title": "",
+   "http_status": 404,
+   "impressions": 317,
+   "status_at": "2026-10-22T17:00:21.156Z"
+  },
+  {
+   "id": 160,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/dynamics-365-business-central-uae",
+   "title": "Business Central Implementation UAE | Tech",
+   "http_status": 308,
+   "impressions": 427,
+   "status_at": "2026-11-19T01:20:12.466Z"
+  },
+  {
+   "id": 161,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/dynamics-365-cloud-migration-uae",
+   "title": "Dynamics 365 Migration Services UAE",
+   "http_status": 200,
+   "impressions": 212,
+   "status_at": "2026-11-19T01:20:12.466Z"
+  },
+  {
+   "id": 162,
+   "site_id": "site_techand-ai",
+   "url": "https://techand.ai/insights/the-cost-of-non-compliance-uae-e-invoicing-penalties-mitigation-costs",
+   "title": "",
+   "http_status": 0,
+   "impressions": 190,
+   "status_at": ""
+  },
+  {
+   "id": 163,
+   "site_id": "site_techand-ai",
+   "url": "https://techand.ai/dynamics-365-finance-and-operations-uae",
+   "title": "",
+   "http_status": 0,
+   "impressions": 1474,
+   "status_at": ""
+  },
+  {
+   "id": 164,
+   "site_id": "site_techand-ai",
+   "url": "https://techand.ai/insights/how-microsoft-dynamics-365-finance-operations-supports-uae-vat-compliance",
+   "title": "",
+   "http_status": 0,
+   "impressions": 171,
+   "status_at": ""
+  },
+  {
+   "id": 165,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/insights/top-peppol-e-invoicing-software-features-every-uae-cfo-must-look-for",
+   "title": "Peppol E-Invoicing Software Features UAE CFOs Need",
+   "http_status": 200,
+   "impressions": 256,
+   "status_at": "2026-11-18T10:45:34.200Z"
+  },
+  {
+   "id": 166,
+   "site_id": "site_techand-ai",
+   "url": "https://techand.ai/insights/how-microsoft-365-copilot-is-changing-business-productivity",
+   "title": "",
+   "http_status": 0,
+   "impressions": 44,
+   "status_at": ""
+  },
+  {
+   "id": 167,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/dynamics-ax-to-d365-upgrade-uae",
+   "title": "Microsoft Dynamics AX Upgrade to D365 F&O in UAE | Tech&",
+   "http_status": 200,
+   "impressions": 537,
+   "status_at": "2026-11-18T10:45:34.200Z"
+  },
+  {
+   "id": 168,
+   "site_id": "site_techand-ai",
+   "url": "https://techand.ai/power-platform-analytics-uae",
+   "title": "",
+   "http_status": 0,
+   "impressions": 122,
+   "status_at": ""
+  },
+  {
+   "id": 169,
+   "site_id": "site_techand-ai",
+   "url": "https://techand.ai/insights/autonomous-ai-customer-service",
+   "title": "",
+   "http_status": 0,
+   "impressions": 27,
+   "status_at": ""
+  },
+  {
+   "id": 170,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/",
+   "title": "Devaicon - Value Driven Innovation Through Automation AI",
+   "http_status": 200,
+   "impressions": 47,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 171,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/whatwedo",
+   "title": "What We Do | Devaicon",
+   "http_status": 200,
+   "impressions": 12,
+   "status_at": "2026-11-05T10:45:28.980Z"
+  },
+  {
+   "id": 172,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/capabilities/intelligent-systems-data",
+   "title": "Intelligent Systems Data | Devaicon",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 173,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/capabilities/application-software-development",
+   "title": "Application Software Development | Devaicon",
+   "http_status": 200,
+   "impressions": 1,
+   "status_at": "2026-11-13T01:18:45.134Z"
+  },
+  {
+   "id": 174,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/capabilities/infrastructure-enterprise-systems",
+   "title": "Infrastructure Enterprise Systems | Devaicon",
+   "http_status": 200,
+   "impressions": 2,
+   "status_at": "2026-11-05T10:45:28.980Z"
+  },
+  {
+   "id": 175,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/capabilities/consulting-transformation",
+   "title": "Strategic Consulting & Transformation in Pakistan | Devaicon",
+   "http_status": 301,
+   "impressions": 13,
+   "status_at": "2026-11-20T01:20:56.281Z"
+  },
+  {
+   "id": 176,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/capabilities/open-edx-services",
+   "title": "Open edX Services | Devaicon",
+   "http_status": 200,
+   "impressions": 12,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 177,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/industries",
+   "title": "Industries We Serve | Devaicon",
+   "http_status": 200,
+   "impressions": 5,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 178,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/engagement-models",
+   "title": "Engagement Models | Devaicon",
+   "http_status": 301,
+   "impressions": 1,
+   "status_at": "2026-11-20T01:20:56.281Z"
+  },
+  {
+   "id": 179,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/insights",
+   "title": "Insights Resources | Devaicon",
+   "http_status": 200,
+   "impressions": 5,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 180,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/about-devaicon",
+   "title": "About Devaicon - Our Mission, Vision Values | Devaicon",
+   "http_status": 200,
+   "impressions": 10,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 181,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/careers",
+   "title": "Careers at Devaicon - Join Our Innovation Team | Devaicon",
+   "http_status": 200,
+   "impressions": 3,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 182,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/contact-us",
+   "title": "Contact Us | Devaicon",
+   "http_status": 200,
+   "impressions": 13,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 183,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/privacy",
+   "title": "Privacy Policy | Devaicon",
+   "http_status": 200,
+   "impressions": 1,
+   "status_at": "2026-10-29T09:45:29.032Z"
+  },
+  {
+   "id": 184,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/security",
+   "title": "Security Policy | Devaicon",
+   "http_status": 200,
+   "impressions": 3,
+   "status_at": "2026-10-29T09:45:29.032Z"
+  },
+  {
+   "id": 185,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/cookies",
+   "title": "Cookie Policy | Devaicon",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-10-29T09:45:29.032Z"
+  },
+  {
+   "id": 186,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/insights/agentic-ai",
+   "title": "Agentic AI is Revolutionizing the Industries | Devaicon",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-11-05T10:45:28.980Z"
+  },
+  {
+   "id": 187,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/insights/data-sovereign-asset",
+   "title": "Data is Going to Be Your New Sovereign Asset | Devaicon",
+   "http_status": 200,
+   "impressions": 13,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 188,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/insights/autonomous-ai-customer-service",
+   "title": "How Customer Services Are Achieving Productivity with AI",
+   "http_status": 200,
+   "impressions": 13,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 189,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/insights/value-driven-innovation-automation",
+   "title": "Value Driven Innovation through Automation | Devaicon",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-11-05T10:45:28.980Z"
+  },
+  {
+   "id": 190,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/careers/senior-full-stack-developer",
+   "title": "Senior Full Stack Developer Careers | Devaicon",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 191,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/careers/ai-ml-engineer",
+   "title": "AI/ML Engineer Careers | Devaicon",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 192,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/careers/cloud-solutions-architect",
+   "title": "Cloud Solutions Architect Careers | Devaicon",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 193,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/careers/data-engineer",
+   "title": "Data Engineer Careers | Devaicon",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 194,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/careers/product-manager",
+   "title": "Product Manager Careers | Devaicon",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 195,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/careers/frontend-developer",
+   "title": "Frontend Developer Careers | Devaicon",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 196,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/industries/bfsi",
+   "title": "Banking & Financial Services Technology | Devaicon",
+   "http_status": 301,
+   "impressions": 1,
+   "status_at": "2026-11-20T01:20:56.281Z"
+  },
+  {
+   "id": 197,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/ai-agents-copilot-studio-uae",
+   "title": "AI Agents in Dubai on Microsoft Copilot Studio | Tech",
+   "http_status": 0,
+   "impressions": 92,
+   "status_at": ""
+  },
+  {
+   "id": 198,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/ai-copilot-advisory-uae",
+   "title": "AI Consulting Copilot Advisory UAE | Tech",
+   "http_status": 200,
+   "impressions": 6,
+   "status_at": "2026-11-19T01:20:12.466Z"
+  },
+  {
+   "id": 199,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/d365-finance-operations-implementation-rollout-uae",
+   "title": "D365 Implementation & Rollout UAE | Microsoft Partner",
+   "http_status": 200,
+   "impressions": 690,
+   "status_at": "2026-11-19T01:20:12.466Z"
+  },
+  {
+   "id": 200,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/dynamics-365-finance-and-operations-uae",
+   "title": "Dynamics 365 Finance & Operations UAE",
+   "http_status": 0,
+   "impressions": 670,
+   "status_at": ""
+  },
+  {
+   "id": 201,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/dynamics-365-managed-services-uae",
+   "title": "Dynamics 365 Managed Services UAE",
+   "http_status": 200,
+   "impressions": 115,
+   "status_at": "2026-11-02T10:45:29.806Z"
+  },
+  {
+   "id": 202,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/nav-gp-migration-to-business-central-uae",
+   "title": "NAV/GP Migration to Business Central UAE | Tech",
+   "http_status": 0,
+   "impressions": 42,
+   "status_at": ""
+  },
+  {
+   "id": 203,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/power-platform-analytics-uae",
+   "title": "Power Platform & Analytics Services in UAE | Tech& | Tech&",
+   "http_status": 0,
+   "impressions": 406,
+   "status_at": ""
+  },
+  {
+   "id": 204,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+   "title": "Is Microsoft Dynamics 365 an ERP System? UAE Buyer&#x27;s Guide",
+   "http_status": 200,
+   "impressions": 3414,
+   "status_at": "2026-11-18T10:45:34.200Z"
+  },
+  {
+   "id": 205,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/insights/how-microsoft-dynamics-365-finance-operations-supports-uae-vat-compliance",
+   "title": "Microsoft Dynamics 365 Finance & Operations for UAE VAT",
+   "http_status": 0,
+   "impressions": 179,
+   "status_at": ""
+  },
+  {
+   "id": 206,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/insights/how-microsoft-365-copilot-is-changing-business-productivity",
+   "title": "How Microsoft 365 Copilot Is Changing Business Productivity",
+   "http_status": 0,
+   "impressions": 114,
+   "status_at": ""
+  },
+  {
+   "id": 207,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/insights/the-cost-of-non-compliance-uae-e-invoicing-penalties-mitigation-costs",
+   "title": "UAE E-Invoicing Compliance & Mitigation Costs",
+   "http_status": 0,
+   "impressions": 280,
+   "status_at": ""
+  },
+  {
+   "id": 208,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/insights/autonomous-ai-customer-service",
+   "title": "How Customer Services Are Achieving Productivity with AI",
+   "http_status": 0,
+   "impressions": 15,
+   "status_at": ""
+  },
+  {
+   "id": 209,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/insights/data-sovereign-asset",
+   "title": "Data is Going to Be Your New Sovereign Asset | Tech",
+   "http_status": 0,
+   "impressions": 2,
+   "status_at": ""
+  },
+  {
+   "id": 210,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/insights/agentic-ai",
+   "title": "Agentic AI is Revolutionizing the Industries | Tech",
+   "http_status": 0,
+   "impressions": 7,
+   "status_at": ""
+  },
+  {
+   "id": 211,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/insights/value-driven-innovation-automation",
+   "title": "Value Driven Innovation through Automation | Tech",
+   "http_status": 0,
+   "impressions": 58,
+   "status_at": ""
+  },
+  {
+   "id": 212,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/capabilities/open-edx-services/open-edx-hosting",
+   "title": "Managed Open edX Hosting Support | Devaicon",
+   "http_status": 0,
+   "impressions": 0,
+   "status_at": ""
+  },
+  {
+   "id": 213,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/capabilities/open-edx-services/open-edx-development",
+   "title": "Open edX Development Customization Services | Devaicon",
+   "http_status": 0,
+   "impressions": 0,
+   "status_at": ""
+  },
+  {
+   "id": 214,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/insights/ai-in-industrial-automation",
+   "title": "AI in Industrial Automation: A Practical Guide for Pakistan",
+   "http_status": 200,
+   "impressions": 110,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 215,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/ms-365-erp-uae",
+   "title": "MS 365 ERP in the UAE: Dynamics 365 Partner | Tech&",
+   "http_status": 200,
+   "impressions": 492,
+   "status_at": "2026-11-18T10:45:34.200Z"
+  },
+  {
+   "id": 216,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/dynamics-365-crm-uae-2",
+   "title": "Dynamics 365 CRM Services UAE | Tech&",
+   "http_status": 200,
+   "impressions": 25,
+   "status_at": "2026-11-10T10:45:29.226Z"
+  },
+  {
+   "id": 249,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/ai-automation-services-pakistan",
+   "title": "AI Automation Services in Pakistan | ISO 27001 | Devaicon",
+   "http_status": 301,
+   "impressions": 7,
+   "status_at": "2026-11-20T01:20:56.281Z"
+  },
+  {
+   "id": 250,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/industries/public-sector",
+   "title": "Public Sector Technology Solutions | Devaicon",
+   "http_status": 0,
+   "impressions": 0,
+   "status_at": ""
+  },
+  {
+   "id": 251,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/industries/hospitality",
+   "title": "Tourism Hospitality Technology | Devaicon",
+   "http_status": 0,
+   "impressions": 0,
+   "status_at": ""
+  },
+  {
+   "id": 252,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/industries/manufacturing",
+   "title": "Trading Manufacturing Technology | Devaicon",
+   "http_status": 0,
+   "impressions": 1,
+   "status_at": ""
+  },
+  {
+   "id": 253,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/industries/retail",
+   "title": "Retail Technology Solutions | Devaicon",
+   "http_status": 0,
+   "impressions": 0,
+   "status_at": ""
+  },
+  {
+   "id": 254,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/industries/professional-services",
+   "title": "Professional Services Technology | Devaicon",
+   "http_status": 0,
+   "impressions": 0,
+   "status_at": ""
+  },
+  {
+   "id": 255,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/industries/nonprofit",
+   "title": "Non-Profit Technology Solutions | Devaicon",
+   "http_status": 0,
+   "impressions": 0,
+   "status_at": ""
+  },
+  {
+   "id": 256,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/industries/education",
+   "title": "Education Training Technology | Devaicon",
+   "http_status": 0,
+   "impressions": 0,
+   "status_at": ""
+  },
+  {
+   "id": 257,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/services/ai-development-companies",
+   "title": "AI Development Companies in the UAE | Devaicon | Devaicon",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 258,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/services/engagement-models",
+   "title": "Engagement Models for Software Development | Devaicon",
+   "http_status": 200,
+   "impressions": 1,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 259,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/services/capabilities-application-software-development",
+   "title": "Application & Software Development Services | Devaicon",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 260,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/services/industries-bfsi",
+   "title": "Banking & Financial Services Technology | Devaicon",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 261,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/insights/crm-for-customers",
+   "title": "CRM for Customers: How to Choose One in the UAE | Tech&",
+   "http_status": 200,
+   "impressions": 13,
+   "status_at": "2026-11-18T10:45:34.200Z"
+  },
+  {
+   "id": 262,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/services/ai-automation-services-pakistan",
+   "title": "AI Automation Services in Pakistan | ISO 27001 | Devaicon",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 263,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/services/consulting-transformation-pakistan",
+   "title": "Strategic Consulting Transformation in Pakistan | Devaicon",
+   "http_status": 0,
+   "impressions": 0,
+   "status_at": ""
+  },
+  {
+   "id": 264,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/services/capabilities-consulting-transformation",
+   "title": "Strategic Consulting Transformation | Devaicon | Devaicon",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 265,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/services/ai-app-development-companies",
+   "title": "AI App Development Companies in the UAE | Devaicon",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 266,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/crm-service-provider-uae",
+   "title": "CRM Service Provider in the UAE: How to Choose | Tech",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-11-18T10:45:34.200Z"
+  },
+  {
+   "id": 267,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/insights/dynamics-365-crm-uae",
+   "title": "CRM Service Provider in UAE: How to Choose | Tech",
+   "http_status": 0,
+   "impressions": 484,
+   "status_at": ""
+  },
+  {
+   "id": 268,
+   "site_id": "site_techand-ai",
+   "url": "https://www.techand.ai/industries#bfsi",
+   "title": "",
+   "http_status": 200,
+   "impressions": 5,
+   "status_at": "2026-11-11T10:45:29.158Z"
+  },
+  {
+   "id": 269,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/services/agentic-ai-development-in-uae",
+   "title": "Agentic AI Development in UAE: From Pilot to Production",
+   "http_status": 200,
+   "impressions": 0,
+   "status_at": "2026-11-19T10:45:31.411Z"
+  },
+  {
+   "id": 270,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/insights/choose-ai-automation-provider-uae",
+   "title": "Choose an AI Automation Provider in the UAE: Scorecard",
+   "http_status": 0,
+   "impressions": 0,
+   "status_at": ""
+  },
+  {
+   "id": 271,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/insights/custom-ai-solutions-uae",
+   "title": "Custom AI Solutions UAE: Build vs Buy Cost Guide",
+   "http_status": 0,
+   "impressions": 0,
+   "status_at": ""
+  },
+  {
+   "id": 272,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/insights/ai-automation-services-uae",
+   "title": "AI Automation Services in the UAE: Buyer s Guide | Devaicon",
+   "http_status": 0,
+   "impressions": 0,
+   "status_at": ""
+  },
+  {
+   "id": 273,
+   "site_id": "site_devaicon-com",
+   "url": "https://devaicon.com/insights/governed-vs-autonomous-ai-agents",
+   "title": "Governed vs Autonomous AI Agents: Decision Guide | Devaicon",
+   "http_status": 0,
+   "impressions": 7,
+   "status_at": ""
+  }
+ ],
+ "settings": [
+  {
+   "id": 10,
+   "domain": "techand.ai",
+   "ladder_id": "_site",
+   "status": "",
+   "priority": null,
+   "updated_at": "2026-10-22T16:56:57.486Z",
+   "head_keyword": "",
+   "mode": "auto"
+  },
+  {
+   "id": 11,
+   "domain": "techand.ai",
+   "ladder_id": "lad_mvjsa7995bsr",
+   "status": "active",
+   "priority": 1,
+   "updated_at": "2026-10-22T17:05:12.951Z",
+   "head_keyword": "dynamics 365 erp system",
+   "mode": "auto"
+  },
+  {
+   "id": 12,
+   "domain": "devaicon.com",
+   "ladder_id": "lad_mvpd7x01f657",
+   "status": "active",
+   "priority": 2,
+   "updated_at": "2026-11-11T11:54:42.280Z",
+   "head_keyword": "ai automation solutions gcc",
+   "mode": "auto"
+  },
+  {
+   "id": 14,
+   "domain": "techand.ai",
+   "ladder_id": "lad_mw0goinsniv1",
+   "status": "active",
+   "priority": 2,
+   "updated_at": "2026-11-13T09:54:03.324Z",
+   "head_keyword": "crm service provider",
+   "mode": "auto"
+  },
+  {
+   "id": 15,
+   "domain": "devaicon.com",
+   "ladder_id": "lad_mw28vc20jc4w",
+   "status": "active",
+   "priority": 1,
+   "updated_at": "2026-11-11T11:54:42.280Z",
+   "head_keyword": "agentic ai development in uae",
+   "mode": "auto"
+  }
+ ],
+ "devaicon_merge_step": {
+  "payload": {
+   "pairs": [
+    {
+     "at": "2026-11-11T09:51:36.986Z",
+     "to": "https://devaicon.com/services/capabilities-consulting-transformation",
+     "from": "https://devaicon.com/capabilities/consulting-transformation"
+    },
+    {
+     "at": "2026-11-11T09:47:59.440Z",
+     "to": "https://devaicon.com/services/capabilities-application-software-development",
+     "from": "https://devaicon.com/capabilities/application-software-development"
+    },
+    {
+     "at": "2026-11-11T09:36:27.419Z",
+     "to": "https://devaicon.com/services/industries-bfsi",
+     "from": "https://devaicon.com/industries/bfsi"
+    },
+    {
+     "at": "2026-11-11T09:29:10.607Z",
+     "to": "https://devaicon.com/services/engagement-models",
+     "from": "https://devaicon.com/engagement-models"
+    }
+   ]
+  },
+  "last_check": {
+   "at": "2026-11-23T18:42:08.786Z",
+   "by": "daily",
+   "ok": true,
+   "pairs": [
+    {
+     "to": "https://devaicon.com/services/capabilities-consulting-transformation",
+     "done": true,
+     "from": "https://devaicon.com/capabilities/consulting-transformation"
+    },
+    {
+     "to": "https://devaicon.com/services/capabilities-application-software-development",
+     "done": true,
+     "from": "https://devaicon.com/capabilities/application-software-development"
+    },
+    {
+     "to": "https://devaicon.com/services/industries-bfsi",
+     "done": true,
+     "from": "https://devaicon.com/industries/bfsi"
+    },
+    {
+     "to": "https://devaicon.com/services/engagement-models",
+     "done": true,
+     "from": "https://devaicon.com/engagement-models"
+    }
+   ],
+   "message": ""
+  }
+ },
+ "market": "United Arab Emirates"
+}

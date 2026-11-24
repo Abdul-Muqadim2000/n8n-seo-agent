@@ -1240,9 +1240,12 @@ const IX = (() => {
   // CR23 (build section 203, PLAN D5, techand.ai 2026-11-18): an INDEXED page whose improved version went live at another address while it
   // still answers (no redirect we read, not gone) is the cannibalisation case itself: two pages of one search, both in Google. It was '' here,
   // so Index coverage said nothing and only the app's site step knew. It is 'moved' now (a step on the website: a permanent redirect).
-  const stillAnswers = (x) => { const st = n0(x.http_status); return !S(x.final_url) && !(st >= 300); };
+  // CR23 fix round (REVIEW_APP L6, the app twin): a stored status with no fetch time is not a reading (a stale 404 never hides "moved")
+  const stillAnswers = (x) => { const st = S(x.fetch_at) ? n0(x.http_status) : 0; return !S(x.final_url) && !(st >= 300); };
+  // CR23 fix round (ADDENDUM 3 K0): the home page is never "moved" into another address (an improvement of it published elsewhere is a page of its own)
+  const homeAddr = (u) => /^[^\/]+$/.test(key(u));
   const improveState = (r) => {
-    const x = r || {};
+    const x = r || {}; if (homeAddr(x.url)) return '';
     if (S(x.state) === 'indexed') { const at0 = ts(x.improved_at); return at0 && S(x.improved_to) && !same(x.improved_to, x.url) && stillAnswers(x) ? 'moved' : ''; }
     if (!IMPROVABLE.includes(S(x.cause))) return '';
     const at = ts(x.improved_at); if (!at) return '';

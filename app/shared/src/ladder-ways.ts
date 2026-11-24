@@ -167,6 +167,9 @@ export function waysForwardOf(o: {
   mainChangedAt?: string | null;
   proposal?: LadderWaysForward['proposal'];
   now?: number;
+  /** CR23 fix round (REVIEW_APP M4): the one consolidation of the website's pages (SP.consolidation): the main page's address is the page
+   *  its search keeps, and "Improve the main page" is not offered for an address a merge step asks to redirect */
+  consolidation?: { final(url: string): string; pairs: readonly { from: string }[] } | null;
 }): LadderWaysForward | null {
   const l = o.ladder;
   if (l.status !== 'no_pages_left' && l.status !== 'stuck') return null;
@@ -175,8 +178,11 @@ export function waysForwardOf(o: {
   const changed = S(o.mainChangedAt);
   const recent = !!changed && Number.isFinite(Date.parse(changed)) && now - Date.parse(changed) < RECENT_DAYS * 864e5 ? changed : '';
   const liveMain = main && main.state === 'published' && (main.publishedUrl || main.targetUrl) ? main : null;
-  const improveMain = liveMain && !recent && !(liveMain.position != null && liveMain.position > 0 && liveMain.position <= 3)
-    ? { keyword: liveMain.keyword, url: liveMain.publishedUrl || liveMain.targetUrl, position: liveMain.position, pageType: liveMain.pageType || 'Service Page' }
+  const mainUrl0 = liveMain ? liveMain.publishedUrl || liveMain.targetUrl : '';
+  const mainUrl = mainUrl0 && o.consolidation ? o.consolidation.final(mainUrl0) || mainUrl0 : mainUrl0;
+  const redirected = !!mainUrl && !!o.consolidation?.pairs.some((p) => urlKey(p.from) === urlKey(mainUrl));
+  const improveMain = liveMain && !recent && !redirected && !(liveMain.position != null && liveMain.position > 0 && liveMain.position <= 3)
+    ? { keyword: liveMain.keyword, url: mainUrl, position: liveMain.position, pageType: liveMain.pageType || 'Service Page' }
     : null;
   return {
     leftOut: leftOutOf(l.pages),
@@ -243,7 +249,8 @@ export function ladderRungRow(o: {
       stage,
       target_why: a.why,
       chosen_by: S(mine[0].chosen_by) || 'client_typed',
-      status_note: 'added by you from the ladder\'s ways forward',
+      // REVIEW_APP L4 (CR23 fix round): one add route serves the ways forward AND keyword-first "Add to my ladder": the note is true for both
+      status_note: 'added by you to this ladder',
     },
   };
 }

@@ -31,11 +31,16 @@ const S0 = (v) => String(v == null ? '' : v).trim();
 const writesPA = item.include_content === true && !item.verdict_only && S0(item.mode || 'keyword') === 'keyword';
 const homePA = SM.siteUrl(model || { domain: item.domain || '' }, '/').replace(/\/+$/, '');
 const page_action = kw ? { ...SP.pageAction({ keyword: kw, market: S0(item.country), home: homePA, domain: item.domain || '', ladder_id: item.ladder_id, ladder_rung: item.ladder_rung,
-  ladder_target_url: item.ladder_target_url, existing_page_url: item.existing_page_url, pages: model ? SM.pages(model) : [], logs: logRows || [], ladders: ladRows || [], settings: setRows || [], choice: item.page_choice }),
+  ladder_target_url: item.ladder_target_url, existing_page_url: item.existing_page_url, pages: model ? SM.pages(model) : [], logs: logRows || [], ladders: ladRows || [], settings: setRows || [], choice: item.page_choice,
+  // CR23 fix round (REVIEW_ENGINE H2 / H3): an AI question run may improve the page of the search it asks about (SP.mayRefresh's question rule); any other run only its own search's page
+  source: item.ai_target && typeof item.ai_target === 'object' ? 'ai' : '' }),
   read: { ladders: ladRows !== null, logs: logRows !== null, pages: !!model }, applied: false } : null;
 const takePA = !!page_action && writesPA;
 const pageFields = !takePA ? {} : (() => { const o = {}; page_action.applied = true;
   if (page_action.action === 'improve' && !S0(item.existing_page_url)) { o.existing_page_url = page_action.existing_url; o.existing_page_source = page_action.source; }
+  // REVIEW_ENGINE H2 b: a named page another search owns is not rewritten: the run writes a page of its own and says why (the app warned)
+  else if (page_action.owner_refused && S0(item.existing_page_url) && page_action.action === 'new') { o.existing_page_url = ''; o.existing_page_source = ''; o.existing_page_refused = page_action.owner_refused; }
+  else if (page_action.action === 'improve' && S0(item.existing_page_url) && LRU.urlKey(page_action.existing_url) !== LRU.urlKey(S0(item.existing_page_url))) { o.existing_page_url = page_action.existing_url; o.existing_page_source = 'named'; }   // a named copy / a page merged into another: the kept page is improved
   else o.existing_page_source = S0(item.existing_page_url) ? 'named' : '';
   if (S0(item.ladder_id) && page_action.url && LRU.urlKey(page_action.url) !== LRU.urlKey(item.ladder_target_url)) { o.ladder_target_url = page_action.url; o.ladder_target_url_planned = S0(item.ladder_target_url); }
   return o; })();

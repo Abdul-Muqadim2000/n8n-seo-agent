@@ -218,7 +218,7 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   const ownPageFor = (kw: string | null | undefined): ContentItem | undefined => {
     const k = String(kw ?? '').trim();
     if (!k) return undefined;
-    const same = x.content.items.filter((c) => c.keyword && LRU.sameSearch(c.keyword, k));
+    const same = x.content.items.filter((c) => c.keyword && LRU.sameSearch(c.keyword, k, site.country ?? ''));   // CR23 fix round (R3): in the website's market
     const writingNow = (c: ContentItem) => c.status === 'started' && !!c.startedAt && Date.now() - Date.parse(c.startedAt) < 864e5;
     return same.find((c) => c.status === 'published' || !!c.publishedUrl) ?? same.find((c) => c.status === 'not_ready') ?? same.find((c) => c.status === 'written') ?? same.find(writingNow);
   };

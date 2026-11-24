@@ -172,7 +172,14 @@ module.exports = async (ctx) => {
       paras: ['Evergreen erp cloud dynamics 365 means updates arrive in release waves.', 'Plan each release wave and test it.', 'Evergreen erp cloud dynamics 365 keeps you current.'] });
     const { c } = await publish({ body: { keyword: 'evergreen erp cloud dynamics 365', content_request_id: 'cad_20261119_techand-ai_2', url: ERPU }, logs: [lg], ladders: lads, pages: PAGES, html: ok200(EV) });
     check('verified at the page it updates (the refresh did go live)', c.verify === 'ok' && c.recorded_live === true, J({ v: c.verify }));
-    check('the owner searches were read on the live page and none is carried', c.verify_evidence && Array.isArray(c.verify_evidence.owners_read) && c.verify_evidence.owners_read.length >= 2 && c.verify_evidence.owners_read.every(x => !x.carried), J(c.verify_evidence && c.verify_evidence.owners_read));
+    // CR23 fix round (REVIEW_ENGINE M4): the search the page BELONGS to (SP.ownerOf: the ladder's main page) is read, not every keyword ever
+    // published there (was: all three ladder searches, so one old word in the title hid the loss)
+    check('the owner\'s search is read on the live page and is not carried', c.verify_evidence && Array.isArray(c.verify_evidence.owners_read) && c.verify_evidence.owners_read.length === 1 && c.verify_evidence.owners_read[0].keyword === 'dynamics 365 erp system' && !c.verify_evidence.owners_read[0].carried, J(c.verify_evidence && c.verify_evidence.owners_read));
+    // M4 probe: a refresh keyword of 10-29 ("microsoft dynamics erp", a content-log row published there) in the new title no longer hides the loss
+    const MDE = html({ title: 'Microsoft Dynamics ERP: Evergreen Cloud Updates | Tech&', h1: 'Evergreen ERP in Dynamics 365 Cloud', paras: ['Evergreen erp cloud dynamics 365 updates.', 'Evergreen erp cloud dynamics 365 waves.', 'Evergreen erp cloud dynamics 365 again.'] });
+    const lg15 = logRow({ keyword: 'microsoft dynamics erp', source: 'ladder', ladder_id: 'lad_mvjsa7995bsr', status: 'published', published_url: ERPU, published_at: '2026-10-29T13:14:55.211Z', existing_page_url: ERPU, request_id: 'r15' });
+    const m4 = (await publish({ body: { keyword: 'evergreen erp cloud dynamics 365', content_request_id: 'cad_20261119_techand-ai_2', url: ERPU }, logs: [lg, lg15], ladders: lads, pages: PAGES, html: ok200(MDE) })).c;
+    check('M4: an old refresh keyword in the new title does not hide that the page no longer targets its own search', !!m4.owner_lost && m4.owner_lost.keywords[0] === 'dynamics 365 erp system' && !/carries both keywords/.test(m4.summary), J({ ol: m4.owner_lost, sum: m4.summary }));
     check('no "carries both keywords"; a failed check "Still the page for ..." with the step (restore, or its own address)', !/carries both keywords/.test(c.summary)
       && (c.checks || []).some(k => /^Still the page for "/.test(k.name) && k.ok === false && /Put the earlier text back on this address, or publish the new text at an address of its own/.test(k.detail)) && !!c.owner_lost && !/[—…“”]/.test(c.owner_lost.text),
       J({ sum: c.summary, ol: c.owner_lost }));
@@ -209,7 +216,10 @@ module.exports = async (ctx) => {
     if (!IX) return;
     const base = { url: X, state: 'indexed', cause: '', improved_at: '2026-11-18T10:29:59.434Z', improved_to: Y };
     check('indexed + improved elsewhere + still answering (200, or never read) = moved (before: "")', IX.improveState({ ...base, http_status: 200 }) === 'moved' && IX.improveState(base) === 'moved', J([IX.improveState(base)]));
-    check('indexed but redirected (final_url, 3xx) or gone = nothing', IX.improveState({ ...base, final_url: Y, http_status: 200 }) === '' && IX.improveState({ ...base, http_status: 301 }) === '' && IX.improveState({ ...base, http_status: 404 }) === '', 'redirect');
+    // CR23 fix round (REVIEW_APP L6): a status is a reading only with its fetch time (techand index row 59 held a stale 404 with none)
+    const F0 = { fetch_at: '2026-11-22T05:00:00Z' };
+    check('indexed but redirected (final_url, 3xx) or gone = nothing', IX.improveState({ ...base, final_url: Y, http_status: 200 }) === '' && IX.improveState({ ...base, ...F0, http_status: 301 }) === '' && IX.improveState({ ...base, ...F0, http_status: 404 }) === '', 'redirect');
+    check('L6: a stored 404 with no fetch time is no reading: the still-answering page is "moved"', IX.improveState({ ...base, http_status: 404 }) === 'moved', IX.improveState({ ...base, http_status: 404 }));
     check('indexed with the improvement at the same address = nothing', IX.improveState({ ...base, improved_to: 'https://techand.ai/dynamics-365-crm-uae/' }) === '' && IX.improveState({ ...base, improved_to: '' }) === '', 'same');
     // the confirmed publish of CR23E2-2 makes the pair through the content log (IX.improvementsOf)
     const imps = IX.improvementsOf([{ status: 'published', existing_page_url: X, published_url: Y, published_at: '2026-11-18T10:29:59.434Z' }]);

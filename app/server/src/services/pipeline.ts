@@ -1097,7 +1097,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       return { aiPages: dec.written, aiTargets: aiTargets.map((t) => targetStat(t, logs, false, dec)), ...(aiNext ? { nextAiCheck: aiNext } : {}) };
     })(),
     ladders: ladderSummaries(ladders, build.existingPages),
-    ownedPages: ownedPagesOf(ladders, logs, new Set(settingsRows.filter((r) => ['archived', 'deleted'].includes(String(r.status ?? '').toLowerCase())).map((r) => String(r.ladder_id)))),   // CR23 D9: the pages that belong to a search (the form's "your page for S" warning)
+    ownedPages: ownedPagesOf(ladders, logs, new Set(settingsRows.filter((r) => ['archived', 'deleted'].includes(String(r.status ?? '').toLowerCase())).map((r) => String(r.ladder_id))), site.country ?? ''),   // CR23 D9: the pages that belong to a search (the form's "your page for S" warning)
     ladderCards: build.cards,
     needsYou,
     thisWeek,

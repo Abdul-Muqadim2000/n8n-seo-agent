@@ -23,6 +23,8 @@ export interface TrackedKeywordInput {
   pages?: readonly { keyword: string }[];
   /** the keyword fit gate for this website (fitGate with its context): false = not checked; absent = every keyword passes */
   fits?: (keyword: string) => boolean;
+  /** CR23 fix round (R3): the website's market (ISO-2 or country name): one search in its own country's words, as the engine's Site Plan */
+  market?: string | null;
 }
 
 export interface TrackedKeywordSet {
@@ -41,7 +43,8 @@ const clean = (k: unknown) => String(k ?? '').trim().replace(/\s+/g, ' ');
 /** The one definition (see the header). Pure. */
 export function trackedKeywordsOf(input: TrackedKeywordInput): TrackedKeywordSet {
   const out: { keyword: string; source: 'ladder' | 'own' }[] = [];
-  const has = (k: string) => out.some((x) => x.keyword.toLowerCase() === k.toLowerCase() || LRU.sameSearch(x.keyword, k));
+  const mk = String(input.market ?? '');
+  const has = (k: string) => out.some((x) => x.keyword.toLowerCase() === k.toLowerCase() || LRU.sameSearch(x.keyword, k, mk));
   const fits = input.fits ?? (() => true);
   for (const r of input.ladder) {
     const k = clean(r.keyword);
@@ -57,7 +60,7 @@ export function trackedKeywordsOf(input: TrackedKeywordInput): TrackedKeywordSet
   const seenPages: string[] = [];
   for (const p of input.pages ?? []) {
     const k = clean(p.keyword);
-    if (!k || has(k) || seenPages.some((x) => x.toLowerCase() === k.toLowerCase() || LRU.sameSearch(x, k))) continue;
+    if (!k || has(k) || seenPages.some((x) => x.toLowerCase() === k.toLowerCase() || LRU.sameSearch(x, k, mk))) continue;
     seenPages.push(k);
     pagesFollowed++;
   }

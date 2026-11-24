@@ -140,14 +140,14 @@ const urlOfLog = (l: AiLogLike) => S(l.published_url ?? l.publishedUrl).trim();
 const startedOf = (l: AiLogLike) => S(l.started_at ?? l.startedAt);
 const publishedOf = (l: AiLogLike) => S(l.published_at ?? l.publishedAt);
 const low = (v: unknown) => S(v).toLowerCase().replace(/\s+/g, ' ').trim();
-const sameKw = (a: unknown, b: unknown) => !!low(a) && !!low(b) && (low(a) === low(b) || LRU.sameSearch(low(a), low(b)));
+const sameKw = (a: unknown, b: unknown, market?: string) => !!low(a) && !!low(b) && (low(a) === low(b) || LRU.sameSearch(low(a), low(b), S(market)));   // CR23 fix round (R3): in the website's market
 /**
  * CR17 review R5 (H1): the page of a content-log row is the question's page by the ENGINE's one rule (LRU.questionPage, shared with the settle
  * at publish time, AI Growth and AI Target Settle): the same search, or a ladder's MAIN page whose words the question carries, in the website's
  * market. The app used to accept the same search only, so a question the engine had settled on its ladder's main page went back to "Write the page".
  */
 const pageOfQuestion = (t: AiTargetLike, l: AiLogLike, market?: string) =>
-  sameKw(l.keyword, t.keyword) || (!!S(t.keyword) && !!S(l.keyword) && LRU.questionPage(S(t.keyword), { keyword: S(l.keyword), rung: l.rung ?? null }, S(market)));
+  sameKw(l.keyword, t.keyword, market) || (!!S(t.keyword) && !!S(l.keyword) && LRU.questionPage(S(t.keyword), { keyword: S(l.keyword), rung: l.rung ?? null }, S(market)));
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "13 Nov 2026" (UTC), '' for no date */
@@ -256,7 +256,7 @@ export function aiTargetLog(t: AiTargetLike, logs: readonly AiLogLike[] = [], ma
   if (!kw) return null;
   const st = S(t.status);
   const rows = logs
-    .filter((l) => sameKw(l.keyword, kw))
+    .filter((l) => sameKw(l.keyword, kw, market))
     // a queued / skipped question counts only a page written FOR an AI question of that search (a refresh of a page is planned, not done)
     .filter((l) => ['writing', 'written'].includes(st) || (/^ai_/.test(S(l.source)) && S(t.kind) !== 'refresh'))
     .sort((a, b) => startedOf(b).localeCompare(startedOf(a)));

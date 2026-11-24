@@ -56,7 +56,9 @@ describe('the app runs the engine\'s site-pages kit', () => {
       expect(SP.mayRefresh(`${T}/insights/erp`, k, { ladders: erp, logs: [], market: 'AE' })).toEqual(KIT.mayRefresh(`${T}/insights/erp`, k, { ladders: erp, logs: [], market: 'AE' }));
     expect(SP.mayRefresh(`${T}/insights/erp`, 'evergreen erp cloud dynamics 365', { ladders: erp, logs: [], market: 'AE' }).ok).toBe(false);
   });
-  it('REVIEW_A1 M3: on today\'s rows (row 50 published at the landed address, target_why naming the service page) the kept page is improved', () => {
+  // CR23 fix round (PLAN ADDENDUM 3): the page kept is the one consolidation's answer. Unmeasured, the ladder's own live page is kept and the
+  // client's move into it is followed; measured as on production, the guide Google shows is kept and the service page stays (CR23R11)
+  it('ADDENDUM 3: on today\'s rows (row 50 published at the landed address, target_why naming the service page) the kept page is improved', () => {
     const Y = `${T}/crm-service-provider-uae`;
     const row50 = { ladder_id: 'lad_mw0goinsniv1', keyword: 'crm service provider', rung: 4, status: 'published', target_url: Y, page_exists: true, country: 'United Arab Emirates',
       target_why: 'your page /dynamics-365-crm-uae already answers this search, so it is improved, not its copy -2' };
@@ -65,8 +67,15 @@ describe('the app runs the engine\'s site-pages kit', () => {
     const input = { keyword: 'crm service provider', market: 'AE', ladder_id: 'lad_mw0goinsniv1', ladder_target_url: Y, ladder_row: row50, pages, logs, ladders: [row50] };
     const pa = SP.pageAction(input);
     expect(pa).toEqual(KIT.pageAction(input));
-    expect(pa.existing_url).toBe(X);
-    expect(pa.consolidate.some((c) => c.from === Y && c.to === X)).toBe(true);
+    expect(pa.existing_url).toBe(Y);
+    expect(pa.consolidate.some((c) => c.from === X && c.to === Y && c.kind === 'improved_elsewhere')).toBe(true);
+    expect(pa.consolidate.some((c) => c.from === G && c.to === Y && c.kind === 'same_search')).toBe(true);
+    const measured = { ...input, pages: pages.map((p) => ({ ...p, impressions: p.url === X ? 707 : p.url === Y ? 0 : 0 })).concat([{ url: G, title: 'CRM Service Provider in UAE', http_status: 200, impressions: 484 } as never]) };
+    const pm = SP.pageAction(measured);
+    expect(pm).toEqual(KIT.pageAction(measured));
+    expect(pm.existing_url).toBe(G);
+    expect(pm.consolidate.some((c) => c.from === Y && c.to === G)).toBe(true);
+    expect(SP.consolidation({ pages: measured.pages, logs, ladders: [row50], market: 'AE' })).toEqual(expect.objectContaining({ kept: [G] }));
     expect(SP.ownerOf(X, { ladders: [row50], settings: [{ ladder_id: 'lad_mw0goinsniv1', status: 'archived' }] })).toBeNull();
     expect(SP.mayRefresh(`${T}/crm-pk`, 'crm service provider', { ladders: [{ ...row50, target_url: `${T}/crm-pk`, target_why: '', country: 'Pakistan' }], market: 'AE' }).how).toBe('other_market');
   });

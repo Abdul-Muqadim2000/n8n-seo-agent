@@ -265,13 +265,23 @@ describe('review M3: production rows of 2026-11-23 (depends on E1\'s real SP kit
     const pages = [...pages1116(), page(`${T}/insights/dynamics-365-crm-uae`, 'CRM Service Provider in UAE: How to Choose'), page(`${T}/crm-service-provider-uae`, 'CRM Service Provider in the UAE: How to Choose')];
     return { ladders, logs, pages, market: AE, home: T, domain: 'techand.ai', now: Date.parse('2026-11-23T10:00:00Z') };
   };
-  it('a run of "crm service provider" improves /dynamics-365-crm-uae, never the guide or the copy', () => {
-    const r = resolvePagePlan({ keyword: 'crm service provider' } as PagePlanInput, today());
+  // CR23 fix round (PLAN ADDENDUM 3, REVIEW_ENGINE H1): the page kept for the search is the one consolidation's answer, not "the page the row
+  // was meant to improve" (E1's direction, which the publish check reversed every cycle). With production's measurements the guide Google
+  // shows (484 impressions) is kept, our 0-impression /crm-service-provider-uae goes into it, and the service page stays a page of its own.
+  const measured = () => {
+    const t = today();
+    const imp: Record<string, number> = { [`${T}/dynamics-365-crm-uae`]: 707, [`${T}/dynamics-365-crm-uae-2`]: 25, [`${T}/insights/dynamics-365-crm-uae`]: 484, [`${T}/crm-service-provider-uae`]: 0 };
+    return { ...t, pages: t.pages.map((p) => (p.url in imp ? { ...p, impressions: imp[p.url] } : p)) };
+  };
+  it('a run of "crm service provider" improves the guide Google shows (the kept page), never /crm-service-provider-uae or the copy', () => {
+    const r = resolvePagePlan({ keyword: 'crm service provider' } as PagePlanInput, measured());
     expect(r.plan.action).toBe('improve');
-    expect(r.input.existingPageUrl).toBe(`${T}/dynamics-365-crm-uae`);
+    expect(r.input.existingPageUrl).toBe(`${T}/insights/dynamics-365-crm-uae`);
+    expect(r.plan.consolidate).toContainEqual({ from: `${T}/crm-service-provider-uae`, to: `${T}/insights/dynamics-365-crm-uae`, kind: 'same_search' });
   });
-  it('"Improve /dynamics-365-crm-uae" for it raises no "another page than the ladder\'s"', () => {
-    const r = resolvePagePlan({ keyword: 'crm service provider', existingPageUrl: `${T}/dynamics-365-crm-uae` } as PagePlanInput, today());
-    expect(r.warnings.filter((w) => w.code === 'page.other_page')).toEqual([]);
+  it('"Improve /dynamics-365-crm-uae" for it is warned: the page this search keeps is the guide (Accept switches to it)', () => {
+    const r = resolvePagePlan({ keyword: 'crm service provider', existingPageUrl: `${T}/dynamics-365-crm-uae` } as PagePlanInput, measured());
+    const w = r.warnings.find((x) => x.code === 'page.other_page');
+    expect(w?.accept?.change).toEqual({ kind: 'fields', set: { existingPageUrl: `${T}/insights/dynamics-365-crm-uae` } });
   });
 });

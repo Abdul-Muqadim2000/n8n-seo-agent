@@ -10,6 +10,7 @@
 /*__OWN_COVER__*/
 /*__READINESS__*/
 /*__LADDER_RULES__*/
+/*__SITE_PAGES__*/
 // Ladder mode: applies the AI relevance screen, assigns keywords to rungs by difficulty, builds one page per topic
 // cluster, maps internal links, matches existing pages, estimates the timeline and picks the pages to write now.
 // v4.8 (PIPELINE_FEATURE_SPEC §5.3-5.5): everything is measured against the site's REACH (stored 30 days in seo_cache, else measured from this
@@ -227,7 +228,11 @@ const invPages = [...(base.site_urls || []).map(u => ({ url: u, source: 'sitemap
   // KW-LADDER (review item 10): a page the title read just saw answer 404 / 410 enters the inventory with that status, so the gone rule
   // (SM.isGone) keeps it from being "the page to improve" (/ai-consultant answered 404 and still matched "ai consultant" by its address)
   ...((PAGE_TITLES || {}).failed || []).filter(f => f && f.url && [404, 410].includes(Number(f.status))).map(f => ({ url: f.url, title: '', source: 'sitemap', http_status: Number(f.status), status_at: String((PAGE_TITLES || {}).read_at || '9999') }))];
-const pageModel = SM.withPages(siteModel || SM.from({ domain }, {}), invPages);
+// CR23 fix round (REVIEW_ENGINE M7, PLAN D6): the plan reads the site's pages WITH our own published pages in them (SP.siteModel: the content
+// log's and the ladders' published pages, the day we see them), so a ladder planned in the week after one of our publishes never plans a new
+// page for a search our page already answers
+const pageModel = SP.siteModel(SM.withPages(siteModel || SM.from({ domain }, {}), invPages), rowsOf('Load Content Log (Ladder)').filter(r => reachDomain(r.domain) === reachDomain(domain)),
+  rowsOf('Load Domain Ladders').filter(r => reachDomain(r.domain) === reachDomain(domain)), { domain });
 // KW-LADDER (review item 15): an address the title read saw redirect to ANOTHER page (a retired URL sent home or elsewhere) is not a page
 // to improve: it leaves the inventory here and the plan says where it redirects
 const redirectedLP = ((PAGE_TITLES || {}).redirected || []).filter(r => r && r.url);
@@ -665,7 +670,8 @@ const avoidLP = (() => { const out = [];
       out.push({ keyword: String(r.keyword).toLowerCase().trim(), source: 'content log', why: 'our check advised against "' + String(r.keyword).trim() + '" when it was written on ' + String(r.started_at || r.createdAt || '').slice(0, 10) }); }
   for (const k of ((KI_LP && KI_LP.used) ? (KI_LP.avoid || []) : [])) out.push({ keyword: String(k).toLowerCase().trim(), source: 'keyword intelligence', why: 'keyword intelligence marks "' + k + '" as one to avoid' });
   return out; })();
-const avoidOfLP = (kw) => avoidLP.find(a => LRU.sameSearch(a.keyword, kw)) || null;
+const mkLP = String(base.country_iso || base.country || '');   // CR23 fix round (R3): every same-search question in the ladder's market
+const avoidOfLP = (kw) => avoidLP.find(a => LRU.sameSearch(a.keyword, kw, mkLP)) || null;
 const stoppedLP = [], definitionalLP = [];
 if (planned) for (const r of rungs) r.pages = r.pages.filter(pg => {
   const av = avoidOfLP(pg.keyword);
@@ -699,7 +705,7 @@ if (planned && plan_type !== 'direct' && rungs.some(r => r.pages.length)) {
   replanLP.commercial_before = rungs.some(r => r.pages.some(pg => LRU.isCommercial(stageOfLP(pg))));
   if (!replanLP.commercial_before) {
     const used = new Set([head, ...(top.supporting || []), ...rungs.flatMap(r => r.pages.flatMap(pg => [pg.keyword, ...(pg.supporting || []), ...((pg.keywords || []).map(k => k.keyword))]))].map(x => String(x || '').toLowerCase().trim()));
-    const cand = onTopic.filter(k => !used.has(String(k.keyword).toLowerCase().trim()) && !avoidOfLP(k.keyword) && !LRU.isDefinitional(k.keyword) && LRU.isCommercial(stageOfLP(k)) && !LRU.sameSearch(k.keyword, head))
+    const cand = onTopic.filter(k => !used.has(String(k.keyword).toLowerCase().trim()) && !avoidOfLP(k.keyword) && !LRU.isDefinitional(k.keyword) && LRU.isCommercial(stageOfLP(k)) && !LRU.sameSearch(k.keyword, head, mkLP))
       .sort((a, b) => b.opportunity - a.opportunity)[0] || null;
     if (cand) {
       const rr = Math.max(...rungs.filter(r => r.pages.length).map(r => r.rung), rungMap.get(cand.keyword) || 0, 1);
@@ -709,7 +715,7 @@ if (planned && plan_type !== 'direct' && rungs.some(r => r.pages.length)) {
         const total = rungs.reduce((n, r) => n + r.pages.length, 0);
         if (total >= CAP) { const last = [...rungs].reverse().find(r => r.pages.length); const out = last.pages.pop(); later.unshift({ keyword: out.keyword, volume: out.volume, kd: out.kd, held_back: true }); }
         rung.pages.push(pg);
-        later.splice(0, later.length, ...later.filter(l => !LRU.sameSearch(l.keyword, cand.keyword)));
+        later.splice(0, later.length, ...later.filter(l => !LRU.sameSearch(l.keyword, cand.keyword, mkLP)));
         replanLP.added = { keyword: pg.keyword, rung: rr, stage: stageOfLP(cand) };
         replanLP.note = 'The supporting pages had no page for people comparing or choosing a provider, so "' + pg.keyword + '" (' + LRU.stageText(stageOfLP(cand)) + ') was added as the last step before the main page.';
       }

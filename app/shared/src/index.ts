@@ -77,8 +77,8 @@ export * from './site-health';   // CR17-C (client report 2026-11-17 C3 / F6): T
 export * from './ai-rank';   // AIR (2026-11-06, docs/ai-ranking-2026-11-05): the AI-ranking settings, plan, memo and the ai_growth callback's ai_rank key
 export * from './ai-rank-client';   // FX-C RC-1 (2026-11-06): the AI ranking plan in the client's words (the engine kit's AIRC.view, mirrored)
 export * from './hold';   // W0-D (2026-10-29): a page held for the client's OK before writing (verdict under 50, or a page the website already has)
-export * from './run-watch';
-export * from './plan-dropped';   // CR23-F (2026-11-23): a plan item the run did not write keeps a line with its reason   // 2026-11-05: when a run with no result is overdue (the watcher and the run page share it)
+export * from './run-watch';   // 2026-11-05: when a run with no result is overdue (the watcher and the run page share it)
+export * from './plan-dropped';   // CR23-F (2026-11-23): a plan item the run did not write keeps a line with its reason
 export * from './ki-api';   // KI A1 (2026-11-08): the KI routes' response shapes and readers (fixes/A1_ROUTES.md)
 export * from './ki';   // KI (2026-11-08, docs/keyword-intel-2026-11-08/CONTRACTS.md): keyword intelligence rows, callbacks, words, the per-site switch
 export * from './alerts';   // CR17-D (2026-11-17, build section 194): alert states (open / seen / resolved), the open count, check-in numbers that were not recorded

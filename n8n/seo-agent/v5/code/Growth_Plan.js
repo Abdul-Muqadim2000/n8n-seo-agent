@@ -173,7 +173,10 @@ for (const s of sites) {
     return [...m.values()]; })();
   // CR23 (D9): a page a ladder row holds, or that we published for a search, is never offered for ANOTHER search's question (it would rewrite it)
   const ownG = { ladders: lrowsAll, logs: slog, market, domain: dom };   // AI Growth loads no ladder settings: an archived ladder's page still counts as owned here (the safe side)
-  const okFor = (u, keyword) => SP.mayRefresh(u, keyword, ownG).ok;
+  // CR23 fix round (REVIEW_ENGINE M5): ONE ownership rule for an AI question's page, SP.mayRefresh with the AI-question source (the page's own
+  // search, a supporting / merged search, or a question asked ABOUT the page's search); F's second rule (pageOwners / otherSearch, every
+  // keyword ever published at the address counted as an owner) is gone, so the cadence, the AI ranking plan and AI Growth agree
+  const okFor = (u, keyword) => SP.mayRefresh(u, keyword, { ...ownG, market, source: 'ai' }).ok;
   const invTitle = new Map(invMine.map(x => [keyOf(x.url), x]));
   const farMarket = (keyword, u, alsoTitle) => { const x = invTitle.get(keyOf(u)) || { url: u, title: '', h1: '' }; return market ? DUP.otherMarket(keyword, { url: u, title: [x.title, alsoTitle || ''].filter(Boolean).join(' '), h1: x.h1 }, market) : null; };
   const isHeadRow = (l) => LRU.isHeadRow(l);   // review 2026-11-16 (L5): the one rule
@@ -189,31 +192,17 @@ for (const s of sites) {
   // CR23 integration (HANDOFF_F (4)): the kit's market-aware rule first (E1, PLAN D2: cities stay searches of their own), then the question rule
   // (scaffolding such as "best" / "top" out) only when both name the same cities
   const sameSearchQ = (a, b) => !!String(a || '').trim() && !!String(b || '').trim() && (LRU.sameSearch(a, b, market) || (cityKeyQ(a) === cityKeyQ(b) && LRU.sameQuestion(a, b)));
-  // CR23-F (client report 2026-11-23, techand.ai; INV_1 T4 / G5): a question is never parked on a page of ANOTHER search. The ERP cost question
-  // "dynamics erp cost uae" was matched to our CRM guide /insights/dynamics-365-crm-uae (its Search Console queries carry "dynamics", "cost" and
-  // "uae") and settled "already answered, up to date", so it was never worked. A page we wrote or a ladder holds belongs to its own search: it
-  // answers a question only when the question IS that search (or carries a ladder main page's words: LRU.questionPage, the one rule, in the
-  // website's market). A page with no known search of ours (a client page) is judged by the matches below as before. Ownership is read from the
-  // content log (published pages) and the ladder rows holding a live page (published, merged into it, or page_exists).
-  // (CR23 integration: E1's okFor = SP.mayRefresh is applied beside it on every path below; a page is offered only when neither refuses it.)
-  const pageOwners = (u) => { const k = keyOf(u); if (!k) return [];
-    return [...slog.filter(l => String(l.status || '') === 'published' && String(l.published_url || '').trim() && keyOf(l.published_url) === k).map(l => ({ keyword: l.keyword, rung: l.rung })),
-      ...lrowsAll.filter(l => l.target_url && keyOf(l.target_url) === k && (['published', 'merged'].includes(String(l.status || '')) || l.page_exists === true || l.page_exists === 'true'))
-        .map(l => ({ keyword: l.keyword, rung: l.rung, head_keyword: l.head_keyword, part: l.part }))].filter(o => String(o.keyword || '').trim()); };
-  // a page answers the question when the question IS its search (LRU.questionPage: a market's city is that market for a page), or carries every
-  // word of the page's own search (two words or more: "ai project engagement models" on the "engagement models" page; the one rule, read as a
-  // main page's search). A page AI already cites for THIS question is AI's own evidence that it answers it: kept (the cadence's refresh rule
-  // decides whether it may be rewritten for it)
-  const otherSearch = (keyword, u) => { const own = pageOwners(u); return own.length > 0 && !own.some(o => LRU.questionPage(keyword, o, market) || LRU.questionPage(keyword, { keyword: o.keyword, part: 'head' }, market) || LRU.sameSearch(keyword, o.keyword, market)); };
+  // CR23-F (client report 2026-11-23, techand.ai; INV_1 T4 / G5): a question is never parked on a page of ANOTHER search (the ERP cost question
+  // "dynamics erp cost uae" was matched to our CRM guide /insights/dynamics-365-crm-uae). CR23 fix round (M5): that is okFor above, the one rule.
   const pageFor = (keyword, question, pid) => {
     const fromAi = cited.find(c => answers.some(a => a.site_id === s.site_id && a.prompt_id === pid && String(a.our_urls || '').includes(String(c.url || '').replace(/^https?:\/\/(www\.)?/, ''))) && !farMarket(keyword, c.url, c.title) && okFor(c.url, keyword));
     if (fromAi) return { url: normU(fromAi.url), how: 'AI cited it for this question', src: 'cited' };
-    let best = null; for (const [u, imp] of byPage) { if (usedPages.has(keyOf(u)) || farMarket(keyword, u) || !okFor(u, keyword) || otherSearch(keyword, u)) continue; const qs = sq.filter(q => keyOf(q.page) === keyOf(u)); const o = Math.max(0, ...qs.map(q => wcover(keyword, q.query))); if (o >= 0.7 && (!best || o * Math.log10(10 + imp) > best.s)) best = { url: u, s: o * Math.log10(10 + imp), how: 'ranks on Google for related searches', src: 'search' }; }
+    let best = null; for (const [u, imp] of byPage) { if (usedPages.has(keyOf(u)) || farMarket(keyword, u) || !okFor(u, keyword)) continue; const qs = sq.filter(q => keyOf(q.page) === keyOf(u)); const o = Math.max(0, ...qs.map(q => wcover(keyword, q.query))); if (o >= 0.7 && (!best || o * Math.log10(10 + imp) > best.s)) best = { url: u, s: o * Math.log10(10 + imp), how: 'ranks on Google for related searches', src: 'search' }; }
     if (best) return best;
-    const lr = lrows.find(l => l.target_url && !usedPages.has(keyOf(l.target_url)) && (l.status === 'published' || l.page_exists === true || l.page_exists === 'true') && (wcover(keyword, l.keyword) >= 0.6 || LRU.questionPage(keyword, l, market)) && !farMarket(keyword, l.target_url, l.keyword) && okFor(l.target_url, keyword) && !otherSearch(keyword, l.target_url)); if (lr) return { url: normU(lr.target_url), how: 'keyword ladder page', src: 'ladder' };
-    const lg = slog.find(l => l.published_url && !usedPages.has(keyOf(l.published_url)) && wcover(keyword, l.keyword) >= 0.6 && !farMarket(keyword, l.published_url, l.keyword) && okFor(l.published_url, keyword) && !otherSearch(keyword, l.published_url)); if (lg) return { url: normU(lg.published_url), how: 'page written earlier', src: 'written' };
+    const lr = lrows.find(l => l.target_url && !usedPages.has(keyOf(l.target_url)) && (l.status === 'published' || l.page_exists === true || l.page_exists === 'true') && (wcover(keyword, l.keyword) >= 0.6 || LRU.questionPage(keyword, l, market)) && !farMarket(keyword, l.target_url, l.keyword) && okFor(l.target_url, keyword)); if (lr) return { url: normU(lr.target_url), how: 'keyword ladder page', src: 'ladder' };
+    const lg = slog.find(l => l.published_url && !usedPages.has(keyOf(l.published_url)) && wcover(keyword, l.keyword) >= 0.6 && !farMarket(keyword, l.published_url, l.keyword) && okFor(l.published_url, keyword)); if (lg) return { url: normU(lg.published_url), how: 'page written earlier', src: 'written' };
     // INV1 F2: a page of this market whose title, heading or address carries the question's own search is the page for it
-    const own = invMine.length ? DUP.targets(keyword, invMine, { market }).targets.find(t => !usedPages.has(keyOf(t.url)) && okFor(t.url, keyword) && !otherSearch(keyword, t.url)) : null;
+    const own = invMine.length ? DUP.targets(keyword, invMine, { market }).targets.find(t => !usedPages.has(keyOf(t.url)) && okFor(t.url, keyword)) : null;
     if (own) return { url: normU(own.url), how: 'it is already the page for this search, so it is improved for the question rather than a second page written', src: 'same_search' };
     return null;
   };

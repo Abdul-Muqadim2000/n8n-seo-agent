@@ -11,6 +11,7 @@ import {
   n8nSiteId,
   newRungAddress,
   sameSearchIn,
+  SP,
   waysForwardOf,
   type AiTargetRow,
   type CandidateKi,
@@ -115,5 +116,7 @@ export async function ladderWaysForward(org: OrgRow, site: SiteRow, d: LadderDet
         .sort()
         .pop() ?? ''
     : '';
-  return waysForwardOf({ ladder: { status: d.status, head: d.head, country: d.country, pages: d.pages }, candidates, mainChangedAt: changed || main?.publishedAt || '', proposal });
+  // CR23 fix round (REVIEW_APP M4): the main page is the page the one consolidation keeps for its search (never an address a merge step redirects)
+  const consolidation = SP.consolidation({ pages: pages as unknown as Record<string, unknown>[], logs: logs as unknown as Record<string, unknown>[], ladders: ladders as unknown as Record<string, unknown>[], market: iso });
+  return waysForwardOf({ ladder: { status: d.status, head: d.head, country: d.country, pages: d.pages }, candidates, mainChangedAt: changed || main?.publishedAt || '', proposal, consolidation });
 }

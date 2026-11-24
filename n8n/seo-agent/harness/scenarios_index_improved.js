@@ -156,7 +156,7 @@ module.exports = async (ctx) => {
     // improved version went live at another address while it still answers is two pages of one search in Google. It is `moved` now; once we
     // read a redirect (or it is gone) it is nothing.
     check('an improvement live at another address = moved (whatever Google read since, in search too while the old address still answers); at the same address (other host form) = not moved; in search and redirected = nothing', mv({}) === 'moved' && mv({ last_crawl: '2026-11-07T00:00:00Z' }) === 'moved'
-      && mv({ improved_to: 'https://example.com/industries/bfsi/' }) === 'waiting' && mv({ state: 'indexed', cause: '' }) === 'moved' && mv({ state: 'indexed', cause: '', final_url: W + '/services/industries-bfsi', http_status: 200 }) === '' && mv({ state: 'indexed', cause: '', http_status: 301 }) === '', J([mv({}), mv({ improved_to: 'https://example.com/industries/bfsi/' }), mv({ state: 'indexed', cause: '' })]));
+      && mv({ improved_to: 'https://example.com/industries/bfsi/' }) === 'waiting' && mv({ state: 'indexed', cause: '' }) === 'moved' && mv({ state: 'indexed', cause: '', final_url: W + '/services/industries-bfsi', http_status: 200 }) === '' && mv({ state: 'indexed', cause: '', http_status: 301, fetch_at: '2026-11-07T00:00:00Z' }) === '', J([mv({}), mv({ improved_to: 'https://example.com/industries/bfsi/' }), mv({ state: 'indexed', cause: '' })]));
   });
   // =================================================================================================================================
   await guard('IXI4 improvement published at another address', async () => {

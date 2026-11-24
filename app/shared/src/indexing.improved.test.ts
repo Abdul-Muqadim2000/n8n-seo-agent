@@ -56,7 +56,11 @@ describe('improveStateOf for a page in search (CR23)', () => {
     expect(improveStateOf({ url: X, state: 'indexed', cause: '', improved_at: AT, improved_to: Y, http_status: 200 })).toBe('moved');
     expect(improveStateOf({ url: X, state: 'indexed', cause: '', improved_at: AT, improved_to: Y })).toBe('moved');
     expect(improveStateOf({ url: X, state: 'indexed', cause: '', improved_at: AT, improved_to: Y, final_url: Y, http_status: 200 })).toBe('');
-    expect(improveStateOf({ url: X, state: 'indexed', cause: '', improved_at: AT, improved_to: Y, http_status: 301 })).toBe('');
+    expect(improveStateOf({ url: X, state: 'indexed', cause: '', improved_at: AT, improved_to: Y, http_status: 301, fetch_at: '2026-11-22T05:00:00Z' })).toBe('');
+    // REVIEW_APP L6 (CR23 fix round): a stored status with no fetch time is no reading (techand index row 59: a stale 404, live 200)
+    expect(improveStateOf({ url: X, state: 'indexed', cause: '', improved_at: AT, improved_to: Y, http_status: 404 })).toBe('moved');
+    // K0: the home page is never "moved" (devaicon index row 2)
+    expect(improveStateOf({ url: 'https://devaicon.com/', state: 'indexed', cause: '', improved_at: AT, improved_to: 'https://devaicon.com/services/ai-automation-services-pakistan' })).toBe('');
     expect(improveStateOf({ url: X, state: 'indexed', cause: '', improved_at: AT, improved_to: 'https://techand.ai/dynamics-365-crm-uae/' })).toBe('');
   });
   it('an improvement published at a copy address of the page it improves (devaicon row 73: -2) makes no pair (never the original into its copy)', () => {

@@ -61,6 +61,8 @@ rd = lambda f, **kw: _fill(read_v5('code/' + f), **kw)
 
 def _fill(src, round_no=None, start=None, sub=None):
     s = src.replace('/*__PAGE_WATCH__*/', PW_SRC).replace('/*__INDEX_KIT__*/', IX_SRC).replace('/*__OPS_ALERT__*/', OA_SRC).replace('__ENGINE_TZ__', TZ)
+    # CR23 fix round (ADDENDUM 3): Index Inventory decides "moved" with the one consolidation (SP, after the ladder rules it reads)
+    s = s.replace('/*__LADDER_RULES__*/', read_v5('code/_ladder_rules.js').rstrip('\n')).replace('/*__SITE_PAGES__*/', read_v5('code/_site_pages.js').rstrip('\n'))
     if round_no is not None:
         s = s.replace('__ROUND__', str(round_no))
     if start is not None:

@@ -622,10 +622,12 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     { since: new Date(at - 30 * 864e5).toISOString() },
   );
   const ownC = { ladders: lrows, logs: slog, market: marketC, serps: serpsC, domain, settings: input.settings }; // an archived ladder owns no page
-  const ownerHeld: Array<Cand & { ownerUrl: string; ownerSearch: string }> = [];
-  const ownerHold = (o: Cand, mr: ReturnType<typeof SP.mayRefresh>) => ownerHeld.push({ ...o, existingPageUrl: '', ownerUrl: o.existingPageUrl, ownerSearch: mr.owner ? mr.owner.search : '', why: `${o.why}; ${mr.why}` });
+  const ownerHeld: Array<Cand & { ownerUrl: string; ownerSearch: string; ownerHeld?: boolean }> = [];
+  // CR23 fix round (REVIEW_ENGINE H3 / M1, mirror of Cadence_Plan.js): the check knows the item's source (only an AI question may use the
+  // question rule); a held item is marked so it is never "covered" by the very page it was held off
+  const ownerHold = (o: Cand, mr: ReturnType<typeof SP.mayRefresh>) => ownerHeld.push({ ...o, existingPageUrl: '', ownerHeld: true, ownerUrl: o.existingPageUrl, ownerSearch: mr.owner ? mr.owner.search : '', why: `${o.why}; ${mr.why}` });
   const pushOwned = (list: Cand[], o: Cand) => {
-    const mr = o.existingPageUrl ? SP.mayRefresh(o.existingPageUrl, o.keyword, ownC) : null;
+    const mr = o.existingPageUrl ? SP.mayRefresh(o.existingPageUrl, o.keyword, { ...ownC, market: marketC, source: o.source }) : null;
     if (!mr || mr.ok) list.push(o);
     else ownerHold(o, mr);
   };
@@ -787,6 +789,8 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   ];
   // CR23: the inventory + our published pages (SP.sitePages), as Cadence Plan
   const sitePagesC = SP.sitePages((input.pages ?? []).filter((p) => p && p.url && (!p.site_id || p.site_id === siteId)), slog, lrows, { domain });
+  // CR23 fix round (ADDENDUM 3, mirror): the one consolidation (which page each search keeps), as Cadence Plan
+  const consC = SP.consolidation({ pages: (input.pages ?? []).filter((p) => p && p.url && (!p.site_id || p.site_id === siteId)), logs: slog, ladders: lrows, settings: input.settings, market: marketC, serps: serpsC, domain });
   // re-review N3: titles travel with the addresses, so the copy rule reads the pages as Ladder Plan / Cadence Plan do
   const knownC = (() => {
     const m = new Map<string, { url: string; title: string }>();
@@ -827,8 +831,10 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     }
     // CR23 (ADOPT, mirror of Cadence_Plan.js): our own live page of the same search is improved rather than a second page written
     if (!exists && !['published', 'merged'].includes(S(l.status))) {
-      const ad = SP.sameSearchOwn(l.keyword, { ...ownC, pages: sitePagesC, skip: [was] })[0];
-      if (ad) return { existing: ad.url, target: ad.url };
+      // CR23 fix round (ADDENDUM 3, REVIEW_ENGINE H2): the page the consolidation keeps for the search, and only when it belongs to it
+      const ad0 = SP.sameSearchOwn(l.keyword, { ...ownC, market: marketC, pages: sitePagesC, skip: [was] })[0];
+      const adU = ad0 ? consC.final(ad0.url) : '';
+      if (ad0 && SP.mayRefresh(adU, l.keyword, { ...ownC, market: marketC, source: 'ladder' }).ok) return { existing: adU, target: adU };
     }
     return { existing: exists ? was : '', target: was };
   };
@@ -1017,7 +1023,7 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
       refuse(o, g);
       continue;
     }
-    const mrA = o.existingPageUrl ? SP.mayRefresh(o.existingPageUrl, o.keyword, ownC) : null; // CR23 (D9): an AI refresh never rewrites another search's page
+    const mrA = o.existingPageUrl ? SP.mayRefresh(o.existingPageUrl, o.keyword, { ...ownC, market: marketC, source: o.source }) : null; // CR23 (D9): an AI refresh never rewrites another search's page
     if (mrA && !mrA.ok) {
       ownerHold(o, mrA);
       continue;
@@ -1062,6 +1068,14 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
       if (isSkipped(o.keyword)) {
         noteSkip(o.keyword, o.source);
         continue;
+      }
+      // CR23 fix round (REVIEW_ENGINE H4, mirror): an AI-ranking refresh never rewrites a page another search owns
+      if (o.existingPageUrl) {
+        const mrR = SP.mayRefresh(o.existingPageUrl, o.keyword, { ...ownC, market: marketC, source: 'air' });
+        if (!mrR.ok) {
+          ownerHold({ ...o, air: true }, mrR);
+          continue;
+        }
       }
       markTopic(o);
       o.air = true;
@@ -1129,7 +1143,12 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   const covered: CadencePlan['coveredByLivePages'] = [];
   // CR23 (RC3): our own published pages answer searches too (SP.sitePages)
   const coverRows = SP.sitePages(invRows, slog, lrows, { domain }) as SitePageRow[];
-  const coverOf = (x: Cand) => (x.existingPageUrl || !coverRows.length ? null : matchPage(coverRows, x.keyword));
+  // CR23 fix round (REVIEW_ENGINE M1, mirror): a page answers a candidate only when the candidate may be written on it (SP.mayRefresh)
+  const coverOf = (x: Cand) => {
+    if (x.existingPageUrl || !coverRows.length) return null;
+    const m = matchPage(coverRows, x.keyword);
+    return m && SP.mayRefresh(m.url, x.keyword, { ...ownC, market: marketC, source: x.source }).ok ? m : null;
+  };
   const seen = new Set<string>();
   const uniq = cands.filter((x) => {
     const k = norm(x.keyword);
@@ -1138,7 +1157,7 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     const c = coverOf(x);
     if (!c) return true;
     // CR23 (D10): a rung is never mapped onto a page another search owns unless it is the same search: written at its own address
-    if (x.source === 'ladder' && !SP.mayRefresh(c.url, x.keyword, ownC).ok) return true;
+    if (x.source === 'ladder' && !SP.mayRefresh(c.url, x.keyword, { ...ownC, market: marketC, source: 'ladder' }).ok) return true;
     covered.push({ keyword: x.keyword, source: x.source, url: c.url });
     if (x.source !== 'ladder') return false;
     x.existingPageUrl = c.url;

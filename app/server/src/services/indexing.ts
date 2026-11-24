@@ -32,6 +32,7 @@ import {
   type IndexPagesPage,
   type IndexPageRow,
   type IndexRunRow,
+  type SitePageRow,
   type IndexSiteFixCause,
   type MonitorsRow,
   type UpdateImpactRow,
@@ -75,9 +76,14 @@ export async function indexPageRows(domain: string, extra: F[] = [], max = INDEX
  * address they improved). The engine records them on its next daily run; reading them here shows "improved, waiting for Google" at once.
  * A failure is "no improvement known yet", never an error of the page.
  */
-const improvementsFor = (d: string) =>
-  siteRows<ContentLogRow>('contentLog', d, { extra: [{ columnName: 'status', condition: 'eq', value: 'published' }], max: 1000 })
-    .then(indexImprovementsOf)
+// CR23 fix round (PLAN ADDENDUM 3): with the website's page inventory, an improvement live at another address is a move only when the one
+// consolidation follows it (indexImprovementsOf's site rows), the rule the engine's Index Inventory applies; the inventory unread = as before
+const improvementsFor = (d: string, market = '') =>
+  Promise.all([
+    siteRows<ContentLogRow>('contentLog', d, { extra: [{ columnName: 'status', condition: 'eq', value: 'published' }], max: 1000 }),
+    rows<SitePageRow>('pages', { filters: [bySite(d)], max: 3000 }).catch(() => null),
+  ])
+    .then(([logs, pages]) => indexImprovementsOf(logs, pages ? { pages, market } : null))
     .catch(() => [] as IndexImprovement[]);
 
 /**
@@ -85,9 +91,9 @@ const improvementsFor = (d: string) =>
  * them, so they are not read one by one: their counts come from the newest run that read the website (`indexedCounts`). Two reads: every
  * page not in search (capped), and the in-search pages missing from the sitemap. Without such a run the whole table is read as before.
  */
-async function pageView(domain: string, runs: IndexRunRow[]): Promise<{ rows: IndexPageRow[]; capped: boolean; indexedCounts?: { all: number; newLane: number } }> {
+async function pageView(domain: string, runs: IndexRunRow[], market = ''): Promise<{ rows: IndexPageRow[]; capped: boolean; indexedCounts?: { all: number; newLane: number } }> {
   const good = runs.map(indexRunOf).sort((a, b) => (b.runAt > a.runAt ? 1 : -1)).find((r) => r.runAt && !r.failed && !r.reservation);
-  const improved = improvementsFor(domain);
+  const improved = improvementsFor(domain, market);
   if (!good) {
     const [all, imp] = await Promise.all([indexPageRows(domain), improved]);
     return { rows: withImprovements(all, imp), capped: all.length >= INDEX_PAGES_MAX };
@@ -176,7 +182,7 @@ export async function indexingData(site: Pick<SiteRow, 'domain'> & Partial<Pick<
   const settings = mon.settings;
   const runsP = runsOf(d);
   const [view, runs, events, impacts, asked, byApp, history, steps] = await Promise.allSettled([
-    runsP.then((r) => pageView(d, r)),
+    runsP.then((r) => pageView(d, r, (site as Partial<Pick<SiteRow, 'country'>>).country ?? '')),
     runsP,
     rows<GoogleEventRow>('googleEvents', { sortBy: 'started_at:desc', max: 12 }),
     rows<UpdateImpactRow>('updateImpact', { filters: [bySite(d)], sortBy: 'compared_at:desc', max: 3 }),
@@ -215,7 +221,7 @@ export async function indexingPages(site: Pick<SiteRow, 'domain'>, q: Record<str
     return /^[a-z_]{1,40}$/.test(v) ? v.slice(0, max) : undefined;
   };
   const lane = pick('lane');
-  const view = await pageView(site.domain, await runsOf(site.domain));
+  const view = await pageView(site.domain, await runsOf(site.domain), (site as Partial<Pick<SiteRow, 'country'>>).country ?? '');
   return indexPagesPage(view.rows, {
     lane: lane === 'new' || lane === 'existing' ? lane : undefined,
     action: pick('action'),

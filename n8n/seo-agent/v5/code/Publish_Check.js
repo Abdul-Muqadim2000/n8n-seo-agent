@@ -251,7 +251,7 @@ const oldAddr = (() => { const want = String(improvesUrl || '').trim(); if (!wan
   try { o0 = ($('Fetch Updated Address').first() || {}).json || null; } catch (e) { o0 = null; }
   if (!o0 || o0.error) return null; const st = Number(o0.statusCode != null ? o0.statusCode : o0.status) || 0; if (!st) return null;
   const H = o0.headers || {}; const loc = String(H.location || H.Location || '').trim(); return { status: st, location: loc }; })();
-const V = live ? verifyPublished({ keyword, url, title, h1: h1Words, text: verifyText, draft: { title: String(d.draft_title || '').slice(0, 300), h1: String(d.draft_h1 || '').slice(0, 300) }, log, ladder, logs, ladders, domain, confirm: confirmMismatch, now, redirect: oldAddr })
+const V = live ? verifyPublished({ keyword, url, title, h1: h1Words, text: verifyText, draft: { title: String(d.draft_title || '').slice(0, 300), h1: String(d.draft_h1 || '').slice(0, 300) }, log, ladder, logs, ladders, domain, confirm: confirmMismatch, now, redirect: oldAddr, market: String((ladder || {}).country || d.country || '') })
   : { verified: false, verify: 'not_live', accepted: false, confirmed: false, confirmable: false, message: '', missing: [], note: '', evidence: null, publish_note: '' };
 // INVARIANTS rule 4: the proof is HTTP 200 from this very URL in this run AND the page shown to be the draft (or the owner's confirmation
 // after the warning, stored with its reason). Without it nothing here says the page exists.
@@ -276,53 +276,43 @@ const siteCountryPC = (() => { const n = {}; for (const l of onSite) { const c =
 const countryPC = String((ladder || {}).country || d.country || (log || {}).country || siteCountryPC || '').trim();
 const marketPC = DUP.marketOf(countryPC);
 const sitePagesPC = SP.sitePages(pagesStored, logs, ladders, { domain }).map(p => ({ ...p, title: p.title || (p.ours ? p.keyword : '') }));
-const sameSearch = (() => {
+// CR23 fix round (PLAN ADDENDUM 3, REVIEW_ENGINE H1): which page is kept and which goes into it is NOT decided here any more: the duplicate
+// rule (DUP, by title) and our own pages of the same search (by search, in the site's market) only say WHICH pages answer this search; the
+// one consolidation (SP.consolidation, inside publishedRows) decides the direction over the whole group, the same answer the engine's page
+// run, Index coverage and the app give. A page found here only by its title joins the group through the ladder row's stored step.
+const titleHits = (() => {
   if (!recorded_live) return [];
   const skip = [url, improvesUrl].filter(Boolean);
-  const isSkip = (u) => skip.some(x => LRU.urlKey(x) === LRU.urlKey(u));
   const D0 = DUP.targets(keyword, sitePagesPC, { skip, self: [url], self_aware: true, ladder: !!ladder, market: marketPC, max: 3 });
-  const out = (D0.targets || []).map(t => ({ url: t.url, title: t.title, by: 'title' }));
-  const kwN = norm(keyword);
-  for (const p of sitePagesPC) {
-    if (!p.ours || !p.keyword || isSkip(p.url) || norm(p.keyword) === kwN && LRU.urlKey(p.url) === LRU.urlKey(url)) continue;
-    if (out.some(x => LRU.urlKey(x.url) === LRU.urlKey(p.url))) continue;
-    if (ladder && p.ladder_id && p.ladder_id === ladder.ladder_id && norm(p.keyword) !== kwN) continue;   // a sibling rung of the same ladder is another search by plan
-    if (LRU.sameSearch(keyword, p.keyword, marketPC)) out.push({ url: p.url, title: p.title, by: 'keyword', keyword: p.keyword });
-  }
   const notLive = new Set((D0.not_live || []).map(x => LRU.urlKey(x.url)));
-  // CR23 D12: which page is kept (the other is redirected into it): never a copy (-2 / -copy / -old); the ladder's own page; else the page
-  // with more Search Console impressions; else the older page (the one already there). This page is new, so a tie keeps the other one.
-  const impr = (u) => Number(((pagesStored.find(p => LRU.urlKey(p.url) === LRU.urlKey(u)) || {}).impressions)) || 0;
-  const heldByLadder = (u) => ladders.some(l => normD(l.domain) === domain && String(l.status || '') !== 'merged' && (String(l.status || '') === 'published' || l.page_exists === true || l.page_exists === 'true') && LRU.urlKey(l.target_url) === LRU.urlKey(u));
-  const thisCopy = !!LRU.copyOf(url, sitePagesPC);
-  return out.filter(x => !notLive.has(LRU.urlKey(x.url))).slice(0, 3).map(x => {
-    const orig = LRU.copyOf(x.url, sitePagesPC);
-    const kind = orig && (LRU.urlKey(orig) === LRU.urlKey(url) || LRU.urlKey(orig) === LRU.urlKey(improvesUrl)) ? 'copy' : 'same_search';
-    const keepThis = kind === 'copy' ? true : thisCopy ? false : ladder ? true : heldByLadder(x.url) ? false : impr(x.url) > impr(url) ? false : !!ladder;
-    return { ...x, kind, from: keepThis ? x.url : url, to: keepThis ? url : x.url };
-  });
-})();
+  return (D0.targets || []).filter(t => !notLive.has(LRU.urlKey(t.url))).map(t => ({ url: t.url, title: t.title, by: 'title' })); })();
+const rowsPC = publishedRows({ site_id, domain, keyword, url, log, ladder, request_id: rid, now, live: recorded_live, owners: ownersPC, market: marketPC,
+  site: { pages: pagesStored, logs: logs.filter(l => normD(l.domain) === domain), ladders: onSite, market: DUP.marketOf(siteCountryPC || countryPC) },   // the website's market (a ladder row's own country decides its rows)
+  improves: improvesUrl, moved_here: !!(V.evidence && V.evidence.old_address && V.evidence.old_address.moved_here), title, h1: h1Words || h1, known: sitePagesPC,
+  also: titleHits.map(t => ({ url: t.url, keyword })) });
+// the pairs of the one consolidation that concern this page: the page kept for its search (this one, or the stronger page it goes into)
+const keptPC = rowsPC.kept || url;
+const consPairs = ((rowsPC.consolidation || {}).pairs || []).filter(p => LRU.urlKey(p.to) === LRU.urlKey(keptPC) || LRU.urlKey(p.from) === LRU.urlKey(url) || (improvesUrl && LRU.urlKey(p.from) === LRU.urlKey(improvesUrl)));
+const sameSearch = consPairs.filter(p => p.kind === 'same_search').map(p => { const other = LRU.urlKey(p.from) === LRU.urlKey(url) ? p.to : p.from;
+  const t = titleHits.find(h => LRU.urlKey(h.url) === LRU.urlKey(other)); const sp = sitePagesPC.find(q => LRU.urlKey(q.url) === LRU.urlKey(other)) || {};
+  return { url: other, title: (t && t.title) || sp.title || '', by: t ? 'title' : 'keyword', keyword: p.keyword, kind: 'same_search', from: p.from, to: p.to, why: p.why || '' }; });
 // D12: a page published at a copy address of another page of the site (a "-2" beside its original) is consolidated INTO the original
-const copyOfThis = recorded_live ? LRU.copyOf(url, sitePagesPC.concat(improvesUrl ? [{ url: improvesUrl }] : [])) : '';
-const consolidatePC = [
-  ...((recorded_live && improvesUrl && LRU.urlKey(improvesUrl) !== LRU.urlKey(url) && !copyOfThis) ? [{ from: improvesUrl, to: url, kind: 'improved_elsewhere', done: !!(V.evidence && V.evidence.old_address && V.evidence.old_address.moved_here) }] : []),
-  ...(copyOfThis ? [{ from: url, to: copyOfThis, kind: 'copy' }] : []),
-  ...sameSearch.filter(x => !(copyOfThis && LRU.urlKey(x.url) === LRU.urlKey(copyOfThis))).map(x => ({ from: x.from, to: x.to, kind: x.kind }))];
+const copyOfThis = recorded_live ? (rowsPC.copy_of || (consPairs.find(p => p.kind === 'copy' && LRU.urlKey(p.from) === LRU.urlKey(url)) || {}).to || '') : '';
+const consolidatePC = consPairs.map(p => ({ from: p.from, to: p.to, kind: p.kind, ...(p.improved ? { improved: true } : {}), ...(p.why ? { why: p.why } : {}) }))
+  .concat(((rowsPC.consolidation || {}).done || []).filter(d0 => improvesUrl && LRU.urlKey(d0.from) === LRU.urlKey(improvesUrl)).map(d0 => ({ from: d0.from, to: d0.to, kind: d0.kind, done: true })));
 const duplicate_check = recorded_live
   ? (sitePagesPC.length ? { checked: true, pages: sitePagesPC.length, found: sameSearch.length, basis: 'the keyword against the title, main heading and address of ' + sitePagesPC.length + ' page(s) of your site, our own published pages included, and our pages written for the same search' }
     : { checked: false, pages: 0, found: 0, reason: 'no list of your website\'s pages was available, so other pages aimed at this search were not checked' })
   : { checked: false, pages: 0, found: 0, reason: 'the page was not recorded as published' };
-const movedHerePC = !!(V.evidence && V.evidence.old_address && V.evidence.old_address.moved_here);
-const { log_row, ladder_row, url_conflict } = publishedRows({ site_id, domain, keyword, url, log, ladder, request_id: rid, now, live: recorded_live, owners: ownersPC,
-  improves: improvesUrl, moved_here: movedHerePC, title, h1: h1Words || h1, consolidate: consolidatePC.filter(x => x.kind !== 'improved_elsewhere'), known: sitePagesPC });
+const { log_row, ladder_row, url_conflict } = rowsPC;
 const pathP = (u) => String(u || '').replace(/^https?:\/\/[^\/]+/i, '') || '/';
 const otherSame = sameSearch.filter(x => !(copyOfThis && LRU.urlKey(x.url) === LRU.urlKey(copyOfThis)));
 if (otherSame.length) {
   const first = otherSame[0];
   checksOut.push({ name: 'One page for this search', ok: false, detail: (otherSame.length === 1 ? 'Another page of your site answers this search: ' : otherSame.length + ' other pages of your site answer this search: ')
     + otherSame.map(x => pathP(x.url) + (x.title && x.by === 'title' ? ' ("' + String(x.title).slice(0, 90) + '")' : '')).join(', ') + '. Two pages for one search compete in Google. '
-    + (first.kind === 'copy' ? 'It is a copy: redirect ' + pathP(first.url) + ' to this page with a permanent (301) redirect.'
-      : 'Keep one: move anything useful from ' + pathP(first.from) + ' into ' + pathP(first.to) + ', then redirect ' + pathP(first.from) + ' to ' + pathP(first.to) + ' with a permanent (301) redirect, or change ' + pathP(first.url) + ' so it answers another search.') });
+    + 'Keep one: move anything useful from ' + pathP(first.from) + ' into ' + pathP(first.to) + ', then redirect ' + pathP(first.from) + ' to ' + pathP(first.to) + ' with a permanent (301) redirect'
+    + (first.why ? ' (' + first.why + ')' : '') + '.' });
 }
 // D12 (production 2026-11-23, devaicon.com publish check 17668): an address that is a copy of another page of the site never becomes the
 // ladder's page; the row keeps its own address and the step is said

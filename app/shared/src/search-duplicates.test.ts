@@ -114,9 +114,11 @@ describe('two pages for one search: techand.ai on 2026-11-23 (CR23 T1, D12)', ()
     expect(ladderConsolidations(LADDERS).map((p) => [path(p.from), path(p.to), p.why])).toEqual([['/dynamics-365-crm-uae', '/crm-service-provider-uae', 'improved_elsewhere']]);
     const onlyLog = searchDuplicatesOf({ logs: [LOGS[3]], ladders: [], pages: PAGES_UNMEASURED, market: 'AE' });
     expect(onlyLog.find((p) => path(p.from) === '/dynamics-365-crm-uae')).toMatchObject({ why: 'improved_elsewhere' });
-    // measured, the service page (707 impressions) is never redirected into the new page (none): the pair is turned round
+    // CR23 fix round (PLAN ADDENDUM 3 K3, REVIEW_APP H3): measured, the client's move is followed all the same (a new page starts at 0
+    // impressions by definition, so the impressions rule never turns an improvement round any more): /dynamics-365-crm-uae -> the new address
     const measured = searchDuplicatesOf({ logs: [LOGS[3]], ladders: [], pages: PAGES, market: 'AE' });
-    expect(measured.find((p) => path(p.from) === '/crm-service-provider-uae')).toMatchObject({ why: 'improved_elsewhere', reverse: true, to: `${H}/dynamics-365-crm-uae` });
+    expect(measured.find((p) => path(p.from) === '/dynamics-365-crm-uae')).toMatchObject({ why: 'improved_elsewhere', to: `${H}/crm-service-provider-uae` });
+    expect(measured.some((p) => p.reverse)).toBe(false);
     const guides = searchDuplicatesOf({ logs: [LOGS[2], { ...LOGS[3], planned_slug: '' }], ladders: [], pages: [], market: 'AE' });
     // neither measured nor a ladder page: the older page is kept
     expect(guides.map((p) => [path(p.from), path(p.to), p.why])).toEqual([['/crm-service-provider-uae', '/insights/dynamics-365-crm-uae', 'same_search']]);
@@ -125,14 +127,14 @@ describe('two pages for one search: techand.ai on 2026-11-23 (CR23 T1, D12)', ()
   it("reads the engine's structured fields first (consolidate_json, improves_url) and skips what is already a redirect or gone", () => {
     const structured = LADDERS.map((r) =>
       r.id === 50
-        ? { ...r, target_why: '', improves_url: `${H}/dynamics-365-crm-uae`, consolidate_json: JSON.stringify([{ from: `${H}/dynamics-365-crm-uae-2`, to: `${H}/dynamics-365-crm-uae`, kind: 'copy', raised_at: '2026-11-24T00:00:00Z' }]) }
+        ? { ...r, target_why: '', improves_url: `${H}/dynamics-365-crm-uae`, moved_from: `${H}/dynamics-365-crm-uae`, consolidate_json: JSON.stringify([{ from: `${H}/dynamics-365-crm-uae-2`, to: `${H}/dynamics-365-crm-uae`, kind: 'copy', raised_at: '2026-11-24T00:00:00Z' }]) }
         : r,
     );
     const ps = searchDuplicatesOf({ logs: [], ladders: structured, pages: PAGES_UNMEASURED, market: 'AE' });
     expect(ps.find((p) => path(p.from) === '/dynamics-365-crm-uae-2')).toMatchObject({ why: 'copy', to: `${H}/crm-service-provider-uae`, also: [`${H}/dynamics-365-crm-uae`] });
     expect(ps.find((p) => path(p.from) === '/dynamics-365-crm-uae')).toMatchObject({ why: 'improved_elsewhere' });
-    // the ladder page now answers a 301 (the client redirected it): nothing to ask about it any more
-    const moved = searchDuplicatesOf({ logs: LOGS, ladders: LADDERS, pages: PAGES.map((p) => (p.id === 266 ? { ...p, http_status: 301 } : p)), market: 'AE' });
+    // the ladder page now answers a 301, read after our publish (the client redirected it; the kit's one liveness rule: a reading newer than our publish wins): nothing to ask about it any more
+    const moved = searchDuplicatesOf({ logs: LOGS, ladders: LADDERS, pages: PAGES.map((p) => (p.id === 266 ? { ...p, http_status: 301, status_at: '2026-11-22T01:20:00Z' } : p)), market: 'AE' });
     expect(moved.map((p) => path(p.from))).not.toContain('/crm-service-provider-uae');
     expect(moved.map((p) => path(p.from))).toContain('/dynamics-365-crm-uae-2');
   });
@@ -273,8 +275,9 @@ describe('direction of a pair: devaicon.com (CR23 D1, D12)', () => {
   it("the copy is redirected to rung 52's live page, never the live page into the copy", () => {
     const ps = searchDuplicatesOf({ logs, ladders, pages, market: 'AE' });
     expect(ps.map((p) => [path(p.from), path(p.to)])).toEqual([['/services/ai-app-development-companies-2', '/services/ai-app-development-companies']]);
-    expect(ps[0]).toMatchObject({ why: 'improved_elsewhere', reverse: true });
-    expect(twoPagesLines(`${D}/services/ai-app-development-companies`, ps)[0]).toContain('holds the improved text of this page');
+    // K1 (CR23 fix round): the copy goes into its original, which takes the improved text the copy holds
+    expect(ps[0]).toMatchObject({ why: 'copy', improved: true });
+    expect(twoPagesLines(`${D}/services/ai-app-development-companies`, ps)[0]).toContain('holds its improved text');
     expect(ps.some((p) => /ai-automation/.test(p.from))).toBe(false);
   });
 

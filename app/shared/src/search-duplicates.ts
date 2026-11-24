@@ -18,6 +18,7 @@
 import { COUNTRIES } from './constants';
 import { indexPath, isSiteRoot, samePageUrl } from './indexing';
 import { LRU } from './ladder-rules';
+import { SP } from './site-pages';
 import type { ContentLogRow, LadderRow, SitePageRow } from './tables';
 import type { SiteTask } from './site-tasks';
 
@@ -38,8 +39,13 @@ export interface SearchDuplicatePair {
   keyword: string;
   /** other addresses that count as the right end of `from`'s redirect: a copy may redirect to the page it copies when that page itself
    *  becomes one page with `to` (either direction) */
-  also?: string[];  /** improved_elsewhere turned round (D12): `from` holds the improved text of `to`, which is the page to keep */
+  also?: string[];
+  /** a step stored before the CR23 fix round: improved_elsewhere turned round (`from` held the improved text of `to`); never made now */
   reverse?: boolean;
+  /** K1: the copy `from` holds the improved text: put it on `to` first */
+  improved?: boolean;
+  /** why `to` is the page kept, in plain words (from the one consolidation rule) */
+  reason?: string;
 }
 
 /** At most this many pairs in the step (the step's own cap, INDEXING_MERGE_MAX_PAIRS in indexing.ts). */
@@ -110,6 +116,12 @@ export interface SearchDuplicateInput {
   pages?: readonly PageLike[];
   /** the website's market (ISO-2 or country name) for "the same search" */
   market?: string | null;
+  /** CR23 fix round (K4): the pairs our own check already found one page again (the stored step's done pairs): never reversed or reopened */
+  done?: readonly { from: string; to: string }[];
+  /** seo_ladder_settings rows: an archived ladder's rows own nothing */
+  settings?: readonly object[];
+  /** seo_index_pages rows (url, state, impressions_28d): "indexed" for the kept-page order */
+  index?: readonly object[];
 }
 
 /** "your page /x already answers this search" (Ladder_Plan.js target_why), with or without a "moved from <url>: " prefix */
@@ -117,15 +129,9 @@ const ANSWERS_RE = /(?:^|:\s*)your page (\/\S*?) already answers this search/i;
 /** "moved from <url>:" (Ladder_Rows.js, the main page moved off a blog address or a copy) */
 const MOVED_RE = /^moved from (https?:\/\/[^\s:]+(?::\d+)?[^\s:]*):/i;
 const originOf = (u: string): string => (str(u).match(/^https?:\/\/[^/?#]+/i) || [''])[0];
-const folderOf = (u: string): string => {
-  const p = indexPath(u).replace(/[?#].*$/, '').replace(/\/+$/, '');
-  const i = p.lastIndexOf('/');
-  return i > 0 ? p.slice(0, i) : '';
-};
 const lastSeg = (u: string): string => indexPath(u).replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop()?.toLowerCase() ?? '';
 /** an address ending like a copy of another page (LRU.copyOf's suffixes: -2, -copy, -old, -draft, -backup) */
 const COPY_SUFFIX = /-(?:copy(?:-\d+)?|\d|old|draft|backup|bak)\/?$/i;
-const isStopped = (status: unknown) => ['merged', 'set_aside', 'stopped', 'failed', 'archived', 'deleted'].includes(str(status));
 
 /** Parse a ladder row's `consolidate_json` (an array of { from, to, kind, raised_at, done_at }); anything else is none. */
 export function consolidationsOf(row: Pick<LadderLike, 'consolidate_json'>): { from: string; to: string; kind: string; at: string }[] {
@@ -140,6 +146,8 @@ export function consolidationsOf(row: Pick<LadderLike, 'consolidate_json'>): { f
   }
   return (Array.isArray(v) ? v : [])
     .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
+    // CR23 fix round (REVIEW_APP M5): a pair the engine or our check marked done (done_at) is no open pair
+    .filter((x) => !str(x.done_at))
     .map((x) => ({ from: str(x.from), to: str(x.to), kind: str(x.kind), at: str(x.raised_at) || str(x.at) }))
     .filter((x) => /^https?:\/\//i.test(x.from) && /^https?:\/\//i.test(x.to) && !samePageUrl(x.from, x.to));
 }
@@ -176,159 +184,50 @@ export function ladderConsolidations(rows: readonly LadderLike[]): SearchDuplica
 }
 
 /**
- * Every pair of live addresses of the website that answer one search and should be one page (PLAN D5 / D8 / D12): see the module comment.
- *
- * Direction (D12, production 2026-11-23): a pair never asks to redirect a page Google shows (impressions in 28 days) or a live ladder page
- * INTO a copy ("-2" / "-copy" / "-old") or into a page with no impressions; such a pair is turned round (devaicon.com: the improvement of
- * rung 52's live /services/ai-app-development-companies went live at its "-2" copy, so the copy is redirected to the page, never the
- * other way). Between two of OUR pages of one search the page kept is: never a copy; a page Google shows over one it does not; the page
- * the ladder owns; more impressions; the older (techand.ai: the guide /insights/dynamics-365-crm-uae, 484 impressions at position 16 and
- * quoted by AI answers, is kept; the ladder's /crm-service-provider-uae has none). Each old address gets ONE pair, in this order: our
- * pages of one search, the ladder's structured advice, improvements published elsewhere, moves, copies (a copy goes to the page it copies).
- * Left out: the home page, an address already a redirect or gone in the inventory, the live page of a ladder row of ANOTHER search.
- * Chains are followed so every old address points at the page finally kept. Newest first, at most 10.
+ * Every pair of live addresses of the website that answer one search and should be one page: the engine kit's ONE consolidation
+ * (SP.consolidation, PLAN ADDENDUM 3 K0-K4, CR23 fix round), so the step, Needs you, the ladder's climb panel, the Content page, the page run
+ * and the publish check all give the same answer, every cycle:
+ *   K0 the home page is never redirected and never receives another page's text (an "improvement of the home page" published elsewhere is a
+ *      page of its own: devaicon.com content-log row 17 makes no pair);
+ *   K1 a copy (-2 / -copy / -old) always goes into its original (devaicon.com: /services/ai-app-development-companies-2 into
+ *      /services/ai-app-development-companies, which takes the improved text);
+ *   K2 of the pages that answer ONE search, the one Google shows most is kept, then indexed, then the ladder's page, then the older
+ *      (techand.ai: our 0-impression /crm-service-provider-uae goes into the guide /insights/dynamics-365-crm-uae, 484 impressions);
+ *   K3 an improvement published at another address follows the client's move, unless that address is itself merged into a stronger page
+ *      (techand.ai: /dynamics-365-crm-uae -> /crm-service-provider-uae is dropped, so the service page stays);
+ *   K4 a pair already done stays done (`done`: the pairs our daily check found one page; devaicon.com's four moves of 11-11 are never
+ *      reversed or reopened by a stale inventory reading).
+ * Newest first, at most 10. Pure.
  */
 export function searchDuplicatesOf(o: SearchDuplicateInput): SearchDuplicatePair[] {
-  const pages = o.pages ?? [];
-  const inv = new Map<string, PageLike>();
-  for (const p of pages) if (str(p.url)) inv.set(key(str(p.url)), p);
-  /** an address the inventory last read as a redirect or an error: not a live page any more */
-  const gone = (u: string) => (Number(inv.get(key(u))?.http_status) || 0) >= 300;
-  const inInventory = (u: string) => inv.has(key(u));
-  /** impressions in 28 days, or null when the inventory does not measure the page */
-  const impOf = (u: string): number | null => {
-    const v = inv.get(key(u))?.impressions;
-    return v == null || str(v) === '' || !Number.isFinite(Number(v)) ? null : Number(v);
-  };
-  const known = pages.filter((p) => str(p.url)).map((p) => ({ url: str(p.url), title: str(p.title) }));
-  /** a "-2" / "-copy" / "-old" variant of another address (of the inventory, or of `other`) */
-  const isCopy = (u: string, other?: string) => !!LRU.copyOf(u, [...known, ...(other ? [{ url: other, title: '' }] : [])] as unknown as { url: string }[]);
-  const logs = o.logs.filter((l) => /^published$/i.test(str(l.status)) && /^https?:\/\//i.test(str(l.published_url)));
-  const ladders = o.ladders;
-  const ladderLive = (u: string) => ladders.some((r) => str(r.status) === 'published' && samePageUrl(str(r.target_url), u));
-  /** D12: the page to keep must not be a copy or a page Google does not show while the other is shown, or a live ladder page's loss */
-  const weak = (u: string, other: string) => isCopy(u, other) || (impOf(u) === 0 && (impOf(other) ?? 0) > 0);
-  const strong = (u: string, other: string) => !isCopy(u, other) && ((impOf(u) ?? 0) > 0 || ladderLive(u));
-  const guard = (p: SearchDuplicatePair): SearchDuplicatePair =>
-    weak(p.to, p.from) && strong(p.from, p.to) && !(isCopy(p.from, p.to)) ? { ...p, from: p.to, to: p.from, ...(p.why === 'improved_elsewhere' ? { reverse: true } : {}) } : p;
-
-  // 1. our own published pages of one search at two addresses (no existing_page_url needed, D12 b)
-  const ours: { url: string; keyword: string; at: number; ladder: boolean }[] = [];
-  for (const l of logs) ours.push({ url: str(l.published_url), keyword: str(l.keyword), at: ms(l.published_at), ladder: false });
-  for (const r of ladders)
-    if (str(r.status) === 'published' && /^https?:\/\//i.test(str(r.target_url))) ours.push({ url: str(r.target_url), keyword: str(r.keyword), at: ms(r.updatedAt), ladder: true });
-  const sameSearchPairs: SearchDuplicatePair[] = [];
-  const groups: (typeof ours)[] = [];
-  for (const p of ours) {
-    if (!p.keyword || gone(p.url)) continue;
-    const g = groups.find((x) => x.some((y) => sameSearch(y.keyword, p.keyword, o.market)));
-    if (g) g.push(p);
-    else groups.push([p]);
-  }
-  for (const g of groups) {
-    const byUrl = new Map<string, (typeof ours)[number]>();
-    for (const p of g) {
-      const had = byUrl.get(key(p.url));
-      byUrl.set(key(p.url), had ? { ...had, ladder: had.ladder || p.ladder, at: Math.min(had.at || p.at, p.at || had.at) } : p);
-    }
-    const addrs = [...byUrl.values()];
-    if (addrs.length < 2) continue;
-    const shown = (u: string) => (impOf(u) ?? 0) > 0;
-    const anyShown = addrs.some((p) => shown(p.url));
-    const rank = (p: (typeof ours)[number]) => [isCopy(p.url) ? 1 : 0, anyShown && !shown(p.url) ? 1 : 0, p.ladder ? 0 : 1, -(impOf(p.url) ?? 0), p.at || Number.MAX_SAFE_INTEGER];
-    const keep = [...addrs].sort((a, b) => {
-      const ra = rank(a), rb = rank(b);
-      for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] - rb[i];
-      return 0;
-    })[0];
-    const kwKeep = g.find((p) => samePageUrl(p.url, keep.url) && p.ladder)?.keyword ?? g.find((p) => p.ladder)?.keyword ?? keep.keyword;   // the ladder's words name the search
-    for (const p of addrs)
-      if (p !== keep) sameSearchPairs.push({ from: p.url, to: keep.url, at: new Date(Math.max(p.at, keep.at) || 0).toISOString(), why: 'same_search', keyword: kwKeep });
-  }
-
-  const cands: SearchDuplicatePair[] = [...sameSearchPairs];
-  // 2. the ladder's structured advice and what its published rows say
-  cands.push(...ladderConsolidations(ladders));
-
-  // 3. the content log: an improvement published at another address (the newest improvement of an address decides, as indexMergePairs),
-  //    and a page planned at the address of a live page but published elsewhere (planned_slug: production row 68)
-  const newestAt = new Map<string, { at: number; pub: string }>();
-  for (const l of logs) {
-    const from = str(l.existing_page_url);
-    if (!from) continue;
-    const t = ms(l.published_at);
-    const had = newestAt.get(key(from));
-    if (!had || t > had.at) newestAt.set(key(from), { at: t, pub: str(l.published_url) });
-  }
-  for (const l of logs) {
-    const pub = str(l.published_url), at = str(l.published_at), kw = str(l.keyword);
-    const from = str(l.existing_page_url);
-    if (from && !samePageUrl(from, pub)) {
-      const n = newestAt.get(key(from));
-      if (n && samePageUrl(n.pub, pub)) cands.push({ from, to: pub, at, why: 'improved_elsewhere', keyword: kw });
-    }
-    const slug = str(l.planned_slug).toLowerCase().replace(/^\/+|\/+$/g, '');
-    if (slug && !slug.includes('/') && lastSeg(pub) !== slug) {
-      const origin = originOf(pub);
-      const fold = folderOf(pub);
-      const options = [...new Set([fold ? `${origin}${fold}/${slug}` : '', `${origin}/${slug}`].filter(Boolean))];
-      const x = options.find((u) => inInventory(u) && !gone(u));
-      if (x && !samePageUrl(x, pub)) cands.push({ from: x, to: pub, at, why: 'improved_elsewhere', keyword: kw });
-    }
-  }
-
-  // 4. "-2" / "-copy" / "-old" copies of the pages above, each to the page it copies (never every copy of the website: only of addresses
-  //    we work on)
-  const involved = new Map<string, { url: string; keyword: string; at: string }>();
-  for (const p of cands) for (const u of [p.from, p.to]) if (!involved.has(key(u))) involved.set(key(u), { url: u, keyword: p.keyword, at: p.at });
-  for (const p of ours) if (!involved.has(key(p.url))) involved.set(key(p.url), { url: p.url, keyword: p.keyword, at: p.at ? new Date(p.at).toISOString() : '' });
-  for (const pg of known) {
-    if (gone(pg.url)) continue;
-    const orig = LRU.copyOf(pg.url, known as unknown as { url: string }[]);
-    const hit = orig ? involved.get(key(orig)) : undefined;
-    if (hit) cands.push({ from: pg.url, to: hit.url, at: hit.at, why: 'copy', keyword: hit.keyword });
-  }
-
-  // 5. one pair per old address (the order above is the priority), the direction rule, the rules that leave a pair out, chains followed
-  // re-review N1 (LADDER PACKAGE): never a redirect from the live page of a ladder row of another search
-  const heldByOther = (from: string, kw: string) =>
-    ladders.some((r) => !isStopped(r.status) && !!str(r.target_url) && samePageUrl(str(r.target_url), from) && !sameSearch(str(r.keyword), kw, o.market));
-  const byFrom = new Map<string, SearchDuplicatePair>();
-  for (const c of cands) {
-    if (!c.from || !c.to || samePageUrl(c.from, c.to)) continue;
-    const p = c.why === 'same_search' ? c : guard(c);
-    if (isSiteRoot(p.from) || byFrom.has(key(p.from))) continue;
-    if (gone(p.from) || gone(p.to)) continue;
-    if (heldByOther(p.from, p.keyword)) continue;
-    // a pair whose page to keep already leads (through the pairs so far) back to its own old address would make a loop: the first wins
-    let t = key(p.to);
-    let loop = false;
-    for (let i = 0; i < 10 && byFrom.has(t); i++) {
-      t = key(byFrom.get(t)!.to);
-      if (t === key(p.from)) {
-        loop = true;
-        break;
-      }
-    }
-    if (loop) continue;
-    byFrom.set(key(p.from), { ...p });
-  }
-  const resolved = [...byFrom.values()].map((p) => {
-    const also: string[] = [];
-    let to = p.to;
-    for (let i = 0; i < 10 && byFrom.has(key(to)); i++) {
-      also.push(to);
-      to = byFrom.get(key(to))!.to;
-    }
-    return also.length ? { ...p, to, also } : p;
+  const c = SP.consolidation({
+    pages: (o.pages ?? []) as unknown as Record<string, unknown>[],
+    logs: o.logs as unknown as Record<string, unknown>[],
+    ladders: o.ladders as unknown as Record<string, unknown>[],
+    settings: (o.settings ?? []) as unknown as Record<string, unknown>[],
+    index: (o.index ?? []) as unknown as Record<string, unknown>[],
+    done: (o.done ?? []).map((d) => ({ from: d.from, to: d.to })),
+    market: marketIso(o.market) || str(o.market),
   });
-  return resolved.sort((a, b) => ms(b.at) - ms(a.at)).slice(0, MAX_PAIRS);
+  return c.pairs
+    .map((p): SearchDuplicatePair => ({
+      from: p.from,
+      to: p.to,
+      at: p.at,
+      why: p.kind,
+      keyword: p.keyword,
+      ...(p.also?.length ? { also: p.also } : {}),
+      ...(p.improved ? { improved: true } : {}),
+      ...(p.why ? { reason: p.why } : {}),
+    }))
+    .sort((a, b) => ms(b.at) - ms(a.at))
+    .slice(0, MAX_PAIRS);
 }
 
 // ---------------------------------------------------------------- words
 
 /** One plain sentence for a pair, as the step lists it. */
-export function duplicatePairLine(p: Pick<SearchDuplicatePair, 'from' | 'to' | 'why' | 'keyword' | 'also' | 'reverse'>): string {
+export function duplicatePairLine(p: Pick<SearchDuplicatePair, 'from' | 'to' | 'why' | 'keyword' | 'also' | 'reverse' | 'improved'>): string {
   const from = indexPath(p.from), to = indexPath(p.to);
   const kw = str(p.keyword);
   switch (p.why) {
@@ -338,7 +237,7 @@ export function duplicatePairLine(p: Pick<SearchDuplicatePair, 'from' | 'to' | '
     case 'same_search':
       return kw ? `${from} and ${to} both answer "${kw}".` : `${from} and ${to} answer the same search.`;
     case 'copy':
-      return `${from} is a copy of ${indexPath(p.also?.[0] ?? p.to)}.`;
+      return p.improved ? `${from} is a copy of ${indexPath(p.also?.[0] ?? p.to)} and holds its improved text: put that text on ${to}, then redirect ${from} to it.` : `${from} is a copy of ${indexPath(p.also?.[0] ?? p.to)}.`;
     case 'moved':
       return kw ? `The main page of your ladder for "${kw}" moved from ${from} to ${to}, and ${from} still opens.` : `Your page moved from ${from} to ${to}, and ${from} still opens.`;
     default:
@@ -349,7 +248,7 @@ export function duplicatePairLine(p: Pick<SearchDuplicatePair, 'from' | 'to' | '
 const NUM = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven'];
 
 /** The step's title and detail when its pairs carry their kind (a step stored before CR23 has none: the caller keeps the old words). */
-export function duplicateStepWords(pairs: readonly Pick<SearchDuplicatePair, 'from' | 'to' | 'why' | 'keyword' | 'also' | 'reverse'>[], market?: string | null): { title: string; detail: string } | null {
+export function duplicateStepWords(pairs: readonly Pick<SearchDuplicatePair, 'from' | 'to' | 'why' | 'keyword' | 'also' | 'reverse' | 'improved'>[], market?: string | null): { title: string; detail: string } | null {
   // a step stored before CR23 (or older pairs our check found done, kept on the step) carries pairs without their kind: the words are about
   // the pairs that have one, and a step with none keeps its old words
   const typed = pairs.filter((p) => p.why && p.keyword);
@@ -375,7 +274,7 @@ export function duplicateStepGuide(pairs: readonly Pick<SearchDuplicatePair, 'wh
 }
 
 /** Plain words about one address, from the pairs that involve it (the pairs of the open step). Empty when none does. */
-export function twoPagesLines(url: string, pairs: readonly Pick<SearchDuplicatePair, 'from' | 'to' | 'why' | 'keyword' | 'also' | 'reverse'>[]): string[] {
+export function twoPagesLines(url: string, pairs: readonly Pick<SearchDuplicatePair, 'from' | 'to' | 'why' | 'keyword' | 'also' | 'reverse' | 'improved'>[]): string[] {
   const u = str(url);
   if (!u) return [];
   const out: string[] = [];
@@ -385,12 +284,14 @@ export function twoPagesLines(url: string, pairs: readonly Pick<SearchDuplicateP
     if (samePageUrl(p.to, u)) {
       if (p.why === 'improved_elsewhere' && p.reverse) out.push(`${from} holds the improved text of this page. Put that text on this page, then redirect ${from} here with a permanent (301) redirect.`);
       else if (p.why === 'improved_elsewhere') out.push(`This page was written to improve ${from}, which is still live. Redirect ${from} here with a permanent (301) redirect, or move this text there and remove this page.`);
+      else if (p.why === 'copy' && p.improved) out.push(`${from} is a copy of this page and holds its improved text. Put that text on this page, then redirect ${from} here with a permanent (301) redirect.`);
       else if (p.why === 'copy') out.push(`${from} is a copy of ${indexPath(p.also?.[0] ?? p.to)} and still opens. Redirect it here with a permanent (301) redirect.`);
       else if (p.why === 'moved') out.push(`This page moved here from ${from}, which still opens. Redirect ${from} here with a permanent (301) redirect.`);
       else out.push(`${from} also answers${kw}. Redirect it here with a permanent (301) redirect, after moving anything worth keeping into this page.`);
     } else if (samePageUrl(p.from, u)) {
       if (p.why === 'improved_elsewhere' && p.reverse) out.push(`This address holds the improved text of ${to}, which is the page to keep. Put the text on ${to}, then redirect this address to it with a permanent (301) redirect.`);
       else if (p.why === 'improved_elsewhere') out.push(`Its improved version went live at ${to}, and this page still opens. Redirect this page to ${to} with a permanent (301) redirect.`);
+      else if (p.why === 'copy' && p.improved) out.push(`This page is a copy of ${indexPath(p.also?.[0] ?? p.to)} and holds its improved text. Put that text on ${to}, then redirect this page to it with a permanent (301) redirect.`);
       else if (p.why === 'copy') out.push(`This page is a copy of ${indexPath(p.also?.[0] ?? p.to)}. Redirect it to ${to} with a permanent (301) redirect.`);
       else if (p.why === 'moved') out.push(`The page moved to ${to}, and this address still opens. Redirect it to ${to} with a permanent (301) redirect.`);
       else out.push(`${to} also answers${kw}. Redirect this page to ${to} with a permanent (301) redirect, after moving anything worth keeping into it.`);
