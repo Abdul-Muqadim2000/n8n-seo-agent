@@ -119,10 +119,11 @@ async function runWarningsOf(org: OrgRow, site: SiteRow, input: RunInput, opts: 
   // read lazily: pipeline.ts imports half the server, and runs.ts (which imports this file) is one of its readers
   const wantsPipeline = NOTICE_MODES.includes(input.mode) || input.mode === 'track';
   const keywords = input.mode === 'ladder' || (input.mode === 'keyword' && input.receiveContent !== false && !input.existingPageUrl) ? [input.keyword] : [];
-  const [pipeline, livePages] = await Promise.all([
+  const [pipeline0, livePages] = await Promise.all([
     site.verifiedAt && wantsPipeline ? import('./pipeline').then((m) => m.pipelineData(org, site)).catch(() => null) : Promise.resolve(null),
     site.verifiedAt ? livePagesFor(site.domain, keywords).catch(() => [] as LivePage[]) : Promise.resolve([] as LivePage[]),
   ]);
+  const pipeline = pipelineForRun(pipeline0, input);
   // the quote only matters to the new-ladder confirmation (D1); the ladder's mode decides it, as the run path does (pagesHeld)
   const quotes = opts.proposal && !opts.auto ? await ladderQuotes(withHeld(input, pipeline), site) : {};
   return consistencyWarnings('run', input as unknown as Record<string, unknown>, {
@@ -134,6 +135,13 @@ async function runWarningsOf(org: OrgRow, site: SiteRow, input: RunInput, opts: 
     start: { proposal: !!opts.proposal, auto: !!opts.auto, admin: opts.role ? roleAtLeast(opts.role, 'admin') : undefined, ...quotes },
     livePages,
   });
+}
+
+/** CR23-R2 (review M3): "Plan it again" is no second ladder of the ladder it replaces (that ladder is archived when the new plan is saved), so
+ *  the run's warnings read the pipeline without it. Pure. */
+export function pipelineForRun<P extends { ladders: readonly { id: string }[] }>(pipeline: P | null, input: RunInput): P | null {
+  if (!pipeline || input.mode !== 'ladder' || !input.replacesLadder) return pipeline;
+  return { ...pipeline, ladders: pipeline.ladders.filter((l) => l.id !== input.replacesLadder) };
 }
 
 /** The ladder as the run path will quote it: Manual (the request's or the website's default) or held for the profile writes no page now. */

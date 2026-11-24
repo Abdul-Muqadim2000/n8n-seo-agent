@@ -207,7 +207,7 @@ export function pipelineNotices(
       const next = data.queue.next.find((q) => normKeyword(q.keyword) === kw);
       const queued = next ?? data.queue.later.find((q) => normKeyword(q.keyword) === kw);
       const cadence = data.automations.find((a) => a.id === 'content_cadence');
-      const plannedAll = data.ladders.flatMap((l) => l.planned.map((p) => ({ ...p, head: l.head })));
+      const plannedAll = activeLadders(data).flatMap((l) => l.planned.map((p) => ({ ...p, head: l.head })));
       const planned = queued?.ladder ? null : (plannedAll.find((p) => normKeyword(p.keyword) === kw) ?? plannedAll.find((p) => sameSearchIn(p.keyword, input.keyword ?? '', market)));
       if (queued) {
         const nextWrite = next && cadence?.state === 'on' && cadence.nextRunAt ? cadence.nextRunAt : null;
@@ -229,7 +229,7 @@ export function pipelineNotices(
         });
       } else if (!planned && !queued) {
         // CR23 review M2: a stopped or failed rung of the same search is written only from its own button on the ladder page
-        const st = data.ladders.flatMap((l) => (l.stopped ?? []).map((p) => ({ ...p, head: l.head, id: l.id }))).find((p) => normKeyword(p.keyword) === kw || sameSearchIn(p.keyword, input.keyword ?? '', market));
+        const st = activeLadders(data).flatMap((l) => (l.stopped ?? []).map((p) => ({ ...p, head: l.head, id: l.id }))).find((p) => normKeyword(p.keyword) === kw || sameSearchIn(p.keyword, input.keyword ?? '', market));
         if (st)
           out.push({
             id: `ladder-stopped:${kw}`,
@@ -258,7 +258,7 @@ export function pipelineNotices(
 
   // ---- a keyword ladder ----
   if (mode === 'ladder' && kw && !same) {
-    const l = data.ladders.find((x) => normKeyword(x.head) === kw);
+    const l = activeLadders(data).find((x) => normKeyword(x.head) === kw);
     const hits = l ? [] : overlapping(data, input.keyword ?? '');
     if (l)
       out.push({
@@ -327,9 +327,15 @@ export function pipelineNotices(
 }
 
 /** Ladders that already cover a search like this one: its main keyword (head) or page keywords that overlap. */
+/** CR23-R2 (review M3): the ladders that still claim their searches: an archived or deleted ladder writes nothing and owns no search (the
+ *  engine's duplicate checks and the page plan leave it out), so no "You already have a ladder" / overlap / "page of your ladder" notice names it */
+export function activeLadders(data: Pick<PipelineData, 'ladders'>): PipelineData['ladders'] {
+  return data.ladders.filter((l) => !l.archived);
+}
+
 function overlapping(data: PipelineData, keyword: string): { ladder: PipelineData['ladders'][number]; head: boolean; keywords: string[] }[] {
   if (!normKeyword(keyword)) return [];
-  return data.ladders
+  return activeLadders(data)
     .map((l) => {
       const pages = l.keywords ?? l.planned.map((p) => p.keyword);
       return { ladder: l, head: keywordsOverlap(keyword, l.head), keywords: [...new Set(pages.filter((k) => normKeyword(k) !== normKeyword(l.head) && keywordsOverlap(keyword, k)))] };

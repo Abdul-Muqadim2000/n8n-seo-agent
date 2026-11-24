@@ -543,12 +543,15 @@ export function writtenPages(
   return [...best.values()].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 300);
 }
 
-/** Keyword ladders with the pages still to write. */
-export function ladderSummaries(ladders: LadderRow[], existingPages?: ReadonlyMap<string, string>): PipelineData['ladders'] {
+/** Keyword ladders with the pages still to write. CR23-R2 (review M3): an archived or deleted ladder (`inactive`) is marked `archived`: it
+ *  writes nothing and claims no search (the engine's duplicate checks and the page plan leave it out too), so "You already have a ladder for X"
+ *  and the overlap warnings never name it (shared `activeLadders`). */
+export function ladderSummaries(ladders: LadderRow[], existingPages?: ReadonlyMap<string, string>, inactive: ReadonlySet<string> = new Set()): PipelineData['ladders'] {
   const by = new Map<string, LadderRow[]>();
   for (const l of ladders) if (l.ladder_id) by.set(l.ladder_id, [...(by.get(l.ladder_id) ?? []), l]);
   return [...by.entries()].map(([id, rows]) => ({
     id,
+    ...(inactive.has(id) ? { archived: true as const } : {}),
     head: rows[0].head_keyword || '',
     pages: rows.length,
     published: rows.filter((r) => r.status === 'published').length,
@@ -1065,6 +1068,8 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
   const month = new Date().toISOString().slice(0, 7);
   const top10 = build.cards.reduce((t, c) => t + c.top10, 0);
 
+  // CR23 D9 / CR23-R2 M3: archived and deleted ladders write nothing and claim no search
+  const inactiveLadders = new Set(settingsRows.filter((r) => ['archived', 'deleted'].includes(String(r.status ?? '').toLowerCase())).map((r) => String(r.ladder_id)));
   const data: PipelineData = {
     timezone: tz,
     tracking: { status, verified, reportsToThisApp: x.settings.tracking.reportsToThisApp, engineEmails: config.engineEmails },
@@ -1096,8 +1101,8 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       const dec = aiDecisionInputs({ logs, ladders, aiRuns: { questions: aiQ, failed: failedReq }, moves: watchRows, market: site.country ?? '', nextAiCheck: aiNext });
       return { aiPages: dec.written, aiTargets: aiTargets.map((t) => targetStat(t, logs, false, dec)), ...(aiNext ? { nextAiCheck: aiNext } : {}) };
     })(),
-    ladders: ladderSummaries(ladders, build.existingPages),
-    ownedPages: ownedPagesOf(ladders, logs, new Set(settingsRows.filter((r) => ['archived', 'deleted'].includes(String(r.status ?? '').toLowerCase())).map((r) => String(r.ladder_id))), site.country ?? ''),   // CR23 D9: the pages that belong to a search (the form's "your page for S" warning)
+    ladders: ladderSummaries(ladders, build.existingPages, inactiveLadders),
+    ownedPages: ownedPagesOf(ladders, logs, inactiveLadders, site.country ?? ''),   // CR23 D9 + R3: the pages that belong to a search (the form's "your page for S" warning), in the website's market
     ladderCards: build.cards,
     needsYou,
     thisWeek,

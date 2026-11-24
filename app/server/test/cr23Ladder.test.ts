@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LadderRow, LadderSettingsRow } from '@seo/shared';
 import { buildLadders, ladderNeedsYou, leftOutReason, type LadderSchedule, type LadderSources } from '../src/services/ladders';
 import { keepArchived, ladderKeywordRow, ladderOrderWrites, ladderPrefsWrites, type SettingsWrite } from '../src/services/ladderSettings';
-import { replanRestoreOf } from '../src/services/runs';
+import { replanArchiveOf } from '../src/services/runs';
 import { planCadence } from '../src/services/cadence';
 
 // CR23-L (client report 2026-11-23, techand.ai "the CRM ladder is stuck"). Production ladder lad_mw0goinsniv1 (rows 46-50, public addresses):
@@ -98,18 +98,23 @@ describe('CR23-L (D13): an archived ladder is never re-activated by a bulk setti
     expect(keepArchived(prefs, st).find((w) => w.ladderId === 'lad_gcc')?.data.status).toBeUndefined();
     const bulk: SettingsWrite[] = [{ ladderId: 'lad_gcc', insert: false, data: { status: 'active', priority: 2, updated_at: 'x' } }, { ladderId: 'lad_gcc', insert: false, data: { status: 'active', updated_at: 'x' } }, { ladderId: 'lad_new', insert: false, data: { status: 'paused' } }];
     expect(keepArchived(bulk, st)).toEqual([{ ladderId: 'lad_gcc', insert: false, data: { priority: 2, updated_at: 'x' } }, { ladderId: 'lad_new', insert: false, data: { status: 'paused' } }]);
-    // the explicit restore of a re-plan that did not happen may un-archive; archiving itself always passes
-    expect(keepArchived([{ ladderId: 'lad_gcc', insert: false, data: { status: 'active' } }], st, ['lad_gcc'])).toHaveLength(1);
+    // CR23-R2 (review M2): no write may un-archive any more (the re-plan's restore is gone: a re-plan never archives before its plan is saved);
+    // archiving itself always passes
+    expect(keepArchived([{ ladderId: 'lad_gcc', insert: false, data: { status: 'active' } }], st)).toEqual([]);
     expect(keepArchived([{ ladderId: 'lad_gcc', insert: false, data: { status: 'archived' } }], st)).toHaveLength(1);
   });
 });
 
-describe('CR23-L: "Plan it again" gives the old ladder back when the new plan is refused', () => {
-  const run = { mode: 'ladder', input: { replacesLadder: { id: 'lad_mw0goinsniv1', status: 'active' } } };
-  it('a refused plan restores, a planned one keeps the old ladder archived, other runs do nothing', () => {
-    expect(replanRestoreOf('ladder_plan', { planned: false }, run)).toEqual({ ladderId: 'lad_mw0goinsniv1', status: 'active' });
-    expect(replanRestoreOf('ladder_plan', { planned: true, ladder_id: 'lad_new' }, run)).toBeNull();
-    expect(replanRestoreOf('ladder_plan', { planned: false }, { mode: 'ladder', input: {} })).toBeNull();
-    expect(replanRestoreOf('content', { planned: false }, run)).toBeNull();
+describe('CR23-R2: "Plan it again" archives the old ladder only when the new plan is saved', () => {
+  const run = { mode: 'ladder', input: { replacesLadder: 'lad_mw0goinsniv1' } };
+  it('a saved plan of a new ladder archives the old one; a refused plan, another stage, another run or the same id do nothing', () => {
+    expect(replanArchiveOf('ladder_plan', { planned: true, ladder_id: 'lad_new' }, run)).toEqual({ oldId: 'lad_mw0goinsniv1', newId: 'lad_new' });
+    expect(replanArchiveOf('ladder_plan', { planned: false, ladder_id: 'lad_new' }, run)).toBeNull();
+    expect(replanArchiveOf('ladder_plan', { planned: 'false', ladder_id: 'lad_new' }, run)).toBeNull();
+    expect(replanArchiveOf('ladder_plan', { planned: true, ladder_id: 'lad_mw0goinsniv1' }, run)).toBeNull();
+    expect(replanArchiveOf('ladder_plan', { planned: true, ladder_id: 'lad_new' }, { mode: 'ladder', input: {} })).toBeNull();
+    // the old design's record ({ id, status }) is not a ladder id: nothing is archived from it
+    expect(replanArchiveOf('ladder_plan', { planned: true, ladder_id: 'lad_new' }, { mode: 'ladder', input: { replacesLadder: { id: 'lad_mw0goinsniv1', status: 'active' } } })).toBeNull();
+    expect(replanArchiveOf('content', { planned: true, ladder_id: 'lad_new' }, run)).toBeNull();
   });
 });

@@ -3489,7 +3489,7 @@ export const GUIDES = [
       },
       {
         title: 'Or plan it again, or stop here',
-        body: '**Plan it again** makes a new plan for the same main keyword from your keyword research; this ladder is archived when the new plan arrives. **Stop here** archives the ladder: no new pages, and its live pages keep their weekly rank check.',
+        body: '**Plan it again** makes a new plan for the same main keyword from your keyword research; this ladder stays as it is until the new plan is saved, then it is archived. If no new plan can be made, nothing changes. **Stop here** archives the ladder: no new pages, and its live pages keep their weekly rank check.',
       },
     ],
     done: 'A new page is planned, the main page is being improved, a new plan is on its way, or the ladder is archived. The item leaves Needs you.',

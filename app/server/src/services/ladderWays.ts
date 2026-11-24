@@ -28,6 +28,7 @@ import { rows as n8nRows, siteRows } from '../n8n/client';
 import { competitorsOf, servicesOf, type CadenceSiteRow } from './cadence';
 import { kiData, kiMarketFor, kiState } from './kiData';
 import type { PlanInfo } from './ladders';
+import { openReplanRun } from './ladderReplan';
 
 const S = (v: unknown) => (v == null ? '' : String(v).trim());
 const isoOf = (c: unknown) => COUNTRIES.find((x) => x.name.toLowerCase() === S(c).toLowerCase() || x.iso === S(c).toUpperCase())?.iso ?? '';
@@ -118,5 +119,8 @@ export async function ladderWaysForward(org: OrgRow, site: SiteRow, d: LadderDet
     : '';
   // CR23 fix round (REVIEW_APP M4): the main page is the page the one consolidation keeps for its search (never an address a merge step redirects)
   const consolidation = SP.consolidation({ pages: pages as unknown as Record<string, unknown>[], logs: logs as unknown as Record<string, unknown>[], ladders: ladders as unknown as Record<string, unknown>[], market: iso });
-  return waysForwardOf({ ladder: { status: d.status, head: d.head, country: d.country, pages: d.pages }, candidates, mainChangedAt: changed || main?.publishedAt || '', proposal, consolidation });
+  const wf = waysForwardOf({ ladder: { status: d.status, head: d.head, country: d.country, pages: d.pages }, candidates, mainChangedAt: changed || main?.publishedAt || '', proposal, consolidation });
+  // CR23-R2: a re-plan still going is shown (not offered a second time); the old ladder stays as it is until its plan is saved
+  const open = wf ? await openReplanRun(org.id, site.id, d.id).catch(() => null) : null;
+  return wf && open ? { ...wf, replanRunId: open.id } : wf;
 }

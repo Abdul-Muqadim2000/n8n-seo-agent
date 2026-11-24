@@ -1,7 +1,7 @@
 // CR23-L (client report 2026-11-23, techand.ai "the CRM ladder is stuck"; PLAN D7): the "Ways forward" panel of a keyword ladder that has no
 // pages left to write (or is stuck). What was left out and why, then four ways forward: add supporting pages (searches from the keyword
 // research on the ladder's topic that no page of the website covers, with the address each would get, or a search the client types), improve
-// the main page now, plan the ladder again from the keyword research (the old ladder is archived when the new plan arrives), stop here
+// the main page now, plan the ladder again from the keyword research (the old ladder stays as it is until the new plan is saved, then it is archived), stop here
 // (archive). The data comes from the server (LadderDetail.waysForward, rules in @seo/shared ladder-ways.ts); `WaysForwardView` is pure (tests
 // render it), `WaysForward` wires it to the server.
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -34,6 +34,8 @@ export interface WaysForwardActions {
   onImprove: (item: WriteNowItem) => void;
   onReplan: () => void;
   onArchive: () => void;
+  /** CR23-R2: open the run of a new plan that is being made */
+  onOpenRun?: (runId: string) => void;
 }
 
 function Step({ n, icon, title, children }: { n: number; icon: ReactNode; title: string; children: ReactNode }) {
@@ -181,10 +183,19 @@ export function WaysForwardView({ ladder: l, wf, actions: a }: { ladder: Pick<La
 
           <Step n={3} icon={<RefreshCw />} title="Plan it again from your keyword research">
             <p>
-              A new plan for {`"${l.head}"`}{l.country ? ` in ${l.country}` : ''}: new supporting pages from your keyword research, and the main page improves your live page. This ladder is archived
-              when the new plan arrives; its live pages keep their weekly rank check.
+              A new plan for {`"${l.head}"`}{l.country ? ` in ${l.country}` : ''}: new supporting pages from your keyword research, and the main page improves your live page. This ladder stays as it
+              is until the new plan is saved; then it is archived and its live pages keep their weekly rank check. If no new plan can be made, nothing changes here.
             </p>
-            {a.admin &&
+            {wf.replanRunId ? (
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="text-ink-2">A new plan is being made. This ladder is archived when it is saved.</span>
+                {a.onOpenRun && (
+                  <Button size="sm" variant="ghost" icon={<RefreshCw className="size-4" />} onClick={() => a.onOpenRun!(wf.replanRunId!)}>
+                    Follow the new plan
+                  </Button>
+                )}
+              </span>
+            ) : a.admin &&
               (confirm === 'replan' ? (
                 <span className="flex flex-wrap items-center gap-2">
                   <Button size="sm" icon={<RefreshCw className="size-4" />} loading={a.busy === 'replan'} onClick={a.onReplan}>
@@ -248,11 +259,12 @@ export function WaysForward({ ladder, onWrite }: { ladder: LadderDetail; onWrite
         onReplan: () =>
           replan.mutate(undefined, {
             onSuccess: (r) => {
-              toast.success(`A new plan for "${ladder.head}" is on its way; this ladder is archived`);
+              toast.success(r.replayed ? `A new plan for "${ladder.head}" is already being made` : `A new plan for "${ladder.head}" is on its way; this ladder is archived when it is saved`);
               navigate(paths.run(org.id, r.runId));
             },
             onError: (e) => toastError(e),
           }),
+        onOpenRun: (runId) => navigate(paths.run(org.id, runId)),
         onArchive: () => archive.mutate(undefined, { onSuccess: () => toast.success(`"${ladder.head}" is archived: its live pages keep their weekly rank check`), onError: (e) => toastError(e) }),
       }}
     />

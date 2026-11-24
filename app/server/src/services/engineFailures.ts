@@ -107,8 +107,8 @@ export interface DeadPage {
 }
 
 const deadPageDefaults: DeadPageDeps = {
-  // REVIEW_APP L8 (CR23 fix round): only verified websites (the engine runs pages for no other) are swept every 15 minutes; a paused or not yet
-  // tracked one still had manual page runs, so it stays in
+  // CR23-R2 (review L8): verified websites only (one per domain; an unverified website has no engine rows, runs need a verified owner).
+  // Not only tracked ones: a verified website that does not track can still have a page run of its own that stopped.
   sites: () => db.select({ id: schema.sites.id, domain: schema.sites.domain }).from(schema.sites).where(isNotNull(schema.sites.verifiedAt)),
   started: (domain) => siteRows<ContentLogRow>('contentLog', domain, { fresh: true, max: 500, extra: [{ columnName: 'status', condition: 'eq', value: 'started' }] }),
   openRequestIds: async () =>

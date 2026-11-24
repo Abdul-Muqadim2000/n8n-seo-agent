@@ -210,6 +210,9 @@ export function ladderRungRow(o: {
   market?: string;
   ki?: CandidateKi | null;
   now: string;
+  /** CR23-R2 (review L4): where the page was added from: the ladder's "Ways forward" panel (its row says so), else keyword-first "Add to my
+   *  ladder" (no note) */
+  from?: 'ways_forward';
 }): { row: Record<string, unknown> } | { refused: string; code: 'not_found' | 'duplicate_keyword' } {
   const mine = o.ladders.filter((r) => r.ladder_id === o.ladderId);
   if (!mine.length) return { refused: 'Keyword ladder not found', code: 'not_found' };
@@ -249,8 +252,7 @@ export function ladderRungRow(o: {
       stage,
       target_why: a.why,
       chosen_by: S(mine[0].chosen_by) || 'client_typed',
-      // REVIEW_APP L4 (CR23 fix round): one add route serves the ways forward AND keyword-first "Add to my ladder": the note is true for both
-      status_note: 'added by you to this ladder',
+      status_note: o.from === 'ways_forward' ? 'added by you from the ladder\'s ways forward' : '',
     },
   };
 }
