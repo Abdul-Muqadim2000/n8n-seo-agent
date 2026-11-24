@@ -182,11 +182,13 @@ for (const s of sites) {
   // PLAN D2: the words naming the website's OWN country are dropped, a city stays a search of its own ("crm service provider dubai" and "... abu
   // dhabi" are two searches; "best crm service providers in the uae" and "crm service provider uae" are one). E1's LRU.sameSearch(a, b, market) is
   // that rule once it lands; until then the city check below keeps the question rule (which reads every UAE place as the UAE) from merging cities.
-  const OWN_COUNTRY_WORDS = { AE: ['uae', 'u.a.e', 'emirates', 'united arab emirates'], SA: ['ksa', 'saudi', 'saudi arabia'], GB: ['uk', 'united kingdom', 'britain', 'great britain'], US: ['us', 'usa', 'united states', 'america'] };
+  const OWN_COUNTRY_WORDS = { AE: ['uae', 'u.a.e', 'united arab emirates', 'the emirates'], SA: ['ksa', 'saudi', 'saudi arabia'], GB: ['uk', 'united kingdom', 'britain', 'great britain'], US: ['us', 'usa', 'united states', 'america'] };
   const mIsoQ = (() => { const m = String(market || '').trim(); if (/^[A-Za-z]{2}$/.test(m)) return m.toUpperCase(); const cs = (LRU.CFG && LRU.CFG.countries) || {}; return Object.keys(cs).find(k => String(cs[k]).toLowerCase() === m.toLowerCase()) || ''; })();
   const ownCountryQ = new Set([String(LRU.countryName ? LRU.countryName(mIsoQ) : '').toLowerCase(), ...(OWN_COUNTRY_WORDS[mIsoQ] || [])].filter(Boolean));
   const cityKeyQ = (kw) => { let ps = []; try { ps = typeof fitPlaces === 'function' ? fitPlaces(kw) : []; } catch (e) { ps = []; } return ps.map(p => String(p.word || '').toLowerCase()).filter(w => w && !ownCountryQ.has(w)).sort().join('|'); };
-  const sameSearchQ = (a, b) => !!String(a || '').trim() && !!String(b || '').trim() && cityKeyQ(a) === cityKeyQ(b) && (LRU.sameQuestion(a, b) || LRU.sameSearch(a, b, market));
+  // CR23 integration (HANDOFF_F (4)): the kit's market-aware rule first (E1, PLAN D2: cities stay searches of their own), then the question rule
+  // (scaffolding such as "best" / "top" out) only when both name the same cities
+  const sameSearchQ = (a, b) => !!String(a || '').trim() && !!String(b || '').trim() && (LRU.sameSearch(a, b, market) || (cityKeyQ(a) === cityKeyQ(b) && LRU.sameQuestion(a, b)));
   // CR23-F (client report 2026-11-23, techand.ai; INV_1 T4 / G5): a question is never parked on a page of ANOTHER search. The ERP cost question
   // "dynamics erp cost uae" was matched to our CRM guide /insights/dynamics-365-crm-uae (its Search Console queries carry "dynamics", "cost" and
   // "uae") and settled "already answered, up to date", so it was never worked. A page we wrote or a ladder holds belongs to its own search: it

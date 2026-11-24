@@ -4,6 +4,9 @@ import {
   HOLD_THRESHOLD,
   holdTitle,
   normKeyword,
+  ownedPagesOf,
+  ATTACHABLE_RUNG,
+  rungReason,
   AI_PROMPTS_DEFAULT,
   aiPulseQuestions,
   estimateAiPanelCost,
@@ -541,7 +544,7 @@ export function writtenPages(
 }
 
 /** Keyword ladders with the pages still to write. */
-export function ladderSummaries(ladders: LadderRow[]): PipelineData['ladders'] {
+export function ladderSummaries(ladders: LadderRow[], existingPages?: ReadonlyMap<string, string>): PipelineData['ladders'] {
   const by = new Map<string, LadderRow[]>();
   for (const l of ladders) if (l.ladder_id) by.set(l.ladder_id, [...(by.get(l.ladder_id) ?? []), l]);
   return [...by.entries()].map(([id, rows]) => ({
@@ -549,11 +552,16 @@ export function ladderSummaries(ladders: LadderRow[]): PipelineData['ladders'] {
     head: rows[0].head_keyword || '',
     pages: rows.length,
     published: rows.filter((r) => r.status === 'published').length,
+    // CR23 review M2: planned and gated rungs, the ones a typed keyword is written as (page-plan.ts ATTACHABLE_RUNG)
     planned: rows
-      .filter((r) => String(r.status || 'planned') === 'planned' && r.keyword)
+      .filter((r) => ATTACHABLE_RUNG.has(String(r.status || 'planned')) && r.keyword)
       .sort((a, b) => (Number(a.rung) || 0) - (Number(b.rung) || 0) || (Number(a.page_no) || 0) - (Number(b.page_no) || 0))
-      .map((r) => ({ keyword: r.keyword, rung: Number(r.rung) || 0, pageNo: Number(r.page_no) || 0, pageType: r.page_type || 'Service Page' })),
+      // CR23: the page the rung improves (its page plan, buildLadders), so the form says it before the run starts
+      .map((r) => ({ keyword: r.keyword, rung: Number(r.rung) || 0, pageNo: Number(r.page_no) || 0, pageType: r.page_type || 'Service Page', ...(existingPages?.get(`${id}|${norm(r.keyword)}`) ? { existingPageUrl: existingPages.get(`${id}|${norm(r.keyword)}`)! } : {}) })),
     keywords: rows.map((r) => r.keyword).filter(Boolean),
+    stopped: rows
+      .filter((r) => (r.status === 'stopped' || r.status === 'failed') && r.keyword)
+      .map((r) => ({ keyword: r.keyword, rung: Number(r.rung) || 0, pageNo: Number(r.page_no) || 0, status: r.status as 'stopped' | 'failed', reason: rungReason(r as unknown as Record<string, unknown>).why })),
   }));
 }
 
@@ -1017,7 +1025,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       ? { at: lastAt, waiting: Number(cp.waiting_publish) || 0, max: Number(cp.max_waiting) || week0.config.maxWaiting }
       : null;
   const build = buildLadders(
-    { ladders, history, logs, queries, settings: settingsRows, ...app, siteCountry: String(site.country ?? '') },   // LADDER PACKAGE: the market line
+    { ladders, history, logs, queries, settings: settingsRows, ...app, siteCountry: String(site.country ?? ''), inventory: sitePages },   // LADDER PACKAGE: the market line; CR23: the page plan reads the inventory
     { ...cadenceSchedule(weeks, cadenceOn), cadenceRuns: cadenceCycles.map((c) => c.at), rankNextAt: on('rank_tracker')?.nextRunAt ?? null, lastRunPileup, held: readiness.ready ? null : READINESS_REASON },
   );
   // keyword-first: the autopilot's own Needs-you items (the keyword to choose, a proposal, a paused ladder, the level)
@@ -1088,7 +1096,8 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       const dec = aiDecisionInputs({ logs, ladders, aiRuns: { questions: aiQ, failed: failedReq }, moves: watchRows, market: site.country ?? '', nextAiCheck: aiNext });
       return { aiPages: dec.written, aiTargets: aiTargets.map((t) => targetStat(t, logs, false, dec)), ...(aiNext ? { nextAiCheck: aiNext } : {}) };
     })(),
-    ladders: ladderSummaries(ladders),
+    ladders: ladderSummaries(ladders, build.existingPages),
+    ownedPages: ownedPagesOf(ladders, logs, new Set(settingsRows.filter((r) => ['archived', 'deleted'].includes(String(r.status ?? '').toLowerCase())).map((r) => String(r.ladder_id)))),   // CR23 D9: the pages that belong to a search (the form's "your page for S" warning)
     ladderCards: build.cards,
     needsYou,
     thisWeek,

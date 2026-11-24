@@ -50,6 +50,10 @@ import {
   PAGE_WAITING,
   PAGE_WRITING,
   stripHookSecrets,
+  assertPagePlan,
+  ladderAddress,
+  type PagePlan,
+  type PagePlanSources,
 } from '@seo/shared';
 import { requireVerified, type OrgAccess } from '../auth/access';
 import { config } from '../config';
@@ -74,6 +78,7 @@ import { engineCostEstimate, ledgerCost, stageOf, summarize, titleFor } from './
 import { siteReadiness } from './readiness';
 import { siteAutomation } from './ladders';
 import { assertConsistent, recordOverride, runWarnings } from './consistency';
+import { isPagePlanRun, sitePagePlan } from './pagePlan';
 import { assertKiRunAllowed, invalidateKi, isKiStage, kiReportConds, kiTrialOf } from './ki';
 import type { FastifyRequest } from 'fastify';
 import type { Warning } from '@seo/shared';
@@ -235,6 +240,13 @@ export interface CreateRunOptions {
   req?: FastifyRequest | null;
 }
 
+/** CR23: the run's warnings with the page plan's own (a separate page chosen on purpose, another page than the ladder's, a page of another
+ *  search), each id once (the API's dry run computed them already). Pure. */
+export function withPlanWarnings(warnings: readonly Warning[], plan: readonly Warning[]): Warning[] {
+  const seen = new Set(warnings.map((w) => w.id));
+  return [...warnings, ...plan.filter((w) => !seen.has(w.id) && (seen.add(w.id), true))];
+}
+
 /** G4: the run an Idempotency-Key named in the last 24 hours, if any. */
 export async function findIdempotentRun(orgId: string, key: string): Promise<RunRow | null> {
   return (
@@ -289,13 +301,6 @@ export async function createRunWithMeta(a: OrgAccess, input: RunInput, opts: Cre
   const free = !!opts.free || kiRun.trial;
   input = ladderChoice(inputForRole(input, a.role, { planOnly: !!opts.proposalId }), auto);
 
-  // a typed keyword that is a planned page of one of the website's ladders is written as that ladder page (linked to the ladder,
-  // tracked, marked "writing" so the Content Cadence moves on), exactly like "Write now" on the Pipeline page
-  if (site && input.mode === 'keyword' && input.receiveContent && !input.ladder) {
-    const page = await plannedLadderPage(site.domain, input.keyword);
-    if (page) input = { ...input, keyword: page.keyword, ladder: page.ladder };
-  }
-
   // P1 (2026-10-20, rehearsal §4 item 1): an Auto ladder start on a website without its author profile or business facts keeps its plan, and
   // the engine holds the first page (Ladder Plan, v5/code/_readiness.js) until both are on file: the run is quoted for the plan alone, and
   // the run says so. A Manual start writes nothing anyway. A caller's own `pagesHeld` is never trusted. Unreadable profile = not decided here.
@@ -311,7 +316,24 @@ export async function createRunWithMeta(a: OrgAccess, input: RunInput, opts: Cre
   // audit log). An automatic start sends no acknowledgement, so it stops here and its caller turns it into a "Needs you" item. A repeat of a
   // request with the same Idempotency-Key is answered from its run, whatever the warnings say now.
   const replay = opts.idempotency ? await findIdempotentRun(org.id, opts.idempotency.key).catch(() => null) : null;
-  const warnings = replay ? [] : (opts.warnings ?? (await runWarnings(org, site, input, { proposal: !!opts.proposalId, auto, role: a.role })));
+  // CR23 (techand.ai 2026-11-23, PLAN.md D3): the ONE page plan of every page run on a website, whatever the caller sent. A typed keyword
+  // (Coming up, the form, an AI question, the API) that is the same search as a ladder rung is written as that ladder page (linked, tracked,
+  // marked "writing"); a rung the plan improves carries the page it improves (the ladder's Write now sent none and the engine wrote a new
+  // page at the address of a live page); a separate page only with the person's acknowledged choice. Ladder rows that cannot be read: 503,
+  // before anything is quoted or charged.
+  let pagePlan: Awaited<ReturnType<typeof sitePagePlan<Extract<RunInput, { mode: 'keyword' }>>>> | null = null;
+  // review L2: a repeat of an earlier request (same Idempotency-Key) is answered from its run: no plan, no read that could refuse it
+  if (site && !replay && input.mode === 'keyword' && isPagePlanRun(site, input)) {
+    pagePlan = await sitePagePlan(site, input);
+    input = pagePlan.input;
+    // review M6: the plan's page is checked like a typed one, before anything is quoted (the engine refuses a page off the website's host)
+    if (input.mode === 'keyword' && input.existingPageUrl && !urlOnHost(input.existingPageUrl, site.domain))
+      throw badRequest(`The existing page must be on ${site.domain} (not a subdomain)`, { existingPageUrl: `Must be a page on ${site.domain}` });
+  }
+
+  const warnings = replay
+    ? []
+    : withPlanWarnings(opts.warnings ?? (await runWarnings(org, site, input, { proposal: !!opts.proposalId, auto, role: a.role, pagePlan })), pagePlan?.warnings ?? []);
   const overridden = replay ? { ids: [] as string[], codes: [] as string[] } : assertConsistent(warnings, auto ? [] : (opts.acknowledge ?? []));
   // LADDER PACKAGE (2026-11-09, rule 3): a new keyword ladder is measured in the website's market, or in the market its keyword names, never
   // elsewhere (the engine refuses anything else before it spends: Ladder Duplicate (Words)). A keyword naming places is sent in its own
@@ -354,19 +376,29 @@ export async function createRunWithMeta(a: OrgAccess, input: RunInput, opts: Cre
     // and its ladder row (never the browser), so the publish check names a page published elsewhere; after the form's keys
     Object.assign(body, await publishedDraftAddresses(site.domain, input.contentRequestId, input.keyword).catch(() => ({})));
   }
-  if (input.mode === 'keyword' && input.ladder && site) {
+  if (input.mode === 'keyword' && input.ladder && site && !pagePlan) {
     // the ladder's links and, since P2-7, the word count its verdict set for this page (the engine clamps the brief to `ladder_words`)
     const { links, targetWords, targetUrl } = await ladderLinks(site.domain, input.ladder.id, input.ladder.rung, input.keyword);
     body.ladder_links = links;
     if (targetWords) body.ladder_words = targetWords;
     if (targetUrl) body.ladder_target_url = targetUrl;   // R15: the page keeps the URL the ladder planned for it
   }
+  // CR23 (PLAN.md D3): a page run's ladder fields and address from its plan, then the invariant on what is sent, before anything is charged
+  // (it can only fire on a bug: the plan built this body)
+  if (input.mode === 'keyword' && pagePlan) {
+    try {
+      pagePlanBody(body, input, pagePlan);
+    } catch (e) {
+      console.error(JSON.stringify({ level: 'error', msg: 'page plan contradicted by the run body', site: site?.domain, keyword: input.keyword, err: String((e as Error).message).slice(0, 300) }));
+      throw new HttpError(500, 'This page run was stopped before it started: its page and its address did not agree. Nothing was charged. Please try again, or contact us if it happens again.', 'page_plan');
+    }
+  }
   // H3 (2026-10-28, H1 open item): a refresh of a page the engine wrote itself (published, in its content log) must not read that page as
   // support for its own claims. Exact key, after everything the fuzzy pick reads; not decided when the log cannot be read.
   if (input.mode === 'keyword' && site) {
     const pageUrl = String(input.existingPageUrl || body.ladder_target_url || '');
     if (pageUrl) {
-      const log = await siteRows<ContentLogRow>('contentLog', site.domain, { sortBy: 'started_at:desc', max: 1000 }).catch(() => null);
+      const log = pagePlan ? [...pagePlan.src.logs] : await siteRows<ContentLogRow>('contentLog', site.domain, { sortBy: 'started_at:desc', max: 1000 }).catch(() => null);
       if (log) body.existing_page_ours = isOwnWrittenPage(log, pageUrl);
     }
   }
@@ -467,7 +499,7 @@ export async function createRunWithMeta(a: OrgAccess, input: RunInput, opts: Cre
 
   // a page written from the app: the content log (cadence skips it, "waiting to publish", the publish check finds it) and, for a
   // ladder page, the ladder row (no longer "planned"), the same bookkeeping the cadence and the ladder runs do inside n8n
-  if (input.mode === 'keyword' && input.receiveContent && site) await recordPageInEngine(site, input, accepted.requestId ?? '').catch(() => undefined);
+  if (input.mode === 'keyword' && input.receiveContent && site) await recordPageInEngine(site, input, accepted.requestId ?? '', pagePlan?.plan ?? null).catch(() => undefined);
 
   // a ladder started outside its proposal closes the website's waiting proposal, so the autopilot does not start a second one on top
   if (input.mode === 'ladder' && site && !opts.proposalId) await closeProposalsForLadder(site.id, input.keyword, accepted.id, user.id).catch(() => undefined);
@@ -594,7 +626,7 @@ export function aiTargetWritingUpdate(
   };
 }
 
-async function recordPageInEngine(site: SiteRow, input: Extract<RunInput, { mode: 'keyword' }>, requestId: string) {
+async function recordPageInEngine(site: SiteRow, input: Extract<RunInput, { mode: 'keyword' }>, requestId: string, plan: PagePlan | null = null) {
   const now = new Date().toISOString();
   const opening = {
     // R-K5 + client report 2026-11-16: a ladder page, an AI page (ai_answer / ai_refresh), an approved suggestion's kind, else the app's own
@@ -639,8 +671,18 @@ async function recordPageInEngine(site: SiteRow, input: Extract<RunInput, { mode
         { columnName: 'ladder_id', condition: 'eq', value: input.ladder.id },
         { columnName: 'keyword', condition: 'eq', value: input.keyword },
       ],
-      { status: 'writing' },
+      ladderRowAtStart(plan),
     );
+}
+
+/**
+ * CR23 (PLAN.md D3): what the ladder row says once its page run starts: `writing`, and, when the person chose a separate page on purpose,
+ * the new page's own address and why (the page it would have improved stays live). Pure; tested.
+ */
+export function ladderRowAtStart(plan: Pick<PagePlan, 'choice' | 'targetUrl' | 'insteadOf'> | null): Record<string, unknown> {
+  if (!plan || plan.choice !== 'new' || !plan.insteadOf || !/^https?:\/\/\S+$/i.test(plan.targetUrl)) return { status: 'writing' };
+  const p = (u: string) => u.replace(/^https?:\/\/[^/]+/i, '') || '/';
+  return { status: 'writing', page_exists: false, target_url: plan.targetUrl, target_why: `you chose a separate page at ${p(plan.targetUrl)}; ${p(plan.insteadOf)} stays live, and the two pages answer the same search` };
 }
 
 /**
@@ -739,14 +781,6 @@ export async function expireStaleRuns(): Promise<number> {
   return rows.length;
 }
 
-/** Internal links of a ladder page, as the Content Cadence builds them: the top page (hub) and a sibling on the same rung. */
-export async function plannedLadderPage(domain: string, keyword: string): Promise<{ keyword: string; ladder: { id: string; rung: number; head: string; pageNo: number } } | null> {
-  const rowsOf = await siteRows<LadderRow>('ladders', domain, { max: 1000, fresh: true }).catch(() => [] as LadderRow[]);
-  const k = normKeyword(keyword);
-  const r = rowsOf.find((l) => l.ladder_id && normKeyword(l.keyword) === k && String(l.status || 'planned') === 'planned');
-  return r ? { keyword: r.keyword, ladder: { id: r.ladder_id, rung: Number(r.rung) || 0, head: r.head_keyword || '', pageNo: Number(r.page_no) || 0 } } : null;
-}
-
 export interface LadderPageLink {
   url: string;
   path: string;
@@ -802,15 +836,34 @@ export function ladderPageContext(
  * the weekly pages and Coming up give one address for one rung.
  */
 export function ladderAddressOf(logs: readonly ContentLogRow[], ladders: readonly LadderRow[], pages: readonly SitePageRow[]): (r: LadderRow) => string {
-  const ev = LRU.folderEvidence(logs, ladders, pages);
-  const memo = new Map<string, ReturnType<typeof LRU.folderFor>>();
-  const fo = (r: LadderRow) => {
-    const type = LRU.rowType(r);
-    const k = LRU.classOf(type);
-    if (!memo.has(k)) memo.set(k, LRU.folderFor(type, ev));
-    return memo.get(k)!;
-  };
-  return (r) => LRU.folderAddress(r, fo(r)) || r.target_url;
+  return ladderAddress(logs, ladders, pages);   // CR23: one copy, shared with the page plan (shared/src/page-plan.ts)
+}
+
+/**
+ * CR23 (PLAN.md D3): the engine body of a page run with its plan: the ladder's links and word target (from the rows read for the plan), the
+ * address the page is written at (`ladder_target_url`: an improved page keeps its own address, a separate page chosen on purpose gets its
+ * own), then assertPagePlan on the result. Mutates and returns `body`; throws PagePlanError on a contradiction. Pure (no read).
+ */
+export function pagePlanBody(
+  body: Record<string, unknown>,
+  input: { keyword: string; ladder?: { id: string; rung: number } | null },
+  pp: { plan: PagePlan; body: { existing_page_url: string; ladder_target_url?: string; page_choice?: 'new' }; src: PagePlanSources },
+): Record<string, unknown> {
+  if (input.ladder) {
+    const { links, targetWords } = ladderLinksFrom(pp.src, input.ladder.id, input.ladder.rung, input.keyword);
+    body.ladder_links = links;
+    if (targetWords) body.ladder_words = targetWords;
+    if (pp.body.ladder_target_url) body.ladder_target_url = pp.body.ladder_target_url;
+    else delete body.ladder_target_url;
+  }
+  assertPagePlan(body, pp.plan);
+  return body;
+}
+
+/** CR23: the links and word target of a ladder page from rows already read for its page plan (one read, not two). Pure. */
+export function ladderLinksFrom(src: PagePlanSources, ladderId: string, rung: number, keyword: string): { links: LadderPageLink[]; targetWords: number; targetUrl: string } {
+  const rowsOf = src.ladders.filter((r) => r.ladder_id === ladderId);
+  return ladderPageContext(rowsOf, rung, keyword, ladderAddressOf(src.logs, src.ladders, src.pages));
 }
 
 async function ladderLinks(domain: string, ladderId: string, rung: number, keyword: string): Promise<{ links: LadderPageLink[]; targetWords: number; targetUrl: string }> {

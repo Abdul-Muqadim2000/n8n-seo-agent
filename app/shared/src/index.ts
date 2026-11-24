@@ -61,6 +61,7 @@ export * from './cycle-clock'; // the per-website cycle's clock (v5/code/_cycle.
 export * from './ladder-rules';   // LADDER PACKAGE (2026-11-09): the engine's ladder rules (v5/code/_ladder_rules.js), generated: market lock, rung reasons, stuck rungs
 export * from './site-pages';   // CR23 (2026-11-23): the engine's page action and site pages (v5/code/_site_pages.js), generated
 export * from './ladder-ways';   // CR23-L (2026-11-23): a ladder with no pages left: its ways forward (candidates, the new rung's row, the panel's data)
+export * from './page-plan';   // CR23 (2026-11-23, PLAN.md D1-D3): one page plan for every page run (improve which page, or a new page), the engine's SP kit
 export * from './competitor-roles';   // CR17-F (2026-11-17): the engine's one competitor role classifier (v5/code/_competitors.js), generated: roles, one list, AI named split
 export * from './fit-gate';  // the engine's fit gate (v5/code/_fit_gate.js), generated from the kit by build_v4.py (KW-PARITY), the same code
 export * from './search-advice';   // F-10 (2026-11-12): the fit gate + address searches + the client's brand names, for every keyword list Recommendations shows

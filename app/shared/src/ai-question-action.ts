@@ -19,7 +19,8 @@ import { PAGE_TYPE_VALUES, type PageType } from './constants';
 import { LRU } from './ladder-rules';
 import { isoOfCountry, placesIn } from './markets';
 import { aiDay, aiPagePath, type AiTargetState } from './ai-target-status';
-import type { ContentLogRow, LadderRow } from './tables';
+import type { ContentLogRow, LadderRow, SitePageRow } from './tables';
+import { ATTACHABLE_RUNG, rungPagePlan } from './page-plan';
 
 const S = (v: unknown) => (v == null ? '' : String(v));
 const low = (v: unknown) => S(v).toLowerCase().replace(/\s+/g, ' ').trim();
@@ -82,6 +83,9 @@ export interface AiWrittenPage {
   ladderHead?: boolean;
   /** CR17 (Q3): when the page went live (the content log's published_at), '' when unknown */
   publishedAt?: string;
+  /** CR23 (techand.ai 2026-11-23): a keyword-ladder page still to write (status 'planned') that improves this live page of the website: the
+   *  ladder already owns the search, so a question of that search improves this page, never a separate answer page */
+  improves?: string;
 }
 export interface AiQuestionInputs {
   prompts?: readonly AiPromptLike[];
@@ -261,7 +265,7 @@ export function aiSearchOwner(keyword: string, pages: readonly AiWrittenPage[], 
 
 const urlKeyQ = (u: unknown) => LRU.urlKey(S(u));
 type LogLike = Partial<Pick<ContentLogRow, 'keyword' | 'status' | 'published_url' | 'published_at' | 'started_at' | 'source' | 'rung' | 'request_id' | 'ladder_id'>>;
-type LadderLike = Partial<Pick<LadderRow, 'keyword' | 'status' | 'target_url' | 'rung' | 'head_keyword' | 'ladder_id'>>;
+type LadderLike = Partial<Pick<LadderRow, 'keyword' | 'status' | 'target_url' | 'rung' | 'head_keyword' | 'ladder_id' | 'page_exists'>>;
 
 /**
  * The website's pages for every AI-question decision, built ONCE by the server and handed to the AI visibility page, Recommendations and the
@@ -280,6 +284,8 @@ export function aiQuestionPages(o: {
   moves?: readonly { from: string; to: string }[];
   now?: number;
   inFlightHours?: number;
+  /** CR23: the website's market, for the ladder rungs' page plan (another market's rung owns no question here) */
+  market?: string;
 }): AiWrittenPage[] {
   const now = o.now ?? Date.now();
   const hours = o.inFlightHours ?? 6;
@@ -313,6 +319,22 @@ export function aiQuestionPages(o: {
     // the content log already holds this page (same search, same address, or the same search still on its way)
     if (out.some((w) => LRU.sameSearch(low(w.keyword), low(r.keyword)) && (!url || !S(w.publishedUrl) || urlKeyQ(w.publishedUrl) === urlKeyQ(url)))) continue;
     add({ keyword: S(r.keyword), status: st === 'published' ? 'published' : st === 'writing' ? 'writing' : st, publishedUrl: url, startedAt: '', source: 'ladder', ...(LRU.isHeadRow(r) ? { ladderHead: true } : {}) });
+  }
+  // CR23: a planned ladder page that improves a live page of the website owns its search (run 13215 wrote "crm service provider in uae" as a
+  // separate guide while the CRM ladder planned to improve /dynamics-365-crm-uae for "crm service provider"); a "-2" copy points at its original
+  // review L4: the rung's own page plan (page-plan.ts rungPagePlan, the server guarantee's rule), the rungs a question's run is written as
+  const planSrc = { ladders: (o.ladders ?? []) as LadderRow[], logs: o.logs as ContentLogRow[], pages: [] as SitePageRow[], market: S(o.market) };
+  for (const r of o.ladders ?? []) {
+    const st = S(r.status) || 'planned';
+    if (!S(r.keyword) || !ATTACHABLE_RUNG.has(st) || !S(r.target_url)) continue;
+    let improves = '';
+    try {
+      const plan = rungPagePlan(r as LadderRow, planSrc);
+      improves = plan.action === 'improve' ? follow(plan.existingPageUrl) : '';
+    } catch {
+      improves = '';
+    }
+    if (improves) out.push({ keyword: S(r.keyword), status: 'planned', publishedUrl: '', startedAt: '', source: 'ladder', improves, ...(LRU.isHeadRow(r) ? { ladderHead: true } : {}) });
   }
   return out.slice(0, 600);
 }
@@ -509,6 +531,14 @@ export function aiQuestionAction(ref: AiQuestionRef, inputs: AiQuestionInputs = 
     return out('publish', { note: 'The page for this question is written and waiting to be published.' });
   }
 
+  // 2b. CR23: a keyword ladder plans to improve a live page for this search (its page still to write): that page is the question's page,
+  // whatever the stored target planned (one search, one page; the ladder's main page covers every question that carries its keyword)
+  const plannedFor = aiSearchOwner(keyword, written.filter((w) => S(w.status) === 'planned' && S(w.improves)).map((w) => ({ ...w, publishedUrl: S(w.improves) })), inputs.market, inputs.ladderHeads);
+  if (plannedFor) {
+    refreshUrl = S(plannedFor.publishedUrl);
+    return out('improve', { note: `Your keyword ladder plans to improve ${aiPagePath(refreshUrl)} for "${plannedFor.keyword}", the same search. Improve it so it also answers this question, instead of writing a second page.`, refresh: refreshUrl, basis: 'owner' });
+  }
+
   // 3. a planned refresh of a page of the website
   if (refreshUrl) return out('improve', { note: `We improve ${aiPagePath(refreshUrl)} so it answers this question.`, basis: target ? 'target' : '' });
 
@@ -522,7 +552,7 @@ export function aiQuestionAction(ref: AiQuestionRef, inputs: AiQuestionInputs = 
   // 5. a page for the same search is being written or waits to be published: no second page
   // (a `started` row older than a day is a run that stopped without a page, never a page on its way)
   const stale = (w: AiWrittenPage) => S(w.status) === 'started' && Date.now() - Date.parse(S(w.startedAt) || '1970-01-01') >= 864e5;
-  const pending = written.find((w) => !isLive(w) && !stale(w) && keyword && LRU.sameSearch(low(w.keyword), keyword));
+  const pending = written.find((w) => S(w.status) !== 'planned' && !isLive(w) && !stale(w) && keyword && LRU.sameSearch(low(w.keyword), keyword));
   if (pending) return out('none', { note: `A page for "${pending.keyword}" is already written or being written. Publish it first, then improve it for this question.`, basis: 'pending' });
   return out('write', { basis: target ? 'target' : '' });
 }

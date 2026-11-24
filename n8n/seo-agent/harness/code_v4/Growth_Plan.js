@@ -1919,7 +1919,7 @@ const LRU = (() => {
   const wordsKey = (kw) => [...new Set(low(kw).split(/[^a-z0-9؀-ۿ]+/).filter(t => t && !JOIN.has(t)).map(t => t.length > 3 ? t.replace(/ies$/, 'y').replace(/([^s])s$/, '$1') : t))].sort().join(' ');
   // CR23 (D2, 2026-11-23, techand.ai: "crm service provider" and "crm service provider in uae" were two searches, so two guides and the service
   // page they were meant to improve went live for one search): with a `market` (ISO-2 or country name), the words naming that market's OWN
-  // country ("uae", "emirates", "united arab emirates" for AE) are dropped from both sides first. A city stays a word ("crm dubai" is not "crm")
+  // country ("uae", "the emirates", "united arab emirates" for AE; never a bare "emirates") are dropped from both sides first. A city stays a word ("crm dubai" is not "crm")
   // and another country is another search ("crm service provider saudi arabia"). No market: every word kept, as before.
   const sameSearch = (a, b, market) => { const x = low(a), y = low(b); if (!x || !y) return false; if (x === y) return true;
     if (S(market)) { const ka = marketKey(x, market); return !!ka && ka === marketKey(y, market); }
@@ -2189,7 +2189,9 @@ const LRU = (() => {
   // a UAE website). `market`: ISO-2 or a country name; with none given a question that names a place is not covered by a head that names none.
   const isoOfM = (m) => { const x = S(m).trim(); if (/^[A-Za-z]{2}$/.test(x)) return x.toUpperCase(); const k = Object.keys(CFG.countries).find(c => low(CFG.countries[c]) === low(x)); return k || ''; };
   // CR23 (D2): the words that name a market's own country (the usual short forms too); "us" alone is not one (contact us)
-  CFG.market_words = { AE: ['united arab emirates', 'the emirates', 'emirates', 'uae'], SA: ['kingdom of saudi arabia', 'saudi arabia', 'saudi', 'ksa'],
+  // CR23 integration (owner decision 2026-11-24): no bare "emirates" (an airline's brand: "emirates airline crm" is not "airline crm"); the
+  // phrases "united arab emirates" / "the emirates" are removed as a whole
+  CFG.market_words = { AE: ['united arab emirates', 'the emirates', 'uae'], SA: ['kingdom of saudi arabia', 'saudi arabia', 'saudi', 'ksa'],
     US: ['united states of america', 'united states', 'usa', 'america'], GB: ['united kingdom', 'great britain', 'britain', 'uk'], CA: ['canada'], AU: ['australia'],
     NZ: ['new zealand', 'nz'], IE: ['ireland'], PK: ['pakistan'], IN: ['india'], SG: ['singapore'], ZA: ['south africa'], DE: ['germany', 'deutschland'], FR: ['france'],
     ES: ['spain'], IT: ['italy'], NL: ['netherlands', 'holland'], BR: ['brazil'], MX: ['mexico'] };
@@ -2979,11 +2981,13 @@ for (const s of sites) {
   // PLAN D2: the words naming the website's OWN country are dropped, a city stays a search of its own ("crm service provider dubai" and "... abu
   // dhabi" are two searches; "best crm service providers in the uae" and "crm service provider uae" are one). E1's LRU.sameSearch(a, b, market) is
   // that rule once it lands; until then the city check below keeps the question rule (which reads every UAE place as the UAE) from merging cities.
-  const OWN_COUNTRY_WORDS = { AE: ['uae', 'u.a.e', 'emirates', 'united arab emirates'], SA: ['ksa', 'saudi', 'saudi arabia'], GB: ['uk', 'united kingdom', 'britain', 'great britain'], US: ['us', 'usa', 'united states', 'america'] };
+  const OWN_COUNTRY_WORDS = { AE: ['uae', 'u.a.e', 'united arab emirates', 'the emirates'], SA: ['ksa', 'saudi', 'saudi arabia'], GB: ['uk', 'united kingdom', 'britain', 'great britain'], US: ['us', 'usa', 'united states', 'america'] };
   const mIsoQ = (() => { const m = String(market || '').trim(); if (/^[A-Za-z]{2}$/.test(m)) return m.toUpperCase(); const cs = (LRU.CFG && LRU.CFG.countries) || {}; return Object.keys(cs).find(k => String(cs[k]).toLowerCase() === m.toLowerCase()) || ''; })();
   const ownCountryQ = new Set([String(LRU.countryName ? LRU.countryName(mIsoQ) : '').toLowerCase(), ...(OWN_COUNTRY_WORDS[mIsoQ] || [])].filter(Boolean));
   const cityKeyQ = (kw) => { let ps = []; try { ps = typeof fitPlaces === 'function' ? fitPlaces(kw) : []; } catch (e) { ps = []; } return ps.map(p => String(p.word || '').toLowerCase()).filter(w => w && !ownCountryQ.has(w)).sort().join('|'); };
-  const sameSearchQ = (a, b) => !!String(a || '').trim() && !!String(b || '').trim() && cityKeyQ(a) === cityKeyQ(b) && (LRU.sameQuestion(a, b) || LRU.sameSearch(a, b, market));
+  // CR23 integration (HANDOFF_F (4)): the kit's market-aware rule first (E1, PLAN D2: cities stay searches of their own), then the question rule
+  // (scaffolding such as "best" / "top" out) only when both name the same cities
+  const sameSearchQ = (a, b) => !!String(a || '').trim() && !!String(b || '').trim() && (LRU.sameSearch(a, b, market) || (cityKeyQ(a) === cityKeyQ(b) && LRU.sameQuestion(a, b)));
   // CR23-F (client report 2026-11-23, techand.ai; INV_1 T4 / G5): a question is never parked on a page of ANOTHER search. The ERP cost question
   // "dynamics erp cost uae" was matched to our CRM guide /insights/dynamics-365-crm-uae (its Search Console queries carry "dynamics", "cost" and
   // "uae") and settled "already answered, up to date", so it was never worked. A page we wrote or a ladder holds belongs to its own search: it

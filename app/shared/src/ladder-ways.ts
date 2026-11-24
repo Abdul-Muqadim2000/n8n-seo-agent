@@ -15,14 +15,15 @@ import { fitGate, type FitContext } from './fit-gate';
 import { keywordTokens } from './ladders';
 import { LRU } from './ladder-rules';
 import { SP } from './site-pages';
+import { sameSearchIn } from './page-plan';
 import type { ContentLogRow, LadderRow, SitePageRow } from './tables';
 
 const S = (v: unknown) => (v == null ? '' : String(v).trim());
 const urlKey = (u: unknown) => LRU.urlKey(S(u));
 const pathOf = (u: string) => S(u).replace(/^https?:\/\/[^/]+/i, '') || '/';
 
-/** One search, market-aware when the kit is (PLAN D2 adds the market to LRU.sameSearch; until then the third argument is ignored). */
-export const sameSearchIn = (a: string, b: string, market?: string): boolean => (LRU.sameSearch as (a: string, b: string, m?: string) => boolean)(a, b, market);
+/** One search in the website's market (PLAN D2): page-plan.ts' sameSearchIn, the kit's LRU.sameSearch(a, b, market); re-exported, one binding. */
+export { sameSearchIn };
 
 /** The rung a supporting page of this buyer's stage sits on: comparing / hiring 3 (closest to the main page), a solution 2, learning 1. */
 export function rungForStage(stage: string): number {

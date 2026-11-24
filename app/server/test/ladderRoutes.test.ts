@@ -25,6 +25,7 @@ vi.mock('../src/n8n/client', () => ({
   deleteRows: vi.fn(async (table: string, filters: unknown[]) => (n8n.deletes.push({ table, filters }), true)),
   ensureTable: vi.fn(async () => 'tbl'),
   insertRows: vi.fn(async (table: string, rows: Record<string, unknown>[]) => (n8n.inserts.push({ table, rows }), true)),
+  rows: vi.fn(async () => []),   // CR23-L: Add to my ladder reads the page inventory (seo_pages) for the new page's address
   invalidateSite: vi.fn(),
 }));
 // keyword-first: the level is mirrored on the website, the change is audited, the forecast follows it

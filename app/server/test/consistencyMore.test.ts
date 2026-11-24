@@ -236,8 +236,11 @@ describe('settings, "Add to my ladder" and integrations', () => {
     t.tables.ladders!.push({ ladder_id: 'lad_einv', domain: s.domain, site_id: n8nSiteId(s.domain), head_keyword: 'e invoicing uae', keyword: 'e invoicing uae', rung: 4, page_no: 1, status: 'planned', country: 'United Arab Emirates' });
     const r = await co.c.post(`${base(co, s.id)}/ladders/lad_d365/keywords`, { keyword: 'e-invoicing in the uae' });
     expect([r.status, r.body.needsAcknowledge]).toEqual([409, ['money.ladder_add_overlap:e invoicing in the uae:lad_einv']]);
+    // CR23 (PLAN: one search, one page): "e-invoicing in the uae" IS the other ladder's search ("e invoicing uae"), so the acknowledgement does
+    // not make a second page of it: the add is refused with the reason (was: accepted after the overlap question)
     const ok = await co.c.post(`${base(co, s.id)}/ladders/lad_d365/keywords`, { keyword: 'e-invoicing in the uae', acknowledge: r.body.needsAcknowledge });
-    expect([ok.status, ok.body.error, ok.body.needsAcknowledge]).toEqual([200, undefined, undefined]);
+    expect([ok.status, ok.body.code]).toEqual([409, 'duplicate_keyword']);
+    expect(ok.body.error).toMatch(/one search needs one page/);
   });
 
   it('S7: weekly pages off under an Auto ladder with pages left; nothing reaches the engine until answered', async () => {

@@ -191,6 +191,9 @@ export function buildN8nPayload(input: RunInput, site: SiteContext | null, d: De
         // W0-D (2026-10-29): the client chose "Write it anyway" on a held page (exact key, after the fuzzy-matched head; Normalize Input passes it
         // through as hold_ack: { score }, harness S23)
         ...(input.holdAck ? { hold_ack: { score: input.holdAck.score ?? null } } : {}),
+        // CR23 (2026-11-23, PLAN.md D3): a separate page chosen on purpose (acknowledged): the engine writes a new page at its own address,
+        // never onto the page the plan would improve. Exact key, LAST in the keyword body (Normalize Input passes it through as page_choice)
+        ...(input.pageChoice === 'new' ? { page_choice: 'new' } : {}),
       };
     }
 

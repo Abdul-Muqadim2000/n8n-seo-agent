@@ -167,6 +167,10 @@ import {
   checkinNotIndexed,
   trackedKeywordsLine,
   trackedKeywordsOf,
+  rungPagePlan,
+  WRITABLE_RUNG,
+  type SitePageRow,
+  n8nSiteId,
 } from '@seo/shared';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
@@ -670,7 +674,7 @@ export function rankSeries(rows: RankHistoryRow[]): { history: RankPoint[]; late
 
 export async function rankingsData(site: SiteRow): Promise<RankingsData> {
   const d = site.domain;
-  const [ladderRows, history, profiles, rkMons, kiComps] = await Promise.all([
+  const [ladderRows, history, profiles, rkMons, kiComps, planLogs, planPages] = await Promise.all([
     siteRows<LadderRow>('ladders', d, { max: 1000 }),
     siteRows<RankHistoryRow>('rankHistory', d, { sortBy: 'checked_at:asc', max: 5000 }),
     // B6 (pre-launch run 2026-10-21): the rungs the profile hold keeps from being written say so, as the Pipeline does
@@ -678,8 +682,21 @@ export async function rankingsData(site: SiteRow): Promise<RankingsData> {
     // CR17-F: the client's competitor choices, for the role of each site above you
     siteRows<MonitorsRow>('monitors', d, { max: 5 }).catch(() => [] as MonitorsRow[]),
     kiCompetitorRows(d),
+    // CR23 (PLAN.md D1): a rung's page plan (improve which page, or a new page), the run's own rule
+    siteRows<ContentLogRow>('contentLog', d, { sortBy: 'started_at:desc', max: 1000 }).catch(() => [] as ContentLogRow[]),
+    tableRows<SitePageRow>('pages', { filters: [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(d) }], max: 3000 }).catch(() => [] as SitePageRow[]),
   ]);
   const rkCtx = competitorSiteOf(site, Array.isArray(rkMons) ? rkMons[0] : undefined, kiComps);
+  const planSrc = { ladders: ladderRows, logs: planLogs, pages: planPages, market: String(site.country ?? ''), domain: d };
+  const improvesOf = (r: LadderRow): string => {
+    if (!WRITABLE_RUNG.has(s(r.status))) return '';
+    try {
+      const p = rungPagePlan(r, planSrc);
+      return p.action === 'improve' ? p.existingPageUrl : '';
+    } catch {
+      return '';
+    }
+  };
   const histBy = new Map<string, RankHistoryRow[]>();
   for (const h of history) {
     const k = `${h.ladder_id}|${s(h.keyword).toLowerCase()}`;
@@ -709,6 +726,7 @@ export async function rankingsData(site: SiteRow): Promise<RankingsData> {
           pageType: s(r.page_type),
           targetUrl: s(r.target_url),
           pageExists: b(r.page_exists),
+          existingPageUrl: improvesOf(r),
           status: s(r.status) || 'planned',
           months: s(r.months),
           latestPosition: series.latest,
@@ -2108,7 +2126,7 @@ export function aiDecisionInputs(o: {
 }): AiQuestionInputs & { written: AiWrittenPage[]; ladderHeads: string[]; nextAiCheck: string } {
   const now = o.now ?? Date.now();
   const ladders = (o.ladders ?? []).filter((l) => !['archived', 'deleted', 'removed'].includes(s(l.status)));
-  const written = aiQuestionPages({ logs: o.logs, ladders, aiRuns: o.aiRuns?.questions, failed: o.aiRuns?.failed, moves: aiPermanentMoves(o.moves ?? []), now, inFlightHours: PAGE_IN_FLIGHT_HOURS });
+  const written = aiQuestionPages({ logs: o.logs, ladders, aiRuns: o.aiRuns?.questions, failed: o.aiRuns?.failed, moves: aiPermanentMoves(o.moves ?? []), now, inFlightHours: PAGE_IN_FLIGHT_HOURS, market: o.market });
   const ladderHeads = [...new Set(ladders.map((l) => s(l.head_keyword).toLowerCase().trim()).filter(Boolean))];
   return { written, ladderHeads, market: o.market, nextAiCheck: o.nextAiCheck ?? '' };
 }

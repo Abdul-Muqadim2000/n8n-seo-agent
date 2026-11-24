@@ -58,13 +58,13 @@ const ms = (v: unknown): number => {
 /** Words naming a market's OWN country: dropped before two searches are compared ("crm service provider in uae" = "crm service provider" for
  *  a UAE website). Cities and regions stay words ("crm dubai" is another search), and another country stays a word. */
 const COUNTRY_WORDS: Record<string, string[]> = {
-  AE: ['united arab emirates', 'u.a.e.', 'u.a.e', 'uae', 'emirates'],
+  AE: ['united arab emirates', 'the emirates', 'u.a.e.', 'u.a.e', 'uae'],   // no bare "emirates" (an airline's brand), as the kit
   SA: ['kingdom of saudi arabia', 'saudi arabia', 'ksa', 'saudi'],
   US: ['united states of america', 'united states', 'u.s.a.', 'u.s.a', 'usa'],
   GB: ['united kingdom', 'great britain', 'britain', 'u.k.', 'u.k', 'uk'],
 };
-/** ISO-2 of a market given as ISO-2 or a country name ('' when unknown). */
-export function marketIso(market: string | null | undefined): string {
+/** ISO-2 of a market given as ISO-2 or a country name ('' when unknown). Module-local (page-plan.ts exports the barrel's marketIso). */
+function marketIso(market: string | null | undefined): string {
   const m = str(market);
   if (!m) return '';
   return COUNTRIES.find((c) => c.iso === m.toUpperCase() || c.name.toLowerCase() === m.toLowerCase())?.iso ?? '';

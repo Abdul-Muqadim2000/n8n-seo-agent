@@ -168,7 +168,8 @@ export default function PipelinePage() {
               why: it.why,
               pageType: it.pageType,
               existingPageUrl: it.existingPageUrl,
-              ladder: null,
+              // CR23: a ladder page stays a ladder page (the server completes the head and the page number from the row, and its page plan)
+              ladder: it.ladderId ? { id: it.ladderId, rung: it.rung, head: '', pageNo: 0 } : null,
               aiTarget: it.aiTarget ? { ...it.aiTarget } : null,
               source: it.source,
               credits: it.credits,

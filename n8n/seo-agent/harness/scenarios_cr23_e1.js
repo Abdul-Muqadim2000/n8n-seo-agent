@@ -76,6 +76,10 @@ module.exports = async (ctx) => {
     const got = rows.map(([a, b, m]) => LRU.sameSearch(a, b, m));
     console.log('   ->', J(rows.map((r, i) => [r[0], r[1], r[2], got[i]])));
     check('the same search in the market\'s own country, never across a city or another country', rows.every((r, i) => got[i] === r[3]), J(got));
+    // CR23 integration (owner decision 2026-11-24): no bare "emirates" in the UAE's own words (an airline's brand); the phrases stay
+    check('"emirates airline crm" is not "airline crm"; "crm service provider in uae" is "crm service provider"; "crm in the emirates" is "crm" (AE)',
+      LRU.sameSearch('emirates airline crm', 'airline crm', 'AE') === false && LRU.sameSearch('crm service provider in uae', 'crm service provider', 'AE') === true
+      && LRU.sameSearch('crm in the emirates', 'crm', 'AE') === true, J([LRU.sameSearch('emirates airline crm', 'airline crm', 'AE'), LRU.sameSearch('crm in the emirates', 'crm', 'AE')]));
     check('no market: every word counts, as before (the cadence, Ladder Plan and the app callers that pass none are unchanged)', LRU.sameSearch('crm service provider', 'crm service provider in uae') === false
       && LRU.sameSearch('CRM Service Provider', 'crm service providers') === true, '');
     check('ownerOf and oneUrl take the market too', typeof LRU.marketKey === 'function' && LRU.ownerOf(X, 'crm service provider', [{ url: X, keyword: 'crm service provider in uae' }], [], 'AE') === null
