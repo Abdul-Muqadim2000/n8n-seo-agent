@@ -135,7 +135,8 @@ module.exports = async (ctx) => {
       && LRU.questionPage('best crm service provider uae', { keyword: 'crm service provider', rung: 4 }, 'AE') === true && LRU.questionPage('best crm service provider uae', { keyword: 'crm service provider', rung: 2 }, 'AE') === false, '');
     for (const f of ['Cadence_Plan.js', 'Growth_Plan.js', 'AI_Target_Settle.js', 'AI_Target_Settle_Idle_.js', 'Parse_Verdict.js']) {
       const src = fs.readFileSync(path.join(CODE, f), 'utf8');
-      check('L5: ' + f + ' asks LRU.questionPage, and no node keeps its own coversHead rule', /LRU\.questionPage\(/.test(src) && !/LRU\.coversHead\(/.test(src.replace(/const LRU = \(\(\) => \{[\s\S]*?\n\}\)\(\);/, '')), f);
+      // CR23 integration: the shared site-pages kit (SP, section 202) is cut out too: its mayRefresh asks the one LRU.coversHead rule, it is not a node's own
+      check('L5: ' + f + ' asks LRU.questionPage, and no node keeps its own coversHead rule', /LRU\.questionPage\(/.test(src) && !/LRU\.coversHead\(/.test(src.replace(/const LRU = \(\(\) => \{[\s\S]*?\n\}\)\(\);/, '').replace(/const SP = \(\(\) => \{[\s\S]*?\n\}\)\(\);/, '')), f);
     }
     const am = fs.readFileSync(path.join(CODE, 'AI_Metrics.js'), 'utf8');
     check('L6: AI Metrics types a refresh with LRU.isBlog (the cadence\'s and the app\'s rule): /academy/ and /stories/ pages are guides too', /LRU\.isBlog\(/.test(am) && kitFrom('AI_Metrics.js', 'LRU').isBlog('https://x.example/academy/ai-cost') === true, '');
