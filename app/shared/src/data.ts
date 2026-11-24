@@ -315,7 +315,12 @@ export interface ContentItem {
   /** prod 2026-11-10: the old address this page improves now redirects permanently to it, as our daily check of the website saw */
   moved?: { from: string; at: string } | null;
   /** prod 2026-11-10: the page was planned as an update of the home page and went live as a page of its own (the home page stays) */
-  ownPageFromHome?: boolean;
+  ownPageFromHome?: boolean;  /** CR23 (client report 2026-11-23, PLAN D5): the live page this page was written to improve ('' or absent: a new page), from the content
+   *  log and its ladder row (search-duplicates.ts draftAddressesOf); the "I published it" form warns when it is sent elsewhere */
+  improvesUrl?: string;
+  /** CR23: the planned address of a new ladder page, and the slug the run planned (absent: none known) */
+  plannedUrl?: string;
+  plannedSlug?: string;
 }
 
 /** prod 2026-11-10: one publish check of a live page (the `published` report of "I published a page" / Re-check page). */

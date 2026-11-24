@@ -670,6 +670,54 @@ export const GUIDES = [
     related: ['redirect-broken-page', 'index-coverage'],
     keywords: ['redirect', '301', 'improved page', 'new address', 'duplicate', 'two pages', 'merge'],
   },
+  // CR23 (client report 2026-11-23, techand.ai): two pages of one search (ours, or a copy), the step `indexing:merge` with its kind
+  {
+    id: 'two-pages-one-search',
+    area: 'website',
+    title: 'Make one page of two pages that answer the same search',
+    why: 'Two pages of your website answer the same search (or one is a copy of the other, such as an address ending in -2). They compete with each other in Google, and neither ranks as well as one page would. Keeping one page and redirecting the other to it gives that page the visits, the links and the ranking of both.',
+    where: 'Your website editor and its redirect settings',
+    who: 'Whoever manages your website or its content',
+    minutes: 20,
+    vars: [V.domain, V.brokenUrl, V.redirectTo],
+    steps: [
+      {
+        title: 'Check which page to keep',
+        body: 'The step on your Pipeline names the page to keep for each pair: the one Google already shows, else the page your keyword ladder tracks, else the older one, and never a copy. You can keep the other one instead; the check accepts either.',
+        copy: [
+          { label: 'Page to keep', value: '{{redirectTo}}' },
+          { label: 'Page to redirect', value: '{{brokenUrl}}' },
+        ],
+      },
+      {
+        title: 'Move what is worth keeping into the page you keep',
+        body: 'Read both pages. Copy any section, figure, example or question the kept page lacks into it, and keep its title and main heading for the search. A copy (an address ending in -2 or -copy) usually has nothing to move.',
+      },
+      {
+        title: 'Redirect the other page to it with a permanent (301) redirect',
+        body: 'Use a 301 (or 308), not a 302: a temporary redirect tells Google the old page is coming back.',
+        choices: [
+          { label: 'WordPress', body: 'A redirect plugin (Redirection, Rank Math or Yoast Premium): paste the old path as the source and the kept page as the target, type 301.' },
+          { label: 'Shopify', body: 'Online Store > Navigation > URL redirects > Create URL redirect. Shopify only redirects an address that no longer opens, so unpublish the old page first.' },
+          { label: 'Webflow', body: 'Site settings > Publishing > 301 redirects. Add the old path and the kept path, then publish the site.' },
+          { label: 'Wix / Squarespace', body: 'Wix: SEO > URL redirect manager. Squarespace: Settings > Developer tools > URL mappings, one line `/old-path -> /kept-path 301`.' },
+          { label: 'Apache / nginx / Next.js', body: 'Apache: `Redirect 301 /old-path https://{{domain}}/kept-path` in `.htaccess`. nginx: a `return 301` in a `location` block. Next.js: `redirects()` in `next.config.js` with `permanent: true`.' },
+        ],
+      },
+      {
+        title: 'Point your own links at the kept page',
+        body: 'Change menus and links inside your other pages that still point at the redirected address, and take that address out of your sitemap.',
+      },
+      { title: 'Press "I\'ve done it, check now"', body: 'It is on the Pipeline under Steps on your website. We open each redirected address, follow the redirect and check that it is permanent and lands on the kept page, and we check again every day.' },
+    ],
+    done: 'The step shows Done on the Pipeline. Google moves to the kept page when it reads the redirected address again; the Indexing page then shows that address as a redirect, which is normal.',
+    trouble: [
+      { q: 'The check says the redirect is temporary', a: 'Your redirect answers 302 or 307. Change its type to 301 (sometimes called "permanent") and check again.' },
+      { q: 'The two pages are for different things', a: 'Then make each clearly about its own search (title, main heading and text), and press Skip on the step. Two near-identical pages for one search compete with each other.' },
+    ],
+    related: ['index-merge-improved', 'redirect-broken-page', 'index-coverage'],
+    keywords: ['two pages', 'same search', 'duplicate', 'copy', '-2', 'cannibalisation', 'redirect', '301', 'merge', 'consolidate'],
+  },
   // ---------------------------------------------------------------- Index coverage (2026-10-29)
   {
     id: 'index-coverage',

@@ -19,6 +19,10 @@ export interface LadderRow extends DtRow {
   target_words?: number;
   /** LADDER PACKAGE (2026-11-09): the buyer's stage of the page and why it sits at its address ('' on rows from before) */
   stage?: string; target_why?: string;
+  /** CR23 (D4, engine columns; absent on rows from before): the live page this rung improves (set at plan / run time, never overwritten by a
+   *  publish), the address its page moved from when it went live elsewhere, and the consolidation advice as JSON
+   *  [{ from, to, kind: 'copy' | 'improved_elsewhere' | 'same_search', raised_at, done_at }] */
+  improves_url?: string; moved_from?: string; consolidate_json?: string;
 }
 export interface RankHistoryRow extends DtRow {
   /** ladder id, or the site id for Site Tracker live checks */
@@ -66,6 +70,10 @@ export interface ContentLogRow extends DtRow {
   qa_reasons?: string;
   /** 2026-10-27: why the page was marked published although the live page did not match the draft (the owner confirmed it); '' otherwise */
   publish_note?: string;
+  /** the slug, title and main heading the run planned for the page (rows from before carry none) */
+  planned_slug?: string; planned_title?: string; planned_h1?: string;
+  /** CR23 (D4): who decided `existing_page_url` ('named' | 'ladder' | 'found' | 'own_page' | ''), and what the live page showed at publish */
+  existing_page_source?: string; published_title?: string; published_h1?: string;
 }
 export interface TrendRow extends DtRow {
   site_id: string; domain: string; keyword: string; checked_at: string; period_end: string; direction: string; change_pct: number;

@@ -16,6 +16,7 @@ import { PositionHistoryCard } from '../history';
 import { asPageType, PageStateBadge, PositionChange, positionWords, rungLabel } from './common';
 import { BEFORE_PUBLISH_NOTE, pageGscText } from './rank-notes';
 import type { WriteNowItem } from './WriteNowDialog';
+import { TwoPagesNote } from '@/components/site/TwoPages';
 
 const RUNG_HINT: Record<number, string> = {
   1: 'easiest',
@@ -256,6 +257,8 @@ function PagePanel({ page: p, ladder, onClose, onWrite }: { page: LadderPage; la
               your website does not sell. Nothing is written for it, and it is not tracked. The weekly content note gives the exact reason.
             </p>
           ))}
+        {/* CR23 (client report 2026-11-23): another live page answers this page's search, and the step that makes them one page */}
+        <TwoPagesNote url={p.publishedUrl || p.targetUrl} />
         <KeyValue
           items={[
             { label: 'Page type', value: p.pageType ? asPageType(p.pageType) : '-' },

@@ -4,6 +4,7 @@
 // client does, which steps become "Steps on your website", and the page's figures built from the rows (pure, so it is tested without
 // a server). The engine's contract is DESIGN.md §2 / §4; a code the app does not know is shown as "Other", never dropped.
 import type { GoogleEventRow, IndexHistoryRow, IndexPageRow, IndexRunRow, UpdateImpactRow } from './tables';
+import { LRU } from './ladder-rules.generated.js';
 
 /** The engine's action classes (DESIGN §4) plus two the app derives for pages the engine files under `none` without being in search
  *  (fix wave 1, A3): `retry` (Google's inspection did not answer: never "in search", never "left out") and `review` (Google left the page
@@ -347,6 +348,9 @@ export function indexImprovementsOf(logs: readonly { status?: unknown; existing_
   return logs
     .filter((l) => /^published$/i.test(String(l.status ?? '').trim()) && String(l.published_at ?? '').trim() && String(l.existing_page_url ?? '').trim() && String(l.published_url ?? '').trim()
       && !copyAddressOf(String(l.published_url), String(l.existing_page_url)))
+    // CR23 D12 (devaicon.com 2026-11-23): an improvement published at a "-2" / "-copy" copy of the page it improves never makes the page
+    // "moved there" (that would ask to redirect a live page into its copy); the merge step (search-duplicates.ts) redirects the copy instead
+    .filter((l) => !LRU.copyOf(String(l.published_url).trim(), [String(l.existing_page_url).trim()]))
     .map((l) => {
       const from = String(l.existing_page_url).trim(), pub = String(l.published_url).trim(), at = String(l.published_at).trim();
       return samePageUrl(from, pub) ? { url: pub, to: '', at } : { url: from, to: pub, at };
@@ -1862,6 +1866,11 @@ export interface IndexMergePair {
   from: string;
   to: string;
   at: string;
+  /** CR23 (search-duplicates.ts): why the two are one search, the search, and other addresses that count as the right end of the redirect */
+  why?: 'improved_elsewhere' | 'same_search' | 'copy' | 'moved';
+  keyword?: string;
+  also?: string[];
+  reverse?: boolean;
 }
 /** The home page of a website (path "/" or none, a query or fragment aside): never the old address of a merge, never asked to redirect. */
 export const isSiteRoot = (url: string): boolean => /^https?:\/\/[^/?#]+\/?(?:[?#].*)?$/i.test(s(url).trim());
@@ -1886,7 +1895,7 @@ export function indexMergePairs(improvements: readonly IndexImprovement[]): Inde
  * followed); `end`: where its redirect ends (followed); `other`: the new address's own answer (asked only when the old one opens).
  */
 export function indexMergeVerdict(
-  pair: { from: string; to: string },
+  pair: { from: string; to: string; also?: readonly string[] },
   first: { status: number; location?: string | null } | null,
   end: { status: number; finalUrl: string } | null,
   other: { status: number; location?: string | null } | null,
@@ -1896,9 +1905,12 @@ export function indexMergeVerdict(
   if (first.status >= 300 && first.status < 400) {
     if (first.status !== 301 && first.status !== 308) return { done: false, reached: true, message: `${from} redirects with a temporary ${first.status}. Make it a permanent 301.` };
     if (!end) return { done: false, reached: false, message: `${from} redirects, but where it leads did not answer.` };
-    if (!samePageUrl(end.finalUrl, pair.to)) return { done: false, reached: true, message: `${from} redirects to ${indexPath(end.finalUrl)}, not to ${to}.` };
-    if (end.status !== 200) return { done: false, reached: true, message: `${from} redirects to ${to}, but that page answers ${end.status}.` };
-    return { done: true, reached: true, message: `${from} redirects permanently to ${to}, which opens.` };
+    // CR23: a copy may redirect to the page it copies when that page is the one kept instead (`also`)
+    const endOk = samePageUrl(end.finalUrl, pair.to) || (pair.also ?? []).some((a) => samePageUrl(end.finalUrl, a));
+    if (!endOk) return { done: false, reached: true, message: `${from} redirects to ${indexPath(end.finalUrl)}, not to ${to}.` };
+    const there = samePageUrl(end.finalUrl, pair.to) ? to : indexPath(end.finalUrl);
+    if (end.status !== 200) return { done: false, reached: true, message: `${from} redirects to ${there}, but that page answers ${end.status}.` };
+    return { done: true, reached: true, message: `${from} redirects permanently to ${there}, which opens.` };
   }
   if (first.status >= 200 && first.status < 300) {
     if (!other) return { done: false, reached: false, message: `${from} still opens, and ${to} did not answer.` };

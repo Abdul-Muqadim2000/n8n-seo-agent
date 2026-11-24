@@ -5,8 +5,9 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { BadgeCheck, Briefcase, CalendarClock, CheckCircle2, Clock, ExternalLink as ExternalIcon, FileText, Flame, Inbox, LayoutGrid, PenSquare, Rows3, Send, Target, TrendingDown, TrendingUp, Trophy, Undo2, UserRound, Wrench, XCircle } from 'lucide-react';
-import { cmsKindLabel, DRAFT_BY_HAND, generatedRowView, gradeDisplay, realJobTitle, titleCase, type CaseStudy, type CmsItemView, type ContentData, type ContentItem, type ContentLiveCheck, type Report } from '@seo/shared';
+import { cmsKindLabel, DRAFT_BY_HAND, generatedRowView, gradeDisplay, realJobTitle, samePageUrl, titleCase, type CaseStudy, type CmsItemView, type ContentData, type ContentItem, type ContentLiveCheck, type Report } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
+import { TwoPagesNote } from '@/components/site/TwoPages';
 import { toastError } from '@/lib/api';
 import { paths } from '@/lib/paths';
 import { useCmsSiteState, useSiteAdmin, useSiteData } from '@/lib/queries';
@@ -455,6 +456,12 @@ function LiveGradeWhy({ review }: { review: NonNullable<ContentItem['review']> }
   );
 }
 
+/** CR23: the page this one was meant to improve when it went live at another address ('' otherwise) */
+const meantElsewhere = (item: ContentItem): string => {
+  const imp = item.improvesUrl || item.existingPageUrl;
+  return imp && item.publishedUrl && !samePageUrl(imp, item.publishedUrl) && !item.ownPageFromHome ? imp : '';
+};
+
 function PipelineCard({ item, report, cms, onUnpublish }: { item: ContentItem; report?: Report; cms?: CmsItemView; onUnpublish: (i: ContentItem) => void }) {
   const { org, can, tool } = useSitePage();
   const liveNow = isLive(item);
@@ -478,7 +485,14 @@ function PipelineCard({ item, report, cms, onUnpublish }: { item: ContentItem; r
       </div>
       <div className="mt-2 space-y-1 text-xs text-ink-3">
         <p>Started {fmtDate(item.startedAt)}{liveNow && item.publishedAt ? ` · published ${fmtDate(item.publishedAt)}` : ''}</p>
-        {item.existingPageUrl && !liveNow && <p className="truncate">Improves {urlPath(item.existingPageUrl)}</p>}
+        {(item.improvesUrl || item.existingPageUrl) && !liveNow && <p className="truncate">Improves {urlPath(item.improvesUrl || item.existingPageUrl)}</p>}
+        {/* CR23 (PLAN D5): an improvement that went live at another address says so (the old page still competes until it redirects) */}
+        {liveNow && !item.moved && meantElsewhere(item) && (
+          <p className="text-ink-2 [overflow-wrap:anywhere]">
+            Meant to improve {urlPath(meantElsewhere(item))}, published at {urlPath(item.publishedUrl)}.
+          </p>
+        )}
+        {liveNow && <TwoPagesNote url={item.publishedUrl} compact />}
         {liveNow && item.review && <LiveGradeLine review={item.review} orgId={org.id} />}
         {item.review && <ReviewLine review={item.review} orgId={org.id} live={liveNow} />}
         {liveNow && item.liveCheck && <LiveCheckLine check={item.liveCheck} orgId={org.id} deliveredImages={item.review?.liveGrade?.delivered?.images} />}
