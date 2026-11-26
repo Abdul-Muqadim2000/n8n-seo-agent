@@ -109,6 +109,13 @@ out.min_shared_urls = overlap.min_shared_urls;
 out.clusters = overlap.clusters;
 out.clustered = overlap.clustered;
 out.compared_keywords = overlap.compared_keywords || entries.map(e => String(e.keyword).toLowerCase());   // R40: compared BY NAME, so the plan never assumes it
+// CR26 U1 (INV_B #9): a reading of fewer than KWI.CFG.min_urls_own (5) real results that joined no group proves nothing about the search: it is
+// "not compared" (the plan then reads its words, LRU.searchSame), never "its own results page"; its results still count where 3 are shared
+{ const inGroup = new Set((overlap.clusters || []).flatMap(cl => (cl.keywords || []).map(m => String(m.keyword).toLowerCase())));
+  const thin = entries.map(e => ({ e, n: [...new Set(e.urls.map(KWI.urlKey).filter(Boolean))].length })).filter(x => x.n < (KWI.CFG.min_urls_own || 5) && !inGroup.has(String(x.e.keyword).toLowerCase()));
+  for (const x of thin) out.not_compared.push({ keyword: x.e.keyword, reason: 'its results page carried only ' + x.n + ' ordinary result(s), too few to tell it apart from the others', retried: false, thin: true });
+  const thinK = new Set(thin.map(x => String(x.e.keyword).toLowerCase()));
+  out.compared_keywords = out.compared_keywords.filter(k => !thinK.has(String(k).toLowerCase())); }
 out.urls_of = { ...(overlap.urls_of || {}) };
 for (const e of supportingEntries) out.urls_of[String(e.keyword).toLowerCase()] = [...new Set(e.urls.map(KWI.urlKey).filter(Boolean))].slice(0, out.top_n);
 for (const cl of overlap.clusters) for (const m of (cl.keywords || []))

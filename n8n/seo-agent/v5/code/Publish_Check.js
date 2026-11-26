@@ -316,8 +316,24 @@ if (otherSame.length) {
 }
 // D12 (production 2026-11-23, devaicon.com publish check 17668): an address that is a copy of another page of the site never becomes the
 // ladder's page; the row keeps its own address and the step is said
-if (copyOfThis) checksOut.push({ name: 'Published at its own address', ok: false, detail: pathP(url) + ' is a copy address of ' + pathP(copyOfThis) + '. Put this text on ' + pathP(copyOfThis)
-  + ' and redirect ' + pathP(url) + ' to it with a permanent (301) redirect, so your site has one page for this search.' + (ladder ? ' The ladder keeps following ' + pathP((ladder || {}).target_url) + '.' : '') });
+// CR26 U1 (INV_B #6): the step is the one consolidation's own words (SP.consolidateText): the copy's text goes on the original only when it
+// was written for the original's own search; else the copy is only redirected and the original keeps its own title and heading
+const copyPairPC = copyOfThis ? (consPairs.find(p => p.kind === 'copy' && LRU.urlKey(p.from) === LRU.urlKey(url)) || null) : null;
+if (copyOfThis) checksOut.push({ name: 'Published at its own address', ok: false, detail: (copyPairPC && copyPairPC.other_text ? SP.consolidateText([copyPairPC])[0] + '.'
+  : pathP(url) + ' is a copy address of ' + pathP(copyOfThis) + '. Put this text on ' + pathP(copyOfThis) + ' and redirect ' + pathP(url) + ' to it with a permanent (301) redirect, so your site has one page for this search.')
+  + (ladder ? ' The ladder keeps following ' + pathP((ladder || {}).target_url) + '.' : '') });
+// CR26 U1 (PLAN O4, INV_B #3): an update the client confirmed at ANOTHER address gets ONE direction, the one SP.consolidation decides for the
+// pair (the page the draft updates and the address it went live at), never a hard-coded "old to new" beside an opposite check
+if (V.confirmed && V.verify === 'refresh_other_address' && improvesUrl) {
+  const pairV = consPairs.find(p => [LRU.urlKey(p.from), LRU.urlKey(p.to)].includes(LRU.urlKey(improvesUrl)) && [LRU.urlKey(p.from), LRU.urlKey(p.to)].includes(LRU.urlKey(url)))
+    || consPairs.find(p => LRU.urlKey(p.from) === LRU.urlKey(improvesUrl)) || null;
+  if (pairV) { const toV = pairV.to, fromV = pairV.from;
+    V.note = 'The page this draft updates, ' + improvesUrl + ', still opens. ' + (LRU.urlKey(fromV) === LRU.urlKey(improvesUrl) ? 'Redirect it to ' + toV : 'Put this text on ' + toV + ', then redirect ' + fromV + ' to it')
+      + ' with a permanent (301) redirect, so Google treats them as one page; until then the two compete for the same search. We check the redirect every day under Steps on your website.'; }
+  else { const owV = SP.ownerOf(improvesUrl, { ladders: onSite, logs: logs.filter(l => normD(l.domain) === domain), market: countryPC });
+    // the one consolidation pairs nothing: the page meant keeps its own search, so neither page is redirected (no direction is made up here)
+    V.note = 'The page this draft updates, ' + improvesUrl + ', stays as it is' + (owV && owV.search ? ': it is your page for "' + owV.search + '"' : '') + '. This address is recorded as a separate page for "' + keyword + '".'; }
+}
 // D9: the page no longer targets the search it was the page for
 if (V.owner_lost) checksOut.push({ name: 'Still the page for "' + V.owner_lost.keywords[0] + '"', ok: false, detail: V.owner_lost.text });
 // ---- CR23 (D5): the page inventory has our page the minute it is recorded live (seo_pages, upsert by site_id + url, exactly the table's

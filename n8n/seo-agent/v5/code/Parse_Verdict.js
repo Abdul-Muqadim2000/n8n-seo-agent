@@ -169,6 +169,20 @@ if (EXP) {
   if (lostWords && !verdict_changes.some(c => WORDS_RE.test(c))) verdict_changes.push('Aim for about ' + lostWords + ' words on that page.');
   verdict_changes.unshift('Improve the page the site already has for this search (' + EXP.url + '): update and expand it, keep its URL, and do not publish a second page for this keyword.');
 }
+// CR26 U1 (client report 2026-11-26, devaicon.com exec 16374; PLAN O3, contract C2): the page this run improves, as the delivery must name it:
+// its address, path and slug (the run keeps the address), its title and main heading today (read in this run first, else the inventory with
+// our own pages in it) and the search it belongs to (SP.ownerOf; the run's keyword when no search owns it). The brief and the copywriter keep
+// that search in the title and H1, Content QA checks it before delivery, and the package says "This is a new version of <url>".
+const update_target = (() => { const SU = (v) => String(v == null ? '' : v).trim(); if (!EXP || !SU(EXP.url)) return null;
+  const rowsU = (n) => { try { return $(n).all().map(i => i.json).filter(r => r && typeof r === 'object' && !r.error); } catch (e) { return []; } };
+  let M0 = prev.site_model && typeof prev.site_model === 'object' ? prev.site_model : null;
+  if (!M0) { try { M0 = ($('Site Model').first().json || {}).site_model || null; } catch (e) { M0 = null; } }
+  const dg = prev.existing_page_digest && typeof prev.existing_page_digest === 'object' && LRU.urlKey(prev.existing_page_digest.url) === LRU.urlKey(EXP.url) ? prev.existing_page_digest : null;
+  const u = SP.updateTarget(SU(prev.keyword), { url: SU(EXP.url), read: { title: dg ? String(dg.html_title || '').replace(/&amp;/g, '&') : '', h1: '' }, pages: M0 && Array.isArray(M0.pages) ? M0.pages : [],
+    logs: rowsU('Load Drafts (Run)'), ladders: rowsU('Load Ladders (Run)'), settings: rowsU('Load Ladder Settings (Run)'), market: SU(prev.country_iso || prev.country), domain: SU(prev.domain) });
+  if (u && !u.previous_h1 && dg && Array.isArray(dg.headings) && dg.headings.length) u.previous_h1 = String(dg.headings[0] || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (u && !u.previous_title && SU(EXP.title)) u.previous_title = SU(EXP.title).slice(0, 300);
+  return u; })();
 // W05-B (2026-10-30, BEFORE_AFTER K4 / K1): a page matched by its address but not confirmed by its own title, heading or searches is not this
 // run's page (Collect Client Pages), and a page the client chose to write beside ("Write it anyway") is left as it is: the report and the brief
 // both say so, so nothing is written onto another page's address
@@ -397,6 +411,7 @@ return [{
     page_claims_dropped,
     verdict_exclusions: EXC.fromVerdict(verdict_changes, verdict.topics_to_skip),   // A-18: what this page must not cover
     existing_page_action,
+    update_target,   // CR26 U1 (contract C2): the page this run improves (null for a new page)
     // CR23 (section 202): the run's page decision (Own Coverage (Run), SP.pageAction) and the steps that make one page answer the search:
     // a copy of the page redirects to it, another page of ours for the same search is merged into it (advice, never a stop)
     page_action: PAV, consolidate: PAV ? PAV.consolidate : [], consolidate_text: PAV ? SP.consolidateText(PAV.consolidate) : [],

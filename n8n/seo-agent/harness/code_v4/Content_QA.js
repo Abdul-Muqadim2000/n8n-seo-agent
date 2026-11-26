@@ -4102,9 +4102,63 @@ const LRU = (() => {
   // page they were meant to improve went live for one search): with a `market` (ISO-2 or country name), the words naming that market's OWN
   // country ("uae", "the emirates", "united arab emirates" for AE; never a bare "emirates") are dropped from both sides first. A city stays a word ("crm dubai" is not "crm")
   // and another country is another search ("crm service provider saudi arabia"). No market: every word kept, as before.
-  const sameSearch = (a, b, market) => { const x = low(a), y = low(b); if (!x || !y) return false; if (x === y) return true;
+  const exactSame = (a, b, market) => { const x = low(a), y = low(b); if (!x || !y) return false; if (x === y) return true;
     if (S(market)) { const ka = marketKey(x, market); return !!ka && ka === marketKey(y, market); }
     const wa = wordsKey(x); return !!wa && wa === wordsKey(y); };
+  // ---- CR26 U1 (client report 2026-11-26, devaicon.com I1; PLAN O2): ONE same-search decision, the three old rules are its parts ----
+  // Three rules disagreed on "ai app development" vs "ai app development companies" (devaicon ladder lad_mw28vc20jc4w rungs 52 / 53): the words
+  // rule of other ladders (LDUP.sameWords, 75% of the folded words: same), the exact rule (LRU.sameSearch: different) and the stored results
+  // pages (SP.serpSame: unknown, the readings were Google's redirect links). The plan kept two rungs, the client got two pages for one search.
+  // searchSame() is the one call; the old names are wrappers that keep their own answers exactly:
+  //   exact   the same words (joining words out, plurals folded), with a market the words naming its own country ignored (LRU.sameSearch);
+  //   results both searches read with 3+ results and 3 or more of their top 7 shared (SP.serpSame, the ladder's 40% cluster rule);
+  //   words   (o.near only: a near form inside ONE plan, PLAN O2) 75% of the folded words shared (LDUP.sameWords) UNLESS both results pages
+  //           were read with 5 or more real results each and share fewer than 2 of their top 7 (then Google answers them with other pages),
+  //           or the words that differ name another kind of page (CFG.near_kind_words: calculator, template, jobs, course ...) or a number.
+  // o: { market, near, exact (false: skip the words-equal test), serps ({ wordsKey: [top url keys] }, SP.serpIndex), urls_of ({ keyword:
+  //      [urls] }, today's readings of Ladder Clusters), top (7) } -> { same, by: 'exact' | 'results' | 'words' | '', shared, of, known: [a, b], differ }
+  CFG.near_words = 0.75; CFG.serp_same_shared = 3; CFG.serp_split_shared = 2; CFG.serp_known_min = 5;
+  CFG.word_families = [[/^consult/, 'consult'], [/^compan/, 'company'], [/^agenc/, 'agency'], [/^servic/, 'service'], [/^provid/, 'provider'], [/^firm/, 'firm'],
+    [/^solution/, 'solution'], [/^develop/, 'develop'], [/^automat/, 'automat'], [/^implement/, 'implement'], [/^integrat/, 'integrat'], [/^special/, 'special']];
+  // the words of _reach.js overlapTokens (one-letter and stop words out, a light stem), then the word families folded (LDUP.fam): the same tokens
+  const NEAR_STOP = new Set(['the', 'a', 'an', 'and', 'or', 'of', 'for', 'to', 'in', 'on', 'with', 'by', 'at', 'from', 'near', 'me', 'vs', 'is', 'are', 'what', 'how', 'best', 'top', 'your', 'my']);
+  const nearTokens = (s) => { const out = []; for (const t of String(s || '').toLowerCase().split(/[^a-z0-9]+/)) { if (t.length <= 1 || NEAR_STOP.has(t)) continue;
+    const w = t.replace(/ies$/, 'y').replace(/(ing|ed|es|s)$/, '').replace(/[^a-z0-9]/g, ''); if (w && !out.includes(w)) out.push(w); } return out; };
+  const famOf = (s) => [...new Set(nearTokens(s).map(t => { for (const [re, f] of CFG.word_families) if (re.test(t)) return f; return t; }))];
+  const jaccard = (a, b) => { if (!a.length || !b.length) return 0; const sb = new Set(b); const c = a.filter(t => sb.has(t)).length; return c / (a.length + b.length - c); };
+  /** LDUP.sameWords, the same answer: the same keyword, or 75% of the folded words shared */
+  const wordsNear = (a, b) => { const ka = low(a), kb = low(b); if (!ka || !kb) return false; return ka === kb || jaccard(famOf(ka), famOf(kb)) >= CFG.near_words; };
+  /** the top results two readings share: lists of address keys (or urls) -> { shared, of, known: [na, nb] } (Google's own links never count) */
+  const serpShared = (A, B, top) => { const n = Math.min(7, Number(top) || 7);
+    const clean = (l) => [...new Set((Array.isArray(l) ? l : []).map(u => urlKey(u)).filter(k => k && !/(^|\.)google\./.test(k.split('/')[0])))].slice(0, n);
+    const a = clean(A), b = clean(B); const sb = new Set(b); return { shared: a.filter(k => sb.has(k)).length, of: n, known: [a.length, b.length] }; };
+  // a near form whose extra words name ANOTHER KIND of page (a calculator, a template, jobs, a course ...) is another search: the words rule
+  // joins "ai app development" with "ai app development companies", never "uae e invoicing penalties" with "e invoicing penalty calculator uae"
+  CFG.near_kind_words = ['calculator', 'calculators', 'template', 'templates', 'checklist', 'checklists', 'generator', 'tool', 'tools', 'example', 'examples',
+    'sample', 'samples', 'pdf', 'download', 'free', 'course', 'courses', 'training', 'certification', 'certificate', 'jobs', 'job', 'salary', 'salaries', 'career',
+    'careers', 'vs', 'versus', 'alternative', 'alternatives', 'login', 'definition', 'meaning', 'news'];
+  const kindApart = (a, b) => { const A = new Set(low(a).split(/[^a-z0-9]+/).filter(Boolean)), B = new Set(low(b).split(/[^a-z0-9]+/).filter(Boolean));
+    const extra = [...A].filter(w => !B.has(w)).concat([...B].filter(w => !A.has(w)));
+    // a number that differs is another search too ("e invoicing phase 1 uae" / "phase 2 e invoicing in uae"): the words rule drops one-letter tokens
+    return extra.some(w => CFG.near_kind_words.includes(w) || /\d/.test(w)); };
+  const listOf = (kw, x) => { const s = (x.serps || {})[wordsKey(kw)]; if (Array.isArray(s)) return s; const u = (x.urls_of || {})[low(kw)]; return Array.isArray(u) ? u : null; };
+  const searchSame = (a, b, o) => {
+    const x = o || {}; const none = { same: false, by: '', shared: null, of: null, known: null, differ: false };
+    if (!low(a) || !low(b)) return none;
+    if (x.exact !== false && exactSame(a, b, x.market)) return { ...none, same: true, by: 'exact' };
+    const A = listOf(a, x), B = listOf(b, x); const sh = A && B ? serpShared(A, B, x.top) : null;
+    if (sh && sh.known[0] >= 3 && sh.known[1] >= 3 && sh.shared >= CFG.serp_same_shared) return { ...none, same: true, by: 'results', shared: sh.shared, of: sh.of, known: sh.known };
+    if (x.near && wordsNear(a, b) && !kindApart(a, b)) {
+      const differ = !!sh && sh.known[0] >= CFG.serp_known_min && sh.known[1] >= CFG.serp_known_min && sh.shared < CFG.serp_split_shared;
+      return differ ? { ...none, differ: true, shared: sh.shared, of: sh.of, known: sh.known } : { ...none, same: true, by: 'words', shared: sh ? sh.shared : null, of: sh ? sh.of : null, known: sh ? sh.known : null };
+    }
+    return sh ? { ...none, shared: sh.shared, of: sh.of, known: sh.known } : none; };
+  /** the exact rule (CR23 D2, market-aware): a wrapper of searchSame, the same answer as before */
+  const sameSearch = (a, b, market) => searchSame(a, b, { market }).by === 'exact';
+  /** why two keywords are one page, in plain words (the plan's notes) */
+  const sameText = (m, a, b) => !m || !m.same ? '' : m.by === 'exact' ? '"' + a + '" is the same search as "' + b + '"'
+    : m.by === 'results' ? 'Google shows ' + m.shared + ' of the same top ' + m.of + ' pages for "' + a + '" and "' + b + '"'
+    : '"' + a + '" and "' + b + '" are the same search in other words' + (!m.known || Math.min(m.known[0], m.known[1]) < CFG.serp_known_min ? ' (their results pages could not tell them apart)' : '');
   /** who already holds an address: owners [{ url, keyword, supporting?: [..], ladder_id?, by? }] -> the owner of `url` whose search is NOT
    *  `keyword` (nor one of its supporting keywords), or null. The same search may always improve its own page. */
   const ownerOf = (url, keyword, owners, mine, market) => {   // CR23 (D2): `market` makes the same search market-aware
@@ -4264,13 +4318,17 @@ const LRU = (() => {
   /** rule 1 inside one plan: pages [{ keyword, target_url, exists, rung, supporting }] in plan order (the main page first) -> { pages, moved }.
    *  Two pages on one address: the first keeps it; a later page of the SAME search joins it as a supporting keyword, any other gets its own
    *  new address (`planned(keyword)`). */
-  const oneUrl = (pages, planned, market) => {   // CR23 (D2): `market` makes the same search market-aware
+  const oneUrl = (pages, planned, market, same) => {   // CR23 (D2): `market` makes the same search market-aware
+    // CR26 U1 (PLAN O2): `same` (a, b) -> searchSame's answer, when the plan joins near forms of one search (the caller's own rule, one decision)
+    const isSame = (a, b) => { if (typeof same !== 'function') return { same: sameSearch(a, b, market), by: 'exact' }; const m = same(a, b); return m && typeof m === 'object' ? m : { same: !!m, by: 'exact' }; };
     const seen = new Map(); const out = []; const moved = [];
     for (const p of (Array.isArray(pages) ? pages : [])) {
       const k = urlKey(p && p.target_url); if (!p || !k) { out.push(p); continue; }
       const o = seen.get(k);
       if (!o) { seen.set(k, p); out.push(p); continue; }
-      if (sameSearch(o.keyword, p.keyword, market)) { o.supporting = [...new Set([...(o.supporting || []), p.keyword, ...(p.supporting || [])])]; moved.push({ keyword: p.keyword, to: o.keyword, url: o.target_url, how: 'joined', text: '"' + p.keyword + '" is the same search as "' + o.keyword + '", so it is a supporting keyword of that page' }); continue; }
+      const sm = isSame(o.keyword, p.keyword);
+      if (sm.same) { o.supporting = [...new Set([...(o.supporting || []), p.keyword, ...(p.supporting || [])])]; moved.push({ keyword: p.keyword, to: o.keyword, url: o.target_url, how: 'joined', by: sm.by || 'exact',
+        text: (sm.by && sm.by !== 'exact' ? sameText(sm, p.keyword, o.keyword) : '"' + p.keyword + '" is the same search as "' + o.keyword + '"') + ', so it is a supporting keyword of that page' }); continue; }
       const nu = typeof planned === 'function' ? S(planned(p.keyword)) : '';
       if (!nu || seen.has(urlKey(nu))) { moved.push({ keyword: p.keyword, to: o.keyword, url: o.target_url, how: 'dropped', text: '"' + p.keyword + '" had the same address as "' + o.keyword + '" and no address of its own could be made, so it waits' }); continue; }
       moved.push({ keyword: p.keyword, from: p.target_url, url: nu, how: 'own address', text: '"' + p.keyword + '" had the same address as "' + o.keyword + '" (' + pathOf(p.target_url) + '): one search, one page, so it gets its own page at ' + pathOf(nu) });
@@ -4469,7 +4527,7 @@ const LRU = (() => {
       note: 'The supporting pages come from keyword intelligence: ' + heads.length + ' search groups of its last keyword research (' + cur + '), one search per group, with its verdict, page action and Search Console position.' };
   };
 
-  return { CFG, STAGES, COMMERCIAL, kiPool, ranksFor, urlKey, pathOf, isBlog, copyOf, wordsKey, marketKey, sameSearch, ownerOf, plannedUrl, classOf, folderOf, folderFor, folderKind, folderEvidence, rowType, folderAddress, headTarget, oneUrl,
+  return { CFG, STAGES, COMMERCIAL, kiPool, ranksFor, urlKey, pathOf, isBlog, copyOf, wordsKey, marketKey, sameSearch, searchSame, wordsNear, serpShared, sameText, ownerOf, plannedUrl, classOf, folderOf, folderFor, folderKind, folderEvidence, rowType, folderAddress, headTarget, oneUrl,
     stageOf, isCommercial, isDefinitional, definitionalOk, stageText, countryName, market, marketRefusal, verdictStop, stuck, rungState, qWords, sameQuestion, coversHead, isHeadRow, questionPage };
 })();
 // ---- CR23-L (client report 2026-11-23, techand.ai "the CRM ladder is stuck"): what is left of a ladder, ONE rule ----
@@ -4496,6 +4554,21 @@ LRU.ladderState = (rows, o) => {
   out.left_out = out.closed.stopped.length + out.closed.set_aside.length + out.closed.failed.length;
   out.exhausted = !(o || {}).won && !out.open.length && !out.waiting.length && out.left_out > 0;
   return out;
+};
+// ---- CR26 U1 (client report 2026-11-26, PLAN O3): does a title / main heading keep a search? The search's words (joining words out, plurals folded, the words naming the market's own country
+// left out) as a phrase in one part of the text (parts split at ? ! : | and spaced dashes), or all of them inside one short part: the rule the
+// publish check reads the live page with (_publish_verify.js carriedOf), here before delivery. -> true | false ('' search: true)
+LRU.keepsSearch = (text, search, market) => {
+  const STOP = new Set(['a', 'an', 'the', 'in', 'of', 'for', 'to', 'and', 'on', 'at', 'by', 'with', 'is', 'are', 'vs', 'versus', 'or', 'from', 'into', 'about', 'your', 'our', 'its']);
+  const stem = (t) => (t.length > 4 && /ies$/.test(t)) ? t.slice(0, -3) + 'y' : (t.length > 4 && /(sses|shes|ches|xes|zes)$/.test(t)) ? t.slice(0, -2) : (t.length > 3 && /s$/.test(t) && !/(ss|us|is)$/.test(t)) ? t.slice(0, -1) : t;
+  const toks = (s) => String(s || '').toLowerCase().replace(/&amp;/g, '&').replace(/'s\b/g, '').replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').split(' ').filter(t => t && !STOP.has(t)).map(stem);
+  const iso = (() => { const m = String(market || '').trim(); if (/^[A-Za-z]{2}$/.test(m)) return m.toUpperCase(); return Object.keys(LRU.CFG.countries).find(c => LRU.CFG.countries[c].toLowerCase() === m.toLowerCase()) || ''; })();
+  let q = ' ' + String(search || '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ') + ' ';
+  for (const w of ((LRU.CFG.market_words || {})[iso] || [])) q = q.split(' ' + w + ' ').join(' ');
+  const want = toks(q); if (!want.length) return true;
+  const parts = String(text || '').split(/[?!|:;\u00b7\u2022\u2013\u2014]|\.(?=\s|$)|\s-\s/).map(toks).filter(p => p.length);
+  const phraseIn = (p) => { for (let i = 0; i + want.length <= p.length; i++) { let ok = true; for (let j = 0; j < want.length; j++) if (p[i + j] !== want[j]) { ok = false; break; } if (ok) return true; } return false; };
+  return parts.some(p => phraseIn(p) || (p.length <= want.length + 6 && want.every(t => p.includes(t))));
 };
 // Deterministic quality gate for the generated page. v5 adds: banned-phrase (AI cliché) detection, readability (Flesch),
 // term coverage against the competitor term model / brief, specificity, section-length checks, the editor's critique,
@@ -4674,6 +4747,31 @@ if (!userGavePrices) {
   if (illustrative) fixes.push(`Kept ${illustrative} amount(s) inside a passage the draft labels illustrative or hypothetical (a worked example has to keep its arithmetic)`);
 }
 
+// CR26 U1 (client report 2026-11-26, devaicon.com exec 16374; PLAN O3): a new version of a page keeps its address and the search it belongs to.
+// The run improving /services/ai-app-development-companies (the page for "ai app development companies") delivered the slug
+// "ai-app-development" and the title "AI App Development UAE: Arabic & PDPL-Ready": the address had earned its rankings for a search the new
+// title no longer named. Before delivery: the Slug line is the page's own slug, and a Title line / H1 that lost the page's search
+// (LRU.keepsSearch, the rule the publish check reads the live page with) gets the page's title / H1 of today back when that one keeps it;
+// else the check says so (a warning the client sees). update_target comes from Parse Verdict (SP.updateTarget).
+const __UPDQ = (prev.update_target && typeof prev.update_target === 'object' && /^https?:\/\//i.test(String(prev.update_target.url || ''))) ? prev.update_target : null;
+const __upd_check = (() => {
+  if (!__UPDQ) return null;
+  const q = String(__UPDQ.owner_search || '').trim(); const mkU = String(prev.country_iso || prev.country || '');
+  const out = { url: String(__UPDQ.url), owner_search: q, slug: 'kept', title: 'kept', h1: 'kept' };
+  const sl = (md.match(/^Slug:[ \t]*(.*)$/im) || [])[1];
+  if (sl != null && String(sl).trim().replace(/^\/+|\/+$/g, '') !== String(__UPDQ.slug || '')) { md = md.replace(/^Slug:[ \t]*.*$/im, 'Slug: ' + String(__UPDQ.slug || '')); out.slug = 'restored';
+    fixes.push('Kept the address of the page this version replaces (' + String(__UPDQ.path || '/') + ') instead of the slug the draft suggested (' + String(sl).trim() + ')'); }
+  if (!q || typeof LRU === 'undefined' || typeof LRU.keepsSearch !== 'function') return { ...out, title: 'not_checked', h1: 'not_checked' };
+  const fix = (label, re, line, prevText, field) => {
+    const m = md.match(re); if (!m) return 'missing_line';
+    if (LRU.keepsSearch(m[1], q, mkU)) return 'kept';
+    if (String(prevText || '').trim() && LRU.keepsSearch(prevText, q, mkU)) { md = md.replace(re, line + String(prevText).trim());
+      fixes.push('The ' + label + ' no longer named "' + q + '", the search this page ranks for: kept the page\'s ' + label + ' of today ("' + String(prevText).trim() + '")'); return 'restored'; }
+    warnings.push('The ' + label + ' does not name "' + q + '", the search this page ranks for: put those words back in the ' + label + ' before you publish, or the page may lose its place for that search');
+    return 'missing'; };
+  out.title = fix('title', /^Title:[ \t]*(.*)$/im, 'Title: ', __UPDQ.previous_title);
+  out.h1 = fix('main heading', /^# (.+)$/m, '# ', __UPDQ.previous_h1);
+  return out; })();
 // 4. Meta lines — and nothing else may sit between them and the H1 (models sometimes add "production notes")
 // W0-A (2026-10-29, page-quality PLAN Fix 1): `:\s*(.+)$` let \s* run over the line end, so an emptied "Meta Description:" read the NEXT line
 // ("Slug: ms-365-erp-uae", production run 3299) as its value. A field is read on its own line only: empty means empty.
@@ -4696,7 +4794,7 @@ if (liveDesc && !liveDesc.read) live_adjustments.push({ code: 'meta_description'
 // R15 (2026-10-13, re-rating §3.11): a ladder page keeps the URL its ladder row planned. Live, the row said
 // `…/service-industry-erp-software/` (the ladder's link map, the siblings' up-links and the Rank Tracker all use it) while the page was
 // delivered as `service-industry-erp-software-uae`, so publishing it would have left every stored link pointing at a URL that never exists.
-const ladderPlannedUrl = (prev.ladder_id && String(prev.ladder_target_url || '').trim()) ? String(prev.ladder_target_url).trim() : '';
+const ladderPlannedUrl = __UPDQ ? '' : ((prev.ladder_id && String(prev.ladder_target_url || '').trim()) ? String(prev.ladder_target_url).trim() : '');   // CR26 U1: a new version keeps its page's own address (above)
 const ladderSlug = ladderPlannedUrl ? (ladderPlannedUrl.replace(/^https?:\/\/[^\/]+/, '').replace(/[?#].*$/, '').replace(/^\/+|\/+$/g, '').split('/').filter(Boolean).pop() || '') : '';
 const slugWritten = metaOf('Slug');
 const slug = ladderSlug || slugWritten;
@@ -5753,7 +5851,7 @@ if (siblingKw.size) md = md.replace(/^(Secondary Keywords:[ \t]*)(.*)$/m, (m0, h
 if (secondary_dropped.length) fixes.push('Took ' + secondary_dropped.length + ' keyword(s) of other pages of this ladder off the secondary keywords (each has its own page): ' + secondary_dropped.join(', '));
 const site_profile_out = (P && Object.keys(P).some(k => k === 'address' ? Object.values(P.address || {}).some(Boolean) : String(P[k] || '').trim())) ? P : (prev.site_profile || null);
 return [{ json: { ...prev, output: md, qa_round: round, editor_rounds, meta: { title: metaTitle, description: metaDesc, slug }, schema_blocks: blocks, critique: critique || lastCritique || null, site_profile: site_profile_out,
-  content_qa: { cut_off: __cut.cut_off, cut_off_reasons: __cut.reasons, llm_notes: __llm_notes, ai_ready, round, editor_rounds, passed, editor_needed, content_score, quality, publishable: passed, not_ready, quality_label, not_ready_reasons, max_rounds, rounds_left, score_breakdown: grade_detail.breakdown, grade_detail,   // W0-C: the grade's parts (structure 20, coverage 15, readability 10, specificity 10, clean language 10, sources 15, fit 20, length 0) and how each was measured
+  content_qa: { update_check: __upd_check, cut_off: __cut.cut_off, cut_off_reasons: __cut.reasons, llm_notes: __llm_notes, ai_ready, round, editor_rounds, passed, editor_needed, content_score, quality, publishable: passed, not_ready, quality_label, not_ready_reasons, max_rounds, rounds_left, score_breakdown: grade_detail.breakdown, grade_detail,   // W0-C: the grade's parts (structure 20, coverage 15, readability 10, specificity 10, clean language 10, sources 15, fit 20, length 0) and how each was measured
     copy_score, copy_breakdown: { structure: Math.round(structure_pts), coverage: Math.round(coverage_pts), readability: Math.round(readability_pts), specificity: Math.round(specificity_pts), clean_language: Math.round(banned_pts), length: Math.round(length_pts) },
     total_words: totalWords, main_content_words: mainWords, faq_words: faqWords, target_word_count: target, sections, placeholders, placeholder_count, placeholder_max: PH_MAX, review_notes, writer_notes, open_brackets, business_name: bizName, nap_source,
     placeholder_note, length_instruction, over_words, over_pct, longest_sections: fat_sections, length_band,   // CT-FIX2 (D8): the band judged against and its sample   // R25 / R22: the masked figures by name, and the cut the editor is asked to make

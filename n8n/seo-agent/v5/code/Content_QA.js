@@ -167,6 +167,31 @@ if (!userGavePrices) {
   if (illustrative) fixes.push(`Kept ${illustrative} amount(s) inside a passage the draft labels illustrative or hypothetical (a worked example has to keep its arithmetic)`);
 }
 
+// CR26 U1 (client report 2026-11-26, devaicon.com exec 16374; PLAN O3): a new version of a page keeps its address and the search it belongs to.
+// The run improving /services/ai-app-development-companies (the page for "ai app development companies") delivered the slug
+// "ai-app-development" and the title "AI App Development UAE: Arabic & PDPL-Ready": the address had earned its rankings for a search the new
+// title no longer named. Before delivery: the Slug line is the page's own slug, and a Title line / H1 that lost the page's search
+// (LRU.keepsSearch, the rule the publish check reads the live page with) gets the page's title / H1 of today back when that one keeps it;
+// else the check says so (a warning the client sees). update_target comes from Parse Verdict (SP.updateTarget).
+const __UPDQ = (prev.update_target && typeof prev.update_target === 'object' && /^https?:\/\//i.test(String(prev.update_target.url || ''))) ? prev.update_target : null;
+const __upd_check = (() => {
+  if (!__UPDQ) return null;
+  const q = String(__UPDQ.owner_search || '').trim(); const mkU = String(prev.country_iso || prev.country || '');
+  const out = { url: String(__UPDQ.url), owner_search: q, slug: 'kept', title: 'kept', h1: 'kept' };
+  const sl = (md.match(/^Slug:[ \t]*(.*)$/im) || [])[1];
+  if (sl != null && String(sl).trim().replace(/^\/+|\/+$/g, '') !== String(__UPDQ.slug || '')) { md = md.replace(/^Slug:[ \t]*.*$/im, 'Slug: ' + String(__UPDQ.slug || '')); out.slug = 'restored';
+    fixes.push('Kept the address of the page this version replaces (' + String(__UPDQ.path || '/') + ') instead of the slug the draft suggested (' + String(sl).trim() + ')'); }
+  if (!q || typeof LRU === 'undefined' || typeof LRU.keepsSearch !== 'function') return { ...out, title: 'not_checked', h1: 'not_checked' };
+  const fix = (label, re, line, prevText, field) => {
+    const m = md.match(re); if (!m) return 'missing_line';
+    if (LRU.keepsSearch(m[1], q, mkU)) return 'kept';
+    if (String(prevText || '').trim() && LRU.keepsSearch(prevText, q, mkU)) { md = md.replace(re, line + String(prevText).trim());
+      fixes.push('The ' + label + ' no longer named "' + q + '", the search this page ranks for: kept the page\'s ' + label + ' of today ("' + String(prevText).trim() + '")'); return 'restored'; }
+    warnings.push('The ' + label + ' does not name "' + q + '", the search this page ranks for: put those words back in the ' + label + ' before you publish, or the page may lose its place for that search');
+    return 'missing'; };
+  out.title = fix('title', /^Title:[ \t]*(.*)$/im, 'Title: ', __UPDQ.previous_title);
+  out.h1 = fix('main heading', /^# (.+)$/m, '# ', __UPDQ.previous_h1);
+  return out; })();
 // 4. Meta lines — and nothing else may sit between them and the H1 (models sometimes add "production notes")
 // W0-A (2026-10-29, page-quality PLAN Fix 1): `:\s*(.+)$` let \s* run over the line end, so an emptied "Meta Description:" read the NEXT line
 // ("Slug: ms-365-erp-uae", production run 3299) as its value. A field is read on its own line only: empty means empty.
@@ -189,7 +214,7 @@ if (liveDesc && !liveDesc.read) live_adjustments.push({ code: 'meta_description'
 // R15 (2026-10-13, re-rating §3.11): a ladder page keeps the URL its ladder row planned. Live, the row said
 // `…/service-industry-erp-software/` (the ladder's link map, the siblings' up-links and the Rank Tracker all use it) while the page was
 // delivered as `service-industry-erp-software-uae`, so publishing it would have left every stored link pointing at a URL that never exists.
-const ladderPlannedUrl = (prev.ladder_id && String(prev.ladder_target_url || '').trim()) ? String(prev.ladder_target_url).trim() : '';
+const ladderPlannedUrl = __UPDQ ? '' : ((prev.ladder_id && String(prev.ladder_target_url || '').trim()) ? String(prev.ladder_target_url).trim() : '');   // CR26 U1: a new version keeps its page's own address (above)
 const ladderSlug = ladderPlannedUrl ? (ladderPlannedUrl.replace(/^https?:\/\/[^\/]+/, '').replace(/[?#].*$/, '').replace(/^\/+|\/+$/g, '').split('/').filter(Boolean).pop() || '') : '';
 const slugWritten = metaOf('Slug');
 const slug = ladderSlug || slugWritten;

@@ -14,7 +14,7 @@
 //      draft's words there and half of all words shared;
 //   c) a NEW page only: the keyword phrase in 3 or more sentences of the page's own content. A planned REFRESH never passes on the
 //      text alone: the old page was already about the topic, so only (a) or (b) shows that the update is live.
-// Outcomes (verify): 'ok' | 'not_the_draft' | 'refresh_not_live' | 'refresh_other_address' | 'address_used_by_other_keyword'.
+// Outcomes (verify): 'ok' | 'not_the_draft' | 'refresh_not_live' | 'refresh_other_address' | 'refresh_copy_address' (CR26, never confirmable) | 'address_used_by_other_keyword'.
 // A refused outcome writes nothing: the row keeps its state (Publish Check passes `live: recorded_live` to publishedRows). The owner
 // may re-send with confirm_mismatch: true after reading the evidence; the page is then recorded with verified false and the reason
 // kept (publish_note). An address that is already the published page of ANOTHER keyword is never accepted on a confirmation: it is
@@ -86,6 +86,8 @@ function verifyPublished(o) {
   // a page planned as an update of the HOME page and published at its own address is a page of its own: a home page is never redirected
   const homeOf = refresh && /^[^\/]+$/.test(hostless(refreshOf));
   const refreshHere = refresh && (hostless(refreshOf) === here || movedHere);
+  // CR26 U1 (PLAN O4): the address sent is a "-2" / "-copy" / "-old" of the page the draft updates (the one copy rule, LRU.copyOf)
+  const copyHere = refresh && !refreshHere && typeof LRU !== 'undefined' && !!LRU.copyOf(o.url, [{ url: refreshOf }]) && hostless(LRU.copyOf(o.url, [{ url: refreshOf }])) === hostless(refreshOf);
   const byWords = inTitle || inH1 || draftMatch;
   const asNew = !refresh || (homeOf && !refreshHere);   // a home-page update published at its own address is judged as a new page
   const matched = byWords || (asNew && textHits >= 3);
@@ -98,10 +100,18 @@ function verifyPublished(o) {
     verify = 'address_used_by_other_keyword';
     message = 'This address is already the published page for "' + others[0] + '"' + (others.length > 1 ? ' (and ' + (others.length - 1) + ' more)' : '') + '. One page can only be recorded for one keyword here, so nothing was marked published. Send the address of the page written for ' + kwq + '. If one page should now cover both searches, write this draft as an update of that page first.';
     missing = ['an address that is not already recorded for another keyword'];
+  } else if (refresh && !refreshHere && !homeOf && copyHere) {
+    // CR26 U1 (client report 2026-11-26, PLAN O4; devaicon.com publish checks 17658 / 17664 / 17668): a "-2" / "-copy" of the page the draft
+    // updates is a new page made by mistake in the CMS. Never accepted, also not on a confirmation: the text belongs on the original.
+    verify = 'refresh_copy_address';
+    message = 'This draft is a new version of ' + refreshOf + ', but you sent ' + o.url + ', a copy of that page. Nothing was marked published, and this cannot be confirmed. '
+      + 'Paste the new text into ' + refreshOf + ' and keep its address, then delete ' + o.url + ' or redirect it to ' + refreshOf + ' with a permanent (301) redirect. Then check ' + refreshOf + ' again.';
+    missing = ['the address of the page this draft updates'];
   } else if (refresh && !refreshHere && !homeOf) {
     verify = 'refresh_other_address';
-    message = 'This draft was planned as an update of ' + refreshOf + ', but you sent ' + o.url + '. Nothing was marked published. Send the address of the page it updates, or confirm that you published it at this new address. '
-      + 'If you confirm, redirect the old address to the new one with a permanent (301) redirect: while both open, the two pages compete for the same search.';
+    // CR26 U1 (PLAN O4): two explicit choices, no direction guessed here (the publish check says the one direction of SP.consolidation)
+    message = 'This draft is a new version of ' + refreshOf + ', but you sent ' + o.url + '. Nothing was marked published. Put the new text on ' + refreshOf + ' and keep its address, then check that address. '
+      + 'Or, if ' + o.url + ' should stay a separate page, confirm that: the two pages then compete for the same search until one of them points to the other with a permanent (301) redirect.';
     missing = ['the address of the page this draft updates'];
   } else if (!matched) {
     verify = !asNew ? 'refresh_not_live' : 'not_the_draft';
@@ -119,14 +129,14 @@ function verifyPublished(o) {
     text: 'This page was your page for "' + ownerKws[0] + '"' + (ownerKws.length > 1 ? ' (and ' + (ownerKws.length - 1) + ' more search' + (ownerKws.length > 2 ? 'es' : '') + ')' : '') + ', and its new title, main heading and text no longer use "' + ownerKws[0] + '". '
       + 'Put the earlier text back on this address, or publish the new text at an address of its own and keep this page for "' + ownerKws[0] + '": one page answers one search.' } : null;
   if (owner_lost) note = (note ? note + ' ' : '') + owner_lost.text;
-  const confirmable = verify !== 'ok' && verify !== 'address_used_by_other_keyword';
+  const confirmable = verify !== 'ok' && verify !== 'address_used_by_other_keyword' && verify !== 'refresh_copy_address';
   const confirmed = confirmable && o.confirm === true;
   // production 2026-11-05 (devaicon.com): an update confirmed at ANOTHER address leaves two pages for one search; the step is a redirect,
   // which the app's Steps on your website checks every day (site task indexing:merge, from this content-log row)
-  if (confirmed && verify === 'refresh_other_address') note = 'The page this draft updates, ' + refreshOf + ', still opens. Redirect it to ' + o.url + ' with a permanent (301) redirect, '
-    + 'or put this text back on that address and remove this one, so Google treats them as one page; until then the two compete for the same search. We check the redirect every day under Steps on your website.';
+  // CR26 U1 (PLAN O4): the direction is not decided here: the publish check replaces this note with the one direction of SP.consolidation
+  if (confirmed && verify === 'refresh_other_address') note = 'The page this draft updates, ' + refreshOf + ', still opens, so your site has two pages for one search. We check the step under Steps on your website every day.';
   const accepted = verify === 'ok' || confirmed;
-  const reasonShort = verify === 'ok' ? '' : verify === 'refresh_not_live' ? 'the update was not seen on the page' : verify === 'refresh_other_address' ? 'sent at another address than the page it updates' : verify === 'not_the_draft' ? 'the page did not match the draft (keyword not in the title, heading or text)' : 'the address is the published page of another keyword';
+  const reasonShort = verify === 'ok' ? '' : verify === 'refresh_not_live' ? 'the update was not seen on the page' : verify === 'refresh_other_address' ? 'sent at another address than the page it updates' : verify === 'refresh_copy_address' ? 'sent at a copy of the page it updates' : verify === 'not_the_draft' ? 'the page did not match the draft (keyword not in the title, heading or text)' : 'the address is the published page of another keyword';
   return { verified: verify === 'ok', verify, accepted, confirmed, confirmable, message, missing, note, evidence, owner_lost,
     publish_note: confirmed ? 'Marked published by you after a warning: ' + reasonShort + ' (checked ' + String(o.now || '').slice(0, 10) + ')' : '' };
 }

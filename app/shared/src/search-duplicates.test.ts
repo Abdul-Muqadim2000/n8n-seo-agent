@@ -275,9 +275,12 @@ describe('direction of a pair: devaicon.com (CR23 D1, D12)', () => {
   it("the copy is redirected to rung 52's live page, never the live page into the copy", () => {
     const ps = searchDuplicatesOf({ logs, ladders, pages, market: 'AE' });
     expect(ps.map((p) => [path(p.from), path(p.to)])).toEqual([['/services/ai-app-development-companies-2', '/services/ai-app-development-companies']]);
-    // K1 (CR23 fix round): the copy goes into its original, which takes the improved text the copy holds
-    expect(ps[0]).toMatchObject({ why: 'copy', improved: true });
-    expect(twoPagesLines(`${D}/services/ai-app-development-companies`, ps)[0]).toContain('holds its improved text');
+    // K1 (CR23 fix round): the copy goes into its original
+    // CR26 U1 (INV_B #6): the -2 holds text written for "ai app development", not for the original's own search: it is only redirected (no "put
+    // its text on" the original), so the pair is a plain copy (the engine's pair carries other_text / keep_search for the wording, U2)
+    expect(ps[0]).toMatchObject({ why: 'copy' });
+    expect(ps[0].improved).toBeUndefined();
+    expect(twoPagesLines(`${D}/services/ai-app-development-companies`, ps)[0]).not.toContain('holds its improved text');
     expect(ps.some((p) => /ai-automation/.test(p.from))).toBe(false);
   });
 

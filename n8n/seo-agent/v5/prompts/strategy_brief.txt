@@ -11,6 +11,7 @@ Customers: {{ $json.audience || 'Not provided' }}
 Website: {{ $json.domain || 'Not provided' }}
 Main call to action: {{ $json.cta || 'not specified — choose the natural one for the goal' }}
 {{ $json.existing_page ? 'EXISTING PAGE ON THIS TOPIC: ' + $json.existing_page.url + ' — this brief is for improving/rewriting that page; keep its URL, keep its real facts, and make the structure clearly better than the competitors.' : 'No existing page found for this keyword — this is a new page.' }}
+{{ $json.update_target ? 'NEW VERSION OF THAT PAGE (it keeps its address ' + $json.update_target.path + ', so the slug is "' + $json.update_target.slug + '": never a new slug). Its title today: "' + ($json.update_target.previous_title || 'not read') + '". Its main heading today: "' + ($json.update_target.previous_h1 || 'not read') + '". This page belongs to the search "' + $json.update_target.owner_search + '": you may improve the title and the H1, but both must keep "' + $json.update_target.owner_search + '" in their words, because the address earned its rankings and links for that search.' : '' }}
 
 FACTS ABOUT THE CLIENT (only these may be stated as true; anything business-specific that is not here is left out of the page and, when it would make the page stronger, asked in questions_for_client)
 Given by the client: {{ $json.business_facts || 'none' }}
