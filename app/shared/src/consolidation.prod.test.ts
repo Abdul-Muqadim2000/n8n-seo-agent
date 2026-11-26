@@ -84,9 +84,11 @@ describe('ADDENDUM 3 on production rows: techand.ai', () => {
 
 describe('ADDENDUM 3 on production rows: devaicon.com', () => {
   const d = siteOf('devaicon.com');
-  it('one open pair: the -2 copy into its original, which takes the improved text; no pair from or into the home page (row 17)', () => {
+  // CR26 U1 (INV_B #6): the copy holds text written for ANOTHER search ("ai app development"), so it is only redirected, never pasted over
+  // the original (before: improved, "put its new text on" the original)
+  it('one open pair: the -2 copy into its original (its text is another search\'s, so only redirected); no pair from or into the home page (row 17)', () => {
     const pairs = searchDuplicatesOf({ ...d, market: FX.market, done: DONE });
-    expect(pairs.map((p) => [P(p.from), P(p.to), p.why, !!p.improved])).toEqual([['/services/ai-app-development-companies-2', '/services/ai-app-development-companies', 'copy', true]]);
+    expect(pairs.map((p) => [P(p.from), P(p.to), p.why, !!p.improved])).toEqual([['/services/ai-app-development-companies-2', '/services/ai-app-development-companies', 'copy', false]]);
   });
   it("row 19's move stays done: a stale inventory reading never reverses it, and the stored step only reopens for the new pair", () => {
     const pairs = searchDuplicatesOf({ ...d, market: FX.market, done: DONE });

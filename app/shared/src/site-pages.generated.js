@@ -75,7 +75,8 @@ const SP = (() => {
       const ai = /^ai_/.test(low(l.source));
       if (st === 'published' && S(l.published_url)) put({ url: S(l.published_url), title: S(l.published_title) || S(l.planned_title), h1: S(l.published_h1) || S(l.planned_h1), source: 'ours', keyword: kw,
         kind: 'published', ladder_id: S(l.ladder_id), rung: Number(l.rung) || 0, ai, http_status: 200, status_at: S(l.published_at), improves: S(l.existing_page_url) });
-      else if (['written', 'not_ready', 'started', 'writing'].includes(st) && S(l.planned_slug) && home) put({ url: home + '/' + S(l.planned_slug).replace(/^\/+/, ''), title: S(l.planned_title), h1: S(l.planned_h1),
+      // CR26 U1 (INV_B #14): a new version of a page is written for that page's own address, never "home + slug" (which had no folder)
+      else if (['written', 'not_ready', 'started', 'writing'].includes(st) && (S(l.planned_slug) || /^https?:\/\//i.test(S(l.existing_page_url))) && (home || /^https?:\/\//i.test(S(l.existing_page_url)))) put({ url: /^https?:\/\//i.test(S(l.existing_page_url)) && !isHome(l.existing_page_url) ? S(l.existing_page_url) : home + '/' + S(l.planned_slug).replace(/^\/+/, ''), title: S(l.planned_title), h1: S(l.planned_h1),
         source: 'ours', keyword: kw, kind: 'written', ladder_id: S(l.ladder_id), rung: Number(l.rung) || 0, ai, http_status: 0, status_at: S(l.started_at), improves: S(l.existing_page_url) });
     }
     for (const r of R) if (low(r.status) === 'published' && S(r.target_url) && S(r.keyword))
@@ -175,7 +176,8 @@ const SP = (() => {
       if (!best[k] || S(r.checked_at) > best[k].at) best[k] = { at: S(r.checked_at), urls }; }
     const out = {}; for (const k of Object.keys(best)) out[k] = best[k].urls; return out; };
   /** both searches were read and share 3 or more of their top 7 results (the ladder's own 40% cluster rule) */
-  const serpSame = (a, b, idx) => { const A = (idx || {})[LRU.wordsKey(a)], B = (idx || {})[LRU.wordsKey(b)]; if (!A || !B) return false; const sb = new Set(B); return A.filter(u => sb.has(u)).length >= 3; };
+  // CR26 U1 (PLAN O2): the results part of the one same-search decision (LRU.searchSame), the same answer as before
+  const serpSame = (a, b, idx) => LRU.searchSame(a, b, { serps: idx || {}, exact: false }).by === 'results';
   /** one search: the words (market words of the site's own country ignored), else the stored results pages. o: { market, serps } */
   const same = (a, b, o) => LRU.sameSearch(a, b, (o || {}).market) || serpSame(a, b, (o || {}).serps);
   const splitList = (v) => (Array.isArray(v) ? v : S(v).split(',')).map(S).filter(Boolean);
@@ -334,8 +336,18 @@ const SP = (() => {
       if (!involved.has(key(og)) && !involved.has(key(u))) continue;
       const fo = F.get(key(og)), fc = F.get(key(u)); const evK = events.find(e => [key(e.from), key(e.to)].some(k => k === key(og) || k === key(u)));
       const kw = ((fo && fo.searches[0]) || (fc && fc.searches[0]) || {}).kw || (evK ? evK.kw : '');
-      const improved = !!(fc && fc.ours) || events.some(e => key(e.to) === key(u));
-      add({ from: u, to: og, kind: 'copy', keyword: kw, at: (fc && fc.at) || '', why: pathText(u) + ' is a copy of ' + pathText(og), ...(improved ? { improved: true } : {}) }); }
+      const holds = !!(fc && fc.ours) || events.some(e => key(e.to) === key(u));
+      // CR26 U1 (INV_B #6, devaicon.com 2026-11-26): the copy's text goes onto the original only when it was written for the original's OWN
+      // search (SP.mayRefresh's same-search answer). devaicon's "-2" holds text written for "ai app development" (a new title and heading)
+      // while /services/ai-app-development-companies is the page for "ai app development companies": putting that text there rewrites the
+      // page for another search. Then the copy is only redirected, the original keeps its own title and heading, and only the sections that
+      // fit its search move (other_text: the copy's search, keep_search: the original's).
+      const copyKw = (() => { const ls = logs.filter(l => low(l.status) === 'published' && key(l.published_url) === key(u) && S(l.keyword)).sort((a, b) => S(b.published_at).localeCompare(S(a.published_at)));
+        if (ls.length) return S(ls[0].keyword); const r0 = lads.find(r => key(r.target_url) === key(u) && S(r.keyword)); return r0 ? S(r0.keyword) : ''; })();
+      const ow = holds && copyKw ? ownerOf(og, { ladders: lads, logs, market: mk, serps: x.serps, settings: x.settings }) : null;
+      const forOrig = !ow || same(copyKw, ow.search, { market: S(ow.market) || mk, serps: x.serps });
+      add({ from: u, to: og, kind: 'copy', keyword: kw, at: (fc && fc.at) || '', why: pathText(u) + ' is a copy of ' + pathText(og),
+        ...(holds && forOrig ? { improved: true } : {}), ...(holds && !forOrig ? { other_text: copyKw, keep_search: ow.search } : {}) }); }
     // K3: an improvement published elsewhere follows the client's move, unless the K2 / K1 answer says otherwise
     for (const e of events) {
       if (pairOf.has(key(e.from)) || !live(e.from) || !live(e.to) || origOf(e.to) || kept.has(key(e.from)) || pairOf.has(key(e.to))) continue;
@@ -422,7 +434,7 @@ const SP = (() => {
     const target = improve || url;
     // the consolidation steps that concern this page: the pages merged into it (copies first), and the page itself when it is a copy
     const consolidate = []; const seen = new Set();
-    const push = (p) => { const k = key(p.from) + '>' + key(p.to); if (seen.has(k)) return; seen.add(k); consolidate.push({ from: S(p.from), to: S(p.to), kind: p.kind, ...(p.improved ? { improved: true } : {}) }); };
+    const push = (p) => { const k = key(p.from) + '>' + key(p.to); if (seen.has(k)) return; seen.add(k); consolidate.push({ from: S(p.from), to: S(p.to), kind: p.kind, ...(p.improved ? { improved: true } : {}), ...(p.other_text ? { other_text: p.other_text, keep_search: p.keep_search } : {}) }); };
     const keptT = target ? cons.final(target) : '';
     // the addresses this run is about: its own page, the ladder's address, the page it was meant for, and every page we published for this
     // search (a copy of one of them stays this row's step every cycle: devaicon row 53's "-2")
@@ -438,7 +450,10 @@ const SP = (() => {
       choice: choiceNew ? 'new' : '', why };
   };
   /** one plain line per consolidation step, for a report */
-  const consolidateText = (c) => arr(c).map(s => s.kind === 'copy' ? pathText(s.from) + ' is a copy of ' + pathText(s.to) + ': ' + (s.improved ? 'put its new text on ' + pathText(s.to) + ', then ' : '') + 'redirect it there (301) so one page answers the search'
+  // CR26 U1 (INV_B #6): a copy holding text written for another search is only redirected; the original keeps its own title and heading
+  const consolidateText = (c) => arr(c).map(s => s.kind === 'copy' ? (s.other_text
+      ? pathText(s.from) + ' is a copy of ' + pathText(s.to) + ': redirect ' + pathText(s.from) + ' to ' + pathText(s.to) + ' (301). Keep the title and main heading of ' + pathText(s.to) + ' (its search is "' + S(s.keep_search) + '") and move only the sections that fit that search'
+      : pathText(s.from) + ' is a copy of ' + pathText(s.to) + ': ' + (s.improved ? 'put its new text on ' + pathText(s.to) + ', then ' : '') + 'redirect it there (301) so one page answers the search')
     : s.kind === 'improved_elsewhere' ? 'the improved version of ' + pathText(s.from) + ' is live at ' + pathText(s.to) + ': redirect ' + pathText(s.from) + ' there (301) so one page answers the search'
     : pathText(s.from) + ' answers the same search as ' + pathText(s.to) + ': merge what it adds into ' + pathText(s.to) + ' and redirect it there (301)');
   // the app's names for the one same-search rule (LRU.sameSearch / LRU.marketKey, never a second copy) and the freshness the kit reads
@@ -527,5 +542,32 @@ SP.settle = (() => {
     return out; };
   return settle;
 })();
+
+// ---- CR26 U1 (client report 2026-11-26, devaicon.com I1; PLAN O3, contract C2): an improve run is delivered as a new version of ITS page ----
+// Production (exec 16374, content log 73): the run decided "improve /services/ai-app-development-companies" (existing_page_url) but delivered
+// the slug "ai-app-development", a new title and H1 written for "ai app development", files named ai-app-development.*, and a checklist that
+// said "Keep the slug" and "Publish it at ...". Nothing said "replace that page's text". The client created a new page, the CMS made it
+// ".../ai-app-development-companies-2", and the site had two pages for one search. The rule, one place for the engine and the app:
+//   * an improve run keeps the page's address: its slug is the last segment of the improved page's path, never the keyword's;
+//   * the title and H1 may be improved but keep the search the page belongs to (SP.ownerOf; the run's keyword when no search owns it);
+//   * every delivered artifact says "This is a new version of <url>. Replace that page's text; do not create a new page."
+// updateTarget(keyword, ctx) -> { url, path, slug, previous_title, previous_h1, owner_search } | null (null: a new page).
+// ctx: { url (the page this run improves, as the run decided it), read: { title, h1 } (what this run read on the page), pages (the inventory),
+//        logs (content log), ladders (ladder rows), settings, market, domain }
+SP.UPDATE_LINE = (url) => 'This is a new version of ' + String(url || '').trim() + '. Replace that page\'s text; do not create a new page.';
+SP.updateTarget = (keyword, ctx) => {
+  const x = ctx || {}; const S = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  const url = S(x.url); if (!/^https?:\/\/[^\s\/]+/i.test(url)) return null;
+  const path = (url.replace(/^https?:\/\/[^\/?#]+/i, '').replace(/[?#].*$/, '').replace(/\/+$/, '')) || '/';
+  const segs = path.split('/').filter(Boolean); const slug = segs.length ? segs[segs.length - 1] : '';
+  const k = LRU.urlKey(url); const rows = (v) => (Array.isArray(v) ? v : []).filter(r => r && typeof r === 'object');
+  // the page as it is: what this run read on it first, else the inventory (with our own published pages in it: their live title / heading)
+  const inv = SP.sitePages(rows(x.pages), rows(x.logs), rows(x.ladders), { domain: x.domain }).find(p => LRU.urlKey(p.url) === k) || {};
+  const read = x.read && typeof x.read === 'object' ? x.read : {};
+  const ow = SP.ownerOf(url, { ladders: rows(x.ladders), logs: rows(x.logs), settings: rows(x.settings), market: S(x.market) });
+  return { url, path, slug, previous_title: S(read.title || inv.title).slice(0, 300), previous_h1: S(read.h1 || inv.h1).slice(0, 300), owner_search: S((ow && ow.search) || keyword) };
+};
+// does a title / main heading keep a search? (LRU.keepsSearch: one rule, also in Content QA, which carries the ladder rules kit)
+SP.keepsSearch = (text, search, market) => LRU.keepsSearch(text, search, market);
 
 export { SP };

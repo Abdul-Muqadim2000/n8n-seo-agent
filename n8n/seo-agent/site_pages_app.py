@@ -105,6 +105,10 @@ export interface ConsolidateStep {
   kind: 'copy' | 'same_search' | 'improved_elsewhere' | 'moved';
   /** a copy that holds the improved text (K1: put it on the original first) */
   improved?: boolean;
+  /** CR26 U1: a copy holding text written for ANOTHER search (that search): it is only redirected; the original keeps its title and heading */
+  other_text?: string;
+  /** CR26 U1: the original's own search (kept with other_text) */
+  keep_search?: string;
 }
 
 /** one pair of the consolidation (ADDENDUM 3 K0-K4): `from` goes into `to` with a permanent redirect */
@@ -245,6 +249,28 @@ export interface SettleCtx {
   consolidation?: Pick<Consolidation, 'final'> | null;
   position?: number | null;
 }
+/** CR26 U1 (contract C2): the page an improve run writes a new version of */
+export interface UpdateTarget {
+  url: string;
+  /** the page's path, its address kept ('/' for the home page) */
+  path: string;
+  /** the path's last segment ('' for the home page): the delivered slug */
+  slug: string;
+  previous_title: string;
+  previous_h1: string;
+  /** the search the page belongs to (SP.ownerOf), else the run's keyword */
+  owner_search: string;
+}
+export interface UpdateTargetCtx {
+  url: string;
+  read?: { title?: string; h1?: string };
+  pages?: readonly SpRow[];
+  logs?: readonly SpRow[];
+  ladders?: readonly SpRow[];
+  settings?: readonly SpRow[];
+  market?: string;
+  domain?: string;
+}
 
 export declare const SP: {
   FRESH_DAYS: number;
@@ -276,6 +302,12 @@ export declare const SP: {
   SETTLE: { min_days: number; max_days: number; writing_hours: number };
   /** CR26 (C1): is this page settling after a change (published / improved / a new version waiting)? One rule, engine and app */
   settle(url: string, ctx: SettleCtx): Settle;
+  /** CR26 U1: "This is a new version of <url>. Replace that page's text; do not create a new page." */
+  UPDATE_LINE(url: string): string;
+  /** CR26 U1 (contract C2): the page an improve run writes a new version of, or null for a new page */
+  updateTarget(keyword: string, ctx: UpdateTargetCtx): UpdateTarget | null;
+  /** CR26 U1: does a title / main heading keep a search (LRU.keepsSearch) */
+  keepsSearch(text: string, search: string, market?: string): boolean;
 };
 """
 

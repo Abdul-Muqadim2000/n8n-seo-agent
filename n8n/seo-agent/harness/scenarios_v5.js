@@ -19841,5 +19841,6 @@ await require('./scenarios_cr23_r1')({ H, run, mock, store, guard, reset, begin 
 await require('./scenarios_cr23_r2')({ H, run, mock, store, guard, reset, begin });   // CR23R2-1..CR23R2-3 (client report 2026-11-23, review M1 / M2, section 206): "Plan it again" archives the old ladder only when the new plan is saved (replaces_ladder)
 await require('./scenarios_cr26_s')({ H, run, mock, store, guard, reset, begin });   // CR26S1..CR26S5 (client report 2026-11-26, devaicon.com I2, package CR26-S, section 207): ONE settle rule (SP.settle) - a page we published or improved waits 28 days and for Google's crawl (cap 56), keyed by address, with the facts and the date
 await require('./scenarios_cr26_r')({ H, run, mock, store, guard, reset, begin });   // CR26R1-CR26R7 (client report 2026-11-26 I4, package CR26-R, section 209): one host rule (CMP.pitchTarget): never get featured on a competitor, its own list, the platform maker or a regulator page
+await require('./scenarios_cr26_u1')({ H, run, mock, store, guard, reset, begin });   // CR26U1-1..CR26U1-10 (client report 2026-11-26, devaicon.com I1, package U1, section 208): an improve run is delivered as a new version of its page (SP.updateTarget), a copy address refused, one publish direction, one same-search decision in a ladder plan
 H.report();
 })();

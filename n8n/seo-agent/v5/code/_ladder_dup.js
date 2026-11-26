@@ -11,8 +11,11 @@ const LDUP = (() => {
   const FAMILY = [[/^consult/, 'consult'], [/^compan/, 'company'], [/^agenc/, 'agency'], [/^servic/, 'service'], [/^provid/, 'provider'], [/^firm/, 'firm'],
     [/^solution/, 'solution'], [/^develop/, 'develop'], [/^automat/, 'automat'], [/^implement/, 'implement'], [/^integrat/, 'integrat'], [/^special/, 'special']];
   const fam = (s) => [...new Set(overlapTokens(s).map(t => { for (const [re, f] of FAMILY) if (re.test(t)) return f; return t; }))];
-  /** the same search in other words: the same keyword, or 75% of the folded words shared */
-  const sameWords = (a, b) => { const ka = S(a), kb = S(b); if (!ka || !kb) return false; return ka === kb || overlapScore(fam(ka), fam(kb)) >= 0.75; };
+  /** the same search in other words: the same keyword, or 75% of the folded words shared. CR26 U1 (PLAN O2): one same-search decision,
+   *  LRU.searchSame (v5/code/_ladder_rules.js, inlined beside this kit), whose words part (LRU.wordsNear) this is; the old rule stays where LRU is absent */
+  const sameWords = (a, b) => { const ka = S(a), kb = S(b); if (!ka || !kb) return false;
+    if (typeof LRU === 'object' && LRU && typeof LRU.wordsNear === 'function') return LRU.wordsNear(ka, kb);   // the words part of LRU.searchSame, never its in-plan limits (kind / number words)
+    return ka === kb || overlapScore(fam(ka), fam(kb)) >= 0.75; };
   const headOf = (r) => S(r.head_keyword || (Number(r.rung) === 4 ? r.keyword : ''));
   /** -> null | { kind: 'head' | 'page', ladder_id, head, keyword } : another ladder of this site whose main keyword (first) or one of
    *  whose planned pages is the same search as `head`, by words. `rows` = seo_ladders rows; opt: { ladder_id (this ladder, left out),

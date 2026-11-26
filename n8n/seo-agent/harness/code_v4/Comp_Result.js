@@ -909,6 +909,7 @@ const KWI = (() => {
     top_share: 0.3,             // the share of a search a page in the top three takes (the modelled estimate uses the same share)
     min_shared_urls: 3,         // K7: a shared results page means at least this many of the same top-10 URLs
     min_urls: 3,                // a keyword needs this many known top-10 URLs before it can be compared at all
+    min_urls_own: 5,            // a search is its own page by its results page only when this many real results were read
     max_cluster_keywords: 12,
     live_serp_checks: 16,       // K4: how many keywords get a live intent / page-type check (cost-aware cap, see LIVE_MAX)
     live_serp_max: 25,

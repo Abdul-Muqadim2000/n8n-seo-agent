@@ -46,6 +46,10 @@ export interface SearchDuplicatePair {
   reverse?: boolean;
   /** K1: the copy `from` holds the improved text: put it on `to` first */
   improved?: boolean;
+  /** CR26 U1 (INV_B #6): the copy `from` holds text written for ANOTHER search (`otherText`); `to` keeps its own search (`keepSearch`) and its
+   *  own title: only the sections that fit that search move, then the copy is redirected */
+  otherText?: string;
+  keepSearch?: string;
   /** why `to` is the page kept, in plain words (from the one consolidation rule) */
   reason?: string;
 }
@@ -220,6 +224,7 @@ export function searchDuplicatesOf(o: SearchDuplicateInput): SearchDuplicatePair
       keyword: p.keyword,
       ...(p.also?.length ? { also: p.also } : {}),
       ...(p.improved ? { improved: true } : {}),
+      ...(p.other_text ? { otherText: p.other_text, keepSearch: str(p.keep_search) } : {}),
       ...(p.why ? { reason: p.why } : {}),
     }))
     .sort((a, b) => ms(b.at) - ms(a.at))
@@ -229,7 +234,10 @@ export function searchDuplicatesOf(o: SearchDuplicateInput): SearchDuplicatePair
 // ---------------------------------------------------------------- words
 
 /** One plain sentence for a pair, as the step lists it. */
-export function duplicatePairLine(p: Pick<SearchDuplicatePair, 'from' | 'to' | 'why' | 'keyword' | 'also' | 'reverse' | 'improved'>): string {
+/** CR26: what the copy holds: newer text for the same search, or text written for another search (the engine's other_text) */
+const newerOf = (p: { otherText?: string }) => (p.otherText ? `text written for "${p.otherText}"` : 'newer text');
+
+export function duplicatePairLine(p: Pick<SearchDuplicatePair, 'from' | 'to' | 'why' | 'keyword' | 'also' | 'reverse' | 'improved' | 'otherText' | 'keepSearch'>): string {
   const from = indexPath(p.from), to = indexPath(p.to);
   const kw = str(p.keyword);
   switch (p.why) {
@@ -241,7 +249,7 @@ export function duplicatePairLine(p: Pick<SearchDuplicatePair, 'from' | 'to' | '
     case 'copy':
       // CR26 (PLAN O3, devaicon.com 2026-11-26): the copy's text may serve another search (content log 73 was written for "ai app development"
       // and went live on the copy of the "ai app development companies" page): the kept page keeps its own title, only fitting sections move
-      return p.improved ? `${from} is a copy of ${indexPath(p.also?.[0] ?? p.to)} with newer text. Keep ${to} and its own title${kwFor(kw)}, move into it only the sections of ${from} that fit ${fitOf(kw)}, then redirect ${from} to ${to}.` : `${from} is a copy of ${indexPath(p.also?.[0] ?? p.to)}.`;
+      return p.improved || p.otherText ? `${from} is a copy of ${indexPath(p.also?.[0] ?? p.to)} with ${newerOf(p)}. Keep ${to} and its own title${kwFor(p.keepSearch || kw)}, move into it only the sections of ${from} that fit ${fitOf(p.keepSearch || kw)}, then redirect ${from} to ${to}.` : `${from} is a copy of ${indexPath(p.also?.[0] ?? p.to)}.`;
     case 'moved':
       return kw ? `The main page of your ladder for "${kw}" moved from ${from} to ${to}, and ${from} still opens.` : `Your page moved from ${from} to ${to}, and ${from} still opens.`;
     default:
@@ -256,7 +264,7 @@ const fitOf = (kw: string): string => (str(kw) ? 'that search' : 'its search');
 const NUM = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven'];
 
 /** The step's title and detail when its pairs carry their kind (a step stored before CR23 has none: the caller keeps the old words). */
-export function duplicateStepWords(pairs: readonly Pick<SearchDuplicatePair, 'from' | 'to' | 'why' | 'keyword' | 'also' | 'reverse' | 'improved'>[], market?: string | null): { title: string; detail: string } | null {
+export function duplicateStepWords(pairs: readonly Pick<SearchDuplicatePair, 'from' | 'to' | 'why' | 'keyword' | 'also' | 'reverse' | 'improved' | 'otherText' | 'keepSearch'>[], market?: string | null): { title: string; detail: string } | null {
   // a step stored before CR23 (or older pairs our check found done, kept on the step) carries pairs without their kind: the words are about
   // the pairs that have one, and a step with none keeps its old words
   const typed = pairs.filter((p) => p.why && p.keyword);
@@ -282,7 +290,7 @@ export function duplicateStepGuide(pairs: readonly Pick<SearchDuplicatePair, 'wh
 }
 
 /** Plain words about one address, from the pairs that involve it (the pairs of the open step). Empty when none does. */
-export function twoPagesLines(url: string, pairs: readonly Pick<SearchDuplicatePair, 'from' | 'to' | 'why' | 'keyword' | 'also' | 'reverse' | 'improved'>[]): string[] {
+export function twoPagesLines(url: string, pairs: readonly Pick<SearchDuplicatePair, 'from' | 'to' | 'why' | 'keyword' | 'also' | 'reverse' | 'improved' | 'otherText' | 'keepSearch'>[]): string[] {
   const u = str(url);
   if (!u) return [];
   const out: string[] = [];
@@ -292,14 +300,14 @@ export function twoPagesLines(url: string, pairs: readonly Pick<SearchDuplicateP
     if (samePageUrl(p.to, u)) {
       if (p.why === 'improved_elsewhere' && p.reverse) out.push(`${from} holds the improved text of this page. Put that text on this page, then redirect ${from} here with a permanent (301) redirect.`);
       else if (p.why === 'improved_elsewhere') out.push(`This page was written to improve ${from}, which is still live. Redirect ${from} here with a permanent (301) redirect, or move this text there and remove this page.`);
-      else if (p.why === 'copy' && p.improved) out.push(`${from} is a copy of this page with newer text. Keep this page and its own title${kwFor(str(p.keyword))}, move into it only the sections of ${from} that fit ${fitOf(str(p.keyword))}, then redirect ${from} here with a permanent (301) redirect.`);
+      else if (p.why === 'copy' && (p.improved || p.otherText)) out.push(`${from} is a copy of this page with ${newerOf(p)}. Keep this page and its own title${kwFor(str(p.keepSearch || p.keyword))}, move into it only the sections of ${from} that fit ${fitOf(str(p.keepSearch || p.keyword))}, then redirect ${from} here with a permanent (301) redirect.`);
       else if (p.why === 'copy') out.push(`${from} is a copy of ${indexPath(p.also?.[0] ?? p.to)} and still opens. Redirect it here with a permanent (301) redirect.`);
       else if (p.why === 'moved') out.push(`This page moved here from ${from}, which still opens. Redirect ${from} here with a permanent (301) redirect.`);
       else out.push(`${from} also answers${kw}. Redirect it here with a permanent (301) redirect, after moving anything worth keeping into this page.`);
     } else if (samePageUrl(p.from, u)) {
       if (p.why === 'improved_elsewhere' && p.reverse) out.push(`This address holds the improved text of ${to}, which is the page to keep. Put the text on ${to}, then redirect this address to it with a permanent (301) redirect.`);
       else if (p.why === 'improved_elsewhere') out.push(`Its improved version went live at ${to}, and this page still opens. Redirect this page to ${to} with a permanent (301) redirect.`);
-      else if (p.why === 'copy' && p.improved) out.push(`This page is a copy of ${indexPath(p.also?.[0] ?? p.to)} with newer text. Keep ${to} and its own title${kwFor(str(p.keyword))}, move into ${to} only the sections of this page that fit ${fitOf(str(p.keyword))}, then redirect this page to it with a permanent (301) redirect.`);
+      else if (p.why === 'copy' && (p.improved || p.otherText)) out.push(`This page is a copy of ${indexPath(p.also?.[0] ?? p.to)} with ${newerOf(p)}. Keep ${to} and its own title${kwFor(str(p.keepSearch || p.keyword))}, move into ${to} only the sections of this page that fit ${fitOf(str(p.keepSearch || p.keyword))}, then redirect this page to it with a permanent (301) redirect.`);
       else if (p.why === 'copy') out.push(`This page is a copy of ${indexPath(p.also?.[0] ?? p.to)}. Redirect it to ${to} with a permanent (301) redirect.`);
       else if (p.why === 'moved') out.push(`The page moved to ${to}, and this address still opens. Redirect it to ${to} with a permanent (301) redirect.`);
       else out.push(`${to} also answers${kw}. Redirect this page to ${to} with a permanent (301) redirect, after moving anything worth keeping into it.`);

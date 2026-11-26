@@ -100,6 +100,17 @@ export interface LadderOwner {
   ladder_id?: string;
 }
 
+/** CR26 U1: the one same-search decision (LRU.searchSame) */
+export interface LadderSameSearch {
+  same: boolean;
+  by: 'exact' | 'results' | 'words' | '';
+  shared: number | null;
+  of: number | null;
+  known: [number, number] | null;
+  /** near words, but both results pages were read (5+ results each) and share fewer than 2 of the top 7 */
+  differ: boolean;
+}
+
 export declare const LRU: {
   CFG: { stuck_min_minutes: number; stuck_eta_factor: number; page_eta_minutes: number; clear_score: number; blog_dirs: string[]; countries: Record<string, string>; folder_min: number; folder_share: number; company_segs: string[]; service_dirs: string[] };
   STAGES: LadderStage[];
@@ -113,6 +124,14 @@ export declare const LRU: {
   marketKey(keyword: string, market: string): string;
   /** CR23 (D2): with a market (ISO-2 or country name), the market's own country words are ignored */
   sameSearch(a: string, b: string, market?: string): boolean;
+  /** CR26 U1 (PLAN O2): the one same-search decision (sameSearch, the words rule of other ladders and the stored results pages are its parts) */
+  searchSame(a: string, b: string, o?: { market?: string; near?: boolean; exact?: boolean; serps?: Record<string, string[]>; urls_of?: Record<string, string[]>; top?: number }): LadderSameSearch;
+  /** CR26 U1: the words rule of other ladders (LDUP.sameWords): the same keyword, or 75% of the folded words shared */
+  wordsNear(a: string, b: string): boolean;
+  serpShared(a: readonly string[], b: readonly string[], top?: number): { shared: number; of: number; known: [number, number] };
+  sameText(m: LadderSameSearch | null | undefined, a: string, b: string): string;
+  /** CR26 U1: does a title / main heading keep a search (its words, the market's own country words left out) */
+  keepsSearch(text: string, search: string, market?: string): boolean;
   ownerOf(url: string, keyword: string, owners: readonly LadderOwner[], mine?: readonly string[], market?: string): LadderOwner | null;
   plannedUrl(home: string, keyword: string, slash?: boolean, folder?: string | { folder: string } | null): string;
   classOf(pageType: string): 'service' | 'article';

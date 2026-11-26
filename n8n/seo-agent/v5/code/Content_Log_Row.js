@@ -104,7 +104,8 @@ const row = {
   qa_reasons: notReady ? reasons.join('; ').slice(0, 1500) : '',
   publish_note: '',   // 2026-10-27: a page written again waits again, so a note about how its earlier version was marked published no longer applies
   // client reports 2026-11-16 (INV1 F4): the page as written, so publish detection looks for it at its own address and by its own title
-  planned_slug: String(meta.slug || page.article_slug || (prior && prior.planned_slug) || '').slice(0, 200),
+  // CR26 U1 (contract C2): a new version of a page keeps that page's slug (its path's last segment; '' for the home page), never the brief's
+  planned_slug: String(meta.update && typeof meta.update === 'object' ? (meta.slug || '') : (meta.slug || page.article_slug || (prior && prior.planned_slug) || '')).slice(0, 200),
   planned_title: String(meta.title || page.article_title || (prior && prior.planned_title) || '').replace(/\s+/g, ' ').trim().slice(0, 300),
   planned_h1: String(meta.h1 || (prior && prior.planned_h1) || '').replace(/\s+/g, ' ').trim().slice(0, 300),
   // CR23 (PLAN D5, package E2): the live title / heading the publish path read, kept like published_url (exactly the table's columns)

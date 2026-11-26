@@ -275,11 +275,16 @@ describe('direction of a pair: devaicon.com (CR23 D1, D12)', () => {
   it("the copy is redirected to rung 52's live page, never the live page into the copy", () => {
     const ps = searchDuplicatesOf({ logs, ladders, pages, market: 'AE' });
     expect(ps.map((p) => [path(p.from), path(p.to)])).toEqual([['/services/ai-app-development-companies-2', '/services/ai-app-development-companies']]);
-    // K1 (CR23 fix round): the copy goes into its original, which takes the improved text the copy holds
-    expect(ps[0]).toMatchObject({ why: 'copy', improved: true });
-    // CR26 (PLAN O3): the copy's text was written for another search ("ai app development"), so the original keeps its own title and only the
-    // sections that fit its search move (was "holds its improved text. Put that text on this page")
-    expect(twoPagesLines(`${D}/services/ai-app-development-companies`, ps)[0]).toContain('Keep this page and its own title for "ai app development companies"');
+    // K1 (CR23 fix round): the copy goes into its original
+    // CR26 U1 (INV_B #6): the -2 holds text written for "ai app development", not for the original's own search: the pair carries other_text /
+    // keep_search (not "improved"), and (U2, PLAN O3) the original keeps its own title; only the sections that fit its search move, then the
+    // copy is redirected (was "holds its improved text. Put that text on this page")
+    expect(ps[0]).toMatchObject({ why: 'copy', otherText: 'ai app development', keepSearch: 'ai app development companies' });
+    expect(ps[0].improved).toBeUndefined();
+    const line = twoPagesLines(`${D}/services/ai-app-development-companies`, ps)[0];
+    expect(line).not.toContain('holds its improved text');
+    expect(line).toContain('Keep this page and its own title for "ai app development companies"');
+    expect(line).toContain('text written for "ai app development"');
     expect(ps.some((p) => /ai-automation/.test(p.from))).toBe(false);
   });
 

@@ -91,6 +91,7 @@ return [{
     markdown: d.article_markdown || d.page_markdown || null,
     html: d.article_html || null,
     meta: d.article_meta || null,
+    update: (d.article_meta && d.article_meta.update) || null,   // CR26 U1 (section 208, contract C2): a new version of <url>, null for a new page
     images: images.length ? images : null,
     emailed_to: d.email || null,
     callback_url: d.callback_url || '',

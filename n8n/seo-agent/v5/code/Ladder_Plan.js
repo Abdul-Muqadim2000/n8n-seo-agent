@@ -105,11 +105,9 @@ const sameSearchLP = (a, b) => {
   const ka = String(a || '').toLowerCase().trim(), kb = String(b || '').toLowerCase().trim();
   if (!ka || !kb) return null;
   if (LDUP.sameWords(ka, kb)) return { by: 'words' };   // N2: one words rule, the one Ladder Duplicate (Words) refuses on before any paid call
-  const ua = urlsTodayLP.of[ka], ub = urlsTodayLP.of[kb];
-  if (Array.isArray(ua) && Array.isArray(ub) && ua.length && ub.length) {
-    const top = Math.min(7, urlsTodayLP.top || 7); const sb = new Set(ub.slice(0, top)); const shared = ua.slice(0, top).filter(u => sb.has(u)).length;
-    if (shared >= 3) return { by: 'results', shared, of: top };
-  }
+  // CR26 U1: the results part of the one same-search decision (LRU.searchSame), the same 3 of the top 7
+  const m = LRU.searchSame(ka, kb, { exact: false, urls_of: urlsTodayLP.of, top: Math.min(7, urlsTodayLP.top || 7) });
+  if (m.by === 'results') return { by: 'results', shared: m.shared, of: m.of };
   return null;
 };
 const takenBy = (kw) => { for (const x of taken) { const m = sameSearchLP(kw, x.keyword); if (m) return { ...x, match: m }; } return null; };
@@ -780,11 +778,20 @@ const head_guard = (() => { if (!planned) return null;
   return g; })();
 // CR23 (D10, devaicon.com rungs 51 / 52 / 53 kept apart for one hire search): a rung of the SAME search as an earlier page of the plan (the main
 // page first) is given that page's address, so LRU.oneUrl below joins it as a supporting keyword instead of planning a second page for the search
-{ const mkJ = String(base.country_iso || base.country || ''); const seenJ = [top];
-  for (const p of rungPages) { if (!p || !p.keyword) continue; const into = seenJ.find(o => o && o.target_url && LRU.sameSearch(o.keyword, p.keyword, mkJ));
+// CR26 U1 (client report 2026-11-26, devaicon.com I1; PLAN O2): ONE same-search decision inside the plan (LRU.searchSame): the same words,
+// 3 of the top 7 results pages shared, or a near form ("ai app development" / "ai app development companies": 75% of the folded words, the
+// words rule of other ladders) unless both results pages were read today with 5+ real results each and share fewer than 2 of their top 7.
+// devaicon's plan of 4 Nov kept rungs 52 and 53 apart on readings full of Google's redirect links (2 real results): one page now, the
+// second keyword a supporting keyword of the first (said in the plan's notes).
+// Only between RUNG pages: a rung is the main keyword plus a word by design ("erp implementation cost dubai" under "erp implementation dubai"),
+// so the main page joins a rung only on the exact words or 3 shared results (CR23 D10), never on near words
+const samePlanLP = (a, b) => { const headK = String(top.keyword || head || '').toLowerCase().trim(); const isHead = [a, b].some(k => String(k || '').toLowerCase().trim() === headK);
+  return LRU.searchSame(a, b, { market: String(base.country_iso || base.country || ''), near: !isHead, urls_of: urlsTodayLP.of, top: Math.min(7, urlsTodayLP.top || 7) }); };
+{ const seenJ = [top];
+  for (const p of rungPages) { if (!p || !p.keyword) continue; const into = seenJ.find(o => o && o.target_url && samePlanLP(o.keyword, p.keyword).same);
     if (into && p.target_url && LRU.urlKey(p.target_url) !== LRU.urlKey(into.target_url)) p.target_url = into.target_url; else seenJ.push(p); } }
 // CR23 (D2 / D10): two rungs of ONE search share one page (the second joins it as a supporting keyword), with the market's own country words ignored
-const one_url = planned ? LRU.oneUrl([top, ...rungPages], (kw) => plannedUrl(kw, kw === top.keyword ? 'Service Page' : ((rungPages.find(x => x && x.keyword === kw) || {}).page_type || 'Service Page')), String(base.country_iso || base.country || '')) : { pages: [], moved: [] };
+const one_url = planned ? LRU.oneUrl([top, ...rungPages], (kw) => plannedUrl(kw, kw === top.keyword ? 'Service Page' : ((rungPages.find(x => x && x.keyword === kw) || {}).page_type || 'Service Page')), String(base.country_iso || base.country || ''), samePlanLP) : { pages: [], moved: [] };
 if (planned) { const keepK = new Set(one_url.pages.filter(Boolean).map(p => p.keyword)); for (const r of rungs) r.pages = r.pages.filter(p => keepK.has(p.keyword)); rungPages = rungs.flatMap(r => r.pages); }
 // what each page is and why it sits at its address, in the client's words (the app's ladder page shows it per rung)
 for (const p of (planned ? [...rungPages, top] : [])) {

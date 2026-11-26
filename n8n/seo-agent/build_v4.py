@@ -14279,7 +14279,8 @@ assert "$('Own Coverage (Run)').first()" in code('Content Log Row') and 'existin
 assert "$('Own Coverage (Run)').first()" in code('Ladder Row Written') and 'improves_url' in code('Ladder Row Written'), 'CR23 D4: the ladder row does not record the decided page'
 assert 'SP.copyOf(m.url' in code('Client Page Requests') and 'paCC.source' in code('Collect Client Pages') and 'page_action: PAV' in code('Parse Verdict'), 'CR23: the page decision is not consumed'
 assert 'inventory_checked: !!MODEL' in code('Originality Check'), 'CR23 D6: Originality Check would report a silent 0 without the site\'s pages'
-assert 'LRU.oneUrl([top, ...rungPages]' in code('Ladder Plan') and 'LRU.sameSearch(o.keyword, p.keyword, mkJ)' in code('Ladder Plan'), 'CR23 D10: Ladder Plan keeps two rungs of one search'
+# CR26 U1 (section 208): the one same-search decision (LRU.searchSame) replaced the exact rule of the in-plan join
+assert 'LRU.oneUrl([top, ...rungPages]' in code('Ladder Plan') and 'samePlanLP(o.keyword, p.keyword).same' in code('Ladder Plan'), 'CR23 D10: Ladder Plan keeps two rungs of one search'
 from ladder_common import LOG_COLS as _LC202, LADDER_COLS as _LDC202
 assert ('existing_page_source', 'string') in _LC202 and all((c, 'string') in _LDC202 for c in ('improves_url', 'moved_from', 'consolidate_json')), 'CR23 D4: columns missing (sync_tables.py adds them on deploy)'
 import site_pages_app
@@ -14359,6 +14360,47 @@ assert "{ ...r, status: 'archived' }" in code('Ladder Plan') and 'const replaces
 assert 'prio(own) || takeOver || top + 1' in code('Ladder Settings Rows'), 'section 206: the new ladder of a re-plan does not take over the replaced ladder\'s priority'
 assert "const replaces = " in code('Ladder Settings Rows') and "status: 'archived', priority: null, chosen_by" in code('Ladder Settings Rows') and "if (!id || L.planned === false || !stored) return [{ json: { skip: true } }];" in code('Ladder Settings Rows'), 'section 206: Ladder Settings Rows does not archive the replaced ladder (or not only after the new plan is stored)'
 log('CR23-R2 (section 206): a re-plan names the ladder it replaces (replaces_ladder); it is no duplicate for the new plan, and Ladder Settings Rows archives it only once the new plan is stored')
+
+# =============================================================================
+# 208. AN IMPROVE RUN IS A NEW VERSION OF ITS PAGE, ONE PUBLISH DIRECTION, ONE SAME-SEARCH DECISION (CR26 U1, client report 2026-11-26,
+#      devaicon.com I1; private: ~/seo-agent-secrets/client-reports-2026-11-26/PLAN.md O2 / O3 / O4, contract C2, INV_B_update_delivery.md).
+#      Production exec 16374 (content log 73): the run decided "improve /services/ai-app-development-companies" and delivered the slug
+#      "ai-app-development", a title / H1 written for "ai app development", files ai-app-development.* and a new-page checklist; the client made
+#      a new page (CMS: "-2"), the publish check told it to redirect the original to the copy while the merge step said the opposite, and the
+#      ladder plan of 4 Nov had kept "ai app development" and "ai app development companies" as two rungs. Now:
+#  (1) SP.updateTarget (v5/code/_site_pages.js, C2) in Parse Verdict: the improved page's url / path / slug / title / H1 today / owner search,
+#      carried by Build Word File; the brief and the copywriter keep the address and the search (prompts); Content QA restores a Title / H1 that
+#      lost the search (LRU.keepsSearch) and the page's own slug; Blog Package delivers meta.slug = the page's slug, meta.update (C2), file names,
+#      "This is a new version of <url>. Replace that page's text; do not create a new page." first in the checklist and atop the files; the
+#      callback carries `update`; the content log keeps planned_slug = that slug.
+#  (2) publish: a copy address (-2 / -copy / -old) of the page a draft updates is refused, never confirmable (refresh_copy_address, O4); a
+#      confirmed other address gets ONE direction, SP.consolidation's; a copy holding text written for ANOTHER search is only redirected (the
+#      original keeps its own title and heading, only sections that fit its search move: K1 other_text).
+#  (3) ladder plans: one same-search decision (LRU.searchSame; LRU.sameSearch / LDUP.sameWords / SP.serpSame are its wrappers, same answers),
+#      a near form inside one plan is one page (O2, unless both results pages were read with 5+ results and share < 2 of the top 7); a search
+#      is "its own results page" only on 5 real results (KWI min_urls_own; a thinner reading may still join a group, INV_B #9).
+# =============================================================================
+patch('Build Word File', "    existing_page: d.existing_page || null,\n",
+      "    existing_page: d.existing_page || null,\n    update_target: d.update_target || null,   // CR26 U1 (section 208, contract C2): the page this run writes a new version of\n")
+patch('Build Word File', "    parts.push('<div class=\"note\"><b>Existing page found:</b> ' + esc(d.existing_page.url) + (d.existing_page.source === 'sitemap' ? ' (matched from the sitemap)' : '') + '. The content below is written to improve that page rather than create a duplicate.</div>');\n",
+      "    parts.push('<div class=\"note\"><b>Existing page found:</b> ' + esc(d.existing_page.url) + (d.existing_page.source === 'sitemap' ? ' (matched from the sitemap)' : '') + '. The content below is written to improve that page rather than create a duplicate.</div>');\n"
+      "    // CR26 U1 (section 208): the Word report says it the way the package does\n"
+      "    if (d.update_target && d.update_target.url) parts.push('<div class=\"note\"><b>' + esc('This is a new version of ' + String(d.update_target.url).trim() + '. Replace that page\\'s text; do not create a new page.') + '</b>' + (d.update_target.owner_search ? ' Its title and main heading keep \"' + esc(d.update_target.owner_search) + '\", the search this page ranks for.' : '') + '</div>');\n")
+patch('Build Webhook Response', "    meta: d.article_meta || null,\n",
+      "    meta: d.article_meta || null,\n    update: (d.article_meta && d.article_meta.update) || null,   // CR26 U1 (section 208, contract C2): a new version of <url>, null for a new page\n")
+patch('Content QA', "  content_qa: { cut_off: __cut.cut_off,", "  content_qa: { update_check: __upd_check, cut_off: __cut.cut_off,")
+assert 'const update_target = (() =>' in code('Parse Verdict') and '    update_target,   // CR26 U1' in code('Parse Verdict') and code('Parse Verdict').count('SP.updateTarget = ') == 1, 'section 208: Parse Verdict does not compute the update target'
+assert 'const __upd_check = ' in code('Content QA') and code('Content QA').count('LRU.keepsSearch = ') == 1, 'section 208: Content QA does not check the title / H1 of a new version'
+assert 'const UPD = ' in code('Blog Package') and 'meta.update = { url:' in code('Blog Package') and "x !== 'Keep the slug (URL) unless your CMS needs another'" in code('Blog Package'), 'section 208: Blog Package does not deliver an update as a new version'
+assert "meta.update && typeof meta.update === 'object' ? (meta.slug || '')" in code('Content Log Row'), 'section 208: the content log does not keep the page\'s own slug for an update'
+for _p208 in ('strategy_brief.txt', 'copywriter.txt'):
+    assert '$json.update_target ?' in rd('prompts/' + _p208), 'section 208: ' + _p208 + ' does not tell the writer the page keeps its address and search'
+assert "verify = 'refresh_copy_address'" in code('Publish Check') and "verify !== 'refresh_copy_address'" in code('Publish Check') and 'const pairV = ' in code('Publish Check'), 'section 208: the publish check accepts a copy address or guesses the redirect direction'
+assert 'const samePlanLP = ' in code('Ladder Plan') and code('Ladder Plan').count('LRU.searchSame(') >= 2 and "LRU.wordsNear(ka, kb)" in code('Ladder Plan'), 'section 208: Ladder Plan does not use the one same-search decision'
+assert 'min_urls_own: 5,' in KW_INPUTS_SRC and 'thin: true' in code('Ladder Clusters'), 'section 208: a search is still "its own results page" on fewer than 5 results'
+_upd208 = ("'This is a new version of '", "'. Replace that page\\'s text; do not create a new page.'")
+assert all(x in _rd0('code/_site_pages.js') and x in code('Blog Package') for x in _upd208), 'section 208: Blog Package and SP.UPDATE_LINE say the update line differently'
+log('An improve run is a new version of its page (CR26 U1, section 208): SP.updateTarget in Parse Verdict (address, slug, title / H1 today, owner search), the brief and the copywriter keep them, Content QA restores a Title / H1 that lost the search, the package says "This is a new version of <url>. Replace that page\'s text; do not create a new page." with meta.update and the page\'s own slug, the callback carries update; a copy address of the page a draft updates is refused, one publish direction (SP.consolidation), a copy holding another search\'s text is only redirected; ladder plans join near forms of one search (LRU.searchSame) and call a search its own results page only on 5 real results')
 
 # =============================================================================
 # 9. WRITE

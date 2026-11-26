@@ -54,8 +54,10 @@ module.exports = async (ctx) => {
     const dv = siteOf('devaicon.com');
     const cd = SP.consolidation({ ...dv, market: MK, domain: 'devaicon.com', done: doneDv });
     console.log('   devaicon ->', J(pairsOf(cd)), 'done', cd.done.length);
-    check('devaicon: exactly one open pair, the "-2" copy into /services/ai-app-development-companies, which takes its improved text (K1)',
-      J(pairsOf(cd)) === J([['/services/ai-app-development-companies-2', '/services/ai-app-development-companies', 'copy']]) && cd.pairs[0].improved === true, J(cd.pairs));
+    // CR26 U1 (client report 2026-11-26, INV_B #6): the copy holds text written for ANOTHER search ("ai app development", content log 73), so it is
+    // only redirected and the original keeps its own title and heading (other_text); before: improved, "put its new text on" the original
+    check('devaicon: exactly one open pair, the "-2" copy into /services/ai-app-development-companies (K1); its text was written for another search, so it is only redirected (CR26 U1)',
+      J(pairsOf(cd)) === J([['/services/ai-app-development-companies-2', '/services/ai-app-development-companies', 'copy']]) && !cd.pairs[0].improved && cd.pairs[0].other_text === 'ai app development', J(cd.pairs));
     check('devaicon: content-log row 17 (an improvement of the home page published at its own address) makes no pair (K0)', !cd.pairs.some(p => P(p.from) === '/' || P(p.to) === '/') && !cd.pairs.some(p => /ai-automation-services-pakistan/.test(p.from + p.to)), J(cd.pairs));
     check('devaicon: row 19\'s move of 11-11 stays done in its own direction (K4), never reversed, never reopened as an open pair',
       cd.done.some(p => P(p.from) === '/capabilities/application-software-development' && P(p.to) === '/services/capabilities-application-software-development') && !cd.pairs.some(p => /application-software-development/.test(p.from + p.to)), J(cd.done));
