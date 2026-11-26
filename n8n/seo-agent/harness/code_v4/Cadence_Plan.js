@@ -2310,6 +2310,88 @@ const SP = (() => {
   const FRESH_DAYS = 14;
   return { FRESH_DAYS, MARKET_WORDS: LRU.CFG.market_words, sameSearch: (a, b, market) => LRU.sameSearch(a, b, market), marketKey: (k, market) => LRU.marketKey(k, market), ownPages, sitePages, siteModel, liveOf, copyOf, improvesOf, rowFor, sameSearchOwn, pageAction, consolidateText, serpIndex, serpSame, same, ownerOf, mayRefresh, consolidation, keptPage, measuresOf, isAiSource };
 })();
+
+// ---- CR26 (2026-11-26, devaicon.com "the tool writes the page and after some time says we should improve it"; build section 207, contract C1) ----
+// ONE settle rule for every path that advises or starts an improve / rewrite / refresh of a page. Production: the Rank Tracker told devaicon to
+// "improve" /services/ai-development-companies 13 days after we published it (grade 100), and techand's ERP guide was offered for a paid refresh
+// 7 days after our own striking refresh rewrote it. Four windows existed (28 / 60 / 90 days), keyed by keyword or by URL, and the rung step and
+// the app's cards had none. The rule (owner decision O1):
+//   a page changed by us or published (ANY keyword: the content log by address, a copy "-2" / "-copy" counted as its original, the address after
+//   SP.consolidation when the caller passes it; an improvement the client published, seo_index_pages.improved_at) is SETTLING for at least
+//   SETTLE.min_days (28) AND until Google crawled it after the change (seo_index_pages.last_crawl), at most SETTLE.max_days (56). With no index row
+//   (Search Console not connected, a page the daily check has not read yet) the 28 days alone apply. A new version of the page that is written and
+//   waiting to be published (or finished by hand, or being written right now) also holds it: nothing asks for a second one.
+// While settling, no path advises or starts an improvement of that address; the card says until when, with the facts (days, indexed, last crawl,
+// impressions, position, internal links in). The caller keeps the O1 exceptions: a fix the client must make (a broken page, noindex, blocked, a
+// quality-check failure, a wrong market) never asks this rule. Pure: the clock is ctx.now, no table, no network, no URL constructor.
+// ctx: { logs (content log rows), ladders (ladder rows), index_rows (seo_index_pages rows), now (ISO or ms), consolidation (SP.consolidation's
+// answer: its final() maps an address to the page kept), position (the page's position for its search, 0 = not in the top 50, optional) }
+// -> { settling, until 'YYYY-MM-DD' | '', since 'YYYY-MM-DD' | '', changed_by 'publish' | 'improve' | 'refresh_written' | '', facts { days,
+//      indexed, last_crawl, impressions, position, links_in }, why }
+SP.SETTLE = { min_days: 28, max_days: 56, writing_hours: 12 };
+SP.settle = (() => {
+  const S = (v) => String(v == null ? '' : v).trim();
+  const low = (v) => S(v).toLowerCase();
+  const arr = (v) => (Array.isArray(v) ? v : []).filter(x => x && typeof x === 'object');
+  const key = (u) => LRU.urlKey(u);
+  const DAY = 864e5;
+  const ts = (v) => { if (typeof v === 'number') return v; const t = Date.parse(S(v)); return Number.isFinite(t) ? t : NaN; };
+  const iso = (t) => (Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : '');
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const human = (t) => { const d = new Date(t); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); };
+  const num = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+  const finalOf = (u, c) => { const f = c && typeof c.final === 'function' ? S(c.final(S(u))) : ''; return f || S(u); };
+  const settle = (url, ctx) => {
+    const x = ctx || {}; const c = x.consolidation; const cfg = SP.SETTLE;
+    const now = Number.isFinite(ts(x.now)) ? ts(x.now) : Date.now();
+    const target = finalOf(url, c); const k = key(target);
+    const facts = { days: null, indexed: null, last_crawl: '', impressions: null, position: num(x.position), links_in: null };
+    const out = { settling: false, until: '', since: '', changed_by: '', facts, why: '' };
+    if (!k) return out;
+    // the page itself: its own address, the address it ends up at, or a copy of it ("-2" of this page counts as this page)
+    const isPage = (u) => { const s = S(u); if (!s) return false; if (key(s) === k || key(finalOf(s, c)) === k) return true;
+      const og = LRU.copyOf(s, [{ url: target, title: '' }]); return !!og && key(og) === k; };
+    let at = NaN, by = '';
+    const take = (t, b) => { if (Number.isFinite(t) && t <= now + DAY && (!Number.isFinite(at) || t > at)) { at = t; by = b; } };
+    let wait = NaN;   // a new version written and waiting (written / not_ready), or being written right now
+    for (const l of arr(x.logs)) { const st = low(l.status);
+      if (st === 'published' && isPage(l.published_url)) take(ts(l.published_at) || ts(l.started_at), S(l.existing_page_url) && isPage(l.existing_page_url) ? 'improve' : 'publish');
+      else if (S(l.existing_page_url) && isPage(l.existing_page_url) && !S(l.published_url)) { const t = ts(l.started_at);
+        if (['written', 'not_ready'].includes(st) || (['started', 'writing'].includes(st) && Number.isFinite(t) && now - t < cfg.writing_hours * 36e5)) { if (Number.isFinite(t) && !(t <= wait)) wait = t; else if (!Number.isFinite(wait)) wait = Number.isFinite(t) ? t : now; } } }
+    for (const r of arr(x.ladders)) if (low(r.status) === 'published' && isPage(r.target_url)) take(ts(r.published_at), 'publish');
+    const rows = arr(x.index_rows).filter(r => isPage(r.url)); const idx = rows.find(r => key(r.url) === k) || rows[0] || null;
+    if (idx) take(ts(idx.improved_at), 'improve');
+    const crawl = idx ? ts(idx.last_crawl) : NaN;
+    if (idx) { const st = low(idx.state); facts.indexed = st ? st === 'indexed' : null; facts.last_crawl = iso(crawl); facts.impressions = num(idx.impressions_28d);
+      facts.links_in = low(idx.linked_by) === 'unread' ? null : num(idx.linked_n); }
+    const hasIdx = !!idx && (!!S(idx.state) || Number.isFinite(crawl));
+    // the words of the facts, one sentence each
+    const google = () => { if (!idx) return '';
+      const more = [Number.isFinite(crawl) ? 'last read on ' + human(crawl) : '', facts.impressions != null ? facts.impressions + ' impressions in 28 days' : ''].filter(Boolean).join(', ');
+      const base = facts.indexed === true ? 'Google has it in search' : facts.indexed === false ? 'Google has not put it in search yet' : more ? 'Google knows it' : '';
+      return base ? base + (more ? ' (' + more + ')' : '') + '.' : ''; };
+    const posLine = () => (facts.position == null ? '' : facts.position === 0 ? 'It is not in the top 50 for its search yet.' : facts.position > 0 ? 'It is at position ' + facts.position + ' for its search.' : '');
+    const linkLine = () => (facts.links_in === 0 ? 'No other page of your website links to it yet: links from your related pages are the step that helps now.' : '');
+    if (Number.isFinite(at)) facts.days = Math.max(0, Math.floor((now - at) / DAY));
+    // a new version waiting to be published (newer than the last change) holds the page until it is live
+    if (Number.isFinite(wait) && !(Number.isFinite(at) && at >= wait)) {
+      out.settling = true; out.changed_by = 'refresh_written'; out.since = iso(wait); out.until = '';
+      out.why = ['A new version of this page is already written (' + human(wait) + ') and waits to be published or finished, so nothing else changes it before that version is live.', google(), posLine()].filter(Boolean).join(' ');
+      return out; }
+    if (!Number.isFinite(at)) { out.why = [google(), posLine()].filter(Boolean).join(' '); return out; }
+    out.since = iso(at); out.changed_by = by;
+    const minU = at + cfg.min_days * DAY, maxU = at + cfg.max_days * DAY;
+    const crawledAfter = Number.isFinite(crawl) && crawl >= at;
+    const untilT = (!hasIdx || crawledAfter) ? minU : (now < minU ? minU : maxU);
+    out.settling = now < minU || (hasIdx && !crawledAfter && now < maxU);
+    const head = (by === 'publish' ? 'This page was published on ' : 'This page was improved on ') + human(at) + ' (' + facts.days + ' day' + (facts.days === 1 ? '' : 's') + ' ago).';
+    const notRead = hasIdx && !crawledAfter ? 'Google has not read it since that change.' : '';
+    if (out.settling) { out.until = iso(untilT);
+      out.why = [head, google(), notRead, posLine(), linkLine(), 'Give Google time until ' + human(untilT) + ' before changing it' + (hasIdx && !crawledAfter && untilT === minU ? ' (longer if Google has not read it again by then, at most until ' + human(maxU) + ')' : '') + '.'].filter(Boolean).join(' '); }
+    else out.why = [head, google(), posLine(), linkLine()].filter(Boolean).join(' ');
+    return out; };
+  return settle;
+})();
 // ---- results-page observations (2026-10-11, FIX_PLAN D26): an AI Overview (and every other SERP feature) is what ONE Google query showed at
 // ONE moment — live, the ladder plan said "no AI Overview" and the page run minutes later "cites 11 domains". Inlined by the build
 // (the SERP_OBS placeholder) into Analyze Competitor Pages (the digest the verdict reads), Build Keyword Strategy (stored vs live checks) and Build
@@ -3757,7 +3839,7 @@ const CONFIG = { default_pages_per_week: 1, max_pages_per_week: 3, skip_recent_d
   // B4-3 (2026-10-15, benchmark area 4): at most this many refreshes of decaying pages offered in one week, and the days a page
   // is left alone after any refresh before it can be queued again (Semrush's own content-audit guide says to wait at least two
   // months before judging a refresh: https://www.semrush.com/blog/content-audit/)
-  decay_per_week: 2, decay_refresh_days: 60,
+  decay_per_week: 2,   // CR26 (section 207): decay_refresh_days (60) is gone: a page refreshed or published recently settles by SP.settle
   // R-K7: a run outside a cycle (on demand, the old weekly schedule) counts the pages started in the last 6 days as this week's
   // P1 (2026-11-12): a page run may wait up to 6 h for a writing slot and then write for up to 2 h, so a `started` row is in flight for 8 h
   // (app/server/src/services/cadence.ts CADENCE.inFlightHours, shared PAGE_IN_FLIGHT_HOURS)
@@ -3786,6 +3868,9 @@ const headRanks = allRanks.filter(r => Number(r.rung) === 4 || r.rung === '' || 
 // 2026-10-12 (FIX_PLAN D11): the site's page inventory (seo_pages, filled weekly by the Site Tracker). A candidate whose search a live page
 // already answers is not written as a new post: a ladder page becomes a refresh of that page, an opportunity post is dropped and named.
 const pageRows = rowsOf('Load Pages (Cadence)').filter(r => r.site_id && r.url);
+// CR26 (section 207, contract C1): Google's state of each page (seo_index_pages: indexed, last crawl, the client's own improvement) for the settle
+// rule; no row = the 28-day floor alone. Mirror: app/server/src/services/cadence.ts (CadenceInput.indexRows)
+const indexRowsC = rowsOf('Load Index Pages (Cadence)').filter(r => r.url);
 // v4.12 (AI_GROWTH_SPEC.md): the AI targets the AI Growth loop queued (questions AI answers without the business) and each site's AI pages a month
 const aiTargets = rowsOf('Load AI Targets (Cadence)').filter(r => r.target_id && r.status === 'queued'), monitors = rowsOf('Load Monitors (Cadence)');
 // FX-C RC-11: the AI targets being written (an AIR page started this cycle is on top of pages_per_week; read only for a website that is on)
@@ -3915,7 +4000,26 @@ for (const s of list) {
   // CR23 fix round (REVIEW_ENGINE H3 / M1): the ownership check knows the item's source (only an AI question may use the question rule), and a
   // held item is marked: it is a suggestion for a page of its own, never "covered" by the very page it was held off
   const ownerHold = (o, mr) => ownerHeld.push({ ...o, existing_page_url: '', owner_held: true, owner_url: o.existing_page_url, owner_search: mr.owner ? mr.owner.search : '', why: o.why + '; ' + mr.why });
-  const pushOwned = (list, o) => { const mr = o.existing_page_url ? SP.mayRefresh(o.existing_page_url, o.keyword, { ...ownC, market: marketC, source: o.source }) : { ok: true }; if (mr.ok) list.push(o); else ownerHold(o, mr); };
+  // CR26 (section 207, contract C1, client report 2026-11-26 I2): ONE settle rule. A page we published or improved (any keyword, by address; a
+  // "-2" copy counts as its original; the client's own improvement; a new version written and waiting) is never refreshed on its own for 28
+  // days and until Google crawled it after the change (at most 56): every refresh source (decay, striking, AI, AI ranking, a ladder page on an
+  // existing page) asks SP.settle, and what it holds is listed in `settling` with the date and the facts. The local windows (60 days by
+  // started_at for decay, 60 days for AI refreshes) are gone. An item the client approved is the client's choice and is not held.
+  const settleC = new Map(); const settling = [];
+  const idxSite = indexRowsC.filter(r => r.site_id === s.site_id || normD(r.domain) === s.domain);
+  const settleOf = (u) => { const k = String(u || '').toLowerCase(); if (!settleC.has(k)) settleC.set(k, SP.settle(u, { logs: slog, ladders: lrows, index_rows: idxSite, now: atIso })); return settleC.get(k); };
+  // a new version waiting: the content-log row that holds the page (its keyword and day name it in the reason)
+  const waitingVersion = (u) => slog.filter(l => !String(l.published_url || '').trim() && ['written', 'not_ready', 'started', 'writing'].includes(String(l.status || '')) && LRU.urlKey(l.existing_page_url) === LRU.urlKey(u))
+    .sort((a, b) => String(b.started_at || '').localeCompare(String(a.started_at || '')))[0] || null;
+  const settleWhy = (u, st) => { if (st.changed_by !== 'refresh_written') return st.why; const l = waitingVersion(u); if (!l) return st.why;
+    return 'a new version of ' + u + ' for "' + l.keyword + '" is ' + (['started', 'writing'].includes(String(l.status)) ? 'being written (started ' : 'already written (') + String(l.started_at || '').slice(0, 10) + ') and waits to be published, so nothing else changes the page before that version is live'; };
+  /** true (and listed) when the item's page is settling. APPROVALS FIRST keeps every hold for an approval too (the owner's rule): an approved
+   *  refresh of a settling page is reported (approved_not_written, no_longer_offered, with the date) and offered again once it has settled */
+  const settleHold = (o) => { if (!o.existing_page_url) return false; const st = settleOf(o.existing_page_url); if (!st.settling) return false;
+    if (!settling.some(x => norm(x.keyword) === norm(o.keyword) && x.url === o.existing_page_url)) settling.push({ keyword: o.keyword, source: o.source, url: o.existing_page_url, until: st.until, since: st.since, changed_by: st.changed_by, why: settleWhy(o.existing_page_url, st) });
+    return true; };
+  // the ownership check first: an item held off another search's page becomes a page of its own (it rewrites nothing, so it does not wait)
+  const pushOwned = (list, o) => { const mr = o.existing_page_url ? SP.mayRefresh(o.existing_page_url, o.keyword, { ...ownC, market: marketC, source: o.source }) : { ok: true }; if (!mr.ok) { ownerHold(o, mr); return; } if (!settleHold(o)) list.push(o); };
   for (const l of lrows) if (WAITING.LADDER_WRITTEN.has(l.status) || l.status === 'published') recent.add(norm(l.keyword));   // A-20: writing, written, not_ready
   // R16: every stored rung goes through the fit gate before it can be written. Context: the website's own domain, the competitors it
   // declared (seo_monitors / the site model) and, PROTECTED so that the ladder's own topic can never look like a brand, the ladder head
@@ -4150,18 +4254,17 @@ for (const s of list) {
   // AHEAD of striking distance and rising trends: recovering clicks a page already earned beats guessing at new ones, and a
   // decaying page is measured fact where a rising trend is a forecast. Ladder rungs still come first — they are the plan the
   // owner chose. Only `decaying` qualifies: `seasonal`, `watch` and `too_small` are never written, so nothing is rewritten
-  // because of a quiet month. A page refreshed in the last `decay_refresh_days` is left to settle before being touched again.
+  // because of a quiet month. A page published or improved recently is left to settle before being touched again (CR26: SP.settle).
   // Keyword-first (2026-10-19): written on its own from level 2 when in topic, else a suggestion.
   const decayRows = pageRows.filter(r => r.site_id === s.site_id && String(r.decay_state || '') === 'decaying' && r.url);
   const ukeyD = (u) => String(u || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
-  const touchedRecently = new Set(slog.filter(l => l.existing_page_url && (at - new Date(l.started_at || 0)) < CONFIG.decay_refresh_days * 864e5).map(l => ukeyD(l.existing_page_url)));
   const topQueryRow = (r) => { let best = null; try { const qs = JSON.parse(r.queries_json || '[]');
       for (const q of (Array.isArray(qs) ? qs : [])) { const k = String(q.query || '').trim(); if (!k) continue;
         if (!best || (Number(q.impressions) || 0) > (Number(best.impressions) || 0)) best = q; } } catch (e) {}
     return best; };
   const decayCands = decayRows.map(r => ({ row: r, q: topQueryRow(r), lost: Number(r.decay_lost) || 0 }))
     // a refresh needs a search to be refreshed FOR; a page Search Console names no query for is reported, never written blind
-    .filter(x => x.q && !touchedRecently.has(ukeyD(x.row.url)) && !recent.has(norm(x.q.query)) && !ladderKw.has(norm(x.q.query)))
+    .filter(x => x.q && !recent.has(norm(x.q.query)) && !ladderKw.has(norm(x.q.query)) && !settleHold({ keyword: x.q.query, source: 'decay', existing_page_url: x.row.url }))   // CR26: SP.settle, not a 60-day window
     .sort((a, b) => b.lost - a.lost).slice(0, CONFIG.decay_per_week);
   const decay_skipped = decayRows.length - decayCands.length;
   for (const x of decayCands) pushOwned(opps, { keyword: x.q.query, page_type: 'Guide', existing_page_url: x.row.url, source: 'decay', decay_lost: x.lost,
@@ -4201,10 +4304,9 @@ for (const s of list) {
   const aiUsed = slog.filter(l => isAutoAi(l) && String(l.started_at || '').slice(0, 7) === atIso.slice(0, 7)).length;
   const aiThisWeek = slog.some(l => isAutoAi(l) && (at - new Date(l.started_at || 0)) < 6 * 864e5);
   const keyOfU = (u) => String(u || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
-  const refreshedRecently = new Set(slog.filter(l => l.existing_page_url && (at - new Date(l.started_at || 0)) < 60 * 864e5).map(l => keyOfU(l.existing_page_url)));
-  // F-38 (AIR P3, 2026-11-06, prod review 2026-10-31): a page the agent PUBLISHED in the same 60 days is as fresh as one it refreshed (the content
-  // log's published_at is its date), so an AI refresh of it waits too; it was offered for a refresh ten days after it went live.
-  for (const l of slog) if (l.published_url && l.published_at && (at - new Date(l.published_at)) < 60 * 864e5) refreshedRecently.add(keyOfU(l.published_url));
+  // F-38 (AIR P3) / CR26 (section 207): a page refreshed or PUBLISHED recently is settling (SP.settle by address, any keyword): an AI refresh of it waits
+  const refreshedRecently = { has: (u) => settleHold({ keyword: '', source: 'ai_refresh', existing_page_url: u }) };
+  for (const t of aiTargets) if (t.site_id === s.site_id && t.kind === 'refresh' && t.page_url && settleOf(t.page_url).settling) settleHold({ keyword: t.keyword || t.question || '', source: 'ai_refresh', existing_page_url: t.page_url });
   // one search, one page: an AI question that a keyword-ladder page already targets is written AS that ladder page (with the AI target), never twice.
   // client reports 2026-11-16 (devaicon.com, INV1 F7): the old rule stripped every word of every ladder head and then called one shared word the
   // same search in either direction, so "agentic ai development companies uae" was written as the rung "ai app development companies". Now a
@@ -4221,8 +4323,8 @@ for (const s of list) {
     why: 'AI answers "' + t.question + '" without you' + (t.competitors ? ' (it names ' + String(t.competitors).split(', ').slice(0, 3).join(', ') + ')' : '') + (t.kind === 'refresh' ? ': refresh ' + t.page_url : ': a new answer page'),
     ai_target: aiTargetOf(t) });
   const aiQueue = [];
-  const aiEligible = (t) => t.site_id === s.site_id && t.keyword && !(t.kind !== 'refresh' && ladderFor(t)) && (t.kind === 'refresh' ? !!t.page_url && !refreshedRecently.has(keyOfU(t.page_url)) : !recent.has(norm(t.keyword)) && !ladderKw.has(norm(t.keyword)));
-  for (const t of aiTargets.filter(t => !(airReserve && isAirTarget(t)) && t.site_id === s.site_id && t.keyword && !(t.kind !== 'refresh' && ladderFor(t)) && (t.kind === 'refresh' ? !!t.page_url && !refreshedRecently.has(keyOfU(t.page_url)) : !recent.has(norm(t.keyword)) && !ladderKw.has(norm(t.keyword))))
+  const aiEligible = (t) => t.site_id === s.site_id && t.keyword && !(t.kind !== 'refresh' && ladderFor(t)) && (t.kind === 'refresh' ? !!t.page_url && !refreshedRecently.has(t.page_url) : !recent.has(norm(t.keyword)) && !ladderKw.has(norm(t.keyword)));
+  for (const t of aiTargets.filter(t => !(airReserve && isAirTarget(t)) && t.site_id === s.site_id && t.keyword && !(t.kind !== 'refresh' && ladderFor(t)) && (t.kind === 'refresh' ? !!t.page_url && !refreshedRecently.has(t.page_url) : !recent.has(norm(t.keyword)) && !ladderKw.has(norm(t.keyword))))
     .sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0))) {
     const o = aiCandOf(t); const g = gateOf(o);   // R-K4: the AI target's keyword passes the same gate (the Techand D365 refresh did not)
     if (!g.ok) { refuse(o, g); continue; }
@@ -4241,7 +4343,7 @@ for (const s of list) {
   // LIVE1 (2026-11-07): an AIR target the reserved slot cannot write is never dropped silently: it is listed in `refused` with a plain reason
   // (beside the gate's refusals), and the slot passes to the next eligible AIR target
   const airWhyNot = (t) => !t.keyword ? 'it has no keyword' : t.kind !== 'refresh' && ladderFor(t) ? 'a keyword ladder already covers this search ("' + ladderFor(t).keyword + '")'
-    : t.kind === 'refresh' ? (!t.page_url ? 'it asks to refresh a page but names no page address' : 'its page was refreshed or published in the last 60 days')
+    : t.kind === 'refresh' ? (!t.page_url ? 'it asks to refresh a page but names no page address' : 'its page was published or improved recently, so Google gets time to read it' + (settleOf(t.page_url).until ? ' (until ' + settleOf(t.page_url).until + ')' : ''))
     : recent.has(norm(t.keyword)) ? 'a page for this search was written or published recently' : 'a keyword ladder already targets this keyword';
   if (airReserve) for (const t of aiTargets.filter(t => isAirTarget(t) && t.site_id === s.site_id && !aiEligible(t))) { const detail = airWhyNot(t); const kw = String(t.keyword || t.question || '');
     refused.push({ keyword: kw, source: t.kind === 'refresh' ? 'ai_refresh' : 'ai_answer', reason: 'cannot be written now', detail, note: 'the AI ranking page "' + kw + '" is not written this week: ' + detail, target_id: t.target_id }); }
@@ -4363,8 +4465,10 @@ for (const s of list) {
   const protOf = (x) => { if (!airOn || !airProtect.size || x.approved || x.air) return null; const u = x.existing_page_url || (x.source === 'ladder' ? x.target_url : '') || '';
     return u ? (airProtect.get(keyOfU(u)) || null) : null; };
   const protWhy = (pr) => '; AI answers cite this page' + (pr.why ? ' (' + pr.why + ')' : '') + ': a rewrite for another keyword could lose it, so it is only suggested';
-  const uniqP = (airOn && airProtect.size) ? uniq.filter(x => { const pr = protOf(x); if (!pr) return true;
-    air_protected.push({ keyword: x.keyword, source: x.source, url: pr.url, until: pr.until, why: pr.why }); protectedItems.push({ ...x, why: x.why + protWhy(pr) }); return false; }) : uniq;
+  // CR26 (section 207): a ladder page (or any item) that would rewrite a page settling waits (listed in `settling`; an approval is reported)
+  const uniqS = uniq.filter(x => !settleHold(x));
+  const uniqP = (airOn && airProtect.size) ? uniqS.filter(x => { const pr = protOf(x); if (!pr) return true;
+    air_protected.push({ keyword: x.keyword, source: x.source, url: pr.url, until: pr.until, why: pr.why }); protectedItems.push({ ...x, why: x.why + protWhy(pr) }); return false; }) : uniqS;
   if (airOn && airProtect.size && aiCand0 && !aiCand0.air && airProtect.has(keyOfU(aiCand0.existing_page_url)) && !/AI answers cite this page/.test(aiCand0.why)) aiCand0.why += protWhy(airProtect.get(keyOfU(aiCand0.existing_page_url)));
   // client report 2026-11-16 (devaicon.com, "custom ai solutions uae"): a slot freed by the one-page-one-rewrite hold below passes to the next item
   // instead of being lost (the 13 Nov run held one of its two picks, wrote one ordinary page and left the client's approval, next in line, out).
@@ -4468,7 +4572,9 @@ for (const s of list) {
       return approveRows.filter(r => { const k = cycleNorm(r.item_key); if (!k || seen0.has(k) || approvedSeen.has(k) || offered.has(k, r) || skipAlways.has(k) || skipCycle.has(k) || approval_ambiguous.some(a => a.item_key === k) || picks.some(p => cycleNorm(p.keyword) === k)) return false; seen0.add(k); return true; })
         .map(r => { const k = cycleNorm(r.item_key); const src = lc(r.source); const rung = lrows.find(l => cycleNorm(l.keyword) === k && (!String(r.ladder_id || '').trim() || String(l.ladder_id) === String(r.ladder_id)));
           const st = rung ? lc(rung.status) : '';
-          const detail = rung && ['published', 'merged'].includes(st) ? 'this ladder page is already ' + (st === 'merged' ? 'part of another page' : 'published')
+          const sw = settling.find(x => cycleNorm(x.keyword) === k);   // CR26 (section 207): held while its page settles
+          const detail = sw ? 'its page ' + sw.url + ' changed recently, so Google gets time to read it' + (sw.until ? ' (until ' + sw.until + ')' : ' (a new version of it waits to be published)') + ': it is offered again after that'
+            : rung && ['published', 'merged'].includes(st) ? 'this ladder page is already ' + (st === 'merged' ? 'part of another page' : 'published')
             : rung && st ? 'this ladder page is no longer planned (' + st.replace(/_/g, ' ') + ')'
             : /^ai/.test(src) ? 'the AI answer question it was for was taken off your questions to win before the run (it is no longer one we track for your market, or the AI answers changed)'
             : 'it was no longer among the pages to write when the run planned';
@@ -4476,6 +4582,7 @@ for (const s of list) {
   // CR23 (D9): owner_held = the refreshes held because their page belongs to another search (they wait as suggestions)
   const facts = { set_aside, refused, covered_by_live_pages: covered.slice(0, 10),
     owner_held: ownerHeld.slice(0, 10).map(o => ({ keyword: o.keyword, source: o.source, url: o.owner_url, owner_search: o.owner_search })), paused_reason, waiting_publish: waitingKw.size,
+    settling: settling.filter(x => x.keyword).slice(0, 10),   // CR26 (section 207): refreshes held while their page settles (SP.settle): keyword, source, url, until, since, changed_by, why
     needs_fix, needs_fix_keywords: needs_fix.map(w => w.keyword),   // R111: of the waiting pages, the drafts that failed their quality check
     paused_ladders: info.filter(x => x.head_aside).map(x => ({ ladder_id: x.id, head: x.head, reason: x.head_aside.reason })),   // R87
     // B4-3: what the week knows about pages losing traffic, whether or not one was picked — `decaying` is how many the Site

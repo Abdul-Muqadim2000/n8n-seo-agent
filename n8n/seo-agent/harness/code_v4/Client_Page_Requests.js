@@ -1344,6 +1344,88 @@ const SP = (() => {
   const FRESH_DAYS = 14;
   return { FRESH_DAYS, MARKET_WORDS: LRU.CFG.market_words, sameSearch: (a, b, market) => LRU.sameSearch(a, b, market), marketKey: (k, market) => LRU.marketKey(k, market), ownPages, sitePages, siteModel, liveOf, copyOf, improvesOf, rowFor, sameSearchOwn, pageAction, consolidateText, serpIndex, serpSame, same, ownerOf, mayRefresh, consolidation, keptPage, measuresOf, isAiSource };
 })();
+
+// ---- CR26 (2026-11-26, devaicon.com "the tool writes the page and after some time says we should improve it"; build section 207, contract C1) ----
+// ONE settle rule for every path that advises or starts an improve / rewrite / refresh of a page. Production: the Rank Tracker told devaicon to
+// "improve" /services/ai-development-companies 13 days after we published it (grade 100), and techand's ERP guide was offered for a paid refresh
+// 7 days after our own striking refresh rewrote it. Four windows existed (28 / 60 / 90 days), keyed by keyword or by URL, and the rung step and
+// the app's cards had none. The rule (owner decision O1):
+//   a page changed by us or published (ANY keyword: the content log by address, a copy "-2" / "-copy" counted as its original, the address after
+//   SP.consolidation when the caller passes it; an improvement the client published, seo_index_pages.improved_at) is SETTLING for at least
+//   SETTLE.min_days (28) AND until Google crawled it after the change (seo_index_pages.last_crawl), at most SETTLE.max_days (56). With no index row
+//   (Search Console not connected, a page the daily check has not read yet) the 28 days alone apply. A new version of the page that is written and
+//   waiting to be published (or finished by hand, or being written right now) also holds it: nothing asks for a second one.
+// While settling, no path advises or starts an improvement of that address; the card says until when, with the facts (days, indexed, last crawl,
+// impressions, position, internal links in). The caller keeps the O1 exceptions: a fix the client must make (a broken page, noindex, blocked, a
+// quality-check failure, a wrong market) never asks this rule. Pure: the clock is ctx.now, no table, no network, no URL constructor.
+// ctx: { logs (content log rows), ladders (ladder rows), index_rows (seo_index_pages rows), now (ISO or ms), consolidation (SP.consolidation's
+// answer: its final() maps an address to the page kept), position (the page's position for its search, 0 = not in the top 50, optional) }
+// -> { settling, until 'YYYY-MM-DD' | '', since 'YYYY-MM-DD' | '', changed_by 'publish' | 'improve' | 'refresh_written' | '', facts { days,
+//      indexed, last_crawl, impressions, position, links_in }, why }
+SP.SETTLE = { min_days: 28, max_days: 56, writing_hours: 12 };
+SP.settle = (() => {
+  const S = (v) => String(v == null ? '' : v).trim();
+  const low = (v) => S(v).toLowerCase();
+  const arr = (v) => (Array.isArray(v) ? v : []).filter(x => x && typeof x === 'object');
+  const key = (u) => LRU.urlKey(u);
+  const DAY = 864e5;
+  const ts = (v) => { if (typeof v === 'number') return v; const t = Date.parse(S(v)); return Number.isFinite(t) ? t : NaN; };
+  const iso = (t) => (Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : '');
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const human = (t) => { const d = new Date(t); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); };
+  const num = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+  const finalOf = (u, c) => { const f = c && typeof c.final === 'function' ? S(c.final(S(u))) : ''; return f || S(u); };
+  const settle = (url, ctx) => {
+    const x = ctx || {}; const c = x.consolidation; const cfg = SP.SETTLE;
+    const now = Number.isFinite(ts(x.now)) ? ts(x.now) : Date.now();
+    const target = finalOf(url, c); const k = key(target);
+    const facts = { days: null, indexed: null, last_crawl: '', impressions: null, position: num(x.position), links_in: null };
+    const out = { settling: false, until: '', since: '', changed_by: '', facts, why: '' };
+    if (!k) return out;
+    // the page itself: its own address, the address it ends up at, or a copy of it ("-2" of this page counts as this page)
+    const isPage = (u) => { const s = S(u); if (!s) return false; if (key(s) === k || key(finalOf(s, c)) === k) return true;
+      const og = LRU.copyOf(s, [{ url: target, title: '' }]); return !!og && key(og) === k; };
+    let at = NaN, by = '';
+    const take = (t, b) => { if (Number.isFinite(t) && t <= now + DAY && (!Number.isFinite(at) || t > at)) { at = t; by = b; } };
+    let wait = NaN;   // a new version written and waiting (written / not_ready), or being written right now
+    for (const l of arr(x.logs)) { const st = low(l.status);
+      if (st === 'published' && isPage(l.published_url)) take(ts(l.published_at) || ts(l.started_at), S(l.existing_page_url) && isPage(l.existing_page_url) ? 'improve' : 'publish');
+      else if (S(l.existing_page_url) && isPage(l.existing_page_url) && !S(l.published_url)) { const t = ts(l.started_at);
+        if (['written', 'not_ready'].includes(st) || (['started', 'writing'].includes(st) && Number.isFinite(t) && now - t < cfg.writing_hours * 36e5)) { if (Number.isFinite(t) && !(t <= wait)) wait = t; else if (!Number.isFinite(wait)) wait = Number.isFinite(t) ? t : now; } } }
+    for (const r of arr(x.ladders)) if (low(r.status) === 'published' && isPage(r.target_url)) take(ts(r.published_at), 'publish');
+    const rows = arr(x.index_rows).filter(r => isPage(r.url)); const idx = rows.find(r => key(r.url) === k) || rows[0] || null;
+    if (idx) take(ts(idx.improved_at), 'improve');
+    const crawl = idx ? ts(idx.last_crawl) : NaN;
+    if (idx) { const st = low(idx.state); facts.indexed = st ? st === 'indexed' : null; facts.last_crawl = iso(crawl); facts.impressions = num(idx.impressions_28d);
+      facts.links_in = low(idx.linked_by) === 'unread' ? null : num(idx.linked_n); }
+    const hasIdx = !!idx && (!!S(idx.state) || Number.isFinite(crawl));
+    // the words of the facts, one sentence each
+    const google = () => { if (!idx) return '';
+      const more = [Number.isFinite(crawl) ? 'last read on ' + human(crawl) : '', facts.impressions != null ? facts.impressions + ' impressions in 28 days' : ''].filter(Boolean).join(', ');
+      const base = facts.indexed === true ? 'Google has it in search' : facts.indexed === false ? 'Google has not put it in search yet' : more ? 'Google knows it' : '';
+      return base ? base + (more ? ' (' + more + ')' : '') + '.' : ''; };
+    const posLine = () => (facts.position == null ? '' : facts.position === 0 ? 'It is not in the top 50 for its search yet.' : facts.position > 0 ? 'It is at position ' + facts.position + ' for its search.' : '');
+    const linkLine = () => (facts.links_in === 0 ? 'No other page of your website links to it yet: links from your related pages are the step that helps now.' : '');
+    if (Number.isFinite(at)) facts.days = Math.max(0, Math.floor((now - at) / DAY));
+    // a new version waiting to be published (newer than the last change) holds the page until it is live
+    if (Number.isFinite(wait) && !(Number.isFinite(at) && at >= wait)) {
+      out.settling = true; out.changed_by = 'refresh_written'; out.since = iso(wait); out.until = '';
+      out.why = ['A new version of this page is already written (' + human(wait) + ') and waits to be published or finished, so nothing else changes it before that version is live.', google(), posLine()].filter(Boolean).join(' ');
+      return out; }
+    if (!Number.isFinite(at)) { out.why = [google(), posLine()].filter(Boolean).join(' '); return out; }
+    out.since = iso(at); out.changed_by = by;
+    const minU = at + cfg.min_days * DAY, maxU = at + cfg.max_days * DAY;
+    const crawledAfter = Number.isFinite(crawl) && crawl >= at;
+    const untilT = (!hasIdx || crawledAfter) ? minU : (now < minU ? minU : maxU);
+    out.settling = now < minU || (hasIdx && !crawledAfter && now < maxU);
+    const head = (by === 'publish' ? 'This page was published on ' : 'This page was improved on ') + human(at) + ' (' + facts.days + ' day' + (facts.days === 1 ? '' : 's') + ' ago).';
+    const notRead = hasIdx && !crawledAfter ? 'Google has not read it since that change.' : '';
+    if (out.settling) { out.until = iso(untilT);
+      out.why = [head, google(), notRead, posLine(), linkLine(), 'Give Google time until ' + human(untilT) + ' before changing it' + (hasIdx && !crawledAfter && untilT === minU ? ' (longer if Google has not read it again by then, at most until ' + human(maxU) + ')' : '') + '.'].filter(Boolean).join(' '); }
+    else out.why = [head, google(), posLine(), linkLine()].filter(Boolean).join(' ');
+    return out; };
+  return settle;
+})();
 const d = $input.first().json;
 // D15 (system review 2026-10-11): every URL we emit uses the site model's canonical host (SITE_MODEL_SPEC.md §6) -- the bare domain
 // 308-redirects on a www site. With no model (an older run) or another site's domain, the bare domain keeps today's behaviour.

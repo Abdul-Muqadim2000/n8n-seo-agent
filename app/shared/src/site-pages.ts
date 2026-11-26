@@ -6,4 +6,4 @@
 // before a page run starts, by the cadence mirror and by the screens that offer "Improve this page". The engine re-decides and wins.
 
 export { SP } from './site-pages.generated.js';
-export type { SitePage, SpLogRow, SpLadderRow, OwnPage, PageLive, ConsolidateStep, PageAction, PageActionInput, PageOwner, OwnCtx, ConsolidationPair, ConsolidationInput, Consolidation } from './site-pages.generated.js';
+export type { SitePage, SpLogRow, SpLadderRow, OwnPage, PageLive, ConsolidateStep, PageAction, PageActionInput, PageOwner, OwnCtx, ConsolidationPair, ConsolidationInput, Consolidation, Settle, SettleCtx, SettleFacts } from './site-pages.generated.js';

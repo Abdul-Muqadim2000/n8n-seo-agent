@@ -102,14 +102,18 @@ describe('CR23-F D2: the hold names its real holder (the app mirror of Cadence_P
   it('a page written 6 days ago for another search holds it, and the reason names that page and its day', () => {
     const c = base();
     c.tables.content_log = [earlier('crm rollout checklist', 'written')] as unknown as CadenceTables['content_log'];
-    const why = heldWhy(plan(c));
-    expect(why).toContain(`a page for "crm rollout checklist" already changed ${Y} on 2026-10-15, and a page is changed only once a week, so it waits`);
+    // CR26 (section 207): a new version written and waiting holds its page by the ONE settle rule (SP.settle) before the one-page-one-rewrite
+    // hold; the item is listed in `settling` and the reason still names the version that holds it and its day
+    const p = plan(c);
+    const why = (p.settling ?? []).find((x) => x.keyword === SK)?.why ?? '';
+    expect(why).toContain(`a new version of ${Y} for "crm rollout checklist" is already written (2026-10-15) and waits to be published`);
     expect(why).not.toMatch(/another page of this week's plan/);
+    expect(p.picks.some((x) => x.keyword === SK)).toBe(false);
   });
   it('a run of this morning still writing the page holds it, and says so', () => {
     const c = base();
     c.tables.content_log = [earlier('crm rollout checklist', 'started', { started_at: '2026-10-21T08:30:00.000Z', request_id: '14918' })] as unknown as CadenceTables['content_log'];
-    expect(heldWhy(plan(c))).toContain(`an earlier page run for "crm rollout checklist" is still writing ${Y} (started 2026-10-21), so it waits`);
+    expect((plan(c).settling ?? []).find((x) => x.keyword === SK)?.why ?? '').toContain(`a new version of ${Y} for "crm rollout checklist" is being written (started 2026-10-21)`);   // CR26: the settle rule
   });
   it('the sentences are word for word the engine\'s (Cadence_Plan.js holdWhy)', () => {
     const cp = readFileSync(resolve(here, '../../../n8n/seo-agent/v5/code/Cadence_Plan.js'), 'utf8');

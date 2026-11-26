@@ -437,7 +437,7 @@
   },
   {
    "name": "techand_crm_adopt",
-   "doc": "ADOPT: the main page \"crm service provider\" has no page at its address yet while our guide for \"crm service provider in uae\" (the same search in the UAE) is live: that guide is improved, not a second page",
+   "doc": "ADOPT: the main page \"crm service provider\" has no page at its address yet while our guide for \"crm service provider in uae\" (the same search in the UAE) is live: that guide is improved, not a second page (CR26 section 207: the guide is dated 2026-09-12 here so ADOPT is tested past its settle period; on its production date, 2026-11-12, it settles and the main page waits: CR26S6)",
    "level": 1,
    "now": "2026-11-16T06:00:00.000Z",
    "trigger": {},
@@ -515,10 +515,10 @@
       "rung": 0,
       "ladder_id": "",
       "request_id": "r64",
-      "started_at": "2026-11-12T13:25:57.624Z",
+      "started_at": "2026-09-12T13:25:57.624Z",
       "status": "published",
       "published_url": "https://www.techand.ai/insights/dynamics-365-crm-uae",
-      "published_at": "2026-11-12T13:25:57.624Z",
+      "published_at": "2026-09-12T13:25:57.624Z",
       "week": "2026-11-12"
      }
     ],

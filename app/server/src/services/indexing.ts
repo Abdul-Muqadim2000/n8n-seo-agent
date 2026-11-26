@@ -257,14 +257,19 @@ export async function indexingForRecs(site: Pick<SiteRow, 'domain'>): Promise<In
 }
 
 async function readForRecs(d: string): Promise<IndexingForRecs | null> {
-  const [settings, runs, readOut, ask, imp] = await Promise.all([
+  const [settings, runs, readOut, ask, imp, allPages] = await Promise.all([
     indexSettings(d),
     rows<IndexRunRow>('indexRuns', { filters: [bySite(d)], sortBy: 'run_at:desc', max: 5 }).then((xs) => mine(d, xs)),
     // 2026-11-05: every page Google read and left out (an improved one waiting for Google is `wait` in the engine, or not yet recorded)
     indexPageRows(d, [{ columnName: 'cause', condition: 'eq', value: 'crawled_not_indexed' }], 50).catch(() => [] as IndexPageRow[]),
     indexPageRows(d, [{ columnName: 'ask_google', condition: 'eq', value: true }], 10).catch(() => [] as IndexPageRow[]),
     improvementsFor(d),
+    // CR26 (section 207): every page's Google facts for the settle rule (SP.settle); a failure = no facts (the 28-day floor alone)
+    indexPageRows(d).catch(() => [] as IndexPageRow[]),
   ]);
+  const settle: NonNullable<IndexingForRecs['settle']> = allPages
+    .filter((p) => p.url)
+    .map((p) => ({ url: String(p.url), state: String(p.state ?? ''), last_crawl: String(p.last_crawl ?? ''), impressions_28d: p.impressions_28d == null || String(p.impressions_28d) === '' ? null : Number(p.impressions_28d), linked_n: p.linked_n == null || String(p.linked_n) === '' ? null : Number(p.linked_n), linked_by: String(p.linked_by ?? ''), improved_at: String(p.improved_at ?? '') }));
   // a page the client improved that Google has not read since is waiting for Google: never "Improve this page" again, never counted as
   // a page to improve (the run's cause count still holds it)
   // (and one whose improved version went live at another address is the redirect step, `indexing:merge`, not a page to improve again)
@@ -278,7 +283,7 @@ async function readForRecs(d: string): Promise<IndexingForRecs | null> {
   const latest = all[0];
   const run = all.find((r) => !r.failed);
   const freeze = latest?.freeze ? { on: true, reason: latest.freezeReason } : { on: false, reason: '' };
-  if (!run) return { on: settings.on, runAt: null, freeze, siteFix: [], other: [], quality: [], askGoogle: [] };
+  if (!run) return { on: settings.on, runAt: null, freeze, siteFix: [], other: [], quality: [], askGoogle: [], settle };
   const count = (c: IndexCause) => Math.max(0, Math.round(run.byCause[c] ?? 0));
   // wave 2 (DESIGN_WAVE2 §3.2): pages that need a link are the `indexing:links` step's recommendation (the cause counts also hold pages the
   // website already links to, which wait for Google with nothing to do)

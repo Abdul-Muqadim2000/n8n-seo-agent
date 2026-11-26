@@ -2383,6 +2383,9 @@ export interface IndexingForRecs {
   quality: { url: string; title: string; impressions28d: number }[];
   /** FIX_CONTRACT `ask_google`: pages where a manual "Request indexing" in Search Console is the right next step (at most 5) */
   askGoogle: { url: string; title: string }[];
+  /** CR26 (section 207, contract C1): Google's facts per page for the settle rule (SP.settle: indexed, last crawl, impressions, internal links in,
+   *  the client's own improvement); absent from older servers = the 28-day floor alone */
+  settle?: { url: string; state: string; last_crawl: string; impressions_28d: number | null; linked_n: number | null; linked_by: string; improved_at: string }[];
 }
 
 // ---------------------------------------------------------------- the sitemap step (X5, A14)

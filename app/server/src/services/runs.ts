@@ -1402,6 +1402,33 @@ export async function latestReport(orgId: string, siteId: string, stages: string
   return { report: toReport(row, fm.get(row.id) ?? []), payload: row.payload };
 }
 
+/**
+ * CR26 (client report 2026-11-26, INV_A A1): the newest rank report of EVERY ladder of the website. The Rank Tracker sends one report per
+ * ladder in the same run, so `latestReport` kept one of them (the newest by microseconds) and the other ladders' next steps never became a
+ * recommendation (devaicon's Pakistan ladder, techand's CRM ladder). The reports of the newest run: received within an hour of the newest,
+ * newest first, one per ladder (the keyword-list report, without a ladder, left out).
+ */
+export async function latestRankReports(orgId: string, siteId: string): Promise<{ report: Report; payload: Record<string, unknown> }[]> {
+  const rows = await db.query.reports.findMany({
+    where: and(eq(schema.reports.orgId, orgId), eq(schema.reports.siteId, siteId), inArray(schema.reports.stage, ['rank_tracker']), ...kiReportConds(null)),
+    orderBy: desc(schema.reports.receivedAt),
+    limit: 40,
+  });
+  if (!rows.length) return [];
+  const newest = Date.parse(String(rows[0].receivedAt instanceof Date ? rows[0].receivedAt.toISOString() : rows[0].receivedAt));
+  const seen = new Set<string>();
+  const out: { report: Report; payload: Record<string, unknown> }[] = [];
+  for (const row of rows) {
+    const at = Date.parse(String(row.receivedAt instanceof Date ? row.receivedAt.toISOString() : row.receivedAt));
+    if (Number.isFinite(newest) && Number.isFinite(at) && newest - at > 3600e3) break;
+    const lid = String((row.payload as Record<string, unknown>)?.ladder_id ?? '').trim();
+    if (!lid || seen.has(lid)) continue;
+    seen.add(lid);
+    out.push({ report: toReport(row, []), payload: row.payload });
+  }
+  return out;
+}
+
 export async function getRunOrThrow(orgId: string, runId: string): Promise<RunRow> {
   const run = await db.query.runs.findFirst({ where: and(eq(schema.runs.orgId, orgId), eq(schema.runs.id, runId)) });
   if (!run) throw notFound('Run not found');

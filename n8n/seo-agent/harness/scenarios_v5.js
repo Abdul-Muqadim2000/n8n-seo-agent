@@ -8136,7 +8136,7 @@ await guard('stored rungs, statistical alerts, pre-release check', async () => {
     TRs.stuck === true && TRs.replan.stuck === true && TRs.stuck_weeks === 8 && TRs.replan.options.length >= 2
     && /This ladder has not moved in \d+ weeks — here is what we would change/.test(TRs.html) && /Why we think so:/.test(TRs.html)
     && /proposal, not a change/.test(TRs.html), JSON.stringify({ stuck: TRs.stuck, actions: (TRs.replan.options || []).map(o => o.action), weeks: TRs.replan.weeks }));
-  const TRnot = await trackerRun({ log: log58(20), positions: POS58 });
+  const TRnot = await trackerRun({ log: log58(40), positions: POS58 });   // CR26 (section 207): 40 days, not stuck (< 8 weeks) and past the settle period (pages published 20 days ago now wait for Google)
   check('K13: the proposal changes nothing — it is marked not applied, and the recommended next step and the ready-to-send request are exactly what they were without it',
     TRs.replan.applied === false && TRs.replan.options.every(o => o.action !== 'apply')
     && JSON.stringify(TRs.next_step) === JSON.stringify(TRnot.next_step) && JSON.stringify(TRs.api_body) === JSON.stringify(TRnot.api_body)
@@ -19839,5 +19839,6 @@ await require('./scenarios_cr23_l')({ H, run, mock, store, guard, reset, begin }
 await require('./scenarios_cr23_f')({ H, run, mock, store, guard, reset, begin });   // CR23F1-CR23F6 (client report 2026-11-23, package CR23-F, section 205): dead page rows closed every sweep, the hold names its real holder, no AI question parked on another search's page, one search one AI target
 await require('./scenarios_cr23_r1')({ H, run, mock, store, guard, reset, begin });   // CR23R11-CR23R16 (CR23 fix round R1, PLAN ADDENDUM 2 / 3): the one consolidation on production rows, no flip over three cycles, the REVIEW_ENGINE probes, page_choice new, the run's own match, Index coverage moves
 await require('./scenarios_cr23_r2')({ H, run, mock, store, guard, reset, begin });   // CR23R2-1..CR23R2-3 (client report 2026-11-23, review M1 / M2, section 206): "Plan it again" archives the old ladder only when the new plan is saved (replaces_ladder)
+await require('./scenarios_cr26_s')({ H, run, mock, store, guard, reset, begin });   // CR26S1..CR26S5 (client report 2026-11-26, devaicon.com I2, package CR26-S, section 207): ONE settle rule (SP.settle) - a page we published or improved waits 28 days and for Google's crawl (cap 56), keyed by address, with the facts and the date
 H.report();
 })();

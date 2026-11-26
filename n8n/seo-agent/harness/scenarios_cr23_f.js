@@ -96,18 +96,21 @@ module.exports = async (ctx) => {
     }
     // 2. a run of 6 days ago that wrote the page: held, and the reason names that run and its day (never "another page of this week's plan")
     const w = base(); w.tables.content_log = [earlier('crm rollout checklist', 'written')];
-    const rw = await planCase(w); const why2 = heldWhy(rw, SK);
-    check('CR23F3 a page written 6 days ago for another search holds the page, and the reason names it: "a page for "crm rollout checklist" already changed ... on 2026-10-15", never "another page of this week\'s plan"',
-      !rw.picks.some(p => p.keyword === SK) && /a page for "crm rollout checklist" already changed https:\/\/techand\.ai\/crm-partner\/ on 2026-10-15, and a page is changed only once a week, so it waits/.test(why2) && !/another page of this week's plan/.test(why2), J({ why2, picks: picksOf(rw) }));
+    // CR26 (section 207): a new version written and waiting holds its page by the ONE settle rule (SP.settle, every website), before the
+    // one-page-one-rewrite hold: the item is listed in `settling`, and the reason still names the version that holds it and its day
+    const settleWhy = (r, kw) => String(((r.facts.settling || []).find(x => x.keyword === kw) || {}).why || '');
+    const rw = await planCase(w); const why2 = settleWhy(rw, SK);
+    check('CR23F3 a page written 6 days ago for another search holds the page, and the reason names it: "a new version of ... for "crm rollout checklist" is already written (2026-10-15)", never "another page of this week\'s plan"',
+      !rw.picks.some(p => p.keyword === SK) && /a new version of https:\/\/techand\.ai\/crm-partner\/ for "crm rollout checklist" is already written \(2026-10-15\) and waits to be published/.test(why2) && !/another page of this week's plan/.test(why2), J({ why2, picks: picksOf(rw), settling: rw.facts.settling }));
     // the same page approved by the client: the approval is reported same_page with the address
     const wa = base(); wa.tables.content_log = [earlier('crm rollout checklist', 'written')]; wa.tables.ladder_settings[0].autopilot_level = 1;
     wa.tables.skips = [{ key: 'site_techand-ai:cyc:site_techand-ai:2026-10-21:' + SK, site_id: 'site_techand-ai', cycle_key: 'cyc:site_techand-ai:2026-10-21', item_key: SK, decision: 'approve', scope: 'cycle', by: 'owner', created_at: '2026-10-20T08:00:00.000Z', source: 'striking' }];
     const rwa = await planCase(wa); const a2 = (rwa.facts.approved_not_written || []).find(x => x.keyword === SK) || null;
-    check('CR23F3 ... an approval of that refresh is reported same_page with the address (the run of 6 days ago holds it)', a2 && a2.reason === 'same_page' && a2.detail === Y, J({ picks: picksOf(rwa), anw: rwa.facts.approved_not_written }));
+    check('CR23F3 ... an approval of that refresh is reported with the address that holds it (CR26: the settle hold, no_longer_offered with the page and when it is offered again)', a2 && a2.reason === 'no_longer_offered' && a2.detail.indexOf(Y) >= 0 && /changed recently/.test(a2.detail), J({ picks: picksOf(rwa), anw: rwa.facts.approved_not_written }));
     // 3. a run of this morning still writing it: held, "is still writing"
     const s0 = base(); s0.tables.content_log = [earlier('crm rollout checklist', 'started', { started_at: '2026-10-21T08:30:00.000Z', request_id: '14918' })];
-    const rs = await planCase(s0); const why3 = heldWhy(rs, SK);
-    check('CR23F3 a run of this morning still writing the page holds it, and says so: "an earlier page run for "crm rollout checklist" is still writing ..."', /an earlier page run for "crm rollout checklist" is still writing https:\/\/techand\.ai\/crm-partner\/ \(started 2026-10-21\), so it waits/.test(why3), J({ why3, picks: picksOf(rs) }));
+    const rs = await planCase(s0); const why3 = settleWhy(rs, SK);
+    check('CR23F3 a run of this morning still writing the page holds it, and says so: "a new version of ... for "crm rollout checklist" is being written (started 2026-10-21)"', /a new version of https:\/\/techand\.ai\/crm-partner\/ for "crm rollout checklist" is being written \(started 2026-10-21\)/.test(why3) && !rs.picks.some(p => p.keyword === SK), J({ why3, picks: picksOf(rs) }));
     // 4. a page of THIS plan: the ladder page and the approved refresh on one page; the ladder page waits, naming the plan's page that holds it
     const p = caseOf('approval_by_source'); p.tables.ladders[0].page_exists = true; p.tables.ladders[0].target_url = X;
     // CR23 integration (PLAN ADDENDUM 1 D9, E1): a page a ladder row holds is refreshed only for its own search or one the row lists as supporting;

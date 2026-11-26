@@ -86,6 +86,8 @@ import { todoRecommendations } from './recommendationStates';
 import { siteTasksOf } from './siteTasks';
 import { kiForRecs, kiNeedsYou } from './kiData';   // KI (2026-11-08, A1): its Needs-you items, On websites only
 import type { SiteTask } from '@seo/shared';
+import type { IndexPageRow } from '@seo/shared';
+import { indexPageRows } from './indexing';   // CR26 (section 207): the settle rule's Google facts for the cadence mirror
 import { aiDecisionInputs, ga4Now, gscNow, targetStat } from './data';
 import { latestReport, monthSpend, reportsList } from './runs';
 
@@ -680,6 +682,8 @@ export async function airCacheRowsFor(mode: unknown, siteId: string, read: (key:
 async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: PipelineData; ladders: LadderBuild; rows: { logs: ContentLogRow[]; queries: QueryRow[]; audits: AuditPoint[] } }> {
   const d = site.domain;
   const sid = n8nSiteId(d);
+  // CR26 (section 207): Index coverage's page rows for the cadence mirror's settle rule (SP.settle); a failure = the 28-day floor alone
+  const indexRowsP = indexPageRows(d).catch(() => [] as IndexPageRow[]);
   const [x, ladders, queries, trends, logs, history, settingsRows, app, , cadenceReport, recentReports, running, aiTargets, sitePages, cyc, engineSite, skips, aiBrands, costTable, monRows, proposals, rechecks, published, watchRows] = await Promise.all([
     loadBundle(org, site),
     siteRows<LadderRow>('ladders', d, { max: 1000 }),
@@ -916,6 +920,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       aiTargets,
       aiPagesPerMonth: aiQuotaOf((monRows[0] ?? null) as Parameters<typeof aiQuotaOf>[0]),
       pages: sitePages,
+      indexRows: (await indexRowsP) as unknown as Record<string, unknown>[],
       services: servicesOf(engineSite, site.services),
       // F-KW: what the client said they sell (the app's "What do you sell?" and the engine row's declared_services), the menu pages, the
       // earlier cadence runs (R-K7 counts ladder starts from the previous one)

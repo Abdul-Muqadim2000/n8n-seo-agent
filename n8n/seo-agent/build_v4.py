@@ -6822,13 +6822,13 @@ for _c67, _t67 in PAGES_COLS:
 _cp67 = _rd0('code/Cadence_Plan.js')
 assert "source: 'decay'" in _cp67 and "String(r.decay_state || '') === 'decaying'" in _cp67, \
     'B4-3: the Content Cadence does not queue a decaying page'
-assert 'decay_per_week' in _cp67 and 'decay_refresh_days' in _cp67, 'B4-3: the refresh has no weekly cap or settle period'
+assert 'decay_per_week' in _cp67 and ('decay_refresh_days *' in _cp67 or "source: 'decay', existing_page_url: x.row.url })" in _cp67), 'B4-3: the refresh has no weekly cap or settle period (CR26 section 207: the settle period is SP.settle)'
 assert _cp67.index("source: 'decay'") < _cp67.index("source: 'striking'"), \
     'B4-3: a measured loss must be queued before a striking-distance guess'
 assert 'decayUrls.has(' in _cp67, 'B4-3: one page could be queued twice, as a refresh and as a striking-distance page'
 # the app mirrors the rule, or the Pipeline page promises a page n8n will not write
 _ct67 = open(os.path.join(HERE0, '..', '..', 'app', 'server', 'src', 'services', 'cadence.ts'), encoding='utf-8').read()
-assert "source: 'decay'" in _ct67 and 'decayPerWeek' in _ct67 and 'decayRefreshDays' in _ct67, \
+assert "source: 'decay'" in _ct67 and 'decayPerWeek' in _ct67 and ('decayRefreshDays' in _ct67 or "settleHold({ keyword: x.q!.query, source: 'decay'" in _ct67), \
     'B4-3: app/server/src/services/cadence.ts does not mirror the decay rule (Cadence_Plan.js and it must change together)'
 assert _ct67.index("source: 'decay'") < _ct67.index("source: 'striking'"), 'B4-3: the app orders the queue differently from n8n'
 # harness shim (S77): the decay test as a runnable script, one judgement per item
@@ -15159,3 +15159,46 @@ def _cr23f_checks():
     assert "'shared_search'" in _rd0('code/_ai_question.js'), 'section 205: AQ has no shared_search code'
     print('CR23-F (section 205): dead page rows closed every sweep (engine + app, %s h, one note), hold names its holder (engine == app), plan pages not written keep a line, one search one AI target, no question parked on another search\'s page' % hours)
 _cr23f_checks()
+
+# =============================================================================
+# CR26-S (client report 2026-11-26, devaicon.com "Issues-3.docx" I2, build section 207, contract C1): ONE settle rule. SP.settle (appended to
+# v5/code/_site_pages.js, app copy through site_pages_app.py) says whether a page we published or improved (any keyword, by address after the
+# consolidation, a "-2" copy counted as its original, the client's own improvement, a new version written and waiting) is still settling: 28 days
+# AND until Google crawled it after the change, at most 56. Every path that advises or starts an improve / rewrite / refresh asks it: the Rank
+# Tracker's rung step (wait_rung, pages already in the top 10 left out) and main page (wait_top by address), the Content Cadence (decay,
+# striking, AI and AI-ranking refreshes, ladder pages on an existing page: `settling`), AI ranking's L06, AI Growth's refresh targets and the
+# Site Tracker's striking / title / decay actions. The Rank Tracker and the Content Cadence read seo_index_pages for Google's crawl.
+# =============================================================================
+def _cr26s_checks():
+    import json as _j207
+    def _wf(f):
+        d = _j207.load(open(os.path.join(HERE0, 'workflows', f), encoding='utf-8'))
+        return d[0] if isinstance(d, list) else d
+    def _down(w, a):
+        return [t['node'] for l_ in (((w.get('connections') or {}).get(a) or {}).get('main') or []) for t in (l_ or [])]
+    js = lambda w, n: ((({x['name']: x for x in w['nodes']}.get(n) or {}).get('parameters') or {}).get('jsCode') or '')
+    kit = _rd0('code/_site_pages.js')
+    assert kit.count('SP.settle = (() => {') == 1 and 'SP.SETTLE = { min_days: 28, max_days: 56' in kit, 'section 207: _site_pages.js has no SP.settle (or not the owner\'s 28 / 56 days)'
+    import site_pages_app as _spa207
+    assert 'settle(url: string, ctx: SettleCtx): Settle;' in _spa207.DTS and 'export interface Settle {' in _spa207.DTS, 'section 207: the app copy of SP has no settle type'
+    rt = _wf('SEO_Agent_Rank_Tracker.json')
+    assert 'Load Index Pages (Tracker)' in _down(rt, 'Load Page Watch (Tracker)') and 'Load Ladder Settings (Tracker)' in _down(rt, 'Load Index Pages (Tracker)'), 'section 207: the Rank Tracker does not read seo_index_pages on the path to its report'
+    trk = js(rt, 'Tracker Report')
+    assert trk.count('SP.settle = (() => {') == 1 and "action: 'wait_rung'" in trk and 'const settleTop = topRow ? settleOfRow(topRow)' in trk and "$('Load Index Pages (Tracker)')" in trk, 'section 207: Tracker Report does not ask SP.settle for the rung step and the main page'
+    assert "!(Number(x.current) > 0 && Number(x.current) <= 10)" in trk, 'section 207: Tracker Report lists rung pages already in the top 10 under "write or improve"'
+    assert '28 * 864e5' not in trk, 'section 207: Tracker Report keeps a local 28-day window'
+    cd = _wf('SEO_Agent_Content_Cadence.json')
+    assert 'Load Index Pages (Cadence)' in _down(cd, 'Load Profiles (Cadence)'), 'section 207: the Content Cadence does not read seo_index_pages'
+    cp = js(cd, 'Cadence Plan')
+    assert 'const settleHold = (o) =>' in cp and 'const uniqS = uniq.filter(x => !settleHold(x));' in cp and 'settling: settling.filter(x => x.keyword)' in cp, 'section 207: the Content Cadence does not hold refreshes of a settling page'
+    assert 'decay_refresh_days * 864e5' not in cp and '< 60 * 864e5) refreshedRecently' not in cp, 'section 207: the Content Cadence keeps a local refresh window'
+    ct = open(os.path.join(HERE0, '..', '..', 'app', 'server', 'src', 'services', 'cadence.ts'), encoding='utf-8').read()
+    assert 'const uniqS = uniq.filter((x) => !settleHold(x));' in ct and 'SP.settle(u, {' in ct and 'decayRefreshDays' not in ct, 'section 207: the app mirror cadence.ts does not hold settling pages as the engine does'
+    gro = _wf('SEO_Agent_AI_Growth.json')
+    assert 'const settleA = (u) => SP.settle(' in js(gro, 'AI Rank Plan') and '< 60 * DAY) freshAt' not in js(gro, 'AI Rank Plan'), 'section 207: AI Rank Plan keeps its own 60-day refresh window'
+    assert 'const settleG = page ? SP.settle(page.url' in js(gro, 'Growth Plan'), 'section 207: Growth Plan queues a refresh of a page that settles'
+    st = _wf('SEO_Agent_Site_Tracker.json')
+    sm = js(st, 'Site Metrics')
+    assert sm.count('SP.settle = (() => {') == 1 and "type: 'settling'" in sm and '!settlingPage(q.page)' in sm, 'section 207: the Site Tracker advises a rewrite of a page that settles'
+    print('CR26-S (section 207): one settle rule (SP.settle, 28 / 56 days, Google\'s crawl) in the Rank Tracker (wait_rung / wait_top, top 10 left out, seo_index_pages), the Content Cadence (+ app mirror), AI ranking, AI Growth and the Site Tracker')
+_cr26s_checks()
