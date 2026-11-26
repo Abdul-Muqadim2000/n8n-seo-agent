@@ -20,19 +20,25 @@ export const BACKGROUND_ANCHORS = ['background-checks', 'this-week', 'monitoring
 
 const titleOf = (id: AutomationId) => AUTOMATIONS.find((a) => a.id === id)?.title ?? id;
 
-/** What the closed part says about itself: the checks on and off, the next one and what is running now (pages are not counted here). */
-export function backgroundSummary(data: Pick<PipelineData, 'automations' | 'running'> & Partial<Pick<PipelineData, 'thisWeek'>>, tz?: string): { on: number; off: number; next: { title: string; at: string } | null; running: string[]; line: string } {
+/** What the closed part says about itself: the checks on and off, the next one and what is running now (pages are not counted here).
+ *  CR26 fix round (review M3): "next" is a check still to come: the server lists a check that is running now in `thisWeek` at the time it
+ *  started (in the past), which made the line read "next: Rank checks, today 06:00 · running now: Rank checks". Running rows and past times
+ *  are skipped. L10: one or two checks off are named ("1 off (AI pulse)"). */
+export function backgroundSummary(data: Pick<PipelineData, 'automations' | 'running'> & Partial<Pick<PipelineData, 'thisWeek'>>, tz?: string, now: number = Date.now()): { on: number; off: number; next: { title: string; at: string } | null; running: string[]; line: string } {
   const checks = data.automations.filter((a) => a.id !== 'content_cadence');
   const on = checks.filter((a) => a.state === 'on').length;
-  const off = checks.length - on;
+  const offList = checks.filter((a) => a.state !== 'on');
+  const off = offList.length;
+  const ahead = (at: string | null | undefined): at is string => validDate(at) && Date.parse(at) >= now;
   const nextAuto = checks
-    .filter((a) => a.state === 'on' && validDate(a.nextRunAt))
+    .filter((a) => a.state === 'on' && ahead(a.nextRunAt))
     .sort((a, b) => a.nextRunAt!.localeCompare(b.nextRunAt!))[0];
-  const nextWeek = (data.thisWeek ?? []).filter((w) => w.automation !== 'content_cadence' && validDate(w.at)).sort((a, b) => a.at.localeCompare(b.at))[0];
+  const nextWeek = (data.thisWeek ?? []).filter((w) => w.automation !== 'content_cadence' && !w.running && ahead(w.at)).sort((a, b) => a.at.localeCompare(b.at))[0];
   const next = nextWeek ? { title: nextWeek.title, at: nextWeek.at } : nextAuto ? { title: titleOf(nextAuto.id), at: nextAuto.nextRunAt! } : null;
   const running = [...new Set((data.running ?? []).filter((r) => r.automation !== 'content_cadence').map((r) => titleOf(r.automation)))];
+  const offNames = off > 0 && off <= 2 ? ` (${offList.map((a) => titleOf(a.id)).join(', ')})` : '';
   const parts = [
-    checks.length ? `${plural(on, 'check')} on${off ? `, ${off} off` : ''}` : 'No checks set up yet',
+    checks.length ? `${plural(on, 'check')} on${off ? `, ${off} off${offNames}` : ''}` : 'No checks set up yet',
     next ? `next: ${next.title}, ${fmtWhen(next.at, tz)}` : '',
     running.length ? `running now: ${running.join(', ')}` : '',
   ];

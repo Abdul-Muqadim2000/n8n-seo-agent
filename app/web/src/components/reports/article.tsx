@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AlertTriangle, Braces, Download, Eye, FileCode, FileJson, FileText, Heading, Image as ImageIcon, Link2, ListChecks, Quote, Share2, Tags } from 'lucide-react';
 import type { PageUpdate, ReportFile } from '@seo/shared';
-import { findOpenBrackets, gradeDisplay, isOpenBracket, metaDescriptionView, placeholderRe, UPDATE_STEP, updateHeadline } from '@seo/shared';
+import { findOpenBrackets, gradeDisplay, isOpenBracket, metaDescriptionView, placeholderRe, UPDATE_STEP, UPDATE_STEP_OTHER_SEARCH, updateHeadline } from '@seo/shared';
 import { fileUrl } from '@/lib/api';
 import { useOrgCtx } from '@/lib/context';
 import { downloadText } from '@/lib/utils';
@@ -177,7 +177,7 @@ function DownloadFor({ file, fallback }: { file: ReportFile | null; fallback: { 
   );
 }
 
-export function ArticleViewer({ html, markdown, meta, files, slug, update = null }: { html: string; markdown: string; meta: P; files: ReportFile[]; slug: string; update?: PageUpdate | null }) {
+export function ArticleViewer({ html, markdown, meta, files, slug, update = null, keepsSearch = true }: { html: string; markdown: string; meta: P; files: ReportFile[]; slug: string; update?: PageUpdate | null; keepsSearch?: boolean }) {
   const tokens = useThemeTokens();
   const body = useMemo(() => prepareBody(html), [html]);
   const doc = useMemo(() => srcDoc(body, tokens), [body, tokens]);
@@ -249,7 +249,7 @@ export function ArticleViewer({ html, markdown, meta, files, slug, update = null
               <CopyButton text={metaText} label="Copy meta.json" />
               <DownloadFor file={fileFor('meta')} fallback={{ name: `${slug}.meta.json`, text: metaText, mime: 'application/json' }} />
             </div>
-            <MetaPanel meta={meta} update={update} />
+            <MetaPanel meta={meta} update={update} keepsSearch={keepsSearch} />
           </TabPanel>
         )}
       </Tabs>
@@ -268,7 +268,7 @@ const lengthHint = (len: number | null, min: number, max: number) => {
 };
 
 /** meta.json laid out for a person: what goes where when publishing. */
-export function MetaPanel({ meta, update = null }: { meta: P; update?: PageUpdate | null }) {
+export function MetaPanel({ meta, update = null, keepsSearch = true }: { meta: P; update?: PageUpdate | null; keepsSearch?: boolean }) {
   const headings = objs(meta.headings);
   const internal = objs(meta.internal_links);
   const external = objs(meta.external_links);
@@ -302,7 +302,7 @@ export function MetaPanel({ meta, update = null }: { meta: P; update?: PageUpdat
                   value: (
                     <span data-testid="meta-update-address">
                       Keep <span className="font-mono text-[13px] [overflow-wrap:anywhere]">{update.path}</span>
-                      <span className="block text-xs">{updateHeadline(update)}. {UPDATE_STEP}</span>
+                      <span className="block text-xs">{updateHeadline(update)}. {keepsSearch ? UPDATE_STEP : UPDATE_STEP_OTHER_SEARCH}</span>
                     </span>
                   ),
                 },

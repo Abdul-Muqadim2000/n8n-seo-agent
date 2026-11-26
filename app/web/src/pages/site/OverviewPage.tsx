@@ -1,5 +1,5 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Activity, BellRing, Bot, CalendarDays, CheckCircle2, Clock, FileText, Gauge, LayoutDashboard, Lightbulb, Link2, PenSquare, TrendingUp, Workflow } from 'lucide-react';
 import { compactNumber, DRAFT_BY_HAND, foldRecFamilies, healthLabelFor, pagesInGoogleLead, technicalGrade, TECHNICAL_HEALTH_LINE, type OverviewData } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
@@ -13,7 +13,7 @@ import { ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Callout, EmptyState, Skeleton } from '@/components/ui/feedback';
 import { Delta, PageHeader, scoreTone } from '@/components/ui/misc';
-import { CollapsePanel, CountUp, DisclosureButton, DistributionBar, DistributionLegend, HeroLink, HeroNextStep, HeroStat, IconTile, InfoTip, InsightItem, MetricCard, ProgressBar, ProgressSteps, ScoreRing, SEQ, Stagger, SummaryHero, type Step } from '@/components/insight';
+import { CollapsePanel, CountUp, DisclosureButton, DistributionBar, DistributionLegend, HeroStat, IconTile, InfoTip, InsightItem, MetricCard, ProgressBar, ProgressSteps, ScoreRing, SEQ, Stagger, SummaryHero, type Step } from '@/components/insight';
 import { DataGate, FillHeight, MetricSwitch, MiniStat, MoreLink, Panel, PriorityBadge, RunAnalysisMenu, ToolButton, useSitePage } from './_components/kit';
 import { diff, fmtMonthShort, fmtRange, lastTwo, pct, pctChange, plural, sortByDate, timeAxisFormat } from './_components/format';
 import { liveLine } from './_components/content-status';
@@ -112,7 +112,7 @@ function Overview({ d, refetching }: { d: OverviewData; refetching: boolean }) {
         }
         title={lead ?? searchHeadline(L)}
         description={lead ? `${searchHeadline(L)}. ${recsLine(d)}` : recsLine(d)}
-        aside={recs[0] ? <NextStep d={d} /> : undefined}
+        // CR26 fix round (review L2): the next step is the first row of "Most important next steps" right under the hero, not said twice
         stats={
           <>
             <HeroStat
@@ -151,11 +151,13 @@ function Overview({ d, refetching }: { d: OverviewData; refetching: boolean }) {
         }
       />
 
-      {/* CR26-W (client report 2026-11-26, I3): one story first. What we do for you on our own, and the few things that need you */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      {/* CR26-W (client report 2026-11-26, I3): one story first. What we do for you on our own, and the most important next steps.
+          CR26 fix round (review M2): "Needs you" means one list in the app, the Pipeline's (approvals, steps on your website, pages to
+          publish: what the autopilot waits on you for). This panel is the top of Recommendations, so it has its own name. */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
         <DoingForYou d={d} />
         <Panel
-          title="Needs you"
+          title={OVERVIEW_NEXT_STEPS}
           icon={<Lightbulb />}
           description={d.recommendations.length ? `${d.recommendations.length >= OVERVIEW_RECS ? `${d.recommendations.length}+ recommendations` : plural(d.recommendations.length, 'recommendation')}, most urgent first` : undefined}
           flush
@@ -173,7 +175,11 @@ function Overview({ d, refetching }: { d: OverviewData; refetching: boolean }) {
                       <>
                         <PriorityBadge priority={rec.priority} short />
                         <span className="text-xs text-ink-3">{meta.label}</span>
-                        {more.length > 0 && <span className="text-xs text-ink-3">{`+${more.length} more like this`}</span>}
+                        {more.length > 0 && (
+                          <Link to={page('recommendations')} className="text-xs text-ink-3 underline-offset-2 hover:text-ink-2 hover:underline">
+                            {d.recommendations.length >= OVERVIEW_RECS ? 'and more like this' : `+${more.length} more like this`}
+                          </Link>
+                        )}
                       </>
                     }
                     title={rec.title}
@@ -476,8 +482,12 @@ function searchHeadline(L: OverviewData['search']['latest']): string {
   return `Clicks from Google are steady at ${n}`;
 }
 
-/** How many recommendations the overview endpoint sends (server/src/services/recommendations.ts: `.slice(0, 6)`). */
+/** How many recommendations the overview endpoint sends (server/src/services/recommendations.ts: `.slice(0, 6)`). At the cap the
+ *  Overview cannot count a family (review L3): it says "and more like this", linking to Recommendations. */
 const OVERVIEW_RECS = 6;
+
+/** CR26 fix round (review M2): the Overview's list of the top recommendations. "Needs you" stays the Pipeline's list only. */
+export const OVERVIEW_NEXT_STEPS = 'Most important next steps';
 
 /** The hero's second line: how much is waiting for you. */
 function recsLine(d: OverviewData): string {
@@ -487,27 +497,6 @@ function recsLine(d: OverviewData): string {
   // the overview carries only the most urgent ones (server: OVERVIEW_RECS): at the cap there can be more
   if (n >= OVERVIEW_RECS) return `${n}+ recommendations are open${high ? `, ${high === n ? `the top ${n} all` : `${high} of the top ${n}`} high priority` : ''}.`;
   return `${plural(n, 'recommendation is', 'recommendations are')} open${high ? `, ${high === n ? (n === 1 ? 'high priority' : 'all high priority') : `${high} of them high priority`}` : ''}.`;
-}
-
-/** The most urgent recommendation, as the hero's call to action. */
-function NextStep({ d }: { d: OverviewData }) {
-  const { page } = useSitePage();
-  const rec = sortRecommendations(d.recommendations)[0];
-  if (!rec) return null;
-  const meta = CATEGORY_META[rec.category] ?? CATEGORY_META.setup;
-  return (
-    <HeroNextStep
-      icon={meta.icon}
-      eyebrow={`Next step · ${meta.label}`}
-      title={rec.title}
-      actions={
-        <>
-          {rec.action && <RecommendationButton action={rec.action} variant="secondary" />}
-          <HeroLink to={page('recommendations')}>All {d.recommendations.length}{d.recommendations.length >= OVERVIEW_RECS ? '+' : ''}</HeroLink>
-        </>
-      }
-    />
-  );
 }
 
 function HealthHint({ grade, score, critical, high, at }: { grade: string; score: number; critical: number; high: number; at: string }) {

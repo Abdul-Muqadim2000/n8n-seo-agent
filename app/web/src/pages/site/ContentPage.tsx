@@ -5,7 +5,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { BadgeCheck, Briefcase, CalendarClock, CheckCircle2, Clock, ExternalLink as ExternalIcon, FileText, Flame, Inbox, LayoutGrid, PenSquare, Rows3, Send, Target, TrendingDown, TrendingUp, Trophy, Undo2, UserRound, Wrench, XCircle } from 'lucide-react';
-import { cmsKindLabel, DRAFT_BY_HAND, generatedRowView, gradeDisplay, pageUpdateOfItem, realJobTitle, titleCase, type CaseStudy, type CmsItemView, type ContentData, type ContentItem, type ContentLiveCheck, type Report } from '@seo/shared';
+import { cmsKindLabel, DRAFT_BY_HAND, generatedRowView, gradeDisplay, realJobTitle, titleCase, type CaseStudy, type CmsItemView, type ContentData, type ContentItem, type ContentLiveCheck, type Report } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { TwoPagesNote } from '@/components/site/TwoPages';
 import { RungTip, UpdateNote } from '@/components/site/PageUpdate';
@@ -24,7 +24,7 @@ import { DataTable, type Column } from '@/components/ui/table';
 import { CountUp, DistributionBar, HeroLink, HeroNextStep, HeroStat, IconTile, ScoreRing, SEQ, Stagger, SummaryHero, type IconTileTone } from '@/components/insight';
 import { DataGate, FilterChips, SrOnly, Kind, Panel, RunAnalysisMenu, SectionHeading, ToolButton, useSitePage } from './_components/kit';
 import { HeroMeter } from './_components/pipeline/home';
-import { contentGroups, isLiveItem, liveCheckText, liveGradeDetail, liveGradeLines, liveLine, needsFixItem, publishNoteSettled, publishPrefill } from './_components/content-status';
+import { contentGroups, isLiveItem, liveCheckText, liveGradeDetail, liveGradeLines, liveLine, needsFixItem, publishNoteSettled, publishPrefill, waitingStepTitle } from './_components/content-status';
 import { countBy, daysSince, plural, urlPath } from './_components/format';
 import { FileLinks } from './_components/reports';
 import { PublishCheckPanel } from './_components/publish-check';
@@ -171,7 +171,7 @@ function Content({ d }: { d: ContentData }) {
             <HeroNextStep
               icon={<Inbox />}
               eyebrow={`Next step · ${oldestDays != null ? `${oldestDays} ${oldestDays === 1 ? 'day' : 'days'} waiting` : 'waiting'}`}
-              title={pageUpdateOfItem(oldest) ? `Put the new version of ${pageUpdateOfItem(oldest)!.path} on that page, then report it` : `Publish "${oldest.keyword}", then report its address`}
+              title={waitingStepTitle(oldest)}
               actions={
                 <>
                   <ButtonLink to={tool('published', publishPrefill(oldest))} size="sm" variant="secondary">

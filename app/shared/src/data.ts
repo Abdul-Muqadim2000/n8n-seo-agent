@@ -1127,6 +1127,15 @@ export interface AlertsData {
   checkinDue: boolean;
 }
 
+/** CR26 fix round (review M6): the switches the sidebar's "Off" marks read (GET .../data/switches -> { monitors }); indexWatch is absent
+ *  when the engine has not stored it (on). */
+export interface NavSwitches {
+  aiVisibility: boolean;
+  backlinks: boolean;
+  linkBuilder: boolean;
+  indexWatch?: boolean;
+}
+
 export interface SiteSettingsData {
   tracking: TrackingConnection;
   /** CR17-F: `competitors` is THE competitor list (Site settings + the Competitors page choices - not a competitor), the same list the

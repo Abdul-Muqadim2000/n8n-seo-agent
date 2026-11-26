@@ -229,7 +229,7 @@ export function SiteTasksPanel({ tasks }: { tasks: readonly SiteTask[] | undefin
               controls={restId}
               variant="row"
               className="px-5 py-2.5 text-[13px] font-medium text-ink-2 hover:bg-surface-2/60"
-              label={restOpen ? `Hide ${rest.length} done or skipped` : `Show ${plural(rest.length, 'step')} done or skipped`}
+              label={restOpen ? `Hide ${plural(rest.length, 'step')} done or skipped` : `Show ${plural(rest.length, 'step')} done or skipped`}
             />
             <CollapsePanel open={restOpen} id={restId}>
               <ul className="divide-y divide-line border-t border-line">

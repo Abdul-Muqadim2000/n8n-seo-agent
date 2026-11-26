@@ -2,7 +2,7 @@
 // of that page, never as a new page: the Content card, the report and its meta panel say "New version of <path>" and "Replace that page's text;
 // keep its address". The words come from the shared rule (page-update.ts); nothing is decided here.
 import { RefreshCw } from 'lucide-react';
-import { RUNG_HELP, twoPagesFor, UPDATE_STEP, updateCardLines, updateHeadline, updateWhy, type ContentItem, type PageUpdate } from '@seo/shared';
+import { RUNG_HELP, twoPagesFor, UPDATE_STEP, UPDATE_STEP_OTHER_SEARCH, updateCardLines, updateHeadline, updateWhy, type ContentItem, type PageUpdate } from '@seo/shared';
 import { InfoTip } from '@/components/insight';
 import { Callout } from '@/components/ui/feedback';
 import { cn } from '@/lib/utils';
@@ -10,7 +10,7 @@ import { useSiteTasks } from './SiteTasks';
 
 /** The Content card's lines for a new version of a live page (nothing for a new page). The step is left out when an open merge step lists
  *  the address it went live at: that step (TwoPagesNote, under it) says it with its check. */
-export function UpdateNote({ item, live, className }: { item: Pick<ContentItem, 'improvesUrl' | 'existingPageUrl' | 'publishedUrl' | 'moved' | 'ownPageFromHome'>; live: boolean; className?: string }) {
+export function UpdateNote({ item, live, className }: { item: Pick<ContentItem, 'improvesUrl' | 'existingPageUrl' | 'publishedUrl' | 'moved' | 'ownPageFromHome' | 'plannedSlug'>; live: boolean; className?: string }) {
   const l = updateCardLines({ ...item, live });
   const tasks = useSiteTasks(!!l && live && !!item.publishedUrl);
   if (!l) return null;
@@ -28,18 +28,20 @@ export function UpdateNote({ item, live, className }: { item: Pick<ContentItem, 
   );
 }
 
-/** The report's callout: this run is a new version of a live page (what to do, what not to do, what the page said before). */
-export function UpdateBanner({ update, className }: { update: PageUpdate; className?: string }) {
+/** The report's callout: this run is a new version of a live page (what to do, what not to do, what the page said before). `keeps`: the
+ *  version keeps the page's own search (the shared rule, payloadKeepsPageSearch); an older run written for another search only gives the
+ *  page the sections that fit. */
+export function UpdateBanner({ update, keeps = true, className }: { update: PageUpdate; keeps?: boolean; className?: string }) {
   return (
     <Callout tone="info" title={updateHeadline(update)} className={className}>
       <p data-testid="update-banner">
-        {`${UPDATE_STEP} ${updateWhy(update)}`}
+        {`${keeps ? UPDATE_STEP : UPDATE_STEP_OTHER_SEARCH} ${updateWhy(update)}`}
       </p>
       {(update.previousTitle || update.previousH1 || update.ownerSearch) && (
         <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
           {update.previousTitle && <li>{`Its title until now: "${update.previousTitle}"`}</li>}
           {update.previousH1 && update.previousH1 !== update.previousTitle && <li>{`Its main heading until now: "${update.previousH1}"`}</li>}
-          {update.ownerSearch && <li>{`The search it is your page for, which the new title and main heading keep: "${update.ownerSearch}"`}</li>}
+          {update.ownerSearch && <li>{`Your page for the search "${update.ownerSearch}": the new title and main heading keep it.`}</li>}
         </ul>
       )}
     </Callout>

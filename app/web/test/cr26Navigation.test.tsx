@@ -63,7 +63,8 @@ function sidebarAt(page: string, monitors: Record<string, unknown> | null = null
       qc.setQueryData(qk.me, me);
       qc.setQueryData(qk.org(ORG), org);
       qc.setQueryData(qk.sites(ORG), [site]);
-      if (monitors) qc.setQueryData(qk.siteData('s1', 'settings', ''), { monitors });
+      // CR26 fix round (review M6): the sidebar reads the four switches only (GET .../data/switches), not the whole settings
+      if (monitors) qc.setQueryData(qk.siteData('s1', 'switches'), { monitors });
     },
     false,
   );
@@ -155,11 +156,12 @@ const pipeline = {
 
 describe('the Pipeline: your work first, the background checks closed', () => {
   it('the closed part says what runs and when in one line (pages are not counted as a check)', () => {
-    const s = backgroundSummary(pipeline, 'UTC');
+    const s = backgroundSummary(pipeline, 'UTC', Date.parse('2026-11-26T20:00:00.000Z'));
     expect([s.on, s.off]).toEqual([6, 2]);
     expect(s.next?.title).toBe('AI visibility check');
     expect(s.running).toEqual(['Rank tracker']);
-    expect(s.line).toMatch(/^6 checks on, 2 off · next: AI visibility check, .+ · running now: Rank tracker$/);
+    // CR26 fix round (review L10): one or two checks off are named
+    expect(s.line).toMatch(/^6 checks on, 2 off \(AI pulse, Link builder\) · next: AI visibility check, .+ · running now: Rank tracker$/);
     expect(backgroundSummary({ automations: [], running: [] }).line).toBe('No checks set up yet');
   });
   it('closed by default, its one line in view; a link into it (#monitoring) opens it', () => {
@@ -186,7 +188,7 @@ describe('the Pipeline: your work first, the background checks closed', () => {
   });
   it('a link to a done step (the Content page\'s "Steps on your website") opens the fold', () => {
     const html = render(<SiteTasksPanel tasks={tasks} />, `/o/c1/sites/s1/pipeline#${siteTaskAnchor('index_merge')}`);
-    expect(html).toMatch(/aria-expanded="true"[^>]*>.*Hide 3 done or skipped/s);
+    expect(html).toMatch(/aria-expanded="true"[^>]*>.*Hide 3 steps done or skipped/s);
   });
 });
 
@@ -243,17 +245,19 @@ const overview = {
 } as unknown as OverviewData;
 
 describe('the Overview: one story first', () => {
-  it('"What we are doing for you" and "Needs you" come before the metric cards; trends, alerts and reports are one click away', () => {
+  it('"What we are doing for you" and the most important next steps come before the metric cards; trends, alerts and reports are one click away', () => {
     const t = text(render(<OverviewPage />, '/o/c1/sites/s1/overview', (qc) => qc.setQueryData(qk.siteData('s1', 'overview', ''), overview)));
     const doing = t.indexOf('What we are doing for you');
-    const needs = t.indexOf('Needs you');
+    // CR26 fix round (review M2): "Needs you" is the Pipeline's list only; the Overview's is the top of Recommendations
+    const needs = t.indexOf('Most important next steps');
     const cards = t.indexOf('Named in AI answers');
     expect(doing).toBeGreaterThan(-1);
     expect(needs).toBeGreaterThan(doing);
     expect(cards).toBeGreaterThan(needs);
     expect(t).toContain('14 of 14 written pages are live');
     // the four "Get featured" items are one row on the Overview too, so the three rows are three different steps
-    expect(t).toContain('+3 more like this');
+    // the overview carries the server's top 6 (its cap): it cannot count a family, so it says "and more like this" (review L3)
+    expect(t).toContain('and more like this');
     expect(t).toContain('Connect a mailbox');
     expect(t).toContain('Improve your page for');
     // the fold's own line carries what must not be missed while it is closed

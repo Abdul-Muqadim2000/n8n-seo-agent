@@ -182,7 +182,18 @@ export function pipelineNotices(
     // (the engine's settle rule, SP.settle, computed by the server). Every card already waits; a run started by hand warns once, with the
     // date, and starts after a tick: changing the page again now restarts Google's wait and nobody can tell what the last change did.
     const settling = input.existingPageUrl ? (data.settlingPages ?? []).find((p) => urlKey(p.url) === urlKey(input.existingPageUrl ?? '')) : undefined;
-    if (settling) {
+    // CR26 fix round (app review L1): a page that holds a new version written and not live yet has no end date (SP.settle: changed_by
+    // refresh_written, until ''): its title said "... until " with nothing after it
+    if (settling && !settling.until) {
+      out.push({
+        id: `settle:${urlKey(settling.url)}`,
+        tone: 'warning',
+        title: `A new version of ${shortUrl(settling.url)} is already written`,
+        body: `${settling.why} Publish that version first, or finish it if it needs your edits, so one change at a time reaches Google and you can see what each one did.`,
+        short: 'A new version is already written',
+        confirm: 'Improve it anyway',
+      });
+    } else if (settling) {
       out.push({
         id: `settle:${urlKey(settling.url)}`,
         tone: 'warning',
