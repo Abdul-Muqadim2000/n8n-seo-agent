@@ -232,18 +232,24 @@ export interface SettleFacts {
 }
 export interface Settle {
   settling: boolean;
-  /** YYYY-MM-DD; '' when not settling, or a new version waits to be published */
+  /** YYYY-MM-DD; '' only when not settling (a written new version holds until it is published or SETTLE.max_days after it was written) */
   until: string;
   since: string;
   changed_by: 'publish' | 'improve' | 'refresh_written' | '';
   facts: SettleFacts;
   /** plain sentences: what changed when, what Google did, until when */
   why: string;
+  /** CR26 fix round (O1 exception): the page needs a fix the client makes (never "give Google time"): 'broken' (4xx / 5xx), 'noindex',
+   *  'blocked' (robots.txt); '' none. settling is false then. */
+  needs_fix: 'broken' | 'noindex' | 'blocked' | '';
+  /** the new version that holds the page (changed_by 'refresh_written'): its keyword, status (written / started / writing), day, page */
+  waiting: { keyword: string; status: string; started_at: string; url: string } | null;
 }
 export interface SettleCtx {
   logs?: readonly SpRow[];
   ladders?: readonly SpRow[];
-  /** seo_index_pages rows (url, state, last_crawl, impressions_28d, linked_n, linked_by, improved_at) */
+  /** seo_index_pages rows (url, state, last_crawl, impressions_28d, linked_n, linked_by, improved_at, improved_to, title, http_status, noindex,
+   *  robots_ok, fetch_at, action) */
   index_rows?: readonly SpRow[];
   now?: string | number;
   consolidation?: Pick<Consolidation, 'final'> | null;

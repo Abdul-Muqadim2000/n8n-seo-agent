@@ -1326,6 +1326,13 @@ const AIF = (() => { const a = pr && isObj(pr.ai_target) ? pr.ai_target : isObj(
     fanout: A(a.fanout).map(x => clean(x).slice(0, 200)).filter(Boolean).slice(0, 8),
     sources: A(a.sources).filter(isObj).map(x => ({ u: httpUrl(x.u || x.url), t: clean(x.t || x.title).slice(0, 200) })).filter(x => x.u).slice(0, 6),
     competitors: A(a.competitors).map(x => clean(x).slice(0, 120)).filter(Boolean).slice(0, 8) }; })();
+// CR26 fix round (REVIEW_ENGINE M2, contract C2): the final version of an improve run is a new version of ITS page. The page run's `update`
+// (page_run.update from the app, else the request's own `update`) names the page; Finalize Verdict keeps its full address, never the slug
+// alone (content log 73: "Planned address /ai-app-development-companies" for /services/ai-app-development-companies), and no answer (Accept
+// all, "differs") turns it into a new page
+const UPDF = (() => { const u = pr && isObj(pr.update) ? pr.update : isObj(b.update) ? b.update : null; const url = u ? httpUrl(u.url) : ''; if (!url) return null;
+  const path = (url.replace(/^https?:\/\/[^\/?#]+/i, '').replace(/[?#].*$/, '').replace(/\/+$/, '')) || '/';
+  return { url, path, slug: path.split('/').filter(Boolean).pop() || '', previous_title: clean(u.previous_title).slice(0, 300), previous_h1: clean(u.previous_h1).slice(0, 300), owner_search: clean(u.owner_search).slice(0, 120) }; })();
 const ok = errors.length === 0;
 return [{ json: {
   ok, errors, error: errors.join('; '),
@@ -1338,7 +1345,7 @@ return [{ json: {
     snippet_targets: [], secondary_keywords: [], questions_for_client: [] },
   length_band: LEN.band, own_word_count: ownWords,
   internal_link_candidates: ownLinks.map(u => ({ url: u })), site_urls: siteUrls, planned_link_targets: [], hub_pages: [],
-  existing_page: null, existing_page_ours: false, ladder_id: '', author: null, reviewer: null, site_profile: null, site_description: null, video: null, style_guide: G.style_guide || null,
+  existing_page: null, existing_page_ours: false, update_target: UPDF, ladder_id: '', author: null, reviewer: null, site_profile: null, site_description: null, video: null, style_guide: G.style_guide || null,
   serp_shapes: G.serp_shapes || null, regulatory: G.regulatory_facts ? { topics: G.regulatory_topics || [...new Set(G.regulatory_facts.map(f => S(f.topic)).filter(Boolean))].map(id => ({ id, relevance: 'core' })), facts: G.regulatory_facts } : null,
   ai_target: AIF, qa_max_rounds: 1, originality_max_overlap_pct: 15, client_pages: [],
   request_id: S(b.request_id).slice(0, 120), content_request_id: S(prc.content_request_id || b.content_request_id).slice(0, 120), site_id: S(b.site_id).slice(0, 120),

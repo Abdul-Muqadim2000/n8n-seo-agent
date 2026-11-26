@@ -24,7 +24,7 @@ const AQ = (() => {
   const pathOf = (u) => { const m = S(u).match(/^https?:\/\/[^\/?#]+([^?#]*)/i); return m ? (m[1] || '/') : S(u); };
   const day = (d) => S(d).slice(0, 10);
   const CODES = ['new_page', 'refresh_page', 'writing', 'written', 'live', 'won', 'lower_value', 'fresh_page', 'no_longer_lost', 'off_topic', 'other_market',
-    'same_search_page', 'run_failed', 'ai_rank', 'not_for_site', 'unjudged', 'draft_failed', 'lost_again', 'ladder_page', 'not_asked', 'off_panel', 'kept_by_you', 'too_few', 'suggested', 'shared_search'];
+    'same_search_page', 'run_failed', 'ai_rank', 'not_for_site', 'unjudged', 'draft_failed', 'lost_again', 'ladder_page', 'not_asked', 'off_panel', 'kept_by_you', 'too_few', 'suggested', 'shared_search', 'settling'];
   const reason = (code, args) => { const a = args || {}; const p = a.page_url ? pathOf(a.page_url) : 'your page';
     switch (code) {
       case 'new_page': return 'No page on your website answers this question yet, so a new answer page is planned.';
@@ -36,6 +36,8 @@ const AQ = (() => {
       case 'won': return 'AI now names you for this question.';
       case 'lower_value': return 'Other questions are worth more this week; this one is checked again next week.';
       case 'fresh_page': return 'Your page ' + p + ' already answers it and is up to date.';
+      // CR26 fix round (REVIEW_ENGINE L11): a page that settles after we published or improved it (SP.settle): the date it may change again
+      case 'settling': return 'Your page ' + p + ' answers it and changed recently, so Google gets time to read it' + (a.date ? ' until ' + day(a.date) : '') + ' before it is improved again.';
       case 'no_longer_lost': return 'AI already names you here.';
       case 'off_panel': return 'The question was taken off your AI questions.';
       case 'not_asked': return 'This question was not asked in the last 8 days, so there is nothing to judge yet.';

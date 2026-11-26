@@ -323,6 +323,12 @@
     "operation": "get",
     "table": "seo_cycles"
    },
+   "Load Index Pages (Growth)": {
+    "filters": null,
+    "mapping": null,
+    "operation": "get",
+    "table": "seo_index_pages"
+   },
    "Load Index Pages (Rank)": {
     "filters": {
      "conditions": [

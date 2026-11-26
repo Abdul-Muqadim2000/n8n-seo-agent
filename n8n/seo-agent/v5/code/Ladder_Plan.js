@@ -178,6 +178,8 @@ const onTopic = kws.filter(k => {
 let SERP_CL = null; try { SERP_CL = $('Ladder Clusters').first().json.serp_clusters || null; } catch (e) { SERP_CL = null; }
 const clusterOf = (SERP_CL && SERP_CL.available) ? (SERP_CL.of_keyword || {}) : {};
 const notCompared = new Set(((SERP_CL || {}).not_compared || []).map(x => String(x.keyword)));
+// CR26 fix round (REVIEW_ENGINE L5): a reading with too few results was READ (thin), never "could not be read"
+const thinRead = new Set(((SERP_CL || {}).not_compared || []).filter(x => x && x.thin).map(x => String(x.keyword)));
 for (const k of onTopic) {
   const c = clusterOf[k.keyword] || null;
   k.serp_group = c ? c.head_keyword : '';
@@ -188,7 +190,7 @@ for (const k of onTopic) {
   // nothing uncompared (a keyword past the cap was never asked, so it may still share a topic label)
   const listed = Array.isArray((SERP_CL || {}).compared_keywords) ? SERP_CL.compared_keywords.map(x => String(x).toLowerCase()) : null;
   k.serp_compared = !!(SERP_CL && SERP_CL.available) && !notCompared.has(k.keyword) && (listed ? listed.includes(k.keyword) : (k.serp_checked && !(Number(SERP_CL.left_uncompared) > 0)));
-  k.serp_not_compared = notCompared.has(k.keyword);
+  k.serp_not_compared = notCompared.has(k.keyword); k.serp_thin = thinRead.has(k.keyword);
 }
 
 // ---- rung bands relative to reach (unknown difficulty = reach + 10) ----
@@ -329,7 +331,7 @@ const makePages = (list, rung) => {
       : p.serp_compared ? 'own results page (it shares fewer than ' + ((SERP_CL || {}).min_shared_urls || 3) + ' of its top ' + ((SERP_CL || {}).top_n || 7) + ' with every other keyword compared)' : 'topic label (results pages not compared)';
     return { rung, keyword: p.keyword, topic: p.topic, page_type: ptype, page_notes: PT.notes(p.page_type, ptype), serp_kind, page_type_note, intent: p.intent, volume: p.volume, kd: p.kd, cpc: p.cpc, opportunity: p.opportunity,
       grouped_by, serp_cluster: p.serp_group && ks.length > 1 ? { head_keyword: p.serp_group, keyword_count: ks.length, shared, urls_compared: ((clusterOf[p.keyword] || {}).urls_compared) || null, min_shared_urls: (SERP_CL || {}).min_shared_urls || null, top_n: (SERP_CL || {}).top_n || null } : null,
-      serp_not_compared: !!p.serp_not_compared,
+      serp_not_compared: !!p.serp_not_compared, serp_thin: !!p.serp_thin,
       supporting: ks.slice(1, 7).map(k => k.keyword),
       keywords: ks.slice(0, 8).map(k => ({ keyword: k.keyword, volume: k.volume, kd: k.kd, intent: k.intent, your_position: k.your_position })),
       total_volume: ks.reduce((s, k) => s + k.volume, 0), traffic_potential: ks.reduce((s, k) => s + (k.traffic_potential || 0), 0),
@@ -780,15 +782,22 @@ const head_guard = (() => { if (!planned) return null;
 // page first) is given that page's address, so LRU.oneUrl below joins it as a supporting keyword instead of planning a second page for the search
 // CR26 U1 (client report 2026-11-26, devaicon.com I1; PLAN O2): ONE same-search decision inside the plan (LRU.searchSame): the same words,
 // 3 of the top 7 results pages shared, or a near form ("ai app development" / "ai app development companies": 75% of the folded words, the
-// words rule of other ladders) unless both results pages were read today with 5+ real results each and share fewer than 2 of their top 7.
+// words rule of other ladders) unless both results pages were read today with 5+ real results each and share fewer than 3 of their top 7
+// (CR26 fix round M1: readings that do not agree contradict the words; words that change the intent, a price, jobs, a course, "near me", a
+// number, keep two searches apart unless 3 of the top 7 are shared).
 // devaicon's plan of 4 Nov kept rungs 52 and 53 apart on readings full of Google's redirect links (2 real results): one page now, the
 // second keyword a supporting keyword of the first (said in the plan's notes).
 // Only between RUNG pages: a rung is the main keyword plus a word by design ("erp implementation cost dubai" under "erp implementation dubai"),
 // so the main page joins a rung only on the exact words or 3 shared results (CR23 D10), never on near words
 const samePlanLP = (a, b) => { const headK = String(top.keyword || head || '').toLowerCase().trim(); const isHead = [a, b].some(k => String(k || '').toLowerCase().trim() === headK);
   return LRU.searchSame(a, b, { market: String(base.country_iso || base.country || ''), near: !isHead, urls_of: urlsTodayLP.of, top: Math.min(7, urlsTodayLP.top || 7) }); };
+// CR26 fix round (REVIEW_ENGINE M1, owner decision): two pages that are BOTH already live at distinct addresses are never joined by the planner
+// (devaicon: /services/ai-development-companies and /services/ai-app-development-companies, near words, 287 and 71 impressions): whether one
+// should be merged into the other is a consolidation question (SP.consolidation, with its redirect step), never a silent move of a live page
+const liveLP = (p) => !!(p && p.exists === true && p.target_url);
+const bothLiveLP = (o, p) => liveLP(o) && liveLP(p) && LRU.urlKey(o.target_url) !== LRU.urlKey(p.target_url);
 { const seenJ = [top];
-  for (const p of rungPages) { if (!p || !p.keyword) continue; const into = seenJ.find(o => o && o.target_url && samePlanLP(o.keyword, p.keyword).same);
+  for (const p of rungPages) { if (!p || !p.keyword) continue; const into = seenJ.find(o => o && o.target_url && !bothLiveLP(o, p) && samePlanLP(o.keyword, p.keyword).same);
     if (into && p.target_url && LRU.urlKey(p.target_url) !== LRU.urlKey(into.target_url)) p.target_url = into.target_url; else seenJ.push(p); } }
 // CR23 (D2 / D10): two rungs of ONE search share one page (the second joins it as a supporting keyword), with the market's own country words ignored
 const one_url = planned ? LRU.oneUrl([top, ...rungPages], (kw) => plannedUrl(kw, kw === top.keyword ? 'Service Page' : ((rungPages.find(x => x && x.keyword === kw) || {}).page_type || 'Service Page')), String(base.country_iso || base.country || ''), samePlanLP) : { pages: [], moved: [] };
@@ -993,6 +1002,7 @@ const whyOf = (p) => { const f = whyFactorsOf(p); const b = [];
   // B2-4: when a page exists because Google answers several searches with the same pages, that is the reason it exists
   if (f.serp_cluster && f.serp_cluster.keyword_count > 1) b.push('one page for ' + f.serp_cluster.keyword_count + ' searches Google answers with the same pages ('
     + (f.serp_cluster.shared || []).slice(0, 3).map(x => '"' + x.keyword + '"' + (x.shared_urls ? ' shares ' + x.shared_urls + ' of the top ' + (f.serp_cluster.top_n || 7) : '')).join(', ') + ')');
+  else if (p.serp_not_compared && p.serp_thin) b.push('its results page had too few results to compare with the others, so it was not compared');
   else if (p.serp_not_compared) b.push('its results page could not be read on this run, so it was not compared with the others');
   if (p.rung === 4 && f.serp_domains) b.push(f.serp_domains + ' different site(s) hold the top ' + serp_diversity.results + ' results for it');
   return b.join('; ') + '.'; };
@@ -1059,7 +1069,7 @@ const stats = { pool_size: (pool.research || {}).pool_size || 0, ai_reviewed: re
   site_rankings_found: SR.count || 0, research_failures: (pool.research || {}).failures || [], excluded_keywords: excluded.length, refused_keywords: poolRefused.length,
   off_topic_keywords: offTopic.length, on_topic: onTopic.length,
   // B2-4: what the results-page comparison cost and what it changed; B2-5: how many sites own the destination's results page
-  serp_checks: SERP_CL ? SERP_CL.asked : 0, serp_checks_compared: SERP_CL ? SERP_CL.compared : 0, serp_checks_failed: SERP_CL ? SERP_CL.not_compared.length : 0,
+  serp_checks: SERP_CL ? SERP_CL.asked : 0, serp_checks_compared: SERP_CL ? SERP_CL.compared : 0, serp_checks_failed: SERP_CL ? SERP_CL.not_compared.filter(x => !(x && x.thin)).length : 0, serp_checks_thin: SERP_CL ? SERP_CL.not_compared.filter(x => x && x.thin).length : 0,
   serp_check_cost_usd: SERP_CL ? SERP_CL.cost_usd : 0, serp_clusters: SERP_CL ? (SERP_CL.clusters || []).length : 0,
   serp_merged_keywords: clusterRungs.reduce((n, c) => n + Math.max(0, c.keywords.length - 1), 0), serp_domains: serp_diversity.domains };
 // ---- G32 / K12: the site's topic radius around this ladder — in reach, a stretch, or out of reach for now, with the evidence ----

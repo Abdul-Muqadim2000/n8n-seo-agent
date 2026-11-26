@@ -273,8 +273,9 @@ return plans.map(p => {
   // Implementation Partner in UAE & Dubai") and penieltech.com (/blog/odoo-implementation-umm-al-quwain) were labelled "site (PR target)" and
   // written as ai_source prospects. Judged by the one rule the Link Builder and AI Growth use (RV.providerOf): its cited page's title or address.
   // CR26-R (section 209): the Link Builder's own verdict on each site (it read their pages: seo_link_outreach.reason_code of its not_fit rows)
-  const lbRefused = {}; for (const r of w2read('Load Link Outreach (AI)')) { if (!r || String(r.site_id || '') !== String(p.site_id) || String(r.status || '') !== 'not_fit') continue;
-    const c = String(r.reason_code || ''); const h = normD(r.prospect_domain); if (!c || !h) continue; if (!lbRefused[h] || c !== 'listing') lbRefused[h] = c; const rd = regD(h); if (rd && !lbRefused[rd]) lbRefused[rd] = c; }
+  // CR26 fix round (REVIEW_ENGINE M6): a verdict about one page (page_gone) is that page's only, never the site's; verdicts older than 180 days
+  // are not read here (the Link Builder judges the site again) - CMP.lbVerdicts, the one reader
+  const lbRefused = CMP.lbVerdicts(w2read('Load Link Outreach (AI)').filter(r => r && String(r.site_id || '') === String(p.site_id)), Date.now());
   const namedHosts = [...rivalSet];   // every business an answer named (one answer is enough), the aliases and the analyst's learned sites
   const ptCtx = { own_domain: p.domain, services: p.services || [], topics: p.topics || [], declared: p.configured_competitors || [], not_competitors: p.not_competitors || [] };
   const targetOf = (s) => { const us = [...((s.urls && s.urls.values) ? s.urls.values() : (s.urls || []))]; const rs = (us.length ? us : [{ u: '', t: '' }]).map(x => CMP.pitchTarget({ host: s.domain, url: x.u, title: x.t, ctx: ptCtx, named: namedHosts, refused: lbRefused }));

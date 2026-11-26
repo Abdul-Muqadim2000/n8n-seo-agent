@@ -82,9 +82,11 @@ module.exports = async (ctx) => {
       old: { statusCode: 200, headers: {}, data: '' } });
     const L = c.ladder_row || {}, K = cons(L) || [];
     check('recorded on the owner\'s confirmation', c.recorded_live === true && c.confirmed === true && c.log_row.status === 'published' && c.log_row.published_url === Y, J({ rec: c.recorded_live, v: c.verify }));
-    check('the content log records the page it improved (existing_page_url, so Index coverage and the app pair the two addresses)', c.log_row.existing_page_url === X, J(c.log_row));
-    check('the ladder row follows the live page but keeps what it knew: improves_url and moved_from = the old page', L.target_url === Y && L.improves_url === X && L.moved_from === X && L.status === 'published' && L.page_exists === true, J(L));
-    check('consolidate_json carries the structured step { from old, to new, kind improved_elsewhere, raised_at, done_at "" }', K.some(k => k.from === X && k.to === Y && k.kind === 'improved_elsewhere' && k.raised_at && k.done_at === ''), J(K));
+    // CR26 fix round (PLAN O4, REVIEW_ENGINE L9, owner decision): a confirmed other address is "Keep it as a separate page": a page of its own beside
+    // the one it was meant to update, with no move recorded and no redirect asked (before: existing_page_url = X, moved_from = X, an improved_elsewhere step)
+    check('the content log records a page of its own (no existing_page_url: the other page did not change) and the choice in the publish note', c.log_row.existing_page_url === '' && /Kept as a separate page beside https:\/\/www\.techand\.ai\/dynamics-365-crm-uae/.test(c.log_row.publish_note || ''), J(c.log_row));
+    check('the ladder row follows the live page, keeps improves_url (what the plan knew) and records no move off the other page', L.target_url === Y && L.improves_url === X && L.moved_from === '' && L.status === 'published' && L.page_exists === true, J(L));
+    check('consolidate_json carries no step between the two pages the client chose to keep apart', !K.some(k => [k.from, k.to].includes(X) && [k.from, k.to].includes(Y)), J(K));
     check('published_title / published_h1 are the live page\'s own', c.log_row.published_title === 'CRM Service Provider in the UAE: How to Choose | Tech&' && c.log_row.published_h1 === 'Choosing a CRM Service Provider in the UAE', J([c.log_row.published_title, c.log_row.published_h1]));
     check('the page row for seo_pages: exactly the table columns, our title and heading, 200 now, source ours', !!c.page_row && PAGE_COLS.length > 10 && J(Object.keys(c.page_row).sort()) === J([...PAGE_COLS].sort()) && c.page_row.url === Y && c.page_row.http_status === 200 && c.page_row.source === 'ours' && /How to Choose/.test(c.page_row.title),
       J({ keys: c.page_row && Object.keys(c.page_row), cols: PAGE_COLS }));
@@ -92,15 +94,15 @@ module.exports = async (ctx) => {
       (c.same_search || []).some(x => x.url === AIG) && (c.checks || []).some(k => k.name === 'One page for this search' && k.ok === false && /insights\/dynamics-365-crm-uae/.test(k.detail)) && (c.consolidate || []).some(k => k.from === AIG && k.to === Y && k.kind === 'same_search') && K.some(k => k.from === AIG && k.to === Y && k.kind === 'same_search'),
       J({ ss: c.same_search, cons: c.consolidate }));
     check('the page it improves is never "another page" here (the verify note covers it) and the duplicate check says what it read', !(c.same_search || []).some(x => x.url === X) && c.duplicate_check && c.duplicate_check.checked === true && c.duplicate_check.pages >= 5, J(c.duplicate_check));
-    check('the note asks for the redirect and the summary carries it', /still opens\. Redirect it to https:\/\/www\.techand\.ai\/crm-service-provider-uae/.test(c.verify_note) && c.summary.includes('Redirect it to'), c.verify_note);
+    check('the note says the page stays and no redirect is asked (CR26 fix round, O4)', /stays as it is/.test(c.verify_note) && /separate page/.test(c.verify_note) && !/Redirect it to/.test(c.verify_note) && !/Redirect it to/.test(c.summary), c.verify_note);
     const page = (await run('Page Row (Published)', [{ json: {} }]))[0].json;
     check('Page Row (Published) hands the row to the upsert', page.url === Y && page.site_id === 'site_techand-ai' && !page.skip, J(page));
     const cb = (await run('Build Published Response', [{ json: { ...c, stored: true } }]))[0].json;
     check('the callback carries the structured fields the app reads (improves_url, same_search, consolidate, duplicate_check, the ladder row\'s improves_url / moved_from / consolidate_json)',
-      cb.improves_url === X && Array.isArray(cb.same_search) && cb.consolidate.some(k => k.kind === 'improved_elsewhere' && k.from === X && k.to === Y) && cb.duplicate_check && cb.duplicate_check.checked === true
-      && cb.ladder && cb.ladder.improves_url === X && cb.ladder.moved_from === X && typeof cb.ladder.consolidate_json === 'string' && cb.copy_of === '' && cb.owner_lost === null, J({ imp: cb.improves_url, lad: cb.ladder, cons: cb.consolidate }));
+      cb.improves_url === X && Array.isArray(cb.same_search) && !cb.consolidate.some(k => k.kind === 'improved_elsewhere' && k.from === X && k.to === Y) && cb.duplicate_check && cb.duplicate_check.checked === true
+      && cb.ladder && cb.ladder.improves_url === X && cb.ladder.moved_from === '' && typeof cb.ladder.consolidate_json === 'string' && cb.copy_of === '' && cb.owner_lost === null, J({ imp: cb.improves_url, lad: cb.ladder, cons: cb.consolidate }));
     const lad = (await run('Published Ladder Row', [{ json: c }]))[0].json;
-    check('Published Ladder Row hands the three structured columns to the update', lad.improves_url === X && lad.moved_from === X && typeof lad.consolidate_json === 'string', J(lad));
+    check('Published Ladder Row hands the three structured columns to the update', lad.improves_url === X && lad.moved_from === '' && typeof lad.consolidate_json === 'string', J(lad));
   });
 
   await guard('CR23E2-3 the move done right', async () => {

@@ -264,15 +264,15 @@ for (const s of list) {
   // "-2" copy counts as its original; the client's own improvement; a new version written and waiting) is never refreshed on its own for 28
   // days and until Google crawled it after the change (at most 56): every refresh source (decay, striking, AI, AI ranking, a ladder page on an
   // existing page) asks SP.settle, and what it holds is listed in `settling` with the date and the facts. The local windows (60 days by
-  // started_at for decay, 60 days for AI refreshes) are gone. An item the client approved is the client's choice and is not held.
+  // started_at for decay, 60 days for AI refreshes) are gone. APPROVALS FIRST keeps every hold for an approved item too (settleHold below).
   const settleC = new Map(); const settling = [];
   const idxSite = indexRowsC.filter(r => r.site_id === s.site_id || normD(r.domain) === s.domain);
   const settleOf = (u) => { const k = String(u || '').toLowerCase(); if (!settleC.has(k)) settleC.set(k, SP.settle(u, { logs: slog, ladders: lrows, index_rows: idxSite, now: atIso })); return settleC.get(k); };
-  // a new version waiting: the content-log row that holds the page (its keyword and day name it in the reason)
-  const waitingVersion = (u) => slog.filter(l => !String(l.published_url || '').trim() && ['written', 'not_ready', 'started', 'writing'].includes(String(l.status || '')) && LRU.urlKey(l.existing_page_url) === LRU.urlKey(u))
-    .sort((a, b) => String(b.started_at || '').localeCompare(String(a.started_at || '')))[0] || null;
-  const settleWhy = (u, st) => { if (st.changed_by !== 'refresh_written') return st.why; const l = waitingVersion(u); if (!l) return st.why;
-    return 'a new version of ' + u + ' for "' + l.keyword + '" is ' + (['started', 'writing'].includes(String(l.status)) ? 'being written (started ' : 'already written (') + String(l.started_at || '').slice(0, 10) + ') and waits to be published, so nothing else changes the page before that version is live'; };
+  // a new version waiting: SP.settle names the content-log row that holds the page (its keyword and day go in the reason). CR26 fix round (H1):
+  // a draft that failed its quality check never holds a page, and a written one holds it at most SETTLE.max_days, so the rule decides, not a scan here
+  const settleWhy = (u, st) => { const w = st.changed_by === 'refresh_written' ? st.waiting : null; if (!w) return st.why;
+    return 'a new version of ' + u + ' for "' + w.keyword + '" ' + (w.status === 'written' ? 'was written on ' + w.started_at + ' and waits to be published' : 'is being written (started ' + w.started_at + ')')
+      + ', so nothing else changes the page before that version is live' + (w.status === 'written' && st.until ? ' (at most until ' + st.until + ')' : ''); };
   /** true (and listed) when the item's page is settling. APPROVALS FIRST keeps every hold for an approval too (the owner's rule): an approved
    *  refresh of a settling page is reported (approved_not_written, no_longer_offered, with the date) and offered again once it has settled */
   const settleHold = (o) => { if (!o.existing_page_url) return false; const st = settleOf(o.existing_page_url); if (!st.settling) return false;

@@ -246,8 +246,8 @@ module.exports = async (ctx) => {
     const pair = (o2.consolidate || []).find(p => [p.from, p.to].includes(AAC) && [p.from, p.to].includes(NEWU));
     console.log('   confirmed ->', J({ note: o2.verify_note, pair, checks: (o2.checks || []).filter(k => k.ok === false).map(k => k.name + ': ' + k.detail) }));
     const esc = (u) => u.replace(/[.\/?]/g, '\\$&');
-    const dirOk = pair && (pair.from === AAC ? new RegExp('still opens\\. Redirect it to ' + esc(NEWU)).test(o2.verify_note) : new RegExp('Put this text on ' + esc(AAC)).test(o2.verify_note));
-    check('confirmed: recorded, and the note says the direction SP.consolidation decided for the pair', o2.recorded_live === true && !!pair && dirOk, J({ note: o2.verify_note, pair }));
+    // CR26 fix round (PLAN O4, REVIEW_ENGINE L9, owner decision): confirming another address is "Keep it as a separate page": no redirect is asked
+    check('confirmed: recorded as a separate page, no redirect note and no step between the two (before: the redirect direction of the pair)', o2.recorded_live === true && !pair && /separate page/.test(o2.verify_note) && !/Redirect it to|Put this text on/.test(o2.verify_note) && o2.log_row.existing_page_url === '', J({ note: o2.verify_note, pair, ex: o2.log_row.existing_page_url }));
     const opposite = (o2.checks || []).some(k => k.ok === false && pair && new RegExp('redirect ' + esc(LRU.pathOf(pair.to)) + ' to ' + esc(LRU.pathOf(pair.from)), 'i').test(k.detail));
     check('no check in the same output says the opposite redirect', !opposite, J((o2.checks || []).map(k => k.detail)));
     // the draft of ANOTHER search (row 53's "ai app development") confirmed at a non-copy address: the one consolidation pairs nothing

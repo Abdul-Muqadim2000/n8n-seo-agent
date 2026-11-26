@@ -558,8 +558,10 @@ const CMP = (() => {
   //          authority (a government or regulator page that is no registry), search_engine, analyst, also_ranks (a reference, course, job or
   //          code site), not_a_page (a booking, sign-up or contact page), unknown, and the Link Builder's own stored verdicts (refused: { host: code },
   //          read before anything else: it read their pages). ctx is CMP.role's context; named the hosts AI answers name as businesses.
-  const REGULATORS = ['centralbank', 'cbuae', 'rbi.org', 'sbp.org', 'fca.org', 'ico.org', 'cma.org', 'dfsa', 'vara', 'qfcra', 'bankofengland', 'ofcom', 'cnil', 'bafin', 'finma', 'dataprotection', 'uaelegislation'];
-  const REG_LIST = RX(REGULATORS);
+  // CR26 fix round (REVIEW_ENGINE L6): each regulator by its own registrable domain, matched exactly (the address or a subdomain of it): a label
+  // with any ending made vara.com (a business) and dataprotection.com "government" everywhere the fit gate types a site
+  const REGULATORS = ['centralbank.ae', 'centralbank.ie', 'cbuae.gov.ae', 'rbi.org.in', 'sbp.org.pk', 'fca.org.uk', 'ico.org.uk', 'cma.org.sa', 'dfsa.ae', 'vara.ae', 'qfcra.com', 'bankofengland.co.uk', 'ofcom.org.uk', 'cnil.fr', 'bafin.de', 'finma.ch', 'dataprotection.ie', 'uaelegislation.gov.ae'];
+  const REG_LIST = { test: (h) => REGULATORS.some(d => h === d || h.endsWith('.' + d)) };
   const GOV_HOST = (h) => /(^|\.)(gov|mil|int|gob|gouv|govt|government)(\.[a-z]{2})?$/.test(h) || /\.(gov|mil)\.[a-z]{2}$/.test(h);
   const regulator = (h0) => { const h = host(h0 && typeof h0 === 'object' ? (h0.domain || h0.host) : h0); return !!h && (GOV_HOST(h) || REG_LIST.test(h)); };
   // the page of an authority a business can be on: an official list or register of approved providers (never "licensed financial institutions",
@@ -588,6 +590,19 @@ const CMP = (() => {
   const NOT_A_PAGE = /\/(?:widget|booking|bookings|book-a-(?:call|demo|meeting)|calendar|schedule|checkout|cart|login|log-in|signin|sign-in|signup|sign-up|register|contact(?:-us)?|pricing)(?:\/|$|\?)/i;
   // the Link Builder's stored verdicts (seo_link_outreach.reason_code) that rule a site out as a place to get featured
   const LB_REFUSED = new Set(['competitor', 'competitor_list', 'government', 'platform', 'job_board', 'not_a_site', 'sells_links', 'low_authority', 'page_gone', 'your_platform', 'software', 'client_declined']);
+  // CR26 fix round (REVIEW_ENGINE M6): which verdicts are about the SITE (it is a competitor, a government body, sells links, is a platform, the
+  // client declined it ...) and which about ONE page (page_gone: the cited article no longer opens). A page verdict never rules out the whole
+  // site: it is keyed by the page's address ('url:' + its key); verdicts older than LB_VERDICT_DAYS are read again by the Link Builder, not here
+  const HOST_REFUSED = new Set(['competitor', 'competitor_list', 'government', 'platform', 'job_board', 'not_a_site', 'sells_links', 'low_authority', 'your_platform', 'software', 'client_declined']);
+  const LB_VERDICT_DAYS = 180;
+  const urlKeyOf = (u) => S(u).toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  /** the Link Builder's not_fit rows -> { host / registrable domain / 'url:' + page key: code } (rows: seo_link_outreach; now: ms or ISO) */
+  const lbVerdicts = (rows, now0) => { const now = typeof now0 === 'number' ? now0 : (Date.parse(S(now0)) || Date.now()); const out = {};
+    for (const r of (Array.isArray(rows) ? rows : [])) { if (!r || S(r.status) !== 'not_fit') continue; const c = S(r.reason_code); const h = host(r.prospect_domain); if (!c || !h) continue;
+      const at = Date.parse(S(r.checked_at || r.updatedAt || r.updated_at || r.createdAt || r.created_at)); if (Number.isFinite(at) && now - at > LB_VERDICT_DAYS * 864e5) continue;
+      if (HOST_REFUSED.has(c) || c === 'listing') { if (!out[h] || c !== 'listing') out[h] = c; const R = reg(h); if (R && !out[R]) out[R] = c; }
+      else if (S(r.page_url)) out['url:' + urlKeyOf(r.page_url)] = c; }
+    return out; };
   const LB_WORDS = { government: 'a government site: you get on its lists by applying or being accredited, not by a pitch', platform: 'a platform page: a post there belongs to whoever wrote it',
     job_board: 'a job board', not_a_site: 'not a website whose editor could add you', sells_links: 'a site that sells links or posts', low_authority: 'too little authority to matter',
     page_gone: 'the page AI cited no longer opens', client_declined: 'you marked it not a fit' };
@@ -599,7 +614,7 @@ const CMP = (() => {
     if (r.role === 'unknown') return out('', 'unknown', 'not a web address');
     if (r.role === 'you') return out('', 'you', 'your own site');
     // the Link Builder read their pages: its verdict on the site comes first (a directory verdict is "get listed", every other one rules it out)
-    const lb = o.refused && typeof o.refused === 'object' ? S(o.refused[h] || o.refused[R] || '') : '';
+    const lb = o.refused && typeof o.refused === 'object' ? S(o.refused[h] || o.refused[R] || (url ? o.refused['url:' + urlKeyOf(url)] : '') || '') : '';
     if (lb === 'listing') return out('listed', 'listing', LEFT_OUT.listing);
     if (LB_REFUSED.has(lb)) return out('', lb, 'the Link Builder checked it and left it out: ' + (LEFT_OUT[lb] || LB_WORDS[lb] || lb));
     if (r.role === 'not_competitor') return out('featured', 'not_competitor', 'you marked it as not a competitor');
@@ -628,7 +643,7 @@ const CMP = (() => {
     return out('featured', 'business', 'a business site whose page AI cites; nothing we read says it sells what you sell');
   };
   return { kindOf, kindOfHost, kindOfResult, govSignal, titleParts, select, weight, host, reg, LABEL, role, isCompetitor, oneList, partnerDirectory, listPage, principalHosts, ROLES, ROLE_WORDS, LEFT_OUT, ROLE_LISTS, PRINCIPALS, KI_ROLE, SOFT_CAT,
-    REGULATORS, regulator, registryPage, categoryList, pitchTarget, LB_REFUSED };
+    REGULATORS, regulator, registryPage, categoryList, pitchTarget, LB_REFUSED, HOST_REFUSED, LB_VERDICT_DAYS, lbVerdicts };
 })();
 let trigger = {}; try { const t = $('Manual Run').first(); trigger = (t && t.json) || {}; } catch (e) {}
 if (trigger.body && typeof trigger.body === 'object') trigger = { ...trigger, ...trigger.body };

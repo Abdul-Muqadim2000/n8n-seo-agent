@@ -101,7 +101,7 @@ module.exports = async (ctx) => {
     const settleWhy = (r, kw) => String(((r.facts.settling || []).find(x => x.keyword === kw) || {}).why || '');
     const rw = await planCase(w); const why2 = settleWhy(rw, SK);
     check('CR23F3 a page written 6 days ago for another search holds the page, and the reason names it: "a new version of ... for "crm rollout checklist" is already written (2026-10-15)", never "another page of this week\'s plan"',
-      !rw.picks.some(p => p.keyword === SK) && /a new version of https:\/\/techand\.ai\/crm-partner\/ for "crm rollout checklist" is already written \(2026-10-15\) and waits to be published/.test(why2) && !/another page of this week's plan/.test(why2), J({ why2, picks: picksOf(rw), settling: rw.facts.settling }));
+      !rw.picks.some(p => p.keyword === SK) && /a new version of https:\/\/techand\.ai\/crm-partner\/ for "crm rollout checklist" was written on 2026-10-15 and waits to be published/.test(why2)   /* CR26 fix round (H1): the wording with the date it holds to */ && !/another page of this week's plan/.test(why2), J({ why2, picks: picksOf(rw), settling: rw.facts.settling }));
     // the same page approved by the client: the approval is reported same_page with the address
     const wa = base(); wa.tables.content_log = [earlier('crm rollout checklist', 'written')]; wa.tables.ladder_settings[0].autopilot_level = 1;
     wa.tables.skips = [{ key: 'site_techand-ai:cyc:site_techand-ai:2026-10-21:' + SK, site_id: 'site_techand-ai', cycle_key: 'cyc:site_techand-ai:2026-10-21', item_key: SK, decision: 'approve', scope: 'cycle', by: 'owner', created_at: '2026-10-20T08:00:00.000Z', source: 'striking' }];

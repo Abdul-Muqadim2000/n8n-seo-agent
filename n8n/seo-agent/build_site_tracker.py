@@ -433,6 +433,13 @@ link(C, 'Any AI Settles (Publish)?', 'Settle AI Targets (Publish)', 0)
 assert [t['node'] for t in C['Detect Published']['main'][0]] == ['Detected Log Rows', 'Load AI Targets (Publish)'], 'CR17 Q3: the publish settle must hang after the detection chain'
 _cpub = next(n for n in N if n['name'] == 'AI Target Settle (Publish)')['parameters']['jsCode']
 assert _cpub.count('const AQ = (() => {') == 1 and _cpub.count('const LRU = (() => {') == 1 and 'AQ.settleOnPublish(' in _cpub, 'CR17 Q3: the publish settle lacks its kits'
+# CR26 fix round (section 210, REVIEW_ENGINE M4): Index coverage's rows (one read per run) on the load chain, so Site Metrics asks SP.settle with
+# the same inputs as the Rank Tracker and the Content Cadence (content log, ladder rows, index rows): no striking / title / decay rewrite of a page
+# that settles until Google read it after the change
+N.append(node('Load Index Pages (Site)', DT_TYPE, DT_VERSION, dt_get_all_params(INDEX_PAGES_TABLE), at(10, 8), **LOAD))
+assert [t['node'] for t in C['Load Watch Cache (Site)']['main'][0]] == ['Load Cycles'], 'section 210: the Site Tracker load chain moved'
+C['Load Watch Cache (Site)']['main'][0] = [{'node': 'Load Index Pages (Site)', 'type': 'main', 'index': 0}]
+link(C, 'Load Index Pages (Site)', 'Load Cycles')
 LEDGER_WIRING['SEO Agent — Site Tracker'] = ledger_nodes(N, C, 'site_tracker', 'Site', 'Site Plan', ['Site Report'], at(11, 9),
                                                          measured='!SERP Check (Site) Answers|Google Trends Answers')
 # ---- B-A10 (2026-10-15, INVARIANTS rule 3): the two paid DataForSEO calls of the week go through the in-200 retry gate ----

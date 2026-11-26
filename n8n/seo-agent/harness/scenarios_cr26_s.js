@@ -60,7 +60,7 @@ module.exports = async (ctx) => {
       a.facts.days === 21 && a.facts.indexed === true && a.facts.last_crawl === '2026-11-19' && a.facts.impressions === 287 && a.facts.position === 0 && a.facts.links_in === 0, J(a.facts));
     check('the why says it in plain words, with the date to wait for and the cheap step (internal links), no AI tells',
       /^This page was published on 5 Nov 2026 \(21 days ago\)\. Google has it in search \(last read on 19 Nov 2026, 287 impressions in 28 days\)\./.test(a.why) && /not in the top 50/.test(a.why)
-      && /No other page of your website links to it yet/.test(a.why) && /Give Google time until 3 Dec 2026 before changing it\.$/.test(a.why) && !TELLS.test(a.why), a.why);
+      && /Neither your home page nor \/services links to it yet/.test(a.why)   /* CR26 fix round (L1): what was read */ && /Give Google time until 3 Dec 2026 before changing it\.$/.test(a.why) && !TELLS.test(a.why), a.why);
     const b = SP.settle(AADC, { logs: logD, index_rows: idxD, now: '2026-11-26T00:00:00.000Z' });
     check('a copy address counts as its original: the improvement published at "-2" on 2026-11-23 settles /services/ai-app-development-companies (improve, until 2026-12-21; Google has not read it since)',
       b.settling && b.changed_by === 'improve' && b.since === '2026-11-23' && b.until === '2026-12-21' && /Google has not read it since that change/.test(b.why), J(b));
@@ -84,9 +84,11 @@ module.exports = async (ctx) => {
     check('control: no index row (Index coverage not on): the 28 days alone', s30c.settling === false && SP.settle(D + '/x', { logs: pub, now: '2026-10-20T00:00:00.000Z' }).until === '2026-10-29', J(s30c));
     // a version written and waiting; a run writing right now; the client's own improvement
     const w = SP.settle(D + '/x', { logs: [...pub, { keyword: 'y', status: 'written', existing_page_url: D + '/x', started_at: '2026-11-26T00:00:00.000Z' }], now: '2026-12-20T00:00:00.000Z' });
-    check('a new version of the page written and waiting to be published holds it (refresh_written), whatever its age', w.settling && w.changed_by === 'refresh_written' && w.until === '' && /already written/.test(w.why), J(w));
+    // CR26 fix round (H1, owner decision): a written version holds the page until it is published or 56 days after it was written, with the date
+    check('a new version of the page written and waiting to be published holds it (refresh_written) until it is published or 56 days after it was written', w.settling && w.changed_by === 'refresh_written' && w.until === '2027-01-21' && /waits to be published at https:\/\/devaicon\.com\/x/.test(w.why), J(w));
     const nr = SP.settle(D + '/x', { logs: [...pub, { keyword: 'y', status: 'not_ready', existing_page_url: D + '/x', started_at: '2026-11-26T00:00:00.000Z' }], now: '2026-12-20T00:00:00.000Z' });
-    check('a new version that failed its quality check (to finish by hand) holds it too: never a second paid run', nr.settling && nr.changed_by === 'refresh_written', J(nr));
+    // CR26 fix round (H1, owner decision): a draft that failed its quality check never holds the page (an O1 exception: the advice is to fix it)
+    check('a new version that failed its quality check does NOT hold the page (the paths keep their "fix the draft" advice)', !nr.settling && nr.changed_by !== 'refresh_written', J(nr));
     const st0 = SP.settle(D + '/x', { logs: [...pub, { keyword: 'y', status: 'started', existing_page_url: D + '/x', started_at: '2026-12-19T23:00:00.000Z' }], now: '2026-12-20T00:00:00.000Z' });
     const st1 = SP.settle(D + '/x', { logs: [...pub, { keyword: 'y', status: 'started', existing_page_url: D + '/x', started_at: '2026-12-10T00:00:00.000Z' }], now: '2026-12-20T00:00:00.000Z' });
     check('a run writing it right now holds it; a run that started 10 days ago and never finished does not', st0.settling && !st1.settling, J([st0, st1]));

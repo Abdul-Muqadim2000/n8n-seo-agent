@@ -14395,7 +14395,7 @@ assert 'const UPD = ' in code('Blog Package') and 'meta.update = { url:' in code
 assert "meta.update && typeof meta.update === 'object' ? (meta.slug || '')" in code('Content Log Row'), 'section 208: the content log does not keep the page\'s own slug for an update'
 for _p208 in ('strategy_brief.txt', 'copywriter.txt'):
     assert '$json.update_target ?' in rd('prompts/' + _p208), 'section 208: ' + _p208 + ' does not tell the writer the page keeps its address and search'
-assert "verify = 'refresh_copy_address'" in code('Publish Check') and "verify !== 'refresh_copy_address'" in code('Publish Check') and 'const pairV = ' in code('Publish Check'), 'section 208: the publish check accepts a copy address or guesses the redirect direction'
+assert "verify = 'refresh_copy_address'" in code('Publish Check') and "verify !== 'refresh_copy_address'" in code('Publish Check') and 'const keptSeparatePC = ' in code('Publish Check'), 'section 208: the publish check accepts a copy address or guesses the redirect direction'   # CR26 fix round (section 210, L9): a confirmed other address is a separate page, no redirect guessed
 assert 'const samePlanLP = ' in code('Ladder Plan') and code('Ladder Plan').count('LRU.searchSame(') >= 2 and "LRU.wordsNear(ka, kb)" in code('Ladder Plan'), 'section 208: Ladder Plan does not use the one same-search decision'
 assert 'min_urls_own: 5,' in KW_INPUTS_SRC and 'thin: true' in code('Ladder Clusters'), 'section 208: a search is still "its own results page" on fewer than 5 results'
 _upd208 = ("'This is a new version of '", "'. Replace that page\\'s text; do not create a new page.'")
@@ -15238,7 +15238,7 @@ def _cr26s_checks():
     assert 'const uniqS = uniq.filter((x) => !settleHold(x));' in ct and 'SP.settle(u, {' in ct and 'decayRefreshDays' not in ct, 'section 207: the app mirror cadence.ts does not hold settling pages as the engine does'
     gro = _wf('SEO_Agent_AI_Growth.json')
     assert 'const settleA = (u) => SP.settle(' in js(gro, 'AI Rank Plan') and '< 60 * DAY) freshAt' not in js(gro, 'AI Rank Plan'), 'section 207: AI Rank Plan keeps its own 60-day refresh window'
-    assert 'const settleG = page ? SP.settle(page.url' in js(gro, 'Growth Plan'), 'section 207: Growth Plan queues a refresh of a page that settles'
+    assert 'const settleG = page ? settleOfG(page.url)' in js(gro, 'Growth Plan') and 'SP.settle(u, { logs: slog, ladders: lrowsAll, index_rows: idxSiteG' in js(gro, 'Growth Plan'), 'section 207: Growth Plan queues a refresh of a page that settles'   # CR26 fix round (210): one reading per page, the same inputs
     st = _wf('SEO_Agent_Site_Tracker.json')
     sm = js(st, 'Site Metrics')
     assert sm.count('SP.settle = (() => {') == 1 and "type: 'settling'" in sm and '!settlingPage(q.page)' in sm, 'section 207: the Site Tracker advises a rewrite of a page that settles'
@@ -15284,3 +15284,47 @@ def _cr26r_checks():
     assert 'pitchTarget(o: {' in _cra209.DTS and 'export type PitchAs' in _cra209.DTS, 'section 209: the app copy of CMP has no pitchTarget type'
     print('CR26-R (section 209): one host rule (CMP.pitchTarget) for AI visibility items, prospects, earned media and the app; regulators in every government test; one answer names a rival; Link Builder verdicts read; Link Builder on = it alone pitches; RV reads "AI <work> Company"')
 _cr26r_checks()
+# =============================================================================
+# CR26 engine fix round (2026-11-27, build section 210; REVIEW_ENGINE H1 / M1-M6 / Lows, REVIEW_APP M1; HANDOFF_FXE.md):
+#  H1  SP.settle: a draft that failed its quality check (not_ready) never holds a page (an O1 exception: "fix the draft" stays the advice); a
+#      written new version holds it until it is published or SETTLE.max_days after it was written, with that date and the version (`waiting`)
+#  M1  the Ladder Plan never joins two live rung pages at distinct addresses; near words join only when no stored reading contradicts them
+#      (both read with 5+ results and under 3 of the top 7 shared); price / cost / near me / numbers keep searches apart unless 3 are shared
+#  M2  Page Finalize keeps an improve run's update target (page_run.update): the full address, the update line, never a new page
+#  M3 / M4 / L4 / L11  every refresh path asks SP.settle with the same inputs (content log, ladder rows, seo_index_pages: new loads in the Site
+#      Tracker, AI Growth and Keyword Intelligence); AI Growth's decay / readiness advice and keyword research's refreshes wait; reason code settling
+#  M5 / L1 / L2 / L3  settle facts are the page's own (improved_to, own index row, the home page), the link line says what was read, a broken /
+#      noindex / blocked page is a fix (needs_fix), a "-2" with another title is no copy
+#  M6  a Link Builder page verdict (page_gone) is keyed by its page; verdicts older than 180 days are not read (CMP.lbVerdicts)
+#  L5 / L6 / L7 / L9 / L10 / L12  thin readings worded as read; regulators by their own domain; article titles no provider claim; "Keep it as a
+#      separate page" asks no redirect; a rung with no reading is not checked; the cadence comment
+# =============================================================================
+def _cr26fxe_checks():
+    import json as _j210
+    def _wf(f):
+        d = _j210.load(open(os.path.join(HERE0, 'workflows', f), encoding='utf-8'))
+        return d[0] if isinstance(d, list) else d
+    def _down(w, a):
+        return [t['node'] for l_ in (((w.get('connections') or {}).get(a) or {}).get('main') or []) for t in (l_ or [])]
+    js = lambda w, n: ((({x['name']: x for x in w['nodes']}.get(n) or {}).get('parameters') or {}).get('jsCode') or '')
+    kit = _rd0('code/_site_pages.js')
+    assert "const end = st === 'written' ? t + cfg.max_days * DAY" in kit and "out.needs_fix = hs >= 400 ? 'broken'" in kit and "const idx = arr(x.index_rows).find(r => key(r.url) === k) || null;" in kit, 'section 210: SP.settle still holds a page for a not_ready / stale draft, ignores a page that needs a fix, or borrows a copy\'s row'
+    import site_pages_app as _spa210
+    assert "needs_fix: 'broken' | 'noindex' | 'blocked' | '';" in _spa210.DTS and 'waiting: { keyword: string;' in _spa210.DTS, 'section 210: the app copy of SP.settle has no needs_fix / waiting type'
+    lp = code('Ladder Plan')
+    assert 'const bothLiveLP = (o, p) =>' in lp and '!bothLiveLP(o, p) && samePlanLP(o.keyword, p.keyword).same' in lp, 'section 210: the Ladder Plan joins two live rung pages'
+    lr = _rd0('code/_ladder_rules.js')
+    assert 'CFG.serp_split_shared = 3;' in lr and "'price', 'prices', 'pricing', 'cost'" in lr and 'CFG.near_kind_phrases' in lr, 'section 210: the near rule still joins price / near me / contradicted searches'
+    fn = _wf('SEO_Agent_Page_Finalize.json')
+    assert 'update_target: UPDF' in js(fn, 'Parse Brief') and 'P.update_target && P.update_target.url ? { target_url: P.update_target.url' in js(fn, 'Finalize Verdict') and "rows.push(['Publish it at', S(upd.url)" in js(fn, 'Final Version Document'), 'section 210: Page Finalize loses the update target'
+    st = _wf('SEO_Agent_Site_Tracker.json'); gro = _wf('SEO_Agent_AI_Growth.json'); ki = _wf('SEO_Agent_Keyword_Intelligence.json')
+    assert _down(st, 'Load Index Pages (Site)') == ['Load Cycles'] and 'index_rows: idxSettle' in js(st, 'Site Metrics'), 'section 210: the Site Tracker asks SP.settle without Index coverage\'s rows'
+    assert _down(gro, 'Load Index Pages (Growth)') == ['Growth Plan'] and 'index_rows: idxSiteG' in js(gro, 'Growth Plan') and 'index_rows: idxSiteA' in js(gro, 'AI Rank Plan'), 'section 210: AI Growth / AI ranking ask SP.settle with other inputs'
+    assert "k.decay && !k.settle" in js(gro, 'Growth Metrics') and "code: 'settling'" in js(gro, 'Growth Plan'), 'section 210: AI Growth advises refreshing a settling page'
+    assert any(n['name'] == 'Load Index Pages (KI)' for n in ki['nodes']) and js(ki, 'Research Result').count('SP.settle = (() => {') == 1 and '!h._settling' in js(ki, 'Research Result'), 'section 210: keyword research advises refreshing a settling page'
+    assert 'const lbRefused = CMP.lbVerdicts(' in js(_wf('SEO_Agent_AI_Visibility.json'), 'AI Metrics') and 'const lbVerdicts = (rows, now0) =>' in _rd0('code/_competitors.js'), 'section 210: a Link Builder page verdict bans the whole site'
+    assert 'const keptSeparatePC = ' in code('Publish Check') and "log_row.existing_page_url = ''" in code('Publish Check'), 'section 210: "Keep it as a separate page" still asks for a redirect'
+    _sz = {f: os.path.getsize(os.path.join(HERE0, 'workflows', f)) for f in ('SEO_Agent_v4.json', 'SEO_Agent_Keyword_Intelligence.json')}
+    assert all(v < 15_500_000 for v in _sz.values()), 'section 210: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
+    print('CR26 fix round (section 210): no draft holds a page for ever (not_ready never, written 56 days at most); two live pages never joined by the planner; the final version keeps its page; every refresh path asks SP.settle with the same inputs; page verdicts per page; sizes ' + str(_sz))
+_cr26fxe_checks()
