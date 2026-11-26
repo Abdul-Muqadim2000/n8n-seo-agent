@@ -2,7 +2,8 @@
 // planned at), for the "I published it" form (Content data) and the publish check's start body. The rule is shared
 // (`draftAddressesOf`, search-duplicates.ts); this module only reads the content log row and its ladder row.
 
-import { draftAddressesOf, ladderRowOf, type ContentLogRow, type DraftAddresses, type LadderRow } from '@seo/shared';
+import { draftAddressesOf, ladderRowOf, publishAddressWarning, type ContentLogRow, type DraftAddresses, type LadderRow, type Warning } from '@seo/shared';
+import { badRequest } from '../lib/errors';
 import { siteRows } from '../n8n/client';
 
 /** Every content-log row's planned addresses, from rows already read (pure). */
@@ -28,4 +29,42 @@ export async function publishedDraftAddresses(domain: string, requestId: string,
     ...(a.improvesUrl ? { improves_url: a.improvesUrl } : {}),
     ...(a.plannedUrl ? { planned_url: a.plannedUrl } : a.plannedSlug ? { planned_slug: a.plannedSlug } : {}),
   };
+}
+
+/**
+ * CR26 (client report 2026-11-26, devaicon.com, PLAN O4): the server's half of the "I published it" rule (publishAddressWarning, shared):
+ *  - a new version of a live page sent at a COPY of that page (-2, -copy, -old ...) is refused, whatever the request says (no override;
+ *    production content log 73 was marked published at /services/ai-app-development-companies-2 with one tick);
+ *  - sent at any other address, the start waits for one of two explicit choices: Accept = "Put it on <page>" (the address is changed),
+ *    or the acknowledged `page.new_instead` = "Keep it as a separate page" (recorded on the run and in the audit log; the run then tells the
+ *    engine it was confirmed, so the check records it and the Pipeline lists the step that makes the two pages one).
+ * `addresses`: what publishedDraftAddresses read (the content log, never the browser). Pure.
+ */
+export function publishedAddressRule(input: { keyword: string; publishedUrl: string }, addresses: Record<string, string>): Warning[] {
+  const improves = addresses.improves_url ?? '';
+  if (!improves) return [];
+  const w = publishAddressWarning({ typed: input.publishedUrl, improvesUrl: improves, keyword: input.keyword });
+  if (!w) return [];
+  if (w.kind === 'copy') throw badRequest(w.text, { publishedUrl: w.title }, 'publish_copy_address');
+  if (w.kind !== 'improves' || !w.choices) return [];
+  return [
+    {
+      id: w.choices.separate.ackId,
+      code: 'page.new_instead',
+      severity: 'money',
+      tone: 'warning',
+      title: w.title,
+      body: w.text,
+      message: `${w.title}. ${w.text}`,
+      short: 'A second page for one search',
+      confirm: w.choices.separate.label,
+      accept: { label: w.choices.putOn.label, change: { kind: 'fields', set: { publishedUrl: w.choices.putOn.url, confirmMismatch: false } } },
+    },
+  ];
+}
+
+/** The rule on a published run's input, reading its draft's addresses (none when the rows cannot be read: the engine's own check decides). */
+export async function publishedAddressWarnings(domain: string, input: { keyword: string; publishedUrl: string; contentRequestId?: string }): Promise<Warning[]> {
+  const addresses = await publishedDraftAddresses(domain, input.contentRequestId ?? '', input.keyword).catch(() => ({}) as Record<string, string>);
+  return publishedAddressRule(input, addresses);
 }

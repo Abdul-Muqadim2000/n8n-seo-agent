@@ -17,6 +17,7 @@ import { asPageType, PageStateBadge, PositionChange, positionWords, rungLabel } 
 import { BEFORE_PUBLISH_NOTE, pageGscText } from './rank-notes';
 import type { WriteNowItem } from './WriteNowDialog';
 import { TwoPagesNote } from '@/components/site/TwoPages';
+import { RungTip } from '@/components/site/PageUpdate';
 
 const RUNG_HINT: Record<number, string> = {
   1: 'easiest',
@@ -112,7 +113,10 @@ export function Climb({ ladder, onWrite }: { ladder: LadderDetail; onWrite: (i: 
                         {main ? <Flag /> : <span className="font-display text-xs font-semibold">{col.rung}</span>}
                       </IconTile>
                       <div className="min-w-0 flex-1">
-                        <h4 className="text-sm font-semibold leading-tight text-ink">{rungLabel(col.rung)}</h4>
+                        <h4 className="flex items-center gap-1 text-sm font-semibold leading-tight text-ink">
+                          {rungLabel(col.rung)}
+                          {!main && <RungTip className="-my-1" />}
+                        </h4>
                         <p className="text-xs text-ink-3">{RUNG_HINT[col.rung] ?? ''}</p>
                       </div>
                       <span className="whitespace-nowrap text-xs tabular text-ink-3">
@@ -261,7 +265,7 @@ function PagePanel({ page: p, ladder, onClose, onWrite }: { page: LadderPage; la
         )}
         {p.why && p.state !== 'stopped' && p.state !== 'failed' && p.state !== 'merged' && p.state !== 'published' && (
           <p className="text-[13px] leading-snug text-ink-2 [overflow-wrap:anywhere]">
-            <span className="font-medium text-ink">{p.action === 'improve' ? (improves ? `Improves ${urlPath(improves)}` : 'Improves an existing page') : 'A new page'}:</span> {p.why}
+            <span className="font-medium text-ink">{p.action === 'improve' ? (improves ? `New version of ${urlPath(improves)}` : 'A new version of a page you have') : 'A new page'}:</span> {p.why}
           </p>
         )}
         {p.state === 'set_aside' &&

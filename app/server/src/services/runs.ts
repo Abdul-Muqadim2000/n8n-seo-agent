@@ -381,6 +381,9 @@ export async function createRunWithMeta(a: OrgAccess, input: RunInput, opts: Cre
     // CR23 (client report 2026-11-23, PLAN D5): the live page the written page improves and where it was planned, from the content log
     // and its ladder row (never the browser), so the publish check names a page published elsewhere; after the form's keys
     Object.assign(body, await publishedDraftAddresses(site.domain, input.contentRequestId, input.keyword).catch(() => ({})));
+    // CR26 (PLAN O4): "Keep it as a separate page" (the acknowledged page.new_instead) IS the confirmation of a new version published at
+    // another address; the engine records it, not verified, and the Pipeline lists the step that makes the two pages one
+    if (overridden.codes.includes('page.new_instead')) body.confirm_mismatch = true;
   }
   if (input.mode === 'keyword' && input.ladder && site && !pagePlan) {
     // the ladder's links and, since P2-7, the word count its verdict set for this page (the engine clamps the brief to `ladder_words`)

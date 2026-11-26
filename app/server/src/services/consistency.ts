@@ -111,6 +111,8 @@ export async function runWarnings(org: OrgRow, site: SiteRow | null, input: RunI
   }
   if (plan) input = plan.input;
   const own = await runWarningsOf(org, site, input, opts);
+  // CR26 (PLAN O4): "I published it" for a new version of a live page sent elsewhere (a copy address is refused here, with a 400)
+  if (input.mode === 'published') own.push(...(await import('./twoPages').then((m) => m.publishedAddressWarnings(site.domain, input as Extract<RunInput, { mode: 'published' }>))));
   const seen = new Set(own.map((w) => w.id));
   return [...own, ...(plan?.warnings ?? []).filter((w) => !seen.has(w.id))];
 }

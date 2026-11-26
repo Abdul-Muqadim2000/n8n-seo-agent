@@ -19,6 +19,8 @@ import { COUNTRIES } from './constants';
 import { indexPath, isSiteRoot, samePageUrl } from './indexing';
 import { LRU } from './ladder-rules';
 import { SP } from './site-pages';
+import { pageNewInsteadId } from './page-plan';
+import { updatePlaceOf } from './page-update';
 import type { ContentLogRow, LadderRow, SitePageRow } from './tables';
 import type { SiteTask } from './site-tasks';
 
@@ -237,13 +239,19 @@ export function duplicatePairLine(p: Pick<SearchDuplicatePair, 'from' | 'to' | '
     case 'same_search':
       return kw ? `${from} and ${to} both answer "${kw}".` : `${from} and ${to} answer the same search.`;
     case 'copy':
-      return p.improved ? `${from} is a copy of ${indexPath(p.also?.[0] ?? p.to)} and holds its improved text: put that text on ${to}, then redirect ${from} to it.` : `${from} is a copy of ${indexPath(p.also?.[0] ?? p.to)}.`;
+      // CR26 (PLAN O3, devaicon.com 2026-11-26): the copy's text may serve another search (content log 73 was written for "ai app development"
+      // and went live on the copy of the "ai app development companies" page): the kept page keeps its own title, only fitting sections move
+      return p.improved ? `${from} is a copy of ${indexPath(p.also?.[0] ?? p.to)} with newer text. Keep ${to} and its own title${kwFor(kw)}, move into it only the sections of ${from} that fit ${fitOf(kw)}, then redirect ${from} to ${to}.` : `${from} is a copy of ${indexPath(p.also?.[0] ?? p.to)}.`;
     case 'moved':
       return kw ? `The main page of your ladder for "${kw}" moved from ${from} to ${to}, and ${from} still opens.` : `Your page moved from ${from} to ${to}, and ${from} still opens.`;
     default:
       return `${from} and ${to} answer the same search.`;
   }
 }
+
+/** ' for "<search>"' when the pair names its search ('' otherwise) */
+const kwFor = (kw: string): string => (str(kw) ? ` for "${str(kw)}"` : '');
+const fitOf = (kw: string): string => (str(kw) ? 'that search' : 'its search');
 
 const NUM = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven'];
 
@@ -284,14 +292,14 @@ export function twoPagesLines(url: string, pairs: readonly Pick<SearchDuplicateP
     if (samePageUrl(p.to, u)) {
       if (p.why === 'improved_elsewhere' && p.reverse) out.push(`${from} holds the improved text of this page. Put that text on this page, then redirect ${from} here with a permanent (301) redirect.`);
       else if (p.why === 'improved_elsewhere') out.push(`This page was written to improve ${from}, which is still live. Redirect ${from} here with a permanent (301) redirect, or move this text there and remove this page.`);
-      else if (p.why === 'copy' && p.improved) out.push(`${from} is a copy of this page and holds its improved text. Put that text on this page, then redirect ${from} here with a permanent (301) redirect.`);
+      else if (p.why === 'copy' && p.improved) out.push(`${from} is a copy of this page with newer text. Keep this page and its own title${kwFor(str(p.keyword))}, move into it only the sections of ${from} that fit ${fitOf(str(p.keyword))}, then redirect ${from} here with a permanent (301) redirect.`);
       else if (p.why === 'copy') out.push(`${from} is a copy of ${indexPath(p.also?.[0] ?? p.to)} and still opens. Redirect it here with a permanent (301) redirect.`);
       else if (p.why === 'moved') out.push(`This page moved here from ${from}, which still opens. Redirect ${from} here with a permanent (301) redirect.`);
       else out.push(`${from} also answers${kw}. Redirect it here with a permanent (301) redirect, after moving anything worth keeping into this page.`);
     } else if (samePageUrl(p.from, u)) {
       if (p.why === 'improved_elsewhere' && p.reverse) out.push(`This address holds the improved text of ${to}, which is the page to keep. Put the text on ${to}, then redirect this address to it with a permanent (301) redirect.`);
       else if (p.why === 'improved_elsewhere') out.push(`Its improved version went live at ${to}, and this page still opens. Redirect this page to ${to} with a permanent (301) redirect.`);
-      else if (p.why === 'copy' && p.improved) out.push(`This page is a copy of ${indexPath(p.also?.[0] ?? p.to)} and holds its improved text. Put that text on ${to}, then redirect this page to it with a permanent (301) redirect.`);
+      else if (p.why === 'copy' && p.improved) out.push(`This page is a copy of ${indexPath(p.also?.[0] ?? p.to)} with newer text. Keep ${to} and its own title${kwFor(str(p.keyword))}, move into ${to} only the sections of this page that fit ${fitOf(str(p.keyword))}, then redirect this page to it with a permanent (301) redirect.`);
       else if (p.why === 'copy') out.push(`This page is a copy of ${indexPath(p.also?.[0] ?? p.to)}. Redirect it to ${to} with a permanent (301) redirect.`);
       else if (p.why === 'moved') out.push(`The page moved to ${to}, and this address still opens. Redirect it to ${to} with a permanent (301) redirect.`);
       else out.push(`${to} also answers${kw}. Redirect this page to ${to} with a permanent (301) redirect, after moving anything worth keeping into it.`);
@@ -344,20 +352,52 @@ export function draftAddressesOf(log: LogLike, ladder: LadderLike | null | undef
   return { improvesUrl: improves, plannedUrl, plannedSlug: str(log.planned_slug).replace(/^\/+|\/+$/g, '') };
 }
 
-/** The non-blocking warning of the "I published it" form when the typed address is not where the page was meant to go (null: none). */
-export function publishAddressWarning(o: { typed: string; improvesUrl?: string; plannedUrl?: string; plannedSlug?: string; ladder?: boolean }): { kind: 'improves' | 'planned'; title: string; text: string } | null {
+/**
+ * CR26 (client report 2026-11-26, devaicon.com, PLAN O4): what the "I published it" form and the server say when the typed address is not
+ * where the page was meant to go. ONE rule, enforced by the server (services/twoPages.ts publishedAddressCheck) and shown live by the form:
+ *  - `copy`: the page is a new version of a live page and the address is a copy of that page (-2, -copy, -old ...): refused, no override.
+ *    A copy address is what a CMS makes when a new page is created instead of the existing one being edited (production: content log 73 went
+ *    live at /services/ai-app-development-companies-2 and was marked published with one tick);
+ *  - `improves`: a new version sent at any other address: two explicit choices, "Put it on <page>" (the address is changed to the page it
+ *    replaces) or "Keep it as a separate page" (the audited acknowledgement `page.new_instead`, recorded on the run and in the audit log;
+ *    the Pipeline then lists the step that makes the two pages one);
+ *  - `planned`: a new page sent at another address than planned: a note, never blocking.
+ * A new version of the HOME page published at its own address is a page of its own (the home page is never redirected): no warning.
+ */
+export interface PublishAddressWarning {
+  kind: 'copy' | 'improves' | 'planned';
+  title: string;
+  text: string;
+  /** `copy`: the address can never be marked published */
+  refuse?: boolean;
+  /** `improves`: the two choices */
+  choices?: { putOn: { label: string; url: string }; separate: { label: string; ackId: string } };
+}
+
+export function publishAddressWarning(o: { typed: string; improvesUrl?: string; plannedUrl?: string; plannedSlug?: string; ladder?: boolean; keyword?: string }): PublishAddressWarning | null {
   const typed = str(o.typed);
   if (!/^https?:\/\/\S+\.\S+/i.test(typed)) return null;
   const imp = str(o.improvesUrl);
   if (imp) {
-    if (samePageUrl(typed, imp)) return null;
-    const p = indexPath(imp);
+    const place = updatePlaceOf({ url: imp }, typed);
+    if (place === 'same' || place === 'own_page' || !place) return null;
+    const p = indexPath(imp), t = indexPath(typed);
+    if (place === 'copy')
+      return {
+        kind: 'copy',
+        refuse: true,
+        title: `${t} is a copy of ${p}`,
+        text:
+          `This page is a new version of ${p}, so it goes on ${p} itself. A copy address like ${t} is what a CMS makes when a new page is created instead of the page being edited, and it competes with ${p} in Google. ` +
+          `Open ${p} in your CMS, replace its text with this version and keep its address. Then delete ${t}, or redirect it to ${p} with a permanent (301) redirect. A copy address cannot be marked published.`,
+      };
     return {
       kind: 'improves',
-      title: `This page was written to improve ${p}`,
+      title: `This page is a new version of ${p}`,
       text:
-        `Publish it at ${p}, as an update of that page. If you publish it at ${indexPath(typed)} instead and ${p} stays live, both pages answer the same search and compete in Google. ` +
-        `You would then need to redirect ${p} to the new address with a permanent (301) redirect: your Pipeline lists that step and checks it every day.`,
+        `You entered ${t}. Choose one: put it on ${p} (replace that page's text and keep its address), or keep it as a separate page. ` +
+        `A separate page answers the same search as ${p}, so the two compete in Google until one redirects to the other. If you keep it, your Pipeline lists that step and checks it every day.`,
+      choices: { putOn: { label: `Put it on ${p}`, url: imp }, separate: { label: 'Keep it as a separate page', ackId: pageNewInsteadId(str(o.keyword), imp) } },
     };
   }
   const planned = str(o.plannedUrl);

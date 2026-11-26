@@ -4,7 +4,7 @@ import { useForm, type DefaultValues } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import { CheckCircle2, FileSpreadsheet, Upload, X } from 'lucide-react';
-import { CRAWL_PAGE_OPTIONS, indexPath, publishAddressWarning, RUN_SCHEMAS, urlOnDomain, type ContentItem, type Site } from '@seo/shared';
+import { CRAWL_PAGE_OPTIONS, indexPath, pageUpdateOfItem, publishAddressWarning, RUN_SCHEMAS, UPDATE_STEP, updateHeadline, urlOnDomain, type ContentItem, type Site } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { useOrgCtx } from '@/lib/context';
 import { useSiteData } from '@/lib/queries';
@@ -222,6 +222,9 @@ export function PublishedForm({ initialSiteId, prefill }: ToolFormProps) {
       .slice(0, 50);
   }, [content.data]);
   const chosen = drafts.find((i) => (v.contentRequestId ? draftId(i) === v.contentRequestId : normKw(i.keyword) === normKw(v.keyword ?? ''))) ?? null;
+  // CR26: the page being reported, live ones too ("Re-check page"), for what it is a new version of (the server reads the same row)
+  const known = chosen ?? (content.data?.items ?? []).find((i) => (v.contentRequestId ? draftId(i) === v.contentRequestId : !!v.keyword && normKw(i.keyword) === normKw(v.keyword))) ?? null;
+  const update = known ? pageUpdateOfItem(known) : null;
   const choose = (key: string) => {
     const d = drafts.find((i) => draftKey(i) === key);
     if (!d) {
@@ -234,11 +237,21 @@ export function PublishedForm({ initialSiteId, prefill }: ToolFormProps) {
     const at = d.improvesUrl || d.existingPageUrl;
     if (!v.publishedUrl && at) form.setValue('publishedUrl', at, { shouldDirty: true });
   };
-  // CR23 (client report 2026-11-23, PLAN D5): sent at another address than the page it improves (or than its planned address), the form
-  // says what happens; it never blocks (the client may have a reason, and the Pipeline then lists the redirect step)
-  const addressWarning = chosen
-    ? publishAddressWarning({ typed: v.publishedUrl ?? '', improvesUrl: chosen.improvesUrl || chosen.existingPageUrl, plannedUrl: chosen.plannedUrl, plannedSlug: chosen.plannedSlug, ladder: !!chosen.ladderId })
+  // CR23 (PLAN D5) + CR26 (client report 2026-11-26, PLAN O4): sent at another address than the page it is a new version of, the ONE shared
+  // rule decides (the server enforces the same): a copy address (-2, -copy, -old) is refused; any other address needs one of two choices,
+  // "Put it on <page>" or "Keep it as a separate page" (recorded). A new page sent elsewhere than planned is a note, never blocking.
+  const addressWarning = known
+    ? publishAddressWarning({ typed: v.publishedUrl ?? '', improvesUrl: known.improvesUrl || known.existingPageUrl, plannedUrl: known.plannedUrl, plannedSlug: known.plannedSlug, ladder: !!known.ladderId, keyword: known.keyword })
     : null;
+  const putOn = (url: string) => {
+    confirmedUrl.current = '';
+    setAck(false);
+    form.setValue('confirmMismatch', false, { shouldDirty: true });
+    form.setValue('publishedUrl', url, { shouldDirty: true, shouldValidate: true });
+  };
+  // the generic "it is the right page" tick is for a page at the address it was meant for (it did not match the draft); a new version sent
+  // elsewhere has its own two choices instead
+  const tickConfirm = confirming && addressWarning?.kind !== 'copy' && addressWarning?.kind !== 'improves';
   return (
     <ToolShell
       onAccept={onAccept}
@@ -251,10 +264,14 @@ export function PublishedForm({ initialSiteId, prefill }: ToolFormProps) {
       onSubmit={onSubmit}
       pending={pending}
       error={error}
-      submitLabel={confirming ? 'Mark it published' : 'Check the page'}
-      blocked={noVerified(sites) ?? (confirming && !ack ? 'Tick the box in the warning above to mark it published anyway.' : undefined)}
+      submitLabel={tickConfirm ? 'Mark it published' : 'Check the page'}
+      blocked={
+        noVerified(sites) ??
+        (addressWarning?.refuse ? `Put it on ${indexPath(known?.improvesUrl || known?.existingPageUrl || '')}: a copy address cannot be marked published.` : undefined) ??
+        (tickConfirm && !ack ? 'Tick the box in the warning above to mark it published anyway.' : undefined)
+      }
     >
-      {confirming && (
+      {tickConfirm && (
         <Callout tone="warning" title="This page did not match the page that was written">
           <p>
             The last check of {v.publishedUrl} found that it did not match the page written for "{v.keyword}" (or the update was not on it yet), so nothing was marked published. If you are sure it is the right page, it is marked published and
@@ -291,18 +308,32 @@ export function PublishedForm({ initialSiteId, prefill }: ToolFormProps) {
             )}
           </Field>
         )}
-        {chosen && (chosen.improvesUrl || chosen.existingPageUrl || chosen.plannedUrl) && (
+        {known && (update || known.plannedUrl) && (
           <p className="text-[13px] leading-snug text-ink-2 [overflow-wrap:anywhere]" data-testid="publish-planned">
-            {chosen.improvesUrl || chosen.existingPageUrl ? `Written to improve ${indexPath(chosen.improvesUrl || chosen.existingPageUrl)}: publish it there, as an update of that page.` : `Planned at ${indexPath(chosen.plannedUrl ?? '')}.`}
+            {update ? (
+              <>
+                <span className="font-medium text-ink">{updateHeadline(update)}.</span> {UPDATE_STEP}
+              </>
+            ) : (
+              `Planned at ${indexPath(known.plannedUrl ?? '')}.`
+            )}
           </p>
         )}
         <TextField label="Page address" reg={form.register('publishedUrl')} error={errMsg(e.publishedUrl)} inputMode="url" placeholder={site ? `https://${site.domain}/...` : 'https://...'} hint={site ? `The live URL on ${site.domain}.` : 'The live URL.'} />
         {addressWarning && (
-          <Callout tone="warning" title={addressWarning.title}>
+          <Callout tone={addressWarning.refuse ? 'critical' : 'warning'} title={addressWarning.title}>
             <p data-testid="publish-address-warning">{addressWarning.text}</p>
-            {addressWarning.kind === 'improves' && (
-              <div className="mt-2">
-                <GuideButton id="index-merge-improved" vars={{ domain: site?.domain, brokenUrl: chosen?.improvesUrl || chosen?.existingPageUrl, redirectTo: v.publishedUrl }} label="How to redirect the old page" />
+            {(addressWarning.kind === 'copy' || addressWarning.kind === 'improves') && update && (
+              <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="publish-address-choices">
+                <Button type="button" size="sm" variant="secondary" onClick={() => putOn(update.url)}>
+                  {`Put it on ${update.path}`}
+                </Button>
+                {addressWarning.choices && (
+                  <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => onSubmit(undefined, [addressWarning.choices!.separate.ackId])}>
+                    {addressWarning.choices.separate.label}
+                  </Button>
+                )}
+                <GuideButton id="publish-page" vars={{ domain: site?.domain, updateUrl: update.url }} label="How to put it on the page" />
               </div>
             )}
           </Callout>

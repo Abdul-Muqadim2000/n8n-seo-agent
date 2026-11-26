@@ -26,6 +26,7 @@ import {
   type CmsRemoteStatus,
   type CmsReportState,
   type CmsSiteState,
+  cmsUpdateNotFound,
 } from '@seo/shared';
 import { requireVerified, type OrgAccess, type SiteAccess } from '../../auth/access';
 import { config } from '../../config';
@@ -449,12 +450,22 @@ export async function publishReport(a: OrgAccess, reportId: unknown, body: unkno
     let remote: RemoteItem | null = null;
     if (item.remoteId) {
       remote = await connector.status(ctx, item.remoteId);
-      if (!remote && conn.kind !== 'webhook') notes.push('The earlier item was not found in the CMS any more, so a new one was made.');
+      if (!remote && conn.kind !== 'webhook' && !page.update) notes.push('The earlier item was not found in the CMS any more, so a new one was made.');
       if (!remote && conn.kind === 'webhook') remote = { id: item.remoteId, url: item.remoteUrl, status: item.remoteStatus as CmsRemoteStatus };
     }
     if (!remote) {
       remote = await connector.find(ctx, page);
-      if (remote) notes.push(`An item with the slug "${page.slug}" was already in the CMS: it was updated, not duplicated.`);
+      if (remote) notes.push(page.update ? `${page.update.path} was found in ${label(conn)}: its text was replaced and its address kept.` : `An item with the slug "${page.slug}" was already in the CMS: it was updated, not duplicated.`);
+    }
+    // CR26 (client report 2026-11-26, PLAN O3): a new version of a live page UPDATES that page's item. Not found in the CMS: nothing is made
+    // (a new item would be a second page for one search, as devaicon.com's /services/ai-app-development-companies-2). The webhook receiver
+    // gets `page.update` and updates the page itself.
+    if (!remote && page.update && conn.kind !== 'webhook') {
+      const message = cmsUpdateNotFound(page.update.path, label(conn));
+      const row = await record({ ...base, status: 'blocked', error: message, blockers: [{ code: 'update_not_found', message }] });
+      await db.update(schema.cmsItems).set({ lockUntil: null }).where(eq(schema.cmsItems.id, item.id));
+      audit(log, 'publish.blocked', { orgId: a.org.id, reportId: report.id, connectionId: conn.id, mode, codes: ['update_not_found'] });
+      return { ok: false, record: publishView(row, a.user.name), item: null, engine: { told: false, runId: null, note: '' } };
     }
     // 4. a live page is never replaced by a "draft" (in WordPress an update of a live post is live at once)
     if (remote?.status === 'published' && mode === 'draft') {

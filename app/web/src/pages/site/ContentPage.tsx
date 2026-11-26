@@ -5,9 +5,10 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { BadgeCheck, Briefcase, CalendarClock, CheckCircle2, Clock, ExternalLink as ExternalIcon, FileText, Flame, Inbox, LayoutGrid, PenSquare, Rows3, Send, Target, TrendingDown, TrendingUp, Trophy, Undo2, UserRound, Wrench, XCircle } from 'lucide-react';
-import { cmsKindLabel, DRAFT_BY_HAND, generatedRowView, gradeDisplay, realJobTitle, samePageUrl, titleCase, type CaseStudy, type CmsItemView, type ContentData, type ContentItem, type ContentLiveCheck, type Report } from '@seo/shared';
+import { cmsKindLabel, DRAFT_BY_HAND, generatedRowView, gradeDisplay, pageUpdateOfItem, realJobTitle, titleCase, type CaseStudy, type CmsItemView, type ContentData, type ContentItem, type ContentLiveCheck, type Report } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { TwoPagesNote } from '@/components/site/TwoPages';
+import { RungTip, UpdateNote } from '@/components/site/PageUpdate';
 import { toastError } from '@/lib/api';
 import { paths } from '@/lib/paths';
 import { useCmsSiteState, useSiteAdmin, useSiteData } from '@/lib/queries';
@@ -170,7 +171,7 @@ function Content({ d }: { d: ContentData }) {
             <HeroNextStep
               icon={<Inbox />}
               eyebrow={`Next step · ${oldestDays != null ? `${oldestDays} ${oldestDays === 1 ? 'day' : 'days'} waiting` : 'waiting'}`}
-              title={`Publish "${oldest.keyword}", then report its address`}
+              title={pageUpdateOfItem(oldest) ? `Put the new version of ${pageUpdateOfItem(oldest)!.path} on that page, then report it` : `Publish "${oldest.keyword}", then report its address`}
               actions={
                 <>
                   <ButtonLink to={tool('published', publishPrefill(oldest))} size="sm" variant="secondary">
@@ -371,7 +372,14 @@ function SourceLine({ item }: { item: ContentItem }) {
         {SOURCE_ICON[item.source || 'manual'] ?? <PenSquare />}
       </span>
       {sourceLabel(item.source)}
-      {item.source === 'ladder' && item.rung ? ` · rung ${item.rung}` : ''}
+      {item.source === 'ladder' && item.rung ? (
+        <>
+          {` · ${item.rung >= 4 ? 'main page' : `rung ${item.rung}`}`}
+          {item.rung < 4 && <RungTip className="-my-1" />}
+        </>
+      ) : (
+        ''
+      )}
       {item.week ? ` · week ${item.week}` : ''}
     </span>
   );
@@ -456,11 +464,8 @@ function LiveGradeWhy({ review }: { review: NonNullable<ContentItem['review']> }
   );
 }
 
-/** CR23: the page this one was meant to improve when it went live at another address ('' otherwise) */
-const meantElsewhere = (item: ContentItem): string => {
-  const imp = item.improvesUrl || item.existingPageUrl;
-  return imp && item.publishedUrl && !samePageUrl(imp, item.publishedUrl) && !item.ownPageFromHome ? imp : '';
-};
+/** the publish note of a new version marked published at another address (engine _publish_verify.js reasonShort) */
+const OTHER_ADDRESS_NOTE = /sent at another address than the page it updates/i;
 
 function PipelineCard({ item, report, cms, onUnpublish }: { item: ContentItem; report?: Report; cms?: CmsItemView; onUnpublish: (i: ContentItem) => void }) {
   const { org, can, tool } = useSitePage();
@@ -485,13 +490,10 @@ function PipelineCard({ item, report, cms, onUnpublish }: { item: ContentItem; r
       </div>
       <div className="mt-2 space-y-1 text-xs text-ink-3">
         <p>Started {fmtDate(item.startedAt)}{liveNow && item.publishedAt ? ` · published ${fmtDate(item.publishedAt)}` : ''}</p>
-        {(item.improvesUrl || item.existingPageUrl) && !liveNow && <p className="truncate">Improves {urlPath(item.improvesUrl || item.existingPageUrl)}</p>}
-        {/* CR23 (PLAN D5): an improvement that went live at another address says so (the old page still competes until it redirects) */}
-        {liveNow && !item.moved && meantElsewhere(item) && (
-          <p className="text-ink-2 [overflow-wrap:anywhere]">
-            Meant to improve {urlPath(meantElsewhere(item))}, published at {urlPath(item.publishedUrl)}.
-          </p>
-        )}
+        {/* CR26 (client report 2026-11-26, PLAN O3): a page that improves a live page is a new version of it, written or live, and says which
+            page and where it stands (CR23's "Meant to improve" line, which image1 of the report lacked because the screenshot predates the
+            web deploy of 2026-11-24, said only the fact) */}
+        <UpdateNote item={item} live={liveNow} />
         {liveNow && <TwoPagesNote url={item.publishedUrl} compact />}
         {liveNow && item.review && <LiveGradeLine review={item.review} orgId={org.id} />}
         {item.review && <ReviewLine review={item.review} orgId={org.id} live={liveNow} />}
@@ -506,8 +508,9 @@ function PipelineCard({ item, report, cms, onUnpublish }: { item: ContentItem; r
             Moved: {urlPath(item.moved.from)} now redirects here (checked {fmtDate(item.moved.at)}).
           </p>
         )}
-        {liveNow && !item.moved && item.ownPageFromHome && <p className="text-ink-2">Published as a page of its own; your home page stays as it is.</p>}
-        {liveNow && item.publishNote && !publishNoteSettled(item) && (
+        {liveNow && !item.moved && item.ownPageFromHome && !(item.improvesUrl || item.existingPageUrl) && <p className="text-ink-2">Published as a page of its own; your home page stays as it is.</p>}
+        {/* CR26: "sent at another address than the page it updates" is said by the new-version lines above, with the step */}
+        {liveNow && item.publishNote && !publishNoteSettled(item) && !(OTHER_ADDRESS_NOTE.test(item.publishNote) && (item.improvesUrl || item.existingPageUrl)) && (
           <p className="text-warning-text [overflow-wrap:anywhere]">Not verified: {item.publishNote.replace(/^Marked published by you after a warning: /, 'marked published on your word, ')}.</p>
         )}
         {item.publishedUrl && (
