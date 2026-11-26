@@ -596,6 +596,10 @@ export function pageRunOf(payload: P | null | undefined): PageRunContext {
   const grading: P = {};
   for (const k of PRC_GRADING) if (pr[k] !== undefined && pr[k] !== null) grading[k] = pr[k];
   const g = obj(p.qa_grade ?? quality.grade ?? meta.grade);
+  // CR26 fix round (REVIEW_ENGINE M2, contract C2): an improve run's page (the callback's `update`, else its meta's), so the final version stays a
+  // new version of that page at its full address and Accept all never turns it into a new page
+  const upd = [pr.update, p.update, meta.update].map(obj).find((u) => /^https?:\/\//i.test(s(u.url)));
+  if (upd) grading.update = upd;
   return {
     qa_blocking,
     duplicate_targets: dups,

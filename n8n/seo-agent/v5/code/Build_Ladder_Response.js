@@ -6,7 +6,7 @@ const pdfData = bin.pdf ? await b64('pdf', bin.pdf) : null;
 const docData = bin.data ? await b64('data', bin.data) : null;
 const page = (p) => ({ page_no: p.page_no, rung: p.rung, keyword: p.keyword, supporting: p.supporting, page_type: p.page_type, intent: p.intent, volume: p.volume, total_volume: p.total_volume, kd: p.kd, traffic_potential: p.traffic_potential, your_position: p.your_position, exists: p.exists, target_url: p.target_url, status: p.status, links_to: p.links_to, months: p.months || null,
   why: p.why || '', why_factors: p.why_factors || null,   // B2-3 (2026-10-15): the factors that put this page in this position
-  grouped_by: p.grouped_by || null, serp_cluster: p.serp_cluster || null, serp_not_compared: !!p.serp_not_compared,
+  grouped_by: p.grouped_by || null, serp_cluster: p.serp_cluster || null, serp_not_compared: !!p.serp_not_compared, serp_thin: !!p.serp_thin,
   stage: p.stage || '', target_why: p.target_why || '', action: p.action || (p.exists ? 'improve' : 'new') });   // LADDER PACKAGE (2026-11-09): the buyer's stage and why the page sits at its address   // B2-4: one page per results page Google really shows
 return [{ json: {
   status: 'completed', stage: 'ladder_plan', request_id: d.request_id || null, execution_id: $execution.id, ladder_id: L.ladder_id || d.ladder_id || null,

@@ -3,6 +3,7 @@
  "_note_194": "Build section 194 (client report 2026-11-17, package CR17-D) added ONE reader on purpose: 'SEO Agent \u2014 Page Watch / Watch Moves'. It reads seo_ladders only to rewrite a published rung's target_url when that exact address moved permanently (301 / 308 seen on two reads, same site, never the home page, MV.plan in v5/code/_moves.js). It neither plans, buys nor advises from the keyword: a rung the fit gate would set aside still has a page, and that page moved, so the address must follow it. Its update matches ladder_id + keyword + the old address and writes only target_url.",
  "_note_202": "Build section 202 (CR23, 2026-11-23, package E1) added FIVE readers on purpose: Client Page Requests, Collect Client Pages, Parse Verdict, Originality Check (through SP.siteModel) and Ladder Row Written read seo_ladders (Load Ladders (Run)) only for ADDRESSES: our own published pages are pages of the site (a rung the fit gate would set aside still has a live page, and a duplicate check that skipped it would let a second page for one search through), and the ladder row of this very run is updated with the page it improved. None of them plans, buys or advises from a stored keyword; the keyword advice in Parse Verdict keeps reading own_coverage, which Own Coverage (Run) builds through fitStored.",
  "_note_cr23_r1": "CR23 fix round R1 (2026-11-24, PLAN ADDENDUM 3, REVIEW_ENGINE L3): 'SEO Agent \u2014 Site Tracker / Detect Published' joins Publish Check: it reads the site's seo_ladders rows only to decide which page a search keeps (SP.consolidation through publishedRows: who holds an address, which pages answer one search), never to recommend, plan or write a keyword. The CR23 readers E1 added (Cadence Plan's ownership, Tracker Report, Growth Plan, Own Coverage) read the rows the same way: ownership only (SP.ownerOf / SP.mayRefresh), and every keyword they WRITE still goes through the gate on its own write path.",
+ "_note_cr26_fxe": "CR26 fix round (section 210, REVIEW_ENGINE M4): Site Tracker / Site Metrics and Keyword Intelligence / Research Result read seo_ladders ONLY to hand SP.settle the ladder rows of pages we published (their address and publish date: a page settles 28 days and until Google read it). No stored rung becomes a keyword, a question or a target on this path, so the keyword fit gate has nothing to refuse there.",
  "_note_cr26_r": "CR26-R (2026-11-27, build section 209): 'SEO Agent \u2014 AI Visibility Tracker / AI Metrics' reads seo_link_outreach ONLY for the Link Builder's refusals (status not_fit and its reason_code, filtered server-side in 'Load Link Outreach (AI)'): it never pitches, drafts or lists a row it reads; a refused site is kept OUT of the AI visibility items and prospects (CMP.pitchTarget `refused`). Calling OK.sellsSame on a refusal would only refuse it again.",
  "competitor | seo_link_outreach": {
   "read_entry": "OK.sellsSame",
@@ -33,6 +34,7 @@
  "keyword fit | seo_ladders": {
   "read_entry": "fitStored(",
   "ungated": [
+   "SEO Agent - Keyword Intelligence / Research Result",
    "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Client Page Requests",
    "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Collect Client Pages",
    "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / Ladder Row Written",
@@ -48,7 +50,8 @@
    "SEO Agent \u2014 Page Watch / Watch Moves",
    "SEO Agent \u2014 Page Watch / Watch Plan",
    "SEO Agent \u2014 Site Tracker / Detect Published",
-   "SEO Agent \u2014 Site Tracker / Publish Candidates"
+   "SEO Agent \u2014 Site Tracker / Publish Candidates",
+   "SEO Agent \u2014 Site Tracker / Site Metrics"
   ],
   "why": "a rung stored before the gate existed is still a competitor brand, a government portal or an off-topic search (D4 / D8 / R16)"
  },

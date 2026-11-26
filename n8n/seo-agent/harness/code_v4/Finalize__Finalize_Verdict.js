@@ -2753,7 +2753,12 @@ const body = {
   // Parse Brief), so the app stores this description instead of the one it sent
   meta: { title: S((d.meta || {}).title), meta_description: S((d.meta || {}).description), slug: S((d.meta || {}).slug),
     // W0-B (D2): published as an update of the website's page for this search: its address and slug
-    ...(decision && decision.choice === 'update' ? { target_url: decision.url, slug: (decision.url.replace(/^https?:\/\/[^\/]+/i, '').replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop() || S((d.meta || {}).slug)) } : {}) },
+    ...(decision && decision.choice === 'update' ? { target_url: decision.url, slug: (decision.url.replace(/^https?:\/\/[^\/]+/i, '').replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop() || S((d.meta || {}).slug)) } : {}),
+    // CR26 fix round (M2, contract C2): an improve run's final version stays a new version of ITS page (full address, path, the update line),
+    // whatever the answers or the duplicate decision said
+    ...(P.update_target && P.update_target.url ? { target_url: P.update_target.url, path: P.update_target.path, slug: P.update_target.slug || S((d.meta || {}).slug), update: P.update_target,
+      update_line: 'This is a new version of ' + P.update_target.url + '. Replace that page\'s text; do not create a new page.' } : {}) },
+  update: P.update_target && P.update_target.url ? P.update_target : null,
   decision, page_run: { received: !!PR.received, legacy: !!PR.legacy, gating_missing: PR.gating_missing || [], grading_missing: PR.grading_missing || [], kept_open: carried.map(x => x.code), resolved, duplicate_moved: dupMoved,
     // W06-C: what the page run took out, as this version stands (still missing, written back, whether it capped the grade)
     sections_removed: removedNow ? { checked: true, missing: removedNow.sections, missing_headings: removedNow.headings, restored: removedNow.restored, capped: !!(grade.removed && grade.removed.capped) } : { checked: false } },

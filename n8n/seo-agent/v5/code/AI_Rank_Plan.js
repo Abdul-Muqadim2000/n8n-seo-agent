@@ -215,11 +215,14 @@ for (const g of gateSites) {
     const keyOfU = (u) => S0(u).toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
     const normKw = (k) => S0(k).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').replace(/\s+/g, ' ').trim();
     const logSite = bySite(logAll, sid, dom); const kwAt = new Map();
-    const settleA = (u) => SP.settle(u, { logs: logSite, now: nowMs });
+    // CR26 fix round (REVIEW_ENGINE M4): the SAME inputs as the Rank Tracker and the Content Cadence (content log, ladder rows, Index coverage's
+    // rows), so the hold runs to Google's crawl here too (day 29-56) and a ladder page we published counts
+    const idxSiteA = bySite(indexAll, sid, dom);
+    const settleA = (u) => SP.settle(u, { logs: logSite, ladders: lrows, index_rows: idxSiteA, now: nowMs });
     for (const l of logSite) { const st0 = Date.parse(S0(l.started_at));
       if (S0(l.keyword) && (S0(l.status) === 'published' || (Number.isFinite(st0) && nowMs - st0 < 90 * DAY))) kwAt.set(normKw(l.keyword), S0(l.published_at || l.started_at).slice(0, 10)); }
     const ownWhy = (c) => { if (c.lever === 'L06') { const u = S0((c.ref || {}).url) || S0(c.page_url); const st = u ? settleA(u) : null;
-        return st && st.settling ? (st.changed_by === 'refresh_written' ? 'a new version of its page is written and waits to be published' : 'its page was published or improved on ' + st.since + ', so Google gets time to read it' + (st.until ? ' (until ' + st.until + ')' : '')) : ''; }
+        return st && st.settling ? (st.changed_by === 'refresh_written' ? 'a new version of its page is written and waits to be published' + (st.until ? ' (at most until ' + st.until + ')' : '') : 'its page was published or improved on ' + st.since + ', so Google gets time to read it' + (st.until ? ' (until ' + st.until + ')' : '')) : ''; }
       const kw = normKw(c.keyword || (promptById.get(S0((c.ref || {}).prompt_id)) || {}).keyword); const at = kw ? kwAt.get(kw) : ''; return at ? 'a page for "' + kw + '" was written on ' + at + ': the Content Cadence writes a search again only after 90 days' : ''; };
     const vetted = candidates.map(c => { if (c.sink === 'ai_target' && !c.refused && ['L05', 'L06'].includes(c.lever)) { const w = ownWhy(c); return w ? { ...c, refused: 'not written this week: ' + w } : c; }
       if (c.sink !== 'prospect' || c.refused) return c; const url = S0((c.ref || {}).url); const src = url ? srcByKey.get(AIRF.urlKey(url)) || {} : {};

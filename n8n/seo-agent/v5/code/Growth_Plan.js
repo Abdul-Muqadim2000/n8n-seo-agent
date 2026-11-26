@@ -30,7 +30,8 @@ const sites = on_demand ? list : list.filter(s => s.settings.ai_visibility && s.
 if (!sites.length) return [{ json: { nothing_to_do: true, cycle, reason: cycle ? (cycle_why || (list.length ? 'the AI growth loop is switched off for ' + list[0].domain + ', so this cycle job runs nothing' : 'nothing to run for this cycle')) : on_demand ? 'no site matches "' + want + '"' : (total ? 'the AI growth loop is off for every site' : 'no sites yet') } }];
 const cycleRows = rowsOf('Load Cycles');   // 2026-10-19: each website's time zone
 const vis = rowsOf('Load AI Visibility'), answers = rowsOf('Load AI Answers'), prompts = rowsOf('Load AI Prompts'), logs = (() => { try { return $('Load Content Log').all().map(i => i.json).filter(r => r && typeof r === 'object' && !r.error && Object.keys(r).length); } catch (e) { return []; } })(),   /* INV1 F8 (INVARIANTS rule 4): the content log is the evidence a target is written, read by name */ qh = rowsOf('Load Query History'),
-  pagesStored = rowsOf('Load AI Pages'), targetsStored = rowsOf('Load AI Targets'), invAll = rowsOf('Load Pages (Growth)'), growthRows = rowsOf('Load AI Growth'), cache = rowsOf('Load Cache (Growth)'), ladders = rowsOf('Load Ladders');
+  pagesStored = rowsOf('Load AI Pages'), targetsStored = rowsOf('Load AI Targets'), invAll = rowsOf('Load Pages (Growth)'), growthRows = rowsOf('Load AI Growth'), cache = rowsOf('Load Cache (Growth)'), ladders = rowsOf('Load Ladders'),
+  indexAllG = rowsOf('Load Index Pages (Growth)');   // CR26 fix round (M4): Index coverage's rows, so SP.settle waits for Google's crawl here too
 const now = new Date(); const iso = now.toISOString(); const month = iso.slice(0, 7);
 const parse = (t, d) => { try { const v = JSON.parse(t || ''); return v == null ? d : v; } catch (e) { return d; } };
 const days = (d) => d ? (now - new Date(d)) / 864e5 : Infinity;
@@ -101,6 +102,10 @@ for (const s of sites) {
   const comps = [...new Set([...s.settings.competitors, ...compRows.filter(c => c && /\./.test(c.domain || '')).map(c => c.domain)])];
   const myPrompts = prompts.filter(p => p.site_id === s.site_id); const promptOf = new Map(myPrompts.map(p => [p.prompt_id, p]));
   const slog = logs.filter(l => normD(l.domain) === dom); const lrowsAll = ladders.filter(l => normD(l.domain) === dom);
+  // CR26 fix round (REVIEW_ENGINE M4 / M3): ONE settle reading per page, with the SAME inputs as the Rank Tracker and the Content Cadence (content
+  // log, ladder rows, Index coverage's rows); the key pages carry it, so Growth Metrics never advises refreshing a page that settles
+  const idxSiteG = indexAllG.filter(r => r && (r.site_id === s.site_id || (!r.site_id && normD(r.domain) === dom)));
+  const settleMemoG = new Map(); const settleOfG = (u) => { const k = keyOf(u); if (!settleMemoG.has(k)) settleMemoG.set(k, SP.settle(u, { logs: slog, ladders: lrowsAll, index_rows: idxSiteG, now: iso })); return settleMemoG.get(k); };
   // B-G2: the read-path gate, before a rung can become a key page, a target's page or the ladder page a question is handed to.
   const fitCtx = FITR.ctx({ own_domain: dom, competitors: comps, heads: lrowsAll.map(l => l.head_keyword), services: SM.services(site_model) });
   const fitG = FITR.rungs(lrowsAll, fitCtx, { where: 'AI growth targets' });
@@ -300,7 +305,7 @@ for (const s of sites) {
     const justPublished = !!page && !pr && pd.from === 'published' && !stale;   // F-38: published recently and not read yet: its readiness check comes first
     // CR26 (section 207, contract C1): a page we published or improved recently (any keyword, by address) settles (SP.settle: 28 days and Google's
     // crawl, at most 56): no refresh of it is queued meanwhile, and the reason says until when
-    const settleG = page ? SP.settle(page.url, { logs: slog, ladders: lrowsAll, now: iso }) : null; const settlingG = !!settleG && settleG.settling;
+    const settleG = page ? settleOfG(page.url) : null; const settlingG = !!settleG && settleG.settling;
     const kind = page ? 'refresh' : 'answer';
     const engines = Object.entries(g.engines || {}).filter(([, st]) => st === 'absent').map(([e]) => e);
     const vol = Number(g.volume) || 0; const value = Math.round(100 * (1 + Math.log10(1 + vol) / 2) * (CONFIG.stage_weight[g.stage] || 0.7) * (1 + Math.min(4, (g.competitors || []).length) / 4) * (1 + engines.length / 7)) / 100;
@@ -365,7 +370,7 @@ for (const s of sites) {
       : status === 'set_aside' ? { code: GATE_CODE[tg.reason] || 'not_for_site', args: GATE_CODE[tg.reason] ? {} : { reason: GATE_ARG[tg.reason] || 'brand' } }
       : status === 'written' ? (liveUrl ? { code: 'live', args: { page_url: liveUrl, date: String(lgS.published_at || '').slice(0, 10) } } : { code: 'written' })
       : status === 'writing' ? (draftFailed ? { code: 'draft_failed' } : { code: 'writing', args: { date: String(old.written_at || '').slice(0, 10) } })
-      : status === 'skipped' ? (keptNotWritten ? { code: 'suggested', args: page ? { page_url: page.url } : {} } : kind === 'refresh' && page ? { code: 'fresh_page', args: { page_url: page.url, date: pd.date ? pd.date.slice(0, 10) : '' } } : { code: 'unjudged' })
+      : status === 'skipped' ? (keptNotWritten ? { code: 'suggested', args: page ? { page_url: page.url } : {} } : kind === 'refresh' && page && settlingG && !justPublished ? { code: 'settling', args: { page_url: page.url, date: settleG.until || '', since: settleG.since || '' } } : kind === 'refresh' && page ? { code: 'fresh_page', args: { page_url: page.url, date: pd.date ? pd.date.slice(0, 10) : '' } } : { code: 'unjudged' })
       : old._settled === 'held' ? (heldUrl(old._log) ? { code: 'same_search_page', args: { page_url: heldUrl(old._log), keyword: storedKw } } : { code: kind === 'refresh' && page ? 'refresh_page' : 'new_page', args: page ? { page_url: page.url } : {} })
       : stalled || old._settled === 'failed' ? { code: 'run_failed' } : lostAgain ? { code: 'lost_again' } : ladderPage ? { code: 'ladder_page', args: { keyword: ladderPage.keyword } }
       : unjudged ? { code: 'unjudged' } : kind === 'refresh' ? { code: page.src === 'same_search' ? 'same_search_page' : 'refresh_page', args: { page_url: page.url, keyword: storedKw } } : { code: 'new_page' };
@@ -418,7 +423,9 @@ for (const s of sites) {
   const rank = { cited: 0, target: 1, content: 2, ladder: 3, search: 4, home: 5 };
   const audit = keyPages.filter(p => { const st = stored.get(keyOf(p.url)); return !st || days(st.checked_at) >= CONFIG.recheck_days || on_demand; })
     .sort((a, b) => (stored.has(keyOf(a.url)) ? 1 : 0) - (stored.has(keyOf(b.url)) ? 1 : 0) || rank[a.kind] - rank[b.kind]).slice(0, CONFIG.audit_per_week);
-  for (const kp of key.values()) { const d = decayOf(kp.url); if (d) kp.decay = d; }   // B9-5
+  for (const kp of key.values()) { const d = decayOf(kp.url); if (d) kp.decay = d;   // B9-5
+    // CR26 fix round (M3): a key page that settles says so (Growth Metrics gives no "Refresh" / "Improve" advice for it until the date)
+    const st = settleOfG(kp.url); if (st.settling) kp.settle = { until: st.until, since: st.since, changed_by: st.changed_by, why: st.why }; }
   // B9-2 (INVARIANTS rule 4): a page SENT to Bing is not a page Bing has crawled, and nothing ever went back to look. Every page
   // submitted in the last 45 days that Bing has not crawled is asked about again (GetUrlInfo, free) so the run can report what
   // became of the submissions instead of counting them as work done.

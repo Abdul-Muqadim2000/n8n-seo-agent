@@ -233,7 +233,10 @@ for (const [id, items] of byLadder) {
   const pageUrlsOf = (r) => { const c = coveredBy(r); const l = logOf(r.keyword); const lr = rowOf(r.keyword); const st = String(lr.status || r.status || '').toLowerCase();
     const us = [c ? c.url : '', l && l.published_url ? String(l.published_url) : '', (st === 'published' || yesT(lr.page_exists)) ? String(lr.target_url || r.target_url || '') : ''].filter(Boolean);
     return us.filter((u, i) => us.findIndex(v => ukeyT(v) === ukeyT(u)) === i); };
-  const posOfT = (r) => (Number.isFinite(Number(r.current)) && Number(r.current) >= 0 ? Number(r.current) : null);
+  // CR26 fix round (REVIEW_ENGINE L10): no reading (null / '' / a failed check) is "not checked", never "not in the top 50" (Number('') is 0)
+  // (rowsK's `current` is Number(result.position), so the raw reading decides; a page deferred to the monthly check was not read this week)
+  const posOfT = (r) => { const raw = r.result && typeof r.result === 'object' ? r.result.position : r.current;
+    return r.deferred || raw === '' || raw == null || typeof raw === 'boolean' || !Number.isFinite(Number(raw)) || Number(raw) < 0 ? null : Number(raw); };
   /** the first of those addresses that is settling -> { url, ...SP.settle }, else the first address's reading (settling false), else null */
   const settleOfRow = (r) => { const us = pageUrlsOf(r); let first = null; for (const u of us) { const st = settleT(u, posOfT(r)); if (st.settling) return { url: u, ...st }; if (!first) first = { url: u, ...st }; } return first; };
   const settleRow = (r) => { const st = settleOfRow(r); return st && st.settling ? { keyword: r.keyword, url: st.url, rung: r.rung, until: st.until, since: st.since, changed_by: st.changed_by, facts: st.facts, why: st.why } : null; };
@@ -283,7 +286,7 @@ for (const [id, items] of byLadder) {
   else if (lstT.exhausted) next = { action: 'refill', rung: 0, main_page: mainLive ? 'live' : mainWritten ? 'written' : 'planned', left_out: lstT.left_out,
     text: 'Nothing is left to write in this ladder: ' + lstT.left_out + ' planned page' + (lstT.left_out === 1 ? ' was' : 's were') + ' left out ('
       + ['stopped', 'set_aside', 'failed'].flatMap(k => lstT.closed[k].map(c => '"' + c.keyword + '": ' + (k === 'stopped' ? 'our check advised against it' : k === 'failed' ? 'its writing stopped without a result' : 'not the right search for this ladder'))).join('; ')
-      + '). ' + (mainRecent ? (settleTop.changed_by === 'refresh_written' ? 'A new version of the main page is written and waits to be published, so it is not changed again before that version is live. ' : 'The main page was last published or improved on ' + mainRecent.slice(0, 10) + ', so give Google time to read it again' + (mainUntil ? ' (until ' + mainUntil + ')' : '') + ' before changing it. ') : '')
+      + '). ' + (mainRecent ? (settleTop.changed_by === 'refresh_written' ? 'A new version of the main page is written and waits to be published, so it is not changed again before that version is live' + (mainUntil ? ' (at most until ' + mainUntil + ')' : '') + '. ' : 'The main page was last published or improved on ' + mainRecent.slice(0, 10) + ', so give Google time to read it again' + (mainUntil ? ' (until ' + mainUntil + ')' : '') + ' before changing it. ') : '')
       // REVIEW_ENGINE L6 (CR23 fix round): a live main page that was not improved lately is one of the ways forward (PLAN D7 (2)), so the
       // "improve the main page" advice the refill replaced is still offered
       + (mainLive && !mainRecent ? 'Improve the main page, choose new supporting pages, plan the ladder again from your keyword research, or stop it here' : 'Choose new supporting pages, plan the ladder again from your keyword research, or stop it here')

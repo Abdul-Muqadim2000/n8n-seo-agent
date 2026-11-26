@@ -84,7 +84,7 @@ module.exports = async (ctx) => {
       PT('google.com', 'https://google.com/search?q=x', '', dev).code === 'search_engine' && PT('statista.com', 'https://statista.com/x', 'x', dev).code === 'analyst'
       && PT('links.growthninjagroup.com', 'https://links.growthninjagroup.com/widget/booking/9nm9P0Oa1Ho0dxEORQnZ', 'Strategy Call', dev).code === 'not_a_page' && PT('devaicon.com', 'https://devaicon.com/x', 'x', dev).code === 'you');
     check('regulators: one list, in every government test (CMP, the fit gate)', CMP.regulator('rulebook.centralbank.ae') && CMP.regulator('rbi.org.in') && CMP.regulator('dfsa.ae') && !CMP.regulator('rbi.com') && !CMP.regulator('lumay.ai')
-      && CMP.role('rulebook.centralbank.ae', dev).role === 'authority' && CMP.REGULATORS.every(n => CMP.role(n.includes('.') ? n + '.in' : n + '.ae', dev).role === 'authority'), J(CMP.REGULATORS));
+      && CMP.role('rulebook.centralbank.ae', dev).role === 'authority' && CMP.REGULATORS.every(n => CMP.role(n, dev).role === 'authority' && CMP.role('www.' + n, dev).role === 'authority'), J(CMP.REGULATORS));   // CR26 fix round (L6): each regulator by its own domain
     const fg = new Function(rd('_fit_gate.js') + '\nreturn { fitGovHost, FIT_REGULATORS };')();
     check('the fit gate holds the same regulator list and treats the central bank as government', J(fg.FIT_REGULATORS) === J(CMP.REGULATORS) && fg.fitGovHost('rulebook.centralbank.ae') && fg.fitGovHost('www.dfsa.ae') && !fg.fitGovHost('lumay.ai'), J(fg.FIT_REGULATORS));
     check('every reason a client may read is plain (no em dash, curly quote, ellipsis)', [...Object.values(got), named, t('ms'), t('mofList')].every(r => !/[—“”…]/.test(r.why) && r.why.length > 10));

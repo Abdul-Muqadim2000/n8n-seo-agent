@@ -631,8 +631,8 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   const ownerHold = (o: Cand, mr: ReturnType<typeof SP.mayRefresh>) => ownerHeld.push({ ...o, existingPageUrl: '', ownerHeld: true, ownerUrl: o.existingPageUrl, ownerSearch: mr.owner ? mr.owner.search : '', why: `${o.why}; ${mr.why}` });
   // CR26 (section 207, contract C1, mirror of Cadence_Plan.js): ONE settle rule. A page we published or improved (any keyword, by address; a copy
   // counts as its original; the client's own improvement; a new version written and waiting) is never refreshed on its own for 28 days and until
-  // Google crawled it after the change (at most 56). Every refresh source asks SP.settle; what it holds is listed in `settling`. An item the
-  // client approved is held too (APPROVALS FIRST keeps every hold; the engine reports it), as settleHold below says.
+  // Google crawled it after the change (at most 56). Every refresh source asks SP.settle; what it holds is listed in `settling`. APPROVALS FIRST
+  // keeps every hold for an approved item too.
   const settleMemo = new Map<string, ReturnType<typeof SP.settle>>();
   const settling: NonNullable<CadencePlan['settling']> = [];
   const idxSite = (input.indexRows ?? []).filter((r) => r && r.url && (!r.site_id || r.site_id === siteId) && (!r.domain || normD(S(r.domain)) === domain));
@@ -641,16 +641,12 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     if (!settleMemo.has(k)) settleMemo.set(k, SP.settle(u, { logs: slog as unknown as Record<string, unknown>[], ladders: lrows as unknown as Record<string, unknown>[], index_rows: idxSite, now: atIso }));
     return settleMemo.get(k)!;
   };
-  // a new version waiting: the content-log row that holds the page (its keyword and day name it in the reason)
-  const waitingVersion = (u: string) =>
-    slog
-      .filter((l) => !S(l.published_url) && ['written', 'not_ready', 'started', 'writing'].includes(S(l.status)) && LRU.urlKey(S(l.existing_page_url)) === LRU.urlKey(u))
-      .sort((a, b) => S(b.started_at).localeCompare(S(a.started_at)))[0] ?? null;
+  // a new version waiting: SP.settle names the content-log row that holds the page (its keyword and day go in the reason). CR26 fix round (H1):
+  // a draft that failed its quality check never holds a page, and a written one holds it at most SETTLE.max_days, so the rule decides
   const settleWhy = (u: string, st: ReturnType<typeof SP.settle>) => {
-    if (st.changed_by !== 'refresh_written') return st.why;
-    const l = waitingVersion(u);
-    if (!l) return st.why;
-    return `a new version of ${u} for "${l.keyword}" is ${['started', 'writing'].includes(S(l.status)) ? 'being written (started ' : 'already written ('}${S(l.started_at).slice(0, 10)}) and waits to be published, so nothing else changes the page before that version is live`;
+    const w = st.changed_by === 'refresh_written' ? st.waiting : null;
+    if (!w) return st.why;
+    return `a new version of ${u} for "${w.keyword}" ${w.status === 'written' ? `was written on ${w.started_at} and waits to be published` : `is being written (started ${w.started_at})`}, so nothing else changes the page before that version is live${w.status === 'written' && st.until ? ` (at most until ${st.until})` : ''}`;
   };
   /** true (and listed) when the item's page is settling (APPROVALS FIRST keeps every hold for an approval too: the engine reports it) */
   const settleHold = (o: { keyword: string; source: QueueItem['source']; existingPageUrl: string }) => {

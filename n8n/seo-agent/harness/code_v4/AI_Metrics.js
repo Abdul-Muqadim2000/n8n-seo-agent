@@ -1253,8 +1253,10 @@ const CMP = (() => {
   //          authority (a government or regulator page that is no registry), search_engine, analyst, also_ranks (a reference, course, job or
   //          code site), not_a_page (a booking, sign-up or contact page), unknown, and the Link Builder's own stored verdicts (refused: { host: code },
   //          read before anything else: it read their pages). ctx is CMP.role's context; named the hosts AI answers name as businesses.
-  const REGULATORS = ['centralbank', 'cbuae', 'rbi.org', 'sbp.org', 'fca.org', 'ico.org', 'cma.org', 'dfsa', 'vara', 'qfcra', 'bankofengland', 'ofcom', 'cnil', 'bafin', 'finma', 'dataprotection', 'uaelegislation'];
-  const REG_LIST = RX(REGULATORS);
+  // CR26 fix round (REVIEW_ENGINE L6): each regulator by its own registrable domain, matched exactly (the address or a subdomain of it): a label
+  // with any ending made vara.com (a business) and dataprotection.com "government" everywhere the fit gate types a site
+  const REGULATORS = ['centralbank.ae', 'centralbank.ie', 'cbuae.gov.ae', 'rbi.org.in', 'sbp.org.pk', 'fca.org.uk', 'ico.org.uk', 'cma.org.sa', 'dfsa.ae', 'vara.ae', 'qfcra.com', 'bankofengland.co.uk', 'ofcom.org.uk', 'cnil.fr', 'bafin.de', 'finma.ch', 'dataprotection.ie', 'uaelegislation.gov.ae'];
+  const REG_LIST = { test: (h) => REGULATORS.some(d => h === d || h.endsWith('.' + d)) };
   const GOV_HOST = (h) => /(^|\.)(gov|mil|int|gob|gouv|govt|government)(\.[a-z]{2})?$/.test(h) || /\.(gov|mil)\.[a-z]{2}$/.test(h);
   const regulator = (h0) => { const h = host(h0 && typeof h0 === 'object' ? (h0.domain || h0.host) : h0); return !!h && (GOV_HOST(h) || REG_LIST.test(h)); };
   // the page of an authority a business can be on: an official list or register of approved providers (never "licensed financial institutions",
@@ -1283,6 +1285,19 @@ const CMP = (() => {
   const NOT_A_PAGE = /\/(?:widget|booking|bookings|book-a-(?:call|demo|meeting)|calendar|schedule|checkout|cart|login|log-in|signin|sign-in|signup|sign-up|register|contact(?:-us)?|pricing)(?:\/|$|\?)/i;
   // the Link Builder's stored verdicts (seo_link_outreach.reason_code) that rule a site out as a place to get featured
   const LB_REFUSED = new Set(['competitor', 'competitor_list', 'government', 'platform', 'job_board', 'not_a_site', 'sells_links', 'low_authority', 'page_gone', 'your_platform', 'software', 'client_declined']);
+  // CR26 fix round (REVIEW_ENGINE M6): which verdicts are about the SITE (it is a competitor, a government body, sells links, is a platform, the
+  // client declined it ...) and which about ONE page (page_gone: the cited article no longer opens). A page verdict never rules out the whole
+  // site: it is keyed by the page's address ('url:' + its key); verdicts older than LB_VERDICT_DAYS are read again by the Link Builder, not here
+  const HOST_REFUSED = new Set(['competitor', 'competitor_list', 'government', 'platform', 'job_board', 'not_a_site', 'sells_links', 'low_authority', 'your_platform', 'software', 'client_declined']);
+  const LB_VERDICT_DAYS = 180;
+  const urlKeyOf = (u) => S(u).toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  /** the Link Builder's not_fit rows -> { host / registrable domain / 'url:' + page key: code } (rows: seo_link_outreach; now: ms or ISO) */
+  const lbVerdicts = (rows, now0) => { const now = typeof now0 === 'number' ? now0 : (Date.parse(S(now0)) || Date.now()); const out = {};
+    for (const r of (Array.isArray(rows) ? rows : [])) { if (!r || S(r.status) !== 'not_fit') continue; const c = S(r.reason_code); const h = host(r.prospect_domain); if (!c || !h) continue;
+      const at = Date.parse(S(r.checked_at || r.updatedAt || r.updated_at || r.createdAt || r.created_at)); if (Number.isFinite(at) && now - at > LB_VERDICT_DAYS * 864e5) continue;
+      if (HOST_REFUSED.has(c) || c === 'listing') { if (!out[h] || c !== 'listing') out[h] = c; const R = reg(h); if (R && !out[R]) out[R] = c; }
+      else if (S(r.page_url)) out['url:' + urlKeyOf(r.page_url)] = c; }
+    return out; };
   const LB_WORDS = { government: 'a government site: you get on its lists by applying or being accredited, not by a pitch', platform: 'a platform page: a post there belongs to whoever wrote it',
     job_board: 'a job board', not_a_site: 'not a website whose editor could add you', sells_links: 'a site that sells links or posts', low_authority: 'too little authority to matter',
     page_gone: 'the page AI cited no longer opens', client_declined: 'you marked it not a fit' };
@@ -1294,7 +1309,7 @@ const CMP = (() => {
     if (r.role === 'unknown') return out('', 'unknown', 'not a web address');
     if (r.role === 'you') return out('', 'you', 'your own site');
     // the Link Builder read their pages: its verdict on the site comes first (a directory verdict is "get listed", every other one rules it out)
-    const lb = o.refused && typeof o.refused === 'object' ? S(o.refused[h] || o.refused[R] || '') : '';
+    const lb = o.refused && typeof o.refused === 'object' ? S(o.refused[h] || o.refused[R] || (url ? o.refused['url:' + urlKeyOf(url)] : '') || '') : '';
     if (lb === 'listing') return out('listed', 'listing', LEFT_OUT.listing);
     if (LB_REFUSED.has(lb)) return out('', lb, 'the Link Builder checked it and left it out: ' + (LEFT_OUT[lb] || LB_WORDS[lb] || lb));
     if (r.role === 'not_competitor') return out('featured', 'not_competitor', 'you marked it as not a competitor');
@@ -1323,7 +1338,7 @@ const CMP = (() => {
     return out('featured', 'business', 'a business site whose page AI cites; nothing we read says it sells what you sell');
   };
   return { kindOf, kindOfHost, kindOfResult, govSignal, titleParts, select, weight, host, reg, LABEL, role, isCompetitor, oneList, partnerDirectory, listPage, principalHosts, ROLES, ROLE_WORDS, LEFT_OUT, ROLE_LISTS, PRINCIPALS, KI_ROLE, SOFT_CAT,
-    REGULATORS, regulator, registryPage, categoryList, pitchTarget, LB_REFUSED };
+    REGULATORS, regulator, registryPage, categoryList, pitchTarget, LB_REFUSED, HOST_REFUSED, LB_VERDICT_DAYS, lbVerdicts };
 })();
 const AIE = (() => {
   const L = (s) => String(s == null ? '' : s).normalize('NFKC');
@@ -1796,7 +1811,7 @@ const AQ = (() => {
   const pathOf = (u) => { const m = S(u).match(/^https?:\/\/[^\/?#]+([^?#]*)/i); return m ? (m[1] || '/') : S(u); };
   const day = (d) => S(d).slice(0, 10);
   const CODES = ['new_page', 'refresh_page', 'writing', 'written', 'live', 'won', 'lower_value', 'fresh_page', 'no_longer_lost', 'off_topic', 'other_market',
-    'same_search_page', 'run_failed', 'ai_rank', 'not_for_site', 'unjudged', 'draft_failed', 'lost_again', 'ladder_page', 'not_asked', 'off_panel', 'kept_by_you', 'too_few', 'suggested', 'shared_search'];
+    'same_search_page', 'run_failed', 'ai_rank', 'not_for_site', 'unjudged', 'draft_failed', 'lost_again', 'ladder_page', 'not_asked', 'off_panel', 'kept_by_you', 'too_few', 'suggested', 'shared_search', 'settling'];
   const reason = (code, args) => { const a = args || {}; const p = a.page_url ? pathOf(a.page_url) : 'your page';
     switch (code) {
       case 'new_page': return 'No page on your website answers this question yet, so a new answer page is planned.';
@@ -1808,6 +1823,8 @@ const AQ = (() => {
       case 'won': return 'AI now names you for this question.';
       case 'lower_value': return 'Other questions are worth more this week; this one is checked again next week.';
       case 'fresh_page': return 'Your page ' + p + ' already answers it and is up to date.';
+      // CR26 fix round (REVIEW_ENGINE L11): a page that settles after we published or improved it (SP.settle): the date it may change again
+      case 'settling': return 'Your page ' + p + ' answers it and changed recently, so Google gets time to read it' + (a.date ? ' until ' + day(a.date) : '') + ' before it is improved again.';
       case 'no_longer_lost': return 'AI already names you here.';
       case 'off_panel': return 'The question was taken off your AI questions.';
       case 'not_asked': return 'This question was not asked in the last 8 days, so there is nothing to judge yet.';
@@ -1958,7 +1975,9 @@ const LRU = (() => {
   //           or the words that differ name another kind of page (CFG.near_kind_words: calculator, template, jobs, course ...) or a number.
   // o: { market, near, exact (false: skip the words-equal test), serps ({ wordsKey: [top url keys] }, SP.serpIndex), urls_of ({ keyword:
   //      [urls] }, today's readings of Ladder Clusters), top (7) } -> { same, by: 'exact' | 'results' | 'words' | '', shared, of, known: [a, b], differ }
-  CFG.near_words = 0.75; CFG.serp_same_shared = 3; CFG.serp_split_shared = 2; CFG.serp_known_min = 5;
+  // CR26 fix round (REVIEW_ENGINE M1, owner decision): near words alone join only when no stored results pages contradict them: two readings of
+  // 5+ real results each that do not share 3 of their top 7 (the `results` rule's own bar) keep the searches apart (2 shared was "same by words")
+  CFG.near_words = 0.75; CFG.serp_same_shared = 3; CFG.serp_split_shared = 3; CFG.serp_known_min = 5;
   CFG.word_families = [[/^consult/, 'consult'], [/^compan/, 'company'], [/^agenc/, 'agency'], [/^servic/, 'service'], [/^provid/, 'provider'], [/^firm/, 'firm'],
     [/^solution/, 'solution'], [/^develop/, 'develop'], [/^automat/, 'automat'], [/^implement/, 'implement'], [/^integrat/, 'integrat'], [/^special/, 'special']];
   // the words of _reach.js overlapTokens (one-letter and stop words out, a light stem), then the word families folded (LDUP.fam): the same tokens
@@ -1977,10 +1996,15 @@ const LRU = (() => {
   // joins "ai app development" with "ai app development companies", never "uae e invoicing penalties" with "e invoicing penalty calculator uae"
   CFG.near_kind_words = ['calculator', 'calculators', 'template', 'templates', 'checklist', 'checklists', 'generator', 'tool', 'tools', 'example', 'examples',
     'sample', 'samples', 'pdf', 'download', 'free', 'course', 'courses', 'training', 'certification', 'certificate', 'jobs', 'job', 'salary', 'salaries', 'career',
-    'careers', 'vs', 'versus', 'alternative', 'alternatives', 'login', 'definition', 'meaning', 'news'];
+    'careers', 'vs', 'versus', 'alternative', 'alternatives', 'login', 'definition', 'meaning', 'news',
+    // CR26 fix round (M1): words that change the intent ("erp software price uae" is not "erp software uae")
+    'price', 'prices', 'pricing', 'cost', 'costs', 'fee', 'fees', 'quote', 'quotes', 'rate', 'rates', 'cheap', 'cheapest'];
+  // a phrase that changes the intent ("near me": both words are stop words of the near rule)
+  CFG.near_kind_phrases = [/\bnear me\b/];
   const kindApart = (a, b) => { const A = new Set(low(a).split(/[^a-z0-9]+/).filter(Boolean)), B = new Set(low(b).split(/[^a-z0-9]+/).filter(Boolean));
     const extra = [...A].filter(w => !B.has(w)).concat([...B].filter(w => !A.has(w)));
     // a number that differs is another search too ("e invoicing phase 1 uae" / "phase 2 e invoicing in uae"): the words rule drops one-letter tokens
+    if (CFG.near_kind_phrases.some(re => re.test(low(a)) !== re.test(low(b)))) return true;
     return extra.some(w => CFG.near_kind_words.includes(w) || /\d/.test(w)); };
   const listOf = (kw, x) => { const s = (x.serps || {})[wordsKey(kw)]; if (Array.isArray(s)) return s; const u = (x.urls_of || {})[low(kw)]; return Array.isArray(u) ? u : null; };
   const searchSame = (a, b, o) => {
@@ -3453,9 +3477,13 @@ const RV = (() => {
   // ("ERPNext Implementation Partner in UAE", "Elate ERP | ERP Software in Dubai") - not a topic phrase inside a sentence ("ERP software for
   // distributors in the UAE: what to ask" is an article). The address and the site's own pages are read without that condition.
   const TAIL = /^\s*(?:$|[|\-\u2013\u2014:,(&]|(?:in|across|for (?:businesses|companies|smes|smbs|startups|small businesses|enterprises))\b|(?:uae|dubai|saudi|ksa|qatar|oman|bahrain|kuwait)\b|\d{4}\b)/i;   // CR26-R: + startups / SMBs ("AI Development Company for Startups & SMBs")
+  // CR26 fix round (REVIEW_ENGINE L7): a magazine's article title opens with the category and goes on to the article ("AI Development Services:
+  // what UAE firms need to know", "AI Development Company: 7 questions to ask"): a colon followed by an article's words is no provider's claim
+  const ARTICLE_AFTER = /^\s*:\s*(?:what|how|why|when|which|who|where|is|are|do|does|can|should|will|everything|things|tips|guide\b|a\s+(?:guide|complete|practical|buyer|beginner|short|quick)|the\s+(?:guide|complete|buyer|ultimate|definitive|real)|\d+\s+(?:things|ways|tips|questions|steps|reasons|mistakes|trends|signs|lessons|facts|myths)|key\s|explained|trends|myths|lessons|faqs?\b|pros\b|costs?\b|benefits\b|risks?\b|challenges?\b|opportunit)/i;
+  const ARTICLE_ANY = /\b(?:need to know|explained|a guide|the guide|what to (?:ask|look for|expect)|how to choose|lessons from)\b/i;
   const claims = (text, fams, strict) => { const out = []; const src = S(text);
     for (const f of fams) for (const w of FAMILIES[f].words) { const re = reOf(f, w); re.lastIndex = 0;
-      const m = [...src.matchAll(re)].find(x => (f !== 'it' || src.slice(x.index, x.index + 2) === 'IT') && (!strict || TAIL.test(src.slice(x.index + x[0].length))));
+      const m = [...src.matchAll(re)].find(x => (f !== 'it' || src.slice(x.index, x.index + 2) === 'IT') && (!strict || (TAIL.test(src.slice(x.index + x[0].length)) && !ARTICLE_AFTER.test(src.slice(x.index + x[0].length)) && !ARTICLE_ANY.test(src))));
       if (m) { out.push({ family: f, label: FAMILIES[f].label, phrase: m[0].replace(/\s+/g, ' ').trim().slice(0, 80) }); break; } }
     return out; };
   const QSLUG = /^(?:how|what|which|who|why|when|where|is|are|do|does|can|should|choosing|choose|guide|tips|checklist)\b/i;
@@ -4154,8 +4182,9 @@ return plans.map(p => {
   // Implementation Partner in UAE & Dubai") and penieltech.com (/blog/odoo-implementation-umm-al-quwain) were labelled "site (PR target)" and
   // written as ai_source prospects. Judged by the one rule the Link Builder and AI Growth use (RV.providerOf): its cited page's title or address.
   // CR26-R (section 209): the Link Builder's own verdict on each site (it read their pages: seo_link_outreach.reason_code of its not_fit rows)
-  const lbRefused = {}; for (const r of w2read('Load Link Outreach (AI)')) { if (!r || String(r.site_id || '') !== String(p.site_id) || String(r.status || '') !== 'not_fit') continue;
-    const c = String(r.reason_code || ''); const h = normD(r.prospect_domain); if (!c || !h) continue; if (!lbRefused[h] || c !== 'listing') lbRefused[h] = c; const rd = regD(h); if (rd && !lbRefused[rd]) lbRefused[rd] = c; }
+  // CR26 fix round (REVIEW_ENGINE M6): a verdict about one page (page_gone) is that page's only, never the site's; verdicts older than 180 days
+  // are not read here (the Link Builder judges the site again) - CMP.lbVerdicts, the one reader
+  const lbRefused = CMP.lbVerdicts(w2read('Load Link Outreach (AI)').filter(r => r && String(r.site_id || '') === String(p.site_id)), Date.now());
   const namedHosts = [...rivalSet];   // every business an answer named (one answer is enough), the aliases and the analyst's learned sites
   const ptCtx = { own_domain: p.domain, services: p.services || [], topics: p.topics || [], declared: p.configured_competitors || [], not_competitors: p.not_competitors || [] };
   const targetOf = (s) => { const us = [...((s.urls && s.urls.values) ? s.urls.values() : (s.urls || []))]; const rs = (us.length ? us : [{ u: '', t: '' }]).map(x => CMP.pitchTarget({ host: s.domain, url: x.u, title: x.t, ctx: ptCtx, named: namedHosts, refused: lbRefused }));

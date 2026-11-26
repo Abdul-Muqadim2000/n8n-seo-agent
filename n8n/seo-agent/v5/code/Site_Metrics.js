@@ -38,6 +38,9 @@ const watchRows = grab('Load Page Watch (Site)').filter(r => r.site_id && r.url)
 const watchCacheRows = grab('Load Watch Cache (Site)').filter(r => String(r.key || '').indexOf('watch:') === 0);
 // G12: the stored rows the chart marks are computed from — pages that went live (seo_content_log) and the technical audits (seo_audits)
 const logRowsAll = (() => { try { return $('Load Content Log').all().map(i => i.json).filter(r => r && r.site_id && !r.error); } catch (e) { return []; } })();
+// CR26 fix round (M4): the ladder rows and Index coverage's rows for SP.settle (one read each per run; a failed read is an empty list)
+const ladRowsSettle = (() => { try { return $('Load Ladders').all().map(i => i.json).filter(r => r && r.domain && !r.error); } catch (e) { return []; } })();
+const idxRowsSettle = (() => { try { return $('Load Index Pages (Site)').all().map(i => i.json).filter(r => r && r.url && !r.error); } catch (e) { return []; } })();
 const auditRowsAll = (() => { try { return $('Load Audits (Site)').all().map(i => i.json).filter(r => r && r.site_id && !r.error); } catch (e) { return []; } })();
 const queryHist = (() => { try { return $('Load Query History').all().map(i => i.json).filter(r => r && r.site_id && r.tracked && !r.error); } catch (e) { return []; } })();
 const now = new Date().toISOString();
@@ -244,10 +247,13 @@ return sites.map((s, idx) => {
     why: hostSplit.pages.length + ' inspected page(s) are shown by Google under ' + hostSplit.google_home + ' (its chosen canonical), e.g. ' + hostSplit.pages[0].google_canonical + '.' });
   // CR26 (section 207, contract C1, client report 2026-11-26 I2): a page we published or improved recently (any keyword, by address; a copy counts
   // as its original; a new version written and waiting) settles (SP.settle: 28 days and Google's crawl, at most 56). No striking / title / decay
-  // rewrite of it is advised meanwhile: one `settling` line per page says until when and why. The weekly report reads the content log only here
-  // (no index rows): the 28-day floor and a written version waiting.
+  // rewrite of it is advised meanwhile: one `settling` line per page says until when and why. CR26 fix round (REVIEW_ENGINE M4): the SAME inputs
+  // as the Rank Tracker and the Content Cadence (content log, ladder rows, Index coverage's rows: 'Load Index Pages (Site)'), so the hold runs
+  // to Google's crawl here too and the three paths never disagree between day 29 and day 56.
   const logsSettle = logRowsAll.filter(r => r.site_id === s.site_id || normD(r.domain) === s.domain);
-  const settleS = new Map(); const settleOfS = (u) => { const k = ukeyQ(u); if (!settleS.has(k)) settleS.set(k, SP.settle(u, { logs: logsSettle, now: new Date().toISOString() })); return settleS.get(k); };
+  const ladSettle = ladRowsSettle.filter(r => normD(r.domain) === s.domain);
+  const idxSettle = idxRowsSettle.filter(r => r.site_id === s.site_id || (!r.site_id && normD(r.domain) === s.domain));
+  const settleS = new Map(); const settleOfS = (u) => { const k = ukeyQ(u); if (!settleS.has(k)) settleS.set(k, SP.settle(u, { logs: logsSettle, ladders: ladSettle, index_rows: idxSettle, now: new Date().toISOString() })); return settleS.get(k); };
   const settledNote = new Set();
   const settlingPage = (u) => { if (!u) return false; const st = settleOfS(u); if (!st.settling) return false;
     if (!settledNote.has(ukeyQ(u))) { settledNote.add(ukeyQ(u)); actions.push({ priority: 4, type: 'settling', keyword: '', url: u,

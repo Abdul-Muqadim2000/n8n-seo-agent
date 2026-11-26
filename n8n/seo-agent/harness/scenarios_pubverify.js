@@ -63,9 +63,11 @@ module.exports = async (ctx) => {
     // CR26 U1 (PLAN O4): two explicit choices and no hard-coded direction (the direction is SP.consolidation's, said on confirmation)
     check('the warning already says what confirming means: two pages compete until one points to the other with a permanent (301) redirect', /should stay a separate page, confirm that/.test(elsewhere.c.verify_message) && /permanent \(301\) redirect/.test(elsewhere.c.verify_message) && !/redirect the old address to the new one/.test(elsewhere.c.verify_message), elsewhere.c.verify_message);
     const confirmed = await check1({ keyword: 'erp systems in uae', content_request_id: '5102', url: U_BC, confirm_mismatch: true }, ok200(BC), [ERPUAE], [RUNG_ERP]);
-    check('confirmed at another address: recorded (existing_page_url kept, published_url the new address), and the note says the old page needs a redirect to it, in the summary too',
-      confirmed.c.recorded_live === true && confirmed.c.log_row.existing_page_url === U_ERP && confirmed.c.log_row.published_url === U_BC
-      && /still opens\. Redirect it to https:\/\/www\.techand\.ai\/dynamics-365-business-central-uae with a permanent \(301\) redirect/.test(confirmed.c.verify_note) && confirmed.c.summary.includes(confirmed.c.verify_note) && !/[—…“”]/.test(confirmed.c.verify_note),
+    // CR26 fix round (PLAN O4, REVIEW_ENGINE L9, owner decision): confirming another address is "Keep it as a separate page": a page of its own,
+    // the old page stays, no redirect is asked (before: existing_page_url kept and "Redirect it to" the new address)
+    check('confirmed at another address: recorded as a separate page (no existing_page_url, published_url the new address), the note says the old page stays and asks no redirect, in the summary too',
+      confirmed.c.recorded_live === true && confirmed.c.log_row.existing_page_url === '' && confirmed.c.log_row.published_url === U_BC
+      && /stays as it is/.test(confirmed.c.verify_note) && /separate page/.test(confirmed.c.verify_note) && !/Redirect it to/.test(confirmed.c.verify_note) && confirmed.c.summary.includes(confirmed.c.verify_note) && !/[—…“”]/.test(confirmed.c.verify_note),
       J({ rec: confirmed.c.recorded_live, row: confirmed.c.log_row, note: confirmed.c.verify_note }));
   });
 

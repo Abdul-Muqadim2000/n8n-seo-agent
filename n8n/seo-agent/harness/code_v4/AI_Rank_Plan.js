@@ -569,8 +569,10 @@ const CMP = (() => {
   //          authority (a government or regulator page that is no registry), search_engine, analyst, also_ranks (a reference, course, job or
   //          code site), not_a_page (a booking, sign-up or contact page), unknown, and the Link Builder's own stored verdicts (refused: { host: code },
   //          read before anything else: it read their pages). ctx is CMP.role's context; named the hosts AI answers name as businesses.
-  const REGULATORS = ['centralbank', 'cbuae', 'rbi.org', 'sbp.org', 'fca.org', 'ico.org', 'cma.org', 'dfsa', 'vara', 'qfcra', 'bankofengland', 'ofcom', 'cnil', 'bafin', 'finma', 'dataprotection', 'uaelegislation'];
-  const REG_LIST = RX(REGULATORS);
+  // CR26 fix round (REVIEW_ENGINE L6): each regulator by its own registrable domain, matched exactly (the address or a subdomain of it): a label
+  // with any ending made vara.com (a business) and dataprotection.com "government" everywhere the fit gate types a site
+  const REGULATORS = ['centralbank.ae', 'centralbank.ie', 'cbuae.gov.ae', 'rbi.org.in', 'sbp.org.pk', 'fca.org.uk', 'ico.org.uk', 'cma.org.sa', 'dfsa.ae', 'vara.ae', 'qfcra.com', 'bankofengland.co.uk', 'ofcom.org.uk', 'cnil.fr', 'bafin.de', 'finma.ch', 'dataprotection.ie', 'uaelegislation.gov.ae'];
+  const REG_LIST = { test: (h) => REGULATORS.some(d => h === d || h.endsWith('.' + d)) };
   const GOV_HOST = (h) => /(^|\.)(gov|mil|int|gob|gouv|govt|government)(\.[a-z]{2})?$/.test(h) || /\.(gov|mil)\.[a-z]{2}$/.test(h);
   const regulator = (h0) => { const h = host(h0 && typeof h0 === 'object' ? (h0.domain || h0.host) : h0); return !!h && (GOV_HOST(h) || REG_LIST.test(h)); };
   // the page of an authority a business can be on: an official list or register of approved providers (never "licensed financial institutions",
@@ -599,6 +601,19 @@ const CMP = (() => {
   const NOT_A_PAGE = /\/(?:widget|booking|bookings|book-a-(?:call|demo|meeting)|calendar|schedule|checkout|cart|login|log-in|signin|sign-in|signup|sign-up|register|contact(?:-us)?|pricing)(?:\/|$|\?)/i;
   // the Link Builder's stored verdicts (seo_link_outreach.reason_code) that rule a site out as a place to get featured
   const LB_REFUSED = new Set(['competitor', 'competitor_list', 'government', 'platform', 'job_board', 'not_a_site', 'sells_links', 'low_authority', 'page_gone', 'your_platform', 'software', 'client_declined']);
+  // CR26 fix round (REVIEW_ENGINE M6): which verdicts are about the SITE (it is a competitor, a government body, sells links, is a platform, the
+  // client declined it ...) and which about ONE page (page_gone: the cited article no longer opens). A page verdict never rules out the whole
+  // site: it is keyed by the page's address ('url:' + its key); verdicts older than LB_VERDICT_DAYS are read again by the Link Builder, not here
+  const HOST_REFUSED = new Set(['competitor', 'competitor_list', 'government', 'platform', 'job_board', 'not_a_site', 'sells_links', 'low_authority', 'your_platform', 'software', 'client_declined']);
+  const LB_VERDICT_DAYS = 180;
+  const urlKeyOf = (u) => S(u).toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  /** the Link Builder's not_fit rows -> { host / registrable domain / 'url:' + page key: code } (rows: seo_link_outreach; now: ms or ISO) */
+  const lbVerdicts = (rows, now0) => { const now = typeof now0 === 'number' ? now0 : (Date.parse(S(now0)) || Date.now()); const out = {};
+    for (const r of (Array.isArray(rows) ? rows : [])) { if (!r || S(r.status) !== 'not_fit') continue; const c = S(r.reason_code); const h = host(r.prospect_domain); if (!c || !h) continue;
+      const at = Date.parse(S(r.checked_at || r.updatedAt || r.updated_at || r.createdAt || r.created_at)); if (Number.isFinite(at) && now - at > LB_VERDICT_DAYS * 864e5) continue;
+      if (HOST_REFUSED.has(c) || c === 'listing') { if (!out[h] || c !== 'listing') out[h] = c; const R = reg(h); if (R && !out[R]) out[R] = c; }
+      else if (S(r.page_url)) out['url:' + urlKeyOf(r.page_url)] = c; }
+    return out; };
   const LB_WORDS = { government: 'a government site: you get on its lists by applying or being accredited, not by a pitch', platform: 'a platform page: a post there belongs to whoever wrote it',
     job_board: 'a job board', not_a_site: 'not a website whose editor could add you', sells_links: 'a site that sells links or posts', low_authority: 'too little authority to matter',
     page_gone: 'the page AI cited no longer opens', client_declined: 'you marked it not a fit' };
@@ -610,7 +625,7 @@ const CMP = (() => {
     if (r.role === 'unknown') return out('', 'unknown', 'not a web address');
     if (r.role === 'you') return out('', 'you', 'your own site');
     // the Link Builder read their pages: its verdict on the site comes first (a directory verdict is "get listed", every other one rules it out)
-    const lb = o.refused && typeof o.refused === 'object' ? S(o.refused[h] || o.refused[R] || '') : '';
+    const lb = o.refused && typeof o.refused === 'object' ? S(o.refused[h] || o.refused[R] || (url ? o.refused['url:' + urlKeyOf(url)] : '') || '') : '';
     if (lb === 'listing') return out('listed', 'listing', LEFT_OUT.listing);
     if (LB_REFUSED.has(lb)) return out('', lb, 'the Link Builder checked it and left it out: ' + (LEFT_OUT[lb] || LB_WORDS[lb] || lb));
     if (r.role === 'not_competitor') return out('featured', 'not_competitor', 'you marked it as not a competitor');
@@ -639,7 +654,7 @@ const CMP = (() => {
     return out('featured', 'business', 'a business site whose page AI cites; nothing we read says it sells what you sell');
   };
   return { kindOf, kindOfHost, kindOfResult, govSignal, titleParts, select, weight, host, reg, LABEL, role, isCompetitor, oneList, partnerDirectory, listPage, principalHosts, ROLES, ROLE_WORDS, LEFT_OUT, ROLE_LISTS, PRINCIPALS, KI_ROLE, SOFT_CAT,
-    REGULATORS, regulator, registryPage, categoryList, pitchTarget, LB_REFUSED };
+    REGULATORS, regulator, registryPage, categoryList, pitchTarget, LB_REFUSED, HOST_REFUSED, LB_VERDICT_DAYS, lbVerdicts };
 })();
 let trigger = {}; try { const t = $('Manual Run').first(); trigger = (t && t.json) || {}; } catch (e) {}
 if (trigger.body && typeof trigger.body === 'object') trigger = { ...trigger, ...trigger.body };
@@ -1259,8 +1274,9 @@ const fitTokens = (s) => fitLow(s).replace(/[’']/g, '').split(FIT_SPLIT).map(t
 const fitHost = (d) => String(d || '').toLowerCase().trim().replace(/^https?:\/\//, '').replace(/[\/?#].*$/, '').replace(/:\d+$/, '').replace(/^(www|m|app|en|ar)\./, '');
 // CR26-R (2026-11-27, build section 209): the regulators whose address does not end in .gov (a central bank's rulebook is a government
 // source); the same list as CMP.REGULATORS in _competitors.js (section 209 holds the two equal). Matched as whole labels before a public ending.
-const FIT_REGULATORS = ['centralbank', 'cbuae', 'rbi.org', 'sbp.org', 'fca.org', 'ico.org', 'cma.org', 'dfsa', 'vara', 'qfcra', 'bankofengland', 'ofcom', 'cnil', 'bafin', 'finma', 'dataprotection', 'uaelegislation'];
-const fitRegulator = (h) => FIT_REGULATORS.some(n => { const i = h.lastIndexOf(n + '.'); return i >= 0 && (i === 0 || h[i - 1] === '.') && /^[a-z]{2,6}(\.[a-z]{2})?$/.test(h.slice(i + n.length + 1)); });
+// CR26 fix round (L6): the regulators by their own registrable domains, matched exactly (CMP.REGULATORS holds the same list, build section 209)
+const FIT_REGULATORS = ['centralbank.ae', 'centralbank.ie', 'cbuae.gov.ae', 'rbi.org.in', 'sbp.org.pk', 'fca.org.uk', 'ico.org.uk', 'cma.org.sa', 'dfsa.ae', 'vara.ae', 'qfcra.com', 'bankofengland.co.uk', 'ofcom.org.uk', 'cnil.fr', 'bafin.de', 'finma.ch', 'dataprotection.ie', 'uaelegislation.gov.ae'];
+const fitRegulator = (h) => FIT_REGULATORS.some(d => h === d || h.endsWith('.' + d));
 const fitGovHost = (d) => { const h = fitHost(d); return /(^|\.)gov(\.[a-z]{2,3})?$/.test(h) || /(^|\.)(gouv|gob|go|gv)\.[a-z]{2}$/.test(h) || /(^|\.)mil(\.[a-z]{2})?$/.test(h) || /(^|\.)(u\.ae|government\.ae|dubai\.ae|abudhabi\.ae|sharjah\.ae|ajman\.ae|rak\.ae|tax\.gov\.ae|europa\.eu)$/.test(h) || fitRegulator(h); };
 // the brand label(s) of a domain: "facts.ae" -> ["facts"], "northwind-erp.com" -> ["northwind"] (generic / short parts dropped), "e-invoicing.ae" -> []
 const fitLabels = (domain, protect) => { const h = fitHost(domain); if (!h) return []; const first = h.split('.')[0]; const parts = [...new Set([first, ...first.split(/[-_]/)])];
@@ -3446,9 +3462,13 @@ const RV = (() => {
   // ("ERPNext Implementation Partner in UAE", "Elate ERP | ERP Software in Dubai") - not a topic phrase inside a sentence ("ERP software for
   // distributors in the UAE: what to ask" is an article). The address and the site's own pages are read without that condition.
   const TAIL = /^\s*(?:$|[|\-\u2013\u2014:,(&]|(?:in|across|for (?:businesses|companies|smes|smbs|startups|small businesses|enterprises))\b|(?:uae|dubai|saudi|ksa|qatar|oman|bahrain|kuwait)\b|\d{4}\b)/i;   // CR26-R: + startups / SMBs ("AI Development Company for Startups & SMBs")
+  // CR26 fix round (REVIEW_ENGINE L7): a magazine's article title opens with the category and goes on to the article ("AI Development Services:
+  // what UAE firms need to know", "AI Development Company: 7 questions to ask"): a colon followed by an article's words is no provider's claim
+  const ARTICLE_AFTER = /^\s*:\s*(?:what|how|why|when|which|who|where|is|are|do|does|can|should|will|everything|things|tips|guide\b|a\s+(?:guide|complete|practical|buyer|beginner|short|quick)|the\s+(?:guide|complete|buyer|ultimate|definitive|real)|\d+\s+(?:things|ways|tips|questions|steps|reasons|mistakes|trends|signs|lessons|facts|myths)|key\s|explained|trends|myths|lessons|faqs?\b|pros\b|costs?\b|benefits\b|risks?\b|challenges?\b|opportunit)/i;
+  const ARTICLE_ANY = /\b(?:need to know|explained|a guide|the guide|what to (?:ask|look for|expect)|how to choose|lessons from)\b/i;
   const claims = (text, fams, strict) => { const out = []; const src = S(text);
     for (const f of fams) for (const w of FAMILIES[f].words) { const re = reOf(f, w); re.lastIndex = 0;
-      const m = [...src.matchAll(re)].find(x => (f !== 'it' || src.slice(x.index, x.index + 2) === 'IT') && (!strict || TAIL.test(src.slice(x.index + x[0].length))));
+      const m = [...src.matchAll(re)].find(x => (f !== 'it' || src.slice(x.index, x.index + 2) === 'IT') && (!strict || (TAIL.test(src.slice(x.index + x[0].length)) && !ARTICLE_AFTER.test(src.slice(x.index + x[0].length)) && !ARTICLE_ANY.test(src))));
       if (m) { out.push({ family: f, label: FAMILIES[f].label, phrase: m[0].replace(/\s+/g, ' ').trim().slice(0, 80) }); break; } }
     return out; };
   const QSLUG = /^(?:how|what|which|who|why|when|where|is|are|do|does|can|should|choosing|choose|guide|tips|checklist)\b/i;
@@ -5539,7 +5559,7 @@ const AQ = (() => {
   const pathOf = (u) => { const m = S(u).match(/^https?:\/\/[^\/?#]+([^?#]*)/i); return m ? (m[1] || '/') : S(u); };
   const day = (d) => S(d).slice(0, 10);
   const CODES = ['new_page', 'refresh_page', 'writing', 'written', 'live', 'won', 'lower_value', 'fresh_page', 'no_longer_lost', 'off_topic', 'other_market',
-    'same_search_page', 'run_failed', 'ai_rank', 'not_for_site', 'unjudged', 'draft_failed', 'lost_again', 'ladder_page', 'not_asked', 'off_panel', 'kept_by_you', 'too_few', 'suggested', 'shared_search'];
+    'same_search_page', 'run_failed', 'ai_rank', 'not_for_site', 'unjudged', 'draft_failed', 'lost_again', 'ladder_page', 'not_asked', 'off_panel', 'kept_by_you', 'too_few', 'suggested', 'shared_search', 'settling'];
   const reason = (code, args) => { const a = args || {}; const p = a.page_url ? pathOf(a.page_url) : 'your page';
     switch (code) {
       case 'new_page': return 'No page on your website answers this question yet, so a new answer page is planned.';
@@ -5551,6 +5571,8 @@ const AQ = (() => {
       case 'won': return 'AI now names you for this question.';
       case 'lower_value': return 'Other questions are worth more this week; this one is checked again next week.';
       case 'fresh_page': return 'Your page ' + p + ' already answers it and is up to date.';
+      // CR26 fix round (REVIEW_ENGINE L11): a page that settles after we published or improved it (SP.settle): the date it may change again
+      case 'settling': return 'Your page ' + p + ' answers it and changed recently, so Google gets time to read it' + (a.date ? ' until ' + day(a.date) : '') + ' before it is improved again.';
       case 'no_longer_lost': return 'AI already names you here.';
       case 'off_panel': return 'The question was taken off your AI questions.';
       case 'not_asked': return 'This question was not asked in the last 8 days, so there is nothing to judge yet.';
@@ -5701,7 +5723,9 @@ const LRU = (() => {
   //           or the words that differ name another kind of page (CFG.near_kind_words: calculator, template, jobs, course ...) or a number.
   // o: { market, near, exact (false: skip the words-equal test), serps ({ wordsKey: [top url keys] }, SP.serpIndex), urls_of ({ keyword:
   //      [urls] }, today's readings of Ladder Clusters), top (7) } -> { same, by: 'exact' | 'results' | 'words' | '', shared, of, known: [a, b], differ }
-  CFG.near_words = 0.75; CFG.serp_same_shared = 3; CFG.serp_split_shared = 2; CFG.serp_known_min = 5;
+  // CR26 fix round (REVIEW_ENGINE M1, owner decision): near words alone join only when no stored results pages contradict them: two readings of
+  // 5+ real results each that do not share 3 of their top 7 (the `results` rule's own bar) keep the searches apart (2 shared was "same by words")
+  CFG.near_words = 0.75; CFG.serp_same_shared = 3; CFG.serp_split_shared = 3; CFG.serp_known_min = 5;
   CFG.word_families = [[/^consult/, 'consult'], [/^compan/, 'company'], [/^agenc/, 'agency'], [/^servic/, 'service'], [/^provid/, 'provider'], [/^firm/, 'firm'],
     [/^solution/, 'solution'], [/^develop/, 'develop'], [/^automat/, 'automat'], [/^implement/, 'implement'], [/^integrat/, 'integrat'], [/^special/, 'special']];
   // the words of _reach.js overlapTokens (one-letter and stop words out, a light stem), then the word families folded (LDUP.fam): the same tokens
@@ -5720,10 +5744,15 @@ const LRU = (() => {
   // joins "ai app development" with "ai app development companies", never "uae e invoicing penalties" with "e invoicing penalty calculator uae"
   CFG.near_kind_words = ['calculator', 'calculators', 'template', 'templates', 'checklist', 'checklists', 'generator', 'tool', 'tools', 'example', 'examples',
     'sample', 'samples', 'pdf', 'download', 'free', 'course', 'courses', 'training', 'certification', 'certificate', 'jobs', 'job', 'salary', 'salaries', 'career',
-    'careers', 'vs', 'versus', 'alternative', 'alternatives', 'login', 'definition', 'meaning', 'news'];
+    'careers', 'vs', 'versus', 'alternative', 'alternatives', 'login', 'definition', 'meaning', 'news',
+    // CR26 fix round (M1): words that change the intent ("erp software price uae" is not "erp software uae")
+    'price', 'prices', 'pricing', 'cost', 'costs', 'fee', 'fees', 'quote', 'quotes', 'rate', 'rates', 'cheap', 'cheapest'];
+  // a phrase that changes the intent ("near me": both words are stop words of the near rule)
+  CFG.near_kind_phrases = [/\bnear me\b/];
   const kindApart = (a, b) => { const A = new Set(low(a).split(/[^a-z0-9]+/).filter(Boolean)), B = new Set(low(b).split(/[^a-z0-9]+/).filter(Boolean));
     const extra = [...A].filter(w => !B.has(w)).concat([...B].filter(w => !A.has(w)));
     // a number that differs is another search too ("e invoicing phase 1 uae" / "phase 2 e invoicing in uae"): the words rule drops one-letter tokens
+    if (CFG.near_kind_phrases.some(re => re.test(low(a)) !== re.test(low(b)))) return true;
     return extra.some(w => CFG.near_kind_words.includes(w) || /\d/.test(w)); };
   const listOf = (kw, x) => { const s = (x.serps || {})[wordsKey(kw)]; if (Array.isArray(s)) return s; const u = (x.urls_of || {})[low(kw)]; return Array.isArray(u) ? u : null; };
   const searchSame = (a, b, o) => {
@@ -6622,14 +6651,16 @@ const SP = (() => {
 //   SP.consolidation when the caller passes it; an improvement the client published, seo_index_pages.improved_at) is SETTLING for at least
 //   SETTLE.min_days (28) AND until Google crawled it after the change (seo_index_pages.last_crawl), at most SETTLE.max_days (56). With no index row
 //   (Search Console not connected, a page the daily check has not read yet) the 28 days alone apply. A new version of the page that is written and
-//   waiting to be published (or finished by hand, or being written right now) also holds it: nothing asks for a second one.
+//   waiting to be published also holds it, until it is published or SETTLE.max_days after it was written (a run writing it right now: 12 hours).
+//   A draft that failed its quality check (not_ready) never holds it: fixing that draft is the advice (O1 exception, CR26 fix round H1).
 // While settling, no path advises or starts an improvement of that address; the card says until when, with the facts (days, indexed, last crawl,
-// impressions, position, internal links in). The caller keeps the O1 exceptions: a fix the client must make (a broken page, noindex, blocked, a
-// quality-check failure, a wrong market) never asks this rule. Pure: the clock is ctx.now, no table, no network, no URL constructor.
+// impressions, position, internal links in). The O1 exceptions: a broken / noindex / blocked page (the index row) and a draft that failed its
+// quality check are answered here (never settling); a wrong market stays the caller's. Pure: the clock is ctx.now, no table, no network, no URL constructor.
 // ctx: { logs (content log rows), ladders (ladder rows), index_rows (seo_index_pages rows), now (ISO or ms), consolidation (SP.consolidation's
 // answer: its final() maps an address to the page kept), position (the page's position for its search, 0 = not in the top 50, optional) }
-// -> { settling, until 'YYYY-MM-DD' | '', since 'YYYY-MM-DD' | '', changed_by 'publish' | 'improve' | 'refresh_written' | '', facts { days,
-//      indexed, last_crawl, impressions, position, links_in }, why }
+// -> { settling, until 'YYYY-MM-DD' | '' (only when not settling), since 'YYYY-MM-DD' | '', changed_by 'publish' | 'improve' | 'refresh_written' | '',
+//      facts { days, indexed, last_crawl, impressions, position, links_in }, why, needs_fix 'broken' | 'noindex' | 'blocked' | '' (a page Google
+//      cannot use as our last read after the change saw it: never settling), waiting { keyword, status, started_at, url } | null }
 SP.SETTLE = { min_days: 28, max_days: 56, writing_hours: 12 };
 SP.settle = (() => {
   const S = (v) => String(v == null ? '' : v).trim();
@@ -6648,21 +6679,35 @@ SP.settle = (() => {
     const now = Number.isFinite(ts(x.now)) ? ts(x.now) : Date.now();
     const target = finalOf(url, c); const k = key(target);
     const facts = { days: null, indexed: null, last_crawl: '', impressions: null, position: num(x.position), links_in: null };
-    const out = { settling: false, until: '', since: '', changed_by: '', facts, why: '' };
+    const out = { settling: false, until: '', since: '', changed_by: '', facts, why: '', needs_fix: '', waiting: null };
     if (!k) return out;
-    // the page itself: its own address, the address it ends up at, or a copy of it ("-2" of this page counts as this page)
-    const isPage = (u) => { const s = S(u); if (!s) return false; if (key(s) === k || key(finalOf(s, c)) === k) return true;
-      const og = LRU.copyOf(s, [{ url: target, title: '' }]); return !!og && key(og) === k; };
-    let at = NaN, by = '';
-    const take = (t, b) => { if (Number.isFinite(t) && t <= now + DAY && (!Number.isFinite(at) || t > at)) { at = t; by = b; } };
-    let wait = NaN;   // a new version written and waiting (written / not_ready), or being written right now
+    // CR26 fix round (REVIEW_ENGINE L3): a page's title, so "/x/phase-2" beside a different "/x/phase" is not a copy of it (LRU.copyOf's title test):
+    // Index coverage's read of the page, else our own live / written title from the content log
+    const titleOf = (u) => { const ku = key(u); if (!ku) return '';
+      const r = arr(x.index_rows).find(r => key(r.url) === ku && S(r.title)); if (r) return S(r.title);
+      const l = arr(x.logs).find(l => key(l.published_url) === ku && S(l.published_title || l.planned_title)); return l ? S(l.published_title || l.planned_title) : ''; };
+    const selfOf = (u) => { const s = S(u); return !!s && (key(s) === k || key(finalOf(s, c)) === k); };
+    const copyOfT = (u) => { const s = S(u); if (!s) return false; const og = LRU.copyOf(s, [{ url: target, title: titleOf(target) }, { url: s, title: titleOf(s) }]); return !!og && key(og) === k; };
+    // the page itself: its own address, the address it ends up at, or a copy of it ("-2" of this page counts as this page, PLAN O1)
+    const isPage = (u) => selfOf(u) || copyOfT(u);
+    let at = NaN, by = '', atUrl = '';
+    const take = (t, b, u) => { if (Number.isFinite(t) && t <= now + DAY && (!Number.isFinite(at) || t > at)) { at = t; by = b; atUrl = S(u); } };
+    // CR26 fix round (REVIEW_ENGINE H1 / REVIEW_APP M1, owner decision): a new version waiting holds the page only while it can still go live:
+    //   written   until it is published or SETTLE.max_days after it was written, whichever first (an abandoned draft never holds a page for ever);
+    //   started / writing   the 12 hours a run takes;
+    //   not_ready (the quality check failed) NEVER holds the page: it is an O1 exception, every path keeps its "fix the draft" advice.
+    let wait = null;
     for (const l of arr(x.logs)) { const st = low(l.status);
-      if (st === 'published' && isPage(l.published_url)) take(ts(l.published_at) || ts(l.started_at), S(l.existing_page_url) && isPage(l.existing_page_url) ? 'improve' : 'publish');
-      else if (S(l.existing_page_url) && isPage(l.existing_page_url) && !S(l.published_url)) { const t = ts(l.started_at);
-        if (['written', 'not_ready'].includes(st) || (['started', 'writing'].includes(st) && Number.isFinite(t) && now - t < cfg.writing_hours * 36e5)) { if (Number.isFinite(t) && !(t <= wait)) wait = t; else if (!Number.isFinite(wait)) wait = Number.isFinite(t) ? t : now; } } }
-    for (const r of arr(x.ladders)) if (low(r.status) === 'published' && isPage(r.target_url)) take(ts(r.published_at), 'publish');
-    const rows = arr(x.index_rows).filter(r => isPage(r.url)); const idx = rows.find(r => key(r.url) === k) || rows[0] || null;
-    if (idx) take(ts(idx.improved_at), 'improve');
+      if (st === 'published' && isPage(l.published_url)) take(ts(l.published_at) || ts(l.started_at), S(l.existing_page_url) && isPage(l.existing_page_url) ? 'improve' : 'publish', l.published_url);
+      else if (S(l.existing_page_url) && isPage(l.existing_page_url) && !S(l.published_url)) { const t = ts(l.started_at); if (!Number.isFinite(t) || t > now + DAY) continue;
+        const end = st === 'written' ? t + cfg.max_days * DAY : ['started', 'writing'].includes(st) ? t + cfg.writing_hours * 36e5 : NaN;
+        if (Number.isFinite(end) && now < end && (!wait || t > wait.t)) wait = { t, end, status: st, keyword: S(l.keyword), url: S(l.existing_page_url) }; } }
+    for (const r of arr(x.ladders)) if (low(r.status) === 'published' && isPage(r.target_url)) take(ts(r.published_at), 'publish', r.target_url);
+    // CR26 fix round (REVIEW_ENGINE M5): the facts are the page's OWN index row, never a copy's (a "-2" row would lend its state and its crawl)
+    const idx = arr(x.index_rows).find(r => key(r.url) === k) || null;
+    // the client's improvement (Index coverage improved_at) counts when it went live at this address or at a copy of it; one published at another
+    // address (improved_to) is about that address (a home page update sent elsewhere is a page of its own)
+    if (idx) { const to = S(idx.improved_to); if (!to || key(to) === k || (!!LRU.pathOf(target) && copyOfT(to))) take(ts(idx.improved_at), 'improve', to || target); }
     const crawl = idx ? ts(idx.last_crawl) : NaN;
     if (idx) { const st = low(idx.state); facts.indexed = st ? st === 'indexed' : null; facts.last_crawl = iso(crawl); facts.impressions = num(idx.impressions_28d);
       facts.links_in = low(idx.linked_by) === 'unread' ? null : num(idx.linked_n); }
@@ -6673,12 +6718,29 @@ SP.settle = (() => {
       const base = facts.indexed === true ? 'Google has it in search' : facts.indexed === false ? 'Google has not put it in search yet' : more ? 'Google knows it' : '';
       return base ? base + (more ? ' (' + more + ')' : '') + '.' : ''; };
     const posLine = () => (facts.position == null ? '' : facts.position === 0 ? 'It is not in the top 50 for its search yet.' : facts.position > 0 ? 'It is at position ' + facts.position + ' for its search.' : '');
-    const linkLine = () => (facts.links_in === 0 ? 'No other page of your website links to it yet: links from your related pages are the step that helps now.' : '');
+    // CR26 fix round (REVIEW_ENGINE L1): Index coverage reads links from the home page and the page's parent only: say what was read
+    const parentOf = () => { const p = LRU.pathOf(target); const i = p.lastIndexOf('/'); return i > 0 ? p.slice(0, i) : ''; };
+    const linkLine = () => (facts.links_in !== 0 ? '' : (parentOf() ? 'Neither your home page nor ' + parentOf() + ' links to it yet' : 'Your home page does not link to it yet')
+      + ': a link from your related pages is the step that helps now.');
     if (Number.isFinite(at)) facts.days = Math.max(0, Math.floor((now - at) / DAY));
-    // a new version waiting to be published (newer than the last change) holds the page until it is live
-    if (Number.isFinite(wait) && !(Number.isFinite(at) && at >= wait)) {
-      out.settling = true; out.changed_by = 'refresh_written'; out.since = iso(wait); out.until = '';
-      out.why = ['A new version of this page is already written (' + human(wait) + ') and waits to be published or finished, so nothing else changes it before that version is live.', google(), posLine()].filter(Boolean).join(' ');
+    // CR26 fix round (REVIEW_ENGINE L2, O1 exception): a page Google cannot use as it is needs a fix, never "give Google time"
+    // (only a read made after the last change counts: a page we published at an address that answered 404 the week before is not broken; a page
+    // the client keeps out of Google on purpose, Index coverage's leave_out, is no fix to make)
+    const readAt = idx ? ts(idx.fetch_at) : NaN;
+    if (idx && low(idx.action) !== 'leave_out' && (!Number.isFinite(at) || (Number.isFinite(readAt) && readAt >= at))) { const hs = Number(idx.http_status) || 0;
+      out.needs_fix = hs >= 400 ? 'broken' : S(idx.noindex) ? 'noindex' : low(idx.robots_ok) === 'no' ? 'blocked' : '';
+      if (out.needs_fix) { out.since = Number.isFinite(at) ? iso(at) : ''; out.changed_by = Number.isFinite(at) ? by : '';
+        out.why = (out.needs_fix === 'broken' ? 'This page answered ' + hs + ' when we last read it'
+          : out.needs_fix === 'noindex' ? 'This page tells Google not to put it in search (noindex)' : 'Your robots.txt stops Google from reading this page')
+          + ': fix that first. Waiting does not help a page Google cannot use.';
+        return out; } }
+    // a new version waiting to be published (newer than the last change) holds the page until it is live, or until its date
+    if (wait && !(Number.isFinite(at) && at >= wait.t)) {
+      const writing = wait.status !== 'written';
+      out.settling = true; out.changed_by = 'refresh_written'; out.since = iso(wait.t); out.until = iso(wait.end);
+      out.waiting = { keyword: wait.keyword, status: wait.status, started_at: iso(wait.t), url: wait.url };
+      out.why = [(writing ? 'A new version of this page is being written now (started ' + human(wait.t) + ')' : 'A new version of this page was written on ' + human(wait.t) + ' and waits to be published at ' + (wait.url || target))
+        + ', so nothing else changes the page before that version is live' + (writing ? '.' : ' (at most until ' + human(wait.end) + ').'), google(), posLine()].filter(Boolean).join(' ');
       return out; }
     if (!Number.isFinite(at)) { out.why = [google(), posLine()].filter(Boolean).join(' '); return out; }
     out.since = iso(at); out.changed_by = by;
@@ -6686,7 +6748,10 @@ SP.settle = (() => {
     const crawledAfter = Number.isFinite(crawl) && crawl >= at;
     const untilT = (!hasIdx || crawledAfter) ? minU : (now < minU ? minU : maxU);
     out.settling = now < minU || (hasIdx && !crawledAfter && now < maxU);
-    const head = (by === 'publish' ? 'This page was published on ' : 'This page was improved on ') + human(at) + ' (' + facts.days + ' day' + (facts.days === 1 ? '' : 's') + ' ago).';
+    const ago = ' (' + facts.days + ' day' + (facts.days === 1 ? '' : 's') + ' ago).';
+    // CR26 fix round (REVIEW_ENGINE M5): a version that went live at a copy address is said as such, never "this page was improved"
+    const head = atUrl && !selfOf(atUrl) ? 'A new version of this page went live at ' + (LRU.pathOf(atUrl) || atUrl) + ' on ' + human(at) + ago
+      : (by === 'publish' ? 'This page was published on ' : 'This page was improved on ') + human(at) + ago;
     const notRead = hasIdx && !crawledAfter ? 'Google has not read it since that change.' : '';
     if (out.settling) { out.until = iso(untilT);
       out.why = [head, google(), notRead, posLine(), linkLine(), 'Give Google time until ' + human(untilT) + ' before changing it' + (hasIdx && !crawledAfter && untilT === minU ? ' (longer if Google has not read it again by then, at most until ' + human(maxU) + ')' : '') + '.'].filter(Boolean).join(' '); }
@@ -6912,11 +6977,14 @@ for (const g of gateSites) {
     const keyOfU = (u) => S0(u).toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
     const normKw = (k) => S0(k).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').replace(/\s+/g, ' ').trim();
     const logSite = bySite(logAll, sid, dom); const kwAt = new Map();
-    const settleA = (u) => SP.settle(u, { logs: logSite, now: nowMs });
+    // CR26 fix round (REVIEW_ENGINE M4): the SAME inputs as the Rank Tracker and the Content Cadence (content log, ladder rows, Index coverage's
+    // rows), so the hold runs to Google's crawl here too (day 29-56) and a ladder page we published counts
+    const idxSiteA = bySite(indexAll, sid, dom);
+    const settleA = (u) => SP.settle(u, { logs: logSite, ladders: lrows, index_rows: idxSiteA, now: nowMs });
     for (const l of logSite) { const st0 = Date.parse(S0(l.started_at));
       if (S0(l.keyword) && (S0(l.status) === 'published' || (Number.isFinite(st0) && nowMs - st0 < 90 * DAY))) kwAt.set(normKw(l.keyword), S0(l.published_at || l.started_at).slice(0, 10)); }
     const ownWhy = (c) => { if (c.lever === 'L06') { const u = S0((c.ref || {}).url) || S0(c.page_url); const st = u ? settleA(u) : null;
-        return st && st.settling ? (st.changed_by === 'refresh_written' ? 'a new version of its page is written and waits to be published' : 'its page was published or improved on ' + st.since + ', so Google gets time to read it' + (st.until ? ' (until ' + st.until + ')' : '')) : ''; }
+        return st && st.settling ? (st.changed_by === 'refresh_written' ? 'a new version of its page is written and waits to be published' + (st.until ? ' (at most until ' + st.until + ')' : '') : 'its page was published or improved on ' + st.since + ', so Google gets time to read it' + (st.until ? ' (until ' + st.until + ')' : '')) : ''; }
       const kw = normKw(c.keyword || (promptById.get(S0((c.ref || {}).prompt_id)) || {}).keyword); const at = kw ? kwAt.get(kw) : ''; return at ? 'a page for "' + kw + '" was written on ' + at + ': the Content Cadence writes a search again only after 90 days' : ''; };
     const vetted = candidates.map(c => { if (c.sink === 'ai_target' && !c.refused && ['L05', 'L06'].includes(c.lever)) { const w = ownWhy(c); return w ? { ...c, refused: 'not written this week: ' + w } : c; }
       if (c.sink !== 'prospect' || c.refused) return c; const url = S0((c.ref || {}).url); const src = url ? srcByKey.get(AIRF.urlKey(url)) || {} : {};

@@ -111,7 +111,8 @@
      "SEO Agent \u2014 Content Cadence / Cadence Plan",
      "SEO Agent \u2014 Link Builder / LB Plan",
      "SEO Agent \u2014 Rank Tracker / Tracker Report",
-     "SEO Agent \u2014 Site Tracker / Publish Candidates"
+     "SEO Agent \u2014 Site Tracker / Publish Candidates",
+     "SEO Agent \u2014 Site Tracker / Site Metrics"
     ],
     "table": "seo_ladders",
     "why": "a state that means \"being done\" with no declared way back is how R1 and B9-6 both happened: the row outlives the run that made the promise, and a reader that tests for the state believes it",
