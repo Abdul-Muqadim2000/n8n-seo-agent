@@ -1,5 +1,6 @@
 import {
   AUTOMATIONS,
+  SP,
   formatPercent,
   HOLD_THRESHOLD,
   holdTitle,
@@ -679,6 +680,26 @@ export async function airCacheRowsFor(mode: unknown, siteId: string, read: (key:
   return [...protect, ...kill].filter((r) => r && typeof r === 'object');
 }
 
+/** CR26 (client report 2026-11-26, I2): every address we published or improved (content log), with the engine's settle rule's answer
+ *  (SP.settle: 28 days and Google's crawl after the change, at most 56, by address and any keyword), kept only while it settles. The write
+ *  form warns with it before a manual run changes such a page again; one entry per address. */
+export function settlingPagesOf(logs: readonly object[], ladders: readonly object[], indexRows: readonly object[], now: number = Date.now()): { url: string; until: string; since: string; why: string }[] {
+  const key = (u: string) => u.toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  const urls = new Map<string, string>();
+  for (const l of logs as Record<string, unknown>[]) {
+    for (const u of [l.published_url, l.existing_page_url]) {
+      const s = String(u ?? '').trim();
+      if (/^https?:\/\//i.test(s) && !urls.has(key(s))) urls.set(key(s), s);
+    }
+  }
+  const out: { url: string; until: string; since: string; why: string }[] = [];
+  for (const url of urls.values()) {
+    const st = SP.settle(url, { logs, ladders, index_rows: indexRows, now });
+    if (st.settling) out.push({ url, until: st.until, since: st.since, why: st.why });
+  }
+  return out;
+}
+
 async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: PipelineData; ladders: LadderBuild; rows: { logs: ContentLogRow[]; queries: QueryRow[]; audits: AuditPoint[] } }> {
   const d = site.domain;
   const sid = n8nSiteId(d);
@@ -1108,6 +1129,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
     })(),
     ladders: ladderSummaries(ladders, build.existingPages, inactiveLadders),
     ownedPages: ownedPagesOf(ladders, logs, inactiveLadders, site.country ?? ''),   // CR23 D9 + R3: the pages that belong to a search (the form's "your page for S" warning), in the website's market
+    settlingPages: settlingPagesOf(logs, ladders, (await indexRowsP) as unknown as Record<string, unknown>[]),   // CR26 (I2): the write form's "give Google time" warning
     ladderCards: build.cards,
     needsYou,
     thisWeek,

@@ -1354,6 +1354,9 @@ export interface PipelineData {
   /** CR23 D9 (ADDENDUM 1): the website's pages that belong to a search (a ladder row's page, our published page), so the form warns before
    *  a page is rewritten for another search; absent from an older server */
   ownedPages?: import('./page-plan').OwnedPage[];
+  /** CR26 (client report 2026-11-26, I2): the pages we published or improved that Google is still given time with (SP.settle, by address),
+   *  so a manual "improve this page" run warns before it changes one again; absent from an older server */
+  settlingPages?: { url: string; until: string; since: string; why: string }[];
   /** keyword ladders with the pages still to write */
   ladders: {
     id: string;

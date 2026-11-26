@@ -161,6 +161,8 @@ export const REC_RULES: readonly RecRule[] = [
   // ---- rankings ----
   { prefix: 'rank:next', why: 'Each written rung adds links and authority for the head keyword.', how: { text: 'The pipeline writes it with the ladder\'s links.', guide: 'your-weekly-cycle' }, check: C.ladder, issue: 'self', source: 'the keyword ladder' },
   { prefix: 'rank:drop', why: 'A keyword that was ranking dropped.', how: { text: 'Check the ranking page and what moved above it, then refresh it.', guide: 'improve-ranking-page' }, check: C.rank, issue: 'search', source: 'the weekly rank check' },
+  // CR26 (client report 2026-11-26, I2): a page we published or improved is given time before anyone asks to change it again (SP.settle)
+  { prefix: 'settle:', why: 'Google needs time to read a page again after it changed.', how: { text: 'Nothing to change before the date on the card. Links to it from your related pages help Google find it sooner.', guide: 'index-add-internal-links' }, check: C.rank, issue: 'page', source: 'the settle rule' },
   // ---- keyword intelligence ----
   { prefix: 'ki:competitors', why: 'The keyword research compares you with the competitors you choose.', how: { text: 'Choose your competitors.', guide: 'ki-choose-competitors' }, check: C.connection('your chosen competitors'), absentMeansDone: 'Your competitors are chosen.', issue: 'self', source: 'keyword research' },
   { prefix: 'ki:quick-wins', why: 'You already show near the top of Google for these searches.', how: { text: 'Read the quick wins in your keyword research.', guide: 'ki-read-keyword-research' }, check: C.search, issue: 'self', source: 'keyword research' },
