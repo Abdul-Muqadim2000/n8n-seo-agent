@@ -740,7 +740,8 @@ export interface AiData {
     /** CR17-F: the software makers and platforms AI names (software_json, or an older row's names of that role): never competitors, never in
      *  the share of voice */
     softwareNamed: { domain: string; name: string; answers: number; role: 'software' | 'your_platform' }[];
-    sources: { domain: string; citations: number; engines: string[]; topics: string[]; kind: string }[];
+    /** CR26-R: `urls` the pages AI cited on the site (title + address; absent on rows before v4.12), read by the one host rule (ai-source-items.ts) */
+    sources: { domain: string; citations: number; engines: string[]; topics: string[]; kind: string; urls?: { u: string; t: string }[] }[];
     pages: { url: string; citations: number; engines: string[] }[];
     gaps: { prompt: string; competitors: string[]; sources: string[]; volume: number | null; stage: string; cluster: string; fanout: string[];
       /** client report 2026-11-16 (issue 1): the question's id and own search, its topic, kind, the stored target's status and page (a newer engine; absent before) */

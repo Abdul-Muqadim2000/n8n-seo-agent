@@ -911,7 +911,7 @@ const AAD = (() => {
   const sourceType = (host, ctx) => { const h = normH(host); const c = ctx || {}; if (!h) return 'other';
     const own = normH(c.own); if ((typeof c.isOurs === 'function' && c.isOurs(h)) || (own && (h === own || h.endsWith('.' + own)))) return 'own';
     if (typeof c.isRival === 'function' && c.isRival(h)) return 'rival';
-    if (T_GOV.test(h)) return 'government';
+    if (T_GOV.test(h) || (typeof CMP === 'object' && !!CMP && typeof CMP.regulator === 'function' && CMP.regulator(h))) return 'government';   // CR26-R (section 209): + the regulators (centralbank.ae was 'other')
     if (T_REF.test(h)) return 'reference';
     if (T_UGC.test(h)) return 'ugc';
     if (T_DIR.test(h)) return 'directory';

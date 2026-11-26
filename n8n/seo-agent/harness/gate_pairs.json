@@ -5,6 +5,7 @@
    "read": "OK.sellsSame",
    "readers": {
     "SEO Agent \u2014 AI Growth / AI Rank Plan": true,
+    "SEO Agent \u2014 AI Visibility Tracker / AI Metrics": false,
     "SEO Agent \u2014 Link Builder / LB Assemble": true,
     "SEO Agent \u2014 Link Builder / LB Page Requests": false,
     "SEO Agent \u2014 Link Builder / LB Plan": false
@@ -167,6 +168,7 @@
  },
  "unpaid": {
   "competitor | seo_link_outreach": [
+   "SEO Agent \u2014 AI Visibility Tracker / AI Metrics",
    "SEO Agent \u2014 Link Builder / LB Page Requests",
    "SEO Agent \u2014 Link Builder / LB Plan"
   ],

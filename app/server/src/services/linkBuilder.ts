@@ -335,7 +335,7 @@ export async function updateSequence(q: OutreachSequenceRow, patch: Partial<Outr
  *  CR17-E (F9): the pitch numbers come from the one status model (`counts`, shared link-status.ts). `drafted` is kept for the
  *  recommendation that reads it and is now the pitches READY for the client (written, every check passed, not sent, not left out),
  *  never all-time drafted rows; package H words the recommendation from `counts` (see HANDOFF_E.md). */
-export async function linkSummary(org: OrgRow, site: SiteRow): Promise<{ drafted: number; mailbox: boolean; repliesWaiting: number; listingsMissing: { name: string; competitors: string[] }[]; counts: LinkStatusCounts | null }> {
+export async function linkSummary(org: OrgRow, site: SiteRow): Promise<{ drafted: number; mailbox: boolean; repliesWaiting: number; listingsMissing: { name: string; competitors: string[] }[]; refused?: Record<string, string>; pitched?: string[]; counts: LinkStatusCounts | null }> {
   try {
     const [outreach, prospects, listings, mbs, seqs] = await Promise.all([
       siteRows<LinkOutreachRow>('linkOutreach', site.domain, { max: 1500 }), siteRows<ProspectRow>('prospects', site.domain, { max: 1500 }), siteRows<ListingRow>('listings', site.domain, { max: 200 }),
@@ -347,10 +347,27 @@ export async function linkSummary(org: OrgRow, site: SiteRow): Promise<{ drafted
     const waiting = seqs.filter((q) => q.status === 'replied' && ['interested', 'question', 'says_linked', 'wrong_person', 'not_now', 'other'].includes(s(q.replyClass)));
     const answered = waiting.length ? new Set((await db.select({ seq: schema.outreachMessages.sequenceId }).from(schema.outreachMessages).where(and(inArray(schema.outreachMessages.sequenceId, waiting.map((q) => q.id)), eq(schema.outreachMessages.kind, 'manual')))).map((x) => x.seq)) : new Set<string>();
     return { drafted: counts.toReview, mailbox: mbs.length > 0, repliesWaiting: waiting.filter((q) => !answered.has(q.id)).length,
-      listingsMissing: listings.filter((l) => s(l.status) === 'missing' && s(l.competitors)).map((l) => ({ name: s(l.name), competitors: s(l.competitors).split(/,\s*/).filter(Boolean) })), counts };
+      listingsMissing: listings.filter((l) => s(l.status) === 'missing' && s(l.competitors)).map((l) => ({ name: s(l.name), competitors: s(l.competitors).split(/,\s*/).filter(Boolean) })), counts,
+      // CR26-R (client report 2026-11-26, I4): the sites the Link Builder read and left out (their reason code), and the ones it wrote a pitch for,
+      // so the AI visibility items never send the client to a site it refused and point to the pitch it wrote (ai-source-items.ts)
+      ...linkVerdictsOf(outreach) };
   } catch {
     return { drafted: 0, mailbox: false, repliesWaiting: 0, listingsMissing: [], counts: null };
   }
+}
+
+/** CR26-R: site -> the Link Builder's reason code for leaving it out (its not_fit rows), and the sites with a written pitch. Pure. */
+export function linkVerdictsOf(rows: readonly Pick<LinkOutreachRow, 'prospect_domain' | 'status' | 'reason_code'>[]): { refused: Record<string, string>; pitched: string[] } {
+  const refused: Record<string, string> = {};
+  const pitched = new Set<string>();
+  for (const r of rows) {
+    const d = s(r.prospect_domain).toLowerCase().replace(/^www\./, '');
+    if (!d) continue;
+    const st = s(r.status);
+    if (st === 'not_fit' && s(r.reason_code) && (!refused[d] || s(r.reason_code) !== 'listing')) refused[d] = s(r.reason_code);
+    else if (['drafted', 'needs_edit', 'approved', 'scheduled', 'sending', 'sent', 'replied', 'won'].includes(st)) pitched.add(d);
+  }
+  return { refused, pitched: [...pitched] };
 }
 
 // ---- CR17-E (client report 2026-11-17, C4a): "I sent it myself" ----

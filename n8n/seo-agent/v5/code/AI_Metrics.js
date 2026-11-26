@@ -70,8 +70,12 @@ const AUTHORITY = /(^|\.)(deloitte|pwc|kpmg|ey|gartner|forrester|mckinsey|accent
 const GOV = /\.gov(\.[a-z]{2})?$|(^|\.)u\.ae$|\.int$|\.edu(\.[a-z]{2})?$|(^|\.)(difc|adgm|dmcc|dafz|jafza|rakez|dso|dubaichamber|abudhabichamber)\.(com|ae|org)$/i;   // RV-14: the UAE free-zone authorities are official bodies, not rivals
 // RV-14 (2026-10-21): a search engine is where AI looked, never a place to "get featured on" (the report said "Get featured on google.com")
 const ENGINE = /(^|\.)(google|bing|yahoo|duckduckgo|yandex|baidu|ecosia|ask)\.[a-z.]+$/i;
-const kindOf = (d) => ENGINE.test(d) ? 'engine' : GOV.test(d) ? 'official' : GENERIC_SOCIAL.test(d) ? 'platform' : MEDIA.test(d) ? 'media' : DIRECTORY.test(d) ? 'directory' : AUTHORITY.test(d) ? 'authority' : 'site';
+// CR26-R (section 209): a regulator whose address does not end in .gov (rulebook.centralbank.ae) is official too, by the one list (CMP.regulator)
+const kindOf = (d) => ENGINE.test(d) ? 'engine' : (GOV.test(d) || (typeof CMP === 'object' && !!CMP && CMP.regulator(d))) ? 'official' : GENERIC_SOCIAL.test(d) ? 'platform' : MEDIA.test(d) ? 'media' : DIRECTORY.test(d) ? 'directory' : AUTHORITY.test(d) ? 'authority' : 'site';
 const pct = (a, b) => b ? Math.round(1000 * a / b) / 10 : 0;
+// CR26-R (section 209): the kind a source is shown as, from what the one rule lets the client do there (CMP.pitchTarget)
+const TARGET_KIND = { featured: 'site', comment: 'media', listed: 'directory', register: 'official', publish: 'platform' };
+const REFUSED_KIND = { authority: 'official', your_platform: 'maker', software: 'maker', search_engine: 'engine', analyst: 'authority', also_ranks: 'reference' };
 const ENG = { chatgpt: 'ChatGPT', perplexity: 'Perplexity', gemini: 'Gemini', claude: 'Claude', ai_overview: 'Google AI Overview', ai_mode: 'Google AI Mode', copilot: 'Copilot', chatgpt_api: 'ChatGPT API', gemini_api: 'Gemini API' };   // G6: + the model APIs (opt-in)
 const FORM_URL = '__FORM_URL__', API_URL = '__API_URL__';
 const parseJ = (raw) => { if (raw && typeof raw === 'object') return raw; const s = String(raw || '').replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, ''); try { return JSON.parse(s); } catch (e) { const a = s.indexOf('{'), b = s.lastIndexOf('}'); try { return JSON.parse(s.slice(a, b + 1)); } catch (e2) { return null; } } };
@@ -219,7 +223,9 @@ return plans.map(p => {
   const ownReg = regD(p.domain); const rivalSet = new Set();
   const addRival = (d) => { const x = regD(d); if (x && /\./.test(x) && x !== ownReg && kindOf(x) === 'site' && roleOk(x)) rivalSet.add(x); };   // CR17-F: the one role
   for (const d of (p.configured_competitors || [])) addRival(d);
-  for (const [d, n] of counts.entries()) if (n >= 2) addRival(d);
+  // CR26-R (section 209): ONE answer naming a business is enough to keep it out of "get featured" (rixdigi.com was named by ChatGPT once and
+  // advised as a PR target the same week); the competitor TABLE still needs two answers (`comp` above)
+  for (const [d, n] of counts.entries()) if (n >= 2 || (n >= 1 && /\./.test(String(d)) && CMP.role(d, roleCtx).class === 'business')) addRival(d);
   for (const d of [...Object.values(p.aliases || {}), ...Object.values(learned)]) addRival(d);
   const isRival = (h) => rivalSet.has(regD(h));
   // E6 / E19 (F1b): ONE share of voice - your mentions out of yours plus EVERY competitor named, over the answers whose competitors were
@@ -266,16 +272,30 @@ return plans.map(p => {
   // C-2 (re-rating 2026-10-17): a cited site that SELLS your category is a rival too, whatever AI said about it - erp-dubai.ae ("ERPNext
   // Implementation Partner in UAE & Dubai") and penieltech.com (/blog/odoo-implementation-umm-al-quwain) were labelled "site (PR target)" and
   // written as ai_source prospects. Judged by the one rule the Link Builder and AI Growth use (RV.providerOf): its cited page's title or address.
+  // CR26-R (section 209): the Link Builder's own verdict on each site (it read their pages: seo_link_outreach.reason_code of its not_fit rows)
+  const lbRefused = {}; for (const r of w2read('Load Link Outreach (AI)')) { if (!r || String(r.site_id || '') !== String(p.site_id) || String(r.status || '') !== 'not_fit') continue;
+    const c = String(r.reason_code || ''); const h = normD(r.prospect_domain); if (!c || !h) continue; if (!lbRefused[h] || c !== 'listing') lbRefused[h] = c; const rd = regD(h); if (rd && !lbRefused[rd]) lbRefused[rd] = c; }
+  const namedHosts = [...rivalSet];   // every business an answer named (one answer is enough), the aliases and the analyst's learned sites
+  const ptCtx = { own_domain: p.domain, services: p.services || [], topics: p.topics || [], declared: p.configured_competitors || [], not_competitors: p.not_competitors || [] };
+  const targetOf = (s) => { const us = [...((s.urls && s.urls.values) ? s.urls.values() : (s.urls || []))]; const rs = (us.length ? us : [{ u: '', t: '' }]).map(x => CMP.pitchTarget({ host: s.domain, url: x.u, title: x.t, ctx: ptCtx, named: namedHosts, refused: lbRefused }));
+    return rs.find(r => r.code === 'competitor' || r.code === 'competitor_list' || CMP.LB_REFUSED.has(r.code)) || rs.find(r => r.as === 'register' || r.as === 'listed') || rs.find(r => r.ok) || rs[0]; };
   const vendorWhy = new Map();
   for (const s of [...src.values()]) { if (kindOf(s.domain) !== 'site') continue; let why = '';
     for (const x of s.urls.values()) { why = RV.providerOf({ domain: s.domain, title: x.t, url: x.u, topics: p.topics || [], services: p.services || [] }); if (why) break; }
-    if (why) { vendorWhy.set(regD(s.domain), why); asRival(s.domain, s.citations); src.delete(s.domain); } }
+    if (why) { vendorWhy.set(regD(s.domain), why); asRival(s.domain, s.citations); src.delete(s.domain); continue; }
+    // CR26-R (section 209): a business whose own page AI cites is its own list of companies in your category (lumay.ai, brainboxautomations.com),
+    // or that the Link Builder read and left out as a competitor, is a rival too: kept with the rivals (and in rival_sources_json for the next
+    // runs of AI Growth and the Link Builder), never a source to get featured on
+    const t = targetOf(s); if (t.code === 'competitor' || t.code === 'competitor_list') { asRival(s.domain, s.citations); rivalSet.add(regD(s.domain)); src.delete(s.domain); } }
   const rival_sources = [...rivalSrc.entries()].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([domain, citations]) => vendorWhy.has(domain) ? { domain, citations, kind: 'vendor', why: vendorWhy.get(domain) } : { domain, citations, kind: 'rival' });
   // what is STORED is the whole set (rival_sources_json): the cited rivals above, every other vendor, and every business AI named (aliases, two or
   // more answers, configured), so AI Growth, the Backlink Monitor and the Link Builder read the same rivals this run saw - not its top ten
   const rival_store = [...rival_sources, ...[...vendorWhy.entries()].filter(([d]) => !rival_sources.some(r => r.domain === d)).map(([domain, why]) => ({ domain, citations: rivalSrc.get(domain) || 0, kind: 'vendor', why })),
     ...[...rivalSet].filter(d => !rival_sources.some(r => r.domain === d) && !vendorWhy.has(d)).map(domain => ({ domain, citations: 0, kind: 'named' }))].slice(0, 120);
-  const sources = [...src.values()].sort((a, b) => b.citations - a.citations).slice(0, 15).map(s => ({ domain: s.domain, citations: s.citations, engines: [...s.engines].filter(x => x !== 'daily'), topics: [...s.topics].slice(0, 3), kind: kindOf(s.domain), urls: [...s.urls.values()].sort((a, b) => b.n - a.n).slice(0, 3) }));
+  const sources = [...src.values()].sort((a, b) => b.citations - a.citations).slice(0, 15).map(s => ({ domain: s.domain, citations: s.citations, engines: [...s.engines].filter(x => x !== 'daily'), topics: [...s.topics].slice(0, 3), kind: kindOf(s.domain), urls: [...s.urls.values()].sort((a, b) => b.n - a.n).slice(0, 3) }))
+    // CR26-R (section 209): each source's place by the one rule (CMP.pitchTarget): what the client may do there, or why nothing (target); the kind
+    // shown follows it, so a regulator is official and the maker of the platform you build on is a maker, never a "site (PR target)"
+    .map(x => { const t = targetOf(x); const kind = TARGET_KIND[t.as] || REFUSED_KIND[t.code] || x.kind; return { ...x, kind, target: { as: t.as, code: t.code, ok: t.ok, why: t.why } }; });
   const pages = new Map(); for (const r of ansAll) for (const u of String(r.our_urls || '').split(/\s+/).filter(Boolean)) { const x = pages.get(u) || { url: u, citations: 0, engines: new Set() }; x.citations++; x.engines.add(r.engine); pages.set(u, x); }
   const invMine = pageInv.filter(r => r.site_id === p.site_id);
   const goneKeys = new Set(invMine.filter(r => GONE.isGone(r.http_status)).map(r => GONE.keyOf(r.url)));
@@ -708,12 +728,25 @@ return plans.map(p => {
       api_body: { mode: 'keyword', keyword: String(g.keyword || g.prompt).toLowerCase().slice(0, 80), country: p.country, domain: p.domain, page_type: AQ.pageType(g.kind === 'compare' ? 'Comparison Page' : 'Guide'), receive: ['Keyword Report', 'Page Content'],
         ai_target: aiT(g, 'answer') } });   // v4.12: the page is written to be the one AI cites
   }
-  const VERB = { site: 'Get featured on ', media: 'Pitch an expert comment to ', directory: 'Get listed (with reviews) on ' };
-  for (const s of sources.filter(s => VERB[s.kind] && s.citations >= 2).slice(0, 4)) actions.push({ priority: 2, type: s.kind === 'site' ? 'pr' : s.kind, action: VERB[s.kind] + s.domain, why: 'AI answers cite it ' + s.citations + ' times (' + (s.engines.join(', ') || 'daily checks') + ')' + (s.topics.length ? ' for ' + s.topics.join(', ') : '') + (s.kind === 'site' ? '. A guest article, a comparison mention or a quote there feeds the answers directly.' : s.kind === 'media' ? '. Assistants quote news coverage: offer data, a deadline explainer or a client story.' : '. Assistants lean on these lists when they recommend providers.') });
-  const plat = sources.filter(s => s.kind === 'platform').slice(0, 2);
+  // CR26-R (section 209, owner decisions O5 / O6): a place to get featured, quoted or listed comes from the one rule (CMP.pitchTarget): never a
+  // competitor (one answer naming it is enough), a competitor's own list of your category, the platform you build on, a software maker, a
+  // regulator's page that is no registry, or a site the Link Builder read and left out. With the Link Builder on it is the one writer: these
+  // sites reach it as prospects (prospect_rows below), it qualifies each, and the client acts on its pitch card, so no item is written here.
+  const tgt = (s) => s.target || {};
+  const VERB = { featured: 'Get featured on ', comment: 'Pitch an expert comment to ', listed: 'Get listed (with reviews) on ' };
+  const TYPE = { featured: 'pr', comment: 'media', listed: 'directory' };
+  const pitchable = sources.filter(s => VERB[tgt(s).as] && s.citations >= 2);
+  const lbOn = p.link_builder !== undefined ? !!p.link_builder : (() => { const m = w2read('Load Monitors').find(r => r && r.site_id === p.site_id) || {}; const v = m.link_builder;
+    return (v === undefined || v === null || v === '') ? true : !(v === false || /^(false|0|no|off)$/i.test(String(v))); })();   // the monitor row's switch, default on (_monitor_sites.js flag)
+  const to_link_builder = lbOn ? pitchable.map(s => s.domain) : [];
+  if (!lbOn) for (const s of pitchable.slice(0, 4)) { const as = tgt(s).as; actions.push({ priority: 2, type: TYPE[as], host: s.domain,
+    action: (tgt(s).code === 'partner_directory' ? 'Get listed in the partner directory on ' : VERB[as]) + s.domain,
+    why: 'AI answers cite it ' + s.citations + ' times (' + (s.engines.join(', ') || 'daily checks') + ')' + (s.topics.length ? ' for ' + s.topics.join(', ') : '') + (as === 'featured' ? '. A guest article, a comparison mention or a quote there feeds the answers directly.' : as === 'comment' ? '. Assistants quote news coverage: offer data, a deadline explainer or a client story.' : '. Assistants lean on these lists when they recommend providers.') }); }
+  const plat = sources.filter(s => tgt(s).as === 'publish').slice(0, 2);
   if (plat.length) actions.push({ priority: 3, type: 'platform', action: 'Publish where AI looks: ' + plat.map(s => s.domain).join(', '), why: 'AI answers cite these platforms ' + plat.reduce((n, s) => n + s.citations, 0) + ' times for your topics (e.g. a short explainer video, a LinkedIn article, an answer in a relevant thread).' });
-  const off = sources.filter(s => s.kind === 'official').slice(0, 2);
-  if (off.length) actions.push({ priority: 3, type: 'official', action: 'Be listed on ' + off.map(s => s.domain).join(', '), why: 'Official sources AI trusts for this topic; registry listings (e.g. accredited-provider lists) are cited directly.' });
+  // CR26-R: "Be listed on" only for an official LIST of approved or registered providers; a rulebook, a law or a strategy page is a source to cite
+  const off = sources.filter(s => tgt(s).as === 'register').slice(0, 2);
+  if (off.length) actions.push({ priority: 3, type: 'official', host: off[0].domain, action: 'Be listed on ' + off.map(s => s.domain).join(', '), why: 'AI answers cite these official lists of approved providers; you get on them by applying with what they ask for.' });
   if (brand.answered && brand.known < brand.answered) actions.push({ priority: 2, type: 'entity', action: 'Make the brand recognisable to AI', why: (brand.answered - brand.known) + ' of ' + brand.answered + ' AI assistants asked directly did not name you' + (brand.carried ? ' (the month\'s full run)' : '') + '. Complete the business profile, add Organization schema with sameAs (LinkedIn, Google Business Profile), keep name / address / phone identical everywhere, publish an About page and get listed on the sources above.' });
   if (cited === 0 && samples >= MIN_RATE_SAMPLES) actions.push({ priority: 2, type: 'citable', action: 'Give AI something to cite', why: 'No answer cited your pages across ' + samples + ' answers. Pages with a direct 40-60 word answer, a dated fact table and clear headings (every page the agent writes has them) are the ones assistants quote.' });
   if (fanout.length && gaps.length) actions.push({ priority: 3, type: 'fanout', action: 'Answer what AI searches for: "' + fanout.slice(0, 3).map(f => f.query).join('", "') + '"', why: 'Before answering your buyers\' questions the assistants ran these searches; a page that ranks for them is the page they read and cite.' });
@@ -818,7 +851,9 @@ return plans.map(p => {
     if (top && top.read_not_cited_n >= 2) actions.push({ priority: 2, type: 'cite', action: 'Make AI cite ' + top.url + ' where it already reads it', why: 'ChatGPT read this page in ' + top.retrieved_n + ' answer(s) and cited it in ' + top.cited_n
       + ((top.top_competing || [])[0] ? '; it cited ' + top.top_competing[0].url + ' instead ' + top.top_competing[0].n + ' time(s)' : '') + '. Answer the question in the first lines, with a dated fact and a clear heading, as the cited page does.' }); }
   const now = p.checked_at;
-  const prospect_rows = sources.filter(s => !['platform', 'authority', 'engine'].includes(s.kind) && s.citations >= 1).slice(0, 10).map(s => { const old = prospects.find(x => x.site_id === p.site_id && x.prospect_domain === s.domain && x.type === 'ai_source') || {};
+  // CR26-R (section 209): only a place the one rule allows (featured, quoted, listed, an official list) goes to the Link Builder; a competitor, a
+  // regulator's rulebook, a platform maker or a site it already left out never becomes a prospect again
+  const prospect_rows = sources.filter(s => !['platform', 'authority', 'engine'].includes(s.kind) && tgt(s).ok && tgt(s).as !== 'publish' && s.citations >= 1).slice(0, 10).map(s => { const old = prospects.find(x => x.site_id === p.site_id && x.prospect_domain === s.domain && x.type === 'ai_source') || {};
     const top = (s.urls || [])[0] || null;   // v4.12: the exact page AI cites on that site (the one to be named on)
     const kept = DRAFTS.carry(old);   // P34-1: a draft written before the D12 / D13 gates is withdrawn, not carried into the refreshed row
     return { site_id: p.site_id, domain: p.domain, prospect_domain: s.domain, type: 'ai_source', rank: Number(old.rank) || 0, spam_score: Number(old.spam_score) || 0,
@@ -865,5 +900,5 @@ return plans.map(p => {
     engine_changes, min_engine_samples: MIN_ENGINE_SAMPLES, multiple_tests: { method: multiple_tests.method, alpha: multiple_tests.alpha, tests: multiple_tests.tests, threshold_p: multiple_tests.threshold_p, threshold_z: multiple_tests.threshold_z, rejected: multiple_tests.rejected, results: multiple_tests.results, note: multiple_tests.note },
       sentiment_score, accuracy_issues: fact_check === 'checked' ? issues.length : null, fact_check, index_sov: vis_row.index_sov, ai_impressions, demand_total, lost_demand },
     ci: W2CI, sov: W2.sov, sentiment: W2S, impact: W2.impact, alert_rules: W2.alert_rules, window_28d: W2.window28, measure_ms: W2CI.ms + W2.ms,   // W2-E2
-    engines, competitors: comp, software_named, sources, rival_sources, our_pages, gone_cited, questions, gaps, undecided, clusters, fanout, perception, traffic, access: acc, index, suggestions: sugg, market, alerts, actions: actions.slice(0, 10), vis_row, answer_data, prospect_rows, cache_rows, cost_usd: exec_cost, run_cost_usd: vis_row.cost_usd, run_split, segments, panel: { ...panel_info, ids: undefined }, form_url: FORM_URL, api_url: API_URL } };
+    engines, competitors: comp, software_named, sources, rival_sources, our_pages, gone_cited, questions, gaps, undecided, clusters, fanout, perception, traffic, access: acc, index, suggestions: sugg, market, alerts, actions: actions.slice(0, 10), to_link_builder, vis_row, answer_data, prospect_rows, cache_rows, cost_usd: exec_cost, run_cost_usd: vis_row.cost_usd, run_split, segments, panel: { ...panel_info, ids: undefined }, form_url: FORM_URL, api_url: API_URL } };
 });
