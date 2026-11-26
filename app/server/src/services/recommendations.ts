@@ -47,6 +47,8 @@ import {
   type IndexingForRecs,
   searchAdviceGate,
   LRU,
+  SP,
+  type Settle,
   aiFormPageType,
   aiQuestionAction,
   aiTargetInput,
@@ -67,7 +69,7 @@ import {
 } from '@seo/shared';
 import type { OrgRow, SiteRow } from '../db/schema';
 import { aiData, alertsData, backlinksData, contentData, ga4Now, gscNow, previousOfType, rankingsData, searchData, settingsData, technicalData } from './data';
-import { latestReport, reportsList } from './runs';
+import { latestRankReports, latestReport, reportsList } from './runs';
 import { indexingForRecs } from './indexing';
 import { kiForRecs, kiRecommendations, type KiForRecs } from './kiData';
 
@@ -85,6 +87,8 @@ export interface SiteBundle {
   alerts: AlertsData;
   settings: SiteSettingsData;
   rankNext: EngineAction | null;
+  /** CR26 (INV_A A1): the newest rank report's next step of EVERY ladder (one card per ladder); absent: only `rankNext` */
+  rankNexts?: EngineAction[];
   /** the engine tracks the site but its weekly reports go to another address (an older setup): they never reach this app */
   reportsElsewhere: boolean;
   /** v4.13 Link Builder: pitches waiting, a mailbox, replies waiting, listings competitors have */
@@ -107,7 +111,7 @@ export async function loadBundle(org: OrgRow, site: SiteRow): Promise<SiteBundle
     backlinksData(org, site),
     alertsData(site),
     settingsData(org, site),
-    latestReport(org.id, site.id, ['rank_tracker']),
+    latestRankReports(org.id, site.id),
     linkSummary(org, site),
     latestReport(org.id, site.id, ['keyword_strategy']).catch(() => null),
     // Index coverage: its own reads, and a failure is "no index items", never a broken Recommendations or Overview page
@@ -116,22 +120,53 @@ export async function loadBundle(org: OrgRow, site: SiteRow): Promise<SiteBundle
     site.verifiedAt ? kiForRecs(site).catch(() => null) : Promise.resolve(null),
   ]);
   const reportsElsewhere = settings.tracking.tracked && settings.tracking.status === 'active' && !settings.tracking.reportsToThisApp;
-  let rankNext: EngineAction | null = null;
-  const ns = rank?.payload.next_step as Record<string, unknown> | undefined;
-  if (rank && ns && (ns.text || ns.action)) {
-    rankNext = {
+  const rankNexts = rankNextsOf(rank);
+  return { search, rankings, content, technical, ai, backlinks, alerts, settings, rankNext: rankNexts[0] ?? null, rankNexts, reportsElsewhere, links, researchAt: research?.report.receivedAt ?? null, indexing, ki };
+}
+
+/**
+ * CR26 (INV_A A1): one engine action per ladder from the newest rank reports (latestRankReports). A step that names no page to run (wait_rung,
+ * wait_top, refill) carries the page it is about, so two ladders' steps never share a card id.
+ */
+export function rankNextsOf(reports: readonly { report: { receivedAt: string }; payload: Record<string, unknown> }[]): EngineAction[] {
+  const out: EngineAction[] = [];
+  for (const rank of reports) {
+    const ns = rank.payload.next_step as Record<string, unknown> | undefined;
+    if (!ns || !(ns.text || ns.action)) continue;
+    const body = (rank.payload.api_body as Record<string, unknown> | undefined) ?? null;
+    const waiting = Array.isArray(ns.waiting) ? (ns.waiting as Record<string, unknown>[]) : [];
+    out.push({
       source: 'rank_tracker',
       priority: 1,
       type: String(ns.action ?? 'next_rung'),
       action: String(ns.text ?? ns.action),
       why: `Ladder "${String(rank.payload.head_keyword ?? '')}": the tracker's recommended next step.`,
-      keyword: (rank.payload.api_body as Record<string, unknown> | undefined)?.keyword ? String((rank.payload.api_body as Record<string, unknown>).keyword) : null,
-      url: null,
+      keyword: body?.keyword ? String(body.keyword) : null,
+      url: !body?.keyword && waiting[0]?.url ? String(waiting[0].url) : null,
       receivedAt: rank.report.receivedAt,
-      apiBody: (rank.payload.api_body as Record<string, unknown>) ?? null,
-    };
+      apiBody: body,
+    });
   }
-  return { search, rankings, content, technical, ai, backlinks, alerts, settings, rankNext, reportsElsewhere, links, researchAt: research?.report.receivedAt ?? null, indexing, ki };
+  return out;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** 'YYYY-MM-DD' -> '3 Dec 2026' (client text) */
+const dayText = (d: string) => {
+  const m = String(d ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : String(d ?? '');
+};
+/** CR26: the facts behind a settle state, as one short evidence line */
+export function settleEvidence(st: Settle): string {
+  const f = st.facts;
+  return [
+    st.since ? `${st.changed_by === 'publish' ? 'published' : 'improved'} ${dayText(st.since)}` : '',
+    f.indexed === true ? 'in Google' : f.indexed === false ? 'not in Google yet' : '',
+    f.last_crawl ? `Google last read it ${dayText(f.last_crawl)}` : '',
+    f.impressions != null ? `${f.impressions} impressions in 28 days` : '',
+    f.position === 0 ? 'not in the top 50 yet' : f.position != null && f.position > 0 ? `position ${f.position}` : '',
+    f.links_in === 0 ? 'no internal links to it yet' : f.links_in != null ? `${f.links_in} internal link${f.links_in === 1 ? '' : 's'} to it` : '',
+  ].filter(Boolean).join(' · ');
 }
 
 const PAGE_TYPES = new Set<string>(PAGE_TYPE_VALUES);
@@ -230,6 +265,32 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
     prefill: { keyword: kw, ...(c.publishedUrl && urlOnHost(c.publishedUrl, site.domain) ? { existingPageUrl: c.publishedUrl } : {}), receiveReport: true, receiveContent: true },
   });
   const OWN_PAGE_NOTE = 'You already have a page for this search, so we improve it instead of writing a second one that would compete with it.';
+  // ---------- CR26 (client report 2026-11-26 I2, build section 207, contract C1): ONE settle rule ----------
+  // devaicon.com was told "Improve your page for "ai development companies"" (a paid re-write) 13 days after we published it with grade 100.
+  // Every card that would improve, rewrite or refresh a page asks SP.settle (the engine's rule, by address, any keyword: 28 days and Google's
+  // crawl after the change, at most 56). A settling page gets ONE card per page that says why (the facts) and until when, never a paid run;
+  // a page whose new version is already written waits for it (the Content items ask to publish or finish it), so it gets no card at all.
+  // The O1 exceptions never ask this rule: a draft to fix, a page to publish, index fixes, a redirect, anything the client must fix.
+  const settleLogs = x.content.items.map((c) => ({ keyword: c.keyword, source: c.source, status: c.status, published_url: c.publishedUrl, published_at: c.publishedAt, existing_page_url: c.existingPageUrl, started_at: c.startedAt }));
+  const settleOf = (url: string, position?: number | null): Settle => SP.settle(url, { logs: settleLogs, index_rows: x.indexing?.settle ?? [], now: Date.now(), position: position ?? null });
+  /** -> 'go' (advice as before), 'skip' (a new version is written and waits), or the wait card added (the advice it replaces in `was`) */
+  const settleGate = (url: string | null | undefined, was: string, position?: number | null): 'go' | 'skip' | 'held' => {
+    const u = String(url ?? '').trim();
+    if (!u || !urlOnHost(u, site.domain)) return 'go';
+    const st = settleOf(u, position);
+    if (!st.settling) return 'go';
+    if (st.changed_by === 'refresh_written') return 'skip';
+    add({
+      id: `settle:${pageKey(u)}`,
+      category: 'rankings',
+      priority: 'low',
+      title: `Give Google time with ${indexPath(u)}${st.until ? ` until ${dayText(st.until)}` : ''}`,
+      detail: `${st.why} Until then this is on hold: ${was.replace(/[.\s]+$/, '')}.`,
+      evidence: settleEvidence(st),
+      action: { label: 'Open rankings', page: 'rankings' },
+    }, { impact: null, confidence: 'rule', effort: 'hour', basis: '', reason: `nothing to change before ${st.until ? dayText(st.until) : 'its new version is live'}: Google is reading the last change` });
+    return 'held';
+  };
 
   // ---------- setup ----------
   if (!tracked)
@@ -315,6 +376,8 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
     // written -> nothing new here (the Content items below ask to finish or publish it)
     const own = q.page ? undefined : ownPageFor(q.query);
     if (own && !isLive(own)) continue;
+    const onPage1s = q.position <= 10;
+    if (settleGate(q.page || own?.publishedUrl, onPage1s ? `move "${q.query}" into the top 3` : `push "${q.query}" onto page one`, Math.round(q.position)) !== 'go') continue;
     add({
       id: `search:striking:${q.query}`,
       category: 'search',
@@ -353,7 +416,7 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
       basis: `${q.impressions} impressions at ${formatPercent(q.ctr, 1, true)} from position ${fmtPos(q.position)} (Search Console, last period), against a healthy ${formatPercent(CTR_AT.healthy, 0, true)}`,
     });
   const falling = queries.filter((q) => q.prevClicks >= 5 && q.clicks <= q.prevClicks * 0.5).sort((a, b) => b.prevClicks - b.clicks - (a.prevClicks - a.clicks)).slice(0, 3);
-  for (const q of falling)
+  for (const q of falling.filter((q) => settleGate(q.page, `recover the clicks lost on "${q.query}"`, Math.round(q.position)) === 'go'))
     add({
       id: `search:drop:${q.query}`,
       category: 'search',
@@ -379,7 +442,7 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   };
 
   // ---------- engine actions (weekly reports) ----------
-  const engine = [...(snap?.actions ?? []), ...(x.ai.report?.actions ?? []), ...(x.rankNext ? [x.rankNext] : [])];
+  const engine = [...(snap?.actions ?? []), ...(x.ai.report?.actions ?? []), ...(x.rankNexts ?? (x.rankNext ? [x.rankNext] : []))];
   // client report 2026-11-16 (issue 1): an AI question's page goes through the shared resolver, as on the AI visibility page (the question's
   // own search, never the panel topic; the AI target; "Improve <page>" when a page owns the search; nothing when its page exists)
   // CR17-G (Q3, wired by the integrator): the same inputs the AI visibility page decides with (the server's page list with moves followed,
@@ -398,6 +461,7 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
       // review 2026-11-16 L3: a page to improve that is not on this website (the form refuses it) makes the item a new answer page, its
       // label, page type and AI target all saying so
       const improve = ai.step === 'improve' && !!existing;
+      if (improve && settleGate(existing, splitTitle(a.action).title) !== 'go') continue;   // CR26: the page that answers it settles
       const prefill: Record<string, unknown> = { ...ai.run.prefill };
       if (!improve) {
         delete prefill.existingPageUrl;
@@ -450,6 +514,8 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
         ownTitle = `Improve your page for "${a.keyword}"`;
       }
     }
+    // CR26: a run that would improve a page settling is held (one wait card per page, with the facts and the date), never a paid run
+    if (!fixDraft && a.type !== 'publish' && action?.mode === 'keyword' && action.prefill?.existingPageUrl && settleGate(String(action.prefill.existingPageUrl), ownTitle || splitTitle(a.action).title) !== 'go') continue;
     if (!action && a.url) action = { label: 'Open', href: a.url };
     if (!action) action = a.source === 'ai_visibility' ? { label: 'Open AI visibility', page: 'ai' } : a.source === 'rank_tracker' ? { label: 'Open rankings', page: 'rankings' } : { label: 'Open search & traffic', page: 'search' };
     add({
@@ -457,7 +523,8 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
       category: cat,
       priority: a.priority <= 1 ? 'high' : a.priority === 2 ? 'medium' : 'low',
       title: ownTitle || splitTitle(a.action).title,
-      detail: [ownTitle ? '' : splitTitle(a.action).rest, a.why + ownNote].filter(Boolean).join(' '),
+      // CR26 (INV_A A2): a card the app retitles keeps the engine's own reason ("none of its pages is in the top 10 yet")
+      detail: [ownTitle ? a.action : splitTitle(a.action).rest, a.why + ownNote].filter(Boolean).join(' '),
       evidence: `from the ${a.source.replace('_', ' ')} report`,
       action,
     }, {
@@ -587,19 +654,24 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   // F-06: a rising search the website already has a page for: improve that page (live), or nothing new (a draft or a page not yet live)
   for (const tr of x.search.trends.filter((t) => /ris|up/i.test(t.direction) && t.changePct >= 50 && fits(t.keyword) && !(ownPageFor(t.keyword) && !isLive(ownPageFor(t.keyword)!))).slice(0, 2)) {
     const own = ownPageFor(tr.keyword);
+    if (own && settleGate(own.publishedUrl, `improve your page for the rising search "${tr.keyword}"`) !== 'go') continue;   // CR26
     const rising = tr.rising.length ? `Rising related searches: ${tr.rising.slice(0, 3).join(', ')}.` : 'Demand is growing; a timely page can capture it.';
     add({ id: `content:trend:${tr.keyword}`, category: 'content', priority: 'medium', title: `Rising search: "${tr.keyword}" (+${Math.round(tr.changePct)}%)`, detail: own ? `${rising} ${OWN_PAGE_NOTE}` : rising, action: own ? improveOwn(own, tr.keyword) : { label: 'Write a page', mode: 'keyword', prefill: { keyword: tr.keyword } }, ...(own ? {} : (() => { const a = ladderFor(tr.keyword); return a ? { secondary: a } : {}; })()) });
   }
 
   // ---------- rankings ----------
+  // CR26 (INV_B #17): a rung our content log shows published (its ladder row not updated yet, or published at a copy address) is not the next rung
+  const publishedRung = (ladderId: string, kw: string) => x.content.items.some((c) => isLive(c) && (!c.ladderId || c.ladderId === ladderId) && LRU.sameSearch(c.keyword, kw, site.country ?? ''));
   for (const l of x.rankings.ladders) {
-    const next = l.rungs.find((r) => r.status === 'planned');
+    const next = l.rungs.find((r) => r.status === 'planned' && !publishedRung(l.ladderId, r.keyword));
     const lastDone = [...l.rungs].reverse().find((r) => r.status !== 'planned');
     if (next && lastDone)
       add({ id: `rank:next:${l.ladderId}`, category: 'rankings', priority: 'medium', title: `Next rung of "${l.headKeyword}": ${next.keyword}`, detail: `Rung ${next.rung} of the ladder (${next.pageType || 'page'}). Each published rung adds internal links and topical authority for the head term. The pipeline writes it with the ladder's links and marks it, so the weekly pages move on.`, evidence: `${l.published} of ${l.pages} pages published`, action: { label: 'Open the ladder', page: `pipeline/ladders/${l.ladderId}` } });
   }
-  for (const k of x.rankings.keywords.filter((k) => k.previousPosition && k.latestPosition != null && (k.latestPosition === 0 || k.latestPosition - k.previousPosition >= 5)).slice(0, 3))
+  for (const k of x.rankings.keywords.filter((k) => k.previousPosition && k.latestPosition != null && (k.latestPosition === 0 || k.latestPosition - k.previousPosition >= 5)).slice(0, 3)) {
+    if (settleGate(k.url, `refresh the page for "${k.keyword}"`, k.latestPosition) !== 'go') continue;   // CR26: a fall right after a change waits
     add({ id: `rank:drop:${k.keyword}`, category: 'rankings', priority: 'medium', title: `"${k.keyword}" dropped`, detail: 'Check the ranking page and what moved above it.', evidence: `position ${k.previousPosition} to ${k.latestPosition === 0 ? 'out of the top 50' : k.latestPosition}`, action: { label: 'Refresh the page', mode: 'keyword', prefill: { keyword: k.keyword, ...(k.url && urlOnHost(k.url, site.domain) ? { existingPageUrl: k.url } : {}) } } });
+  }
 
   // ---------- keyword intelligence (On websites only: kiForRecs is null for Off and Trial) ----------
   for (const { rec, score } of kiRecommendations(x.ki)) add(rec, score);

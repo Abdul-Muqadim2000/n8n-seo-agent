@@ -2417,6 +2417,88 @@ const SP = (() => {
   const FRESH_DAYS = 14;
   return { FRESH_DAYS, MARKET_WORDS: LRU.CFG.market_words, sameSearch: (a, b, market) => LRU.sameSearch(a, b, market), marketKey: (k, market) => LRU.marketKey(k, market), ownPages, sitePages, siteModel, liveOf, copyOf, improvesOf, rowFor, sameSearchOwn, pageAction, consolidateText, serpIndex, serpSame, same, ownerOf, mayRefresh, consolidation, keptPage, measuresOf, isAiSource };
 })();
+
+// ---- CR26 (2026-11-26, devaicon.com "the tool writes the page and after some time says we should improve it"; build section 207, contract C1) ----
+// ONE settle rule for every path that advises or starts an improve / rewrite / refresh of a page. Production: the Rank Tracker told devaicon to
+// "improve" /services/ai-development-companies 13 days after we published it (grade 100), and techand's ERP guide was offered for a paid refresh
+// 7 days after our own striking refresh rewrote it. Four windows existed (28 / 60 / 90 days), keyed by keyword or by URL, and the rung step and
+// the app's cards had none. The rule (owner decision O1):
+//   a page changed by us or published (ANY keyword: the content log by address, a copy "-2" / "-copy" counted as its original, the address after
+//   SP.consolidation when the caller passes it; an improvement the client published, seo_index_pages.improved_at) is SETTLING for at least
+//   SETTLE.min_days (28) AND until Google crawled it after the change (seo_index_pages.last_crawl), at most SETTLE.max_days (56). With no index row
+//   (Search Console not connected, a page the daily check has not read yet) the 28 days alone apply. A new version of the page that is written and
+//   waiting to be published (or finished by hand, or being written right now) also holds it: nothing asks for a second one.
+// While settling, no path advises or starts an improvement of that address; the card says until when, with the facts (days, indexed, last crawl,
+// impressions, position, internal links in). The caller keeps the O1 exceptions: a fix the client must make (a broken page, noindex, blocked, a
+// quality-check failure, a wrong market) never asks this rule. Pure: the clock is ctx.now, no table, no network, no URL constructor.
+// ctx: { logs (content log rows), ladders (ladder rows), index_rows (seo_index_pages rows), now (ISO or ms), consolidation (SP.consolidation's
+// answer: its final() maps an address to the page kept), position (the page's position for its search, 0 = not in the top 50, optional) }
+// -> { settling, until 'YYYY-MM-DD' | '', since 'YYYY-MM-DD' | '', changed_by 'publish' | 'improve' | 'refresh_written' | '', facts { days,
+//      indexed, last_crawl, impressions, position, links_in }, why }
+SP.SETTLE = { min_days: 28, max_days: 56, writing_hours: 12 };
+SP.settle = (() => {
+  const S = (v) => String(v == null ? '' : v).trim();
+  const low = (v) => S(v).toLowerCase();
+  const arr = (v) => (Array.isArray(v) ? v : []).filter(x => x && typeof x === 'object');
+  const key = (u) => LRU.urlKey(u);
+  const DAY = 864e5;
+  const ts = (v) => { if (typeof v === 'number') return v; const t = Date.parse(S(v)); return Number.isFinite(t) ? t : NaN; };
+  const iso = (t) => (Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : '');
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const human = (t) => { const d = new Date(t); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); };
+  const num = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+  const finalOf = (u, c) => { const f = c && typeof c.final === 'function' ? S(c.final(S(u))) : ''; return f || S(u); };
+  const settle = (url, ctx) => {
+    const x = ctx || {}; const c = x.consolidation; const cfg = SP.SETTLE;
+    const now = Number.isFinite(ts(x.now)) ? ts(x.now) : Date.now();
+    const target = finalOf(url, c); const k = key(target);
+    const facts = { days: null, indexed: null, last_crawl: '', impressions: null, position: num(x.position), links_in: null };
+    const out = { settling: false, until: '', since: '', changed_by: '', facts, why: '' };
+    if (!k) return out;
+    // the page itself: its own address, the address it ends up at, or a copy of it ("-2" of this page counts as this page)
+    const isPage = (u) => { const s = S(u); if (!s) return false; if (key(s) === k || key(finalOf(s, c)) === k) return true;
+      const og = LRU.copyOf(s, [{ url: target, title: '' }]); return !!og && key(og) === k; };
+    let at = NaN, by = '';
+    const take = (t, b) => { if (Number.isFinite(t) && t <= now + DAY && (!Number.isFinite(at) || t > at)) { at = t; by = b; } };
+    let wait = NaN;   // a new version written and waiting (written / not_ready), or being written right now
+    for (const l of arr(x.logs)) { const st = low(l.status);
+      if (st === 'published' && isPage(l.published_url)) take(ts(l.published_at) || ts(l.started_at), S(l.existing_page_url) && isPage(l.existing_page_url) ? 'improve' : 'publish');
+      else if (S(l.existing_page_url) && isPage(l.existing_page_url) && !S(l.published_url)) { const t = ts(l.started_at);
+        if (['written', 'not_ready'].includes(st) || (['started', 'writing'].includes(st) && Number.isFinite(t) && now - t < cfg.writing_hours * 36e5)) { if (Number.isFinite(t) && !(t <= wait)) wait = t; else if (!Number.isFinite(wait)) wait = Number.isFinite(t) ? t : now; } } }
+    for (const r of arr(x.ladders)) if (low(r.status) === 'published' && isPage(r.target_url)) take(ts(r.published_at), 'publish');
+    const rows = arr(x.index_rows).filter(r => isPage(r.url)); const idx = rows.find(r => key(r.url) === k) || rows[0] || null;
+    if (idx) take(ts(idx.improved_at), 'improve');
+    const crawl = idx ? ts(idx.last_crawl) : NaN;
+    if (idx) { const st = low(idx.state); facts.indexed = st ? st === 'indexed' : null; facts.last_crawl = iso(crawl); facts.impressions = num(idx.impressions_28d);
+      facts.links_in = low(idx.linked_by) === 'unread' ? null : num(idx.linked_n); }
+    const hasIdx = !!idx && (!!S(idx.state) || Number.isFinite(crawl));
+    // the words of the facts, one sentence each
+    const google = () => { if (!idx) return '';
+      const more = [Number.isFinite(crawl) ? 'last read on ' + human(crawl) : '', facts.impressions != null ? facts.impressions + ' impressions in 28 days' : ''].filter(Boolean).join(', ');
+      const base = facts.indexed === true ? 'Google has it in search' : facts.indexed === false ? 'Google has not put it in search yet' : more ? 'Google knows it' : '';
+      return base ? base + (more ? ' (' + more + ')' : '') + '.' : ''; };
+    const posLine = () => (facts.position == null ? '' : facts.position === 0 ? 'It is not in the top 50 for its search yet.' : facts.position > 0 ? 'It is at position ' + facts.position + ' for its search.' : '');
+    const linkLine = () => (facts.links_in === 0 ? 'No other page of your website links to it yet: links from your related pages are the step that helps now.' : '');
+    if (Number.isFinite(at)) facts.days = Math.max(0, Math.floor((now - at) / DAY));
+    // a new version waiting to be published (newer than the last change) holds the page until it is live
+    if (Number.isFinite(wait) && !(Number.isFinite(at) && at >= wait)) {
+      out.settling = true; out.changed_by = 'refresh_written'; out.since = iso(wait); out.until = '';
+      out.why = ['A new version of this page is already written (' + human(wait) + ') and waits to be published or finished, so nothing else changes it before that version is live.', google(), posLine()].filter(Boolean).join(' ');
+      return out; }
+    if (!Number.isFinite(at)) { out.why = [google(), posLine()].filter(Boolean).join(' '); return out; }
+    out.since = iso(at); out.changed_by = by;
+    const minU = at + cfg.min_days * DAY, maxU = at + cfg.max_days * DAY;
+    const crawledAfter = Number.isFinite(crawl) && crawl >= at;
+    const untilT = (!hasIdx || crawledAfter) ? minU : (now < minU ? minU : maxU);
+    out.settling = now < minU || (hasIdx && !crawledAfter && now < maxU);
+    const head = (by === 'publish' ? 'This page was published on ' : 'This page was improved on ') + human(at) + ' (' + facts.days + ' day' + (facts.days === 1 ? '' : 's') + ' ago).';
+    const notRead = hasIdx && !crawledAfter ? 'Google has not read it since that change.' : '';
+    if (out.settling) { out.until = iso(untilT);
+      out.why = [head, google(), notRead, posLine(), linkLine(), 'Give Google time until ' + human(untilT) + ' before changing it' + (hasIdx && !crawledAfter && untilT === minU ? ' (longer if Google has not read it again by then, at most until ' + human(maxU) + ')' : '') + '.'].filter(Boolean).join(' '); }
+    else out.why = [head, google(), posLine(), linkLine()].filter(Boolean).join(' ');
+    return out; };
+  return settle;
+})();
 // ---- fit gate (2026-10-11, FIX_PLAN D4 / D8): ONE rule for keywords that no page of this website should target. Inlined by the build
 // (the FIT_GATE placeholder) into Analyze Keywords (full report: keyword gap, easy wins, opportunities), Rank Keywords (discovery), Ladder Pool /
 // Ladder Plan (ladder rungs and the main keyword), Relevance Chunks (the brands the AI screen is told about) and Brief Context (the hub
@@ -3409,6 +3491,9 @@ let queryRows = []; try { queryRows = $('Load Query History (Tracker)').all().ma
 // refresh that page)" for a rung our own check had stopped (AVOID). A paused or archived ladder gets no write advice.
 let settingsRowsT = []; try { settingsRowsT = $('Load Ladder Settings (Tracker)').all().map(i => i.json).filter(r => r && r.ladder_id && !r.error); } catch (e) {}
 const ladderStateOf = (id) => { const r = settingsRowsT.find(x => x.ladder_id === id); const st = String((r || {}).status || '').toLowerCase(); return ['paused', 'archived'].includes(st) ? st : ''; };
+// CR26 (section 207, contract C1): Google's own state of each page (seo_index_pages: indexed, last crawl, impressions, internal links in, the
+// client's own improvement), so the settle rule (SP.settle) can say "give Google time until <date>" with the facts, and wait for Google's crawl
+let idxRowsT = []; try { idxRowsT = $('Load Index Pages (Tracker)').all().map(i => i.json).filter(r => r && r.url && !r.error); } catch (e) {}
 let pageRows = []; try { pageRows = $('Load Pages (Tracker)').all().map(i => i.json).filter(r => r && r.site_id && r.url && !r.error); } catch (e) {}
 const modelFor = (domain) => SM.from({ site_id: 'site_' + normD(domain).replace(/[^a-z0-9]+/g, '-'), domain: normD(domain) },
   { pages: pageRows.filter(r => r.site_id === 'site_' + normD(domain).replace(/[^a-z0-9]+/g, '-')) });
@@ -3570,6 +3655,27 @@ for (const [id, items] of byLadder) {
     if (m && !SP.mayRefresh(m.url, r.keyword, { ...ownT, market: ownT.market, source: 'ladder' }).ok) return null;   // CR23 (D10): never another search's page (another rung's, our page for another search)
     return (m && ukeyT(m.url) !== ukeyT(r.target_url) && !MV.samePage(m.url, r.target_url, movesT)) ? m : null; };
   const liveOf = (r) => { const lr = rowOf(r.keyword); return r.status === 'published' || !!logOf(r.keyword) || lr.page_exists === true || lr.page_exists === 'true' || r.current > 0 || !!coveredBy(r); };
+  // ---- CR26 (section 207, contract C1, client report 2026-11-26 I2): ONE settle rule (SP.settle) for the rung step and the main page ----
+  // devaicon.com: "ai development companies" (published 2026-11-05, grade 100) was "Work on rung 2 ... Write or improve" 13 days later, and the app
+  // made it a paid "Improve the existing page". techand.ai: the ERP guide our own striking refresh rewrote on 2026-11-19 (under another keyword)
+  // was offered again on 2026-11-26. A page changed by us or published (ANY keyword, by address after the consolidation, a "-2" copy counted as
+  // its original) settles for 28 days and until Google crawled it after the change (at most 56): it is listed as waiting, with its facts and
+  // the date, never "write or improve"; when every page of the rung is waiting the step is `wait_rung`. A page already in the top 10 is not
+  // part of "write or improve" either (techand "ms 365 erp" at #5 was listed).
+  const idxDomT = idxRowsT.filter(r => normD(r.domain) === normD(head.domain) || String(r.site_id || '') === sidF);
+  let consT = null; try { consT = SP.consolidation({ pages: pageRows.filter(r => r.site_id === sidF), logs: logDomRows, ladders: ladDomRows, settings: settingsRowsT, market: String(head.country || ''), index: idxDomT, domain: normD(head.domain) }); } catch (e) { consT = null; }
+  const settleT = (url, pos) => SP.settle(url, { logs: logDomRows, ladders: ladDomRows, index_rows: idxDomT, now: nowCheck, consolidation: consT, position: pos });
+  const yesT = (v) => v === true || v === 'true';
+  /** the live addresses advice about a rung page would touch: the page that answers it (the advice names it), our publish of it, its row's page
+   *  when it exists (none for a page not written yet) */
+  const pageUrlsOf = (r) => { const c = coveredBy(r); const l = logOf(r.keyword); const lr = rowOf(r.keyword); const st = String(lr.status || r.status || '').toLowerCase();
+    const us = [c ? c.url : '', l && l.published_url ? String(l.published_url) : '', (st === 'published' || yesT(lr.page_exists)) ? String(lr.target_url || r.target_url || '') : ''].filter(Boolean);
+    return us.filter((u, i) => us.findIndex(v => ukeyT(v) === ukeyT(u)) === i); };
+  const posOfT = (r) => (Number.isFinite(Number(r.current)) && Number(r.current) >= 0 ? Number(r.current) : null);
+  /** the first of those addresses that is settling -> { url, ...SP.settle }, else the first address's reading (settling false), else null */
+  const settleOfRow = (r) => { const us = pageUrlsOf(r); let first = null; for (const u of us) { const st = settleT(u, posOfT(r)); if (st.settling) return { url: u, ...st }; if (!first) first = { url: u, ...st }; } return first; };
+  const settleRow = (r) => { const st = settleOfRow(r); return st && st.settling ? { keyword: r.keyword, url: st.url, rung: r.rung, until: st.until, since: st.since, changed_by: st.changed_by, facts: st.facts, why: st.why } : null; };
+  const pathT = (u) => String(u || '').replace(/^https?:\/\/[^\/]+/i, '') || '/';
   const writtenOf = (kw) => writtenLog.some(l => normK(l.keyword) === normK(kw) && (!l.domain || normD(l.domain) === normD(head.domain)));   // R1
   const notReadyOf = (kw) => (writtenOf(kw) ? null : notReadyLog.filter(l => normK(l.keyword) === normK(kw) && (!l.domain || normD(l.domain) === normD(head.domain))).sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)))[0]) || null;   // R111
   const fixText = (kw) => { const l = notReadyOf(kw); const why = String((l && l.qa_reasons) || '').split(/;\s+/).filter(Boolean).slice(0, 2).join('; ');
@@ -3589,8 +3695,12 @@ for (const [id, items] of byLadder) {
   const lstT = LRU.ladderState(ladderRows.filter(l => l.ladder_id === id).map(lr => { const st = String(lr.status || '').toLowerCase();
     return { keyword: lr.keyword, rung: lr.rung, status_note: lr.status_note, status: asideKw.has(lr.keyword) ? 'set_aside' : ['stopped', 'failed', 'set_aside'].includes(st) ? st
       : st === 'merged' || st === 'archived' ? 'merged' : !st || st === 'planned' ? (logOf(lr.keyword) ? 'published' : 'planned') : st }; }), { won: done });
-  const mainRecent = topRow ? (pubLog.filter(l => normK(l.keyword) === normK(topRow.keyword) && (!l.domain || normD(l.domain) === normD(head.domain)) && String(l.published_at || ''))
-    .map(l => String(l.published_at)).filter(t => Number.isFinite(Date.parse(t)) && Date.parse(nowCheck) - Date.parse(t) < 28 * 864e5 && Date.parse(t) <= Date.parse(nowCheck) + 864e5).sort().pop() || '') : '';
+  // CR26 (section 207): the main page's window is the settle rule keyed by its ADDRESS (CR23-L matched the main keyword only, so techand's ERP
+  // guide rewritten under another keyword on 11-19 was not "recent")
+  const settleTop = topRow ? settleOfRow(topRow) : null;
+  const topUrlT = settleTop ? settleTop.url : '';
+  const mainRecent = settleTop && settleTop.settling ? (settleTop.since || String(nowCheck).slice(0, 10)) : '';
+  const mainUntil = settleTop && settleTop.settling ? settleTop.until : '';
   if (ladderState) next = { action: 'paused', rung: 4, main_page: mainLive ? 'live' : 'planned', reason: ladderState === 'archived' ? 'archived' : 'paused_by_owner',
     text: (ladderState === 'archived' ? 'This ladder is archived' : 'This ladder is paused') + ' on your Pipeline page, so none of its pages is written or asked for'
       + (ladderState === 'archived' ? '.' : ' until you resume it.') + ' The pages that are already live keep being checked.', pages: [] };
@@ -3611,20 +3721,32 @@ for (const [id, items] of byLadder) {
   else if (lstT.exhausted) next = { action: 'refill', rung: 0, main_page: mainLive ? 'live' : mainWritten ? 'written' : 'planned', left_out: lstT.left_out,
     text: 'Nothing is left to write in this ladder: ' + lstT.left_out + ' planned page' + (lstT.left_out === 1 ? ' was' : 's were') + ' left out ('
       + ['stopped', 'set_aside', 'failed'].flatMap(k => lstT.closed[k].map(c => '"' + c.keyword + '": ' + (k === 'stopped' ? 'our check advised against it' : k === 'failed' ? 'its writing stopped without a result' : 'not the right search for this ladder'))).join('; ')
-      + '). ' + (mainRecent ? 'The main page was last published or improved on ' + mainRecent.slice(0, 10) + ', so give Google a few weeks to read it again before changing it. ' : '')
+      + '). ' + (mainRecent ? (settleTop.changed_by === 'refresh_written' ? 'A new version of the main page is written and waits to be published, so it is not changed again before that version is live. ' : 'The main page was last published or improved on ' + mainRecent.slice(0, 10) + ', so give Google time to read it again' + (mainUntil ? ' (until ' + mainUntil + ')' : '') + ' before changing it. ') : '')
       // REVIEW_ENGINE L6 (CR23 fix round): a live main page that was not improved lately is one of the ways forward (PLAN D7 (2)), so the
       // "improve the main page" advice the refill replaced is still offered
       + (mainLive && !mainRecent ? 'Improve the main page, choose new supporting pages, plan the ladder again from your keyword research, or stop it here' : 'Choose new supporting pages, plan the ladder again from your keyword research, or stop it here')
       + ': the ways forward are on the ladder\'s page in the app.', pages: [] };
   else if (pending) {
-    const target = rowsK.filter(x => x.rung === pending.rung && !holdKw.has(x.keyword));   // R16: never ask for a page we should not write; section 189: nor one our check stopped
-    next = { action: 'write_rung_' + pending.rung, rung: pending.rung, main_page: mainLive ? 'live' : mainWritten ? 'written' : 'planned',
+    // R16: never ask for a page we should not write; section 189: nor one our check stopped; CR26: nor one already in the top 10
+    const cand = rowsK.filter(x => x.rung === pending.rung && !holdKw.has(x.keyword) && !(Number(x.current) > 0 && Number(x.current) <= 10));
+    // CR26 (section 207): a page published or improved recently waits for Google (SP.settle), with its facts and its date
+    const waitingT = cand.map(settleRow).filter(Boolean);
+    const waitKw = new Set(waitingT.map(w => w.keyword));
+    const target = cand.filter(t => !waitKw.has(t.keyword));
+    const untilR = waitingT.map(w => w.until).filter(Boolean).sort()[0] || '';
+    const rungHead = 'Rung ' + pending.rung + ': ' + (pending.top10 ? pending.top10 + ' of ' + pending.pages + ' pages are in the top 10. ' : 'none of its pages is in the top 10 yet. ');
+    const waitText = (w) => '"' + w.keyword + '" (' + pathT(w.url) + '): ' + w.why;
+    if (!target.length && waitingT.length) next = { action: 'wait_rung', rung: pending.rung, main_page: mainLive ? 'live' : mainWritten ? 'written' : 'planned', until: untilR,
+      text: rungHead + (waitingT.length === 1 ? 'Its page was' : 'Its pages were') + ' published or improved recently, so Google gets time to read ' + (waitingT.length === 1 ? 'it' : 'them') + ' before anything changes. '
+        + waitingT.map(waitText).join(' ') + ' The weekly check keeps following ' + (waitingT.length === 1 ? 'its position' : 'their positions') + '.', pages: [], waiting: waitingT };
+    else next = { action: 'write_rung_' + pending.rung, rung: pending.rung, main_page: mainLive ? 'live' : mainWritten ? 'written' : 'planned', ...(waitingT.length ? { waiting: waitingT, until: untilR } : {}),
       text: 'Work on rung ' + pending.rung + ': ' + (pending.top10 ? pending.top10 + ' of ' + pending.pages + ' pages are in the top 10. ' : 'none of its pages is in the top 10 yet. ') + 'Write or improve: ' + target.map(t => { const c = coveredBy(t);
         return '"' + t.keyword + '"' + (() => { const nr = notReadyOf(t.keyword); const st = SM.pageStep({ keyword: t.keyword, covered_url: c ? c.url : '', written: ['writing', 'written', 'not_ready'].includes(t.status) && writtenOf(t.keyword), not_ready: !!nr, reasons: nr ? nr.qa_reasons : '', started: t.status === 'writing' });   // C-7: one page state, the Site Tracker's too
-          return st.text ? ' (' + st.text + ')' : ''; })(); }).join(', ') + '.',
+          return st.text ? ' (' + st.text + ')' : ''; })(); }).join(', ') + '.'
+        + (waitingT.length ? ' Waiting for Google, changed recently: ' + waitingT.map(w => '"' + w.keyword + '"' + (w.until ? ' until ' + w.until : ' (a new version waits to be published)')).join(', ') + '.' : ''),
       pages: target.map(t => { const c = coveredBy(t); return c ? { ...pageOf(t), status: 'improve', target_url: c.url, covered_by: c.url } : pageOf(t); }) };
-  } else if (mainRecent && mainLive) next = { action: 'wait_top', rung: 4, main_page: 'live',   // CR23-L: improved in the last 4 weeks: never "improve it" again yet
-      text: 'The main page "' + head.keyword + '" was last published or improved on ' + mainRecent.slice(0, 10) + ': Google needs a few weeks to read it again, so nothing more is asked of it before ' + new Date(Date.parse(mainRecent) + 28 * 864e5).toISOString().slice(0, 10) + '. The weekly check keeps following its position.', pages: [] };
+  } else if (mainRecent && mainLive) next = { action: 'wait_top', rung: 4, main_page: 'live', until: mainUntil,   // CR23-L / CR26: changed recently (SP.settle, by address): never "improve it" again yet
+      text: 'The main page "' + head.keyword + '": Google needs a few weeks to read it again after its last change, so nothing more is asked of it yet. ' + settleTop.why + ' The weekly check keeps following its position.', pages: [], waiting: [{ keyword: topRow.keyword, url: topUrlT, rung: 4, until: settleTop.until, since: settleTop.since, changed_by: settleTop.changed_by, facts: settleTop.facts, why: settleTop.why }] };
   else { const cTop = topRow ? coveredBy(topRow) : null;   // D11: the page that answers the main keyword may be one the site already had
     next = { action: 'improve_top', rung: 4, main_page: 'live',
       text: (allIn ? 'Every rung is in the top 10 and the main page is live' : 'The main page is live') + ': improve the main page "' + head.keyword + '"' + (cTop ? ' — it is ' + cTop.url + ', the page the site already has for this search' : '') + (() => { const ru = String((topRow && topRow.url) || ''), rp = topRow ? Number(topRow.current) : 0;   // C-13: the page Google ranks, when it is another one

@@ -6,6 +6,8 @@
 // workflow read the same facts; the brief is given the host and the name (never the bare domain).
 /*__SITE_MODEL__*/
 /*__SERP_URL__*/
+/*__LADDER_RULES__*/
+/*__SITE_PAGES__*/
 /*__SITE_STATS__*/
 /*__PAGE_WATCH__*/
 // G12 / G29 (2026-10-13, FIX_PLAN): the events of the period are marked for every chart (pages published, audit fixes, Google
@@ -240,12 +242,23 @@ return sites.map((s, idx) => {
   if (hostSplit) actions.push({ priority: 2, type: 'host_split', keyword: '', url: SM.siteUrl(model, '/'),
     action: 'Make Google use ' + hostSplit.site_home + ': submit the sitemap on ' + hostSplit.site_home + ' in Search Console (in place of one on ' + hostSplit.google_home + '), change the internal links that still point at ' + hostSplit.google_home + ', keep the redirects, and watch these pages move over.',
     why: hostSplit.pages.length + ' inspected page(s) are shown by Google under ' + hostSplit.google_home + ' (its chosen canonical), e.g. ' + hostSplit.pages[0].google_canonical + '.' });
-  for (const q of ((gsc && gsc.striking) || []).filter(q => !isGoneUrl(q.page)).slice(0, 3)) actions.push({ priority: 2, type: 'striking', action: 'Push "' + q.query + '" from #' + r1(q.position) + ' into the top 3: expand ' + (q.page || 'the ranking page') + ' with the missing sub-topics, add an FAQ and 2-3 internal links to it.', why: q.impressions + ' impressions in 28 days at position ' + r1(q.position) + ' (' + q.clicks + ' clicks); a top-3 spot typically triples the clicks.', keyword: q.query, url: q.page || '', api_body: pageBody(q.query, q.page, 'Service Page') });
-  for (const q of ((gsc && gsc.ctr_gaps) || []).filter(q => !isGoneUrl(q.page)).slice(0, 2)) actions.push({ priority: 2, type: 'ctr', action: 'Rewrite the title and meta description of ' + (q.page || 'the ranking page') + ' for "' + q.query + '" (lead with the outcome and a number).', why: 'Position ' + r1(q.position) + ' with ' + q.impressions + ' impressions but CTR ' + (q.ctr * 100).toFixed(1) + '% vs about ' + Math.round(q.expected_ctr * 100) + '% expected.', keyword: q.query, url: q.page || '' });
+  // CR26 (section 207, contract C1, client report 2026-11-26 I2): a page we published or improved recently (any keyword, by address; a copy counts
+  // as its original; a new version written and waiting) settles (SP.settle: 28 days and Google's crawl, at most 56). No striking / title / decay
+  // rewrite of it is advised meanwhile: one `settling` line per page says until when and why. The weekly report reads the content log only here
+  // (no index rows): the 28-day floor and a written version waiting.
+  const logsSettle = logRowsAll.filter(r => r.site_id === s.site_id || normD(r.domain) === s.domain);
+  const settleS = new Map(); const settleOfS = (u) => { const k = ukeyQ(u); if (!settleS.has(k)) settleS.set(k, SP.settle(u, { logs: logsSettle, now: new Date().toISOString() })); return settleS.get(k); };
+  const settledNote = new Set();
+  const settlingPage = (u) => { if (!u) return false; const st = settleOfS(u); if (!st.settling) return false;
+    if (!settledNote.has(ukeyQ(u))) { settledNote.add(ukeyQ(u)); actions.push({ priority: 4, type: 'settling', keyword: '', url: u,
+      action: 'Give Google time with ' + u + (st.until ? ' until ' + st.until : '') + ': it changed recently, so it is not rewritten again yet.', why: st.why }); }
+    return true; };
+  for (const q of ((gsc && gsc.striking) || []).filter(q => !isGoneUrl(q.page) && !settlingPage(q.page)).slice(0, 3)) actions.push({ priority: 2, type: 'striking', action: 'Push "' + q.query + '" from #' + r1(q.position) + ' into the top 3: expand ' + (q.page || 'the ranking page') + ' with the missing sub-topics, add an FAQ and 2-3 internal links to it.', why: q.impressions + ' impressions in 28 days at position ' + r1(q.position) + ' (' + q.clicks + ' clicks); a top-3 spot typically triples the clicks.', keyword: q.query, url: q.page || '', api_body: pageBody(q.query, q.page, 'Service Page') });
+  for (const q of ((gsc && gsc.ctr_gaps) || []).filter(q => !isGoneUrl(q.page) && !settlingPage(q.page)).slice(0, 2)) actions.push({ priority: 2, type: 'ctr', action: 'Rewrite the title and meta description of ' + (q.page || 'the ranking page') + ' for "' + q.query + '" (lead with the outcome and a number).', why: 'Position ' + r1(q.position) + ' with ' + q.impressions + ' impressions but CTR ' + (q.ctr * 100).toFixed(1) + '% vs about ' + Math.round(q.expected_ctr * 100) + '% expected.', keyword: q.query, url: q.page || '' });
   // B4-1 / B4-3 (2026-10-15, benchmark area 4): a decaying page is a TESTED, SEASONALLY CHECKED judgement, it is ranked by the
   // clicks actually lost, it says which KIND of fall it is (the work differs), and — unlike before — it ships the body that
   // writes the refresh, so the owner can act on it the way they can act on a striking-distance query.
-  for (const p of ((gsc && gsc.decaying_pages) || []).filter(p => !isGoneUrl(p.page)).slice(0, 2)) { const q = topQueryOf(p.page);
+  for (const p of ((gsc && gsc.decaying_pages) || []).filter(p => !isGoneUrl(p.page) && !settlingPage(p.page)).slice(0, 2)) { const q = topQueryOf(p.page);
     actions.push({ priority: 2, type: 'decay',
       action: p.kind === 'clickthrough'
         ? 'Rewrite the title and description of ' + p.page + ' first: it is still shown as often, and fewer people click it. Refresh the page itself only if that does not bring the clicks back.'

@@ -78,6 +78,7 @@ module.exports = async (ctx) => {
       if (e.air) { const us = r.picks.map(p => String(p.existing_page_url || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '')).filter(Boolean);
         check(c.name + ': no page address is written twice in one run', new Set(us).size === us.length, J(us)); }
       // CR23-F: a page changed by an earlier run names that run ("a page for ... already changed ... on <day>"), not this week's plan
+      if (e.settling) check(c.name + ': CR26 (section 207) the refreshes of a page that settles are listed in settling, never picked or suggested', e.settling.every(k => (f.settling || []).some(x => x.keyword === k && x.why) && !(f.suggestions || []).some(x => x.keyword === k)), J(f.settling || []));
       if (e.held_reason) check(c.name + ': the suggestions held because this week\'s plan already covers their page or search say why', e.held_reason.every(k => (f.suggestions || []).some(x => x.keyword === k && /already (rewrites|targets|changed)/.test(x.why) && !EMDASH.test(x.why))), J((f.suggestions || []).map(x => [x.keyword, x.why.slice(-140)])));
       if (e.protect_reason) check(c.name + ': the suggestions that rewrite a protected page say why', e.protect_reason.every(k => (f.suggestions || []).some(x => x.keyword === k && /AI answers cite this page/.test(x.why))), J((f.suggestions || []).map(x => [x.keyword, x.why.slice(-120)])));
       if (e.same_as_stripped) { const r0 = await planCase(stripAir(c));

@@ -81,9 +81,8 @@ export const CADENCE = {
   wonChecks: 4,
   wonPosition: 3,
   suggestions: 5,
-  /** v4.16 (B4-3): refreshes of decaying pages offered in one week, and the days a page is left to settle after any refresh */
+  /** v4.16 (B4-3): refreshes of decaying pages offered in one week (CR26: a page left to settle after a change is SP.settle's, no window here) */
   decayPerWeek: 2,
-  decayRefreshDays: 60,
   /** R-K7: outside a cycle, the pages started in the last 6 days count as this week's */
   cycleWindowDays: 6,
   /** mirrors Cadence_Plan.js `in_flight_hours` (2; 8 when the writing-slot gate of plan P1 ships) */
@@ -318,6 +317,8 @@ export interface CadenceInput {
   aiPagesPerMonth?: number;
   /** the website's page inventory (seo_pages) */
   pages?: SitePageRow[];
+  /** CR26 (section 207): Index coverage's rows (seo_index_pages: indexed, last crawl, improved_at) for the settle rule; absent = the 28-day floor alone */
+  indexRows?: Record<string, unknown>[];
   /** what the website sells (the site model: what the client declared and what the weekly crawl read) */
   services?: string[];
   /** F-KW: what the CLIENT said they sell ("What do you sell?"), kept apart: only these (and the client's ladders) make a keyword "in topic" at levels 1-2 */
@@ -473,6 +474,8 @@ export interface CadencePlan {
   coveredByLivePages: Array<{ keyword: string; source: QueueItem['source']; url: string }>;
   /** CR23 (D9): refreshes held because the page belongs to another search (they wait as suggestions for a page of their own) */
   ownerHeld?: Array<{ keyword: string; source: QueueItem['source']; url: string; ownerSearch: string }>;
+  /** CR26 (section 207, contract C1): refreshes held while their page settles after a change (SP.settle): until when, and why */
+  settling?: Array<{ keyword: string; source: QueueItem['source']; url: string; until: string; since: string; changedBy: string; why: string }>;
   /** the AI pages of the month */
   aiPages: { perMonth: number; usedThisMonth: number; thisWeek: boolean; onTop: boolean };
   /** AIR (on only; absent for a website that is off or in shadow): the reserved AI ranking page, the topic verdicts the reserved slot honoured,
@@ -626,10 +629,42 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   // CR23 fix round (REVIEW_ENGINE H3 / M1, mirror of Cadence_Plan.js): the check knows the item's source (only an AI question may use the
   // question rule); a held item is marked so it is never "covered" by the very page it was held off
   const ownerHold = (o: Cand, mr: ReturnType<typeof SP.mayRefresh>) => ownerHeld.push({ ...o, existingPageUrl: '', ownerHeld: true, ownerUrl: o.existingPageUrl, ownerSearch: mr.owner ? mr.owner.search : '', why: `${o.why}; ${mr.why}` });
+  // CR26 (section 207, contract C1, mirror of Cadence_Plan.js): ONE settle rule. A page we published or improved (any keyword, by address; a copy
+  // counts as its original; the client's own improvement; a new version written and waiting) is never refreshed on its own for 28 days and until
+  // Google crawled it after the change (at most 56). Every refresh source asks SP.settle; what it holds is listed in `settling`. An item the
+  // client approved is not held.
+  const settleMemo = new Map<string, ReturnType<typeof SP.settle>>();
+  const settling: NonNullable<CadencePlan['settling']> = [];
+  const idxSite = (input.indexRows ?? []).filter((r) => r && r.url && (!r.site_id || r.site_id === siteId) && (!r.domain || normD(S(r.domain)) === domain));
+  const settleOf = (u: string) => {
+    const k = S(u).toLowerCase();
+    if (!settleMemo.has(k)) settleMemo.set(k, SP.settle(u, { logs: slog as unknown as Record<string, unknown>[], ladders: lrows as unknown as Record<string, unknown>[], index_rows: idxSite, now: atIso }));
+    return settleMemo.get(k)!;
+  };
+  // a new version waiting: the content-log row that holds the page (its keyword and day name it in the reason)
+  const waitingVersion = (u: string) =>
+    slog
+      .filter((l) => !S(l.published_url) && ['written', 'not_ready', 'started', 'writing'].includes(S(l.status)) && LRU.urlKey(S(l.existing_page_url)) === LRU.urlKey(u))
+      .sort((a, b) => S(b.started_at).localeCompare(S(a.started_at)))[0] ?? null;
+  const settleWhy = (u: string, st: ReturnType<typeof SP.settle>) => {
+    if (st.changed_by !== 'refresh_written') return st.why;
+    const l = waitingVersion(u);
+    if (!l) return st.why;
+    return `a new version of ${u} for "${l.keyword}" is ${['started', 'writing'].includes(S(l.status)) ? 'being written (started ' : 'already written ('}${S(l.started_at).slice(0, 10)}) and waits to be published, so nothing else changes the page before that version is live`;
+  };
+  /** true (and listed) when the item's page is settling (APPROVALS FIRST keeps every hold for an approval too: the engine reports it) */
+  const settleHold = (o: { keyword: string; source: QueueItem['source']; existingPageUrl: string }) => {
+    if (!o.existingPageUrl) return false;
+    const st = settleOf(o.existingPageUrl);
+    if (!st.settling) return false;
+    if (!settling.some((x) => norm(x.keyword) === norm(o.keyword) && x.url === o.existingPageUrl)) settling.push({ keyword: o.keyword, source: o.source, url: o.existingPageUrl, until: st.until, since: st.since, changedBy: st.changed_by, why: settleWhy(o.existingPageUrl, st) });
+    return true;
+  };
+  // the ownership check first: an item held off another search's page becomes a page of its own (it rewrites nothing, so it does not wait)
   const pushOwned = (list: Cand[], o: Cand) => {
     const mr = o.existingPageUrl ? SP.mayRefresh(o.existingPageUrl, o.keyword, { ...ownC, market: marketC, source: o.source }) : null;
-    if (!mr || mr.ok) list.push(o);
-    else ownerHold(o, mr);
+    if (mr && !mr.ok) ownerHold(o, mr);
+    else if (!settleHold(o)) list.push(o);
   };
   const serpFor = (kw: string): string[] => {
     const h = prevReading(allRanks, { keyword: kw, domain, before: nowIso, withSnapshot: true });
@@ -872,7 +907,6 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   const pageKey = (u: unknown) => S(u).toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
   const invRows = (input.pages ?? []).filter((p) => p && p.url && (!p.site_id || p.site_id === siteId));
   const decayRows = invRows.filter((r) => S(r.decay_state) === 'decaying');
-  const touchedRecently = new Set(slog.filter((l) => l.existing_page_url && at - ms(l.started_at) < CADENCE.decayRefreshDays * 864e5).map((l) => pageKey(l.existing_page_url)));
   const topQueryRow = (r: SitePageRow) => {
     let best: { query: string; impressions: number } | null = null;
     for (const q of queriesOf(r)) {
@@ -884,7 +918,7 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   };
   const decayCands = decayRows
     .map((r) => ({ row: r, q: topQueryRow(r), lost: num(r.decay_lost) }))
-    .filter((x) => x.q && !touchedRecently.has(pageKey(x.row.url)) && !recent.has(norm(x.q.query)) && !ladderKw.has(norm(x.q.query)))
+    .filter((x) => x.q && !recent.has(norm(x.q.query)) && !ladderKw.has(norm(x.q.query)) && !settleHold({ keyword: x.q!.query, source: 'decay', existingPageUrl: S(x.row.url) })) // CR26: SP.settle, not a 60-day window
     .sort((a, b) => b.lost - a.lost)
     .slice(0, CADENCE.decayPerWeek);
   const item = (o: Omit<Cand, 'itemKey' | 'auto' | 'estUsd' | 'ladder'> & { ladder?: QueueItem['ladder'] }): Cand => ({ ladder: null, ...o, itemKey: cycleNorm(o.keyword), auto: false, estUsd: estPageUsd });
@@ -970,9 +1004,8 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   const isAutoAi = (l: ContentLogRow) => isAi(l) && (!S(l.request_id) || /^cad_/.test(S(l.request_id))); // a row with no run id is an older cadence row
   const aiUsed = slog.filter((l) => isAutoAi(l) && S(l.started_at).slice(0, 7) === atIso.slice(0, 7)).length;
   const aiThisWeek = slog.some((l) => isAutoAi(l) && at - ms(l.started_at) < 6 * 864e5);
-  const refreshedRecently = new Set(slog.filter((l) => l.existing_page_url && at - ms(l.started_at) < 60 * 864e5).map((l) => pageKey(l.existing_page_url)));
-  // F-38 (AIR P3, the engine's Cadence_Plan.js): a page the agent PUBLISHED in the same 60 days is as fresh as one it refreshed, so no AI refresh of it yet
-  for (const l of slog) if (l.published_url && l.published_at && at - ms(l.published_at) < 60 * 864e5) refreshedRecently.add(pageKey(l.published_url));
+  // F-38 (AIR P3) / CR26 (section 207, the engine's Cadence_Plan.js): a page refreshed or PUBLISHED recently is settling (SP.settle by address): no AI refresh of it yet
+  const refreshedRecently = { has: (u: string) => settleHold({ keyword: '', source: 'ai_refresh', existingPageUrl: u }) };
   // client reports 2026-11-16 (devaicon.com, INV1 F7; the engine's Cadence_Plan.js): a question is a ladder page's search only when it IS the same
   // search (LRU.sameQuestion: scaffolding out, plurals folded, places as their market), or the ladder's main page when the question carries every
   // word of its main keyword (LRU.coversHead). The old rule stripped every head word and folded on one shared word ("companies").
@@ -994,7 +1027,8 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   const aiTargets = (input.aiTargets ?? []).filter((t) => t && t.target_id && t.status === 'queued' && (!t.site_id || t.site_id === siteId));
   const aiQueue: Cand[] = [];
   const isAirTarget = (t: AiTargetRow) => S(t.origin) === 'ai_rank';
-  const aiEligible = (t: AiTargetRow) => !!t.keyword && !(t.kind !== 'refresh' && ladderFor(t)) && (t.kind === 'refresh' ? !!t.page_url && !refreshedRecently.has(pageKey(t.page_url)) : !recent.has(norm(t.keyword)) && !ladderKw.has(norm(t.keyword)));
+  const aiEligible = (t: AiTargetRow) => !!t.keyword && !(t.kind !== 'refresh' && ladderFor(t)) && (t.kind === 'refresh' ? !!t.page_url && !refreshedRecently.has(t.page_url) : !recent.has(norm(t.keyword)) && !ladderKw.has(norm(t.keyword)));
+  for (const t of aiTargets) if (t.kind === 'refresh' && t.page_url && settleOf(t.page_url).settling) settleHold({ keyword: t.keyword || t.question || '', source: 'ai_refresh', existingPageUrl: t.page_url });
   const aiCandOf = (t: AiTargetRow): Cand =>
     item({
       keyword: t.keyword,
@@ -1007,7 +1041,7 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     });
   for (const t of aiTargets
     .filter((t) => !(airReserve && isAirTarget(t)))
-    .filter((t) => t.keyword && !(t.kind !== 'refresh' && ladderFor(t)) && (t.kind === 'refresh' ? !!t.page_url && !refreshedRecently.has(pageKey(t.page_url)) : !recent.has(norm(t.keyword)) && !ladderKw.has(norm(t.keyword))))
+    .filter((t) => t.keyword && !(t.kind !== 'refresh' && ladderFor(t)) && (t.kind === 'refresh' ? !!t.page_url && !refreshedRecently.has(t.page_url) : !recent.has(norm(t.keyword)) && !ladderKw.has(norm(t.keyword))))
     .sort((a, b) => num(b.value) - num(a.value))) {
     const o = item({
       keyword: t.keyword,
@@ -1048,7 +1082,7 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     if (!t.keyword) return 'it has no keyword';
     const lf = t.kind !== 'refresh' ? ladderFor(t) : null;
     if (lf) return `a keyword ladder already covers this search ("${lf.keyword}")`;
-    if (t.kind === 'refresh') return !t.page_url ? 'it asks to refresh a page but names no page address' : 'its page was refreshed or published in the last 60 days';
+    if (t.kind === 'refresh') return !t.page_url ? 'it asks to refresh a page but names no page address' : `its page was published or improved recently, so Google gets time to read it${settleOf(t.page_url).until ? ` (until ${settleOf(t.page_url).until})` : ''}`;
     return recent.has(norm(t.keyword)) ? 'a page for this search was written or published recently' : 'a keyword ladder already targets this keyword';
   };
   if (airReserve)
@@ -1229,16 +1263,18 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     return u ? airProtect.get(urlKey(u)) ?? null : null;
   };
   const protWhy = (pr: { why: string }) => `; AI answers cite this page${pr.why ? ` (${pr.why})` : ''}: a rewrite for another keyword could lose it, so it is only suggested`;
+  // CR26 (section 207): a ladder page (or any item) that would rewrite a page settling waits (listed in `settling`; an approval is reported by the engine)
+  const uniqS = uniq.filter((x) => !settleHold(x));
   const uniqP =
     airOn && airProtect.size
-      ? uniq.filter((x) => {
+      ? uniqS.filter((x) => {
           const pr = protOf(x);
           if (!pr) return true;
           airProtected.push({ keyword: x.keyword, source: x.source, url: pr.url, until: pr.until, why: pr.why });
           protectedItems.push({ ...x, auto: false, why: x.why + protWhy(pr) });
           return false;
         })
-      : uniq;
+      : uniqS;
   if (airOn && airProtect.size && aiCand0 && !aiCand0.air && airProtect.has(urlKey(aiCand0.existingPageUrl)) && !/AI answers cite this page/.test(aiCand0.why)) aiCand0.why += protWhy(airProtect.get(urlKey(aiCand0.existingPageUrl))!);
   // client report 2026-11-16 (the engine's rule, Cadence_Plan.js): a slot freed by the one-page-one-rewrite hold passes to the next item instead of
   // being lost. APPROVALS FIRST (owner 2026-11-16): the client's approvals for this cycle take the pages a week first, the earliest approval first,
@@ -1490,6 +1526,7 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     needsFix: W.list.filter((w) => w.needsFix).map((w) => w.keyword),
     coveredByLivePages: covered,
     ownerHeld: ownerHeld.slice(0, 10).map((o) => ({ keyword: o.keyword, source: o.source, url: o.ownerUrl, ownerSearch: o.ownerSearch })),
+    settling: settling.filter((x) => x.keyword).slice(0, 10),
     aiPages: { perMonth: aiQuota, usedThisMonth: aiUsed, thisWeek: !!aiPick && picks.includes(aiPick), onTop: level === 3 },
     ...(airOn
       ? {
@@ -1631,6 +1668,8 @@ export interface CadenceTables {
   query_history?: QueryRow[];
   trends?: TrendRow[];
   pages?: SitePageRow[];
+  /** CR26 (section 207): seo_index_pages rows (the engine's Load Index Pages (Cadence)) */
+  index_pages?: Record<string, unknown>[];
   ai_targets?: AiTargetRow[];
   /** FX-C RC-11: seo_ai_targets rows being written (the engine's Load AI Targets Writing); the app's pipeline reads every status in ai_targets */
   ai_targets_writing?: AiTargetRow[];
@@ -1670,6 +1709,7 @@ export function cadenceInputFromTables(t: CadenceTables, o: { siteId?: string; d
     aiTargets: [...(t.ai_targets ?? []), ...(t.ai_targets_writing ?? [])],
     aiPagesPerMonth: aiQuotaOf(mon),
     pages: t.pages ?? [],
+    indexRows: (t.index_pages ?? []) as Record<string, unknown>[],
     services: servicesOf(site, o.services ?? []),
     declaredServices: declaredServicesOf(site, o.services ?? []),
     navPages: navPagesOf(site),

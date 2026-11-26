@@ -5273,7 +5273,7 @@
   },
   {
    "name": "air_on_url_once_level3",
-   "doc": "RC-2 (one page, one rewrite, every path): on, level 3, no reserve. The level-3 AI page of the week is a refresh of https://techand.ai/crm-implementation/, the page the decay refresh already rewrites, and https://techand.ai/crm-consulting/ was rewritten two days ago for another keyword (a page the client asked for in the app): each page is written at most once a week; the second rewrite of each waits as a suggestion with the reason. Client report 2026-11-16 b: the slot the held rewrite frees passes to the next item (the striking page \"sales pipeline automation tips\", another address), so 3 pages are written as the budget allows; before, the freed slot was lost.",
+   "doc": "RC-2 (one page, one rewrite, every path): on, level 3, no reserve. The level-3 AI page of the week is a refresh of https://techand.ai/crm-implementation/, the page the decay refresh already rewrites, and https://techand.ai/crm-consulting/ was rewritten two days ago for another keyword (a page the client asked for in the app): each page is written at most once a week; the second rewrite of each waits as a suggestion with the reason. Client report 2026-11-16 b: the slot the held rewrite frees passes to the next item (the striking page \"sales pipeline automation tips\", another address), so 3 pages are written as the budget allows; before, the freed slot was lost. CR26 (section 207, the one settle rule): /crm-consulting/ has a new version written two days ago and waiting to be published, so the striking refresh of it is held for every website (listed in settling, not suggested).",
    "level": 3,
    "now": "2026-10-21T10:00:00.000Z",
    "trigger": {},
@@ -5509,10 +5509,6 @@
     ],
     "suggestions": [
      {
-      "keyword": "crm consulting dubai",
-      "source": "striking"
-     },
-     {
       "keyword": "crm implementation services uae",
       "source": "ai_refresh"
      }
@@ -5534,14 +5530,16 @@
      "protected": []
     },
     "held_reason": [
-     "crm consulting dubai",
      "crm implementation services uae"
+    ],
+    "settling": [
+     "crm consulting dubai"
     ]
    }
   },
   {
    "name": "off_url_once_level3",
-   "doc": "Owner 2026-11-06 (every website, not only AI ranking on): AI ranking off, level 3. The level-3 AI page of the week is a refresh of https://techand.ai/crm-implementation/, the page the decay refresh already rewrites in this run: the page is written once; the AI refresh waits as a suggestion with the reason. (The 7-day rule across runs stays for websites in on, so the striking-distance refresh of /crm-consulting/ is written.)",
+   "doc": "Owner 2026-11-06 (every website, not only AI ranking on): AI ranking off, level 3. The level-3 AI page of the week is a refresh of https://techand.ai/crm-implementation/, the page the decay refresh already rewrites in this run: the page is written once; the AI refresh waits as a suggestion with the reason. (The 7-day rule across runs stays for websites in on, so the striking-distance refresh of /crm-consulting/ is written.) CR26 (section 207): the striking refresh of /crm-consulting/ now waits for every website (a new version of that page written two days ago waits to be published: SP.settle), so the slot goes to \"sales pipeline automation tips\".",
    "level": 3,
    "now": "2026-10-21T10:00:00.000Z",
    "trigger": {},
@@ -5766,7 +5764,7 @@
       "source": "decay"
      },
      {
-      "keyword": "crm consulting dubai",
+      "keyword": "sales pipeline automation tips",
       "source": "striking"
      }
     ],
@@ -5791,6 +5789,9 @@
     "same_as_stripped": true,
     "held_reason": [
      "crm implementation services uae"
+    ],
+    "settling": [
+     "crm consulting dubai"
     ]
    }
   },

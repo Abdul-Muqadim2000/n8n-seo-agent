@@ -188,6 +188,40 @@ export interface OwnCtx {
   source?: string;
 }
 
+/** CR26 (contract C1): the facts behind a page's settle state */
+export interface SettleFacts {
+  /** days since the change (null: no change known) */
+  days: number | null;
+  /** Google has it in search (null: no index row) */
+  indexed: boolean | null;
+  /** Google's last crawl, YYYY-MM-DD ('' unknown) */
+  last_crawl: string;
+  impressions: number | null;
+  /** the position the caller passed (0 = not in the top 50; null unknown) */
+  position: number | null;
+  /** pages of the website that link to it (null unknown) */
+  links_in: number | null;
+}
+export interface Settle {
+  settling: boolean;
+  /** YYYY-MM-DD; '' when not settling, or a new version waits to be published */
+  until: string;
+  since: string;
+  changed_by: 'publish' | 'improve' | 'refresh_written' | '';
+  facts: SettleFacts;
+  /** plain sentences: what changed when, what Google did, until when */
+  why: string;
+}
+export interface SettleCtx {
+  logs?: readonly SpRow[];
+  ladders?: readonly SpRow[];
+  /** seo_index_pages rows (url, state, last_crawl, impressions_28d, linked_n, linked_by, improved_at) */
+  index_rows?: readonly SpRow[];
+  now?: string | number;
+  consolidation?: Pick<Consolidation, 'final'> | null;
+  position?: number | null;
+}
+
 export declare const SP: {
   FRESH_DAYS: number;
   MARKET_WORDS: Record<string, string[]>;
@@ -214,4 +248,8 @@ export declare const SP: {
   keptPage(urls: readonly (string | { url: string })[], o: ConsolidationInput): { keep: string; redirect: { from: string; why: string }[]; why: string };
   measuresOf(o: { pages?: readonly SpRow[]; index?: readonly SpRow[]; metrics?: ConsolidationInput['metrics'] }): Map<string, { imp: number | null; indexed: boolean | null }>;
   isAiSource(source: string | null | undefined): boolean;
+  /** CR26 (C1): the settle constants (days) */
+  SETTLE: { min_days: number; max_days: number; writing_hours: number };
+  /** CR26 (C1): is this page settling after a change (published / improved / a new version waiting)? One rule, engine and app */
+  settle(url: string, ctx: SettleCtx): Settle;
 };

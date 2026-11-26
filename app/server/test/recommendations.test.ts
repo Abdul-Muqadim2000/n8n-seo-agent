@@ -146,7 +146,8 @@ describe('recommend', () => {
 
   // F-06 (prod review 2026-11-12): engine actions and search lists offered a new paid page for searches the website already had a page for
   describe('a search the website already has a page for', () => {
-    const item = (keyword: string, status: string, over: Record<string, unknown> = {}) => ({ keyword, source: 'cadence', pageType: 'Service Page', rung: 0, ladderId: '', requestId: '', startedAt: new Date(Date.now() - 10 * 864e5).toISOString(), status, publishedUrl: '', publishedAt: '', week: '', existingPageUrl: '', ...over });
+    // CR26 (section 207): the live pages here are 90 days old, past the settle period (a page published 10 days ago now gets a wait card: cr26Settle.test.ts)
+    const item = (keyword: string, status: string, over: Record<string, unknown> = {}) => ({ keyword, source: 'cadence', pageType: 'Service Page', rung: 0, ladderId: '', requestId: '', startedAt: new Date(Date.now() - 90 * 864e5).toISOString(), status, publishedUrl: '', publishedAt: '', week: '', existingPageUrl: '', ...over });
     const act = (keyword: string) => ({ source: 'ai_visibility' as const, priority: 1, type: 'answer_page', action: `Write the answer page for ${keyword}`, why: 'AI names others.', keyword, url: null, receivedAt: '', apiBody: { mode: 'keyword', keyword } });
     const withItems = (items: ReturnType<typeof item>[], actions: ReturnType<typeof act>[], extra: Partial<SiteBundle> = {}) =>
       bundle({ content: { ...bundle().content, items }, ai: { ...bundle().ai, report: { actions } as unknown as SiteBundle['ai']['report'] }, ...extra });

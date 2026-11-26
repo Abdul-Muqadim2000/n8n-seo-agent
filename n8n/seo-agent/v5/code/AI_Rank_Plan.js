@@ -209,16 +209,17 @@ for (const g of gateSites) {
     const outreachSite = bySite(outreachAll, sid, dom), prospectsSite = bySite(prospectsAll, sid, dom);
     // LIVE1: an own page passes the Content Cadence's own freshness rules before the choice, so the one AI ranking page of the week is one the
     // reserved slot can write (live, both sites' refresh targets were pages the agent had published 7-9 days before: the cadence refused both).
-    // A refresh waits 60 days after the page was refreshed or published (Cadence_Plan refreshedRecently, F-38); a new page waits 90 days after a
-    // page for the same keyword was started or published (Cadence_Plan recent). The question's other own pages and the other questions stay open.
+    // CR26 (section 207, contract C1): a refresh waits while its page settles after we published or improved it (SP.settle, by address, any
+    // keyword: 28 days and Google's crawl, at most 56; the Content Cadence asks the same rule); a new page waits 90 days after a page for the same
+    // keyword was started or published (Cadence_Plan recent: one search one page, not a settle window). The other own pages and questions stay open.
     const keyOfU = (u) => S0(u).toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
     const normKw = (k) => S0(k).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').replace(/\s+/g, ' ').trim();
-    const logSite = bySite(logAll, sid, dom); const freshAt = new Map(), kwAt = new Map();
-    for (const l of logSite) { const st0 = Date.parse(S0(l.started_at)), pb = Date.parse(S0(l.published_at));
-      if (S0(l.existing_page_url) && Number.isFinite(st0) && nowMs - st0 < 60 * DAY) freshAt.set(keyOfU(l.existing_page_url), S0(l.started_at).slice(0, 10));
-      if (S0(l.published_url) && Number.isFinite(pb) && nowMs - pb < 60 * DAY) freshAt.set(keyOfU(l.published_url), S0(l.published_at).slice(0, 10));
+    const logSite = bySite(logAll, sid, dom); const kwAt = new Map();
+    const settleA = (u) => SP.settle(u, { logs: logSite, now: nowMs });
+    for (const l of logSite) { const st0 = Date.parse(S0(l.started_at));
       if (S0(l.keyword) && (S0(l.status) === 'published' || (Number.isFinite(st0) && nowMs - st0 < 90 * DAY))) kwAt.set(normKw(l.keyword), S0(l.published_at || l.started_at).slice(0, 10)); }
-    const ownWhy = (c) => { if (c.lever === 'L06') { const at = freshAt.get(keyOfU(S0((c.ref || {}).url) || c.page_url)); return at ? 'its page was refreshed or published on ' + at + ': the Content Cadence refreshes a page again only after 60 days' : ''; }
+    const ownWhy = (c) => { if (c.lever === 'L06') { const u = S0((c.ref || {}).url) || S0(c.page_url); const st = u ? settleA(u) : null;
+        return st && st.settling ? (st.changed_by === 'refresh_written' ? 'a new version of its page is written and waits to be published' : 'its page was published or improved on ' + st.since + ', so Google gets time to read it' + (st.until ? ' (until ' + st.until + ')' : '')) : ''; }
       const kw = normKw(c.keyword || (promptById.get(S0((c.ref || {}).prompt_id)) || {}).keyword); const at = kw ? kwAt.get(kw) : ''; return at ? 'a page for "' + kw + '" was written on ' + at + ': the Content Cadence writes a search again only after 90 days' : ''; };
     const vetted = candidates.map(c => { if (c.sink === 'ai_target' && !c.refused && ['L05', 'L06'].includes(c.lever)) { const w = ownWhy(c); return w ? { ...c, refused: 'not written this week: ' + w } : c; }
       if (c.sink !== 'prospect' || c.refused) return c; const url = S0((c.ref || {}).url); const src = url ? srcByKey.get(AIRF.urlKey(url)) || {} : {};
