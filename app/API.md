@@ -190,7 +190,12 @@ needsAcknowledge }` until each id is either corrected or sent back in `acknowled
 stored on the run (`input.acknowledged`) or the website, with an audit row `warning.overridden` (codes, ids, values). CR26 (PLAN O4): `mode: published` for a new
 version of a live page: an address that is a copy of that page (ending in -2, -copy, -old ...) answers **400 `publish_copy_address`** with no
 override (also with `confirmMismatch` or any acknowledge); another address answers 409 `confirm_needed` with `page.new_instead`, whose
-accept sets `publishedUrl` to the page ("Put it on <page>") and whose acknowledge keeps it as a separate page (sent to the engine as confirmed). Where it runs:
+accept sets `publishedUrl` to the page ("Put it on <page>") and whose acknowledge keeps it as a separate page (sent to the engine as confirmed). CR26 fix round: a Re-check (`mode: published` at
+the address the draft is already recorded published at) runs without a warning; at a copy address it runs as a read-only check (never
+confirmed: the engine does not record a copy and reports the merge step). An address the improved page moved to with a permanent redirect
+(our ladder move, the merge step done, Page Watch, Index coverage) is the page itself: no `page.new_instead`. A keyword run that improves a page
+still settling in Google answers 409 `confirm_needed` with `pipeline.settle` (`settle:<page>`, "Improve it anyway") on every path, also when the
+Pipeline could not be read. Where it runs:
 every run start (`createRunWithMeta`: the app's `POST /api/orgs/:orgId/runs`, `/api/v1/runs`, MCP `start_run`, proposal approve / swap,
 onboarding), `POST .../keywords/assess` (before the paid check), `POST /api/orgs/:orgId/sites` and the site `PATCH` (the description's
 markets), `POST .../admin` `ai_prompts` `add` (questions about another market). An automatic start (a level-3 announcement, a research
@@ -909,6 +914,9 @@ Connections belong to one verified website; secrets are sealed under `MAILBOX_KE
 - `POST /api/orgs/:orgId/reports/:reportId/cms/refresh` (member) `{ connectionId }` — asks the CMS whether the item is live now; the first time it is,
   the engine's `published` run starts.
 - Pipeline: a `publish` Needs-you item says when a draft is already in the CMS and, with a connection, its action is `{ label, reportId }`.
+
+- CR26 (2026-11-27): `GET /api/orgs/:orgId/sites/:siteId/data/switches` (viewer) -> `{ monitors: { aiVisibility, backlinks, linkBuilder,
+  indexWatch? } | null }`: only the switches the sidebar needs for its Off marks (the monitors row, through the Website settings rule).
 
 ## Site tasks: steps on the client's own website (2026-10-28; `shared/src/site-tasks.ts`, `server/src/services/siteTasks.ts`, `docs/SITE_TASKS.md`)
 The changes only the client can make on their website, each with a check the app runs itself (own host and `www.`, https, SSRF guard):
