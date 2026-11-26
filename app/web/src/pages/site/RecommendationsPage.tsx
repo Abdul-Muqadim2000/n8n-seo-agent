@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { ArrowDownCircle, CheckCircle2, Clock, HelpCircle, Lightbulb, ListFilter, OctagonAlert, Scale, ShieldAlert, TriangleAlert, XCircle } from 'lucide-react';
 import { foldRecFamilies, queueBands, recRowsCount, type Priority, type RecFamilyRow, type QueueBand, type Recommendation, type RecommendationBoard, type RecommendationCategory } from '@seo/shared';
 import { useRecommendationBoard } from '@/lib/queries';
@@ -152,9 +152,15 @@ function Recommendations({ recs, refetching }: { recs: Recommendation[]; refetch
   const filtered = cat !== 'all' || prio !== 'all';
   const [showAll, setShowAll] = useState(false);
   const all = showAll || filtered;
+  // CR26 fix round (review L6): the toggle always toggles. A filter set from the hero (a priority number) opens the panel once; the
+  // toggle can then close it while the filter stays on (its label says so). "Clear the filters" hands the focus back to the toggle.
   const [filterOpen, setFilterOpen] = useState(false);
-  const filterShown = filterOpen || filtered;
+  useEffect(() => {
+    if (filtered) setFilterOpen(true);
+  }, [filtered]);
+  const filterShown = filterOpen;
   const filterId = useId();
+  const filterToggleId = useId();
   const laid = layRows(groups, all ? Infinity : RECS_SHOWN);
   const firstTen = layRows(groups, RECS_SHOWN);
   const hiddenRows = firstTen.reduce((n, g) => n + g.rest.length, 0);
@@ -216,8 +222,9 @@ function Recommendations({ recs, refetching }: { recs: Recommendation[]; refetch
           </p>
           <DisclosureButton
             open={filterShown}
-            onToggle={() => setFilterOpen(!filterShown)}
+            onToggle={() => setFilterOpen(!filterOpen)}
             controls={filterId}
+            id={filterToggleId}
             icon={<ListFilter className="size-3.5" aria-hidden />}
             label={filtered ? `Filter (${(cat !== 'all' ? 1 : 0) + (prio !== 'all' ? 1 : 0)} on)` : 'Filter'}
             className="text-[13px]"
@@ -264,6 +271,7 @@ function Recommendations({ recs, refetching }: { recs: Recommendation[]; refetch
                 onClick={() => {
                   setCat('all');
                   setPrio('all');
+                  document.getElementById(filterToggleId)?.focus();
                 }}
                 className="text-[13px] font-medium text-accent-text hover:underline"
               >

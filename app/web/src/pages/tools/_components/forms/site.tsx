@@ -4,7 +4,7 @@ import { useForm, type DefaultValues } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import { CheckCircle2, FileSpreadsheet, Upload, X } from 'lucide-react';
-import { CRAWL_PAGE_OPTIONS, indexPath, pageUpdateOfItem, publishAddressWarning, RUN_SCHEMAS, UPDATE_STEP, updateHeadline, urlOnDomain, type ContentItem, type Site } from '@seo/shared';
+import { CRAWL_PAGE_OPTIONS, indexPath, pageUpdateOfItem, publishAddressWarning, RUN_SCHEMAS, updateHeadline, updateStepOf, urlOnDomain, type ContentItem, type Site } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { useOrgCtx } from '@/lib/context';
 import { useSiteData } from '@/lib/queries';
@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/feedback';
 import { Checkbox, ChoiceCard, Field, Select } from '@/components/ui/field';
 import { SwitchRow } from '@/components/ui/tabs';
+import { Dialog } from '@/components/ui/overlay';
 import { IconTile } from '@/components/insight';
 import { estimateCost, estimateEta } from '../estimate';
 import { CountryField, DeliveryCard, DomainTagsField, EmailCopyField, errMsg, FormCard, setPristine, siteDefaults, SiteField, ToolShell, useRunSubmit, useSiteChange, useSyncSiteParam } from '../kit';
@@ -181,6 +182,9 @@ const normKw = (k: string) => k.trim().toLowerCase().replace(/\s+/g, ' ');
 const draftId = (i: Pick<ContentItem, 'requestId'>) => (/^[A-Za-z0-9:_.-]{1,120}$/.test(i.requestId ?? '') ? i.requestId : '');
 const draftKey = (i: Pick<ContentItem, 'requestId' | 'keyword'>) => (draftId(i) ? `id:${draftId(i)}` : `kw:${normKw(i.keyword)}`);
 
+/** CR26 fix round (review M5): what the form's main button says while a new version is sent at another address than its page. */
+export const publishChoiceBlocked = 'Choose one of the two buttons above: put it on its page, or keep it as a separate page.';
+
 export function PublishedForm({ initialSiteId, prefill }: ToolFormProps) {
   const { org, sites } = useOrgCtx();
   const form = useForm<PIn, unknown, POut>({
@@ -252,6 +256,8 @@ export function PublishedForm({ initialSiteId, prefill }: ToolFormProps) {
   // the generic "it is the right page" tick is for a page at the address it was meant for (it did not match the draft); a new version sent
   // elsewhere has its own two choices instead
   const tickConfirm = confirming && addressWarning?.kind !== 'copy' && addressWarning?.kind !== 'improves';
+  // CR26 fix round (review M5, PLAN O4): "Keep it as a separate page" asks once before the audited choice starts the check
+  const [separateAsk, setSeparateAsk] = useState(false);
   return (
     <ToolShell
       onAccept={onAccept}
@@ -268,6 +274,8 @@ export function PublishedForm({ initialSiteId, prefill }: ToolFormProps) {
       blocked={
         noVerified(sites) ??
         (addressWarning?.refuse ? `Put it on ${indexPath(known?.improvesUrl || known?.existingPageUrl || '')}: a copy address cannot be marked published.` : undefined) ??
+        // CR26 fix round (review M5, PLAN O4): another address has exactly two explicit choices; "Check the page" is not a third way round them
+        (addressWarning?.kind === 'improves' ? publishChoiceBlocked : undefined) ??
         (tickConfirm && !ack ? 'Tick the box in the warning above to mark it published anyway.' : undefined)
       }
     >
@@ -312,7 +320,7 @@ export function PublishedForm({ initialSiteId, prefill }: ToolFormProps) {
           <p className="text-[13px] leading-snug text-ink-2 [overflow-wrap:anywhere]" data-testid="publish-planned">
             {update ? (
               <>
-                <span className="font-medium text-ink">{updateHeadline(update)}.</span> {UPDATE_STEP}
+                <span className="font-medium text-ink">{updateHeadline(update)}.</span> {updateStepOf(known)}
               </>
             ) : (
               `Planned at ${indexPath(known.plannedUrl ?? '')}.`
@@ -323,15 +331,49 @@ export function PublishedForm({ initialSiteId, prefill }: ToolFormProps) {
         {addressWarning && (
           <Callout tone={addressWarning.refuse ? 'critical' : 'warning'} title={addressWarning.title}>
             <p data-testid="publish-address-warning">{addressWarning.text}</p>
+            {addressWarning.steps?.length ? (
+              <ol className="mt-1.5 list-decimal space-y-0.5 pl-5 [overflow-wrap:anywhere]" data-testid="publish-address-steps">
+                {addressWarning.steps.map((st) => (
+                  <li key={st}>{st}</li>
+                ))}
+              </ol>
+            ) : null}
             {(addressWarning.kind === 'copy' || addressWarning.kind === 'improves') && update && (
               <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="publish-address-choices">
-                <Button type="button" size="sm" variant="secondary" onClick={() => putOn(update.url)}>
+                {/* CR26 fix round (review M1): a long address wraps inside the button instead of pushing the page sideways on a phone */}
+                <Button type="button" size="sm" variant="primary" className="h-auto min-h-8 max-w-full py-1.5 text-left whitespace-normal [overflow-wrap:anywhere]" onClick={() => putOn(update.url)}>
                   {`Put it on ${update.path}`}
                 </Button>
                 {addressWarning.choices && (
-                  <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => onSubmit(undefined, [addressWarning.choices!.separate.ackId])}>
-                    {addressWarning.choices.separate.label}
-                  </Button>
+                  <Dialog
+                    open={separateAsk}
+                    onOpenChange={setSeparateAsk}
+                    title={addressWarning.choices.separate.confirm.title}
+                    description={addressWarning.choices.separate.confirm.body}
+                    trigger={
+                      <Button type="button" size="sm" variant="secondary" disabled={pending}>
+                        {addressWarning.choices.separate.label}
+                      </Button>
+                    }
+                    footer={
+                      <>
+                        <Button type="button" variant="secondary" onClick={() => setSeparateAsk(false)}>
+                          Cancel
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="primary"
+                          loading={pending}
+                          onClick={() => {
+                            setSeparateAsk(false);
+                            onSubmit(undefined, [addressWarning.choices!.separate.ackId]);
+                          }}
+                        >
+                          {addressWarning.choices.separate.confirm.yes}
+                        </Button>
+                      </>
+                    }
+                  />
                 )}
                 <GuideButton id="publish-page" vars={{ domain: site?.domain, updateUrl: update.url }} label="How to put it on the page" />
               </div>

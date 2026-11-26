@@ -28,6 +28,10 @@ export interface PageUpdate {
 /** The step, in the words every screen uses. */
 export const UPDATE_STEP = "Replace that page's text; keep its address.";
 
+/** The step for a version written for another search than its page's (runs from before the engine kept the page's own search): the page
+ *  keeps its own title and main heading, and only the sections that fit its search move into it. */
+export const UPDATE_STEP_OTHER_SEARCH = "Keep that page's own title and main heading; move into it only the sections that fit its search.";
+
 /** "New version of /services/x" */
 export const updateHeadline = (u: Pick<PageUpdate, 'path'>): string => `New version of ${u.path}`;
 
@@ -83,6 +87,47 @@ export function pageUpdateOfItem(i: { improvesUrl?: string | null; existingPageU
   return url ? pageUpdateFrom({ url }) : null;
 }
 
+const lastSegOf = (slug: string): string => str(slug).toLowerCase().replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop() ?? '';
+
+/**
+ * CR26 fix round (review M4): ONE answer to "does this written version keep its page's own search?", read by the Content card (written and
+ * live), the "I published it" form and its copy refusal, so they never give two opposite steps for one page.
+ *  - yes for every run that carries the engine's `update` block (PLAN O3, C2): its title and main heading keep the page's own search and its
+ *    slug is the page's own (the content log keeps planned_slug = that slug), so the version simply replaces the page's text;
+ *  - no when the merge step's pair says the copy holds text written for another search (`otherText`, SP.consolidation), or when the run
+ *    planned ANOTHER slug than its page's (a run from before C2: production content log 73 planned "ai-app-development" for
+ *    /services/ai-app-development-companies, with a title and heading written for "ai app development"). Then the page keeps its own title and
+ *    heading and only the sections that fit its search move into it (the engine's consolidateText says the same).
+ * No planned slug known: yes (nothing says the text was written for another search).
+ */
+export function versionKeepsPageSearch(i: { improvesUrl?: string | null; existingPageUrl?: string | null; existing_page_url?: string | null; plannedSlug?: string | null; otherText?: string | null }): boolean {
+  if (str(i.otherText)) return false;
+  const u = pageUpdateOfItem(i);
+  if (!u || !u.slug) return true;
+  const planned = lastSegOf(str(i.plannedSlug));
+  return !planned || planned === u.slug;
+}
+
+/** The rule above for a content report's payload: a run that carries the engine's `update` block keeps its page's search (C2); an older
+ *  run is read from the slug it delivered (`meta.slug`, exec 16374: "ai-app-development" for /services/ai-app-development-companies). */
+export function payloadKeepsPageSearch(payload: P | null | undefined): boolean {
+  const p = obj(payload);
+  const meta = obj(p.meta);
+  if (('update' in p && p.update && typeof p.update === 'object') || ('update' in meta && meta.update && typeof meta.update === 'object')) return true;
+  const u = pageUpdateOf(p);
+  return u ? versionKeepsPageSearch({ improvesUrl: u.url, plannedSlug: str(meta.slug) }) : true;
+}
+
+/** The step before a new version is live, by the rule above. */
+export const updateStepOf = (i: Parameters<typeof versionKeepsPageSearch>[0]): string => (versionKeepsPageSearch(i) ? UPDATE_STEP : UPDATE_STEP_OTHER_SEARCH);
+
+/** The step once a new version went live at a copy of its page (`where`: the copy's path), by the rule above. */
+export function copyMergeStep(u: Pick<PageUpdate, 'path'>, where: string, keeps: boolean): string {
+  return keeps
+    ? `Put this version on ${u.path} (replace its text, keep its address), then redirect ${where} to ${u.path} with a permanent (301) redirect.`
+    : `Keep ${u.path} and its own title, move into it only the sections that fit its search, then redirect ${where} to ${u.path} with a permanent (301) redirect.`;
+}
+
 /** Where a new version went live, against the page it replaces: at that page, at a copy of it (-2, -copy, -old), elsewhere, or (the home
  *  page's new version) at a page of its own, which keeps the home page as it is. */
 export type UpdatePlace = 'same' | 'copy' | 'elsewhere' | 'own_page';
@@ -108,11 +153,12 @@ export function isCopyAddress(at: string, original: string): boolean {
  * consolidation rule (SP.consolidation, K1): a copy goes into its original, never the other way. The card shows `step` only when no open
  * merge step on the Pipeline already says it (TwoPagesNote).
  */
-export function updateCardLines(i: { improvesUrl?: string | null; existingPageUrl?: string | null; publishedUrl?: string | null; live: boolean; moved?: { from: string } | null; ownPageFromHome?: boolean }): { headline: string; fact: string; step: string; tone: 'info' | 'warning' } | null {
+export function updateCardLines(i: { improvesUrl?: string | null; existingPageUrl?: string | null; publishedUrl?: string | null; live: boolean; moved?: { from: string } | null; ownPageFromHome?: boolean; plannedSlug?: string | null; otherText?: string | null }): { headline: string; fact: string; step: string; tone: 'info' | 'warning' } | null {
   const u = pageUpdateOfItem(i);
   if (!u) return null;
   const headline = updateHeadline(u);
-  if (!i.live) return { headline, fact: '', step: UPDATE_STEP, tone: 'info' };
+  const keeps = versionKeepsPageSearch(i);
+  if (!i.live) return { headline, fact: '', step: keeps ? UPDATE_STEP : UPDATE_STEP_OTHER_SEARCH, tone: 'info' };
   const at = str(i.publishedUrl);
   const place = updatePlaceOf(u, at);
   if (!place || place === 'same') return { headline, fact: `Live at ${u.path}, the page it replaces.`, step: '', tone: 'info' };
@@ -124,7 +170,7 @@ export function updateCardLines(i: { improvesUrl?: string | null; existingPageUr
     return {
       headline,
       fact: `It went live at ${where}, a copy of ${u.path}, instead of on ${u.path} itself.`,
-      step: `Keep ${u.path} and its own title, move into it only the sections that fit its search, then redirect ${where} to ${u.path} with a permanent (301) redirect.`,
+      step: copyMergeStep(u, where, keeps),
       tone: 'warning',
     };
   return {

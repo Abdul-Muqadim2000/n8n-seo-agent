@@ -113,10 +113,11 @@ export function Climb({ ladder, onWrite }: { ladder: LadderDetail; onWrite: (i: 
                         {main ? <Flag /> : <span className="font-display text-xs font-semibold">{col.rung}</span>}
                       </IconTile>
                       <div className="min-w-0 flex-1">
-                        <h4 className="flex items-center gap-1 text-sm font-semibold leading-tight text-ink">
-                          {rungLabel(col.rung)}
+                        {/* CR26 fix round (review L9): the tip sits beside the heading, so the heading's name is only "Rung 2" */}
+                        <div className="flex items-center gap-1">
+                          <h4 className="text-sm font-semibold leading-tight text-ink">{rungLabel(col.rung)}</h4>
                           {!main && <RungTip className="-my-1" />}
-                        </h4>
+                        </div>
                         <p className="text-xs text-ink-3">{RUNG_HINT[col.rung] ?? ''}</p>
                       </div>
                       <span className="whitespace-nowrap text-xs tabular text-ink-3">

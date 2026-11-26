@@ -42,7 +42,7 @@ import { CompanyMfaGate, COMPANY_MFA_CODES } from '@/components/identity/Company
 import { ApiRequestError } from '@/lib/api';
 import { lastSite, makeCan, OrgContext, rememberSite, useOrgCtx, type OrgContextValue } from '@/lib/context';
 import { paths } from '@/lib/paths';
-import { useKi, useLogout, useMe, useOrg, useSiteData, useSites } from '@/lib/queries';
+import { useKi, useLogout, useMe, useNavSwitches, useOrg, useSites } from '@/lib/queries';
 import { CreditBanner, CreditPill } from '@/pages/settings/_components/credits/CreditsShell';
 import { cn } from '@/lib/utils';
 import { ErrorState, PageLoader } from '../ui/feedback';
@@ -723,8 +723,9 @@ function SiteNavList({ orgId, site, items }: { orgId: string; site: Site; items:
   const loc = useLocation();
   const current = sitePageOf(loc.pathname);
   const nav = siteNavSections(items, current);
-  const settingsQ = useSiteData(orgId, site.id, 'settings', undefined, { enabled: !!site.verifiedAt });
-  const monitors = settingsQ.data?.monitors ?? null;
+  // CR26 fix round (review M6): one small cached read of the four switches (not the whole settings), per website
+  const switches = useNavSwitches(orgId, site.id, !!site.verifiedAt);
+  const monitors = switches.data?.monitors ?? null;
   const activeGroup = nav.groups.find((g) => g.active)?.id ?? '';
   const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(SITE_NAV_GROUPS.map((g) => [g.id, g.id === activeGroup || readNavOpen(g.id) === true])));
   // moving to a page inside a closed group opens it
@@ -744,7 +745,7 @@ function SiteNavList({ orgId, site, items }: { orgId: string; site: Site; items:
           key={g.id}
           id={g.id}
           label={g.label}
-          count={g.items.length}
+          pages={g.items.map((n) => n.label)}
           open={!!open[g.id]}
           onToggle={() => {
             const next = !open[g.id];
@@ -760,8 +761,9 @@ function SiteNavList({ orgId, site, items }: { orgId: string; site: Site; items:
   );
 }
 
-/** CR26-W: a group of the sidebar: a header row that opens and closes it (its page count while closed) and its pages. */
-function NavSection({ id, label, count, open, onToggle, children }: { id: string; label: string; count: number; open: boolean; onToggle: () => void; children: ReactNode }) {
+/** CR26-W: a group of the sidebar: a header row that opens and closes it, and its pages. CR26 fix round (review L1): no number beside a
+ *  closed group (a client read "Site health 4" as four problems); hovering it names its pages. */
+function NavSection({ id, label, pages, open, onToggle, children }: { id: string; label: string; pages: string[]; open: boolean; onToggle: () => void; children: ReactNode }) {
   const panel = `nav-group-${id}`;
   return (
     <li className="pt-1" data-nav-group={id} data-open={open ? 'true' : 'false'}>
@@ -770,15 +772,11 @@ function NavSection({ id, label, count, open, onToggle, children }: { id: string
         aria-expanded={open}
         aria-controls={panel}
         onClick={onToggle}
+        title={open ? undefined : pages.join(', ')}
         className="group flex w-full items-center gap-3 rounded-md px-3 py-1.5 text-left text-sm text-ink-2 transition-colors duration-150 ease-brand hover:bg-surface-2 hover:text-ink short:py-[3px]"
       >
         <ChevronRight className={cn('size-4 shrink-0 text-ink-3 transition-transform duration-200 ease-brand group-hover:text-ink-2', open && 'rotate-90')} aria-hidden />
         <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
-        {!open && (
-          <span className="shrink-0 font-mono text-[11px] tabular text-ink-3" aria-label={`${count} pages`}>
-            {count}
-          </span>
-        )}
       </button>
       <CollapsePanel open={open} id={panel}>
         <ul className="space-y-px pt-px">{children}</ul>

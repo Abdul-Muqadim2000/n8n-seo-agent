@@ -8,6 +8,7 @@ import { aiAnswersPage, aiCsvStream, aiImportsOverview, aiQuestionHistory } from
 import { aiData, aiRankShadowData, alertsData, backlinksData, contentData, rankingsData, searchData, settingsData, technicalData } from '../services/data';
 import { requestRecheck } from '../services/pageWatch';
 import { markAlertSeen } from '../services/alerts';
+import { navSwitchesData } from '../services/navSwitches';
 import { ladderDetailData, pipelineData } from '../services/pipeline';
 import { loadBundle, overviewData, recommendQueue } from '../services/recommendations';
 import { checkRecommendation, dismissRecommendation, recommendationBoard, restoreRecommendation, todoRecommendations } from '../services/recommendationStates';
@@ -132,6 +133,11 @@ export async function dataRoutes(app: FastifyInstance) {
   app.get('/api/orgs/:orgId/sites/:siteId/data/settings', async (req) => {
     const a = await guard(req);
     return settingsData(a.org, a.site);
+  });
+  // CR26 fix round (review M6): the four switches the sidebar's "Off" marks read, not the whole settings
+  app.get('/api/orgs/:orgId/sites/:siteId/data/switches', async (req) => {
+    const a = await guard(req);
+    return { monitors: await navSwitchesData(a.site) };
   });
   app.get('/api/orgs/:orgId/sites/:siteId/data/pipeline', async (req) => {
     const a = await guard(req);

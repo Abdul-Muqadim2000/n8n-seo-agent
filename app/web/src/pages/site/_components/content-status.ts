@@ -2,7 +2,7 @@
 // ladder, Rankings). A draft the quality check refused (`not_ready`, R111) is written but never "waiting to publish": it needs the owner's edits by
 // hand first (never a new run), which is what Needs you says about it. Before this the Content page counted it as waiting and offered "Publish it, then
 // report its address", the Overview counted it as needing a fix, and the two screens disagreed about the same page.
-import { gradeDisplay, isCopyAddress, LIVE_GRADE_STATUS_LABEL, type ContentItem, type ContentLiveCheck, type PageDeliveryStatus, type PageReviewSummary } from '@seo/shared';
+import { gradeDisplay, isCopyAddress, LIVE_GRADE_STATUS_LABEL, pageUpdateOfItem, type ContentItem, type ContentLiveCheck, type PageDeliveryStatus, type PageReviewSummary } from '@seo/shared';
 import { fmtDate, fmtDay } from '@/lib/utils';
 
 /** A page that is on the website (reported live, or found by the weekly report). */
@@ -21,6 +21,13 @@ export function publishPrefill(i: Pick<ContentItem, 'keyword' | 'requestId' | 'e
   const update = i.improvesUrl || i.existingPageUrl;
   const url = update && i.publishedUrl && isCopyAddress(i.publishedUrl, update) ? update : i.publishedUrl || update;
   return { keyword: i.keyword, ...(/^[A-Za-z0-9:_.-]{1,120}$/.test(i.requestId ?? '') ? { contentRequestId: i.requestId } : {}), ...(url ? { publishedUrl: url } : {}) };
+}
+
+/** The Content hero's next step for the oldest page waiting to go live. CR26 fix round (review L7): "Put the new version of <path> on that
+ *  page, then report it" was cut before its verb at 1440 px (two lines); the button beside it says "Report published URL". */
+export function waitingStepTitle(i: Pick<ContentItem, 'keyword' | 'existingPageUrl'> & Partial<Pick<ContentItem, 'improvesUrl'>>): string {
+  const u = pageUpdateOfItem(i);
+  return u ? `Put the new version on ${u.path}` : `Publish "${i.keyword}", then report its address`;
 }
 
 export interface ContentGroups<T> {

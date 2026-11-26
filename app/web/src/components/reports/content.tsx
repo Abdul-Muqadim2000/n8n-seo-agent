@@ -14,7 +14,7 @@ import { ChartCard, TimeSeriesChart } from '@/components/charts';
 import { CountUp, HeroStat, Stagger } from '@/components/insight';
 import { absolutePageUrl, ArticleViewer, findPlaceholders } from './article';
 import { CmsPublishPanel } from './CmsPublish';
-import { aiTargetInput, cleanMetaDescription, deliveryOf, draftNextStep, gradeDisplay, holdButtons, holdLadderLine, holdOf, holdTitle, ladderInputOf, ownerEdits, PAGE_TYPE_VALUES, pageUpdateOf, updateHeadline, type AiTargetInput, type HoldInfo } from '@seo/shared';
+import { aiTargetInput, cleanMetaDescription, deliveryOf, draftNextStep, gradeDisplay, holdButtons, holdLadderLine, holdOf, holdTitle, ladderInputOf, ownerEdits, PAGE_TYPE_VALUES, pageUpdateOf, payloadKeepsPageSearch, updateHeadline, type AiTargetInput, type HoldInfo } from '@seo/shared';
 import { RungTip, UpdateBanner } from '@/components/site/PageUpdate';
 import { DeliveryCallout, PageReview } from './review/ReviewPanels';
 import { Block, Bullets, Chips, Facts, has, CreditsCard, n, num, obj, objs, str, strs, usd, verdictLabel, type P } from './kit';
@@ -56,6 +56,7 @@ export function ContentReport({ report }: { report: ReportDetail }) {
   // CR26 (client report 2026-11-26, PLAN O3 / C2): a run that improves a live page is a new version of it (the engine's `update`, else the
   // page the run improved): the hero says so, a callout says what to do, the meta panel shows the address to keep, the files carry its slug
   const update = useMemo(() => pageUpdateOf(p), [p]);
+  const keepsSearch = useMemo(() => payloadKeepsPageSearch(p), [p]);   // CR26 fix round (M4): one rule with the Content card and the form
   const slug = update?.slug || str(meta.slug) || keyword.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'page';
   const existing = obj(p.existing_page);
   const pageRole = str(meta.page_role);
@@ -327,7 +328,7 @@ export function ContentReport({ report }: { report: ReportDetail }) {
       <QuestionsAnswered value={meta.questions_answered} onLadder={!!meta.ladder && typeof meta.ladder === 'object'} />
 
       {/* CR26: the page this run is a new version of, in words (was a raw key / value block "Existing page: url / match / source") */}
-      {update && html && <UpdateBanner update={update} />}
+      {update && html && <UpdateBanner update={update} keeps={keepsSearch} />}
       {has(existing) && !(update && html) && (
         <Block title="Existing page" description="The page this run improves" icon={<FileSearch />}>
           <ExistingPage page={existing} />
@@ -393,7 +394,7 @@ export function ContentReport({ report }: { report: ReportDetail }) {
           icon={<FileText />}
           description={[words != null ? `${words.toLocaleString()} words` : '', str(meta.page_type), hasDelivery ? (delivery.grade != null ? `grade ${delivery.gradeLabel}/100` : '') : contentScore != null ? `content score ${gradeDisplay(contentScore)}/100${notReady ? ', but the quality check did not pass' : ''}` : ''].filter(Boolean).join(' · ')}
         >
-          <ArticleViewer html={html} markdown={markdown} meta={meta} files={report.files} slug={slug} update={update} />
+          <ArticleViewer html={html} markdown={markdown} meta={meta} files={report.files} slug={slug} update={update} keepsSearch={keepsSearch} />
         </Block>
       ) : (
         verdict && !held && !pagesUnread && (

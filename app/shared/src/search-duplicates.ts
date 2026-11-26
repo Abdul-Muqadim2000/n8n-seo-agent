@@ -20,7 +20,7 @@ import { indexPath, isSiteRoot, samePageUrl } from './indexing';
 import { LRU } from './ladder-rules';
 import { SP } from './site-pages';
 import { pageNewInsteadId } from './page-plan';
-import { updatePlaceOf } from './page-update';
+import { updatePlaceOf, versionKeepsPageSearch } from './page-update';
 import type { ContentLogRow, LadderRow, SitePageRow } from './tables';
 import type { SiteTask } from './site-tasks';
 
@@ -378,8 +378,10 @@ export interface PublishAddressWarning {
   text: string;
   /** `copy`: the address can never be marked published */
   refuse?: boolean;
-  /** `improves`: the two choices */
-  choices?: { putOn: { label: string; url: string }; separate: { label: string; ackId: string } };
+  /** `copy`: what to do instead, as numbered steps (the page's path is said here, not again and again in `text`) */
+  steps?: string[];
+  /** `improves`: the two choices; "Keep it as a separate page" asks once (`confirm`) before it starts the check */
+  choices?: { putOn: { label: string; url: string }; separate: { label: string; ackId: string; confirm: { title: string; body: string; yes: string } } };
 }
 
 export function publishAddressWarning(o: { typed: string; improvesUrl?: string; plannedUrl?: string; plannedSlug?: string; ladder?: boolean; keyword?: string }): PublishAddressWarning | null {
@@ -390,22 +392,45 @@ export function publishAddressWarning(o: { typed: string; improvesUrl?: string; 
     const place = updatePlaceOf({ url: imp }, typed);
     if (place === 'same' || place === 'own_page' || !place) return null;
     const p = indexPath(imp), t = indexPath(typed);
-    if (place === 'copy')
+    // CR26 fix round (review M4, L8): one rule with the Content card (versionKeepsPageSearch): a version that keeps the page's own search
+    // replaces its text; an older one written for another search only gives the page the sections that fit. The path is named in the title
+    // and the steps, not nine times over (a 13-line block on a phone).
+    if (place === 'copy') {
+      const keeps = versionKeepsPageSearch({ improvesUrl: imp, plannedSlug: o.plannedSlug });
       return {
         kind: 'copy',
         refuse: true,
         title: `${t} is a copy of ${p}`,
         text:
-          `This page is a new version of ${p}, so it goes on ${p} itself. A copy address like ${t} is what a CMS makes when a new page is created instead of the page being edited, and it competes with ${p} in Google. ` +
-          `Open ${p} in your CMS, replace its text with this version and keep its address. Then delete ${t}, or redirect it to ${p} with a permanent (301) redirect. A copy address cannot be marked published.`,
+          (keeps ? 'This version replaces the text of that page, so it goes on the page itself. ' : 'This version was written for another search than that page, so it does not go on a page of its own. ') +
+          'A CMS makes a copy address like this when a new page is created instead of the page being edited, and the copy competes with the page in Google. A copy address cannot be marked published.',
+        steps: [
+          keeps ? `Open ${p} in your CMS, replace its text with this version and keep its address.` : `Open ${p} in your CMS. Keep its own title and main heading, and move into it only the sections of this version that fit its search.`,
+          `Delete the copy, or redirect it to ${p} with a permanent (301) redirect.`,
+        ],
       };
+    }
     return {
       kind: 'improves',
       title: `This page is a new version of ${p}`,
       text:
         `You entered ${t}. Choose one: put it on ${p} (replace that page's text and keep its address), or keep it as a separate page. ` +
         `A separate page answers the same search as ${p}, so the two compete in Google until one redirects to the other. If you keep it, your Pipeline lists that step and checks it every day.`,
-      choices: { putOn: { label: `Put it on ${p}`, url: imp }, separate: { label: 'Keep it as a separate page', ackId: pageNewInsteadId(str(o.keyword), imp) } },
+      choices: {
+        putOn: { label: `Put it on ${p}`, url: imp },
+        separate: {
+          label: 'Keep it as a separate page',
+          ackId: pageNewInsteadId(str(o.keyword), imp),
+          // CR26 fix round (review M5): asked once, in words, before the audited choice starts the check
+          confirm: {
+            title: 'Keep two pages for one search?',
+            body:
+              `${t} and ${p} answer the same search, so they compete in Google and usually neither ranks well. ` +
+              `We record that you chose a separate page (on this check and in your company's audit log), track ${t} as its own page, and your Pipeline lists the step that makes the two pages one until it is done.`,
+            yes: 'Yes, keep it as a separate page',
+          },
+        },
+      },
     };
   }
   const planned = str(o.plannedUrl);

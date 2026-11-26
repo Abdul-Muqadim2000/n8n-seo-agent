@@ -22,6 +22,7 @@ import {
   twoPagesLines,
   duplicatePairLine,
   UPDATE_STEP,
+  UPDATE_STEP_OTHER_SEARCH,
   updateCardLines,
   updatePlaceOf,
   type ContentLogRow,
@@ -71,8 +72,10 @@ describe('a page run that improves a live page is a new version of it (content l
   it('the Content card names the page it replaces, before and after it is live (today the card showed only the -2 address)', () => {
     const a = draftAddressesOf(row73, ladderRowOf(row73, ladders));
     expect(a.improvesUrl).toBe(COMPANIES);
-    const item = { improvesUrl: a.improvesUrl, existingPageUrl: row73.existing_page_url, publishedUrl: '' };
-    expect(updateCardLines({ ...item, live: false })).toEqual({ headline: 'New version of /services/ai-app-development-companies', fact: '', step: UPDATE_STEP, tone: 'info' });
+    // CR26 fix round (review M4): the item carries the slug the run planned (server addressFields); row 73's is another search's, so its
+    // steps are the cautious ones everywhere (a CR26 run keeps its page's slug and says "replace the text": cr26-fxw.test.ts)
+    const item = { improvesUrl: a.improvesUrl, existingPageUrl: row73.existing_page_url, publishedUrl: '', plannedSlug: a.plannedSlug };
+    expect(updateCardLines({ ...item, live: false })).toEqual({ headline: 'New version of /services/ai-app-development-companies', fact: '', step: UPDATE_STEP_OTHER_SEARCH, tone: 'info' });
     const live = updateCardLines({ ...item, publishedUrl: COPY, live: true })!;
     expect(live.headline).toBe('New version of /services/ai-app-development-companies');
     expect(live.fact).toBe('It went live at /services/ai-app-development-companies-2, a copy of /services/ai-app-development-companies, instead of on /services/ai-app-development-companies itself.');
@@ -81,7 +84,7 @@ describe('a page run that improves a live page is a new version of it (content l
     expect(live.step).toContain('Keep /services/ai-app-development-companies and its own title');
     expect(live.step).not.toMatch(/put (this|that|the) (improved )?text on/i);
     expect(live.tone).toBe('warning');
-    for (const t of [live.headline, live.fact, live.step, UPDATE_STEP]) expect(t).not.toMatch(AI_TELLS);
+    for (const t of [live.headline, live.fact, live.step, UPDATE_STEP, UPDATE_STEP_OTHER_SEARCH]) expect(t).not.toMatch(AI_TELLS);
   });
 
   it('a page published at the page it replaces, a new page, and the home page published as a page of its own', () => {
@@ -133,7 +136,8 @@ describe('"I published it" at another address (PLAN O4: one rule, the server enf
     const w = publishAddressWarning({ typed: COPY, improvesUrl: COMPANIES, keyword: 'ai app development' })!;
     expect(w).toMatchObject({ kind: 'copy', refuse: true, title: '/services/ai-app-development-companies-2 is a copy of /services/ai-app-development-companies' });
     expect(w.choices).toBeUndefined();
-    expect(w.text).toContain('Open /services/ai-app-development-companies in your CMS, replace its text with this version and keep its address');
+    // CR26 fix round (review L8): what to do is two numbered steps; the page is named there, not again and again in the text
+    expect(w.steps?.[0]).toContain('Open /services/ai-app-development-companies in your CMS, replace its text with this version and keep its address');
     // never the old direction "redirect the original to the new address"
     expect(w.text).not.toMatch(/redirect \/services\/ai-app-development-companies to/);
     expect(w.text).not.toMatch(AI_TELLS);
@@ -143,7 +147,7 @@ describe('"I published it" at another address (PLAN O4: one rule, the server enf
     const w = publishAddressWarning({ typed: `${D}/services/ai-app-development`, improvesUrl: COMPANIES, keyword: 'ai app development' })!;
     expect(w.kind).toBe('improves');
     expect(w.refuse).toBeUndefined();
-    expect(w.choices).toEqual({
+    expect(w.choices).toMatchObject({
       putOn: { label: 'Put it on /services/ai-app-development-companies', url: COMPANIES },
       separate: { label: 'Keep it as a separate page', ackId: pageNewInsteadId('ai app development', COMPANIES) },
     });

@@ -95,7 +95,8 @@ describe('the report of a new version (execution 16374)', () => {
     expect(t).not.toMatch(AI_TELLS);
     const c2 = wrap(<UpdateBanner update={pageUpdateOf({ ...payload, update: { url: COMPANIES, previous_title: 'AI App Development Companies in the UAE', owner_search: 'ai app development companies' } })!} />);
     expect(c2).toContain('Its title until now: "AI App Development Companies in the UAE"');
-    expect(c2).toContain('which the new title and main heading keep: "ai app development companies"');
+    // CR26 fix round (review L9): reworded ("The search it is your page for, which ..." read badly)
+    expect(c2).toContain('Your page for the search "ai app development companies": the new title and main heading keep it.');
   });
 
   it('a report without a written page keeps its old reading (no banner)', () => {
