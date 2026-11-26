@@ -1,6 +1,7 @@
-// Pipeline home: the always-on part (suggestions, what the autopilot writes on its own, monitoring) and the weekly pages the ladders share.
+// Pipeline home: the weekly pages the ladders share (Capacity), the suggestions and what the autopilot writes on its own, and the checks
+// that run on their own (Monitoring). CR26-W: the first two sit under "Pages we write for you", Monitoring inside "Background checks".
 import type { ReactNode } from 'react';
-import { AlertTriangle, Bot, CalendarClock, ChevronRight, Circle, FileText, Flame, History, Lightbulb, PenSquare, Play, RefreshCw, Settings, Target, TrendingDown, TrendingUp } from 'lucide-react';
+import { AlertTriangle, Bot, CalendarClock, ChevronRight, Circle, FileText, Flame, History, Lightbulb, PenSquare, Play, Settings, Target, TrendingDown, TrendingUp } from 'lucide-react';
 import { AUTOMATIONS, type AutomationStatus, type LadderCard, type PipelineData, type QueueItem } from '@seo/shared';
 import { siteTimezone, useCycleDay } from '@/lib/cycle-day';
 import { PRICES } from '@/lib/prices';
@@ -12,7 +13,7 @@ import { IconTile } from '@/components/insight';
 import { useOrgCtx, useSiteCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
 import { cn, fmtAgo } from '@/lib/utils';
-import { Panel, SectionHeading } from '../kit';
+import { Panel } from '../kit';
 import { asPageType, AUTO_ICON, fmtWhen, inDays, validDate } from './common';
 import type { WriteNowItem } from './WriteNowDialog';
 import { AUTOPILOT_SCREEN_GUIDES } from '@seo/shared/guide-links';
@@ -35,23 +36,8 @@ function automationState(a: AutomationStatus): ReactNode {
 const writingLadders = (cards: LadderCard[]) =>
   [...cards].filter((c) => c.mode !== 'manual' && !['paused', 'won', 'queued'].includes(c.status)).sort((a, b) => (a.priority || 99) - (b.priority || 99));
 
-export function AlwaysOn({ data, cards, onWrite }: { data: PipelineData; cards: LadderCard[]; onWrite: (i: WriteNowItem) => void }) {
-  return (
-    <section aria-labelledby="always-on-heading" className="space-y-4">
-      <SectionHeading
-        id="always-on-heading"
-        icon={<RefreshCw />}
-        title="Always on"
-        description="Runs next to your keywords: chances we found in Search Console, Google Trends and AI answers, and the weekly checks of your site."
-      />
-      <Capacity data={data} cards={cards} />
-      <Suggestions data={data} onWrite={onWrite} />
-      <Monitoring data={data} />
-    </section>
-  );
-}
-
-function Capacity({ data, cards }: { data: PipelineData; cards: LadderCard[] }) {
+/** The pages a week and who uses them (the Pipeline's "Pages we write for you"). */
+export function Capacity({ data, cards }: { data: PipelineData; cards: LadderCard[] }) {
   const { org, can } = useOrgCtx();
   const { site } = useSiteCtx();
   const tz = siteTimezone(site);
@@ -161,7 +147,7 @@ function GroupTitle({ icon, children }: { icon: ReactNode; children: ReactNode }
  * page it would change and the credits, and "Write it" (one approved run). At levels 2 and 3 the items the level writes on its own are
  * listed first.
  */
-function Suggestions({ data, onWrite }: { data: PipelineData; onWrite: (i: WriteNowItem) => void }) {
+export function Suggestions({ data, onWrite }: { data: PipelineData; onWrite: (i: WriteNowItem) => void }) {
   const { org, can } = useOrgCtx();
   const { site } = useSiteCtx();
   const day = useCycleDay();
@@ -238,7 +224,7 @@ function Suggestions({ data, onWrite }: { data: PipelineData; onWrite: (i: Write
   );
 }
 
-function Monitoring({ data }: { data: PipelineData }) {
+export function Monitoring({ data }: { data: PipelineData }) {
   const { org, can } = useOrgCtx();
   const { site } = useSiteCtx();
   const tz = siteTimezone(site);

@@ -269,7 +269,8 @@ function NeedsYouAction({ it, primary, onWrite, variant }: { it: NeedsYouItem; p
   return null;
 }
 
-export function NeedsYou({ items, onWrite }: { items: NeedsYouItem[]; onWrite?: (i: WriteNowItem) => void }) {
+/** `title`: CR26-W, the Pipeline's "Needs you" part names the panel "To do" under its own heading (default "Needs you"). */
+export function NeedsYou({ items, onWrite, title = 'Needs you' }: { items: NeedsYouItem[]; onWrite?: (i: WriteNowItem) => void; title?: string }) {
   const { site } = useSiteCtx();
   const vars = useMemo(() => autopilotGuideVars(site), [site]);
   if (!items.length) return null;
@@ -283,7 +284,7 @@ export function NeedsYou({ items, onWrite }: { items: NeedsYouItem[]; onWrite?: 
         flush
         title={
           <span className="inline-flex items-center gap-2">
-            Needs you
+            {title}
             <span className="rounded-full bg-warning-soft px-2 text-xs font-semibold tabular text-warning-text">{items.length}</span>
           </span>
         }

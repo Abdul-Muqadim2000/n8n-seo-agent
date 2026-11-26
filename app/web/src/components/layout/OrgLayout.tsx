@@ -11,6 +11,7 @@ import {
   ScanSearch,
   Building2,
   Check,
+  ChevronRight,
   ChevronsUpDown,
   FileText,
   FileSearch,
@@ -41,12 +42,13 @@ import { CompanyMfaGate, COMPANY_MFA_CODES } from '@/components/identity/Company
 import { ApiRequestError } from '@/lib/api';
 import { lastSite, makeCan, OrgContext, rememberSite, useOrgCtx, type OrgContextValue } from '@/lib/context';
 import { paths } from '@/lib/paths';
-import { useKi, useLogout, useMe, useOrg, useSites } from '@/lib/queries';
+import { useKi, useLogout, useMe, useOrg, useSiteData, useSites } from '@/lib/queries';
 import { CreditBanner, CreditPill } from '@/pages/settings/_components/credits/CreditsShell';
 import { cn } from '@/lib/utils';
 import { ErrorState, PageLoader } from '../ui/feedback';
 import { Avatar } from '../ui/misc';
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from '../ui/overlay';
+import { CollapsePanel } from '../insight/disclosure';
 import { Brand, pageTitle } from './Brand';
 import { rememberOrg } from './HomeRedirect';
 import { ThemeMenu } from './ThemeMenu';
@@ -56,24 +58,69 @@ type IconType = ComponentType<{ className?: string }>;
 
 /** The website pages in the sidebar (path segment under /o/:orgId/sites/:siteId/). */
 /** `ki`: a KI page (2026-11-08), listed only where the website's KI is visible to this person (`useKi(...).visible`): Off sites see nothing new. */
-export const SITE_NAV: { to: string; label: string; icon: IconType; ki?: true }[] = [
-  { to: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { to: 'pipeline', label: 'Pipeline', icon: Workflow },
-  { to: 'recommendations', label: 'Recommendations', icon: Lightbulb },
-  { to: 'search', label: 'Search & traffic', icon: TrendingUp },
-  { to: 'rankings', label: 'Rankings', icon: Activity },
-  { to: 'competitors', label: 'Competitors', icon: Swords, ki: true },
-  { to: 'keywords', label: 'Keyword research', icon: Telescope, ki: true },
-  { to: 'content', label: 'Content', icon: PenSquare },
-  { to: 'technical', label: 'Technical health', icon: Gauge },
-  { to: 'indexing', label: 'Indexing', icon: FileSearch },
-  { to: 'ai', label: 'AI visibility', icon: Bot },
-  { to: 'crawlers', label: 'Crawlers', icon: ScanSearch },
-  { to: 'backlinks', label: 'Backlinks', icon: Link2 },
-  { to: 'links', label: 'Link building', icon: Handshake },
-  { to: 'alerts', label: 'Alerts & check-ins', icon: BellRing },
-  { to: 'settings', label: 'Website settings', icon: Settings },
+/**
+ * CR26-W (client report 2026-11-26, I3 "all the features in the same scenario"): the pages come in groups. The main path (`core`:
+ * Overview, Pipeline, Recommendations, Content) is always in view; the other pages sit in three groups that open with one click (the group
+ * of the current page is open); Website settings comes last. `monitor`: the setting that switches the page's work off for the website
+ * (the link stays, muted, with "Off"). One flat array, in the sidebar's order (tests, the page titles and the portal read it).
+ */
+export type SiteNavGroup = 'core' | 'search' | 'health' | 'growth' | 'settings';
+export type SiteNavMonitor = 'aiVisibility' | 'backlinks' | 'linkBuilder' | 'indexWatch';
+export interface SiteNavEntry {
+  to: string;
+  label: string;
+  icon: IconType;
+  group: SiteNavGroup;
+  ki?: true;
+  monitor?: SiteNavMonitor;
+}
+export const SITE_NAV: SiteNavEntry[] = [
+  { to: 'overview', label: 'Overview', icon: LayoutDashboard, group: 'core' },
+  { to: 'pipeline', label: 'Pipeline', icon: Workflow, group: 'core' },
+  { to: 'recommendations', label: 'Recommendations', icon: Lightbulb, group: 'core' },
+  { to: 'content', label: 'Content', icon: PenSquare, group: 'core' },
+  { to: 'search', label: 'Search & traffic', icon: TrendingUp, group: 'search' },
+  { to: 'rankings', label: 'Rankings', icon: Activity, group: 'search' },
+  { to: 'keywords', label: 'Keyword research', icon: Telescope, group: 'search', ki: true },
+  { to: 'competitors', label: 'Competitors', icon: Swords, group: 'search', ki: true },
+  { to: 'technical', label: 'Technical health', icon: Gauge, group: 'health' },
+  { to: 'indexing', label: 'Indexing', icon: FileSearch, group: 'health', monitor: 'indexWatch' },
+  { to: 'crawlers', label: 'Crawlers', icon: ScanSearch, group: 'health' },
+  { to: 'alerts', label: 'Alerts & check-ins', icon: BellRing, group: 'health' },
+  { to: 'ai', label: 'AI visibility', icon: Bot, group: 'growth', monitor: 'aiVisibility' },
+  { to: 'backlinks', label: 'Backlinks', icon: Link2, group: 'growth', monitor: 'backlinks' },
+  { to: 'links', label: 'Link building', icon: Handshake, group: 'growth', monitor: 'linkBuilder' },
+  { to: 'settings', label: 'Website settings', icon: Settings, group: 'settings' },
 ];
+
+/** CR26-W: the groups that fold, in order (Overview, Pipeline, Recommendations and Content above them; Website settings below). */
+export const SITE_NAV_GROUPS: { id: Exclude<SiteNavGroup, 'core' | 'settings'>; label: string }[] = [
+  { id: 'search', label: 'Search' },
+  { id: 'health', label: 'Site health' },
+  { id: 'growth', label: 'AI and links' },
+];
+
+/** CR26-W: a page whose work is switched off for this website (shown muted with "Off", never hidden). No settings read: nothing is off. */
+export const navItemOff = (n: Pick<SiteNavEntry, 'monitor'>, monitors: Partial<Record<SiteNavMonitor, boolean | undefined>> | null | undefined): boolean =>
+  !!n.monitor && !!monitors && monitors[n.monitor] === false;
+
+/** CR26-W: the website page a path is on (`/o/o1/sites/s1/pipeline/ladders/x` -> `pipeline`), '' elsewhere. */
+export function sitePageOf(pathname: string): string {
+  const m = pathname.match(/^\/o\/[^/]+\/sites\/[^/]+\/([^/?#]+)/);
+  return m && m[1] !== 'new' ? m[1] : '';
+}
+
+/** CR26-W: the sidebar's parts for one person: the main path, the groups (with whether the current page is in one) and the settings. */
+export function siteNavSections(items: readonly SiteNavEntry[], current: string) {
+  return {
+    core: items.filter((n) => n.group === 'core'),
+    groups: SITE_NAV_GROUPS.map((g) => {
+      const list = items.filter((n) => n.group === g.id);
+      return { ...g, items: list, active: list.some((n) => n.to === current) };
+    }).filter((g) => g.items.length),
+    settings: items.filter((n) => n.group === 'settings'),
+  };
+}
 
 /** The website pages one person sees: the KI pages only when that website's KI is visible to them. */
 export const siteNavFor = (kiVisible: boolean) => SITE_NAV.filter((n) => !n.ki || kiVisible);
@@ -356,11 +403,7 @@ function Sidebar({ onClose }: { onClose: () => void }) {
       >
         {site && (
           <NavGroup title="Website">
-            {siteNavFor(kiVisible).map((n) => (
-              <NavItem key={n.to} to={paths.site(org.id, site.id, n.to)} icon={n.icon}>
-                {n.label}
-              </NavItem>
-            ))}
+            <SiteNavList orgId={org.id} site={site} items={siteNavFor(kiVisible)} />
           </NavGroup>
         )}
         <NavGroup title="Company">
@@ -654,7 +697,97 @@ function NavGroup({ title, children }: { title?: string; children: ReactNode }) 
   );
 }
 
-function NavItem({ to, icon: Icon, children, match }: { to: string; icon: IconType; children: ReactNode; match?: string }) {
+/** CR26-W: whether a nav group was left open (`alv.nav.<group>`); null when never set or storage is not available. */
+function readNavOpen(group: string): boolean | null {
+  try {
+    const v = window.localStorage.getItem(`alv.nav.${group}`);
+    return v == null ? null : v === '1';
+  } catch {
+    return null;
+  }
+}
+function writeNavOpen(group: string, open: boolean) {
+  try {
+    window.localStorage.setItem(`alv.nav.${group}`, open ? '1' : '0');
+  } catch {
+    // private window or blocked storage: the group still opens and closes, it is just not remembered
+  }
+}
+
+/**
+ * CR26-W (client report 2026-11-26, I3): the website's pages as the main path, three groups that fold and the settings. The group of the
+ * current page opens; the others keep the state the person left them in (remembered per browser). A page whose work is off for this
+ * website stays listed, muted, with "Off" (read from the website's settings; a read error or no read mutes nothing).
+ */
+function SiteNavList({ orgId, site, items }: { orgId: string; site: Site; items: SiteNavEntry[] }) {
+  const loc = useLocation();
+  const current = sitePageOf(loc.pathname);
+  const nav = siteNavSections(items, current);
+  const settingsQ = useSiteData(orgId, site.id, 'settings', undefined, { enabled: !!site.verifiedAt });
+  const monitors = settingsQ.data?.monitors ?? null;
+  const activeGroup = nav.groups.find((g) => g.active)?.id ?? '';
+  const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(SITE_NAV_GROUPS.map((g) => [g.id, g.id === activeGroup || readNavOpen(g.id) === true])));
+  // moving to a page inside a closed group opens it
+  useEffect(() => {
+    if (activeGroup) setOpen((o) => (o[activeGroup] ? o : { ...o, [activeGroup]: true }));
+  }, [activeGroup]);
+  const item = (n: SiteNavEntry) => (
+    <NavItem key={n.to} to={paths.site(orgId, site.id, n.to)} icon={n.icon} off={navItemOff(n, monitors)}>
+      {n.label}
+    </NavItem>
+  );
+  return (
+    <>
+      {nav.core.map(item)}
+      {nav.groups.map((g) => (
+        <NavSection
+          key={g.id}
+          id={g.id}
+          label={g.label}
+          count={g.items.length}
+          open={!!open[g.id]}
+          onToggle={() => {
+            const next = !open[g.id];
+            setOpen((o) => ({ ...o, [g.id]: next }));
+            writeNavOpen(g.id, next);
+          }}
+        >
+          {g.items.map(item)}
+        </NavSection>
+      ))}
+      {nav.settings.map(item)}
+    </>
+  );
+}
+
+/** CR26-W: a group of the sidebar: a header row that opens and closes it (its page count while closed) and its pages. */
+function NavSection({ id, label, count, open, onToggle, children }: { id: string; label: string; count: number; open: boolean; onToggle: () => void; children: ReactNode }) {
+  const panel = `nav-group-${id}`;
+  return (
+    <li className="pt-1" data-nav-group={id} data-open={open ? 'true' : 'false'}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panel}
+        onClick={onToggle}
+        className="group flex w-full items-center gap-3 rounded-md px-3 py-1.5 text-left text-sm text-ink-2 transition-colors duration-150 ease-brand hover:bg-surface-2 hover:text-ink short:py-[3px]"
+      >
+        <ChevronRight className={cn('size-4 shrink-0 text-ink-3 transition-transform duration-200 ease-brand group-hover:text-ink-2', open && 'rotate-90')} aria-hidden />
+        <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
+        {!open && (
+          <span className="shrink-0 font-mono text-[11px] tabular text-ink-3" aria-label={`${count} pages`}>
+            {count}
+          </span>
+        )}
+      </button>
+      <CollapsePanel open={open} id={panel}>
+        <ul className="space-y-px pt-px">{children}</ul>
+      </CollapsePanel>
+    </li>
+  );
+}
+
+function NavItem({ to, icon: Icon, children, match, off }: { to: string; icon: IconType; children: ReactNode; match?: string; off?: boolean }) {
   const loc = useLocation();
   return (
     <li>
@@ -666,16 +799,18 @@ function NavItem({ to, icon: Icon, children, match }: { to: string; icon: IconTy
             // the 3px bar on the sidebar's edge marks the current page (with the tint and the colour, never colour alone)
             'group relative flex items-center gap-3 rounded-md px-3 py-1.5 text-sm transition-colors duration-150 ease-brand short:py-[3px]',
             'before:absolute before:-left-3 before:inset-y-1.5 before:w-[3px] before:rounded-r-full before:bg-accent before:opacity-0 before:transition-opacity before:duration-150',
-            active ? 'bg-accent-soft font-medium text-accent-text before:opacity-100' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
+            active ? 'bg-accent-soft font-medium text-accent-text before:opacity-100' : off ? 'text-ink-3 hover:bg-surface-2 hover:text-ink-2' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
           );
         }}
+        title={off ? 'Off for this website. Switch it on in Website settings.' : undefined}
       >
         {({ isActive }) => {
           const active = isActive || (match ? loc.pathname.startsWith(match) : false) || (to.endsWith('/settings') && loc.pathname.startsWith(to));
           return (
             <>
               <Icon className={cn('size-4 shrink-0 transition-colors duration-150', active ? 'text-accent-text' : 'text-ink-3 group-hover:text-ink-2')} />
-              <span className="truncate">{children}</span>
+              <span className="min-w-0 flex-1 truncate">{children}</span>
+              {off && <span className="shrink-0 rounded px-1.5 py-px text-[11px] leading-4 font-medium text-ink-3 ring-1 ring-line ring-inset">Off</span>}
             </>
           );
         }}
