@@ -87,8 +87,6 @@ import { todoRecommendations } from './recommendationStates';
 import { siteTasksOf } from './siteTasks';
 import { kiForRecs, kiNeedsYou } from './kiData';   // KI (2026-11-08, A1): its Needs-you items, On websites only
 import type { SiteTask } from '@seo/shared';
-import type { IndexPageRow } from '@seo/shared';
-import { indexPageRows } from './indexing';   // CR26 (section 207): the settle rule's Google facts for the cadence mirror
 import { aiDecisionInputs, ga4Now, gscNow, targetStat } from './data';
 import { latestReport, monthSpend, reportsList } from './runs';
 
@@ -703,8 +701,6 @@ export function settlingPagesOf(logs: readonly object[], ladders: readonly objec
 async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: PipelineData; ladders: LadderBuild; rows: { logs: ContentLogRow[]; queries: QueryRow[]; audits: AuditPoint[] } }> {
   const d = site.domain;
   const sid = n8nSiteId(d);
-  // CR26 (section 207): Index coverage's page rows for the cadence mirror's settle rule (SP.settle); a failure = the 28-day floor alone
-  const indexRowsP = indexPageRows(d).catch(() => [] as IndexPageRow[]);
   const [x, ladders, queries, trends, logs, history, settingsRows, app, , cadenceReport, recentReports, running, aiTargets, sitePages, cyc, engineSite, skips, aiBrands, costTable, monRows, proposals, rechecks, published, watchRows] = await Promise.all([
     loadBundle(org, site),
     siteRows<LadderRow>('ladders', d, { max: 1000 }),
@@ -737,6 +733,9 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
     // CR17 (Q3): the client's own permanent redirects, for the AI-question page list (the same list as the AI visibility page's)
     siteRows<PageWatchRow>('pageWatch', d, { max: 200 }).catch(() => [] as PageWatchRow[]),
   ]);
+  // CR26 fix round (REVIEW_APP M5): the settle rule's Google facts, from the bundle's one bounded read (shared with the recommendations);
+  // late = none for this load (the 28-day floor)
+  const settleIndexRows: readonly object[] = x.settleSrc?.indexRows ?? x.indexing?.settle ?? [];
   // AIR (2026-11-06, P6): a website whose AI ranking is `on` has the kind-'air' cache rows (kill switch, protect list) read for the cadence mirror;
   // any other website reads nothing more and plans exactly as before
   // FX-C RC-10: read by key (this website's protect list and the kill switch), never the first 50 kind-'air' rows of every website
@@ -941,7 +940,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       aiTargets,
       aiPagesPerMonth: aiQuotaOf((monRows[0] ?? null) as Parameters<typeof aiQuotaOf>[0]),
       pages: sitePages,
-      indexRows: (await indexRowsP) as unknown as Record<string, unknown>[],
+      indexRows: settleIndexRows as unknown as Record<string, unknown>[],   // CR26 fix round (M5): the bundle's one bounded read
       services: servicesOf(engineSite, site.services),
       // F-KW: what the client said they sell (the app's "What do you sell?" and the engine row's declared_services), the menu pages, the
       // earlier cadence runs (R-K7 counts ladder starts from the previous one)
@@ -1129,7 +1128,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
     })(),
     ladders: ladderSummaries(ladders, build.existingPages, inactiveLadders),
     ownedPages: ownedPagesOf(ladders, logs, inactiveLadders, site.country ?? ''),   // CR23 D9 + R3: the pages that belong to a search (the form's "your page for S" warning), in the website's market
-    settlingPages: settlingPagesOf(logs, ladders, (await indexRowsP) as unknown as Record<string, unknown>[]),   // CR26 (I2): the write form's "give Google time" warning
+    settlingPages: settlingPagesOf(logs, ladders, settleIndexRows),   // CR26 (I2): the write form's "give Google time" warning
     ladderCards: build.cards,
     needsYou,
     thisWeek,

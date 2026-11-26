@@ -632,7 +632,7 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   // CR26 (section 207, contract C1, mirror of Cadence_Plan.js): ONE settle rule. A page we published or improved (any keyword, by address; a copy
   // counts as its original; the client's own improvement; a new version written and waiting) is never refreshed on its own for 28 days and until
   // Google crawled it after the change (at most 56). Every refresh source asks SP.settle; what it holds is listed in `settling`. An item the
-  // client approved is not held.
+  // client approved is held too (APPROVALS FIRST keeps every hold; the engine reports it), as settleHold below says.
   const settleMemo = new Map<string, ReturnType<typeof SP.settle>>();
   const settling: NonNullable<CadencePlan['settling']> = [];
   const idxSite = (input.indexRows ?? []).filter((r) => r && r.url && (!r.site_id || r.site_id === siteId) && (!r.domain || normD(S(r.domain)) === domain));

@@ -82,7 +82,7 @@ import { isPagePlanRun, sitePagePlan } from './pagePlan';
 import { assertKiRunAllowed, invalidateKi, isKiStage, kiReportConds, kiTrialOf } from './ki';
 import type { FastifyRequest } from 'fastify';
 import type { Warning } from '@seo/shared';
-import { publishedDraftAddresses } from './twoPages';
+import { publishedAtCopy, publishedDraftAddresses } from './twoPages';
 
 /**
  * R100: what the engine will reserve for this request, its own rolling figures (`engineCostTable`), the shipped table only when
@@ -384,6 +384,9 @@ export async function createRunWithMeta(a: OrgAccess, input: RunInput, opts: Cre
     // CR26 (PLAN O4): "Keep it as a separate page" (the acknowledged page.new_instead) IS the confirmation of a new version published at
     // another address; the engine records it, not verified, and the Pipeline lists the step that makes the two pages one
     if (overridden.codes.includes('page.new_instead')) body.confirm_mismatch = true;
+    // CR26 fix round (REVIEW_APP M2): a Re-check of a page already recorded at a COPY of the page it improves runs the check (it only reads the
+    // live page), never with a confirmation: the engine refuses to record a copy and says the copy step
+    if (publishedAtCopy(input.publishedUrl, body as Record<string, string>)) delete body.confirm_mismatch;
   }
   if (input.mode === 'keyword' && input.ladder && site && !pagePlan) {
     // the ladder's links and, since P2-7, the word count its verdict set for this page (the engine clamps the brief to `ladder_words`)
@@ -1408,28 +1411,40 @@ export async function latestReport(orgId: string, siteId: string, stages: string
 /**
  * CR26 (client report 2026-11-26, INV_A A1): the newest rank report of EVERY ladder of the website. The Rank Tracker sends one report per
  * ladder in the same run, so `latestReport` kept one of them (the newest by microseconds) and the other ladders' next steps never became a
- * recommendation (devaicon's Pakistan ladder, techand's CRM ladder). The reports of the newest run: received within an hour of the newest,
- * newest first, one per ladder (the keyword-list report, without a ladder, left out).
+ * recommendation (devaicon's Pakistan ladder, techand's CRM ladder).
+ * CR26 fix round (REVIEW_APP L4): the newest report PER LADDER, whenever it arrived within RANK_REPORT_DAYS of the newest one (a later report
+ * of one ladder, or the keyword-list report, no longer hides the others' cards until the next weekly run; a ladder the tracker stopped
+ * reporting falls off after two weekly cycles). Bounded: one light read of ids and ladder ids, then the payloads of at most RANK_LADDERS_MAX
+ * reports.
  */
+export const RANK_REPORT_DAYS = 15;
+const RANK_LADDERS_MAX = 20;
 export async function latestRankReports(orgId: string, siteId: string): Promise<{ report: Report; payload: Record<string, unknown> }[]> {
-  const rows = await db.query.reports.findMany({
-    where: and(eq(schema.reports.orgId, orgId), eq(schema.reports.siteId, siteId), inArray(schema.reports.stage, ['rank_tracker']), ...kiReportConds(null)),
-    orderBy: desc(schema.reports.receivedAt),
-    limit: 40,
-  });
-  if (!rows.length) return [];
-  const newest = Date.parse(String(rows[0].receivedAt instanceof Date ? rows[0].receivedAt.toISOString() : rows[0].receivedAt));
+  const R = schema.reports;
+  const where = and(eq(R.orgId, orgId), eq(R.siteId, siteId), inArray(R.stage, ['rank_tracker']), ...kiReportConds(null));
+  const light = await db
+    .select({ id: R.id, receivedAt: R.receivedAt, ladderId: sql<string | null>`${R.payload}->>'ladder_id'` })
+    .from(R)
+    .where(where)
+    .orderBy(desc(R.receivedAt))
+    .limit(400);
+  if (!light.length) return [];
+  const ms = (v: unknown) => Date.parse(String(v instanceof Date ? v.toISOString() : v));
+  const newest = ms(light[0].receivedAt);
+  const pick: string[] = [];
   const seen = new Set<string>();
-  const out: { report: Report; payload: Record<string, unknown> }[] = [];
-  for (const row of rows) {
-    const at = Date.parse(String(row.receivedAt instanceof Date ? row.receivedAt.toISOString() : row.receivedAt));
-    if (Number.isFinite(newest) && Number.isFinite(at) && newest - at > 3600e3) break;
-    const lid = String((row.payload as Record<string, unknown>)?.ladder_id ?? '').trim();
+  for (const r of light) {
+    const at = ms(r.receivedAt);
+    if (Number.isFinite(newest) && Number.isFinite(at) && newest - at > RANK_REPORT_DAYS * 864e5) break;
+    const lid = String(r.ladderId ?? '').trim();
     if (!lid || seen.has(lid)) continue;
     seen.add(lid);
-    out.push({ report: toReport(row, []), payload: row.payload });
+    pick.push(r.id);
+    if (pick.length >= RANK_LADDERS_MAX) break;
   }
-  return out;
+  if (!pick.length) return [];
+  const rows = await db.query.reports.findMany({ where: and(eq(R.orgId, orgId), inArray(R.id, pick)), orderBy: desc(R.receivedAt) });
+  return rows.map((row) => ({ report: toReport(row, []), payload: row.payload }));
 }
 
 export async function getRunOrThrow(orgId: string, runId: string): Promise<RunRow> {
