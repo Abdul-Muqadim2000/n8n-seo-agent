@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Activity, AlertOctagon, ArrowRight, BellRing, Braces, Building2, CalendarClock, CheckCircle2, ClipboardCheck, Clock, ExternalLink as ExternalIcon, Eye, FileJson, Hourglass, KeyRound, Link2, ListChecks, ListOrdered, Lightbulb, MapPin, MessageSquareText, PenLine, Rocket, ScanText, Sparkles, Tags, Target, UserCheck, Users } from 'lucide-react';
-import { publishVerifyPrefill, publishVerifyState, type ReportDetail } from '@seo/shared';
+import { indexPath, publishVerifyPrefill, publishVerifyState, type ReportDetail } from '@seo/shared';
 import { useOrgCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
 import { Badge, StatusBadge } from '@/components/ui/badge';
@@ -86,11 +86,12 @@ export function PublishedReport({ report }: { report: ReportDetail }) {
           {can('member') && report.siteId && (
             <div className="mt-3 flex flex-wrap gap-2">
               <ButtonLink to={paths.tool(org.id, 'published', { siteId: report.siteId, prefill: publishVerifyPrefill(mismatch, false) })} size="sm" icon={<ArrowRight className="size-3.5" />}>
-                Use the right address
+                {mismatch.updateOf ? `Put it on ${indexPath(mismatch.updateOf)}` : 'Use the right address'}
               </ButtonLink>
+              {/* CR26 (PLAN O4): a new version at a copy address has no override; at another address the choice is "a separate page" */}
               {mismatch.confirmable && (
                 <ButtonLink to={paths.tool(org.id, 'published', { siteId: report.siteId, prefill: publishVerifyPrefill(mismatch, true) })} size="sm" variant="secondary">
-                  It is the right page, mark it published
+                  {mismatch.updateOf ? 'Keep it as a separate page' : 'It is the right page, mark it published'}
                 </ButtonLink>
               )}
             </div>

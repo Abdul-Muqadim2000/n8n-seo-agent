@@ -88,3 +88,4 @@ export * from './engine-purge';   // CR17-B (2026-11-17): the engine tables a de
 export * from './client-copy';   // CR17-H (client report 2026-11-17, F1): what a client may read, one guard for every screen and report
 export * from './recommendation-rules';   // CR17-H (Q4): a rule per recommendation family, one card per issue, the state machine
 export * from './search-duplicates';   // CR23 (client report 2026-11-23): one search, one page: the pairs of live pages that answer one search, and the words for them
+export * from './page-update';   // CR26 (client report 2026-11-26): a page run that improves a live page is a new version of it ("New version of <path>")

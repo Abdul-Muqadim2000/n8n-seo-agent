@@ -3,6 +3,7 @@ import { cleanDomain, domainOk, urlOnDomain } from './domain';
 import { findOpenBrackets, type OpenBracket } from './placeholders';
 import { cleanMetaDescription } from './meta-description';
 import { deliveryDecision } from './report-delivery';
+import { pageUpdateOf } from './page-update';
 
 /**
  * G2, publishing a written page to the customer's CMS (app/docs/CMS_PUBLISHING.md).
@@ -352,6 +353,9 @@ export interface CmsPage {
   suggestedUrl: string;
   domain: string;
   ladder: { id: string; rung: number | null; head: string } | null;
+  /** CR26 (PLAN O3 / C2): the live page this run is a new version of (null: a new page). A connector UPDATES that page's item (found by its
+   *  slug, the last part of its address) and never creates a new item for it. */
+  update: { url: string; path: string } | null;
 }
 
 type P = Record<string, unknown>;
@@ -394,11 +398,14 @@ export function cmsPage(payload: P): CmsPage {
   const author = obj(meta.author);
   const ladder = obj(meta.ladder);
   const keyword = s(payload.keyword) || s(meta.primary_keyword);
+  // CR26: a new version of a live page keeps that page's address, so its slug is the page's own (the engine's meta.slug is that slug since
+  // C2; a run from before carried the keyword's slug, which made the CMS create a second page)
+  const update = pageUpdateOf(payload);
   return {
     title: seoTitle || h1 || keyword,
     h1,
     seoTitle,
-    slug: slugify(s(meta.slug) || keyword),
+    slug: update?.slug ? slugify(update.slug) : slugify(s(meta.slug) || keyword),
     metaDescription: description,
     excerpt: description,
     html: s(payload.html),
@@ -416,6 +423,7 @@ export function cmsPage(payload: P): CmsPage {
     ladder: s(ladder.ladder_id) || s(payload.ladder_id)
       ? { id: s(ladder.ladder_id) || s(payload.ladder_id), rung: typeof ladder.rung === 'number' ? ladder.rung : typeof payload.ladder_rung === 'number' ? payload.ladder_rung : null, head: s(ladder.head_keyword) || s(payload.ladder_head) }
       : null,
+    update: update ? { url: update.url, path: update.path } : null,
   };
 }
 
@@ -445,7 +453,7 @@ export function findCmsPlaceholders(texts: readonly string[]): OpenBracket[] {
 // 6. The rule
 // ---------------------------------------------------------------------------------------------------------------------------
 
-export type CmsBlockCode = 'not_a_page' | 'not_ready' | 'not_publishable' | 'placeholders' | 'no_title' | 'no_slug' | 'other_domain' | 'no_website';
+export type CmsBlockCode = 'not_a_page' | 'not_ready' | 'not_publishable' | 'placeholders' | 'no_title' | 'no_slug' | 'other_domain' | 'no_website' | 'update_home' | 'update_not_found';
 
 export interface CmsBlocker {
   code: CmsBlockCode;
@@ -511,6 +519,9 @@ export function cmsReadiness(c: CmsCandidate, page: CmsPage = cmsPage(c.payload 
     }
     if (!page.title.trim()) blockers.push({ code: 'no_title', message: 'The page has no title.' });
     if (!page.slug) blockers.push({ code: 'no_slug', message: 'The page has no slug (address).' });
+    // CR26 (PLAN O3): a new version of the home page is put on the home page by hand; sent here it would become a new page
+    if (page.update?.path === '/')
+      blockers.push({ code: 'update_home', message: "This is a new version of your home page. Replace your home page's text in your CMS by hand: sending it here would create a new page beside it." });
     if (c.siteDomain && page.domain && cleanDomain(c.siteDomain) !== page.domain)
       blockers.push({ code: 'other_domain', message: `The page was written for ${page.domain}, not for ${cleanDomain(c.siteDomain)}.` });
   }
@@ -527,6 +538,10 @@ export function cmsReadiness(c: CmsCandidate, page: CmsPage = cmsPage(c.payload 
   return { draftAllowed, liveAllowed: draftAllowed && qualityChecked, blockers, warnings, liveRefusal: draftAllowed ? liveRefusal : blockers[0]!.message, qualityChecked };
 }
 
+/** CR26 (PLAN O3): why a new version of a live page was not sent: its page is not in the CMS, and a new item would be a second page. */
+export const cmsUpdateNotFound = (path: string, cms: string): string =>
+  `This page is a new version of ${path}, and we could not find ${path} in ${cms}. Nothing was sent: a new item there would be a second page for the same search. Open ${path} in your CMS, replace its text with this version and keep its address, then press "I published it".`;
+
 // ---------------------------------------------------------------------------------------------------------------------------
 // 7. Where the live page is
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -535,8 +550,11 @@ export function cmsReadiness(c: CmsCandidate, page: CmsPage = cmsPage(c.payload 
  * The public address of the page: the connection's pattern (`{domain}`, `{slug}`), else the engine's planned address, else
  * https://<domain>/<slug>/. Empty when no domain is known.
  */
-export function cmsPublicUrl(template: string | undefined, page: Pick<CmsPage, 'slug' | 'suggestedUrl'>, domain: string): string {
+export function cmsPublicUrl(template: string | undefined, page: Pick<CmsPage, 'slug' | 'suggestedUrl'> & { update?: CmsPage['update'] }, domain: string): string {
   const d = cleanDomain(domain);
+  // CR26 (PLAN O3): a new version of a live page stays at that page's address
+  const up = page.update?.url ?? '';
+  if (/^https?:\/\//i.test(up) && d && urlOnDomain(up, d)) return up;
   if (template && template.includes('{slug}')) return template.replace(/\{domain\}/g, d).replace(/\{slug\}/g, page.slug);
   const u = page.suggestedUrl.trim();
   if (/^https?:\/\//i.test(u) && d && urlOnDomain(u, d)) return u;
@@ -590,6 +608,8 @@ export function cmsWebhookBody(o: {
       markdown: page.markdown,
       schema: page.schema,
       ladder: page.ladder,
+      // CR26 (PLAN O3): present when this page is a new version of a live page: update the item at that address, never create one
+      update: page.update ? { url: page.update.url, path: page.update.path, action: 'replace_text_keep_address' } : null,
       images: o.images.map((im) => ({
         file_name: im.fileName,
         mime_type: im.mimeType,
