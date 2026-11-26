@@ -1,17 +1,18 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { ArrowDownCircle, CheckCircle2, Clock, HelpCircle, Lightbulb, ListFilter, OctagonAlert, Scale, ShieldAlert, TriangleAlert, XCircle } from 'lucide-react';
-import { queueBands, type Priority, type QueueBand, type Recommendation, type RecommendationBoard, type RecommendationCategory } from '@seo/shared';
+import { foldRecFamilies, queueBands, recRowsCount, type Priority, type RecFamilyRow, type QueueBand, type Recommendation, type RecommendationBoard, type RecommendationCategory } from '@seo/shared';
 import { useRecommendationBoard } from '@/lib/queries';
 import { useCycleDay } from '@/lib/cycle-day';
 import { cn } from '@/lib/utils';
 import { EmptyState, Skeleton } from '@/components/ui/feedback';
 import { PageHeader } from '@/components/ui/misc';
 import { Segmented, Tab, TabList, TabPanel, Tabs } from '@/components/ui/tabs';
-import { CountUp, HeroNextStep, HeroStat, Stagger, SummaryHero, type IconTileTone } from '@/components/insight';
+import { CollapsePanel, CountUp, DisclosureButton, HeroNextStep, HeroStat, Stagger, SummaryHero, type IconTileTone } from '@/components/insight';
+import { Button } from '@/components/ui/button';
 import { DataGate, FilterChips, Panel, RunAnalysisMenu, ToolButton, useSitePage } from './_components/kit';
 import { useTicketStates } from '@/components/site/TicketButton';
 import { countBy, plural } from './_components/format';
-import { CATEGORY_META, CATEGORY_ORDER, PRIORITY_ORDER, RecommendationButton, RecommendationItem, sortRecommendations } from './_components/recommendations';
+import { CATEGORY_META, CATEGORY_ORDER, PRIORITY_ORDER, RecFamilyItem, RecommendationButton, RecommendationItem, sortRecommendations } from './_components/recommendations';
 
 type CatFilter = RecommendationCategory | 'all';
 type PrioFilter = Priority | 'all';
@@ -147,6 +148,17 @@ function Recommendations({ recs, refetching }: { recs: Recommendation[]; refetch
         : CATEGORY_ORDER.map((c) => ({ key: c, title: CATEGORY_META[c].label, icon: CATEGORY_META[c].icon, tone: 'blue' as const, items: shown.filter((r) => r.category === c) }));
   const top = sorted[0];
   const high = byPrio.high ?? 0;
+  // CR26-W (I3): one row per family, the first ten rows across the groups (queue order), the rest behind "Show all N"; a filter shows all
+  const filtered = cat !== 'all' || prio !== 'all';
+  const [showAll, setShowAll] = useState(false);
+  const all = showAll || filtered;
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterShown = filterOpen || filtered;
+  const filterId = useId();
+  const laid = layRows(groups, all ? Infinity : RECS_SHOWN);
+  const firstTen = layRows(groups, RECS_SHOWN);
+  const hiddenRows = firstTen.reduce((n, g) => n + g.rest.length, 0);
+  const shownItems = firstTen.reduce((n, g) => n + recRowsCount(g.visible), 0);
 
   if (!recs.length)
     return (
@@ -192,76 +204,151 @@ function Recommendations({ recs, refetching }: { recs: Recommendation[]; refetch
         }
       />
 
-      <div className="space-y-3 rounded-xl border border-line bg-surface p-4 shadow-card">
-        <p className="flex items-center gap-2 text-xs font-medium text-ink-3">
-          <ListFilter className="size-3.5" aria-hidden />
-          Filter
-        </p>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <FilterChips
-            label="Priority"
-            value={prio}
-            onChange={setPrio}
-            options={[
-              { value: 'all', label: 'All priorities', count: Object.values(prioCounts).reduce((a, b) => a + b, 0) },
-              ...PRIORITY_ORDER.map((p) => ({ value: p, label: p === 'high' ? 'High' : p === 'medium' ? 'Medium' : 'Low', count: prioCounts[p] ?? 0 })),
-            ]}
+      {/* CR26-W (client report 2026-11-26, I3): the filters fold away until used (they open by themselves while one is set) */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <p className="text-[13px] text-ink-3" data-testid="recs-shown-line">
+            {filtered
+              ? `${shown.length} of ${plural(recs.length, 'recommendation')} match the filters.`
+              : hiddenRows > 0 && !showAll
+                ? `Showing ${shownItems} of ${plural(shown.length, 'recommendation')}, most important first. Steps of the same kind share one row.`
+                : `${plural(shown.length, 'recommendation')}, most important first. Steps of the same kind share one row.`}
+          </p>
+          <DisclosureButton
+            open={filterShown}
+            onToggle={() => setFilterOpen(!filterShown)}
+            controls={filterId}
+            icon={<ListFilter className="size-3.5" aria-hidden />}
+            label={filtered ? `Filter (${(cat !== 'all' ? 1 : 0) + (prio !== 'all' ? 1 : 0)} on)` : 'Filter'}
+            className="text-[13px]"
           />
-          <div className="flex items-center gap-2 text-[13px] text-ink-3">
-            <span id="group-by-label">Group by</span>
-            <Segmented
-              size="sm"
-              value={groupBy}
-              onChange={setGroupBy}
+        </div>
+        <CollapsePanel open={filterShown} id={filterId}>
+          <div className="space-y-3 rounded-xl border border-line bg-surface p-4 shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <FilterChips
+                label="Priority"
+                value={prio}
+                onChange={setPrio}
+                options={[
+                  { value: 'all', label: 'All priorities', count: Object.values(prioCounts).reduce((a, b) => a + b, 0) },
+                  ...PRIORITY_ORDER.map((p) => ({ value: p, label: p === 'high' ? 'High' : p === 'medium' ? 'Medium' : 'Low', count: prioCounts[p] ?? 0 })),
+                ]}
+              />
+              <div className="flex items-center gap-2 text-[13px] text-ink-3">
+                <span id="group-by-label">Group by</span>
+                <Segmented
+                  size="sm"
+                  value={groupBy}
+                  onChange={setGroupBy}
+                  options={[
+                    ...(scored ? [{ value: 'worth' as const, label: 'Worth' }] : []),
+                    { value: 'priority', label: 'Priority' },
+                    { value: 'category', label: 'Area' },
+                  ]}
+                />
+              </div>
+            </div>
+            <FilterChips
+              label="Area"
+              value={cat}
+              onChange={setCat}
               options={[
-                ...(scored ? [{ value: 'worth' as const, label: 'Worth' }] : []),
-                { value: 'priority', label: 'Priority' },
-                { value: 'category', label: 'Area' },
+                { value: 'all', label: 'All areas', count: Object.values(catCounts).reduce((a, b) => a + b, 0) },
+                ...CATEGORY_ORDER.filter((c) => recs.some((r) => r.category === c)).map((c) => ({ value: c, label: CATEGORY_META[c].label, count: catCounts[c] ?? 0, icon: <span className="text-ink-3 [&_svg]:size-3.5">{CATEGORY_META[c].icon}</span> })),
               ]}
             />
+            {filtered && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCat('all');
+                  setPrio('all');
+                }}
+                className="text-[13px] font-medium text-accent-text hover:underline"
+              >
+                Clear the filters
+              </button>
+            )}
           </div>
-        </div>
-        <FilterChips
-          label="Area"
-          value={cat}
-          onChange={setCat}
-          options={[
-            { value: 'all', label: 'All areas', count: Object.values(catCounts).reduce((a, b) => a + b, 0) },
-            ...CATEGORY_ORDER.filter((c) => recs.some((r) => r.category === c)).map((c) => ({ value: c, label: CATEGORY_META[c].label, count: catCounts[c] ?? 0, icon: <span className="text-ink-3 [&_svg]:size-3.5">{CATEGORY_META[c].icon}</span> })),
-          ]}
-        />
+        </CollapsePanel>
       </div>
 
       {shown.length === 0 ? (
         <EmptyState icon={<ListFilter className="size-5" />} title="Nothing matches these filters" description="Clear a filter to see the other recommendations." />
       ) : (
-        groups
-          .filter((g) => g.items.length)
-          .map((g) => (
-            <section key={g.key} aria-label={String(g.key)}>
-              <Panel
-                icon={g.icon}
-                iconTone={g.tone}
-                description={g.description}
-                title={
-                  <span className="inline-flex items-center gap-2">
-                    {g.title}
-                    <span className="rounded-full bg-surface-2 px-2 text-xs font-semibold tabular text-ink-2">{g.items.length}</span>
-                  </span>
-                }
-                flush
-              >
-                <ul className="divide-y divide-line border-t border-line">
-                  {g.items.map((r) => (
-                    <RecommendationItem key={r.id} rec={r} siteId={site.id} />
-                  ))}
-                </ul>
-              </Panel>
-            </section>
-          ))
+        <>
+          {laid.map((g) => {
+            const panel = (rows: RecFamilyRow<Recommendation>[], rest: RecFamilyRow<Recommendation>[]) => (
+              <section key={g.key} aria-label={String(g.key)}>
+                <Panel
+                  icon={g.icon}
+                  iconTone={g.tone}
+                  description={g.description}
+                  title={
+                    <span className="inline-flex items-center gap-2">
+                      {g.title}
+                      <span className="rounded-full bg-surface-2 px-2 text-xs font-semibold tabular text-ink-2">{g.items.length}</span>
+                    </span>
+                  }
+                  flush
+                >
+                  <ul className="divide-y divide-line border-t border-line">
+                    {rows.map((r) => (
+                      <RecFamilyItem key={r.key} row={r} siteId={site.id} />
+                    ))}
+                  </ul>
+                  {rest.length > 0 && (
+                    <CollapsePanel open={all}>
+                      <ul className="divide-y divide-line border-t border-line">
+                        {rest.map((r) => (
+                          <RecFamilyItem key={r.key} row={r} siteId={site.id} />
+                        ))}
+                      </ul>
+                    </CollapsePanel>
+                  )}
+                </Panel>
+              </section>
+            );
+            // a group with nothing in the first ten waits whole behind "Show all"
+            return g.visible.length ? (
+              panel(g.visible, g.rest)
+            ) : (
+              <CollapsePanel key={g.key} open={all}>
+                {panel(g.rest, [])}
+              </CollapsePanel>
+            );
+          })}
+          {!filtered && hiddenRows > 0 && (
+            <div className="flex justify-center">
+              <Button variant="secondary" size="sm" onClick={() => setShowAll(!showAll)} aria-expanded={showAll}>
+                {showAll ? `Show the first ${RECS_SHOWN} only` : `Show all ${shown.length}`}
+              </Button>
+            </div>
+          )}
+        </>
       )}
     </Stagger>
   );
+}
+
+/** CR26-W (I3): how many rows the To do list shows before "Show all N" (a folded family counts as one row). */
+export const RECS_SHOWN = 10;
+
+/**
+ * CR26-W: each group's rows (one per family, `foldRecFamilies`), the first `limit` rows across the groups in their order visible, the rest
+ * held back. Pure, so the rule is tested without a browser.
+ */
+export function layRows<G extends { items: Recommendation[] }>(groups: readonly G[], limit: number): (G & { visible: RecFamilyRow<Recommendation>[]; rest: RecFamilyRow<Recommendation>[] })[] {
+  let left = limit;
+  return groups
+    .filter((g) => g.items.length)
+    .map((g) => {
+      const rows = foldRecFamilies(g.items);
+      const n = Math.max(0, Math.min(rows.length, left));
+      left -= n;
+      return { ...g, visible: rows.slice(0, n), rest: rows.slice(n) };
+    });
 }
 
 /** The three bands of the one queue (REP 3.3, `@seo/shared/queue`), with the note that says why each exists. */

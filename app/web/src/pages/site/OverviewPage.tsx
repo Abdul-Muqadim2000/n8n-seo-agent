@@ -1,7 +1,7 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { Activity, BellRing, Bot, CalendarDays, CheckCircle2, Clock, FileText, Gauge, LayoutDashboard, Lightbulb, Link2, MousePointerClick, PenSquare, TrendingUp } from 'lucide-react';
-import { compactNumber, DRAFT_BY_HAND, healthLabelFor, pagesInGoogleLead, technicalGrade, TECHNICAL_HEALTH_LINE, type OverviewData } from '@seo/shared';
+import { Activity, BellRing, Bot, CalendarDays, CheckCircle2, Clock, FileText, Gauge, LayoutDashboard, Lightbulb, Link2, PenSquare, TrendingUp, Workflow } from 'lucide-react';
+import { compactNumber, DRAFT_BY_HAND, foldRecFamilies, healthLabelFor, pagesInGoogleLead, technicalGrade, TECHNICAL_HEALTH_LINE, type OverviewData } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { useSiteData } from '@/lib/queries';
 import { useCycleDay } from '@/lib/cycle-day';
@@ -13,7 +13,7 @@ import { ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Callout, EmptyState, Skeleton } from '@/components/ui/feedback';
 import { Delta, PageHeader, scoreTone } from '@/components/ui/misc';
-import { CountUp, DistributionBar, DistributionLegend, HeroLink, HeroNextStep, HeroStat, IconTile, InfoTip, InsightItem, MetricCard, ProgressBar, ProgressSteps, ScoreRing, SEQ, Stagger, SummaryHero, type Step } from '@/components/insight';
+import { CollapsePanel, CountUp, DisclosureButton, DistributionBar, DistributionLegend, HeroLink, HeroNextStep, HeroStat, IconTile, InfoTip, InsightItem, MetricCard, ProgressBar, ProgressSteps, ScoreRing, SEQ, Stagger, SummaryHero, type Step } from '@/components/insight';
 import { DataGate, FillHeight, MetricSwitch, MiniStat, MoreLink, Panel, PriorityBadge, RunAnalysisMenu, ToolButton, useSitePage } from './_components/kit';
 import { diff, fmtMonthShort, fmtRange, lastTwo, pct, pctChange, plural, sortByDate, timeAxisFormat } from './_components/format';
 import { liveLine } from './_components/content-status';
@@ -81,7 +81,9 @@ function Overview({ d, refetching }: { d: OverviewData; refetching: boolean }) {
   const H = d.health.latest;
   const A = d.ai.latest;
   const B = d.backlinks.latest;
-  const recs = sortRecommendations(d.recommendations).slice(0, 5);
+  // CR26-W (I3): one row per family (seven "Get featured" items are one row), the first three on the Overview
+  const recRows = foldRecFamilies(sortRecommendations(d.recommendations));
+  const recs = recRows.slice(0, 3).map((r) => r.lead);
   const posDelta = L && L.position > 0 && L.prevPosition > 0 ? L.prevPosition - L.position : null;
   const r = d.rankings;
   // CR17-C (C3): when Pages in Google is critical the hero leads with it, never a lone "Excellent"
@@ -149,8 +151,48 @@ function Overview({ d, refetching }: { d: OverviewData; refetching: boolean }) {
         }
       />
 
-      {/* keyword-first: the plan of the next weekly run, two days before it (it links to the Pipeline) */}
-      <ComingUpSummary />
+      {/* CR26-W (client report 2026-11-26, I3): one story first. What we do for you on our own, and the few things that need you */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <DoingForYou d={d} />
+        <Panel
+          title="Needs you"
+          icon={<Lightbulb />}
+          description={d.recommendations.length ? `${d.recommendations.length >= OVERVIEW_RECS ? `${d.recommendations.length}+ recommendations` : plural(d.recommendations.length, 'recommendation')}, most urgent first` : undefined}
+          flush
+          footer={d.recommendations.length > 0 ? <MoreLink to={page('recommendations')}>All {d.recommendations.length}{d.recommendations.length >= OVERVIEW_RECS ? '+' : ''} recommendations</MoreLink> : undefined}
+        >
+          {recs.length ? (
+            <ul className="divide-y divide-line border-t border-line">
+              {recRows.slice(0, 3).map(({ lead: rec, more }) => {
+                const meta = CATEGORY_META[rec.category] ?? CATEGORY_META.setup;
+                return (
+                  <InsightItem
+                    key={rec.id}
+                    icon={meta.icon}
+                    meta={
+                      <>
+                        <PriorityBadge priority={rec.priority} short />
+                        <span className="text-xs text-ink-3">{meta.label}</span>
+                        {more.length > 0 && <span className="text-xs text-ink-3">{`+${more.length} more like this`}</span>}
+                      </>
+                    }
+                    title={rec.title}
+                    titleAttr={rec.title}
+                    clampTitle
+                    description={rec.evidence ? <span className="block truncate tabular">{rec.evidence}</span> : <span className="line-clamp-1">{rec.detail}</span>}
+                    detail={rec.evidence ? rec.detail : undefined}
+                    detailLabel="Why it matters"
+                    action={rec.action ? <RecommendationButton action={rec.action} /> : undefined}
+                    actionPosition="below"
+                  />
+                );
+              })}
+            </ul>
+          ) : (
+            <EmptyState className="py-8" icon={<Lightbulb className="size-5" />} title="Nothing urgent" description="Recommendations appear as tracking, audits and monitors report in. Check back after the next weekly run." />
+          )}
+        </Panel>
+      </div>
 
       {/* site health, AI answers, links and rankings: one card each */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
@@ -212,113 +254,203 @@ function Overview({ d, refetching }: { d: OverviewData; refetching: boolean }) {
         />
       </div>
 
-      {/* what to do next */}
-      <Panel
-        title="Top recommendations"
-        icon={<Lightbulb />}
-        description={d.recommendations.length ? `${d.recommendations.length >= OVERVIEW_RECS ? `${d.recommendations.length}+ recommendations` : plural(d.recommendations.length, 'recommendation')}, most urgent first` : undefined}
-        flush
-        footer={d.recommendations.length > 0 ? <MoreLink to={page('recommendations')}>All {d.recommendations.length} recommendations</MoreLink> : undefined}
-      >
-        {recs.length ? (
-          <ul className="divide-y divide-line border-t border-line">
-            {recs.map((rec) => {
-              const meta = CATEGORY_META[rec.category] ?? CATEGORY_META.setup;
-              return (
-                <InsightItem
-                  key={rec.id}
-                  icon={meta.icon}
-                  meta={
-                    <>
-                      <PriorityBadge priority={rec.priority} short />
-                      <span className="text-xs text-ink-3">{meta.label}</span>
-                    </>
-                  }
-                  title={rec.title}
-                  titleAttr={rec.title}
-                  clampTitle
-                  description={rec.evidence ? <span className="block truncate tabular">{rec.evidence}</span> : <span className="line-clamp-1">{rec.detail}</span>}
-                  detail={rec.evidence ? rec.detail : undefined}
-                  detailLabel="Why it matters"
-                  action={rec.action ? <RecommendationButton action={rec.action} /> : undefined}
-                  actionPosition="side"
-                />
-              );
-            })}
-          </ul>
-        ) : (
-          <EmptyState className="py-8" icon={<Lightbulb className="size-5" />} title="Nothing urgent" description="Recommendations appear as tracking, audits and monitors report in. Check back after the next weekly run." />
-        )}
-      </Panel>
+      {/* CR26-W (I3): the trends, the content figures, alerts and reports, one click away (the choice is remembered in this browser) */}
+      <OverviewMore d={d}>
+        {/* the chart card stretches with the movers next to it and the chart grows into the space */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <SearchTrend series={search} kind={d.search.seriesKind} loading={refetching} className="lg:col-span-2" annotations={d.search.annotations} lineage={d.search.lineage} />
+          <MoversCard d={d} />
+        </div>
 
-      {/* the chart card stretches with the movers next to it and the chart grows into the space */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <SearchTrend series={search} kind={d.search.seriesKind} loading={refetching} className="lg:col-span-2" annotations={d.search.annotations} lineage={d.search.lineage} />
-        <MoversCard d={d} />
-      </div>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <MiniTrend
+            title={healthLabelFor(H?.reportType)}
+            icon={<Gauge />}
+            empty={!health.length}
+            emptyText="No audit yet"
+            emptyAction={<ToolButton mode="audit" size="sm">Run a technical audit</ToolButton>}
+            more={<MoreLink to={page('technical')}>Technical health</MoreLink>}
+            series={[{ key: 'healthScore', label: healthLabelFor(H?.reportType), format: (v) => `${v}/100` }]}
+            data={health}
+            xKey="auditedAt"
+            xFormat={timeAxisFormat(health.map((h) => h.auditedAt))}
+            yDomain={[0, 100]}
+            loading={refetching}
+          />
+          <MiniTrend
+            title="AI answers"
+            icon={<Bot />}
+            empty={!ai.length}
+            emptyText="No AI visibility check yet"
+            emptyAction={<ToolButton mode="ai_visibility" size="sm">Run an AI visibility check</ToolButton>}
+            more={<MoreLink to={page('ai')}>AI visibility</MoreLink>}
+            series={[
+              { key: 'mentionRate', label: 'Named', format: (v) => pct(v) },
+              { key: 'citationRate', label: 'Cited', format: (v) => pct(v) },
+              { key: 'shareOfVoice', label: 'Share of voice', format: (v) => pct(v) },
+            ]}
+            data={ai}
+            xKey="checkedAt"
+            xFormat={timeAxisFormat(ai.map((x) => x.checkedAt))}
+            yFormat={(v) => `${v}%`}
+            loading={refetching}
+          />
+          <MiniTrend
+            title="Referring domains"
+            icon={<Link2 />}
+            empty={!links.length}
+            emptyText="No backlink check yet"
+            emptyAction={<ToolButton mode="backlinks" size="sm">Run a backlink check</ToolButton>}
+            more={<MoreLink to={page('backlinks')}>Backlinks</MoreLink>}
+            series={[{ key: 'referringDomains', label: 'Referring domains' }]}
+            data={links}
+            xKey="month"
+            xFormat={fmtMonthShort}
+            loading={refetching}
+          />
+        </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <MiniTrend
-          title={healthLabelFor(H?.reportType)}
-          icon={<Gauge />}
-          empty={!health.length}
-          emptyText="No audit yet"
-          emptyAction={<ToolButton mode="audit" size="sm">Run a technical audit</ToolButton>}
-          more={<MoreLink to={page('technical')}>Technical health</MoreLink>}
-          series={[{ key: 'healthScore', label: healthLabelFor(H?.reportType), format: (v) => `${v}/100` }]}
-          data={health}
-          xKey="auditedAt"
-          xFormat={timeAxisFormat(health.map((h) => h.auditedAt))}
-          yDomain={[0, 100]}
-          loading={refetching}
-        />
-        <MiniTrend
-          title="AI answers"
-          icon={<Bot />}
-          empty={!ai.length}
-          emptyText="No AI visibility check yet"
-          emptyAction={<ToolButton mode="ai_visibility" size="sm">Run an AI visibility check</ToolButton>}
-          more={<MoreLink to={page('ai')}>AI visibility</MoreLink>}
-          series={[
-            { key: 'mentionRate', label: 'Named', format: (v) => pct(v) },
-            { key: 'citationRate', label: 'Cited', format: (v) => pct(v) },
-            { key: 'shareOfVoice', label: 'Share of voice', format: (v) => pct(v) },
-          ]}
-          data={ai}
-          xKey="checkedAt"
-          xFormat={timeAxisFormat(ai.map((x) => x.checkedAt))}
-          yFormat={(v) => `${v}%`}
-          loading={refetching}
-        />
-        <MiniTrend
-          title="Referring domains"
-          icon={<Link2 />}
-          empty={!links.length}
-          emptyText="No backlink check yet"
-          emptyAction={<ToolButton mode="backlinks" size="sm">Run a backlink check</ToolButton>}
-          more={<MoreLink to={page('backlinks')}>Backlinks</MoreLink>}
-          series={[{ key: 'referringDomains', label: 'Referring domains' }]}
-          data={links}
-          xKey="month"
-          xFormat={fmtMonthShort}
-          loading={refetching}
-        />
-      </div>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <ContentCard d={d} className="lg:col-span-2" />
+          <AlertsCard d={d} />
+        </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <ContentCard d={d} className="lg:col-span-2" />
-        <AlertsCard d={d} />
-      </div>
-
-      <Panel title="Latest reports" icon={<FileText />} flush footer={d.reports.length > 0 ? <MoreLink to={paths.reports(org.id)}>All reports</MoreLink> : undefined}>
-        <ReportList
-          orgId={org.id}
-          reports={d.reports}
-          limit={6}
-          empty={<EmptyState className="py-8" icon={<FileText className="size-5" />} title="No reports yet" description="Weekly tracking, audits, AI visibility and backlink checks deliver their reports here, with PDF and Word downloads." />}
-        />
-      </Panel>
+        <Panel title="Latest reports" icon={<FileText />} flush footer={d.reports.length > 0 ? <MoreLink to={paths.reports(org.id)}>All reports</MoreLink> : undefined}>
+          <ReportList
+            orgId={org.id}
+            reports={d.reports}
+            limit={6}
+            empty={<EmptyState className="py-8" icon={<FileText className="size-5" />} title="No reports yet" description="Weekly tracking, audits, AI visibility and backlink checks deliver their reports here, with PDF and Word downloads." />}
+          />
+        </Panel>
+      </OverviewMore>
     </Stagger>
+  );
+}
+
+/** CR26-W (I3): what the autopilot checks on its own for this website, in words ("Google search, AI answers and your links"). */
+export function autopilotChecksLine(d: Pick<OverviewData, 'site' | 'autopilot'>): string {
+  if (d.site.trackingStatus !== 'active') return '';
+  const parts = ['Google search and rankings', d.autopilot?.aiVisibility !== false ? 'AI answers' : '', d.autopilot?.backlinks !== false ? 'the sites that link to you' : ''].filter(Boolean);
+  const words = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+  return `We check ${words}${d.autopilot?.audit !== false ? ', with a technical audit every month' : ''}.`;
+}
+
+/**
+ * CR26-W (client report 2026-11-26, I3): the Overview's first panel, "What we are doing for you": the autopilot in one line, the pages
+ * written for you and how many are live, and the plan of the next weekly run. The figures are the Content card's (one reading).
+ */
+function DoingForYou({ d }: { d: OverviewData }) {
+  const { page } = useSitePage();
+  const day = useCycleDay();
+  const c = d.content;
+  const status = d.site.trackingStatus;
+  const checks = autopilotChecksLine(d);
+  return (
+    <Panel
+      title="What we are doing for you"
+      icon={<Workflow />}
+      description={
+        status === 'active'
+          ? `Your autopilot runs ${day.every}. You publish the pages; the rest runs on its own.`
+          : status === 'paused'
+            ? 'Your autopilot is paused: nothing runs until it is resumed.'
+            : 'Your autopilot starts with weekly tracking.'
+      }
+      footer={
+        <div className="flex flex-wrap gap-x-5 gap-y-1">
+          <MoreLink to={page('pipeline')}>See the Pipeline</MoreLink>
+          <MoreLink to={page('content')}>Your pages</MoreLink>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        {checks && (
+          <p className="flex items-start gap-2.5 text-[13px] leading-snug text-ink-2">
+            <IconTile size="xs" tone="good">
+              <CheckCircle2 />
+            </IconTile>
+            {checks}
+          </p>
+        )}
+        {c.started > 0 ? (
+          <ProgressBar label="Pages written for you that are live" value={c.published} max={c.started} valueLabel={liveLine(c.published, c.started)} tone={c.published >= c.started ? 'good' : 'accent'} />
+        ) : (
+          <p className="text-[13px] leading-snug text-ink-3">No page written yet. {c.pagesPerWeek ? `We write ${plural(c.pagesPerWeek, 'page')} a week for your keywords.` : 'Pages a week is off.'}</p>
+        )}
+        {c.started > 0 && (
+          <p className="text-xs leading-snug text-ink-3">
+            {c.pagesPerWeek ? `${plural(c.pagesPerWeek, 'page')} a week for your keywords` : 'Pages a week is off'}
+            {c.pendingPublish > 0 ? ` · ${plural(c.pendingPublish, 'page waits', 'pages wait')} for you to publish ${c.pendingPublish === 1 ? 'it' : 'them'}` : ''}
+            {(c.needsFix ?? 0) > 0 ? ` · ${plural(c.needsFix ?? 0, 'page needs', 'pages need')} your edits` : ''}
+          </p>
+        )}
+        <ComingUpSummary />
+      </div>
+    </Panel>
+  );
+}
+
+/** Whether the person left "Trends, alerts and reports" open (this browser); false when never set or storage is not available. */
+function readMoreOpen(): boolean {
+  try {
+    return window.localStorage.getItem('alv.overview.more') === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * CR26-W (I3): the trends, movers, the content figures, alerts and the latest reports behind one row, closed by default and remembered.
+ * Its line says what is inside and carries what must not be missed while it is closed (open alerts, a check-in due). The charts are
+ * drawn the first time it opens.
+ */
+function OverviewMore({ d, children }: { d: OverviewData; children: ReactNode }) {
+  const [open, setOpen] = useState(readMoreOpen);
+  const [seen, setSeen] = useState(open);
+  const id = useId();
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    if (next) setSeen(true);
+    try {
+      window.localStorage.setItem('alv.overview.more', next ? '1' : '0');
+    } catch {
+      // storage blocked: it still opens, it is just not remembered
+    }
+  };
+  const a = d.alerts;
+  return (
+    <section aria-label="Trends, alerts and reports" className="min-w-0">
+      <Card>
+        <DisclosureButton
+          open={open}
+          onToggle={toggle}
+          controls={id}
+          variant="row"
+          className="rounded-xl px-5 py-4 transition-colors duration-150 ease-brand hover:bg-surface-2/60"
+          icon={
+            <>
+              <IconTile size="sm">
+                <TrendingUp />
+              </IconTile>
+              <span className="min-w-0">
+                <span className="block font-display text-[15px] font-semibold tracking-[-0.01em] text-ink">Trends, alerts and reports</span>
+                <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-snug font-normal text-ink-3">
+                  Search trend, ranking movers, your pages, alerts and the latest reports.
+                  {a.open > 0 && <StatusBadge tone="warning">{plural(a.open, 'open alert')}</StatusBadge>}
+                  {a.checkinDue && <StatusBadge tone="warning">Check-in due</StatusBadge>}
+                </span>
+              </span>
+            </>
+          }
+          label={null}
+        />
+        <CollapsePanel open={open} id={id}>
+          <div className="space-y-4 border-t border-line p-4 sm:p-5">{seen ? children : null}</div>
+        </CollapsePanel>
+      </Card>
+    </section>
   );
 }
 
