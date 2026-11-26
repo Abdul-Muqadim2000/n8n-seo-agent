@@ -115,6 +115,7 @@ export const features: Feature[] = [
       'Alaventra runs your SEO as a weekly loop that starts the day you sign up. It writes pages only for the keywords you chose, at the level of autopilot you pick, and two days before each week\'s work it shows you the plan in "Coming up", so you can skip or approve every item. It notices what you published and puts every decision that needs a person in one queue.',
     icon: Workflow,
     benefits: [
+      'Waits for Google: a page that changed recently is given time, with the facts and the date, before any new change is suggested for it',
       'We write only for keywords you choose: type your own, or pick from suggestions that show your chances, the searches a month, why we suggest it and the credits a page. Until you choose, the checks run and nothing is written',
       'Three levels for "How much should we do on our own?": Only my keywords; My keywords and keep my pages healthy (the default, which also refreshes your existing pages on your topics that lose visitors or sit close to page one); Full autopilot (also new topics and new keywords)',
       '"Coming up" two days before every weekly cycle: each page that will be written, why and about how many credits. Skip anything automatic, approve or skip anything waiting for your OK. Approved pages are written first, and one that does not fit moves to your next plan by itself. In the app and by e-mail',
@@ -396,6 +397,7 @@ export const features: Feature[] = [
       'Every page goes through a writer, a critic and an editor, then an SEO check that measures it against the best page in the results and compares it, word for word, with the pages it was researched from and with your own. Pages carry real expertise signals (an author byline, an expert reviewer, your experience notes and schema) and arrive as a publish-ready package with their three images already made.',
     icon: PenLine,
     benefits: [
+      'New versions keep their page: a page we rewrite arrives as a new version of your existing page, its address and its search kept, and publishing it at a copy such as an address ending in -2 is refused',
       'Asked before writing: a page our verdict scores under 40 out of 100 (under 50 when few people search for it), or a search your website already has a page for, waits for your OK, and uses only the check',
       'One page for each search: a page of yours that already answers a search is improved, never written again, whichever way the writing starts, and a page that belongs to one search is never rewritten for another',
       'Publish check: one page per search, checked the day you publish',
@@ -747,6 +749,7 @@ export const features: Feature[] = [
       'Alaventra asks a panel of up to 500 real buyer questions (by topic, buyer role and market) to six AI engines (nine with Copilot and the ChatGPT and Gemini APIs) and records who is named and cited. A daily AI Pulse watches for changes and alerts only when they are statistically real, and GA4 shows the visits and revenue AI answers send you.',
     icon: Sparkles,
     benefits: [
+      'Every site we suggest you approach is checked first: never a competitor, its own ranking list, your platform\'s maker or a government page; official lists of approved providers are kept',
       'A panel of up to 500 buyer questions, written for each buyer role and market from real AI-answer data, Google\'s "People also ask", your Search Console queries and your competitors\' topics, every one checked so it never names another company or a government service',
       'Rates per topic, buyer role, market and engine, each with its 95% range, and "too few answers" where a group has not been asked enough to say',
       'Import your own question list as CSV, pin the questions that matter, edit, re-word or switch any question off',
@@ -1018,6 +1021,7 @@ export const features: Feature[] = [
       'Every week Alaventra finds the openings (journalist requests, resource pages, broken links, lists that leave you out, podcasts that take guests, directories worth being on), checks each one on its own page, finds a contact on that site\'s own domain and drafts a short sequence that points at the right page of yours. You approve it, it goes out from your own mailbox, and the replies come back read, with an answer suggested.',
     icon: Handshake,
     benefits: [
+      'Pitches go only to sites that can link to you: competitors, their own ranking lists and regulators are refused before anything is drafted',
       'New openings every week: journalist requests (public ones and the HARO and Source of Sources digests in your inbox), resource pages, broken links on pages about your topics, your competitors\' broken links, podcasts that take guests and lists that leave you out',
       'Your own old addresses that now return an error, found in the web archive, with the redirect to add so the links still pointing at them count again',
       'Every prospect checked on its own page first: gone, selling links, off your topics, in another language, a competitor or a government portal; each one is set aside with the reason',

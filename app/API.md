@@ -187,7 +187,10 @@ message, short, confirm?, accept?: { label, change } }`; `change` is `{ kind: 'f
 `{ kind: 'call', method, path, body? }` (make this call, then resend) or `{ kind: 'link', tool?, sitePage? }` (the page where the person
 corrects it). A write that raises a warning with a `confirm` answers **409 `confirm_needed`** `{ notices, warnings (the same list),
 needsAcknowledge }` until each id is either corrected or sent back in `acknowledge` (any body; never a form field). Acknowledged ids are
-stored on the run (`input.acknowledged`) or the website, with an audit row `warning.overridden` (codes, ids, values). Where it runs:
+stored on the run (`input.acknowledged`) or the website, with an audit row `warning.overridden` (codes, ids, values). CR26 (PLAN O4): `mode: published` for a new
+version of a live page: an address that is a copy of that page (ending in -2, -copy, -old ...) answers **400 `publish_copy_address`** with no
+override (also with `confirmMismatch` or any acknowledge); another address answers 409 `confirm_needed` with `page.new_instead`, whose
+accept sets `publishedUrl` to the page ("Put it on <page>") and whose acknowledge keeps it as a separate page (sent to the engine as confirmed). Where it runs:
 every run start (`createRunWithMeta`: the app's `POST /api/orgs/:orgId/runs`, `/api/v1/runs`, MCP `start_run`, proposal approve / swap,
 onboarding), `POST .../keywords/assess` (before the paid check), `POST /api/orgs/:orgId/sites` and the site `PATCH` (the description's
 markets), `POST .../admin` `ai_prompts` `add` (questions about another market). An automatic start (a level-3 announcement, a research
@@ -899,6 +902,10 @@ Connections belong to one verified website; secrets are sealed under `MAILBOX_KE
   in the CMS is refused as a draft (it would change the live page). Re-sending updates the same CMS item (stored per connection × slug; an item
   the CMS already has under the slug is adopted). 409 `cms_busy` while another send of the same item runs. When the page is live the app starts
   the engine's `published` run with the live address (on the website's domain) — `engine.runId`.
+- CR26 (client report 2026-11-26, U2): a page run that writes a new version of an existing page (the engine's `update` block) never creates
+  a CMS item: the item is looked up by that page's own slug and updated, its address kept; not found answers `blocked` with code
+  `update_not_found` (nothing sent), and a new version of the home page `update_home`. The webhook body carries `page.update`
+  `{ url, path, previous_title, previous_h1, owner_search }` (null for a new page).
 - `POST /api/orgs/:orgId/reports/:reportId/cms/refresh` (member) `{ connectionId }` — asks the CMS whether the item is live now; the first time it is,
   the engine's `published` run starts.
 - Pipeline: a `publish` Needs-you item says when a draft is already in the CMS and, with a connection, its action is `{ label, reportId }`.
