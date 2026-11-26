@@ -681,7 +681,7 @@ export async function airCacheRowsFor(mode: unknown, siteId: string, read: (key:
 /** CR26 (client report 2026-11-26, I2): every address we published or improved (content log), with the engine's settle rule's answer
  *  (SP.settle: 28 days and Google's crawl after the change, at most 56, by address and any keyword), kept only while it settles. The write
  *  form warns with it before a manual run changes such a page again; one entry per address. */
-export function settlingPagesOf(logs: readonly object[], ladders: readonly object[], indexRows: readonly object[], now: number = Date.now()): { url: string; until: string; since: string; why: string }[] {
+export function settlingPagesOf(logs: readonly object[], ladders: readonly object[], indexRows: readonly object[], now: number = Date.now()): { url: string; until: string; since: string; why: string; changedBy: string }[] {
   const key = (u: string) => u.toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
   const urls = new Map<string, string>();
   for (const l of logs as Record<string, unknown>[]) {
@@ -690,10 +690,10 @@ export function settlingPagesOf(logs: readonly object[], ladders: readonly objec
       if (/^https?:\/\//i.test(s) && !urls.has(key(s))) urls.set(key(s), s);
     }
   }
-  const out: { url: string; until: string; since: string; why: string }[] = [];
+  const out: { url: string; until: string; since: string; why: string; changedBy: string }[] = [];
   for (const url of urls.values()) {
     const st = SP.settle(url, { logs, ladders, index_rows: indexRows, now });
-    if (st.settling) out.push({ url, until: st.until, since: st.since, why: st.why });
+    if (st.settling) out.push({ url, until: st.until, since: st.since, why: st.why, changedBy: st.changed_by });
   }
   return out;
 }

@@ -106,7 +106,9 @@ describe('CR23-F D2: the hold names its real holder (the app mirror of Cadence_P
     // hold; the item is listed in `settling` and the reason still names the version that holds it and its day
     const p = plan(c);
     const why = (p.settling ?? []).find((x) => x.keyword === SK)?.why ?? '';
-    expect(why).toContain(`a new version of ${Y} for "crm rollout checklist" is already written (2026-10-15) and waits to be published`);
+    // CR26 engine fix round (H1): a written version holds its page until it is published or 56 days after it was written, and says until when
+    expect(why).toContain(`a new version of ${Y} for "crm rollout checklist" was written on 2026-10-15 and waits to be published`);
+    expect(why).toContain('at most until 2026-12-10');
     expect(why).not.toMatch(/another page of this week's plan/);
     expect(p.picks.some((x) => x.keyword === SK)).toBe(false);
   });

@@ -1365,7 +1365,7 @@ export interface PipelineData {
   ownedPages?: import('./page-plan').OwnedPage[];
   /** CR26 (client report 2026-11-26, I2): the pages we published or improved that Google is still given time with (SP.settle, by address),
    *  so a manual "improve this page" run warns before it changes one again; absent from an older server */
-  settlingPages?: { url: string; until: string; since: string; why: string }[];
+  settlingPages?: { url: string; until: string; since: string; why: string; /** SP.settle changed_by: 'refresh_written' = a new version written and not live yet */ changedBy?: string }[];
   /** keyword ladders with the pages still to write */
   ladders: {
     id: string;

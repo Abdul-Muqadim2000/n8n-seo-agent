@@ -61,8 +61,8 @@ describe('CR26 settle: no "improve your page" for a page we published or improve
     const w = recs.find((r) => r.id === 'settle:devaicon.com/services/ai-development-companies');
     expect(w?.title).toBe('Give Google time with /services/ai-development-companies until 3 Dec 2026');
     expect(w?.detail).toMatch(/^This page was published on 5 Nov 2026 \(21 days ago\)\. Google has it in search/);
-    expect(w?.detail).toMatch(/No other page of your website links to it yet/);
-    expect(w?.evidence).toBe('published 5 Nov 2026 · in Google · Google last read it 19 Nov 2026 · 287 impressions in 28 days · no internal links to it yet');
+    expect(w?.detail).toMatch(/Neither your home page nor \/services links to it yet/);   // engine fix round: says what was read
+    expect(w?.evidence).toBe('published 5 Nov 2026 · in Google · Google last read it 19 Nov 2026 · 287 impressions in 28 days · not linked from the pages we read yet');
     expect(`${w?.title} ${w?.detail} ${w?.evidence}`).not.toMatch(/[—–‘’“”…]|\.\.\./);
   });
 

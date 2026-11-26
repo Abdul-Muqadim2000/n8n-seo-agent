@@ -100,11 +100,11 @@ describe('app review L1: a page holding a new version written and not live yet',
   const PAGE = `${D}/services/ai-development-companies`;
   const now = Date.parse('2026-11-25T12:00:00Z');
   const st = SP.settle(PAGE, { logs: [{ keyword: 'ai development companies', status: 'written', existing_page_url: PAGE, started_at: '2026-11-20T08:00:00Z' }], ladders: [], now });
-  it('SP.settle gives it no end date (changed_by refresh_written)', () => {
-    expect(st).toMatchObject({ settling: true, changed_by: 'refresh_written', until: '' });
+  it('SP.settle holds it as a written new version, with its end date (CR26 engine fix round H1: at most 56 days after it was written)', () => {
+    expect(st).toMatchObject({ settling: true, changed_by: 'refresh_written', until: '2027-01-15' });
   });
   it('the write form says a new version is already written, never "until " with nothing after it', () => {
-    const data = { written: [], activeRuns: [], automations: [], queue: { next: [], later: [], waiting: [] }, ladders: [], ownedPages: [], settlingPages: [{ url: PAGE, until: st.until, since: st.since, why: st.why }] } as unknown as PipelineData;
+    const data = { written: [], activeRuns: [], automations: [], queue: { next: [], later: [], waiting: [] }, ladders: [], ownedPages: [], settlingPages: [{ url: PAGE, until: st.until, since: st.since, why: st.why, changedBy: st.changed_by }] } as unknown as PipelineData;
     const n = pipelineNotices('keyword', { keyword: 'ai development companies', existingPageUrl: PAGE }, data, { now: new Date(now) });
     const w = n.find((x) => x.id.startsWith('settle:'))!;
     expect(w.title).toBe('A new version of devaicon.com/services/ai-development-companies is already written');

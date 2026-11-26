@@ -178,7 +178,7 @@ export function settleEvidence(st: Settle): string {
     f.last_crawl ? `Google last read it ${dayText(f.last_crawl)}` : '',
     f.impressions != null ? `${f.impressions} impressions in 28 days` : '',
     f.position === 0 ? 'not in the top 50 yet' : f.position != null && f.position > 0 ? `position ${f.position}` : '',
-    f.links_in === 0 ? 'no internal links to it yet' : f.links_in != null ? `${f.links_in} internal link${f.links_in === 1 ? '' : 's'} to it` : '',
+    f.links_in === 0 ? 'not linked from the pages we read yet' : f.links_in != null ? `linked from ${f.links_in} of the pages we read` : '',   // CR26 integration: the index check reads the home page and the parent page, not every page (engine fix round L1)
   ].filter(Boolean).join(' · ');
 }
 

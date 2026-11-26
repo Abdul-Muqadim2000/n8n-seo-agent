@@ -125,7 +125,7 @@ describe('H1 + M5: Index coverage facts reach the settle rule on every branch, f
       const card = recs.find((r) => r.id.startsWith('settle:'))!;
       expect(card.title).toContain('until 31 Dec 2026');
       expect(card.evidence).toContain('Google last read it 3 Nov 2026');
-      expect(card.evidence).toContain('no internal links to it yet');
+      expect(card.evidence).toContain('not linked from the pages we read yet');
     } finally {
       vi.useRealTimers();
     }

@@ -184,7 +184,8 @@ export function pipelineNotices(
     const settling = input.existingPageUrl ? (data.settlingPages ?? []).find((p) => urlKey(p.url) === urlKey(input.existingPageUrl ?? '')) : undefined;
     // CR26 fix round (app review L1): a page that holds a new version written and not live yet has no end date (SP.settle: changed_by
     // refresh_written, until ''): its title said "... until " with nothing after it
-    if (settling && !settling.until) {
+    // a new version written and not live yet (CR26 fix round: it now carries its 56-day end date, so the reason decides, not an empty date)
+    if (settling && (settling.changedBy === 'refresh_written' || !settling.until)) {
       out.push({
         id: `settle:${urlKey(settling.url)}`,
         tone: 'warning',
