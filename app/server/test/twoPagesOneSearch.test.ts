@@ -117,8 +117,9 @@ describe('the merge step reads every pair of one search (CR23)', () => {
       ],
       market: 'AE',
     });
-    // K1: the copy goes into its original, which takes the improved text the copy holds (never the original into the copy)
-    expect(r.pairs.map((p) => [p.from.replace(D, ''), p.to.replace(D, ''), p.improved === true])).toEqual([['/services/ai-app-development-companies-2', '/services/ai-app-development-companies', true]]);
+    // K1: the copy goes into its original (never the original into the copy). CR26 U1 (INV_B #6): the copy holds text written for ANOTHER
+    // search ("ai app development"), so it is not "improved" text to put on the original: the original keeps its own search and title
+    expect(r.pairs.map((p) => [p.from.replace(D, ''), p.to.replace(D, ''), p.improved === true, p.otherText, p.keepSearch])).toEqual([['/services/ai-app-development-companies-2', '/services/ai-app-development-companies', false, 'ai app development', 'ai app development companies']]);
   });
 });
 

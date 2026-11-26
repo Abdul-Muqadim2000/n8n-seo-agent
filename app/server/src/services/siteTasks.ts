@@ -107,9 +107,9 @@ const s = (v: unknown) => (v == null ? '' : String(v));
  */
 // CR23 fix round (REVIEW_APP L1): `ladderMovesOf` (its own pairs, with no direction rule) is gone: every pair comes from the one consolidation.
 export function mergeReadingOf(o: { logs: readonly ContentLogRow[]; ladders: readonly LadderRow[]; pages: readonly SitePageRow[]; market?: string | null; done?: readonly { from: string; to: string }[] }): {
-  pairs: { from: string; to: string; at: string; why: SearchDuplicatePair['why']; keyword: string; also?: string[]; improved?: boolean }[];
+  pairs: { from: string; to: string; at: string; why: SearchDuplicatePair['why']; keyword: string; also?: string[]; improved?: boolean; otherText?: string; keepSearch?: string }[];
 } {
-  return { pairs: searchDuplicatesOf(o).map((p) => ({ from: p.from, to: p.to, at: p.at, why: p.why, keyword: p.keyword, ...(p.also?.length ? { also: p.also } : {}), ...(p.improved ? { improved: true } : {}) })) };
+  return { pairs: searchDuplicatesOf(o).map((p) => ({ from: p.from, to: p.to, at: p.at, why: p.why, keyword: p.keyword, ...(p.also?.length ? { also: p.also } : {}), ...(p.improved ? { improved: true } : {}), ...(p.otherText ? { otherText: p.otherText, keepSearch: p.keepSearch ?? '' } : {}) })) };   // CR26 U1: a copy holding another search's text
 }
 
 export async function engineReadings(org: Pick<OrgRow, 'id'>, site: Pick<SiteRow, 'id' | 'domain'> & Partial<Pick<SiteRow, 'country'>>, opts: { mergeDone?: readonly { from: string; to: string }[] } = {}): Promise<SiteTaskInputs> {
