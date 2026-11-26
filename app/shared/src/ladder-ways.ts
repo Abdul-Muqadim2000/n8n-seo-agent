@@ -171,7 +171,7 @@ export function waysForwardOf(o: {
   consolidation?: { final(url: string): string; pairs: readonly { from: string }[] } | null;
   /** CR26 (section 207, contract C1): the website's content log (and Index coverage rows) for the ONE settle rule (SP.settle, by address, any
    *  keyword): "Improve the main page" waits while the main page settles. Absent: the main page's own change (`mainChangedAt`) alone */
-  settle?: { logs?: readonly object[]; index_rows?: readonly object[] } | null;
+  settle?: { logs?: readonly object[]; ladders?: readonly object[]; index_rows?: readonly object[] } | null;
 }): LadderWaysForward | null {
   const l = o.ladder;
   if (l.status !== 'no_pages_left' && l.status !== 'stuck') return null;
@@ -186,7 +186,7 @@ export function waysForwardOf(o: {
   // keyword's own publishes only
   const settleUrl = mainUrl || mainUrl0 || (main ? S(main.publishedUrl || main.targetUrl) : '');
   const ownChange = changed && settleUrl ? [{ keyword: main?.keyword ?? '', status: 'published', published_url: settleUrl, published_at: changed }] : [];
-  const st = settleUrl ? SP.settle(settleUrl, { logs: [...((o.settle?.logs ?? []) as object[]), ...ownChange], index_rows: (o.settle?.index_rows ?? []) as object[], now, consolidation: o.consolidation ?? null }) : null;
+  const st = settleUrl ? SP.settle(settleUrl, { logs: [...((o.settle?.logs ?? []) as object[]), ...ownChange], ladders: (o.settle?.ladders ?? []) as object[], index_rows: (o.settle?.index_rows ?? []) as object[], now, consolidation: o.consolidation ?? null }) : null;
   const recent = st && st.settling ? (changed && st.since === changed.slice(0, 10) ? changed : st.since) : '';
   const redirected = !!mainUrl && !!o.consolidation?.pairs.some((p) => urlKey(p.from) === urlKey(mainUrl));
   const improveMain = liveMain && !recent && !redirected && !(liveMain.position != null && liveMain.position > 0 && liveMain.position <= 3)

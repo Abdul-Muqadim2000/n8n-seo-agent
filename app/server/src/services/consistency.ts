@@ -5,6 +5,9 @@ import {
   countryOf,
   needsAcknowledge,
   NOTICE_MODES,
+  pipelineNotices,
+  SP,
+  type PipelineData,
   overriddenCodes,
   type AiPromptRow,
   type ConsistencyAction,
@@ -111,8 +114,13 @@ export async function runWarnings(org: OrgRow, site: SiteRow | null, input: RunI
   }
   if (plan) input = plan.input;
   const own = await runWarningsOf(org, site, input, opts);
+  // CR26 fix round (REVIEW_APP L6): a run that improves a page still settling in Google warns on EVERY path (the form, the REST API, MCP), with
+  // the same words and the same acknowledge. The forms' notice comes with the Pipeline's read above; when that read gave nothing (it is the
+  // heaviest read of all and its failure is "no notice"), the rule is asked here on its own inputs.
+  if (input.mode === 'keyword' && input.existingPageUrl && site.verifiedAt && !own.some((w) => w.code === 'pipeline.settle'))
+    own.push(...(await settleRunWarnings(site.domain, input.keyword, input.existingPageUrl).catch(() => [] as Warning[])));
   // CR26 (PLAN O4): "I published it" for a new version of a live page sent elsewhere (a copy address is refused here, with a 400)
-  if (input.mode === 'published') own.push(...(await import('./twoPages').then((m) => m.publishedAddressWarnings(site.domain, input as Extract<RunInput, { mode: 'published' }>))));
+  if (input.mode === 'published') own.push(...(await import('./twoPages').then((m) => m.publishedAddressWarnings(site, input as Extract<RunInput, { mode: 'published' }>))));
   const seen = new Set(own.map((w) => w.id));
   return [...own, ...(plan?.warnings ?? []).filter((w) => !seen.has(w.id))];
 }
@@ -137,6 +145,23 @@ async function runWarningsOf(org: OrgRow, site: SiteRow, input: RunInput, opts: 
     start: { proposal: !!opts.proposal, auto: !!opts.auto, admin: opts.role ? roleAtLeast(opts.role, 'admin') : undefined, ...quotes },
     livePages,
   });
+}
+
+/**
+ * CR26 fix round (REVIEW_APP L6): the settle warning of a run that improves `url`, from the settle rule's own inputs (SP.settle, the engine
+ * kit's copy; settleInputs.ts): the forms' notice (pipeline-notices.ts, id `settle:<page>`, "Improve it anyway"), as the PIPELINE check makes
+ * it. None when the page does not settle or the inputs could not be read in time.
+ */
+export async function settleRunWarnings(domain: string, keyword: string, url: string, now = Date.now()): Promise<Warning[]> {
+  const { settleInputsFor } = await import('./settleInputs');
+  const src = await settleInputsFor(domain);
+  if (!src.logs) return [];
+  const st = SP.settle(url, { logs: src.logs, ladders: src.ladders, index_rows: src.indexRows ?? [], now });
+  if (!st.settling) return [];
+  const data = { written: [], activeRuns: [], automations: [], queue: { next: [], later: [], waiting: [] }, ladders: [], ownedPages: [], settlingPages: [{ url, until: st.until, since: st.since, why: st.why }] } as unknown as PipelineData;
+  return pipelineNotices('keyword', { keyword, existingPageUrl: url }, data, { now: new Date(now) })
+    .filter((n) => n.id.startsWith('settle:'))
+    .map((n): Warning => ({ ...n, code: 'pipeline.settle', severity: 'money', message: `${n.title}. ${n.body}` }));
 }
 
 /** CR23-R2 (review M3): "Plan it again" is no second ladder of the ladder it replaces (that ladder is archived when the new plan is saved), so

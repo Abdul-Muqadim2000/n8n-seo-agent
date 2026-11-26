@@ -539,6 +539,11 @@ export function cmsReadiness(c: CmsCandidate, page: CmsPage = cmsPage(c.payload 
 }
 
 /** CR26 (PLAN O3): why a new version of a live page was not sent: its page is not in the CMS, and a new item would be a second page. */
+/** CR26 fix round (REVIEW_APP L5): the CMS holds this new version at another address than the page it replaces (an item made as a NEW item
+ *  before updates kept their page, e.g. devaicon.com's "-2"): the engine is never told that address. */
+export const cmsUpdateElsewhere = (atPath: string, path: string): string =>
+  `Your CMS shows this version at ${atPath}, not at ${path}, the page it replaces, so we did not report it as published. Open ${path} in your CMS, replace its text with this version and keep its address, then press "I published it". Then delete ${atPath}, or redirect it to ${path} with a permanent (301) redirect.`;
+
 export const cmsUpdateNotFound = (path: string, cms: string): string =>
   `This page is a new version of ${path}, and we could not find ${path} in ${cms}. Nothing was sent: a new item there would be a second page for the same search. Open ${path} in your CMS, replace its text with this version and keep its address, then press "I published it".`;
 
