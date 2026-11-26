@@ -5,7 +5,7 @@
 
 import { isCopyAddress } from './page-update';
 
-export type PublishVerifyOutcome = 'not_the_draft' | 'refresh_not_live' | 'refresh_other_address' | 'address_used_by_other_keyword';
+export type PublishVerifyOutcome = 'not_the_draft' | 'refresh_not_live' | 'refresh_other_address' | 'refresh_copy_address' | 'address_used_by_other_keyword';
 
 export interface PublishVerifyState {
   outcome: PublishVerifyOutcome;
@@ -26,12 +26,14 @@ export interface PublishVerifyState {
   copyAddress?: boolean;
 }
 
-const OUTCOMES: readonly PublishVerifyOutcome[] = ['not_the_draft', 'refresh_not_live', 'refresh_other_address', 'address_used_by_other_keyword'];
+const OUTCOMES: readonly PublishVerifyOutcome[] = ['not_the_draft', 'refresh_not_live', 'refresh_other_address', 'refresh_copy_address', 'address_used_by_other_keyword'];
 
 const TITLES: Record<PublishVerifyOutcome, string> = {
   not_the_draft: 'Not marked published: this does not look like the page that was written',
   refresh_not_live: 'Not marked published: the update is not on the page yet',
   refresh_other_address: 'Not marked published: this is not the page the update was for',
+  // CR26 (engine _publish_verify.js, PLAN O4): the new version went live at a copy (-2, -copy, -old) of its own page: never confirmable
+  refresh_copy_address: 'Not marked published: this address is a copy of the page the update was for',
   address_used_by_other_keyword: 'Not marked published: this address belongs to another keyword',
 };
 
@@ -49,8 +51,8 @@ export function publishVerifyState(payload: Record<string, unknown>): PublishVer
   if (str(ev.draft_title)) evidence.push({ label: 'Title of the page that was written', value: str(ev.draft_title) });
   if (str(ev.refresh_of)) evidence.push({ label: 'Page the update is for', value: str(ev.refresh_of) });
   const usedBy = Array.isArray(ev.used_by) ? ev.used_by.map(str).filter(Boolean) : [];
-  const updateOf = outcome === 'refresh_other_address' && /^https?:\/\//i.test(str(ev.refresh_of)) ? str(ev.refresh_of) : '';
-  const copyAddress = !!updateOf && isCopyAddress(str(payload.published_url), updateOf);
+  const updateOf = (outcome === 'refresh_other_address' || outcome === 'refresh_copy_address') && /^https?:\/\//i.test(str(ev.refresh_of)) ? str(ev.refresh_of) : '';
+  const copyAddress = outcome === 'refresh_copy_address' || (!!updateOf && isCopyAddress(str(payload.published_url), updateOf));
   if (usedBy.length) evidence.push({ label: 'Already the page of', value: usedBy.join(', ') });
   return {
     outcome,
@@ -58,7 +60,7 @@ export function publishVerifyState(payload: Record<string, unknown>): PublishVer
     body: str(payload.verify_message),
     evidence,
     missing: Array.isArray(payload.verify_missing) ? payload.verify_missing.map(str).filter(Boolean) : [],
-    confirmable: payload.confirmable === true && outcome !== 'address_used_by_other_keyword' && !copyAddress,
+    confirmable: payload.confirmable === true && outcome !== 'address_used_by_other_keyword' && outcome !== 'refresh_copy_address' && !copyAddress,
     keyword: str(payload.keyword),
     publishedUrl: str(payload.published_url),
     contentRequestId: /^[A-Za-z0-9:_.-]{1,120}$/.test(str(payload.content_request_id)) ? str(payload.content_request_id) : '',
