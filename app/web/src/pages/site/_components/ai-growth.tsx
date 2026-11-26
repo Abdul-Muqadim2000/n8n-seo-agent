@@ -24,7 +24,7 @@ import { urlPath } from './format';
 import { FigureTile } from './visuals';
 import { engineLabel } from './ai';
 
-const KIND: Record<string, string> = { list: '"Best of" list', article: 'Article', news: 'News', review: 'Review site', forum: 'Forum thread', video: 'Video', social: 'Social post', official: 'Official list', encyclopedia: 'Encyclopedia', competitor: 'Competitor page' };
+const KIND: Record<string, string> = { list: '"Best of" list', article: 'Article', news: 'News', review: 'Review site', forum: 'Forum thread', video: 'Video', social: 'Social post', official: 'Official list', encyclopedia: 'Encyclopedia', competitor: 'Competitor page', maker: 'Platform maker page' };
 /** the prospect statuses of an earned page (seo_link_prospects), in the person's words */
 const EARNED_STATUS: Record<string, { label: string; tone: Tone }> = { new: { label: 'To send', tone: 'accent' }, contacted: { label: 'Sent', tone: 'neutral' }, replied: { label: 'Replied', tone: 'accent' }, won: { label: 'Names you', tone: 'good' }, rejected: { label: 'Declined', tone: 'neutral' }, ignored: { label: 'Not a fit', tone: 'neutral' } };
 export function AiGrowthSection({ growth, inputs }: { growth: AiGrowth | null; inputs?: AiQuestionInputs }) {

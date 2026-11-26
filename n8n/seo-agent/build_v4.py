@@ -15159,3 +15159,45 @@ def _cr23f_checks():
     assert "'shared_search'" in _rd0('code/_ai_question.js'), 'section 205: AQ has no shared_search code'
     print('CR23-F (section 205): dead page rows closed every sweep (engine + app, %s h, one note), hold names its holder (engine == app), plan pages not written keep a line, one search one AI target, no question parked on another search\'s page' % hours)
 _cr23f_checks()
+
+# =============================================================================
+# CR26-R (2026-11-27, client report 2026-11-26 devaicon.com "Issues-3", I4 from the screenshots; build section 209): no client is told to get
+# featured on, be listed on or pitch a competitor, a competitor's own "top companies" list, the platform it builds on, a software maker or a
+# government / regulator page (an official LIST of approved providers excepted). devaicon read "Get featured on brainboxautomations.com /
+# lumay.ai / rixdigi.com / rulebook.centralbank.ae", techand.ai "Get featured on azdan.com / microsoft.com / learn.microsoft.com"; the Link
+# Builder pitched rixdigi.com, masterofcode.com, sparkixtech.com and the Central Bank.
+#  (1) ONE host rule (C3): CMP.pitchTarget / CMP.regulator / CMP.registryPage / CMP.categoryList in v5/code/_competitors.js (app copy through
+#      competitor_roles_app.py). AI Metrics (its sources, the pr / media / directory / official items and the prospects it hands on), AI Growth's
+#      earned media, the answer-data source types, the Link Builder (OK.isGov) and the fit gate (FIT_REGULATORS == CMP.REGULATORS) read it.
+#  (2) ONE answer naming a business keeps it out (AI Metrics' rival set); a list of your category on a business's own site is its own list.
+#  (3) the Link Builder's stored verdicts are read first (new load 'Load Link Outreach (AI)'); with the Link Builder on (O5) AI visibility writes
+#      no pr / media / directory item, the sites go to the Link Builder as prospects (to_link_builder in the report).
+#  (4) RV.providerOf: "AI <work> Company" for the broad categories, "for startups / SMBs", "Best X Company in Y" is one company's own title.
+# =============================================================================
+def _cr26r_checks():
+    import json as _j209, re as _re209
+    def _wf(f):
+        d = _j209.load(open(os.path.join(HERE0, 'workflows', f), encoding='utf-8'))
+        wf = d[0] if isinstance(d, list) else d
+        return {n['name']: n for n in wf['nodes']}, wf.get('connections') or {}
+    js = lambda nd, n: ((nd.get(n) or {}).get('parameters') or {}).get('jsCode') or ''
+    ai, aic = _wf('SEO_Agent_AI_Visibility.json'); am = js(ai, 'AI Metrics')
+    assert am.count('const CMP = (() => {') == 1 and 'const pitchTarget = (o0) => {' in am and 'CMP.pitchTarget({ host: s.domain' in am, 'section 209: AI Metrics does not judge its sources with the one host rule'
+    assert "(n >= 1 && /\\./.test(String(d)) && CMP.role(d, roleCtx).class === 'business')) addRival(d);" in am and "w2read('Load Link Outreach (AI)')" in am and 'if (!lbOn) for (const s of pitchable' in am, 'section 209: AI Metrics: single-answer rival, Link Builder verdicts or the O5 routing missing'
+    assert "tgt(s).ok && tgt(s).as !== 'publish'" in am and "tgt(s).as === 'register'" in am, 'section 209: AI Metrics still writes prospects / official items outside the one rule'
+    assert 'Load Link Outreach (AI)' in ai and ai['Load Link Outreach (AI)']['parameters']['filters']['conditions'][1]['keyValue'] == 'not_fit', 'section 209: the AI tracker does not read the Link Builder verdicts'
+    nxt = [t['node'] for t in (aic.get('Load Link Outreach (AI)', {}).get('main') or [[]])[0]]
+    assert nxt, 'section 209: Load Link Outreach (AI) is not on the load chain before AI Plan'
+    assert "w2read('Load Monitors').find(r => r && r.site_id === p.site_id)" in am, 'section 209: AI Metrics does not read the Link Builder switch'
+    gro, _ = _wf('SEO_Agent_AI_Growth.json')
+    assert 'CMP.pitchTarget({ host: e.host' in js(gro, 'Earned Media') and "CMP.regulator(host)" in js(gro, 'Growth Plan'), 'section 209: AI Growth earned media does not use the one host rule'
+    lb, _ = _wf('SEO_Agent_Link_Builder.json')
+    assert "CMP.regulator(h)" in js(lb, 'LB Assemble') and 'const BROAD_WORK = ' in js(lb, 'LB Assemble') and 'const SINGULAR_BEST = ' in js(lb, 'LB Assemble'), 'section 209: the Link Builder does not refuse regulators or read "AI <work> Company"'
+    cmp_src = _rd0('code/_competitors.js'); fg_src = _rd0('code/_fit_gate.js')
+    regs = lambda src, name: _re209.search(r"const " + name + r" = \[([^\]]*)\]", src).group(1)
+    assert regs(cmp_src, 'REGULATORS') == regs(fg_src, 'FIT_REGULATORS'), 'section 209: the fit gate and CMP hold different regulator lists'
+    assert "CMP.regulator(h)" in _rd0('code/_ai_answer_data.js'), 'section 209: the answer data still types a regulator "other"'
+    import competitor_roles_app as _cra209
+    assert 'pitchTarget(o: {' in _cra209.DTS and 'export type PitchAs' in _cra209.DTS, 'section 209: the app copy of CMP has no pitchTarget type'
+    print('CR26-R (section 209): one host rule (CMP.pitchTarget) for AI visibility items, prospects, earned media and the app; regulators in every government test; one answer names a rival; Link Builder verdicts read; Link Builder on = it alone pitches; RV reads "AI <work> Company"')
+_cr26r_checks()

@@ -62,6 +62,9 @@ import {
   indexingSupersedesAudit,
   healthLabelFor,
   aiQuestionInputsOf,
+  AI_PLACE_TYPES,
+  aiSourceItemGate,
+  type AiSourceGateContext,
   junkLinkSite,
   type LinkStatusCounts,
 } from '@seo/shared';
@@ -88,7 +91,9 @@ export interface SiteBundle {
   /** the engine tracks the site but its weekly reports go to another address (an older setup): they never reach this app */
   reportsElsewhere: boolean;
   /** v4.13 Link Builder: pitches waiting, a mailbox, replies waiting, listings competitors have */
-  links?: { drafted: number; mailbox: boolean; repliesWaiting: number; listingsMissing: { name: string; competitors: string[] }[]; counts: LinkStatusCounts | null };
+  links?: { drafted: number; mailbox: boolean; repliesWaiting: number; listingsMissing: { name: string; competitors: string[] }[]; counts: LinkStatusCounts | null;
+    /** CR26-R: the Link Builder's verdicts (site -> reason code of its not_fit rows) and the sites it wrote a pitch for */
+    refused?: Record<string, string>; pitched?: string[] };
   /** keyword-first: when the website's latest keyword research arrived (null: none yet) */
   researchAt?: string | null;
   /** Index coverage (2026-10-29): the daily index check's newest counts (null: not run yet, or it could not be read) */
@@ -388,7 +393,41 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
     ...aiQuestionInputsOf(x.ai, site.country ?? ''),
     ladderHeads: x.ai.ladderHeads?.length ? x.ai.ladderHeads : x.rankings.ladders.map((l) => l.headKeyword).filter(Boolean),
   };
+  // CR26-R (client report 2026-11-26, I4): an AI visibility item that sends the client to another website (get featured, quoted, listed)
+  // passes the one host rule first (shared ai-source-items.ts = the engine's CMP.pitchTarget): never a competitor, its own list, the platform
+  // you build on, a regulator's page or a site the Link Builder left out; with the Link Builder on it alone handles those sites (owner O5)
+  const aiPlaceCtx: AiSourceGateContext = {
+    domain: site.domain,
+    services: site.services ?? [],
+    topics: x.rankings.ladders.map((l) => l.headKeyword).filter(Boolean),
+    competitors: x.settings.monitors?.competitors ?? [],
+    notCompetitors: x.settings.monitors?.notCompetitors ?? [],
+    named: (x.ai.latest?.competitors ?? []).map((c) => c.domain).filter((d) => d.includes('.')),
+    linkBuilderOn: x.settings.monitors?.linkBuilder !== false,
+    refused: x.links?.refused ?? {},
+    pitched: x.links?.pitched ?? [],
+    sources: x.ai.latest?.sources ?? [],
+  };
   for (const a of engine) {
+    if (a.source === 'ai_visibility' && AI_PLACE_TYPES.has(a.type)) {
+      const g = aiSourceItemGate(a, aiPlaceCtx);
+      if (g.keep)
+        add({
+          id: engineRecId(a),
+          category: 'ai',
+          priority: a.priority <= 1 ? 'high' : a.priority === 2 ? 'medium' : 'low',
+          title: g.title ?? splitTitle(a.action).title,
+          detail: [g.title ? '' : splitTitle(a.action).rest, a.why].filter(Boolean).join(' '),
+          evidence: 'from the ai visibility report',
+          action: g.action ?? { label: 'Open AI visibility', page: 'ai' },
+        }, {
+          impact: a.priority <= 1 ? 5 : a.priority === 2 ? 3.5 : 2,
+          confidence: 'rule',
+          effort: 'session',
+          basis: `the ai visibility report put this ${a.priority <= 1 ? 'first' : `${a.priority}${a.priority === 2 ? 'nd' : a.priority === 3 ? 'rd' : 'th'}`} in its own list`,
+        });
+      continue;
+    }
     const ai = a.source === 'ai_visibility' && aiQuestionBody(a.apiBody) ? aiQuestionAction({ apiBody: a.apiBody }, aiInputs) : null;
     if (ai) {
       // written, being written, live or won: the Content items ask for what is left (publish, fix), never a second paid page

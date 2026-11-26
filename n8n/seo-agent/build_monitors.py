@@ -422,6 +422,10 @@ loads += [('Load AI Imports', None), ('Load SERP Cache (AI)', None)]
 # chose it, so the question panel follows the ladders the client works on (a paused ladder was a topic for ever: the AI workflow never read the settings)
 from ladder_common import LADDER_SETTINGS_TABLE as _LS_FOCUS
 A.node('Load Ladder Settings (AI)', DT_TYPE, DT_VERSION, dt_get_all_where_params(_LS_FOCUS, [SITE_EQ]), at(16, 2), **LOAD); loads += [('Load Ladder Settings (AI)', None)]
+# CR26-R (2026-11-27, client report 2026-11-26 I4, build section 209): the Link Builder's verdicts on this site's prospects (its not_fit rows, with
+# their reason code), so AI Metrics never advises getting featured on a site the Link Builder read and left out (lumay.ai, a competitor, was both)
+from ladder_common import LINK_OUTREACH_TABLE as _LOT_R
+A.node('Load Link Outreach (AI)', DT_TYPE, DT_VERSION, dt_get_all_where_params(_LOT_R, [SITE_EQ, ('status', 'eq', 'not_fit')]), at(17, 2), **LOAD); loads += [('Load Link Outreach (AI)', None)]
 A.code('AI Plan', 'AI_Plan.js', at(11, 1)); A.iff('Any Sites (AI)?', '{{ !$json.nothing_to_do }}', at(12, 1)); A.node('Nothing To Do (AI)', 'n8n-nodes-base.noOp', 1, {}, at(13, 2))
 A.code('Site Text Jobs', 'Site_Text_Jobs.js', at(13, -2)); A.iff('Need Site Text?', '{{ !$json.skip }}', at(14, -2))
 A.node('Read Site (AI)', 'n8n-nodes-base.httpRequest', 4.5, {'url': '=https://r.jina.ai/https://{{ $json.domain }}', 'authentication': 'genericCredentialType', 'genericAuthType': 'httpHeaderAuth', 'sendHeaders': True, 'headerParameters': {'parameters': [{'name': 'X-Retain-Images', 'value': 'none'}]}, 'options': {'response': {'response': {'responseFormat': 'text', 'outputPropertyName': 'site_text'}}, 'timeout': 30000}}, at(15, -3), credentials={'httpHeaderAuth': {'id': 'SEOcredJinaReade', 'name': 'Jina Reader'}}, onError='continueRegularOutput', **retry_lint.RETRY)

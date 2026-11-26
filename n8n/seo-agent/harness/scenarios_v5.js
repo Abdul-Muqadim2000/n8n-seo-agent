@@ -19839,5 +19839,6 @@ await require('./scenarios_cr23_l')({ H, run, mock, store, guard, reset, begin }
 await require('./scenarios_cr23_f')({ H, run, mock, store, guard, reset, begin });   // CR23F1-CR23F6 (client report 2026-11-23, package CR23-F, section 205): dead page rows closed every sweep, the hold names its real holder, no AI question parked on another search's page, one search one AI target
 await require('./scenarios_cr23_r1')({ H, run, mock, store, guard, reset, begin });   // CR23R11-CR23R16 (CR23 fix round R1, PLAN ADDENDUM 2 / 3): the one consolidation on production rows, no flip over three cycles, the REVIEW_ENGINE probes, page_choice new, the run's own match, Index coverage moves
 await require('./scenarios_cr23_r2')({ H, run, mock, store, guard, reset, begin });   // CR23R2-1..CR23R2-3 (client report 2026-11-23, review M1 / M2, section 206): "Plan it again" archives the old ladder only when the new plan is saved (replaces_ladder)
+await require('./scenarios_cr26_r')({ H, run, mock, store, guard, reset, begin });   // CR26R1-CR26R7 (client report 2026-11-26 I4, package CR26-R, section 209): one host rule (CMP.pitchTarget): never get featured on a competitor, its own list, the platform maker or a regulator page
 H.report();
 })();
