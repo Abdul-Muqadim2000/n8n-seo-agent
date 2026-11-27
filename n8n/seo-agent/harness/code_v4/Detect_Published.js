@@ -971,6 +971,24 @@ const SP = (() => {
       moved = { from: improve, to: f, why: pr.kind === 'copy' ? pathText(improve) + ' is a copy of ' + pathText(f) + ': the original is improved, never the copy'
         : pathText(improve) + ' and ' + pathText(f) + ' answer the same search and ' + S(pr.why || (pathText(f) + ' is kept')) + ', so ' + pathText(f) + ' is improved' };
       why = moved.why; improve = f; } }
+    // LR28 E (section 212, devaicon content log 79, exec 19162): the page improved must be a page FOR this search by the rule the last check
+    // holds a page with (DUP.targets, the late duplicate check's own rule and options, inlined where the decision is made). The cadence sent
+    // the folder page /capabilities/open-edx-services (AI ranking's "page the question maps to") for "open edx customization services";
+    // the last check then found the child page whose title IS that search and held the finished page as a duplicate. Now the decision
+    // asks that rule first: when the page decided on is not a page for the search and another live page of the site is, that page is
+    // improved at its own address (the closest: most of the search's words, then their weight, then impressions, then the address), and the
+    // broader page stays as it is (no redirect: it is another page, not a copy). Same rows, same answer, so the last check cannot contradict
+    // the plan. Without the kit (the app's copy) nothing changes here.
+    let search_page = null;
+    if (improve && !choiceNew && typeof DUP === 'object' && DUP && typeof DUP.targets === 'function') {
+      const dt = DUP.targets(kw, arr(x.pages), { self: [T].filter(Boolean), self_aware: true, market: mk, max: 10 });
+      const Mi = measuresOf({ pages: arr(x.pages), index: x.index, metrics: x.metrics }); const impI = (u) => ((Mi.get(key(u)) || {}).imp) || 0;
+      const hs = arr(dt.targets).filter(t => isUrl(t.url) && !isHome(t.url) && onSite(t.url, bare(x.domain)) && liveOf(t.url, ctx).live !== false && !origOf(t.url) && key(cons.final(t.url)) === key(t.url))
+        .sort((a, b) => (Number(b.keyword_words_shared_pct) || 0) - (Number(a.keyword_words_shared_pct) || 0) || (Number(b.weighted_pct) || 0) - (Number(a.weighted_pct) || 0) || impI(b.url) - impI(a.url) || cmp(key(a.url), key(b.url)));
+      if (hs.length && !hs.some(h => key(h.url) === key(improve))) { const h = hs[0];
+        if (mayRefresh(h.url, kw, ownO).ok) { search_page = { from: improve, to: S(h.url), title: S(h.title),
+            why: pathText(h.url) + ' is your page for this search (its title and address carry it) and ' + pathText(improve) + ' is a broader page, so ' + pathText(h.url) + ' is improved at its own address and ' + pathText(improve) + ' stays as it is' };
+          why = search_page.why; improve = S(h.url); source = 'search_page'; } } }
     // R2 / H2 b: the page decided on must belong to this search (or to no other)
     let owner_refused = null;
     if (improve && !choiceNew) { const mr = mayRefresh(improve, kw, ownO); if (!mr.ok) { owner_refused = { url: improve, search: mr.owner ? mr.owner.search : '', why: mr.why }; improve = ''; source = ''; moved = null; } }
@@ -997,7 +1015,7 @@ const SP = (() => {
     const copies = consolidate.filter(c => c.kind === 'copy').map(c => ({ url: c.from, of: c.to }));
     return { action, url, existing_url: improve, source, live: target ? liveOf(target, ctx) : { live: null, ok: false, by: '', http_status: 0, status_at: '' }, copies, moved,
       adopted, consolidate, owner_refused, ladder_row: row ? { ladder_id: S(row.ladder_id), keyword: S(row.keyword), rung: Number(row.rung) || 0, target_url: S(row.target_url), page_exists: yes(row.page_exists), status: S(row.status) } : null,
-      choice: choiceNew ? 'new' : '', why };
+      choice: choiceNew ? 'new' : '', search_page, why };
   };
   /** one plain line per consolidation step, for a report */
   // CR26 U1 (INV_B #6): a copy holding text written for another search is only redirected; the original keeps its own title and heading

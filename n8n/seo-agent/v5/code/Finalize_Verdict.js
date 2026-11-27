@@ -271,6 +271,15 @@ const changes = (FM.changes || []).concat(N.removed.map(r => ({ section: '', wha
 // the cost: one Claude Sonnet call when an answer had to be worked into the text, priced by the cost kit from its characters (estimated); $0 otherwise
 const call = FM.editor_ran ? CC.callCost({ node: 'Finalize Editor', model: 'claude-sonnet-5-5', calls: 1, prompt_chars: Number(FM.prompt_chars) || 0, output_chars: Number(FM.output_chars) || 0, effort: 'low', streaming: true, think_model: 'seen', max_tokens: 128000 }) : null;
 const cost = { claude_usd: call ? call.usd : 0, dfs_usd: 0, estimated: !!call && !call.measured, model_calls: call ? 1 : 0, basis: call ? call.basis : 'no model call: every answer was applied without the editor' };
+// LR28 E (section 212, devaicon content log 79): the client chose to publish this text as the new version of the page the first check found
+// for this search (duplicate decision 'update'): that page is the one this version updates (its address, path and slug, its title today),
+// whatever page the run was first sent to improve. Before, the run's own update target won and the final version said two addresses.
+const UPD_FV = (() => { const u0 = P.update_target && P.update_target.url ? P.update_target : null;
+  if (!(decision && decision.choice === 'update' && /^https?:\/\//i.test(S(decision.url)))) return u0;
+  if (u0 && pageK(u0.url) === pageK(decision.url)) return u0;
+  const path = S(decision.url).replace(/^https?:\/\/[^\/?#]+/i, '').replace(/[?#].*$/, '').replace(/\/+$/, '') || '/';
+  return { url: S(decision.url), path, slug: path.split('/').filter(Boolean).pop() || '', previous_title: titleOfDup(decision.url), previous_h1: '', owner_search: S((u0 || {}).owner_search) || S(P.keyword), chosen: 'duplicate_decision' }; })();
+if (UPD_FV) P.update_target = UPD_FV;
 const body = {
   ok: true, request_id: S(P.request_id), markdown: out,
   // W0-A (PLAN Fix 1, acceptance f): the meta lines of the final version as the check read them (PF.meta rebuilt a broken description in
