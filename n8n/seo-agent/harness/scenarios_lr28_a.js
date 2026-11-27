@@ -38,7 +38,8 @@ module.exports = async (ctx) => {
     // AI cites the home page for every question (what production shows), and Google shows the home page for the searches too
     const CITED = [{ url: HOME, citations: 9, engines: ['chatgpt', 'gemini'] }];
     const ANS = Object.keys(KW).map(pid => ({ json: { site_id: SID, prompt_id: pid, engine: 'chatgpt', our_urls: 'erp-crm.example/', named: false } }));
-    const QH = [['best crm service provider uae', HOME, 300], ['ms 365 erp', HOME, 500], ['ms 365 erp choose', HOME, 40], ['custom ai solutions uae', HOME, 60]]
+    const MOVED = D + '/crm-provider-old';   // LR28A5: a moved address Google still shows (301 to the CRM ladder page), with the most impressions
+    const QH = [['best crm service provider uae', MOVED, 900], ['best crm service provider uae', HOME, 300], ['ms 365 erp', HOME, 500], ['ms 365 erp choose', HOME, 40], ['custom ai solutions uae', HOME, 60]]
       .map(([query, page, impressions]) => ({ json: { site_id: SID, domain: DOM, period_end: day(2).slice(0, 10), query, page, impressions, clicks: 2, position: 12 } }));
     const tid = (pid) => 'ait_erp-crm-example_' + pid;
     const TGT = [{ target_id: tid('q16'), site_id: SID, domain: DOM, prompt_id: 'q16', keyword: KW.q16, kind: 'refresh', page_url: HOME, status: 'queued', request_id: '', created_at: day(30), updated_at: day(1), reason_code: 'refresh_page', reason_args: J({ page_url: HOME }) },
@@ -49,10 +50,11 @@ module.exports = async (ctx) => {
     mock('Load AI Visibility', [{ json: { site_id: SID, domain: DOM, run_id: 'ai_lr28a', checked_at: day(1), gaps_json: J(G), pages_json: J(CITED), competitors_json: J([{ domain: 'rival-crm.example', mentions: 3, auto: true }]) } }]);
     mock('Load AI Prompts', P); mock('Load Content Log', LOG.map(j => ({ json: j }))); mock('Load Query History', QH); mock('Load AI Pages', [{ json: {} }]);
     mock('Load AI Targets', TGT.map(j => ({ json: j }))); mock('Load AI Growth', [{ json: {} }]); mock('Load AI Answers', ANS); mock('Load Cache (Growth)', [{ json: {} }]); mock('Load Link Prospects (Growth)', [{ json: {} }]);
-    mock('Load Pages (Growth)', [{ json: {} }]);
+    mock('Load Pages (Growth)', [{ json: { site_id: SID, url: MOVED, title: 'Best CRM Service Provider UAE', h1: '', source: 'gsc', http_status: 301, status_at: day(1) } }, { json: { site_id: SID, url: MAIN, title: 'CRM Service Provider in the UAE', h1: '', source: 'sitemap', http_status: 200, status_at: day(1) } }]);
     const GP = (await run('Growth Plan', store['Load Cache (Growth)']))[0].json;
     const t = (pid) => (GP.targets || []).find(x => x.prompt_id === pid) || {};
     console.log('   targets ->', J((GP.targets || []).map(x => [x.prompt_id, x.status, x.kind, x.reason_code, x.page_url])));
+    check('LR28A5 a moved address Google still shows (301, the most impressions for the search) is never the question\'s page', key(t('q16').page_url) !== key(MOVED), J(t('q16')));
     check('LR28A1 "ms 365 erp choose": the home page AI cites is not the page to refresh; the page the site has for "ms 365 erp" is, or a page of its own',
       !!t('q35').target_id && key(t('q35').page_url) !== key(HOME) && (key(t('q35').page_url) === key(ERP) || t('q35').kind === 'answer'), J(t('q35')));
     check('LR28A1 "best crm service provider uae": never the home page (the CRM ladder page holds the search)',

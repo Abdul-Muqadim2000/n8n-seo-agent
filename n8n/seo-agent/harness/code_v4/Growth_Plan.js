@@ -3546,15 +3546,22 @@ for (const s of sites) {
   // queued for a month and the client was told to refresh the home page for a CRM search. The home page is never a question's page here: the
   // page that holds the search is found below, else the question gets a page of its own.
   const notHome = (u) => { const p = pathOfU(u); return !!p && p !== '/'; };
+  // LR28-A (section 214; production 2026-11-27, devaicon /ai-automation-services-pakistan 301 since 11-07, /capabilities/consulting-transformation
+  // 301, techand /dynamics-365-business-central-uae 308): Google still shows moved addresses for a few weeks, so they came in as "ranks for related
+  // searches" and as stored key pages. An address the page inventory reads as moved or gone (its newest reading, the site model's rule) is never
+  // a question's page: the page it moved to is.
+  const notLiveG = (() => { const mine = invAll.filter(r => r && r.url && (r.site_id === s.site_id || normD(hostOf(r.url)) === dom));
+    const m = SM.withPages({ pages: [] }, mine); return new Set(SM.pages(m).filter(p => SM.isGone(p) || SM.isMoved(p)).map(p => keyOf(p.url))); })();
+  const usableG = (u) => notHome(u) && !notLiveG.has(keyOf(u));
   const pageFor = (keyword, question, pid) => {
-    const fromAi = cited.find(c => notHome(c.url) && answers.some(a => a.site_id === s.site_id && a.prompt_id === pid && String(a.our_urls || '').includes(String(c.url || '').replace(/^https?:\/\/(www\.)?/, ''))) && !farMarket(keyword, c.url, c.title) && okFor(c.url, keyword));
+    const fromAi = cited.find(c => usableG(c.url) && answers.some(a => a.site_id === s.site_id && a.prompt_id === pid && String(a.our_urls || '').includes(String(c.url || '').replace(/^https?:\/\/(www\.)?/, ''))) && !farMarket(keyword, c.url, c.title) && okFor(c.url, keyword));
     if (fromAi) return { url: normU(fromAi.url), how: 'AI cited it for this question', src: 'cited' };
-    let best = null; for (const [u, imp] of byPage) { if (!notHome(u) || usedPages.has(keyOf(u)) || farMarket(keyword, u) || !okFor(u, keyword)) continue; const qs = sq.filter(q => keyOf(q.page) === keyOf(u)); const o = Math.max(0, ...qs.map(q => wcover(keyword, q.query))); if (o >= 0.7 && (!best || o * Math.log10(10 + imp) > best.s)) best = { url: u, s: o * Math.log10(10 + imp), how: 'ranks on Google for related searches', src: 'search' }; }
+    let best = null; for (const [u, imp] of byPage) { if (!usableG(u) || usedPages.has(keyOf(u)) || farMarket(keyword, u) || !okFor(u, keyword)) continue; const qs = sq.filter(q => keyOf(q.page) === keyOf(u)); const o = Math.max(0, ...qs.map(q => wcover(keyword, q.query))); if (o >= 0.7 && (!best || o * Math.log10(10 + imp) > best.s)) best = { url: u, s: o * Math.log10(10 + imp), how: 'ranks on Google for related searches', src: 'search' }; }
     if (best) return best;
-    const lr = lrows.find(l => l.target_url && notHome(l.target_url) && !usedPages.has(keyOf(l.target_url)) && (l.status === 'published' || l.page_exists === true || l.page_exists === 'true') && (wcover(keyword, l.keyword) >= 0.6 || LRU.questionPage(keyword, l, market)) && !farMarket(keyword, l.target_url, l.keyword) && okFor(l.target_url, keyword)); if (lr) return { url: normU(lr.target_url), how: 'keyword ladder page', src: 'ladder' };
-    const lg = slog.find(l => l.published_url && notHome(l.published_url) && !usedPages.has(keyOf(l.published_url)) && wcover(keyword, l.keyword) >= 0.6 && !farMarket(keyword, l.published_url, l.keyword) && okFor(l.published_url, keyword)); if (lg) return { url: normU(lg.published_url), how: 'page written earlier', src: 'written' };
+    const lr = lrows.find(l => l.target_url && usableG(l.target_url) && !usedPages.has(keyOf(l.target_url)) && (l.status === 'published' || l.page_exists === true || l.page_exists === 'true') && (wcover(keyword, l.keyword) >= 0.6 || LRU.questionPage(keyword, l, market)) && !farMarket(keyword, l.target_url, l.keyword) && okFor(l.target_url, keyword)); if (lr) return { url: normU(lr.target_url), how: 'keyword ladder page', src: 'ladder' };
+    const lg = slog.find(l => l.published_url && usableG(l.published_url) && !usedPages.has(keyOf(l.published_url)) && wcover(keyword, l.keyword) >= 0.6 && !farMarket(keyword, l.published_url, l.keyword) && okFor(l.published_url, keyword)); if (lg) return { url: normU(lg.published_url), how: 'page written earlier', src: 'written' };
     // INV1 F2: a page of this market whose title, heading or address carries the question's own search is the page for it
-    const own = invMine.length ? DUP.targets(keyword, invMine, { market }).targets.find(t => notHome(t.url) && !usedPages.has(keyOf(t.url)) && okFor(t.url, keyword)) : null;
+    const own = invMine.length ? DUP.targets(keyword, invMine, { market }).targets.find(t => usableG(t.url) && !usedPages.has(keyOf(t.url)) && okFor(t.url, keyword)) : null;
     if (own) return { url: normU(own.url), how: 'it is already the page for this search, so it is improved for the question rather than a second page written', src: 'same_search' };
     return null;
   };
