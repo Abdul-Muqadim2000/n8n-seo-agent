@@ -570,6 +570,8 @@ export async function skipsOf(site: Pick<SiteRow, 'domain'>, fresh = false): Pro
 
 /** GET .../coming-up */
 export async function loadComingUp(site: SiteRow, role: Role, now = Date.now()): Promise<ComingUpView> {
+  // LR28-B (L1): an unverified website reads no engine row (they are keyed by domain, which another company may hold verified)
+  if (!site.verifiedAt) return comingUpView({ site, preview: null, skips: [], role, now, credits: creditsOfUsd, run: null, pages: null });
   const [preview, skips, cyc] = await Promise.all([
     latestPreview(site.id),
     skipsOf(site),
