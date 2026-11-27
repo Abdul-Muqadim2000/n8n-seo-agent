@@ -173,8 +173,9 @@ module.exports = async (ctx) => {
     const pages = [{ keyword: 'ai development companies', target_url: S('/services/ai-development-companies'), exists: true }, { keyword: 'ai app development companies', target_url: S('/services/ai-app-development-companies'), exists: true }];
     const joinOf = (ps) => { const top0 = { keyword: 'agentic ai development in uae', target_url: S('/services/agentic-ai-development-in-uae'), exists: true }; const rungPages = clone(ps);
       const samePlanLP = (a, b) => LRU.searchSame(a, b, { market: 'AE', near: true });
-      const fn = new Function('top', 'rungPages', 'LRU', 'samePlanLP', (lp.match(/(?:const liveLP = [\s\S]*?\n)?\{ const seenJ = \[top\];[\s\S]*?seenJ\.push\(p\); \} \}/) || [''])[0] + '\nreturn rungPages;');
+      const fn = new Function('top', 'rungPages', 'LRU', 'samePlanLP', (lp.match(/(?:const liveLP = [\s\S]*?\n)?\{ const seenJ = \[top\];[\s\S]*?rank\(a\) - rank\(b\)\); \} \}/) || [''])[0] + '\nreturn rungPages;');
       return fn(top0, rungPages, LRU, samePlanLP); };
+    // CR26 final round (REVIEW_VERIFY N5): the join block now ends with the live-first order (the replay takes the whole block)
     const joined = joinOf(pages);
     check('replay: the two live pages keep their own addresses (before: "ai app development companies" moved onto /services/ai-development-companies)', joined[1] && joined[1].target_url === S('/services/ai-app-development-companies'), J(joined));
     const one = joinOf([pages[1], { keyword: 'ai app development', target_url: S('/services/ai-app-development'), exists: false }]);
