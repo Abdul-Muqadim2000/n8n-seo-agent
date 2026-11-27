@@ -1,0 +1,143 @@
+// LR28L1.. (launch readiness 2026-11-28, agent L, build section 213): every page suggests its own internal links (v5/code/_link_pick.js, LP).
+// Modelled on devaicon.com's ladder 2 (production, read 2026-11-28; anonymised here as aiworks.example): the rung-2 pages "ai development
+// companies" and "ai app development companies" went out with 5 of 6 link targets the same, /security on 18 of 20 pages, 7 pages linking an
+// address that 301s, an improve run linking its own page, a page linking a "-2" copy. Every behaviour check failed on fix/lr28-l's base
+// (04686bb0, generated code before section 213).
+//   LR28L1  Collect Site URLs: two sibling pages of one ladder get different link lists (top 6 share at most 2 of 6, Jaccard <= 0.34)
+//   LR28L2  Collect Site URLs: never the page itself, its "-2" copy, an address that redirects, a gone page or a page with no topic; why is said
+//   LR28L3  an improve run never links its own page: left out of the list, and Content QA unlinks it and a redirecting address in the text
+//   LR28L4  Parse Brief: the brief's picks follow the same rule (no excluded target, no target or anchor twice, at most 2 sibling pages, 6 links)
+//   LR28L5  LP: deterministic; two unrelated pages with nothing closer never get the same list; the contact page once, as the call to action
+//   LR28L6  wiring: the kit in Collect Site URLs, Parse Brief, Content QA (main + Page Finalize), the prompt explains the ordered list
+module.exports = async (ctx) => {
+  const { H, run, mock, guard, reset, begin } = ctx;
+  const fs = require('fs'); const path = require('path'); const zlib = require('zlib');
+  const mkCheck = (SN) => (label, ok, detail) => { H.results.push({ scenario: SN, node: 'assert ' + label, ok: !!ok, ms: 0, error: ok ? '' : String(detail || 'assertion failed').slice(0, 900), items: [] });
+    console.log('   ' + (ok ? 'ok   ' : 'FAIL ') + label + (ok ? '' : ' -> ' + String(detail || '').slice(0, 700))); };
+  const J = (x) => JSON.stringify(x);
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const DOM = 'aiworks.example', W = 'https://' + DOM;
+  const P = (p, title, st) => ({ url: W + p, path: p, title: title || '', http_status: st == null ? 200 : st });
+  const PAGES = [P('/', 'AI Works'), P('/whatwedo', 'What we do'), P('/capabilities/intelligent-systems-data', 'Intelligent Systems and Data'),
+    P('/capabilities/application-software-development', 'Application and Software Development'), P('/services/engagement-models', 'Engagement Models'),
+    P('/engagement-models', '', 301), P('/capabilities/consulting-transformation', '', 301), P('/industries/old-bfsi', '', 404),
+    P('/security', 'Security'), P('/privacy', 'Privacy Policy'), P('/cookies', 'Cookies'), P('/careers', 'Careers'), P('/careers/ai-ml-engineer', 'AI ML Engineer'),
+    P('/contact-us', 'Contact us'), P('/industries', 'Industries'), P('/industries/retail', 'Retail'), P('/insights', 'Insights'),
+    P('/insights/agentic-ai', 'Agentic AI is changing industries'), P('/insights/data-sovereign-asset', 'Data is a sovereign asset'),
+    P('/insights/custom-ai-solutions-uae', 'Custom AI Solutions UAE: Build vs Buy'), P('/insights/ai-automation-cost-uae', 'AI Automation Cost in the UAE'),
+    P('/insights/autonomous-ai-customer-service', 'AI in Customer Service'), P('/insights/ai-in-industrial-automation', 'AI in Industrial Automation'),
+    P('/insights/mobile-app-development-process', 'Mobile App Development Process'), P('/insights/how-to-hire-app-developers', 'How to Hire App Developers'),
+    P('/services/ai-development-companies', 'AI Development Companies in the UAE'), P('/services/ai-app-development-companies', 'AI App Development Companies'),
+    P('/services/ai-app-development-companies-2', 'AI App Development'), P('/services/agentic-ai-development-in-uae', 'Agentic AI Development in UAE'),
+    P('/services/software-development-in-dubai', 'Software Development in Dubai'), P('/services/machine-learning-development', 'Machine Learning Development Services'),
+    P('/capabilities/open-edx-services/open-edx-development', 'Open edX Development')];
+  const XML = '<?xml version="1.0"?><urlset>' + PAGES.map(p => '<url><loc>' + p.url + '</loc></url>').join('') + '</urlset>';
+  const SM = { site_model: { domain: DOM, canonical_host: DOM, pages: PAGES.map(p => ({ url: p.url, title: p.title, h1: '', source: 'sitemap', http_status: p.http_status })) } };
+  const LAD = { top: { kw: 'agentic ai development in uae', url: W + '/services/agentic-ai-development-in-uae' }, p1: { kw: 'ai development companies', url: W + '/services/ai-development-companies' },
+    p2: { kw: 'ai app development companies', url: W + '/services/ai-app-development-companies' }, p3: { kw: 'ai app development', url: W + '/services/ai-app-development-companies-2' } };
+  const linksFor = (me) => Object.entries(LAD).filter(([k]) => k !== me).map(([k, v]) => ({ url: v.url, path: v.url.replace(W, ''), role: k === 'top' ? 'top' : 'sibling', keyword: v.kw, planned: false }));
+  const collect = async (c) => {
+    reset();
+    mock('Own Coverage (Run)', [{ json: { domain: DOM, country: 'United Arab Emirates', page_type: 'Service Page', ...c } }]);
+    mock('Prepare Keyword Run', [{ json: { domain: DOM, ...c } }]);
+    mock('Site Model', [{ json: clone(SM) }]);
+    return (await run('Collect Site URLs', [{ json: { sitemap_xml: XML, statusCode: 200 } }]))[0].json;
+  };
+  const ladderRun = (me) => collect({ keyword: LAD[me].kw, ladder_id: 'lad_x2', ladder_rung: 2, ladder_head: LAD.top.kw, ladder_target_url: LAD[me].url, ladder_links: linksFor(me) });
+  const ctxPaths = (o) => (o.internal_link_candidates || []).map(c => String(c.path || c.url.replace(W, '')).replace(/\/$/, '') || '/');
+  const jac = (a, b) => { const A = new Set(a), B = new Set(b); const i = [...A].filter(x => B.has(x)).length; const u = new Set([...A, ...B]).size; return u ? i / u : 0; };
+  const ladderPaths = new Set(Object.values(LAD).map(v => v.url.replace(W, '')));
+  const own6 = (o) => ctxPaths(o).filter(p => p !== '/' && !ladderPaths.has(p)).slice(0, 6);
+
+  await guard('LR28L1 sibling pages get their own links', async () => {
+    const SN = 'LR28L1 (devaicon ladder 2, rung 2, anonymised) two sibling pages of one ladder are offered different link lists'; begin(SN); const check = mkCheck(SN);
+    const a = await ladderRun('p1'), b = await ladderRun('p2'), c = await ladderRun('p3');
+    const la = own6(a), lb = own6(b), lc = own6(c);
+    console.log('   p1', la.join(' ')); console.log('   p2', lb.join(' ')); console.log('   p3', lc.join(' '));
+    check('"ai development companies" and "ai app development companies": the first six pages of the site (beyond the ladder) share at most 2 (Jaccard <= 0.34)', la.length >= 4 && lb.length >= 4 && jac(la, lb) <= 0.34, J({ la, lb, j: jac(la, lb) }));
+    check('the third page of the rung ("ai app development") too', jac(la, lc) <= 0.34 && jac(lb, lc) <= 0.5, J({ lc, j1: jac(la, lc), j2: jac(lb, lc) }));
+    check('the app search\'s list opens with an app page (its own topic), the shorter search\'s with none of them', /app/.test(lb[0] || '') && !la.some(p => /-app-/.test(p)), J({ p1: la, p2: lb[0] }));
+  });
+
+  await guard('LR28L2 never self, copy, redirect, gone or no topic', async () => {
+    const SN = 'LR28L2 the link list never offers the page itself, its "-2" copy, an address that redirects, a gone page or a page with no topic'; begin(SN); const check = mkCheck(SN);
+    const b = await ladderRun('p2'); const L = ctxPaths(b); const ex = new Map((b.link_excluded || []).map(e => [e.path, e.why]));
+    const bad = ['/services/ai-app-development-companies', '/services/ai-app-development-companies-2', '/engagement-models', '/capabilities/consulting-transformation', '/industries/old-bfsi', '/security', '/privacy', '/cookies', '/careers', '/careers/ai-ml-engineer'].filter(p => L.includes(p));
+    check('none of them is offered (the 301 /engagement-models was linked from 7 production pages, /security from 18 of 20)', bad.length === 0, J(bad));
+    check('and the list says why: self, copy, redirects, gone, no_topic', ex.get('/services/ai-app-development-companies') === 'self' && ex.get('/services/ai-app-development-companies-2') === 'copy'
+      && ex.get('/engagement-models') === 'redirects' && ex.get('/industries/old-bfsi') === 'gone' && ex.get('/security') === 'no_topic', J([...ex]));
+    check('the contact page stays, once, as the call to action', L.filter(p => p === '/contact-us').length === 1 && (b.internal_link_candidates.find(c => c.path === '/contact-us') || {}).role === 'call_to_action', J(L));
+    check('the ladder\'s live pages are still offered (top page and the real sibling), the copy page is not', L.includes('/services/agentic-ai-development-in-uae') && L.includes('/services/ai-development-companies') && !L.includes('/services/ai-app-development-companies-2'), J(L.slice(0, 6)));
+  });
+
+  await guard('LR28L3 an improve run never links itself', async () => {
+    const SN = 'LR28L3 (techand 5698aad0 pattern) an improve run never links its own page, in the list or in the text'; begin(SN); const check = mkCheck(SN);
+    const own = W + '/insights/custom-ai-solutions-uae';
+    const o = await collect({ keyword: 'custom ai solutions uae', existing_page_url: own, run_page_check: true });
+    check('the page being improved is not offered as a link and is excluded as self', !ctxPaths(o).includes('/insights/custom-ai-solutions-uae') && (o.link_excluded || []).some(e => e.path === '/insights/custom-ai-solutions-uae' && e.why === 'self'), J({ l: ctxPaths(o).slice(0, 8), ex: (o.link_excluded || []).slice(0, 4) }));
+    // Content QA on the recorded techand round-2 draft (fixtures_eqa_42) with a self link, a link to a redirecting address and a good link added
+    const FX = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures_eqa_42.json.gz'))).toString());
+    const T = 'https://www.techand.ai';
+    const self = T + '/insights/is-microsoft-dynamics-365-an-erp-system', moved = T + '/dynamics-365-business-central-uae', good = T + '/dynamics-365-finance-and-operations-uae';
+    const extra = '\n\nRead [our ERP guide](' + self + '), compare [Business Central](' + moved + ') and see [Finance and Operations](' + good + ').\n';
+    const draft = FX.draft_round2.replace(/\n## [^\n]*\n/, (m) => extra + m);
+    const over = { existing_page: { url: self, source: 'provided' }, existing_page_url: self, site_urls: [...(FX.parse_brief.site_urls || []), self, moved, good],
+      internal_link_candidates: [{ url: T + '/', path: '/' }, { url: good, path: '/dynamics-365-finance-and-operations-uae' }],
+      link_excluded: [{ url: self, path: '/insights/is-microsoft-dynamics-365-an-erp-system', why: 'self' }, { url: moved, path: '/dynamics-365-business-central-uae', why: 'redirects' }],
+      coverage_target: { ...clone(FX.parse_brief.coverage_target || {}), subtopics: [] } };
+    mock('Parse Brief', [{ json: { ...clone(FX.parse_brief), ...over } }]);
+    mock('Analyze Competitor Pages', [{ json: { competitors: clone(FX.analyze_competitors) } }]);
+    mock('Site Model', [{ json: { site_model: { ...(FX.parse_brief.site_model || {}), domain: 'techand.ai', canonical_host: 'www.techand.ai' } } }]);
+    const q = (await run('Content QA', [{ json: { output: draft, critique: null } }], { runIndex: 1 }))[0].json;
+    const md = String(q.output || '');
+    check('Content QA unlinks the page\'s own address and the redirecting one (words kept) and keeps the good link',
+      !md.includes('](' + self + ')') && !md.includes('](' + moved + ')') && md.includes('](' + good + ')') && md.includes('our ERP guide') && md.includes('compare Business Central'), J({ self: md.includes(self), moved: md.includes(moved), good: md.includes(good) }));
+  });
+
+  await guard('LR28L4 Parse Brief follows the rule', async () => {
+    const SN = 'LR28L4 Parse Brief: the brief\'s own picks follow the same link rule'; begin(SN); const check = mkCheck(SN);
+    const b = await ladderRun('p2');
+    const shared = (b.internal_link_candidates || []).filter(c => c.shared_with).map(c => c.url);
+    const BR = { slug: 'services/ai-app-development-companies', target_word_count: 1800, h1: 'AI App Development Companies', outline: [{ h2: 'What to expect', target_words: 900 }, { h2: 'Next step', target_words: 900 }], gaps_to_cover: [],
+      internal_link_suggestions: [{ anchor: 'our app services', url: LAD.p2.url }, { anchor: 'security practices', url: W + '/security' }, { anchor: 'engagement models', url: W + '/engagement-models' },
+        { anchor: 'agentic AI development', url: LAD.top.url }, { anchor: 'agentic AI development', url: W + '/insights/agentic-ai' }, { anchor: 'AI development companies', url: LAD.p1.url },
+        { anchor: 'AI development companies again', url: LAD.p1.url }, { anchor: 'mobile app process', url: W + '/insights/mobile-app-development-process' },
+        { anchor: 'hire app developers', url: W + '/insights/how-to-hire-app-developers' }, ...shared.slice(0, 3).map((u, i) => ({ anchor: 'shared ' + i, url: u })),
+        { anchor: 'contact us', url: W + '/contact-us' }] };
+    mock('Brief Context', [{ json: { ...b, page_role: 'standard', verdict_changes: [], competitor_analysis: {}, content_brief: {}, hold_ack: null } }]);
+    const pb = (await run('Parse Brief', [{ json: { output: JSON.stringify(BR) } }]))[0].json;
+    const got = (pb.content_brief.internal_link_suggestions || []).map(l => l.url.replace(W, ''));
+    console.log('   kept', got.join(' '));
+    check('the page itself, /security and the 301 address are dropped', !got.includes('/services/ai-app-development-companies') && !got.includes('/security') && !got.includes('/engagement-models'), J(got));
+    check('no target twice, no anchor twice, at most 6 links, at most 2 pages that belong to a sibling page', got.length <= 6 && new Set(got).size === got.length
+      && got.filter(p => shared.map(u => u.replace(W, '')).includes(p)).length <= 2 && new Set((pb.content_brief.internal_link_suggestions || []).map(l => l.anchor.toLowerCase())).size === got.length, J(got));
+    check('the ladder\'s top page and the real sibling page stay', got.includes('/services/agentic-ai-development-in-uae') && got.includes('/services/ai-development-companies'), J(got));
+    check('the brief says what it left out, in plain words', (pb.brief_adjustments || []).some(x => /^Internal links: left out .*\(self\).*\(no topic\)/.test(x)), J((pb.brief_adjustments || []).filter(x => /Internal links/.test(x))));
+  });
+
+  await guard('LR28L5 deterministic and per page', async () => {
+    const SN = 'LR28L5 LP.pick: deterministic, per page, one call to action'; begin(SN); const check = mkCheck(SN);
+    const lp = async (fn, args) => (await run('LP Kit', [{ json: { fn, args } }], { code: '_link_pick' }))[0].json.r;
+    const pages = PAGES.map(p => ({ url: p.url, title: p.title, http_status: p.http_status }));
+    const a1 = await lp('pick', [{ keyword: 'strategic consulting transformation', pages }]), a2 = await lp('pick', [{ keyword: 'strategic consulting transformation', pages }]);
+    check('the same input gives the same list', J(a1) === J(a2), '');
+    const x = (await lp('pick', [{ keyword: 'retail loyalty programme', pages }])).candidates.slice(0, 6).map(c => c.path);
+    const y = (await lp('pick', [{ keyword: 'hospital patient portal', pages }])).candidates.slice(0, 6).map(c => c.path);
+    check('two pages with nothing closer on the site (production: two service pages got the very same six) get different lists', J(x) !== J(y) && jac(x, y) < 1, J({ x, y }));
+    const ct = (await lp('pick', [{ keyword: 'x', pages: [...pages, { url: W + '/contact', title: 'Contact' }] }])).candidates.filter(c => c.role === 'call_to_action');
+    check('one contact page only, as the call to action', ct.length === 1, J(ct));
+    const f = await lp('filter', [[{ url: W + '/a', anchor: 'A' }, { url: W + '/a/', anchor: 'B' }, { url: W + '/b', anchor: 'a' }, { url: W + '/c', anchor: 'C' }], { excluded: [{ path: '/c', why: 'gone' }], own: [] }]);
+    check('LP.filter: the same page twice (trailing slash), the same anchor twice, an excluded page are dropped', f.links.length === 1 && f.dropped.map(d => d.why).join(',') === 'same_target_twice,same_anchor_twice,gone', J(f));
+  });
+
+  await guard('LR28L6 wiring', async () => {
+    const SN = 'LR28L6 wiring: one rule in every place the page writer suggests links'; begin(SN); const check = mkCheck(SN);
+    const WF = (f) => { const d = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'workflows', f), 'utf8')); return Array.isArray(d) ? d[0] : d; };
+    const codeOf = (w, n) => ((w.nodes.find(x => x.name === n) || {}).parameters || {}).jsCode || '';
+    const main = WF('SEO_Agent_v4.json'), fin = WF('SEO_Agent_Page_Finalize.json');
+    check('the LP kit is in Collect Site URLs, Parse Brief and Content QA (main) and the Page Finalize Content QA',
+      ['Collect Site URLs', 'Parse Brief', 'Content QA'].every(n => codeOf(main, n).includes('const LP = (() => {')) && codeOf(fin, 'Content QA').includes('const LP = (() => {'), '');
+    const pr = fs.readFileSync(path.join(__dirname, '..', 'v5', 'prompts', 'strategy_brief.txt'), 'utf8');
+    check('the Strategy Brief prompt says the list is ordered for this page and anchors come from the target\'s topic', /ordered for THIS page/.test(pr) && /shared_with/.test(pr) && /page_title/.test(pr), '');
+  });
+};
