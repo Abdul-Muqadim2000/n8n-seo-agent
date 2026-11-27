@@ -637,6 +637,27 @@ export function duplicateReasonProblem(reason: string): string {
   return '';
 }
 
+/**
+ * LR28 E (devaicon.com Issues-4 #4, 2026-11-28): the third answer to "this website already has a page for the same search": use THIS text as
+ * the new version of that page (no new run, nothing written again). Kept on the review row like the reason, under the same key, with
+ * `factKey` DUPLICATE_UPDATE and the page's address as its text; sent to the engine as `{ choice: 'update', url }`, which resolves the
+ * blocker and makes the final version an update of that page (its address, its slug, "This is a new version of <url>").
+ */
+export const DUPLICATE_UPDATE = 'update';
+const pageKeyDR = (u: string): string => u.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+/** '' when `url` is one of the pages the check found for this search, else what is wrong (the engine refuses the same). */
+export function duplicateUpdateProblem(url: string, pages: { url: string }[]): string {
+  const u = (url ?? '').trim();
+  if (!/^https?:\/\/[^\s]+$/i.test(u)) return 'Choose the page this text replaces.';
+  if (!pages.some((p) => pageKeyDR(p.url) === pageKeyDR(u))) return 'Choose one of the pages we found for this search.';
+  return '';
+}
+/** The stored answer as the engine reads it: an update of a page, or the client's reason why this page differs. */
+export function duplicateDecisionFromAnswer(a: Pick<PageAnswer, 'factKey' | 'text'> | null | undefined): DuplicateDecision | null {
+  if (!a || typeof a.text !== 'string' || !a.text.trim()) return null;
+  return a.factKey === DUPLICATE_UPDATE ? { choice: 'update', url: a.text.trim() } : { choice: 'differs', reason: a.text };
+}
+
 /** The website's page(s) a delivered page duplicates, while that blocker is open on it (the original's list, else the version's own). */
 export function duplicatePagesOf(payload: P | null | undefined): { url: string; title: string }[] {
   const pr = pageRunOf(payload);
@@ -857,7 +878,8 @@ export interface PageReviewView {
    */
   duplicate?: {
     pages: { url: string; title: string }[];
-    decision: { choice: 'differs'; reason: string; at: string; by: string | null } | null;
+    /** LR28 E: `update` = use this text as the new version of `url` (one of `pages`); `differs` = the client's reason */
+    decision: { choice: 'differs' | 'update'; reason: string; url?: string; at: string; by: string | null } | null;
     rewrite: { keyword: string; pageType: string; country: string };
   } | null;
   /**

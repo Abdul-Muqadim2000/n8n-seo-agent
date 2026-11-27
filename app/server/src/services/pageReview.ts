@@ -12,6 +12,9 @@ import {
   DUPLICATE_DECISION_KEY,
   duplicatePagesOf,
   duplicateReasonProblem,
+  duplicateDecisionFromAnswer,
+  duplicateUpdateProblem,
+  DUPLICATE_UPDATE,
   factOf,
   FACT_DECISION_LABEL,
   FINALIZE_STALE_MINUTES,
@@ -117,7 +120,8 @@ export function duplicateDecisionOf(all: Record<string, PageAnswer> | null | und
   return a && typeof a.text === 'string' && a.text.trim() ? a : null;
 }
 /** The decision as the engine reads it (FinalizeBody.duplicate_decision). */
-export const duplicateDecisionBody = (a: PageAnswer | null): DuplicateDecision | null => (a ? { choice: 'differs', reason: a.text } : null);
+// LR28 E: an update of the page the check found travels as { choice: 'update', url } (duplicateDecisionFromAnswer, one rule for view and body)
+export const duplicateDecisionBody = (a: PageAnswer | null): DuplicateDecision | null => duplicateDecisionFromAnswer(a);
 
 interface Loaded {
   report: ReportRow;
@@ -307,7 +311,7 @@ export async function reviewView(a: OrgAccess, l: Loaded): Promise<PageReviewVie
     duplicate: dupPages.length
       ? {
           pages: dupPages,
-          decision: decision ? { choice: 'differs', reason: decision.text, at: decision.at, by: decision.by ?? null } : null,
+          decision: decision ? (decision.factKey === DUPLICATE_UPDATE ? { choice: 'update' as const, reason: '', url: decision.text, at: decision.at, by: decision.by ?? null } : { choice: 'differs' as const, reason: decision.text, at: decision.at, by: decision.by ?? null }) : null,
           rewrite: { keyword: str(obj(l.original.payload).keyword) || str(obj(obj(l.original.payload).meta).primary_keyword), pageType: str(obj(obj(l.original.payload).meta).page_type), country: str(obj(l.original.payload).country) },
         }
       : null,
@@ -423,7 +427,8 @@ export async function putAnswers(a: OrgAccess, req: FastifyRequest | null, repor
  * (the report offers a page run that rewrites it, quoted and charged as a page) or with the client's reason, recorded here, sent with the
  * next final version and shown on it; the grade keeps its limit for fit. `choice: null` takes the reason back.
  */
-export const decisionSchema = z.object({ choice: z.enum(['differs']).nullable(), reason: z.string().max(2000).optional() });
+// LR28 E (devaicon.com Issues-4 #4): `update` = use this text as the new version of one of the pages the check found (`url`), no new run
+export const decisionSchema = z.object({ choice: z.enum(['differs', 'update']).nullable(), reason: z.string().max(2000).optional(), url: z.string().max(2000).optional() });
 
 export async function putDecision(a: OrgAccess, req: FastifyRequest | null, reportId: unknown, body: unknown): Promise<PageReviewView> {
   const parsed = decisionSchema.safeParse(body ?? {});
@@ -435,11 +440,20 @@ export async function putDecision(a: OrgAccess, req: FastifyRequest | null, repo
     if (!(DUPLICATE_DECISION_KEY in answers)) return reviewView(a, l);
     delete answers[DUPLICATE_DECISION_KEY];
   } else {
-    if (!duplicatePagesOf(obj(l.original.payload)).length) throw badRequest('This page has no other page of your website for the same search, so there is nothing to decide.');
-    const reason = plainWords(parsed.data.reason ?? '').replace(/\s+/g, ' ').trim();
-    const why = duplicateReasonProblem(reason);
-    if (why) throw badRequest(why);
-    answers[DUPLICATE_DECISION_KEY] = { questionId: DUPLICATE_DECISION_KEY, factKey: '', decision: 'answer', text: reason, at: new Date().toISOString(), by: a.user.id };
+    const dupPages = duplicatePagesOf(obj(l.original.payload));
+    if (!dupPages.length) throw badRequest('This page has no other page of your website for the same search, so there is nothing to decide.');
+    if (parsed.data.choice === 'update') {
+      const url = (parsed.data.url ?? '').trim();
+      const bad = duplicateUpdateProblem(url, dupPages);
+      if (bad) throw badRequest(bad);
+      const page = dupPages.find((p) => !duplicateUpdateProblem(url, [p]))!;   // the page as the check named it (scheme / www / slash aside)
+      answers[DUPLICATE_DECISION_KEY] = { questionId: DUPLICATE_DECISION_KEY, factKey: DUPLICATE_UPDATE, decision: 'answer', text: page.url, at: new Date().toISOString(), by: a.user.id };
+    } else {
+      const reason = plainWords(parsed.data.reason ?? '').replace(/\s+/g, ' ').trim();
+      const why = duplicateReasonProblem(reason);
+      if (why) throw badRequest(why);
+      answers[DUPLICATE_DECISION_KEY] = { questionId: DUPLICATE_DECISION_KEY, factKey: '', decision: 'answer', text: reason, at: new Date().toISOString(), by: a.user.id };
+    }
   }
   const row = await ensureRow(a.org.id, l);
   const [saved] = await db.update(schema.pageReviews).set({ answers, updatedAt: new Date() }).where(eq(schema.pageReviews.id, row.id)).returning();
