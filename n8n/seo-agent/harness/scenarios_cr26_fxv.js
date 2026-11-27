@@ -57,7 +57,7 @@ module.exports = async (ctx) => {
     const out = await tracker({ now: NOV, ladders: ladD, plan, logs: logD('2026-11-17T09:00:00.000Z'), index: idx404 });
     const r = out.find(x => x.ladder_id === LAD) || {}; const n = r.next_step || {};
     console.log('   404 ->', J({ action: n.action, text: String(n.text || '').slice(0, 400), body: !!r.api_body }));
-    check('the rung page that answered 404 after its publish is "fix first" (fix_rung), never wait_rung "give Google time" (before: wait_rung until 2026-12-15)',
+    check('the rung page that answered 404 after its publish is "fix first" (fix_rung), never "write or improve" or "give Google time" (before: write_rung_2 with a paid improve of the broken page)',
       n.action === 'fix_rung' && (n.fix || []).some(f => f.url === ADC && f.needs_fix === 'broken') && /Fix first: "ai development companies" \(\/services\/ai-development-companies\): This page answered 404/.test(String(n.text || '')) && !/Give Google time/.test(String(n.text || '')), J(n));
     check('nothing to run: no paid write or improve of a broken page', !r.api_body && !(n.pages || []).length, J({ body: r.api_body, pages: n.pages }));
     check('the step text has no AI tells', !TELLS.test(String(n.text || '')), n.text);
