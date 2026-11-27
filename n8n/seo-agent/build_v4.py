@@ -14436,7 +14436,7 @@ const candidates = pages
 """, """// Internal-link candidates (LR28-L, section 213): ranked for THIS page by LP.pick (v5/code/_link_pick.js): its own topic first, never the page
 // itself, a copy, a page that redirects or is gone, or a page with no topic; pages closer to a sibling page's search go to that sibling
 const metaLP = new Map(((SITE_MODEL && Array.isArray(SITE_MODEL.pages)) ? SITE_MODEL.pages : []).map(p => [LP.pathOf(p && p.url), p || {}]));
-const ownLP = [ctx.existing_page_url, (existing_page || {}).url, ctx.ladder_target_url].filter(Boolean);
+const ownLP = [ctx.existing_page_url, ctx.ladder_target_url].filter(Boolean);   // the page this run writes over (named, or the ladder's address); a sitemap guess (existing_page.source 'sitemap') is not proof it is this page
 const sibsLP = [...(ctx.ladder_links || []), ...(ctx.planned_link_targets || [])].map(l => l && (l.keyword || l.about)).filter(Boolean);
 const LPK = LP.pick({ keyword: ctx.keyword, own: ownLP, siblings: sibsLP, max: 40,
   pages: pages.map(p => { const m = metaLP.get(LP.pathOf(p.url)) || {}; return { url: p.url, title: m.title || m.h1 || '', http_status: m.http_status || 0 }; }) });
