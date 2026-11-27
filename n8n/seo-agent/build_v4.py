@@ -14475,6 +14475,28 @@ assert 'const candidates = LPK.candidates;' in code('Collect Site URLs') and 'li
 assert code('Parse Brief').index('// 4b2. LR28-L') < code('Parse Brief').index('// 4c. W07-B'), 'section 213: Parse Brief filters links after the kept page is offered'
 assert "{ excluded: exLB, candidates: prev.internal_link_candidates || [], own: ownLB, max: 6 }" in code('Parse Brief') and 'blkQA.has(LP.pathOf(u))' in code('Content QA'), 'section 213: Parse Brief / Content QA miss the link rule'
 assert 'shared_with' in _rd0('prompts/strategy_brief.txt'), 'section 213: the Strategy Brief prompt does not explain the ordered link list'
+# the "I published a page" check's "Add a link to the new page from" (production: /insights/autonomous-ai-customer-service on 17 of 18 devaicon
+# pages, 8 page pairs with the very same list, the page itself twice on techand, a "-2" copy, 301 / 308 / 404 addresses): the pages to link
+# FROM follow the same rule (LP.pick over the page inventory + Search Console pages: related to THIS page, shared out across the ladder)
+patch('Publish Check', """const link_from = [...pageScore.values()].sort((a, b) => (b.overlap - a.overlap) || (b.impressions - a.impressions)).slice(0, 5).map(s => ({ page: s.page, impressions: s.impressions, related: s.overlap > 0, ladder: false }));
+if (ladder) for (const l of ladders.filter(l => normD(l.domain) === domain && l.ladder_id === ladder.ladder_id && l.keyword !== ladder.keyword && l.target_url && (l.status === 'published' || l.page_exists)).slice(0, 3)) if (!link_from.some(x => same(x.page, l.target_url))) link_from.unshift({ page: l.target_url, impressions: 0, related: true, ladder: true });
+""", """// LR28-L (section 213): the pages to link FROM are chosen for THIS page by the one link rule (LP.pick, v5/code/_link_pick.js): related to its
+// topic, never the page itself, a copy, an address that redirects or is gone, or a page with no topic; shared out across the ladder's pages.
+// Before, every page got the pages with the most impressions (devaicon: the same customer-service article on 17 of 18 pages).
+const ladderSibsPC = ladder ? ladders.filter(l => normD(l.domain) === domain && l.ladder_id === ladder.ladder_id && l.keyword !== ladder.keyword) : [];
+const imprPC = new Map([...pageScore.values()].map(s => [LP.pathOf(s.page), s.impressions]));
+const pagesPC = [...rowsOf('Load Pages (Published)').filter(p => p && p.url && (!p.site_id || p.site_id === site_id)).map(p => ({ url: String(p.url), title: String(p.title || p.h1 || ''), http_status: Number(p.http_status) || 0 })),
+  ...[...pageScore.values()].map(s => ({ url: s.page, title: '' })), ...ladderSibsPC.filter(l => l.target_url).map(l => ({ url: l.target_url, title: '' }))];   // LP keeps the first row of an address (the inventory's, with its title and status)
+const LPF = LP.pick({ keyword: kw, own: [url, (log && log.existing_page_url) || ''], siblings: ladderSibsPC.map(l => l.keyword), pages: pagesPC, max: 40 });
+const blockedPC = new Set(LP.blocked(LPF.excluded));
+const ladderPC = new Set(ladderSibsPC.map(l => LP.pathOf(l.target_url)));
+const link_from = LPF.candidates.filter(c => c.relevance > 0 && c.role !== 'call_to_action').slice(0, 5).map(c => ({ page: c.url, impressions: imprPC.get(c.path) || 0, related: true, ladder: ladderPC.has(c.path) }))
+  .sort((x, y) => (y.ladder ? 1 : 0) - (x.ladder ? 1 : 0));   // the ladder's own pages first, then the site's pages by relevance to this page
+if (ladder) for (const l of ladderSibsPC.filter(l => l.target_url && (l.status === 'published' || l.page_exists) && !blockedPC.has(LP.pathOf(l.target_url))).slice(0, 3)) if (!link_from.some(x => LP.pathOf(x.page) === LP.pathOf(l.target_url))) link_from.unshift({ page: l.target_url, impressions: 0, related: true, ladder: true });
+""")
+assert 'const LP = (() => {' not in code('Publish Check'), 'section 213: Publish Check already carries an LP kit'
+setcode('Publish Check', LP_SRC213 + '\n' + code('Publish Check'))
+assert code('Publish Check').count('const LP = (() => {') == 1 and 'const LPF = LP.pick({ keyword: kw,' in code('Publish Check'), 'section 213: Publish Check does not choose the pages to link from with LP'
 open(os.path.join(OUT_CODE, '_link_pick.js'), 'w').write("// harness shim (written by build_v4.py section 213): the LP kit, { fn, args } -> { r }\n" + LP_SRC213
     + "\nreturn $input.all().map(i => { const j = i.json || {}; return { json: { r: LP[j.fn].apply(null, j.args || []) } }; });\n")
 log('Every page suggests its own internal links (LR28-L, section 213): one kit v5/code/_link_pick.js (LP) ranks the site\'s pages for the page being written (address and title words, rare words weigh more), leaves out the page itself, its copies, redirected or gone pages and pages with no topic, shares pages out across a ladder\'s pages (at most 2 of a sibling\'s kept), keeps one contact page; Collect Site URLs, Parse Brief and Content QA apply it; the Strategy Brief prompt reads the ordered list')

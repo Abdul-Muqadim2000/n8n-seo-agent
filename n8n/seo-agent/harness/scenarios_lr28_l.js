@@ -1,5 +1,5 @@
 // LR28L1.. (launch readiness 2026-11-28, agent L, build section 213): every page suggests its own internal links (v5/code/_link_pick.js, LP).
-// Modelled on devaicon.com's ladder 2 (production, read 2026-11-28; anonymised here as aiworks.example): the rung-2 pages "ai development
+// Modelled on devaicon.com's ladder 2 (production, read 2026-11-28; anonymised here as aiworks-demo.com): the rung-2 pages "ai development
 // companies" and "ai app development companies" went out with 5 of 6 link targets the same, /security on 18 of 20 pages, 7 pages linking an
 // address that 301s, an improve run linking its own page, a page linking a "-2" copy. Every behaviour check failed on fix/lr28-l's base
 // (04686bb0, generated code before section 213).
@@ -9,6 +9,7 @@
 //   LR28L4  Parse Brief: the brief's picks follow the same rule (no excluded target, no target or anchor twice, at most 2 sibling pages, 6 links)
 //   LR28L5  LP: deterministic; two unrelated pages with nothing closer never get the same list; the contact page once, as the call to action
 //   LR28L6  wiring: the kit in Collect Site URLs, Parse Brief, Content QA (main + Page Finalize), the prompt explains the ordered list
+//   LR28L7  "I published a page": the pages to link FROM are chosen per page (production: one article on 17 of 18 devaicon pages)
 module.exports = async (ctx) => {
   const { H, run, mock, guard, reset, begin } = ctx;
   const fs = require('fs'); const path = require('path'); const zlib = require('zlib');
@@ -16,7 +17,7 @@ module.exports = async (ctx) => {
     console.log('   ' + (ok ? 'ok   ' : 'FAIL ') + label + (ok ? '' : ' -> ' + String(detail || '').slice(0, 700))); };
   const J = (x) => JSON.stringify(x);
   const clone = (x) => JSON.parse(JSON.stringify(x));
-  const DOM = 'aiworks.example', W = 'https://' + DOM;
+  const DOM = 'aiworks-demo.com', W = 'https://' + DOM;
   const P = (p, title, st) => ({ url: W + p, path: p, title: title || '', http_status: st == null ? 200 : st });
   const PAGES = [P('/', 'AI Works'), P('/whatwedo', 'What we do'), P('/capabilities/intelligent-systems-data', 'Intelligent Systems and Data'),
     P('/capabilities/application-software-development', 'Application and Software Development'), P('/services/engagement-models', 'Engagement Models'),
@@ -139,5 +140,32 @@ module.exports = async (ctx) => {
       ['Collect Site URLs', 'Parse Brief', 'Content QA'].every(n => codeOf(main, n).includes('const LP = (() => {')) && codeOf(fin, 'Content QA').includes('const LP = (() => {'), '');
     const pr = fs.readFileSync(path.join(__dirname, '..', 'v5', 'prompts', 'strategy_brief.txt'), 'utf8');
     check('the Strategy Brief prompt says the list is ordered for this page and anchors come from the target\'s topic', /ordered for THIS page/.test(pr) && /shared_with/.test(pr) && /page_title/.test(pr), '');
+  });
+
+  await guard('LR28L7 publish check: pages to link from', async () => {
+    const SN = 'LR28L7 (devaicon "I published a page", faea793b / 5dac080c pattern) the pages to link FROM are chosen for each page: related, shared out, never self / copy / redirect / no topic'; begin(SN); const check = mkCheck(SN);
+    const html = (t) => ({ statusCode: 200, statusMessage: 'OK', headers: { 'content-type': 'text/html; charset=utf-8' }, data: '<!doctype html><html><head><title>' + t + '</title><meta name="description" content="A plain description of this page for the reader, long enough to count as one."><link rel="canonical" href="#"></head><body><main><article><h1>' + t + '</h1><p>' + Array.from({ length: 300 }, () => 'context').join(' ') + '.</p></article></main></body></html>' });
+    const inv = PAGES.map(p => ({ site_id: 'site_aiworks-demo-com', url: p.url, title: p.title, h1: '', source: 'sitemap', http_status: p.http_status }));
+    // Search Console: the generic article and the home page carry the impressions (production: the customer-service article on 17 of 18 pages)
+    const qh = [['/insights/autonomous-ai-customer-service', 400], ['/', 300], ['/engagement-models', 120], ['/security', 90], ['/capabilities/open-edx-services/open-edx-development', 60]]
+      .map(([p, n]) => ({ domain: DOM, page: W + p, query: 'q ' + p, impressions: n, clicks: 0, period_end: '2026-11-20' }));
+    const ladders = Object.entries(LAD).map(([k, v], i) => ({ ladder_id: 'lad_x2', domain: DOM, head_keyword: LAD.top.kw, keyword: v.kw, rung: k === 'top' ? 4 : 2, page_no: i + 1, target_url: v.url, status: 'published', page_exists: true }));
+    const publish = async (me) => { reset();
+      await run('Normalize Input', { body: { mode: 'published', domain: DOM, keyword: LAD[me].kw, content_request_id: 'r-' + me, url: LAD[me].url, callback_url: 'https://hooks.example.com/x', request_id: 'pub-lr28l-' + me } });
+      mock('Load Content Log (Published)', [{ json: { domain: DOM, keyword: LAD[me].kw, ladder_id: 'lad_x2', status: 'written', request_id: 'r-' + me } }]);
+      mock('Load Ladders (Published)', ladders.map(json => ({ json })));
+      mock('Load Query History (Published)', qh.map(json => ({ json })));
+      mock('Load Pages (Published)', inv.map(json => ({ json })));
+      await run('Updated Address Plan', [{ json: {} }]);
+      mock('Fetch Published Page', html(LAD[me].kw));
+      return (await run('Publish Check', [{ json: {} }]))[0].json; };
+    const a = await publish('p1'), b = await publish('p2');
+    const lf = (o) => (o.link_from || []).map(x => String(x.page).replace(/^https?:\/\/[^\/]+/, '').replace(/\/$/, '') || '/');
+    const na = lf(a).filter(p => !ladderPaths.has(p)), nb = lf(b).filter(p => !ladderPaths.has(p));
+    console.log('   p1 <-', lf(a).join(' ')); console.log('   p2 <-', lf(b).join(' '));
+    const bad = [...lf(a).map(p => [p, 'p1']), ...lf(b).map(p => [p, 'p2'])].filter(([p, k]) => p === LAD[k].url.replace(W, '') || ['/engagement-models', '/security', '/contact-us', '/', '/services/ai-app-development-companies-2'].includes(p));
+    check('never the page itself, the "-2" copy, the 301 address, the home page or a page with no topic (security, contact)', bad.length === 0, J(bad));
+    check('the two sibling pages are not sent to the same pages (beyond the ladder\'s own pages, Jaccard <= 0.5)', na.length >= 1 && nb.length >= 1 && jac(na, nb) <= 0.5, J({ na, nb }));
+    check('every page proposed shares the page\'s topic (related), the ladder\'s live pages first', (a.link_from || []).every(x => x.related) && (b.link_from || []).every(x => x.related) && (b.link_from || [])[0] && b.link_from[0].ladder === true && (b.link_from || []).filter(x => x.ladder).every(x => ladderPaths.has(String(x.page).replace(W, ''))), J(b.link_from));
   });
 };
