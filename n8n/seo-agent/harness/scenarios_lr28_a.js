@@ -79,4 +79,27 @@ module.exports = async (ctx) => {
     check('LR28A3 AI Metrics reads the page inventory through GONE.latest before it says a cited page no longer answers',
       /const invMine = GONE\.latest\(pageInv\.filter/.test(src), 'invMine is not built with GONE.latest');
   });
+  await guard('LR28A4 a watched redirect outlives the weekly followed read', async () => {
+    reset(); const SN = 'LR28A4 (prod devaicon seo_pages 249 / seo_page_watch 208) a redirect the page watch saw 9 days ago is not overwritten by the weekly read that follows it (200): the moved address stays moved'; begin(SN); const check = mkCheck(SN);
+    const SID = 'site_ai-demo-com', DOM = 'ai-demo.example', D = 'https://ai-demo.example';
+    const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString();
+    const OLD = D + '/ai-automation-services-pakistan', NEW = D + '/services/ai-automation-services-pakistan';
+    const stored = [{ url: OLD, title: 'AI Automation Services in Pakistan | Demo', h1: '', source: 'gsc', http_status: 200, status_at: daysAgo(1) },   // poisoned by last week's followed read
+      { url: NEW, title: 'AI Automation Services in Pakistan | Demo', h1: '', source: 'sitemap', http_status: 200, status_at: daysAgo(1) }].map(r => ({ site_id: SID, queries_json: '[]', lastmod: '', ...r }));
+    mock('Resolve Properties', [{ json: { site_id: SID, domain: DOM } }]);
+    mock('Parse GSC', [{ json: { site_idx: 0, pages: [{ page: OLD, impressions: 9, clicks: 0 }], queries: [], page_perf: [] } }]);
+    mock('Detect Published', [{ json: { site_id: SID, inventory: [{ url: NEW, lastmod: '2026-11-18' }], detected: [], page_titles: [], sitemap: { ok: true } } }]);
+    mock('Load Pages (Site)', stored.map(json => ({ json })));
+    const T = (await run('Status Targets (Site)', store['Load Pages (Site)'])).map(i => i.json).filter(t => t.url);
+    mock('Fetch Page Status (Site)', T.map(t => ({ statusCode: 200, headers: {}, data: '' })));   // the weekly read follows the 301: it reads 200
+    mock('Site Model (Site)', []); mock('Load AI Pages (Site)', []); mock('Match Slugs (Detect)', [{ json: { skip: true, sites: [] } }]);
+    mock('Load Page Watch (Site)', [{ json: { site_id: SID, url: OLD, status: 301, location: '/services/ai-automation-services-pakistan', checked_at: daysAgo(9), error: '' } },
+      { json: { site_id: SID, url: NEW, status: 200, location: '', checked_at: daysAgo(1), error: '' } }]);
+    const INV = (await run('Page Inventory (Site)', store['Fetch Page Status (Site)']))[0].json;
+    const st = (u) => Number(((INV.pages || []).find(p => key(p.url) === key(u)) || {}).http_status);
+    const row = (u) => ((INV.rows || []).find(p => key(p.url) === key(u)) || null);
+    check('LR28A4 the moved address keeps the 301 the watch saw 9 days ago (the weekly read followed it to a 200)', st(OLD) === 301, J((INV.pages || []).map(p => [p.url, p.http_status, p.status_at])));
+    check('LR28A4 ... and the stored row is corrected to 301 this run', !!row(OLD) && Number(row(OLD).http_status) === 301, J(row(OLD)));
+    check('LR28A4 the page it moved to stays a live page', st(NEW) === 200, st(NEW));
+  });
 };

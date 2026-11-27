@@ -465,13 +465,18 @@ const S = (v) => String(v == null ? '' : v).trim();
 // 2026-11-07 while seo_pages said 404 from 2026-11-05). The week's own read follows redirects, so it can never disprove a redirect the watch
 // saw in the last WATCH_DAYS: that reading is dated now.
 const WATCH_DAYS = 8, STATUS_REDATE_DAYS = 6;
+// LR28-A (build section 214; production 2026-11-27, devaicon seo_pages 249): the watch reads a search page about weekly, not daily (its 301 of
+// /ai-automation-services-pakistan was 8.6 days old when the Site Tracker ran), so the weekly read, which FOLLOWS the redirect, wrote 200 over it
+// and the moved address was a live page again for every reader. A redirect the watch saw in the last WATCH_3XX_DAYS stays the reading of the address
+// (dated now) until the watch itself reads something else there; a followed read can never disprove it.
+const WATCH_3XX_DAYS = 21;
 const ageD = (d) => { const t = Date.parse(S(d)); return Number.isFinite(t) ? (Date.now() - t) / 864e5 : Infinity; };
 const pathK = (u) => S(u).toLowerCase().replace(/^https?:\/\/[^\/]+/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
 const watchRows = grab('Load Page Watch (Site)').filter(r => r.site_id && r.url && !S(r.error) && Number(r.status) > 0 && S(r.checked_at));
 const watchOf = (sid) => watchRows.filter(r => r.site_id === sid).map(r => { const st = Number(r.status) || 0;
   if (st >= 300 && st < 400) { const loc = S(r.location); const to = /^https?:\/\//i.test(loc) ? loc : loc ? '/' + loc.replace(/^\/+/, '') : '';
     if (!to || pathK(to) === pathK(r.url)) return null;
-    return { url: r.url, source: 'gsc', http_status: st, status_at: ageD(r.checked_at) <= WATCH_DAYS ? now : S(r.checked_at), watch: true }; }
+    return { url: r.url, source: 'gsc', http_status: st, status_at: ageD(r.checked_at) <= WATCH_3XX_DAYS ? now : S(r.checked_at), watch: true }; }
   if ((st >= 200 && st < 300) || st === 404 || st === 410) return { url: r.url, source: 'gsc', http_status: st, status_at: S(r.checked_at), watch: true };
   return null; }).filter(Boolean);
 const ukey = (u) => S(u).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/$/, '');
