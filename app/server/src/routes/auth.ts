@@ -91,8 +91,10 @@ export async function authRoutes(app: FastifyInstance) {
         email: body.email,
         name: body.name,
         passwordHash: await hashPassword(body.password),
-        // the invitation link reached this mailbox, which confirms the address
-        emailVerifiedAt: invitedHere ? new Date() : null,
+        // LR28-B (H1): an invitation link never confirms the address: the inviter holds the same link (the dialog shows it to copy), so
+        // a company admin could otherwise mint a confirmed account for any unregistered address (a platform admin's, or one whose real
+        // owner later signs in with Google and keeps the inviter's password). Only our own verification mail (or Google) confirms it.
+        emailVerifiedAt: null,
         // CR17-B: signupSchema refuses a sign-up without the tick; the version agreed to and when
         termsVersion: LEGAL_VERSION,
         termsAcceptedAt: new Date(),
@@ -102,7 +104,7 @@ export async function authRoutes(app: FastifyInstance) {
       await acceptInvitation(invitation, user);
       await audit(req, invitation.orgId, { action: 'team.joined', actor: { type: 'user', userId: user.id, label: user.email }, target: { type: 'user', id: user.id, label: user.email }, details: { role: invitation.role } });
     }
-    else void sendVerification(user, req.log).catch((err) => req.log.error({ err }, 'verification e-mail failed')); // do not make the visitor wait for SMTP
+    void sendVerification(user, req.log).catch((err) => req.log.error({ err }, 'verification e-mail failed')); // do not make the visitor wait for SMTP
     await createSession(reply, req, user.id);
     return buildMe(user, req.portal?.orgId ?? null);
   });

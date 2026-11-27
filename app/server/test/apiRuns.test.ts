@@ -97,6 +97,18 @@ const audit = { mode: 'audit', websiteId: SITE_A, reportType: 'site_audit' };
 const mcp = (token: string, method: string, params?: unknown) =>
   app.inject({ method: 'POST', url: '/api/v1/mcp', headers: { authorization: `Bearer ${token}` }, payload: { jsonrpc: '2.0', id: 1, method, params } });
 
+describe('LR28-B M1: a key reads as its creator', () => {
+  it('a key whose creator left, was suspended or switched off reads nothing', async () => {
+    const get = (t: string) => app.inject({ method: 'GET', url: '/api/v1/runs/run-1', headers: { authorization: `Bearer ${t}` } });
+    expect((await get(READ_KEY)).statusCode).toBe(200);
+    const gone = await get(ORPHAN_KEY);
+    expect([gone.statusCode, gone.json().code]).toEqual([403, 'key_owner_gone']);
+    st.membership = null;
+    const off = await get(READ_KEY);
+    expect([off.statusCode, off.json().code]).toEqual([403, 'key_owner_gone']);
+  });
+});
+
 describe('POST /api/v1/runs', () => {
   it('starts a run with the forms\' schema, as the key\'s creator, and records the key', async () => {
     const r = await post(RUN_KEY, audit);
