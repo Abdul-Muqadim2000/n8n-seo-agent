@@ -611,7 +611,7 @@ const CMP = (() => {
   /** the Link Builder's not_fit rows -> { host / registrable domain / 'url:' + page key: code } (rows: seo_link_outreach; now: ms or ISO) */
   const lbVerdicts = (rows, now0) => { const now = typeof now0 === 'number' ? now0 : (Date.parse(S(now0)) || Date.now()); const out = {};
     for (const r of (Array.isArray(rows) ? rows : [])) { if (!r || S(r.status) !== 'not_fit') continue; const c = S(r.reason_code); const h = host(r.prospect_domain); if (!c || !h) continue;
-      const at = Date.parse(S(r.checked_at || r.updatedAt || r.updated_at || r.createdAt || r.created_at)); if (Number.isFinite(at) && now - at > LB_VERDICT_DAYS * 864e5) continue;
+      const at = Date.parse(S(r.checked_at || r.updatedAt || r.updated_at || r.createdAt || r.created_at)); if (c !== 'client_declined' && Number.isFinite(at) && now - at > LB_VERDICT_DAYS * 864e5) continue;   // CR26 final round (REVIEW_VERIFY N8): the client's own "not a fit" never ages out (a person decided it; only our checks are read again)
       if (HOST_REFUSED.has(c) || c === 'listing') { if (!out[h] || c !== 'listing') out[h] = c; const R = reg(h); if (R && !out[R]) out[R] = c; }
       else if (S(r.page_url)) out['url:' + urlKeyOf(r.page_url)] = c; }
     return out; };
@@ -2793,6 +2793,11 @@ const SP = (() => {
     // every reader that has the rows sees the same group; o.also: [{ url, keyword }] pages a caller found answer a search (the same use)
     for (const r of lads) for (const c of jsonArr(r.consolidate_json)) if (c && S(c.kind) === 'same_search' && !S(c.done_at) && S(r.keyword)) for (const u of [c.from, c.to]) if (isUrl(u)) addSearch(fact(u), r.keyword, S(r.country) || mk, true);
     for (const a0 of arr(x.also)) if (isUrl(a0.url) && S(a0.keyword)) addSearch(fact(a0.url), a0.keyword, S(a0.market) || mk, false);
+    // CR26 final round (REVIEW_VERIFY N3, owner decision L9): a pair the client chose to keep as two pages ("Keep it as a separate page" on the
+    // publish check: the content-log row of the new page records kept_separate_from = the page it stands beside) is never paired by this rule,
+    // now or later: no same-search step and no "improved elsewhere" move between the two (a copy address can never be kept: it is refused)
+    const sepPair = new Set(); for (const l of logs) { const a = S(l.published_url), b = S(l.kept_separate_from); if (isUrl(a) && isUrl(b) && key(a) !== key(b)) { sepPair.add(key(a) + '|' + key(b)); sepPair.add(key(b) + '|' + key(a)); } }
+    const keptApart = (u, v) => sepPair.has(key(u) + '|' + key(v));
     const sameS = (a, b) => !otherMarket(a.market, b.market) && same(a.kw, b.kw, { market: S(a.market) || S(b.market) || mk, serps: x.serps });
     const shares = (f, g) => f.searches.some(a => g.searches.some(b => sameS(a, b)));
     // the ladder's planned / improved pages (K2's third criterion) and every address the decision touches (K1's copies)
@@ -2833,7 +2838,7 @@ const SP = (() => {
     const work = comps(members);
     while (work.length) { const c = work.shift(); if (c.length < 2) continue;
       const keep = c.slice().sort(order)[0]; kept.add(keep.k);
-      const into = c.filter(g => g !== keep && shares(g, keep));
+      const into = c.filter(g => g !== keep && shares(g, keep) && !keptApart(g.url, keep.url));
       for (const g of into) { const sh = [...keep.searches.filter(a => g.searches.some(b => sameS(a, b))), ...g.searches.filter(a => keep.searches.some(b => sameS(a, b)))];
         const kw = (sh.find(z => z.ladder) || sh[0] || keep.searches[0]).kw;   // the ladder's words name the search
         add({ from: g.url, to: keep.url, kind: 'same_search', keyword: kw, at: [g.at, keep.at].sort().pop() || '', why: pathText(keep.url) + ' is kept: ' + reasonOf(keep, g) }); }
@@ -2858,7 +2863,7 @@ const SP = (() => {
         ...(holds && forOrig ? { improved: true } : {}), ...(holds && !forOrig ? { other_text: copyKw, keep_search: ow.search } : {}) }); }
     // K3: an improvement published elsewhere follows the client's move, unless the K2 / K1 answer says otherwise
     for (const e of events) {
-      if (pairOf.has(key(e.from)) || !live(e.from) || !live(e.to) || origOf(e.to) || kept.has(key(e.from)) || pairOf.has(key(e.to))) continue;
+      if (pairOf.has(key(e.from)) || !live(e.from) || !live(e.to) || origOf(e.to) || kept.has(key(e.from)) || pairOf.has(key(e.to)) || keptApart(e.from, e.to)) continue;
       const fx = F.get(key(e.from)), fy = F.get(key(e.to));
       // the page meant answers a search of its own (another ladder row's page, our page for another search): never redirected for this one
       if (fx && fx.searches.length && !(fy && shares(fx, fy)) && !fx.searches.some(z => sameS(z, { kw: e.kw, market: '' }))) continue;

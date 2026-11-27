@@ -476,6 +476,9 @@ export interface CadencePlan {
   ownerHeld?: Array<{ keyword: string; source: QueueItem['source']; url: string; ownerSearch: string }>;
   /** CR26 (section 207, contract C1): refreshes held while their page settles after a change (SP.settle): until when, and why */
   settling?: Array<{ keyword: string; source: QueueItem['source']; url: string; until: string; since: string; changedBy: string; why: string }>;
+  /** CR26 final round (REVIEW_VERIFY N4): refreshes held because their page needs a fix first (SP.settle needs_fix: it answered 4xx / 5xx, says
+   *  noindex or robots.txt blocks it): never a paid rewrite of a page Google cannot use */
+  pageFixes?: Array<{ keyword: string; source: QueueItem['source']; url: string; needsFix: string; why: string }>;
   /** the AI pages of the month */
   aiPages: { perMonth: number; usedThisMonth: number; thisWeek: boolean; onTop: boolean };
   /** AIR (on only; absent for a website that is off or in shadow): the reserved AI ranking page, the topic verdicts the reserved slot honoured,
@@ -636,9 +639,12 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   const settleMemo = new Map<string, ReturnType<typeof SP.settle>>();
   const settling: NonNullable<CadencePlan['settling']> = [];
   const idxSite = (input.indexRows ?? []).filter((r) => r && r.url && (!r.site_id || r.site_id === siteId) && (!r.domain || normD(S(r.domain)) === domain));
+  // CR26 final round (REVIEW_VERIFY N6, mirror of Cadence_Plan.js): SP.consolidation (consC below) goes with every settle reading; every
+  // settle call runs after it is built
+  let consSettle: ReturnType<typeof SP.consolidation> | null = null;
   const settleOf = (u: string) => {
     const k = S(u).toLowerCase();
-    if (!settleMemo.has(k)) settleMemo.set(k, SP.settle(u, { logs: slog as unknown as Record<string, unknown>[], ladders: lrows as unknown as Record<string, unknown>[], index_rows: idxSite, now: atIso }));
+    if (!settleMemo.has(k)) settleMemo.set(k, SP.settle(u, { logs: slog as unknown as Record<string, unknown>[], ladders: lrows as unknown as Record<string, unknown>[], index_rows: idxSite, now: atIso, consolidation: consSettle }));
     return settleMemo.get(k)!;
   };
   // a new version waiting: SP.settle names the content-log row that holds the page (its keyword and day go in the reason). CR26 fix round (H1):
@@ -649,9 +655,18 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     return `a new version of ${u} for "${w.keyword}" ${w.status === 'written' ? `was written on ${w.started_at} and waits to be published` : `is being written (started ${w.started_at})`}, so nothing else changes the page before that version is live${w.status === 'written' && st.until ? ` (at most until ${st.until})` : ''}`;
   };
   /** true (and listed) when the item's page is settling (APPROVALS FIRST keeps every hold for an approval too: the engine reports it) */
+  // CR26 final round (REVIEW_VERIFY N4, mirror of Cadence_Plan.js): a page Google cannot use as it is (SP.settle needs_fix) is never refreshed:
+  // the item is held and listed in `pageFixes`, and comes back once the page is fixed
+  const pageFixes: NonNullable<CadencePlan['pageFixes']> = [];
   const settleHold = (o: { keyword: string; source: QueueItem['source']; existingPageUrl: string }) => {
     if (!o.existingPageUrl) return false;
     const st = settleOf(o.existingPageUrl);
+    if (st.needs_fix) {
+      const had = pageFixes.find((x) => LRU.urlKey(x.url) === LRU.urlKey(o.existingPageUrl));
+      if (!had) pageFixes.push({ keyword: o.keyword, source: o.source, url: o.existingPageUrl, needsFix: st.needs_fix, why: st.why });
+      else if (!had.keyword && o.keyword) Object.assign(had, { keyword: o.keyword, source: o.source });
+      return true;
+    }
     if (!st.settling) return false;
     if (!settling.some((x) => norm(x.keyword) === norm(o.keyword) && x.url === o.existingPageUrl)) settling.push({ keyword: o.keyword, source: o.source, url: o.existingPageUrl, until: st.until, since: st.since, changedBy: st.changed_by, why: settleWhy(o.existingPageUrl, st) });
     return true;
@@ -822,6 +837,7 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   const sitePagesC = SP.sitePages((input.pages ?? []).filter((p) => p && p.url && (!p.site_id || p.site_id === siteId)), slog, lrows, { domain });
   // CR23 fix round (ADDENDUM 3, mirror): the one consolidation (which page each search keeps), as Cadence Plan
   const consC = SP.consolidation({ pages: (input.pages ?? []).filter((p) => p && p.url && (!p.site_id || p.site_id === siteId)), logs: slog, ladders: lrows, settings: input.settings, market: marketC, serps: serpsC, domain });
+  consSettle = consC; // N6
   // re-review N3: titles travel with the addresses, so the copy rule reads the pages as Ladder Plan / Cadence Plan do
   const knownC = (() => {
     const m = new Map<string, { url: string; title: string }>();
@@ -1024,7 +1040,7 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   const aiQueue: Cand[] = [];
   const isAirTarget = (t: AiTargetRow) => S(t.origin) === 'ai_rank';
   const aiEligible = (t: AiTargetRow) => !!t.keyword && !(t.kind !== 'refresh' && ladderFor(t)) && (t.kind === 'refresh' ? !!t.page_url && !refreshedRecently.has(t.page_url) : !recent.has(norm(t.keyword)) && !ladderKw.has(norm(t.keyword)));
-  for (const t of aiTargets) if (t.kind === 'refresh' && t.page_url && settleOf(t.page_url).settling) settleHold({ keyword: t.keyword || t.question || '', source: 'ai_refresh', existingPageUrl: t.page_url });
+  for (const t of aiTargets) if (t.kind === 'refresh' && t.page_url && (settleOf(t.page_url).settling || !!settleOf(t.page_url).needs_fix)) settleHold({ keyword: t.keyword || t.question || '', source: 'ai_refresh', existingPageUrl: t.page_url });
   const aiCandOf = (t: AiTargetRow): Cand =>
     item({
       keyword: t.keyword,
@@ -1078,7 +1094,7 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     if (!t.keyword) return 'it has no keyword';
     const lf = t.kind !== 'refresh' ? ladderFor(t) : null;
     if (lf) return `a keyword ladder already covers this search ("${lf.keyword}")`;
-    if (t.kind === 'refresh') return !t.page_url ? 'it asks to refresh a page but names no page address' : `its page was published or improved recently, so Google gets time to read it${settleOf(t.page_url).until ? ` (until ${settleOf(t.page_url).until})` : ''}`;
+    if (t.kind === 'refresh') return !t.page_url ? 'it asks to refresh a page but names no page address' : settleOf(t.page_url).needs_fix ? `its page needs a fix first: ${settleOf(t.page_url).why}` : `its page was published or improved recently, so Google gets time to read it${settleOf(t.page_url).until ? ` (until ${settleOf(t.page_url).until})` : ''}`;
     return recent.has(norm(t.keyword)) ? 'a page for this search was written or published recently' : 'a keyword ladder already targets this keyword';
   };
   if (airReserve)
@@ -1523,6 +1539,7 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     coveredByLivePages: covered,
     ownerHeld: ownerHeld.slice(0, 10).map((o) => ({ keyword: o.keyword, source: o.source, url: o.ownerUrl, ownerSearch: o.ownerSearch })),
     settling: settling.filter((x) => x.keyword).slice(0, 10),
+    pageFixes: pageFixes.slice(0, 10),
     aiPages: { perMonth: aiQuota, usedThisMonth: aiUsed, thisWeek: !!aiPick && picks.includes(aiPick), onTop: level === 3 },
     ...(airOn
       ? {

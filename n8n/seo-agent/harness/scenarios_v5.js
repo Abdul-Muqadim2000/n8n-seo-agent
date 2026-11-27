@@ -19843,5 +19843,6 @@ await require('./scenarios_cr26_s')({ H, run, mock, store, guard, reset, begin }
 await require('./scenarios_cr26_r')({ H, run, mock, store, guard, reset, begin });   // CR26R1-CR26R7 (client report 2026-11-26 I4, package CR26-R, section 209): one host rule (CMP.pitchTarget): never get featured on a competitor, its own list, the platform maker or a regulator page
 await require('./scenarios_cr26_u1')({ H, run, mock, store, guard, reset, begin });   // CR26U1-1..CR26U1-10 (client report 2026-11-26, devaicon.com I1, package U1, section 208): an improve run is delivered as a new version of its page (SP.updateTarget), a copy address refused, one publish direction, one same-search decision in a ladder plan
 await require('./scenarios_cr26_fxe')({ H, run, mock, store, guard, reset, begin });   // CR26FXE1..9 (CR26 engine fix round, section 210): REVIEW_ENGINE H1 (a draft that failed its quality check never holds a page; a written one 56 days at most), M1-M6 and the Lows
+await require('./scenarios_cr26_fxv')({ H, run, mock, store, guard, reset, begin });   // CR26FXV1..5 (CR26 final fix round, section 211): REVIEW_VERIFY N4 (a page Google cannot use gets the fix, never improve advice or a paid refresh), N5 (the plan keeps the live page), N6 (consolidation on every settle path), N8 (the client's "not a fit" never ages)
 H.report();
 })();

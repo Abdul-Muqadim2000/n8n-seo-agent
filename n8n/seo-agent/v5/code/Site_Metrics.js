@@ -253,9 +253,18 @@ return sites.map((s, idx) => {
   const logsSettle = logRowsAll.filter(r => r.site_id === s.site_id || normD(r.domain) === s.domain);
   const ladSettle = ladRowsSettle.filter(r => normD(r.domain) === s.domain);
   const idxSettle = idxRowsSettle.filter(r => r.site_id === s.site_id || (!r.site_id && normD(r.domain) === s.domain));
-  const settleS = new Map(); const settleOfS = (u) => { const k = ukeyQ(u); if (!settleS.has(k)) settleS.set(k, SP.settle(u, { logs: logsSettle, ladders: ladSettle, index_rows: idxSettle, now: new Date().toISOString() })); return settleS.get(k); };
+  // CR26 final round (REVIEW_VERIFY N6): the one consolidation (which page each search keeps) as the Rank Tracker passes it, so an address merged
+  // into another settles with the page it ends up at, on every path: this week's inventory (Page Inventory), else the stored one (Load Pages)
+  const consPagesS = ((invAll.find(x => x.site_id === s.site_id) || {}).pages || []).length ? (invAll.find(x => x.site_id === s.site_id) || {}).pages : grab('Load Pages (Site)').filter(r => r.site_id === s.site_id);
+  let consS = null; try { consS = SP.consolidation({ pages: consPagesS, logs: logsSettle, ladders: ladSettle, market: s.country || '', index: idxSettle, domain: s.domain }); } catch (e) { consS = null; }
+  const settleS = new Map(); const settleOfS = (u) => { const k = ukeyQ(u); if (!settleS.has(k)) settleS.set(k, SP.settle(u, { logs: logsSettle, ladders: ladSettle, index_rows: idxSettle, now: new Date().toISOString(), consolidation: consS })); return settleS.get(k); };
   const settledNote = new Set();
-  const settlingPage = (u) => { if (!u) return false; const st = settleOfS(u); if (!st.settling) return false;
+  // CR26 final round (REVIEW_VERIFY N4, O1 exception): a page Google cannot use as it is (SP.settle needs_fix: 4xx / 5xx, noindex, robots.txt) gets
+  // ONE fix line, never a striking / title / decay rewrite of it
+  const settlingPage = (u) => { if (!u) return false; const st = settleOfS(u);
+    if (st.needs_fix) { if (!settledNote.has(ukeyQ(u))) { settledNote.add(ukeyQ(u)); actions.push({ priority: 1, type: 'fix_page', keyword: '', url: u,
+      action: 'Fix ' + u + ' before changing its text: Google cannot use it as it is.', why: st.why }); } return true; }
+    if (!st.settling) return false;
     if (!settledNote.has(ukeyQ(u))) { settledNote.add(ukeyQ(u)); actions.push({ priority: 4, type: 'settling', keyword: '', url: u,
       action: 'Give Google time with ' + u + (st.until ? ' until ' + st.until : '') + ': it changed recently, so it is not rewritten again yet.', why: st.why }); }
     return true; };

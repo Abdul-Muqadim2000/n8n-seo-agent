@@ -69,12 +69,14 @@ import {
   type AiSourceGateContext,
   junkLinkSite,
   type LinkStatusCounts,
+  type LadderSettingsRow,
 } from '@seo/shared';
 import type { OrgRow, SiteRow } from '../db/schema';
 import { aiData, alertsData, backlinksData, contentData, ga4Now, gscNow, previousOfType, rankingsData, searchData, settingsData, technicalData } from './data';
 import { latestRankReports, latestReport, reportsList } from './runs';
 import { indexingForRecs } from './indexing';
-import { settleInputsFor } from './settleInputs';
+import { settleConsolidation, settleInputsFor, settlePages } from './settleInputs';
+import { siteRows } from '../n8n/client';
 import { kiForRecs, kiRecommendations, type KiForRecs } from './kiData';
 
 // Next steps for a website, from everything stored about it: setup gaps, Search Console opportunities, open audit issues, AI
@@ -108,13 +110,16 @@ export interface SiteBundle {
   /** CR26 fix round (REVIEW_APP L3): every content-log row and ladder row of the website, the settle rule's own inputs (as the engine reads
    *  them); absent or `logs` null (not read in time): the content items stand in for the log */
   settleSrc?: { logs: readonly object[] | null; ladders: readonly object[]; indexRows?: readonly object[] | null } | null;
+  /** CR26 final round (REVIEW_VERIFY N6): SP.consolidation of the website's pages (where a merged or copied address ends up), passed to every
+   *  settle reading as the engine's paths do; absent / null = each address as itself */
+  settleCons?: ReturnType<typeof SP.consolidation> | null;
 }
 
 export async function loadBundle(org: OrgRow, site: SiteRow): Promise<SiteBundle> {
   // CR26 fix round (REVIEW_APP H1 / M5 / L3): the settle rule's inputs, read once (bounded, never throws) and shared by the index read below,
   // the recommendations and the Pipeline that loads this bundle
   const settleP = settleInputsFor(site.domain);
-  const [search, rankings, content, technical, ai, backlinks, alerts, settings, rank, links, research, indexing, ki, settleIn] = await Promise.all([
+  const [search, rankings, content, technical, ai, backlinks, alerts, settings, rank, links, research, indexing, ki, settleIn, ladderSettings, sitePages] = await Promise.all([
     searchData(org, site),
     rankingsData(site),
     contentData(org, site),
@@ -131,23 +136,43 @@ export async function loadBundle(org: OrgRow, site: SiteRow): Promise<SiteBundle
     // KI: its own reads, null unless the website is On; a failure is "no KI items", never a broken page
     site.verifiedAt ? kiForRecs(site).catch(() => null) : Promise.resolve(null),
     settleP,
+    // CR26 final round (REVIEW_VERIFY N9): which ladders are paused, archived or deleted (their rank cards are not shown); unreadable = none
+    siteRows<LadderSettingsRow>('ladderSettings', site.domain, { max: 500 }).catch(() => [] as LadderSettingsRow[]),
+    // CR26 final round (N6): the page inventory (the rankings' own read, shared in flight), for the one consolidation the settle rule reads
+    settlePages(site.domain),
   ]);
   const reportsElsewhere = settings.tracking.tracked && settings.tracking.status === 'active' && !settings.tracking.reportsToThisApp;
-  const rankNexts = rankNextsOf(rank);
-  return { search, rankings, content, technical, ai, backlinks, alerts, settings, rankNext: rankNexts[0] ?? null, rankNexts, reportsElsewhere, links, researchAt: research?.report.receivedAt ?? null, indexing, ki, settleSrc: settleIn };
+  const rankNexts = rankNextsOf(rank, stoppedLaddersOf(ladderSettings, rankings.ladders.map((l) => l.ladderId)));
+  // CR26 final round (REVIEW_VERIFY N6): the consolidation the engine's paths pass to SP.settle (Rank Tracker, Site Tracker, Content Cadence)
+  const settleCons = settleConsolidation({ domain: site.domain, market: String(site.country ?? ''), pages: sitePages, logs: settleIn.logs, ladders: settleIn.ladders, settings: ladderSettings, indexRows: settleIn.indexRows ?? indexing?.settle ?? [] });
+  return { search, rankings, content, technical, ai, backlinks, alerts, settings, rankNext: rankNexts[0] ?? null, rankNexts, reportsElsewhere, links, researchAt: research?.report.receivedAt ?? null, indexing, ki, settleSrc: settleIn, settleCons };
+}
+
+/**
+ * CR26 final round (REVIEW_VERIFY N9): the ladders whose rank cards are not shown: paused, archived or deleted in the ladder settings, and a
+ * ladder with no rows left (deleted). A report keeps a ladder's newest card for 15 days, so without this a stopped ladder's "write the next
+ * rung" stayed up to two weeks. `known`: the ladder ids that still have rows (null = not known, nothing is dropped for that reason). Pure.
+ */
+export function stoppedLaddersOf(settings: readonly { ladder_id?: unknown; status?: unknown }[], known: readonly string[] | null): (ladderId: string) => boolean {
+  const stopped = new Set(settings.filter((r) => ['paused', 'archived', 'deleted'].includes(String(r.status ?? '').trim().toLowerCase())).map((r) => String(r.ladder_id ?? '').trim()));
+  const have = known ? new Set(known.map((k) => String(k).trim())) : null;
+  return (id: string) => !!id && (stopped.has(id) || (!!have && !have.has(id)));
 }
 
 /**
  * CR26 (INV_A A1): one engine action per ladder from the newest rank reports (latestRankReports). A step that names no page to run (wait_rung,
- * wait_top, refill) carries the page it is about, so two ladders' steps never share a card id.
+ * wait_top, refill) carries the page it is about, so two ladders' steps never share a card id. `stopped` (N9): a paused / archived / deleted
+ * ladder gives no card.
  */
-export function rankNextsOf(reports: readonly { report: { receivedAt: string }; payload: Record<string, unknown> }[]): EngineAction[] {
+export function rankNextsOf(reports: readonly { report: { receivedAt: string }; payload: Record<string, unknown> }[], stopped?: (ladderId: string) => boolean): EngineAction[] {
   const out: EngineAction[] = [];
   for (const rank of reports) {
+    if (stopped?.(String(rank.payload.ladder_id ?? '').trim())) continue;
     const ns = rank.payload.next_step as Record<string, unknown> | undefined;
     if (!ns || !(ns.text || ns.action)) continue;
     const body = (rank.payload.api_body as Record<string, unknown> | undefined) ?? null;
     const waiting = Array.isArray(ns.waiting) ? (ns.waiting as Record<string, unknown>[]) : [];
+    const fixes = Array.isArray(ns.fix) ? (ns.fix as Record<string, unknown>[]) : [];   // CR26 final round (N4): a fix_rung / fix_top_page step names its page
     out.push({
       source: 'rank_tracker',
       priority: 1,
@@ -155,7 +180,7 @@ export function rankNextsOf(reports: readonly { report: { receivedAt: string }; 
       action: String(ns.text ?? ns.action),
       why: `Ladder "${String(rank.payload.head_keyword ?? '')}": the tracker's recommended next step.`,
       keyword: body?.keyword ? String(body.keyword) : null,
-      url: !body?.keyword && waiting[0]?.url ? String(waiting[0].url) : null,
+      url: !body?.keyword && (waiting[0]?.url || fixes[0]?.url) ? String(waiting[0]?.url || fixes[0]?.url) : null,
       receivedAt: rank.report.receivedAt,
       apiBody: body,
     });
@@ -287,12 +312,26 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   // REVIEW_APP L3: every content-log row of the page (not only the newest per keyword) and the ladder rows, as the engine reads them
   const settleLogs = x.settleSrc?.logs ?? x.content.items.map((c) => ({ keyword: c.keyword, source: c.source, status: c.status, published_url: c.publishedUrl, published_at: c.publishedAt, existing_page_url: c.existingPageUrl, started_at: c.startedAt }));
   const settleLadders = x.settleSrc?.ladders ?? [];
-  const settleOf = (url: string, position?: number | null): Settle => SP.settle(url, { logs: settleLogs, ladders: settleLadders, index_rows: x.indexing?.settle ?? x.settleSrc?.indexRows ?? [], now: Date.now(), position: position ?? null });
-  /** -> 'go' (advice as before), 'skip' (a new version is written and waits), or the wait card added (the advice it replaces in `was`) */
+  const settleOf = (url: string, position?: number | null): Settle => SP.settle(url, { logs: settleLogs, ladders: settleLadders, index_rows: x.indexing?.settle ?? x.settleSrc?.indexRows ?? [], now: Date.now(), position: position ?? null, consolidation: x.settleCons ?? null });
+  /** -> 'go' (advice as before), 'skip' (a new version is written and waits), or the wait card added (the advice it replaces in `was`).
+   *  CR26 final round (REVIEW_VERIFY N4, O1 exception): a page Google cannot use as it is (SP.settle needs_fix: it answered 4xx / 5xx, says noindex
+   *  or robots.txt blocks it, as our read after the last change saw) gets ONE fix card instead, never an improve card or a paid run of it */
   const settleGate = (url: string | null | undefined, was: string, position?: number | null): 'go' | 'skip' | 'held' => {
     const u = String(url ?? '').trim();
     if (!u || !urlOnHost(u, site.domain)) return 'go';
     const st = settleOf(u, position);
+    if (st.needs_fix) {
+      add({
+        id: `pagefix:${pageKey(u)}`,
+        category: 'technical',
+        priority: 'high',
+        title: `Fix ${indexPath(u)} before changing its text`,
+        detail: `${st.why} Until it is fixed this is on hold: ${was.replace(/[.\s]+$/, '')}.`,
+        evidence: settleEvidence(st) || undefined,
+        action: { label: 'See the pages', page: 'indexing' },
+      }, { impact: null, confidence: 'rule', effort: 'hour', basis: '', reason: 'Google cannot use the page as it is, so a new text would not help yet' });
+      return 'held';
+    }
     if (!st.settling) return 'go';
     if (st.changed_by === 'refresh_written') return 'skip';
     add({

@@ -796,9 +796,21 @@ const samePlanLP = (a, b) => { const headK = String(top.keyword || head || '').t
 // should be merged into the other is a consolidation question (SP.consolidation, with its redirect step), never a silent move of a live page
 const liveLP = (p) => !!(p && p.exists === true && p.target_url);
 const bothLiveLP = (o, p) => liveLP(o) && liveLP(p) && LRU.urlKey(o.target_url) !== LRU.urlKey(p.target_url);
-{ const seenJ = [top];
+// CR26 final round (REVIEW_VERIFY N5): the join keeps the LIVE page. A rung page that is already live, of the same search as an earlier rung page
+// not written yet, is never folded into that new page (the plan would write a second page for the search while our live page left the plan):
+// the new page joins the live one instead (the live page is kept, its search the main one, the other keyword becomes its supporting keyword).
+// The main page is not moved here: its address is the head guard's (above), which already takes a live page of its exact search.
+{ const seenJ = [top]; const liveFirst = [];
   for (const p of rungPages) { if (!p || !p.keyword) continue; const into = seenJ.find(o => o && o.target_url && !bothLiveLP(o, p) && samePlanLP(o.keyword, p.keyword).same);
-    if (into && p.target_url && LRU.urlKey(p.target_url) !== LRU.urlKey(into.target_url)) p.target_url = into.target_url; else seenJ.push(p); } }
+    if (into && into !== top && liveLP(p) && !liveLP(into) && LRU.urlKey(p.target_url) !== LRU.urlKey(into.target_url)) {
+      for (const q of rungPages) if (q && q !== p && q.target_url && LRU.urlKey(q.target_url) === LRU.urlKey(into.target_url)) q.target_url = p.target_url;   // into and what already joined it
+      liveFirst.push(p); seenJ.push(p); }
+    else if (into && p.target_url && LRU.urlKey(p.target_url) !== LRU.urlKey(into.target_url)) p.target_url = into.target_url; else seenJ.push(p); }
+  // LRU.oneUrl keeps the FIRST page of an address: the live page goes before the pages that joined it (stable otherwise)
+  if (liveFirst.length) { const order = new Map(rungPages.map((p, i) => [p, i])); const firstAt = new Map();
+    for (const p of rungPages) if (p && p.target_url) { const k = LRU.urlKey(p.target_url); if (!firstAt.has(k)) firstAt.set(k, order.get(p)); }
+    const rank = (p) => { if (!p || !p.target_url || !liveFirst.includes(p)) return order.get(p); return Math.min(order.get(p), firstAt.get(LRU.urlKey(p.target_url))) - 0.5; };
+    rungPages = rungPages.slice().sort((a, b) => rank(a) - rank(b)); } }
 // CR23 (D2 / D10): two rungs of ONE search share one page (the second joins it as a supporting keyword), with the market's own country words ignored
 const one_url = planned ? LRU.oneUrl([top, ...rungPages], (kw) => plannedUrl(kw, kw === top.keyword ? 'Service Page' : ((rungPages.find(x => x && x.keyword === kw) || {}).page_type || 'Service Page')), String(base.country_iso || base.country || ''), samePlanLP) : { pages: [], moved: [] };
 if (planned) { const keepK = new Set(one_url.pages.filter(Boolean).map(p => p.keyword)); for (const r of rungs) r.pages = r.pages.filter(p => keepK.has(p.keyword)); rungPages = rungs.flatMap(r => r.pages); }

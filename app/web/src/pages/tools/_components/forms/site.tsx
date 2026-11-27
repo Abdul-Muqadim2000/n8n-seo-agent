@@ -4,7 +4,7 @@ import { useForm, type DefaultValues } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import { CheckCircle2, FileSpreadsheet, Upload, X } from 'lucide-react';
-import { CRAWL_PAGE_OPTIONS, indexPath, pageUpdateOfItem, publishAddressWarning, RUN_SCHEMAS, updateHeadline, updateStepOf, urlOnDomain, type ContentItem, type Site } from '@seo/shared';
+import { CRAWL_PAGE_OPTIONS, indexPath, pageUpdateOfItem, publishAddressWarningFor, RUN_SCHEMAS, samePageUrl, updateHeadline, updateStepOf, urlOnDomain, type ContentItem, type Site } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { useOrgCtx } from '@/lib/context';
 import { useSiteData } from '@/lib/queries';
@@ -244,8 +244,22 @@ export function PublishedForm({ initialSiteId, prefill }: ToolFormProps) {
   // CR23 (PLAN D5) + CR26 (client report 2026-11-26, PLAN O4): sent at another address than the page it is a new version of, the ONE shared
   // rule decides (the server enforces the same): a copy address (-2, -copy, -old) is refused; any other address needs one of two choices,
   // "Put it on <page>" or "Keep it as a separate page" (recorded). A new page sent elsewhere than planned is a note, never blocking.
+  // CR26 final round (REVIEW_VERIFY N2): the server's rule with what this form knows: a Re-check of the address the page is already recorded
+  // published at, or of the address it moved to with a 301 (the item's `moved`, our daily check), runs with no two-choice block (the server
+  // stays the authority and answers with its own warning when it knows otherwise)
+  const improvesAt = known ? known.improvesUrl || known.existingPageUrl : '';
+  const recordedAt = known && /^published$/i.test(known.status) ? known.publishedUrl : '';
   const addressWarning = known
-    ? publishAddressWarning({ typed: v.publishedUrl ?? '', improvesUrl: known.improvesUrl || known.existingPageUrl, plannedUrl: known.plannedUrl, plannedSlug: known.plannedSlug, ladder: !!known.ladderId, keyword: known.keyword })
+    ? publishAddressWarningFor({
+        typed: v.publishedUrl ?? '',
+        improvesUrl: improvesAt,
+        plannedUrl: known.plannedUrl,
+        plannedSlug: known.plannedSlug,
+        ladder: !!known.ladderId,
+        keyword: known.keyword,
+        recordedUrl: recordedAt,
+        moved: !!known.moved && !!improvesAt && samePageUrl(known.moved.from, improvesAt) && !!known.publishedUrl && samePageUrl(known.publishedUrl, v.publishedUrl ?? ''),
+      })
     : null;
   const putOn = (url: string) => {
     confirmedUrl.current = '';

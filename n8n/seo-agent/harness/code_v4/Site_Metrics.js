@@ -1419,6 +1419,11 @@ const SP = (() => {
     // every reader that has the rows sees the same group; o.also: [{ url, keyword }] pages a caller found answer a search (the same use)
     for (const r of lads) for (const c of jsonArr(r.consolidate_json)) if (c && S(c.kind) === 'same_search' && !S(c.done_at) && S(r.keyword)) for (const u of [c.from, c.to]) if (isUrl(u)) addSearch(fact(u), r.keyword, S(r.country) || mk, true);
     for (const a0 of arr(x.also)) if (isUrl(a0.url) && S(a0.keyword)) addSearch(fact(a0.url), a0.keyword, S(a0.market) || mk, false);
+    // CR26 final round (REVIEW_VERIFY N3, owner decision L9): a pair the client chose to keep as two pages ("Keep it as a separate page" on the
+    // publish check: the content-log row of the new page records kept_separate_from = the page it stands beside) is never paired by this rule,
+    // now or later: no same-search step and no "improved elsewhere" move between the two (a copy address can never be kept: it is refused)
+    const sepPair = new Set(); for (const l of logs) { const a = S(l.published_url), b = S(l.kept_separate_from); if (isUrl(a) && isUrl(b) && key(a) !== key(b)) { sepPair.add(key(a) + '|' + key(b)); sepPair.add(key(b) + '|' + key(a)); } }
+    const keptApart = (u, v) => sepPair.has(key(u) + '|' + key(v));
     const sameS = (a, b) => !otherMarket(a.market, b.market) && same(a.kw, b.kw, { market: S(a.market) || S(b.market) || mk, serps: x.serps });
     const shares = (f, g) => f.searches.some(a => g.searches.some(b => sameS(a, b)));
     // the ladder's planned / improved pages (K2's third criterion) and every address the decision touches (K1's copies)
@@ -1459,7 +1464,7 @@ const SP = (() => {
     const work = comps(members);
     while (work.length) { const c = work.shift(); if (c.length < 2) continue;
       const keep = c.slice().sort(order)[0]; kept.add(keep.k);
-      const into = c.filter(g => g !== keep && shares(g, keep));
+      const into = c.filter(g => g !== keep && shares(g, keep) && !keptApart(g.url, keep.url));
       for (const g of into) { const sh = [...keep.searches.filter(a => g.searches.some(b => sameS(a, b))), ...g.searches.filter(a => keep.searches.some(b => sameS(a, b)))];
         const kw = (sh.find(z => z.ladder) || sh[0] || keep.searches[0]).kw;   // the ladder's words name the search
         add({ from: g.url, to: keep.url, kind: 'same_search', keyword: kw, at: [g.at, keep.at].sort().pop() || '', why: pathText(keep.url) + ' is kept: ' + reasonOf(keep, g) }); }
@@ -1484,7 +1489,7 @@ const SP = (() => {
         ...(holds && forOrig ? { improved: true } : {}), ...(holds && !forOrig ? { other_text: copyKw, keep_search: ow.search } : {}) }); }
     // K3: an improvement published elsewhere follows the client's move, unless the K2 / K1 answer says otherwise
     for (const e of events) {
-      if (pairOf.has(key(e.from)) || !live(e.from) || !live(e.to) || origOf(e.to) || kept.has(key(e.from)) || pairOf.has(key(e.to))) continue;
+      if (pairOf.has(key(e.from)) || !live(e.from) || !live(e.to) || origOf(e.to) || kept.has(key(e.from)) || pairOf.has(key(e.to)) || keptApart(e.from, e.to)) continue;
       const fx = F.get(key(e.from)), fy = F.get(key(e.to));
       // the page meant answers a search of its own (another ladder row's page, our page for another search): never redirected for this one
       if (fx && fx.searches.length && !(fy && shares(fx, fy)) && !fx.searches.some(z => sameS(z, { kw: e.kw, market: '' }))) continue;
@@ -3213,9 +3218,18 @@ return sites.map((s, idx) => {
   const logsSettle = logRowsAll.filter(r => r.site_id === s.site_id || normD(r.domain) === s.domain);
   const ladSettle = ladRowsSettle.filter(r => normD(r.domain) === s.domain);
   const idxSettle = idxRowsSettle.filter(r => r.site_id === s.site_id || (!r.site_id && normD(r.domain) === s.domain));
-  const settleS = new Map(); const settleOfS = (u) => { const k = ukeyQ(u); if (!settleS.has(k)) settleS.set(k, SP.settle(u, { logs: logsSettle, ladders: ladSettle, index_rows: idxSettle, now: new Date().toISOString() })); return settleS.get(k); };
+  // CR26 final round (REVIEW_VERIFY N6): the one consolidation (which page each search keeps) as the Rank Tracker passes it, so an address merged
+  // into another settles with the page it ends up at, on every path: this week's inventory (Page Inventory), else the stored one (Load Pages)
+  const consPagesS = ((invAll.find(x => x.site_id === s.site_id) || {}).pages || []).length ? (invAll.find(x => x.site_id === s.site_id) || {}).pages : grab('Load Pages (Site)').filter(r => r.site_id === s.site_id);
+  let consS = null; try { consS = SP.consolidation({ pages: consPagesS, logs: logsSettle, ladders: ladSettle, market: s.country || '', index: idxSettle, domain: s.domain }); } catch (e) { consS = null; }
+  const settleS = new Map(); const settleOfS = (u) => { const k = ukeyQ(u); if (!settleS.has(k)) settleS.set(k, SP.settle(u, { logs: logsSettle, ladders: ladSettle, index_rows: idxSettle, now: new Date().toISOString(), consolidation: consS })); return settleS.get(k); };
   const settledNote = new Set();
-  const settlingPage = (u) => { if (!u) return false; const st = settleOfS(u); if (!st.settling) return false;
+  // CR26 final round (REVIEW_VERIFY N4, O1 exception): a page Google cannot use as it is (SP.settle needs_fix: 4xx / 5xx, noindex, robots.txt) gets
+  // ONE fix line, never a striking / title / decay rewrite of it
+  const settlingPage = (u) => { if (!u) return false; const st = settleOfS(u);
+    if (st.needs_fix) { if (!settledNote.has(ukeyQ(u))) { settledNote.add(ukeyQ(u)); actions.push({ priority: 1, type: 'fix_page', keyword: '', url: u,
+      action: 'Fix ' + u + ' before changing its text: Google cannot use it as it is.', why: st.why }); } return true; }
+    if (!st.settling) return false;
     if (!settledNote.has(ukeyQ(u))) { settledNote.add(ukeyQ(u)); actions.push({ priority: 4, type: 'settling', keyword: '', url: u,
       action: 'Give Google time with ' + u + (st.until ? ' until ' + st.until : '') + ': it changed recently, so it is not rewritten again yet.', why: st.why }); }
     return true; };

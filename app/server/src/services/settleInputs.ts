@@ -10,7 +10,7 @@
 // and www, so a copy "-2" and either host match; rows of another website are dropped here). The reads race SETTLE_DEADLINE_MS: a late or
 // failed read gives no Google facts for that load only (the rule then applies its 28-day floor), and never delays or drops anything else.
 
-import { SP, cleanDomain, urlOnHost, type ContentLogRow, type IndexingForRecs, type IndexPageRow, type LadderRow } from '@seo/shared';
+import { SP, cleanDomain, n8nSiteId, urlOnHost, type ContentLogRow, type IndexingForRecs, type IndexPageRow, type LadderRow, type SitePageRow } from '@seo/shared';
 import { rows, siteRows } from '../n8n/client';
 
 /** The Google facts the settle rule reads per page (IndexingForRecs['settle'], one shape everywhere). */
@@ -85,7 +85,7 @@ export function settlePatterns(url: string): string[] {
   return [`%${k.replace(COPY_TAIL, '')}%`];
 }
 
-const toFacts = (p: Partial<IndexPageRow>): SettleIndexRow => ({
+export const toFacts = (p: Partial<IndexPageRow>): SettleIndexRow => ({
   url: S(p.url),
   state: S(p.state),
   last_crawl: S(p.last_crawl),
@@ -93,20 +93,48 @@ const toFacts = (p: Partial<IndexPageRow>): SettleIndexRow => ({
   linked_n: p.linked_n == null || S(p.linked_n) === '' ? null : Number(p.linked_n),
   linked_by: S(p.linked_by),
   improved_at: S(p.improved_at),
+  // CR26 final round (REVIEW_VERIFY N1): the rest of what SP.settle reads (an improvement at another address is that address's; a page that
+  // answers 404 / noindex / blocked after the change needs a fix, not time; leave_out is no fix; the title tells a copy from a sibling)
+  improved_to: S(p.improved_to),
+  fetch_at: S(p.fetch_at),
+  http_status: p.http_status == null || S(p.http_status) === '' ? null : Number(p.http_status),
+  noindex: S(p.noindex),
+  robots_ok: S(p.robots_ok),
+  action: S(p.action),
+  title: S(p.title),
 });
 
-/** Index coverage's rows of these addresses (this website's only), in requests of PER_REQUEST addresses. Throws when a read fails. */
+/**
+ * CR26 final round (REVIEW_VERIFY N10): the EXACT `ilike` patterns of an address and, for a copy, of its original: the address without scheme
+ * and www, with and without a trailing slash (no wildcard after it, so a parent page such as /services never matches its children). Read
+ * first, so a page's own row is never cut off by the hundreds of child rows a parent's wide pattern returns. Pure.
+ */
+export function settleExactPatterns(url: string): string[] {
+  const k = keyOf(url);
+  if (!k) return [];
+  const forms = [k];
+  if (k.includes('/') && COPY_TAIL.test(k)) forms.push(k.replace(COPY_TAIL, ''));
+  return forms.flatMap((f) => [`%${f}`, `%${f}/`]);
+}
+
+/** Index coverage's rows of these addresses (this website's only). Each page's own row is read by its exact address first (requests of
+ *  PER_REQUEST addresses); the wide patterns (copies of the page, either form) follow within their cap and never replace a row read exactly.
+ *  Throws when a read fails. */
 export async function settleIndexRowsOf(domain: string, urls: readonly string[]): Promise<SettleIndexRow[]> {
-  const pats = [...new Set(urls.flatMap(settlePatterns).filter((p) => p.length > 5))];
-  if (!pats.length) return [];
+  const exact = [...new Set(urls.flatMap(settleExactPatterns).filter((p) => p.length > 5))];
+  const wide = [...new Set(urls.flatMap(settlePatterns).filter((p) => p.length > 5 && !exact.includes(p)))];
+  if (!exact.length && !wide.length) return [];
   const d = cleanDomain(domain);
-  const chunks: string[][] = [];
-  for (let i = 0; i < pats.length; i += PER_REQUEST) chunks.push(pats.slice(i, i + PER_REQUEST));
-  const got = await Promise.all(
-    chunks.map((c) => rows<IndexPageRow>('indexPages', { filters: c.map((value) => ({ columnName: 'url', condition: 'ilike' as const, value })), match: 'or', max: 500 })),
-  );
+  const chunksOf = (pats: string[], n: number) => {
+    const out: string[][] = [];
+    for (let i = 0; i < pats.length; i += n) out.push(pats.slice(i, i + n));
+    return out;
+  };
+  const read = (c: string[]) => rows<IndexPageRow>('indexPages', { filters: c.map((value) => ({ columnName: 'url', condition: 'ilike' as const, value })), match: 'or', max: 500 });
+  // exact forms: two patterns an address, so PER_REQUEST addresses a request as before; the wide ones in parallel, merged after
+  const [gotExact, gotWide] = await Promise.all([Promise.all(chunksOf(exact, PER_REQUEST * 2).map(read)), Promise.all(chunksOf(wide, PER_REQUEST).map(read))]);
   const out = new Map<string, SettleIndexRow>();
-  for (const r of got.flat())
+  for (const r of [...gotExact.flat(), ...gotWide.flat()])
     if (r?.url && (!r.domain || cleanDomain(r.domain) === d) && urlOnHost(String(r.url), d) && !out.has(keyOf(String(r.url)))) out.set(keyOf(String(r.url)), toFacts(r));
   return [...out.values()];
 }
@@ -145,4 +173,33 @@ export async function settleInputsFor(domain: string, deadlineMs = SETTLE_DEADLI
   if (!src) return { logs: null, ladders: [], indexRows: null };
   const indexRows = await settleIndexFacts(domain, src.logs, src.ladders, Math.max(250, deadlineMs - (Date.now() - t0)));
   return { ...src, indexRows };
+}
+
+/**
+ * CR26 final round (REVIEW_VERIFY N6): the website's page inventory, by the SAME read as the rankings dashboard and the Pipeline (one key, so a
+ * read already in flight or cached is shared). Unreadable = none (the consolidation then works from our own records).
+ */
+export function settlePages(domain: string): Promise<SitePageRow[]> {
+  return rows<SitePageRow>('pages', { filters: [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(domain) }], max: 3000 }).catch(() => [] as SitePageRow[]);
+}
+
+/**
+ * CR26 final round (REVIEW_VERIFY N6): the ONE consolidation (SP.consolidation: which page each search keeps, where a merged or copied address
+ * ends up) built from the settle rule's own inputs, so the app asks SP.settle as the Rank Tracker, the Site Tracker and the Content Cadence do
+ * (`consolidation` in its ctx). Never throws: null = none (the rule then reads each address as itself). Pure.
+ */
+export function settleConsolidation(o: { domain: string; market: string; pages: readonly object[]; logs: readonly object[] | null; ladders: readonly object[]; settings?: readonly object[]; indexRows?: readonly object[] | null }): ReturnType<typeof SP.consolidation> | null {
+  try {
+    return SP.consolidation({
+      pages: o.pages as Record<string, unknown>[],
+      logs: (o.logs ?? []) as Record<string, unknown>[],
+      ladders: o.ladders as Record<string, unknown>[],
+      settings: (o.settings ?? []) as Record<string, unknown>[],
+      market: o.market,
+      index: (o.indexRows ?? []) as Record<string, unknown>[],
+      domain: o.domain,
+    });
+  } catch {
+    return null;
+  }
 }

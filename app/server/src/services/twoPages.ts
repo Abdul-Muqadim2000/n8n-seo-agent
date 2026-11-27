@@ -9,7 +9,7 @@ import {
   isCopyAddress,
   ladderRowOf,
   n8nSiteId,
-  publishAddressWarning,
+  publishAddressWarningFor,
   samePageUrl,
   slugOfUrl,
   type ContentLogRow,
@@ -110,7 +110,8 @@ export async function knownMovesOf(site: { id?: string | null; domain: string },
  *    production content log 73 was marked published at /services/ai-app-development-companies-2 with one tick);
  *  - sent at any other address, the start waits for one of two explicit choices: Accept = "Put it on <page>" (the address is changed),
  *    or the acknowledged `page.new_instead` = "Keep it as a separate page" (recorded on the run and in the audit log; the run then tells the
- *    engine it was confirmed, so the check records it and the Pipeline lists the step that makes the two pages one).
+ *    engine it was confirmed, so the check records it as a page of its own: both pages stay and no redirect step is asked for the pair,
+ *    now or later; CR26 final round, owner decision L9).
  * CR26 fix round (REVIEW_APP M2): two cases are not "another address":
  *  - `ctx.moved`: the page moved there with a permanent (301) redirect (our move, the merge step done, the engine's Page Watch / Index coverage):
  *    it IS the page now (devaicon.com's four 2026-11-10 moves to /services/; the engine accepts them too);
@@ -124,12 +125,12 @@ export function publishedAddressRule(input: { keyword: string; publishedUrl: str
   if (!improves) return [];
   // the run's planned slug decides the copy refusal's words (the cards' one rule): a version keeping its page's search goes on the page
   const plannedSlug = addresses.planned_slug || (addresses.planned_url ? slugOfUrl(addresses.planned_url) : '');
-  const w = publishAddressWarning({ typed: input.publishedUrl, improvesUrl: improves, keyword: input.keyword, plannedSlug });
+  // CR26 final round (REVIEW_VERIFY N2): the form asks the same function with what it knows (the recorded address, the moves on its items)
+  const w = publishAddressWarningFor({ typed: input.publishedUrl, improvesUrl: improves, keyword: input.keyword, plannedSlug, recordedUrl: ctx.recordedUrl, moved: ctx.moved });
   if (!w) return [];
-  if (ctx.recordedUrl && samePageUrl(ctx.recordedUrl, input.publishedUrl)) return [];
   // the steps ride the message too: an API / MCP caller reads only the message (CR26 integration)
   if (w.kind === 'copy') throw badRequest([w.text, ...(w.steps ?? []).map((x, i) => `${i + 1}. ${x}`)].join(' '), { publishedUrl: w.title }, 'publish_copy_address');
-  if (w.kind !== 'improves' || !w.choices || ctx.moved) return [];
+  if (w.kind !== 'improves' || !w.choices) return [];
   return [
     {
       id: w.choices.separate.ackId,

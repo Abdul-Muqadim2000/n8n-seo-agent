@@ -89,8 +89,9 @@ describe('M5: "Keep it as a separate page" asks once, saying what competes and w
     const c = w.choices!.separate.confirm;
     expect(c.title).toBe('Keep two pages for one search?');
     expect(c.body).toContain('compete in Google');
-    expect(c.body).toContain('We record that you chose a separate page');
-    expect(c.body).toContain('your Pipeline lists the step that makes the two pages one');
+    // CR26 final round (REVIEW_VERIFY N3, owner decision L9): the choice is recorded and no merge step is asked (the old words promised one)
+    expect(c.body).toContain('We record your choice on this check and in your company\'s audit log');
+    expect(c.body).toContain('We will not ask you to redirect one of them');
     expect(c.yes).toBe('Yes, keep it as a separate page');
     for (const t of [c.title, c.body, c.yes]) expect(t).not.toMatch(AI_TELLS);
   });

@@ -333,7 +333,8 @@ if (keptSeparatePC) {
   V.note = 'The page this draft was meant to update, ' + improvesUrl + ', stays as it is' + (owV && owV.search ? ': it is your page for "' + owV.search + '"' : '') + '. You chose to keep ' + url + ' as a separate page for "' + keyword + '", so no redirect between the two is asked.';
   // the content log records a page of its own (no update of the other page: its text did not change, nothing settles or merges it); the choice
   // and the page it stands beside are kept in the publish note
-  if (log_row && typeof log_row === 'object') { log_row.existing_page_url = ''; V.publish_note = 'Kept as a separate page beside ' + improvesUrl + ' (your choice, ' + String(now || '').slice(0, 10) + ')'; }
+  // CR26 final round (REVIEW_VERIFY N3): the choice is a field every reader can use (SP.consolidation never pairs the two again, engine and app)
+  if (log_row && typeof log_row === 'object') { log_row.existing_page_url = ''; log_row.kept_separate_from = improvesUrl; V.publish_note = 'Kept as a separate page beside ' + improvesUrl + ' (your choice, ' + String(now || '').slice(0, 10) + ')'; }
   // the ladder row follows its live page but records no move off the other page (no moved_from, no step between the two)
   if (ladder_row && typeof ladder_row === 'object') { const same2 = (c) => [LRU.urlKey(c.from), LRU.urlKey(c.to)].includes(LRU.urlKey(improvesUrl)) && [LRU.urlKey(c.from), LRU.urlKey(c.to)].includes(LRU.urlKey(url));
     if (LRU.urlKey(ladder_row.moved_from) === LRU.urlKey(improvesUrl)) { const prior = String((ladder || {}).moved_from || ''); ladder_row.moved_from = LRU.urlKey(prior) === LRU.urlKey(improvesUrl) ? '' : prior; }

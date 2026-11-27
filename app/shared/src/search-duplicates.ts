@@ -109,7 +109,7 @@ export const sameSearchInMarket = sameSearch;
 
 // ---------------------------------------------------------------- the pairs
 
-type LogLike = Partial<Pick<ContentLogRow, 'keyword' | 'status' | 'published_url' | 'published_at' | 'existing_page_url' | 'planned_slug' | 'ladder_id' | 'started_at' | 'updatedAt'>>;
+type LogLike = Partial<Pick<ContentLogRow, 'keyword' | 'status' | 'published_url' | 'published_at' | 'existing_page_url' | 'planned_slug' | 'ladder_id' | 'started_at' | 'updatedAt' | 'kept_separate_from'>>;
 type LadderLike = Partial<
   Pick<LadderRow, 'keyword' | 'status' | 'target_url' | 'target_why' | 'page_exists' | 'improves_url' | 'moved_from' | 'consolidate_json' | 'updatedAt' | 'ladder_id' | 'head_keyword'>
 > & { page_exists?: unknown };
@@ -373,7 +373,8 @@ export function draftAddressesOf(log: LogLike, ladder: LadderLike | null | undef
  *    live at /services/ai-app-development-companies-2 and was marked published with one tick);
  *  - `improves`: a new version sent at any other address: two explicit choices, "Put it on <page>" (the address is changed to the page it
  *    replaces) or "Keep it as a separate page" (the audited acknowledgement `page.new_instead`, recorded on the run and in the audit log;
- *    the Pipeline then lists the step that makes the two pages one);
+ *    CR26 final round, owner decision L9: both pages stay and NO redirect step is asked for that pair, now or later: the engine records
+ *    `kept_separate_from` on the new page's content-log row and SP.consolidation never pairs the two);
  *  - `planned`: a new page sent at another address than planned: a note, never blocking.
  * A new version of the HOME page published at its own address is a page of its own (the home page is never redirected): no warning.
  */
@@ -388,6 +389,10 @@ export interface PublishAddressWarning {
   /** `improves`: the two choices; "Keep it as a separate page" asks once (`confirm`) before it starts the check */
   choices?: { putOn: { label: string; url: string }; separate: { label: string; ackId: string; confirm: { title: string; body: string; yes: string } } };
 }
+
+/** CR26 final round (REVIEW_VERIFY N3, owner decision L9): what "Keep it as a separate page" means, said the same way in the warning and the
+ *  confirmation (the engine asks no redirect between the two pages, now or later). */
+export const SEPARATE_PAGE_WORDS = 'Both pages stay. They answer the same search, so they may compete in Google. We will not ask you to redirect one of them; you can change this later.';
 
 export function publishAddressWarning(o: { typed: string; improvesUrl?: string; plannedUrl?: string; plannedSlug?: string; ladder?: boolean; keyword?: string }): PublishAddressWarning | null {
   const typed = str(o.typed);
@@ -420,7 +425,7 @@ export function publishAddressWarning(o: { typed: string; improvesUrl?: string; 
       title: `This page is a new version of ${p}`,
       text:
         `You entered ${t}. Choose one: put it on ${p} (replace that page's text and keep its address), or keep it as a separate page. ` +
-        `A separate page answers the same search as ${p}, so the two compete in Google until one redirects to the other. If you keep it, your Pipeline lists that step and checks it every day.`,
+        `${SEPARATE_PAGE_WORDS}`,
       choices: {
         putOn: { label: `Put it on ${p}`, url: imp },
         separate: {
@@ -429,9 +434,7 @@ export function publishAddressWarning(o: { typed: string; improvesUrl?: string; 
           // CR26 fix round (review M5): asked once, in words, before the audited choice starts the check
           confirm: {
             title: 'Keep two pages for one search?',
-            body:
-              `${t} and ${p} answer the same search, so they compete in Google and usually neither ranks well. ` +
-              `We record that you chose a separate page (on this check and in your company's audit log), track ${t} as its own page, and your Pipeline lists the step that makes the two pages one until it is done.`,
+            body: `${SEPARATE_PAGE_WORDS} We record your choice on this check and in your company's audit log, and track ${t} as its own page.`,
             yes: 'Yes, keep it as a separate page',
           },
         },
@@ -450,4 +453,19 @@ export function publishAddressWarning(o: { typed: string; improvesUrl?: string; 
       ? `The other pages of your ladder link to that address. Another address works too: we check and track the page where you publish it, but update those links, or redirect ${where} to it.`
       : 'Another address works too: we check and track the page where you publish it.',
   };
+}
+
+/**
+ * CR26 final round (REVIEW_VERIFY N2): THE rule the form and the server both ask (services/twoPages.ts publishedAddressRule). Two cases are not
+ * "another address" and get no warning, no refusal and no two-choice block:
+ *  - `recordedUrl`: a Re-check of the address the page is already recorded published at (the check only reads the live page; at a copy the
+ *    engine refuses to record it and says the copy step);
+ *  - `moved`: the page it improves moved to the typed address with a permanent (301) redirect (our move, the merge step done, Page Watch,
+ *    Index coverage: the server's knownMovesOf; the form knows the moves its content items carry).
+ * Pure.
+ */
+export function publishAddressWarningFor(o: Parameters<typeof publishAddressWarning>[0] & { recordedUrl?: string; moved?: boolean }): PublishAddressWarning | null {
+  if (str(o.recordedUrl) && samePageUrl(str(o.recordedUrl), str(o.typed))) return null;
+  const w = publishAddressWarning(o);
+  return w && w.kind === 'improves' && o.moved ? null : w;
 }

@@ -166,6 +166,10 @@
               {
                 "name": "published_h1",
                 "type": "string"
+              },
+              {
+                "name": "kept_separate_from",
+                "type": "string"
               }
             ]
           },
@@ -4086,6 +4090,16 @@
               {
                 "id": "published_h1",
                 "displayName": "published_h1",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "kept_separate_from",
+                "displayName": "kept_separate_from",
                 "required": false,
                 "defaultMatch": false,
                 "display": true,

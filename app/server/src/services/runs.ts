@@ -382,7 +382,7 @@ export async function createRunWithMeta(a: OrgAccess, input: RunInput, opts: Cre
     // and its ladder row (never the browser), so the publish check names a page published elsewhere; after the form's keys
     Object.assign(body, await publishedDraftAddresses(site.domain, input.contentRequestId, input.keyword).catch(() => ({})));
     // CR26 (PLAN O4): "Keep it as a separate page" (the acknowledged page.new_instead) IS the confirmation of a new version published at
-    // another address; the engine records it, not verified, and the Pipeline lists the step that makes the two pages one
+    // another address; the engine records it as a page of its own (kept_separate_from): both pages stay, no redirect step is asked (L9)
     if (overridden.codes.includes('page.new_instead')) body.confirm_mismatch = true;
     // CR26 fix round (REVIEW_APP M2): a Re-check of a page already recorded at a COPY of the page it improves runs the check (it only reads the
     // live page), never with a confirmation: the engine refuses to record a copy and says the copy step

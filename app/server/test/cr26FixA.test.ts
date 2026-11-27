@@ -105,7 +105,8 @@ describe('H1 + M5: Index coverage facts reach the settle rule on every branch, f
       const r = (await indexingForRecs({ domain: DOM })) as IndexingForRecs;
       expect(r.runAt).toBeTruthy();
       expect(r.quality.map((q) => q.url)).toEqual([`${D}/insights/old-guide`]);
-      expect(r.settle).toEqual([{ url: ADC, state: 'indexed', last_crawl: '2026-11-03T00:00:00Z', impressions_28d: 287, linked_n: 0, linked_by: '', improved_at: '' }]);
+      // CR26 final round (REVIEW_VERIFY N1): the row carries every field SP.settle reads (it kept 7 of them, the defect)
+      expect(r.settle).toEqual([{ url: ADC, state: 'indexed', last_crawl: '2026-11-03T00:00:00Z', impressions_28d: 287, linked_n: 0, linked_by: '', improved_at: '', improved_to: '', fetch_at: '', http_status: null, noindex: '', robots_ok: '', action: '', title: '' }]);
     } finally {
       vi.useRealTimers();
     }
@@ -140,7 +141,10 @@ describe('H1 + M5: Index coverage facts reach the settle rule on every branch, f
     const pageReads = n8n.calls.filter((c) => c.table === 'indexPages');
     // the old full-table read had only the site filter
     expect(pageReads.some((c) => ((c.q.filters as unknown[]) ?? []).length === 1 && (c.q.filters as { columnName: string }[])[0].columnName === 'site_id')).toBe(false);
-    expect(pageReads.filter((c) => c.q.match === 'or')).toHaveLength(1);
+    // CR26 final round (REVIEW_VERIFY N10): one read of the exact addresses (no wildcard after them), then one of the wide patterns
+    const ors = pageReads.filter((c) => c.q.match === 'or');
+    expect(ors).toHaveLength(2);
+    expect(((ors[0].q.filters as { value: string }[]) ?? []).every((f) => !f.value.endsWith('%'))).toBe(true);
   });
 
   it('M5: a late settle read gives no facts for that load (the 28-day floor), and the index items still arrive', async () => {

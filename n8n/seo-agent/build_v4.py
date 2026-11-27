@@ -15328,3 +15328,37 @@ def _cr26fxe_checks():
     assert all(v < 15_500_000 for v in _sz.values()), 'section 210: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
     print('CR26 fix round (section 210): no draft holds a page for ever (not_ready never, written 56 days at most); two live pages never joined by the planner; the final version keeps its page; every refresh path asks SP.settle with the same inputs; page verdicts per page; sizes ' + str(_sz))
 _cr26fxe_checks()
+
+# =============================================================================
+# CR26 final fix round (2026-11-27, build section 211; REVIEW_VERIFY N3-N6, N8; HANDOFF_FXV.md):
+#   N3 "Keep it as a separate page" is a field (seo_content_log.kept_separate_from) SP.consolidation reads: the pair is never a redirect step;
+#   N4 a page that needs a fix (SP.settle needs_fix) gets the fix in the Rank Tracker (fix_rung / fix_top_page), the Content Cadence
+#      (page_fixes, never a refresh) and the Site Tracker (one fix line);
+#   N5 the Ladder Plan's near-word join keeps the live page;
+#   N6 the Content Cadence and the Site Tracker pass SP.consolidation to SP.settle, as the Rank Tracker;
+#   N8 the client's own "not a fit" never ages out (CMP.lbVerdicts).
+# =============================================================================
+def _cr26fxv_checks():
+    import json as _j211
+    def _wf(f):
+        d = _j211.load(open(os.path.join(HERE0, 'workflows', f), encoding='utf-8'))
+        return d[0] if isinstance(d, list) else d
+    js = lambda w, n: ((({x['name']: x for x in w['nodes']}.get(n) or {}).get('parameters') or {}).get('jsCode') or '')
+    kit = _rd0('code/_site_pages.js')
+    assert 'const keptApart = (u, v) => sepPair.has(' in kit and '!keptApart(g.url, keep.url)' in kit and '|| keptApart(e.from, e.to)) continue;' in kit, 'section 211: SP.consolidation still pairs two pages the client chose to keep apart'
+    import ladder_common as _lc211
+    assert ('kept_separate_from', 'string') in _lc211.LOG_COLS, 'section 211: seo_content_log has no kept_separate_from column'
+    assert 'log_row.kept_separate_from = improvesUrl;' in code('Publish Check'), 'section 211: the publish check does not record "Keep it as a separate page"'
+    rt = js(_wf('SEO_Agent_Rank_Tracker.json'), 'Tracker Report')
+    assert "action: 'fix_rung'" in rt and "action: 'fix_top_page'" in rt and 'const fixRowT = (r) =>' in rt, 'section 211: the Rank Tracker advises improving a page that needs a fix'
+    cp = js(_wf('SEO_Agent_Content_Cadence.json'), 'Cadence Plan')
+    assert 'if (st.needs_fix) { const had = page_fixes.find' in cp and 'page_fixes: page_fixes.slice(0, 10)' in cp and 'consolidation: consSettle' in cp and 'consSettle = consC;' in cp, 'section 211: the cadence refreshes a page that needs a fix, or asks SP.settle without the consolidation'
+    sm = js(_wf('SEO_Agent_Site_Tracker.json'), 'Site Metrics')
+    assert "type: 'fix_page'" in sm and 'consolidation: consS' in sm, 'section 211: the Site Tracker advises a rewrite of a page that needs a fix, or asks SP.settle without the consolidation'
+    lp = code('Ladder Plan')
+    assert 'const liveFirst = [];' in lp and 'liveLP(p) && !liveLP(into)' in lp, 'section 211: the Ladder Plan folds a live rung page into a new page'
+    assert "c !== 'client_declined' && Number.isFinite(at)" in _rd0('code/_competitors.js'), 'section 211: a client\'s own "not a fit" ages out'
+    _sz = {f: os.path.getsize(os.path.join(HERE0, 'workflows', f)) for f in ('SEO_Agent_v4.json', 'SEO_Agent_Keyword_Intelligence.json')}
+    assert all(v < 15_500_000 for v in _sz.values()), 'section 211: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
+    print('CR26 final round (section 211): a pair kept as two pages is never a redirect step; a page that needs a fix gets the fix, never a rewrite (Rank Tracker, cadence, Site Tracker); the plan keeps the live page; consolidation on every settle path; the client\'s "not a fit" never ages; sizes ' + str(_sz))
+_cr26fxv_checks()
