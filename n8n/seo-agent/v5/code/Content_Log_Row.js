@@ -109,7 +109,9 @@ const row = {
   planned_title: String(meta.title || page.article_title || (prior && prior.planned_title) || '').replace(/\s+/g, ' ').trim().slice(0, 300),
   planned_h1: String(meta.h1 || (prior && prior.planned_h1) || '').replace(/\s+/g, ' ').trim().slice(0, 300),
   // CR23 (PLAN D5, package E2): the live title / heading the publish path read, kept like published_url (exactly the table's columns)
-  published_title: String((prior && prior.published_title) || ''), published_h1: String((prior && prior.published_h1) || '')
+  published_title: String((prior && prior.published_title) || ''), published_h1: String((prior && prior.published_h1) || ''),
+  // CR26 final round (REVIEW_VERIFY N3): the client's "Keep it as a separate page" stays with the row (a page written again keeps the choice)
+  kept_separate_from: String((prior && prior.kept_separate_from) || '')
 };
 if (held) { row.status = 'held'; row.qa_reasons = reasons.join('; ').slice(0, 1500); }   // W0-D: what was held and why, for the cadence and the app
 if (unread) { row.status = 'failed'; row.qa_reasons = ('page run failed: the pages it needs could not be read, so nothing was written: ' + String(PVH.pages_unread.client_reason || 'the service we use to read web pages did not answer')).slice(0, 1500); }   // W07-A
