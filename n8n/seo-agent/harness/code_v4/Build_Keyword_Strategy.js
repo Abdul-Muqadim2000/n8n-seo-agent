@@ -1662,7 +1662,16 @@ const GONE = (() => {
   // leave the gone addresses out of a list (pick reads the address from an entry); returns { kept, dropped }
   const drop = (list, set, pick) => { const kept = [], dropped = []; const get = pick || ((x) => (x && typeof x === 'object') ? (x.url || x.page || x.u) : x);
     for (const x of (Array.isArray(list) ? list : [])) (set && set.has(keyOf(get(x))) ? dropped : kept).push(x); return { kept, dropped }; };
-  return { isGone, keyOf, pathOf, plan, finding, action, files, drop, totals, TITLE, TITLE_UNSEEN, FIX };
+  // LR28-A (build section 214; production 2026-11-27, techand.ai): the page inventory held one address twice (a bare-host row of 2026-10-22 that
+  // said 404 and was never read again, and the www row the weekly read keeps current, 200). A reader that takes "any row says 404" called a live
+  // page gone. latest(rows) keeps ONE row per address (keyOf): the newest reading (status_at) with a status wins, a row with no status never
+  // overrides one that has one. Every reader of raw seo_pages rows that asks "is it gone" reads through it.
+  const latest = (rows) => { const m = new Map();
+    for (const r of (Array.isArray(rows) ? rows : [])) { if (!r || !S(r.url)) continue; const k = keyOf(r.url); const o = m.get(k);
+      const st = n0(r.http_status), ost = o ? n0(o.http_status) : 0;
+      if (!o || (st && !ost) || (st && ost && S(r.status_at) > S(o.status_at))) m.set(k, r); }
+    return [...m.values()]; };
+  return { isGone, keyOf, pathOf, plan, finding, action, files, drop, totals, latest, TITLE, TITLE_UNSEEN, FIX };
 })();
 // Final keyword strategy: merges AI search demand and the live SERP checks into the ranked keyword set and renders the
 // "Keyword Strategy" report. Also exposes keyword_suggestions for the downstream file/email/content steps.

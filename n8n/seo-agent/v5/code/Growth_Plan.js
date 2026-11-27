@@ -199,15 +199,21 @@ for (const s of sites) {
   const sameSearchQ = (a, b) => !!String(a || '').trim() && !!String(b || '').trim() && (LRU.sameSearch(a, b, market) || (cityKeyQ(a) === cityKeyQ(b) && LRU.sameQuestion(a, b)));
   // CR23-F (client report 2026-11-23, techand.ai; INV_1 T4 / G5): a question is never parked on a page of ANOTHER search (the ERP cost question
   // "dynamics erp cost uae" was matched to our CRM guide /insights/dynamics-365-crm-uae). CR23 fix round (M5): that is okFor above, the one rule.
+  // LR28-A (build section 214; production 2026-11-27, techand.ai questions 16 and 35): AI cites the home page for almost every question, so the home
+  // page was taken as "the page to refresh" for "best crm service provider uae" and "ms 365 erp choose" while the site has a page for each search
+  // (/crm-service-provider-uae, /ms-365-erp-uae). The Content Cadence never rewrites the home page (only suggests it), so both questions sat
+  // queued for a month and the client was told to refresh the home page for a CRM search. The home page is never a question's page here: the
+  // page that holds the search is found below, else the question gets a page of its own.
+  const notHome = (u) => { const p = pathOfU(u); return !!p && p !== '/'; };
   const pageFor = (keyword, question, pid) => {
-    const fromAi = cited.find(c => answers.some(a => a.site_id === s.site_id && a.prompt_id === pid && String(a.our_urls || '').includes(String(c.url || '').replace(/^https?:\/\/(www\.)?/, ''))) && !farMarket(keyword, c.url, c.title) && okFor(c.url, keyword));
+    const fromAi = cited.find(c => notHome(c.url) && answers.some(a => a.site_id === s.site_id && a.prompt_id === pid && String(a.our_urls || '').includes(String(c.url || '').replace(/^https?:\/\/(www\.)?/, ''))) && !farMarket(keyword, c.url, c.title) && okFor(c.url, keyword));
     if (fromAi) return { url: normU(fromAi.url), how: 'AI cited it for this question', src: 'cited' };
-    let best = null; for (const [u, imp] of byPage) { if (usedPages.has(keyOf(u)) || farMarket(keyword, u) || !okFor(u, keyword)) continue; const qs = sq.filter(q => keyOf(q.page) === keyOf(u)); const o = Math.max(0, ...qs.map(q => wcover(keyword, q.query))); if (o >= 0.7 && (!best || o * Math.log10(10 + imp) > best.s)) best = { url: u, s: o * Math.log10(10 + imp), how: 'ranks on Google for related searches', src: 'search' }; }
+    let best = null; for (const [u, imp] of byPage) { if (!notHome(u) || usedPages.has(keyOf(u)) || farMarket(keyword, u) || !okFor(u, keyword)) continue; const qs = sq.filter(q => keyOf(q.page) === keyOf(u)); const o = Math.max(0, ...qs.map(q => wcover(keyword, q.query))); if (o >= 0.7 && (!best || o * Math.log10(10 + imp) > best.s)) best = { url: u, s: o * Math.log10(10 + imp), how: 'ranks on Google for related searches', src: 'search' }; }
     if (best) return best;
-    const lr = lrows.find(l => l.target_url && !usedPages.has(keyOf(l.target_url)) && (l.status === 'published' || l.page_exists === true || l.page_exists === 'true') && (wcover(keyword, l.keyword) >= 0.6 || LRU.questionPage(keyword, l, market)) && !farMarket(keyword, l.target_url, l.keyword) && okFor(l.target_url, keyword)); if (lr) return { url: normU(lr.target_url), how: 'keyword ladder page', src: 'ladder' };
-    const lg = slog.find(l => l.published_url && !usedPages.has(keyOf(l.published_url)) && wcover(keyword, l.keyword) >= 0.6 && !farMarket(keyword, l.published_url, l.keyword) && okFor(l.published_url, keyword)); if (lg) return { url: normU(lg.published_url), how: 'page written earlier', src: 'written' };
+    const lr = lrows.find(l => l.target_url && notHome(l.target_url) && !usedPages.has(keyOf(l.target_url)) && (l.status === 'published' || l.page_exists === true || l.page_exists === 'true') && (wcover(keyword, l.keyword) >= 0.6 || LRU.questionPage(keyword, l, market)) && !farMarket(keyword, l.target_url, l.keyword) && okFor(l.target_url, keyword)); if (lr) return { url: normU(lr.target_url), how: 'keyword ladder page', src: 'ladder' };
+    const lg = slog.find(l => l.published_url && notHome(l.published_url) && !usedPages.has(keyOf(l.published_url)) && wcover(keyword, l.keyword) >= 0.6 && !farMarket(keyword, l.published_url, l.keyword) && okFor(l.published_url, keyword)); if (lg) return { url: normU(lg.published_url), how: 'page written earlier', src: 'written' };
     // INV1 F2: a page of this market whose title, heading or address carries the question's own search is the page for it
-    const own = invMine.length ? DUP.targets(keyword, invMine, { market }).targets.find(t => !usedPages.has(keyOf(t.url)) && okFor(t.url, keyword)) : null;
+    const own = invMine.length ? DUP.targets(keyword, invMine, { market }).targets.find(t => notHome(t.url) && !usedPages.has(keyOf(t.url)) && okFor(t.url, keyword)) : null;
     if (own) return { url: normU(own.url), how: 'it is already the page for this search, so it is improved for the question rather than a second page written', src: 'same_search' };
     return null;
   };
@@ -375,7 +381,8 @@ for (const s of sites) {
       : stalled || old._settled === 'failed' ? { code: 'run_failed' } : lostAgain ? { code: 'lost_again' } : ladderPage ? { code: 'ladder_page', args: { keyword: ladderPage.keyword } }
       : unjudged ? { code: 'unjudged' } : kind === 'refresh' ? { code: page.src === 'same_search' ? 'same_search_page' : 'refresh_page', args: { page_url: page.url, keyword: storedKw } } : { code: 'new_page' };
     const settledNote = old._settled === 'held' ? 'the page run waits for your OK in the app (it was held' + (heldUrl(old._log) ? ': your page ' + heldUrl(old._log) + ' is already the page for this search' : '') + '), so nothing is being written for it. ' : old._settled === 'other_search' ? 'the page written last time was for another search ("' + String((old._log || {}).keyword || '') + '"), so the question is queued for a page of its own. ' : '';
-    targets.push({ target_id, site_id: s.site_id, domain: dom, prompt_id: pid, question: g.prompt, keyword: storedKw, kind, page_url: page ? page.url : '', page_type: kind === 'refresh' ? '' : (PT[g.kind] || 'Guide'),
+    // LR28-A (section 214; devaicon questions 38 / 39, techand 20): a written question's page is the page it went live on, never the page matched this week
+    targets.push({ target_id, site_id: s.site_id, domain: dom, prompt_id: pid, question: g.prompt, keyword: storedKw, kind, page_url: status === 'written' && liveUrl ? liveUrl : page ? page.url : '', page_type: kind === 'refresh' ? '' : (PT[g.kind] || 'Guide'),
       reason_code: rc.code, reason_args: JSON.stringify({ ...(rc.args || {}), ...(market ? { market } : {}) }),
       fanout: (g.fanout || []).slice(0, 8).join(' | '), sources_json: JSON.stringify((g.cited_urls || []).slice(0, 6).map(c => ({ u: c.u, t: c.t || '', n: c.n || 1 }))), competitors: (g.competitors || []).slice(0, 8).join(', '),
       engines: engines.join(', '), stage: g.stage || '', value, status,

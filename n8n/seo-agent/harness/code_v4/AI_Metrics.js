@@ -3947,7 +3947,16 @@ const GONE = (() => {
   // leave the gone addresses out of a list (pick reads the address from an entry); returns { kept, dropped }
   const drop = (list, set, pick) => { const kept = [], dropped = []; const get = pick || ((x) => (x && typeof x === 'object') ? (x.url || x.page || x.u) : x);
     for (const x of (Array.isArray(list) ? list : [])) (set && set.has(keyOf(get(x))) ? dropped : kept).push(x); return { kept, dropped }; };
-  return { isGone, keyOf, pathOf, plan, finding, action, files, drop, totals, TITLE, TITLE_UNSEEN, FIX };
+  // LR28-A (build section 214; production 2026-11-27, techand.ai): the page inventory held one address twice (a bare-host row of 2026-10-22 that
+  // said 404 and was never read again, and the www row the weekly read keeps current, 200). A reader that takes "any row says 404" called a live
+  // page gone. latest(rows) keeps ONE row per address (keyOf): the newest reading (status_at) with a status wins, a row with no status never
+  // overrides one that has one. Every reader of raw seo_pages rows that asks "is it gone" reads through it.
+  const latest = (rows) => { const m = new Map();
+    for (const r of (Array.isArray(rows) ? rows : [])) { if (!r || !S(r.url)) continue; const k = keyOf(r.url); const o = m.get(k);
+      const st = n0(r.http_status), ost = o ? n0(o.http_status) : 0;
+      if (!o || (st && !ost) || (st && ost && S(r.status_at) > S(o.status_at))) m.set(k, r); }
+    return [...m.values()]; };
+  return { isGone, keyOf, pathOf, plan, finding, action, files, drop, totals, latest, TITLE, TITLE_UNSEEN, FIX };
 })();
 const tgtAll = w2read('Load AI Targets (AI)').filter(t => t && t.site_id), logAll = w2read('Load Content Log (AI)').filter(l => l && l.domain);   // INV1 F5: what is already decided about each question
 const pageInv = (() => { try { return $('Load Pages (AI)').all().map(i => i.json).filter(r => r && r.site_id && r.url && !r.error); } catch (e) { return []; } })();
@@ -4207,7 +4216,7 @@ return plans.map(p => {
     // shown follows it, so a regulator is official and the maker of the platform you build on is a maker, never a "site (PR target)"
     .map(x => { const t = targetOf(x); const kind = TARGET_KIND[t.as] || REFUSED_KIND[t.code] || x.kind; return { ...x, kind, target: { as: t.as, code: t.code, ok: t.ok, why: t.why } }; });
   const pages = new Map(); for (const r of ansAll) for (const u of String(r.our_urls || '').split(/\s+/).filter(Boolean)) { const x = pages.get(u) || { url: u, citations: 0, engines: new Set() }; x.citations++; x.engines.add(r.engine); pages.set(u, x); }
-  const invMine = pageInv.filter(r => r.site_id === p.site_id);
+  const invMine = GONE.latest(pageInv.filter(r => r.site_id === p.site_id));   // LR28-A (section 214): one reading per address, the newest
   const goneKeys = new Set(invMine.filter(r => GONE.isGone(r.http_status)).map(r => GONE.keyOf(r.url)));
   const statusOf = new Map(invMine.filter(r => Number(r.http_status) > 0).map(r => [GONE.keyOf(r.url), Number(r.http_status)]));
   const our_pages = [...pages.values()].sort((a, b) => b.citations - a.citations).slice(0, 10).map(x => ({ url: x.url, citations: x.citations, engines: [...x.engines],
