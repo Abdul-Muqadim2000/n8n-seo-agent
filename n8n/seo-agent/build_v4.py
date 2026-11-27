@@ -14403,6 +14403,83 @@ assert all(x in _rd0('code/_site_pages.js') and x in code('Blog Package') for x 
 log('An improve run is a new version of its page (CR26 U1, section 208): SP.updateTarget in Parse Verdict (address, slug, title / H1 today, owner search), the brief and the copywriter keep them, Content QA restores a Title / H1 that lost the search, the package says "This is a new version of <url>. Replace that page\'s text; do not create a new page." with meta.update and the page\'s own slug, the callback carries update; a copy address of the page a draft updates is refused, one publish direction (SP.consolidation), a copy holding another search\'s text is only redirected; ladder plans join near forms of one search (LRU.searchSame) and call a search its own results page only on 5 real results')
 
 # =============================================================================
+# 213. EVERY PAGE SUGGESTS ITS OWN INTERNAL LINKS (LR28-L, launch readiness 2026-11-28, devaicon.com Issues-4 issue 1 read literally:
+#      "suggest same links for both the pages"; private evidence ~/seo-agent-secrets/launch-readiness-2026-11-28/L/, HANDOFF_L.md).
+#      On production the two rung-2 pages of ladder 2 ("ai development companies", "ai app development companies") went out with 5 of 6
+#      link targets the same (Jaccard 0.83); two unrelated service pages had the very same six; /security sat on 18 of 20 devaicon pages;
+#      7 pages linked an address that 301s, 3 a 308; an improve run linked its own page; one page linked a "-2" copy. Collect Site URLs
+#      ranked the sitemap by URL words only (no titles, no weights, no exclusions, no sibling awareness) and Content QA allowed every
+#      sitemap address and the existing page itself. One kit, v5/code/_link_pick.js (LP), now decides in every place the page writer
+#      suggests links:
+#      * Collect Site URLs: LP.pick ranks the site's pages for THIS page (address + title words, a word every page carries counts little),
+#        leaves out the page itself / its copies / redirected and gone pages (seo_pages.http_status via the site model) / pages with no
+#        topic (legal, security, careers), shares pages out across the ladder's pages (a page goes to the search whose words it carries
+#        most; at most 2 of a sibling's kept), keeps one contact page as the call to action, orders ties per page; `link_excluded` says why.
+#        A ladder page that is the page itself, a copy, redirects or is gone is not offered either.
+#      * Parse Brief: LP.filter applies the same rule to the brief's picks (no excluded target, no target or anchor twice, the shared cap).
+#      * Content QA: never keeps a link to the page itself, a copy, a redirecting or gone address (LP.blocked); a page the client kept
+#        (W07-B) is still linked once.
+#      * the Strategy Brief prompt: the list is ordered for this page; anchors from the target's own topic.
+#      Pinned by harness/scenarios_lr28_l.js (LR28L1..) on the anonymised devaicon rung-2 case.
+# =============================================================================
+LP_SRC213 = _rd0('code/_link_pick.js').rstrip('\n')
+assert LP_SRC213.count('const LP = (() => {') == 1 and LP_SRC213.rstrip().endswith('})();'), 'section 213: _link_pick.js is not one LP kit'
+for _bad213 in ('—', '–', '“', '”', '…'):
+    assert _bad213 not in LP_SRC213, 'section 213: customer wording rule broken in _link_pick.js'
+patch('Collect Site URLs', """// Internal-link candidates: related pages first, then short hub pages
+const candidates = pages
+  .filter(p => p.path !== '/' && !/privacy|terms|cookie|legal|login|cart|checkout|account|search|feed|wp-|\\/tag\\/|\\/author\\//i.test(p.path))
+  .map(p => ({ url: p.url, path: p.path, score: overlap(p) * 10 - p.path.split('/').filter(Boolean).length }))
+  .sort((a, b) => b.score - a.score)
+  .slice(0, 40)
+  .map(p => ({ url: p.url, path: p.path }));
+""", """// Internal-link candidates (LR28-L, section 213): ranked for THIS page by LP.pick (v5/code/_link_pick.js): its own topic first, never the page
+// itself, a copy, a page that redirects or is gone, or a page with no topic; pages closer to a sibling page's search go to that sibling
+const metaLP = new Map(((SITE_MODEL && Array.isArray(SITE_MODEL.pages)) ? SITE_MODEL.pages : []).map(p => [LP.pathOf(p && p.url), p || {}]));
+const ownLP = [ctx.existing_page_url, (existing_page || {}).url, ctx.ladder_target_url].filter(Boolean);
+const sibsLP = [...(ctx.ladder_links || []), ...(ctx.planned_link_targets || [])].map(l => l && (l.keyword || l.about)).filter(Boolean);
+const LPK = LP.pick({ keyword: ctx.keyword, own: ownLP, siblings: sibsLP, max: 40,
+  pages: pages.map(p => { const m = metaLP.get(LP.pathOf(p.url)) || {}; return { url: p.url, title: m.title || m.h1 || '', http_status: m.http_status || 0 }; }) });
+const blockedLP = new Set(LP.blocked(LPK.excluded));
+const candidates = LPK.candidates;
+""")
+patch('Collect Site URLs', "const ladderLive = ladderLinks.filter(l => liveUrls.has(String(l.url).replace(/\\/$/, ''))).map(l => ({ ...l, planned: false }));",
+      "const ladderLive = ladderLinks.filter(l => liveUrls.has(String(l.url).replace(/\\/$/, '')) && !blockedLP.has(LP.pathOf(l.url))).map(l => ({ ...l, planned: false }));   // LR28-L: never the page itself, a copy, a redirect or a gone page")
+patch('Collect Site URLs', "    planned_link_targets: ladderPlanned,\n    existing_page\n",
+      "    planned_link_targets: ladderPlanned,\n    link_excluded: LPK.excluded.slice(0, 80),   // LR28-L (section 213): what the link list left out and why (self, copy, redirects, gone, no_topic, closer_to_sibling)\n    existing_page\n")
+patch('Parse Brief', "\n// 4c. W07-B (2026-10-31", r"""
+// 4b2. LR28-L (2026-11-28, section 213): the brief's internal links follow the one link rule (LP.filter, v5/code/_link_pick.js): never a page
+//      Collect Site URLs left out (the page itself, a copy, a redirect, a gone page, a page with no topic, a sibling's page over the cap),
+//      no target and no anchor twice, at most 6. The ladder's own live pages stay (unless the page itself, a copy, a redirect or gone).
+if (typeof LP !== 'undefined' && Array.isArray(brief.internal_link_suggestions)) {
+  const ladderLB = new Set((prev.ladder_links || []).map(l => LP.pathOf(l && l.url)));
+  const hardLB = new Set(LP.blocked(prev.link_excluded));
+  const exLB = (prev.link_excluded || []).filter(e => e && (hardLB.has(e.path) || !ladderLB.has(e.path)));
+  const ownLB = [brief.slug ? '/' + String(brief.slug).replace(/^\/+|\/+$/g, '') : '', prev.ladder_target_url, prev.existing_page_url].filter(Boolean);
+  const FLB = LP.filter(brief.internal_link_suggestions, { excluded: exLB, candidates: prev.internal_link_candidates || [], own: ownLB, max: 6 });
+  if (FLB.dropped.length) adjustments.push('Internal links: left out ' + FLB.dropped.map(d => d.url + ' (' + d.why.replace(/_/g, ' ') + ')').join(', ') + ', so this page links pages of its own topic');
+  brief.internal_link_suggestions = FLB.links;
+}
+
+// 4c. W07-B (2026-10-31""")
+patch('Content QA', "if (prev.existing_page && prev.existing_page.url) allowed.add(normUrl(prev.existing_page.url));\n",
+      "if (prev.existing_page && prev.existing_page.url) allowed.add(normUrl(prev.existing_page.url));\n"
+      "// LR28-L (section 213): a page never links itself, a copy, an address that redirects or a gone page (LP.blocked of what Collect Site URLs left out);\n"
+      "// the page the client kept (W07-B, below) is still linked once\n"
+      "if (typeof LP !== 'undefined') { const blkQA = new Set(LP.blocked(prev.link_excluded)); for (const u of [...allowed]) if (blkQA.has(LP.pathOf(u))) allowed.delete(u); }\n")
+for _n213 in ('Collect Site URLs', 'Parse Brief', 'Content QA'):
+    assert 'const LP = (() => {' not in code(_n213), 'section 213: ' + _n213 + ' already carries an LP kit'
+    setcode(_n213, LP_SRC213 + '\n' + code(_n213))
+    assert code(_n213).count('const LP = (() => {') == 1, 'section 213: LP kit missing or doubled in ' + _n213
+assert 'const candidates = LPK.candidates;' in code('Collect Site URLs') and 'link_excluded: LPK.excluded' in code('Collect Site URLs'), 'section 213: Collect Site URLs does not rank links with LP'
+assert code('Parse Brief').index('// 4b2. LR28-L') < code('Parse Brief').index('// 4c. W07-B'), 'section 213: Parse Brief filters links after the kept page is offered'
+assert "{ excluded: exLB, candidates: prev.internal_link_candidates || [], own: ownLB, max: 6 }" in code('Parse Brief') and 'blkQA.has(LP.pathOf(u))' in code('Content QA'), 'section 213: Parse Brief / Content QA miss the link rule'
+assert 'shared_with' in _rd0('prompts/strategy_brief.txt'), 'section 213: the Strategy Brief prompt does not explain the ordered link list'
+open(os.path.join(OUT_CODE, '_link_pick.js'), 'w').write("// harness shim (written by build_v4.py section 213): the LP kit, { fn, args } -> { r }\n" + LP_SRC213
+    + "\nreturn $input.all().map(i => { const j = i.json || {}; return { json: { r: LP[j.fn].apply(null, j.args || []) } }; });\n")
+log('Every page suggests its own internal links (LR28-L, section 213): one kit v5/code/_link_pick.js (LP) ranks the site\'s pages for the page being written (address and title words, rare words weigh more), leaves out the page itself, its copies, redirected or gone pages and pages with no topic, shares pages out across a ladder\'s pages (at most 2 of a sibling\'s kept), keeps one contact page; Collect Site URLs, Parse Brief and Content QA apply it; the Strategy Brief prompt reads the ordered list')
+
+# =============================================================================
 # 9. WRITE
 # =============================================================================
 # A-28 / B-8 (2026-10-18): the count bodies of sections 62 / 76 carry a placeholder where the agent's system message and parser tool go;
