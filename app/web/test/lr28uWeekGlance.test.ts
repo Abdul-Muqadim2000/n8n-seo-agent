@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ThisWeekItem } from '@seo/shared';
+import type { AutomationStatus, ThisWeekItem } from '@seo/shared';
+import { backgroundSummary } from '@/pages/site/_components/pipeline/background';
 import { weekGlance } from '@/pages/site/_components/pipeline/common';
 import { heroLine } from '@/pages/site/_components/pipeline/home';
 
@@ -28,5 +29,24 @@ describe('weekGlance', () => {
     const g = weekGlance({ running: [], week }, NOW);
     expect(heroLine(g, 2, 'Asia/Karachi')).toMatch(/^Running now: Weekly site report · Next automatic run: AI visibility check, .+ · 2 runs still to come this week · 2 keyword ladders$/);
     expect(heroLine(weekGlance({ running: [], week: [] }, NOW), 0)).toBe('No automatic run in the next seven days');
+  });
+});
+
+// LR28-U (issue 3): the closed "Background checks" line is the only one a client reads on the Pipeline. On a website whose tracking has not
+// started it said "0 checks on, 8 off" (the checks are not off: they start with tracking), and on a paused website the same.
+describe('the Background checks line names each state truly', () => {
+  const ids = ['ai_visibility', 'ai_pulse', 'ai_growth', 'backlinks', 'link_builder', 'rank_tracker', 'site_tracker', 'audit', 'content_cadence'] as const;
+  const all = (state: AutomationStatus['state']) => ids.map((id) => ({ id, state, reason: null, nextRunAt: null, lastRunAt: null, lastResult: null, lastReportId: null, monthlyCredits: 0, detail: null }) as AutomationStatus);
+  it('tracking not started: the checks start with tracking, none is called off', () => {
+    const line = backgroundSummary({ automations: all('needs_setup'), running: [], thisWeek: [] }, 'UTC', NOW).line;
+    expect(line).toBe('8 checks start once weekly tracking starts');
+    expect(line).not.toMatch(/off/);
+  });
+  it('paused: the checks are paused, not off', () => {
+    expect(backgroundSummary({ automations: all('paused'), running: [], thisWeek: [] }, 'UTC', NOW).line).toBe('8 checks paused');
+  });
+  it('a mix keeps the CR26 wording for on and off', () => {
+    const mix = all('on').map((a) => (a.id === 'ai_pulse' ? { ...a, state: 'off' as const } : a));
+    expect(backgroundSummary({ automations: mix, running: [], thisWeek: [] }, 'UTC', NOW).line).toBe('7 checks on, 1 off (AI pulse)');
   });
 });
