@@ -13,7 +13,7 @@ import { ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Callout, EmptyState, Skeleton } from '@/components/ui/feedback';
 import { Delta, PageHeader, scoreTone } from '@/components/ui/misc';
-import { CollapsePanel, CountUp, DisclosureButton, DistributionBar, DistributionLegend, HeroStat, IconTile, InfoTip, InsightItem, MetricCard, ProgressBar, ProgressSteps, ScoreRing, SEQ, Stagger, SummaryHero, type Step } from '@/components/insight';
+import { Collapsible, CollapsePanel, CountUp, DisclosureButton, DistributionBar, DistributionLegend, HeroStat, IconTile, InfoTip, InsightItem, MetricCard, ProgressBar, ProgressSteps, ScoreRing, SEQ, Stagger, SummaryHero, type Step } from '@/components/insight';
 import { DataGate, FillHeight, MetricSwitch, MiniStat, MoreLink, Panel, PriorityBadge, RunAnalysisMenu, ToolButton, useSitePage } from './_components/kit';
 import { diff, fmtMonthShort, fmtRange, lastTwo, pct, pctChange, plural, sortByDate, timeAxisFormat } from './_components/format';
 import { liveLine } from './_components/content-status';
@@ -545,11 +545,17 @@ function AutopilotLink() {
   );
 }
 
-function SetupChecklist({ d }: { d: OverviewData }) {
+/**
+ * The setup checklist. LR28-U (client report 2026-11-28, issue 3: "shows all features in the same scenario instead of the main ones"): a
+ * step the weekly autopilot does on its own (the first audit, AI and backlink checks) asks nothing of the person, so it is folded into one
+ * line ("Your autopilot does these on its own"), its cards one click away; only the steps the person can do stay open. When none is
+ * left, the whole checklist is that one line, and the Overview's own story starts right under it.
+ */
+export function SetupChecklist({ d }: { d: OverviewData }) {
   const { can, page } = useSitePage();
   const day = useCycleDay();
   const tracking = d.site.trackingStatus;
-  const steps: Step[] = [
+  const steps: (Step & { auto?: boolean })[] = [
     {
       done: tracking === 'active' || !!d.search.latest,
       title: 'Weekly tracking',
@@ -577,6 +583,7 @@ function SetupChecklist({ d }: { d: OverviewData }) {
       icon: <Gauge />,
       detail: d.autopilot?.audit ? 'Crawl, technical health score and a fix pack. Your autopilot runs it on its own; the result lands here.' : 'Crawl, technical health score and a fix pack.',
       action: d.autopilot?.audit ? <AutopilotLink /> : <ToolButton mode="audit" size="sm">Run a technical audit</ToolButton>,
+      auto: !!d.autopilot?.audit && tracking === 'active',
     },
     {
       done: !!d.ai.latest,
@@ -584,6 +591,7 @@ function SetupChecklist({ d }: { d: OverviewData }) {
       icon: <Bot />,
       detail: d.autopilot?.aiVisibility ? 'Are you named when buyers ask AI assistants? Your autopilot checks it on its own.' : 'Are you named when buyers ask AI assistants?',
       action: d.autopilot?.aiVisibility ? <AutopilotLink /> : <ToolButton mode="ai_visibility" size="sm">Run the check</ToolButton>,
+      auto: !!d.autopilot?.aiVisibility && tracking === 'active',
     },
     {
       done: !!d.backlinks.latest,
@@ -591,23 +599,35 @@ function SetupChecklist({ d }: { d: OverviewData }) {
       icon: <Link2 />,
       detail: d.autopilot?.backlinks ? 'Who links to you, lost links and link gaps. Your autopilot checks it on its own.' : 'Who links to you, lost links and link gaps.',
       action: d.autopilot?.backlinks ? <AutopilotLink /> : <ToolButton mode="backlinks" size="sm">Run a backlink check</ToolButton>,
+      auto: !!d.autopilot?.backlinks && tracking === 'active',
     },
     { done: d.rankings.ladders > 0, title: 'A keyword to rank for', icon: <Activity />, detail: 'A ladder of pages from winnable long-tail up to the head term.', action: <ToolButton mode="ladder" size="sm">Plan a keyword ladder</ToolButton> },
   ];
   const done = steps.filter((s) => s.done).length;
   if (done >= steps.length) return null;
+  const autoOpen = steps.filter((s) => !s.done && s.auto);
+  const shown = steps.filter((s) => s.done || !s.auto);
+  const mine = shown.filter((s) => !s.done).length;
+  const names = autoOpen.map((s) => String(s.title));
+  const autoLine = names.length ? `Your autopilot does ${names.length === 1 ? 'this' : 'these'} on its own: ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}. The results land here.` : '';
   return (
-    <Card className="p-5">
+    <Card className="p-5" data-testid="setup-checklist">
       <div className="flex items-center gap-4">
-        <ScoreRing label="Setup progress" value={(done / steps.length) * 100} tone="accent" display={`${done}/${steps.length}`} valueText={`${done} of ${steps.length} done`} size={56} />
+        <ScoreRing label="Setup progress" value={(done / steps.length) * 100} tone="accent" display={`${done}/${steps.length}`} valueText={`${done} of ${steps.length} done`} size={mine ? 56 : 44} />
         <div className="min-w-0">
           <h2 className="font-display text-base font-semibold tracking-[-0.01em] text-ink">Complete the picture</h2>
           <p className="mt-0.5 text-[13px] text-ink-3">
-            {done} of {steps.length} done. Each step fills a part of this dashboard.
+            {done} of {steps.length} done. {mine ? 'Each step fills a part of this dashboard.' : autoLine}
           </p>
         </div>
       </div>
-      <ProgressSteps steps={steps} className="mt-4" />
+      {mine > 0 && <ProgressSteps steps={shown} className="mt-4" />}
+      {autoOpen.length > 0 && mine > 0 && <p className="mt-4 text-[13px] leading-snug text-ink-3">{autoLine}</p>}
+      {autoOpen.length > 0 && (
+        <Collapsible className="mt-1.5" label={autoOpen.length === 1 ? 'Show this step' : `Show these ${autoOpen.length} steps`} openLabel="Hide them">
+          <ProgressSteps steps={autoOpen} className="mt-2" />
+        </Collapsible>
+      )}
     </Card>
   );
 }
