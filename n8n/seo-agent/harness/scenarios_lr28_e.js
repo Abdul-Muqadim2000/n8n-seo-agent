@@ -69,6 +69,12 @@ module.exports = async (ctx) => {
     check('the app\'s copy (no DUP kit in scope) decides as before: the named page', app && app.existing_url === HUB && app.source === 'named', J(app));
     const exact = SP.pageAction(base({ existing_page_url: DEV }));
     check('a run named for the child page keeps it', exact.existing_url === DEV && exact.source === 'named' && !exact.search_page, J(exact));
+    // devaicon ladder row 39 (anonymised): the ladder's planned page and a twin carry the same title; the rule lists the ladder's own page as
+    // `self`, so the run keeps the ladder's page (the two-page step is the consolidation's, not a silent switch)
+    const twin = PAGES.concat([{ site_id: 'site_lmsco', url: D + '/services/open-edx-customization-services', title: 'Open edX Customization Services | Lmsco', h1: 'Open edX Customization Services', impressions: 0, http_status: 200, status_at: '2026-11-26T10:45:31.907Z', source: 'sitemap' }]);
+    const ladT = [{ ladder_id: 'lad_y', keyword: KW, rung: 2, page_no: 1, status: 'published', target_url: D + '/services/open-edx-customization-services', page_exists: true, country: 'United Arab Emirates' }];
+    const keepL = SP.pageAction(base({ pages: twin, ladders: ladT, ladder_id: 'lad_y', ladder_rung: 2, ladder_target_url: D + '/services/open-edx-customization-services', source: '' }));
+    check('a ladder page whose own address holds the search keeps it (never switched to a twin with the same words)', keepL.existing_url === D + '/services/open-edx-customization-services' && keepL.source === 'ladder', J(keepL));
     const gone = SP.pageAction(base({ existing_page_url: HUB, pages: PAGES.map(p => p.url === DEV ? { ...p, http_status: 404, status_at: new Date(Date.now() - 864e5).toISOString() } : p) }));
     check('a child page that answers 404 is never the page improved (the folder page stays)', gone.existing_url === HUB, J(gone));
   });

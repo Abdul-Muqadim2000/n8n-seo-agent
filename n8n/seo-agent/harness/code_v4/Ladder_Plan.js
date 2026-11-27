@@ -3463,7 +3463,9 @@ const SP = (() => {
       const Mi = measuresOf({ pages: arr(x.pages), index: x.index, metrics: x.metrics }); const impI = (u) => ((Mi.get(key(u)) || {}).imp) || 0;
       const hs = arr(dt.targets).filter(t => isUrl(t.url) && !isHome(t.url) && onSite(t.url, bare(x.domain)) && liveOf(t.url, ctx).live !== false && !origOf(t.url) && key(cons.final(t.url)) === key(t.url))
         .sort((a, b) => (Number(b.keyword_words_shared_pct) || 0) - (Number(a.keyword_words_shared_pct) || 0) || (Number(b.weighted_pct) || 0) - (Number(a.weighted_pct) || 0) || impI(b.url) - impI(a.url) || cmp(key(a.url), key(b.url)));
-      if (hs.length && !hs.some(h => key(h.url) === key(improve))) { const h = hs[0];
+      // the page decided on holds the search itself (a target, or the ladder's own planned page the rule lists as `self`): it stays
+      const holds = hs.some(h => key(h.url) === key(improve)) || arr(dt.self).some(h => key(h.url) === key(improve));
+      if (hs.length && !holds) { const h = hs[0];
         if (mayRefresh(h.url, kw, ownO).ok) { search_page = { from: improve, to: S(h.url), title: S(h.title),
             why: pathText(h.url) + ' is your page for this search (its title and address carry it) and ' + pathText(improve) + ' is a broader page, so ' + pathText(h.url) + ' is improved at its own address and ' + pathText(improve) + ' stays as it is' };
           why = search_page.why; improve = S(h.url); source = 'search_page'; } } }
