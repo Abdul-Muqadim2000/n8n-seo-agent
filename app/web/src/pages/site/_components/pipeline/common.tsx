@@ -16,6 +16,7 @@ import {
   Hand,
   Hourglass,
   Inbox,
+  Loader2,
   Link2,
   ListOrdered,
   Minus,
@@ -31,7 +32,7 @@ import {
   Zap,
   Signpost,
 } from 'lucide-react';
-import { PAGE_TYPE_VALUES, type AutomationId, type LadderCard, type LadderMode, type LadderPageState, type LadderStatus, type PageType, type PlanType, type RankPoint } from '@seo/shared';
+import { AUTOMATIONS, PAGE_TYPE_VALUES, type AutomationId, type LadderCard, type LadderMode, type LadderPageState, type LadderStatus, type PageType, type PlanType, type PipelineData, type RankPoint, type ThisWeekItem } from '@seo/shared';
 import { Badge, type Tone } from '@/components/ui/badge';
 import { useSiteCtx } from '@/lib/context';
 import { siteTimezone } from '@/lib/cycle-day';
@@ -73,6 +74,33 @@ export const inDays = (iso: string) => {
   return d <= 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`;
 };
 export const validDate = (iso: string | null | undefined): iso is string => !!iso && Number.isFinite(Date.parse(iso));
+
+// ---------- what runs now and what comes next (LR28-U, client report 2026-11-28 issue 3) ----------
+/** The one "Running now" chip of the Pipeline (This week, the hero, a check's card). */
+export const RunningBadge = () => (
+  <Badge tone="accent" icon={<Loader2 className="size-3 animate-spin" aria-hidden />}>
+    Running now
+  </Badge>
+);
+
+/**
+ * LR28-U (issue 3, "like all the features are running"): the one reading of the week every Pipeline summary uses. The server lists a
+ * check that is running in `thisWeek` at the time it started (in the past), so "the first row" is not "the next run": on a cycle day the
+ * hero read "Next automatic run: Weekly site report, today 06:18" for a check that had been running since 06:18. Here a running check is
+ * only ever "running", a past time is never "next", and the count of runs this week is the runs still to come.
+ */
+export function weekGlance(data: Pick<PipelineData, 'running'> & { week: ThisWeekItem[] }, now: number = Date.now()): { running: { automation: AutomationId; title: string; startedAt: string }[]; upcoming: ThisWeekItem[]; next: ThisWeekItem | null } {
+  const titleOf = (id: AutomationId) => AUTOMATIONS.find((a) => a.id === id)?.title ?? id;
+  const seen = new Set<AutomationId>();
+  const running: { automation: AutomationId; title: string; startedAt: string }[] = [];
+  for (const r of [...(data.running ?? []), ...data.week.filter((w) => w.running).map((w) => ({ automation: w.automation, startedAt: w.at }))]) {
+    if (seen.has(r.automation)) continue;
+    seen.add(r.automation);
+    running.push({ automation: r.automation, title: titleOf(r.automation), startedAt: r.startedAt });
+  }
+  const upcoming = data.week.filter((w) => !w.running && validDate(w.at) && Date.parse(w.at) >= now).sort((a, b) => a.at.localeCompare(b.at));
+  return { running, upcoming, next: upcoming[0] ?? null };
+}
 
 /** The engine's page type text ("Guide-style Service Page (...)") as one of the form's page types. */
 export function asPageType(t: string): PageType {

@@ -14,7 +14,7 @@ import { useOrgCtx, useSiteCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
 import { cn, fmtAgo } from '@/lib/utils';
 import { Panel } from '../kit';
-import { asPageType, AUTO_ICON, fmtWhen, inDays, validDate } from './common';
+import { asPageType, AUTO_ICON, fmtWhen, inDays, RunningBadge, validDate } from './common';
 import type { WriteNowItem } from './WriteNowDialog';
 import { AUTOPILOT_SCREEN_GUIDES } from '@seo/shared/guide-links';
 import { GuideButton } from '@/components/guide';
@@ -25,7 +25,10 @@ export const SOURCE_LABEL: Record<QueueItem['source'], string> = { ladder: 'Your
 export const SOURCE_TONE: Record<QueueItem['source'], Tone> = { ladder: 'accent', decay: 'warning', striking: 'neutral', trend: 'neutral', ai_answer: 'accent', ai_refresh: 'accent' };
 export const SOURCE_ICON: Record<QueueItem['source'], ReactNode> = { ladder: <TrendingUp />, decay: <TrendingDown />, striking: <Target />, trend: <Flame />, ai_answer: <Bot />, ai_refresh: <Bot /> };
 
-function automationState(a: AutomationStatus): ReactNode {
+/** LR28-U (issue 3): a check's true state on its card: running now (the schedule or this website's weekly run is executing it), on,
+ *  paused, needs setup or off. Exported for the tests. */
+export function automationState(a: AutomationStatus, running = false): ReactNode {
+  if (a.state === 'on' && running) return <RunningBadge />;
   if (a.state === 'on') return <StatusBadge tone="good">On</StatusBadge>;
   if (a.state === 'paused') return <StatusBadge tone="warning">Paused</StatusBadge>;
   if (a.state === 'needs_setup') return <StatusBadge tone="warning">Needs setup</StatusBadge>;
@@ -229,6 +232,7 @@ export function Monitoring({ data }: { data: PipelineData }) {
   const { site } = useSiteCtx();
   const tz = siteTimezone(site);
   const list = data.automations.filter((a) => a.id !== 'content_cadence');
+  const runningIds = new Set((data.running ?? []).map((r) => r.automation));
   return (
     <Panel
       icon={<CalendarClock />}
@@ -262,7 +266,7 @@ export function Monitoring({ data }: { data: PipelineData }) {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-ink">{info.title}</span>
-                    {automationState(a)}
+                    {automationState(a, runningIds.has(a.id))}
                   </div>
                   <p className="mt-0.5 text-xs text-ink-3">
                     {info.cadence}
