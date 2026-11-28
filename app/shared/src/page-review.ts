@@ -419,17 +419,24 @@ export const storedFactFor = (q: Pick<ClientQuestion, 'fact_key'> & Partial<Pick
 export interface FactIdentity {
   topic: string;
   figures: string;
+  /** the question's own content words (4+ letters, sorted): two "which one" questions with the same figures must also share 2 of them */
+  words: string[];
 }
+const ID_STOP = new Set(['both', 'which', 'what', 'that', 'this', 'your', 'with', 'from', 'says', 'site', 'facts', 'list', 'lists', 'shows', 'page', 'website', 'figure', 'number', 'should', 'would', 'they', 'them', 'there', 'their', 'have', 'than', 'more', 'about', 'into', 'over', 'other']);
 export function factIdentity(key: string, question: string): FactIdentity {
   const k = s(key);
   const q = plainWords(s(question));
   const choose = /\bboth\b|\bbut\b.{0,80}\bsays?\b|\bwhich (?:one|figure|number)/i.test(q);
   const nums = [...new Set((q.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(',', '.')))].sort();
-  return { topic: k.includes('.') ? k.slice(k.indexOf('.') + 1) : k, figures: choose && nums.length >= 2 ? nums.join('|') : '' };
+  const words = [...new Set((q.toLowerCase().match(/\p{L}{4,}/gu) ?? []).filter((w) => !ID_STOP.has(w)))].sort();
+  return { topic: k.includes('.') ? k.slice(k.indexOf('.') + 1) : k, figures: choose && nums.length >= 2 ? nums.join('|') : '', words };
 }
-// a topic of two words or more (the engine's fallback keys "detail.q1" and "x.item" say nothing about the question)
-const realTopic = (t: string) => t.length >= 8 && t.includes('_');
-const sameIdentity = (a: FactIdentity, b: FactIdentity) => (realTopic(a.topic) && a.topic === b.topic) || (!!a.figures && a.figures === b.figures);
+// review M3 (TR28 integration): across categories a topic must be three words or more ("site_shows_both_years_projects_years"), never a
+// two-word fallback ("detail.q1", "x.item"); and two "which one" questions with the same figures are the same only when they also share 2
+// content words ("5 years and 100 projects" vs "5 offices and 100 staff" are two questions)
+const realTopic = (t: string) => t.length >= 8 && t.split('_').filter(Boolean).length >= 3;
+const sharedWords = (a: FactIdentity, b: FactIdentity) => a.words.filter((w) => b.words.includes(w)).length;
+const sameIdentity = (a: FactIdentity, b: FactIdentity) => (realTopic(a.topic) && a.topic === b.topic) || (!!a.figures && a.figures === b.figures && sharedWords(a, b) >= 2);
 
 /** The stored answers a newer answer to the same question replaced (kept on file for the record, never sent as facts). */
 export function supersededFactKeys(facts: FactAnswers | null | undefined): Set<string> {

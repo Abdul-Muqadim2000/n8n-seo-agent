@@ -52,6 +52,24 @@ describe('TR28-D H11: one question, one answer', () => {
   });
 });
 
+describe('TR28 review M3: two different questions never replace each other', () => {
+  it('the same figures about different things are two questions (fail-before: the offices answer replaced the years answer)', () => {
+    const f: FactAnswers = {
+      'proof.which_experience_figure_publish': fa('2026-11-01T10:00:00Z', 'answer', '5 years, 100 projects', "Your site shows both '5 years' and '100 projects'. Which one should we publish?"),
+      'detail.which_team_figure_publish': fa('2026-11-20T10:00:00Z', 'answer', '5 offices, 100 staff', "Your pages say 5 offices but also 100 staff in one place. Which figure should we use?", 'detail'),
+    };
+    expect([...supersededFactKeys(f)]).toEqual([]);
+    expect(Object.keys(factsForEngine(f).business_facts_kv).sort()).toEqual(['detail.which_team_figure_publish', 'proof.which_experience_figure_publish']);
+  });
+  it('a two-word topic in another category is another question', () => {
+    const f: FactAnswers = {
+      'proof.team_size': fa('2026-11-01T10:00:00Z', 'answer', '40 people', 'How many people work at Acme?'),
+      'service.team_size': fa('2026-11-20T10:00:00Z', 'answer', 'A dedicated team per client', 'Does each client get its own team?', 'service'),
+    };
+    expect([...supersededFactKeys(f)]).toEqual([]);
+  });
+});
+
 describe('TR28-D M37: a heading or a button of the website is never offered as an answer', () => {
   // the suggestions the client took as answers on production, then real sentences that stay
   const CHROME = ['Start a Project', 'Plan Your Dynamics 365 CRM Project', 'Keep Your CRM Running After Go-Live', 'Deep UAE & GCC knowledge', 'Post-Go-Live Support Fixes, updates and user support', 'Acme Capabilities', 'AI & Automation', 'Dynamics 365 8 min read', 'Does Microsoft Dynamics have ERP?', 'Book a consultation and we will test your shortlist against these criteria'];
