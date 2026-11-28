@@ -13,6 +13,8 @@ import {
   type ContentData,
   type ContentItem,
   type EngineAction,
+  type Ladder,
+  type LadderPageState,
   type ModeId,
   type OverviewData,
   type Priority,
@@ -47,6 +49,8 @@ import {
   type IndexingForRecs,
   searchAdviceGate,
   LRU,
+  ladderStepName,
+  ladderLeft,
   SP,
   type Settle,
   aiFormPageType,
@@ -121,7 +125,7 @@ export async function loadBundle(org: OrgRow, site: SiteRow): Promise<SiteBundle
   const settleP = settleInputsFor(site.domain);
   const [search, rankings, content, technical, ai, backlinks, alerts, settings, rank, links, research, indexing, ki, settleIn, ladderSettings, sitePages] = await Promise.all([
     searchData(org, site),
-    rankingsData(site),
+    rankingsData(site, org),
     contentData(org, site),
     technicalData(org, site),
     aiData(org, site, { answers: false }),   // A11 (2026-10-23): the answers are the AI page's alone
@@ -183,9 +187,24 @@ export function rankNextsOf(reports: readonly { report: { receivedAt: string }; 
       url: !body?.keyword && (waiting[0]?.url || fixes[0]?.url) ? String(waiting[0]?.url || fixes[0]?.url) : null,
       receivedAt: rank.report.receivedAt,
       apiBody: body,
+      ladderId: String(rank.payload.ladder_id ?? '').trim(),
     });
   }
   return out;
+}
+
+/**
+ * TR28-B (tester report 2026-11-28, M12): does the ladder have a page to write or one on its way NOW (the Pipeline's own rule, ladderLeft over
+ * the pages as Rankings reads them)? techand.ai: the Monday rank report said "Nothing is left to write in this ladder" at 01:13; the client
+ * added a page that afternoon (written, waiting for edits) and the card stayed up beside the ladder showing that page. Unknown ladder: false.
+ */
+export function ladderNowOpen(ladders: readonly Pick<Ladder, 'ladderId' | 'rungs'>[], ladderId: string | undefined): boolean {
+  const l = ladders.find((x) => x.ladderId === ladderId);
+  if (!l) return false;
+  const asState = (st: string): LadderPageState =>
+    st === 'published' || /^live\b/.test(st) ? 'published' : st === 'merged' ? 'merged' : st === 'writing' || st === 'started' ? 'writing' : st === 'written' || st === 'not_ready' ? 'waiting' : st === 'stopped' || st === 'set_aside' || st === 'failed' ? st : 'planned';
+  const left = ladderLeft(l.rungs.map((r) => ({ state: r.state ?? asState(String(r.status ?? '').toLowerCase()), keyword: r.keyword, rung: r.rung })));
+  return !left.exhausted && (left.open.length > 0 || left.waiting.length > 0);
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -497,7 +516,9 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   };
 
   // ---------- engine actions (weekly reports) ----------
-  const engine = [...(snap?.actions ?? []), ...(x.ai.report?.actions ?? []), ...(x.rankNexts ?? (x.rankNext ? [x.rankNext] : []))];
+  // TR28-B (M12): a "nothing is left to write" step from a report written before the ladder got a page to write is dropped (ladderNowOpen)
+  const rankSteps = (x.rankNexts ?? (x.rankNext ? [x.rankNext] : [])).filter((a) => !(a.type === 'refill' && ladderNowOpen(x.rankings.ladders, a.ladderId)));
+  const engine = [...(snap?.actions ?? []), ...(x.ai.report?.actions ?? []), ...rankSteps];
   // client report 2026-11-16 (issue 1): an AI question's page goes through the shared resolver, as on the AI visibility page (the question's
   // own search, never the panel topic; the AI target; "Improve <page>" when a page owns the search; nothing when its page exists)
   // CR17-G (Q3, wired by the integrator): the same inputs the AI visibility page decides with (the server's page list with moves followed,
@@ -578,6 +599,10 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
       continue;
     }
     const fixDraft = a.type === 'fix_draft';   // R111: the engine's action for a page whose last quality round failed
+    // TR28-B (H13 / M13): a weekly report's "fix the draft" / "publish the page" is about a page the content log knows NOW: live, it is done
+    // (techand.ai: "Fix the draft and run it again. Do not publish it as it is" stayed on a page published that afternoon); not live, the
+    // Content items below ask for exactly what is left ("Finish the draft by hand", "Publish the page"). One card, never a conflicting second
+    if ((fixDraft || a.type === 'publish') && a.keyword && ownPageFor(a.keyword)) continue;
     const cat: RecommendationCategory = a.source === 'ai_visibility' ? 'ai' : a.source === 'rank_tracker' ? 'rankings' : a.type === 'publish' || fixDraft ? 'content' : 'search';
     // never "Report the published URL" for a draft that failed its quality check, and never a fresh (paid) run of it either (E-QA,
     // 2026-10-21): the draft is finished by hand, so the button opens its report, where each bracket and what to do with it is listed
@@ -762,10 +787,12 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   // CR26 (INV_B #17): a rung our content log shows published (its ladder row not updated yet, or published at a copy address) is not the next rung
   const publishedRung = (ladderId: string, kw: string) => x.content.items.some((c) => isLive(c) && (!c.ladderId || c.ladderId === ladderId) && LRU.sameSearch(c.keyword, kw, site.country ?? ''));
   for (const l of x.rankings.ladders) {
-    const next = l.rungs.find((r) => r.status === 'planned' && !publishedRung(l.ladderId, r.keyword));
-    const lastDone = [...l.rungs].reverse().find((r) => r.status !== 'planned');
+    // TR28-B (H6 / L1): the page's state as the Pipeline reads it (the row's own status when it could not be read); a main page is "Main page"
+    const stOf = (r: (typeof l.rungs)[number]) => r.state ?? r.status;
+    const next = l.rungs.find((r) => stOf(r) === 'planned' && !publishedRung(l.ladderId, r.keyword));
+    const lastDone = [...l.rungs].reverse().find((r) => stOf(r) !== 'planned');
     if (next && lastDone)
-      add({ id: `rank:next:${l.ladderId}`, category: 'rankings', priority: 'medium', title: `Next rung of "${l.headKeyword}": ${next.keyword}`, detail: `Rung ${next.rung} of the ladder (${next.pageType || 'page'}). Each published rung adds internal links and topical authority for the head term. The pipeline writes it with the ladder's links and marks it, so the weekly pages move on.`, evidence: `${l.published} of ${l.pages} pages published`, action: { label: 'Open the ladder', page: `pipeline/ladders/${l.ladderId}` } });
+      add({ id: `rank:next:${l.ladderId}`, category: 'rankings', priority: 'medium', title: `Next ${next.rung >= 4 ? 'page' : 'rung'} of "${l.headKeyword}": ${next.keyword}`, detail: `${ladderStepName(next.rung)} of the ladder (${next.pageType || 'page'}). Each published page adds internal links and topical authority for the head term. The pipeline writes it with the ladder's links and marks it, so the weekly pages move on.`, evidence: `${l.live ?? l.published} of ${l.pages} pages published`, action: { label: 'Open the ladder', page: `pipeline/ladders/${l.ladderId}` } });
   }
   for (const k of x.rankings.keywords.filter((k) => k.previousPosition && k.latestPosition != null && (k.latestPosition === 0 || k.latestPosition - k.previousPosition >= 5)).slice(0, 3)) {
     if (settleGate(k.url, `refresh the page for "${k.keyword}"`, k.latestPosition) !== 'go') continue;   // CR26: a fall right after a change waits
