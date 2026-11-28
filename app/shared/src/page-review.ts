@@ -637,6 +637,60 @@ export function duplicateReasonProblem(reason: string): string {
   return '';
 }
 
+/**
+ * LR28 E (devaicon.com Issues-4 #4, 2026-11-28): the third answer to "this website already has a page for the same search": use THIS text as
+ * the new version of that page (no new run, nothing written again). Kept on the review row like the reason, under the same key, with
+ * `factKey` DUPLICATE_UPDATE and the page's address as its text; sent to the engine as `{ choice: 'update', url }`, which resolves the
+ * blocker and makes the final version an update of that page (its address, its slug, "This is a new version of <url>").
+ */
+export const DUPLICATE_UPDATE = 'update';
+const pageKeyDR = (u: string): string => u.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+/** LR28 E: the page an improve run was written for (the delivered `update`), offered first as "the new version of" it; null for a new page. */
+export function duplicateOwnPageOf(payload: P | null | undefined): { url: string; title: string } | null {
+  const p = payload ?? {};
+  const u = obj(p.update).url ? obj(p.update) : obj(obj(p.meta).update);
+  const url = s(u.url).trim();
+  return /^https?:\/\/[^\s]+$/i.test(url) ? { url, title: s(u.previous_title).trim() } : null;
+}
+/** The pages "use this text as the new version of" may name: the page the run was written for first, then the pages the check found. */
+export function duplicateChoicePages(payload: P | null | undefined): { url: string; title: string }[] {
+  const own = duplicateOwnPageOf(payload);
+  const found = duplicatePagesOf(payload);
+  if (!found.length) return [];
+  return own && !found.some((f) => pageKeyDR(f.url) === pageKeyDR(own.url)) ? [own, ...found] : found;
+}
+/** '' when `url` is one of the pages the check found for this search, else what is wrong (the engine refuses the same). */
+export function duplicateUpdateProblem(url: string, pages: { url: string }[]): string {
+  const u = (url ?? '').trim();
+  if (!/^https?:\/\/[^\s]+$/i.test(u)) return 'Choose the page this text replaces.';
+  if (!pages.some((p) => pageKeyDR(p.url) === pageKeyDR(u))) return 'Choose one of the pages we found for this search.';
+  return '';
+}
+/** The stored answer as the engine reads it: an update of a page, or the client's reason why this page differs. */
+export function duplicateDecisionFromAnswer(a: Pick<PageAnswer, 'factKey' | 'text'> | null | undefined): DuplicateDecision | null {
+  if (!a || typeof a.text !== 'string' || !a.text.trim()) return null;
+  return a.factKey === DUPLICATE_UPDATE ? { choice: 'update', url: a.text.trim() } : { choice: 'differs', reason: a.text };
+}
+
+/**
+ * LR28 E: the engine's content-log fields after a duplicate decision, so the publish check (engine and app) reads the page this text now
+ * updates. `update` -> that page (its address and last path segment as the slug); taking an update back -> the page the run itself was sent
+ * to improve (the delivered `update`, else nothing). A reason (`differs`) changes nothing here. Null when there is nothing to write.
+ */
+export function contentLogAfterDecision(payload: P | null | undefined, next: DuplicateDecision | null, previous: DuplicateDecision | null): { request_id: string; existing_page_url: string; existing_page_source: string; planned_slug: string } | null {
+  const p = payload ?? {};
+  const requestId = s(p.request_id).trim();
+  if (!requestId) return null;
+  const slugOf = (u: string): string => u.replace(/^https?:\/\/[^/?#]+/i, '').replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').filter(Boolean).pop() ?? '';
+  if (next?.choice === 'update' && next.url) return { request_id: requestId, existing_page_url: next.url, existing_page_source: 'client_update', planned_slug: slugOf(next.url) };
+  if (previous?.choice === 'update') {
+    const own = obj(p.update).url ? obj(p.update) : obj(obj(p.meta).update);
+    const url = s(own.url).trim();
+    return { request_id: requestId, existing_page_url: url, existing_page_source: url ? 'named' : '', planned_slug: url ? s(own.slug) || slugOf(url) : s(obj(p.meta).slug) };
+  }
+  return null;
+}
+
 /** The website's page(s) a delivered page duplicates, while that blocker is open on it (the original's list, else the version's own). */
 export function duplicatePagesOf(payload: P | null | undefined): { url: string; title: string }[] {
   const pr = pageRunOf(payload);
@@ -857,7 +911,10 @@ export interface PageReviewView {
    */
   duplicate?: {
     pages: { url: string; title: string }[];
-    decision: { choice: 'differs'; reason: string; at: string; by: string | null } | null;
+    /** LR28 E: `update` = use this text as the new version of `url` (one of `pages`); `differs` = the client's reason */
+    decision: { choice: 'differs' | 'update'; reason: string; url?: string; at: string; by: string | null } | null;
+    /** LR28 E: the page this text was written for (an improve run), offered first as "Use it as the new version of"; null for a new page */
+    improves?: { url: string; title: string } | null;
     rewrite: { keyword: string; pageType: string; country: string };
   } | null;
   /**

@@ -14,7 +14,7 @@ import { ChartCard, TimeSeriesChart } from '@/components/charts';
 import { CountUp, HeroStat, Stagger } from '@/components/insight';
 import { absolutePageUrl, ArticleViewer, findPlaceholders } from './article';
 import { CmsPublishPanel } from './CmsPublish';
-import { aiTargetInput, cleanMetaDescription, deliveryOf, draftNextStep, gradeDisplay, holdButtons, holdLadderLine, holdOf, holdTitle, ladderInputOf, ownerEdits, PAGE_TYPE_VALUES, pageUpdateOf, payloadKeepsPageSearch, updateHeadline, type AiTargetInput, type HoldInfo } from '@seo/shared';
+import { aiTargetInput, cleanMetaDescription, deliveryOf, duplicateOwnPageOf, duplicatePagesOf, pathOfUrl, draftNextStep, gradeDisplay, holdButtons, holdLadderLine, holdOf, holdTitle, ladderInputOf, ownerEdits, PAGE_TYPE_VALUES, pageUpdateOf, payloadKeepsPageSearch, updateHeadline, type AiTargetInput, type HoldInfo } from '@seo/shared';
 import { RungTip, UpdateBanner } from '@/components/site/PageUpdate';
 import { DeliveryCallout, PageReview } from './review/ReviewPanels';
 import { Block, Bullets, Chips, Facts, has, CreditsCard, n, num, obj, objs, str, strs, usd, verdictLabel, type P } from './kit';
@@ -119,8 +119,17 @@ export function ContentReport({ report }: { report: ReportDetail }) {
   );
   // with the delivered status, publishing follows the approval (the review's last card); the hero leads to the questions instead
   const publishLink = hasDelivery ? null : publishLinkEl;
+  // LR28 E (devaicon.com Issues-4 #4): a page held because the website already has a page for the same search leads with the way out: use
+  // this text as the new version of the page it was written for (or the page the check found; the review's first choice, no new run),
+  // never only "Answer N questions"
+  const dupPages = useMemo(() => (hasDelivery ? duplicatePagesOf(p) : []), [hasDelivery, p]);
+  const dupLink = dupPages.length > 0 && can('member') && (
+    <ButtonLink to="#duplicate" variant="primary" size="sm" icon={<ArrowRight className="size-4" />}>
+      Make it the new version of {pathOfUrl((duplicateOwnPageOf(p) ?? dupPages[0]!).url)}
+    </ButtonLink>
+  );
   const questionsLink = hasDelivery && delivery.questionCount > 0 && (
-    <ButtonLink to="#questions" variant="primary" size="sm" icon={<ListChecks className="size-4" />}>
+    <ButtonLink to="#questions" variant={dupLink ? 'secondary' : 'primary'} size="sm" icon={<ListChecks className="size-4" />}>
       Answer {delivery.questionCount} {delivery.questionCount === 1 ? 'question' : 'questions'}
     </ButtonLink>
   );
@@ -190,8 +199,11 @@ export function ContentReport({ report }: { report: ReportDetail }) {
           ) : undefined
         }
         actions={
-          questionsLink ? (
-            questionsLink
+          dupLink || questionsLink ? (
+            <>
+              {dupLink}
+              {questionsLink}
+            </>
           ) : hasDelivery ? undefined : publishLink || writeLink ? (
             <>
               {publishLink}

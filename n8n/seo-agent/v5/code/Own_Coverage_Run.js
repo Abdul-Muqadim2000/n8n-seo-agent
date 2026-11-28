@@ -40,7 +40,9 @@ const pageFields = !takePA ? {} : (() => { const o = {}; page_action.applied = t
   if (page_action.action === 'improve' && !S0(item.existing_page_url)) { o.existing_page_url = page_action.existing_url; o.existing_page_source = page_action.source; }
   // REVIEW_ENGINE H2 b: a named page another search owns is not rewritten: the run writes a page of its own and says why (the app warned)
   else if (page_action.owner_refused && S0(item.existing_page_url) && page_action.action === 'new') { o.existing_page_url = ''; o.existing_page_source = ''; o.existing_page_refused = page_action.owner_refused; }
-  else if (page_action.action === 'improve' && S0(item.existing_page_url) && LRU.urlKey(page_action.existing_url) !== LRU.urlKey(S0(item.existing_page_url))) { o.existing_page_url = page_action.existing_url; o.existing_page_source = 'named'; }   // a named copy / a page merged into another: the kept page is improved
+  // LR28 E (section 212): the page the caller named is not the page for this search by the last check's rule, another live page is: that page
+  // is improved at its own address (page_action.search_page says which and why), the named page stays as it is
+  else if (page_action.action === 'improve' && S0(item.existing_page_url) && LRU.urlKey(page_action.existing_url) !== LRU.urlKey(S0(item.existing_page_url))) { o.existing_page_url = page_action.existing_url; o.existing_page_source = page_action.source === 'search_page' ? 'search_page' : 'named'; if (page_action.search_page) o.existing_page_planned = S0(item.existing_page_url); }   // a named copy / a page merged into another: the kept page is improved
   else o.existing_page_source = S0(item.existing_page_url) ? 'named' : '';
   if (S0(item.ladder_id) && page_action.url && LRU.urlKey(page_action.url) !== LRU.urlKey(item.ladder_target_url)) { o.ladder_target_url = page_action.url; o.ladder_target_url_planned = S0(item.ladder_target_url); }
   return o; })();

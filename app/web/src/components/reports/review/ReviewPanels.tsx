@@ -8,6 +8,7 @@ import {
   duplicateReasonProblem,
   formatCredits,
   OWN_WORDS_NOTE,
+  pathOfUrl,
   prefilledAnswer,
   REVIEW_STAGE_LABEL,
   REVIEW_STAGE_TONE,
@@ -138,16 +139,26 @@ export function DuplicateCard({ view }: { view: PageReviewView }) {
   const save = useDuplicateDecision(org.id, view.reportId);
   const d = view.duplicate!;
   const first = d.pages[0]!;
-  const [reason, setReason] = useState(d.decision?.reason ?? '');
+  const [reason, setReason] = useState(d.decision?.choice === 'differs' ? d.decision.reason : '');
   const ids = useId();
   const editable = can('member') && !view.approval;
   const problem = duplicateReasonProblem(reason);
-  const dirty = reason.trim() !== (d.decision?.reason ?? '').trim();
+  const dirty = reason.trim() !== (d.decision?.choice === 'differs' ? d.decision.reason : '').trim();
   const send = async (choice: 'differs' | null) => {
     try {
       await save.mutateAsync(choice ? { choice, reason: reason.trim() } : { choice: null });
       if (!choice) setReason('');
-      toast.success(choice ? 'Reason saved' : 'Reason taken back', { description: choice ? 'Make the final version to apply it.' : 'The page waits for your choice again.' });
+      toast.success(choice ? 'Reason saved' : 'Choice taken back', { description: choice ? 'Make the final version to apply it.' : 'The page waits for your choice again.' });
+    } catch (e) {
+      toastError(e);
+    }
+  };
+  // LR28 E (devaicon.com Issues-4 #4): use this text as the new version of the page we found, with no new run
+  const chosenUpdate = d.decision?.choice === 'update' ? d.decision.url ?? '' : '';
+  const chooseUpdate = async (url: string) => {
+    try {
+      await save.mutateAsync({ choice: 'update', url });
+      toast.success('Saved', { description: 'Make the final version to apply it. It will say where to publish it.' });
     } catch (e) {
       toastError(e);
     }
@@ -167,9 +178,38 @@ export function DuplicateCard({ view }: { view: PageReviewView }) {
             </li>
           ))}
         </ul>
+        <div className="mt-4 rounded-xl border border-accent/40 bg-surface p-4">
+          <h3 className="font-display text-[15px] font-semibold text-ink">Use this text as the new version of your page</h3>
+          <p className="mt-1 text-[13px] leading-snug text-ink-2">
+            Nothing is written again. The final version says it replaces the text of the page you choose, at that page&apos;s own address.
+            {d.improves ? ` This text was written for ${pathOfUrl(d.improves.url)}.` : ''}
+          </p>
+          {chosenUpdate ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-ink-2 [overflow-wrap:anywhere]">
+              <span>
+                You chose: new version of <ExternalLink href={chosenUpdate}>{pathOfUrl(chosenUpdate)}</ExternalLink>. Make the final version to apply it.
+              </span>
+              {editable && (
+                <Button size="sm" variant="ghost" onClick={() => send(null)}>
+                  Take this choice back
+                </Button>
+              )}
+            </div>
+          ) : (
+            editable && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {[...(d.improves ? [d.improves] : []), ...d.pages.filter((p) => !d.improves || pathOfUrl(p.url) !== pathOfUrl(d.improves.url))].map((p, i) => (
+                  <Button key={p.url} size="sm" variant={i === 0 ? 'primary' : 'secondary'} icon={<ArrowRight className="size-4" />} loading={save.isPending} onClick={() => chooseUpdate(p.url)}>
+                    Use it as the new version of {pathOfUrl(p.url)}
+                  </Button>
+                ))}
+              </div>
+            )
+          )}
+        </div>
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <div className="rounded-xl border border-line bg-surface p-4">
-            <h3 className="font-display text-[15px] font-semibold text-ink">Update your page instead</h3>
+            <h3 className="font-display text-[15px] font-semibold text-ink">Or write it again as an update</h3>
             <p className="mt-1 text-[13px] leading-snug text-ink-2">
               We write a new version of your page at its own address, so it keeps what it has already earned. This is a new page, priced on the next screen.
             </p>
@@ -197,7 +237,7 @@ export function DuplicateCard({ view }: { view: PageReviewView }) {
                 <Button size="sm" variant="secondary" disabled={!dirty || !!problem} loading={save.isPending} onClick={() => send('differs')}>
                   Save my reason
                 </Button>
-                {d.decision && (
+                {d.decision?.choice === 'differs' && (
                   <Button size="sm" variant="ghost" onClick={() => send(null)}>
                     Take my reason back
                   </Button>
@@ -205,7 +245,7 @@ export function DuplicateCard({ view }: { view: PageReviewView }) {
               </div>
             </fieldset>
             <p className="mt-1.5 min-h-4 text-xs text-ink-3" role="status" aria-live="polite">
-              {d.decision && !dirty ? `Saved ${fmtDateTime(d.decision.at)}${byPerson(view, d.decision.by)}. Make the final version to apply it.` : ''}
+              {d.decision?.choice === 'differs' && !dirty ? `Saved ${fmtDateTime(d.decision.at)}${byPerson(view, d.decision.by)}. Make the final version to apply it.` : ''}
             </p>
           </div>
         </div>

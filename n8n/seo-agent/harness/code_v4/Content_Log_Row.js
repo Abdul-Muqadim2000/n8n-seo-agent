@@ -68,6 +68,8 @@ const namedC = String(d.existing_page_url || '').trim();
 const pvExisting = PVH.existing_page_action === 'improve' && PVH.existing_page && String(PVH.existing_page.url || '').trim() ? String(PVH.existing_page.url).trim() : '';
 const decided = (() => {
   if (heldRun || unreadRun) return { url: '', source: '' };
+  // LR28 E (section 212): the run's page action moved the improvement to the page that holds this search (search_page): that page is recorded
+  if (PAC && PAC.applied && PAC.action === 'improve' && PAC.search_page && String(PAC.existing_url || '').trim()) return { url: String(PAC.existing_url).trim(), source: 'search_page' };
   if (namedC) return { url: namedC, source: 'named' };
   if (PAC && PAC.applied && PAC.action === 'improve' && String(PAC.existing_url || '').trim()) return { url: String(PAC.existing_url).trim(), source: String(PAC.source || '') || 'found' };
   if (pvExisting) return { url: pvExisting, source: String((PVH.existing_page || {}).source || '') === 'provided' ? 'named' : 'found' };

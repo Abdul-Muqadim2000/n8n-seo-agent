@@ -14504,6 +14504,20 @@ assert code('Publish Check').count('const LP = (() => {') == 1 and 'const LPF = 
 open(os.path.join(OUT_CODE, '_link_pick.js'), 'w').write("// harness shim (written by build_v4.py section 213): the LP kit, { fn, args } -> { r }\n" + LP_SRC213
     + "\nreturn $input.all().map(i => { const j = i.json || {}; return { json: { r: LP[j.fn].apply(null, j.args || []) } }; });\n")
 log('Every page suggests its own internal links (LR28-L, section 213): one kit v5/code/_link_pick.js (LP) ranks the site\'s pages for the page being written (address and title words, rare words weigh more), leaves out the page itself, its copies, redirected or gone pages and pages with no topic, shares pages out across a ladder\'s pages (at most 2 of a sibling\'s kept), keeps one contact page; Collect Site URLs, Parse Brief and Content QA apply it; the Strategy Brief prompt reads the ordered list')
+# LR28 E (2026-11-28, build section 212; devaicon.com Issues-4 #4, content log 79, exec 19162): ONE page decision for an improve run, made
+# BEFORE writing by the rule the last check holds a page with. The cadence's AI-ranking refresh named the folder page
+# /capabilities/open-edx-services for "open edx customization services"; the late duplicate check (DUP.targets in Originality Check) then
+# found the child page whose title is that search and held the finished page. SP.pageAction now asks DUP.targets (same options) when it
+# decides the page to improve: a page that is not a page for the search gives way to the live page that is (page_action.search_page), which
+# Own Coverage (Run) hands on as the run's existing page and Content Log Row records (existing_page_source 'search_page').
+# =============================================================================
+assert code('Own Coverage (Run)').count('const DUP = (() => {') == 0, 'section 212: Own Coverage (Run) already carries DUP'
+setcode('Own Coverage (Run)', DUP_SRC153.rstrip('\n') + '\n' + code('Own Coverage (Run)'))
+assert code('Own Coverage (Run)').count('const DUP = (() => {') == 1 and code('Own Coverage (Run)').index('const DUP = (() => {') < code('Own Coverage (Run)').index('SP.pageAction({'), 'section 212: DUP must be declared before Own Coverage (Run) decides the page'
+assert "typeof DUP === 'object' && DUP && typeof DUP.targets === 'function'" in code('Own Coverage (Run)') and 'search_page, search_holder:' in code('Own Coverage (Run)') and 'SP.searchHolder = (o) =>' in code('Own Coverage (Run)'), 'section 212: SP.pageAction does not ask the one holder rule'
+assert 'const HOLD_OC = (MODEL && improving) ? SP.searchHolder(' in code('Originality Check') and 'SP.searchHolder = (o) =>' in code('Originality Check'), 'section 212: the last check does not ask the one holder rule (plan and hold would disagree again)'
+assert "page_action.source === 'search_page' ? 'search_page' : 'named'" in code('Own Coverage (Run)') and "PAC.search_page && String(PAC.existing_url" in code('Content Log Row'), 'section 212: the decided page does not travel to the run and the content log'
+log('One page decision before writing (LR28 E, section 212): SP.searchHolder (the pages the title rule finds and the page improved; the page Google shows most first, then indexed, then the ladder\'s page, titles only as a tie-break; a page another search owns is never one) is asked by the plan (SP.pageAction) and the last check (Originality Check): an improve run is held only by a page that holds the search more, a weaker page is advice, and a page that holds it more is improved at its own address (search_page, recorded on the content log)')
 
 # =============================================================================
 # 9. WRITE
