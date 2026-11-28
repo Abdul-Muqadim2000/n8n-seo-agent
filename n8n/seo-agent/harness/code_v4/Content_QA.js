@@ -8,7 +8,7 @@
 // call to action, and orders the rest by a per-page key so two pages with nothing closer never get the same list. LP.filter applies the
 // same rule to the brief's own picks (no excluded target, no target or anchor twice, the shared cap). Pure, deterministic.
 const LP = (() => {
-  const CFG = { max: 40, shared_cap: 2, status_days: 14 };   // status_days: DUP's freshness rule (a 3xx / 404 reading older than 14 days is not trusted)
+  const CFG = { max: 40, shared_cap: 2, status_days: 14 };   // status_days: DUP's freshness rule, for redirects (a 3xx reading older than 14 days is not trusted; a 404 / 410 is)
   const S = (v) => String(v == null ? '' : v).trim();
   const pathOf = (u) => { let p = S(u); if (/^https?:\/\//i.test(p)) p = p.replace(/^https?:\/\/[^\/?#]+/i, ''); p = p.split('#')[0].split('?')[0].replace(/\/+$/, '').toLowerCase(); return p || '/'; };
   const STOP = new Set(['the', 'a', 'an', 'and', 'or', 'of', 'for', 'to', 'in', 'on', 'with', 'by', 'at', 'from', 'your', 'our', 'is', 'are', 'how', 'what', 'why', 'vs', 'best', 'top', 'page', 'html', 'php', 'index', 'home', 'www', 'com']);
@@ -21,6 +21,7 @@ const LP = (() => {
   // careers / jobs folder (job posts) and the blog's tag / author / category lists; and never a page whose word is in this page's own search
   // ("security" for a page about security)
   const UTILITY = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:(?:privacy(?:-policy)?|terms(?:-[a-z-]+)?|cookies?(?:-policy)?|legal|security|login|log-in|signin|sign-in|signup|register|cart|checkout|account|search|feed|sitemap|imprint|disclaimer|accessibility|thank-you)$|(?:careers?|jobs)(?:\/|$))|\/(?:tag|tags|author|category)\/|\/wp-/i;
+  const JOBS = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:careers?|jobs|vacancies)(?:\/|$)/i;
   const CTA = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:contact(?:-us)?|get-in-touch|book(?:-a-call|-a-demo)?|request-a-quote|quote)$/i;
   const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h; };
   // LR28-L follow-up: a 3xx is a MOVE only when it goes to another page. An address on the site's twin host (bare vs www) that redirects is
@@ -51,7 +52,13 @@ const LP = (() => {
       const n = !o ? { ...p } : (st && (!ost || S(p.status_at) > S(o.status_at))) ? { ...o, ...p } : { ...o };
       if (o) { if (!S(n.title)) n.title = S(p.title) || S(o.title); if (!S(n.h1)) n.h1 = S(p.h1) || S(o.h1); }
       byPath.set(k, n); }
-    const rows = [...byPath.values()].map(p => { const n = Number(p.http_status) || 0; return n >= 300 && n < 500 && !freshAt(p.status_at) ? { ...p, http_status: 0, status_note: 'stale' } : p; });
+    // re-review N2: the 14-day rule applies to redirects only (the page watch re-reads them); a 404 / 410 stays gone at any age (the inventory
+    // does not re-read it) unless the sitemap dates the page AFTER that reading (republished)
+    const after = (a, b) => { const x = Date.parse(S(a)), y = Date.parse(S(b)); return Number.isFinite(x) && Number.isFinite(y) && x > y; };
+    const rows = [...byPath.values()].map(p => { const n = Number(p.http_status) || 0;
+      if (n >= 300 && n < 400 && !freshAt(p.status_at)) return { ...p, http_status: 0, status_note: 'stale' };
+      if ((n === 404 || n === 410) && after(p.lastmod, p.status_at)) return { ...p, http_status: 0, status_note: 'republished' };
+      return p; });
     // review L1 (LR28): the shared copy rule (LRU.copyOf: "-2" / "-copy" / "-old" ... of a page the site has, titles checked), inlined beside LP
     const known = rows.map(p => ({ url: S(p.url), title: S(p.title) }));
     const copyOf = (u) => (typeof LRU !== 'undefined' && LRU.copyOf) ? LRU.copyOf(u, known) : '';
@@ -97,7 +104,7 @@ const LP = (() => {
           continue; }
         url = canon ? 'https://' + canon + rawPath(url) : url;   // the same page on its twin host: kept, at the canonical address
       }
-      if (UTILITY.test(path) && !toks(path).some(t => kwTok.includes(t))) { out('no_topic'); continue; }
+      if (JOBS.test(path) || (UTILITY.test(path) && !toks(path).some(t => kwTok.includes(t)))) { out('no_topic'); continue; }   // re-review N3: a job post is never a link target, whatever its words
       const title = S(p.title || p.h1).split(/\s+[|\u2013\u2014-]\s+/)[0];
       docs.push({ url, path, title, t: new Set([...toks(path), ...toks(title)]), cta: CTA.test(path) });
     }

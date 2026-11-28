@@ -14439,7 +14439,7 @@ const metaLP = new Map(((SITE_MODEL && Array.isArray(SITE_MODEL.pages)) ? SITE_M
 const ownLP = [ctx.existing_page_url, ctx.ladder_target_url].filter(Boolean);   // the page this run writes over (named, or the ladder's address); a sitemap guess (existing_page.source 'sitemap') is not proof it is this page
 const sibsLP = [...(ctx.ladder_links || []), ...(ctx.planned_link_targets || [])].map(l => l && (l.keyword || l.about)).filter(Boolean);
 const LPK = LP.pick({ keyword: ctx.keyword, own: ownLP, siblings: sibsLP, max: 40, canonical_host: (SITE_MODEL && SITE_MODEL.canonical_host) || '',
-  pages: pages.map(p => { const m = metaLP.get(LP.pathOf(p.url)) || {}; return { url: p.url, title: m.title || m.h1 || '', h1: m.h1 || '', http_status: m.http_status || 0, status_at: m.status_at || '' }; }) });
+  pages: pages.map(p => { const m = metaLP.get(LP.pathOf(p.url)) || {}; return { url: p.url, title: m.title || m.h1 || '', h1: m.h1 || '', http_status: m.http_status || 0, status_at: m.status_at || '', lastmod: m.lastmod || '' }; }) });
 const blockedLP = new Set(LP.blocked(LPK.excluded));
 const candidates = LPK.candidates;
 """)
@@ -14492,7 +14492,7 @@ if (ladder) for (const l of ladders.filter(l => normD(l.domain) === domain && l.
 // Before, every page got the pages with the most impressions (devaicon: the same customer-service article on 17 of 18 pages).
 const ladderSibsPC = ladder ? ladders.filter(l => normD(l.domain) === domain && l.ladder_id === ladder.ladder_id && l.keyword !== ladder.keyword) : [];
 const imprPC = new Map([...pageScore.values()].map(s => [LP.pathOf(s.page), s.impressions]));
-const pagesPC = [...rowsOf('Load Pages (Published)').filter(p => p && p.url && (!p.site_id || p.site_id === site_id)).map(p => ({ url: String(p.url), title: String(p.title || p.h1 || ''), h1: String(p.h1 || ''), http_status: Number(p.http_status) || 0, status_at: String(p.status_at || '') })),   // LP merges rows per address (newest reading wins, review M2)
+const pagesPC = [...rowsOf('Load Pages (Published)').filter(p => p && p.url && (!p.site_id || p.site_id === site_id)).map(p => ({ url: String(p.url), title: String(p.title || p.h1 || ''), h1: String(p.h1 || ''), http_status: Number(p.http_status) || 0, status_at: String(p.status_at || ''), lastmod: String(p.lastmod || '') })),   // LP merges rows per address (newest reading wins, review M2)
   ...[...pageScore.values()].map(s => ({ url: s.page, title: '' })), ...ladderSibsPC.filter(l => l.target_url).map(l => ({ url: l.target_url, title: '' }))];   // LP keeps the first row of an address (the inventory's, with its title and status)
 const LPF = LP.pick({ keyword: kw, own: [url, (log && log.existing_page_url) || ''], siblings: ladderSibsPC.map(l => l.keyword), pages: pagesPC, max: 40 });
 const blockedPC = new Set(LP.blocked(LPF.excluded));
