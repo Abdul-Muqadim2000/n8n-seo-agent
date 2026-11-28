@@ -553,7 +553,7 @@ describe('a live page: readings after it went live, its own Search Console figur
 
   it('says how we check, and both readings in one sentence when Search Console shows the page near the top', () => {
     const d = build();
-    expect(d.headNote).toMatch(/^Search Console shows this page at about #10 on average \(1 time shown, every search and place, last 28 days\), while our check of "ai automation services pakistan" did not find it in the top 50/);
+    expect(d.headNote).toMatch(/^Search Console shows this page at an average position of 10 \(1 time shown, every search and place, last 28 days\), while our check of "ai automation services pakistan" did not find it in the top 50/);
     expect(d.headNote).toContain('We check Google Pakistan (google.com.pk), desktop, not signed in; last checked 8 Nov 2026.');
     expect(d.headNote).not.toMatch(/[\u2014\u2018\u2019\u201c\u201d\u2026]/);
   });

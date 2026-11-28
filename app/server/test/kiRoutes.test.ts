@@ -651,7 +651,7 @@ describe('CR17-F: Site settings saves the one list', () => {
       comp('nova-a.example', 'removed.example', { status: 'chosen', status_by: 'user', market: 'SA-en' }),
       comp('nova-a.example', 'other.example', { status: 'watch', status_by: 'user' }),
     ];
-    const r = await kiData.syncSettingsCompetitors(SITES[SITE_A] as never, ['d1.example', 'kept.example', 'back.example']);
+    const r = await kiData.syncSettingsCompetitors(SITES[SITE_A] as never, ['d1.example', 'kept.example', 'back.example'], ['d1.example', 'kept.example', 'removed.example']);   // TR28-D H8: only a domain the person saw and removed goes to watch
     expect(r).toEqual({ watched: ['removed.example'], chosen: ['back.example'] });
     expect(st.sent).toEqual([
       expect.objectContaining({ action: 'ki_competitor', comp_domain: 'removed.example', status: 'watch', market: 'SA-en' }),

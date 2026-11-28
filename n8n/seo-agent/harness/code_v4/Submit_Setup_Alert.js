@@ -2585,7 +2585,7 @@ const IX = (() => {
         : 'Google did not come even after you asked, so it does not see the page as important yet: link it from your home page or main menu, and get a link from another website.')
       : first === 'weak_links' ? (dp === 1 ? 'Only your home page links here: also link it from related pages.'
         : n === 0 ? 'No page of your website links here that we could find: link it from your home page or main menu.'
-        : 'Only ' + n + ' page(s) link here and your home page does not: link it from your home page or main menu.')
+        : 'Only ' + n + (n === 1 ? ' page links' : ' pages link') + ' here and your home page does not: link it from your home page or main menu.')   // TR28 L2: never "page(s)"
       : first === 'short_page' ? 'The page is short (' + n0(r.words) + ' words): add what a buyer needs to know' + (frz ? ' after Google\'s current update finishes.' : '.')
       : first === 'not_in_sitemap' ? 'Add it to your sitemap.'
       : first === 'sitemap_no_dates' ? 'Add the date each page last changed to your sitemap.'

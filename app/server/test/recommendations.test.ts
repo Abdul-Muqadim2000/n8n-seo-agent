@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { queueOrder, type SiteTask } from '@seo/shared';
+import { orderBandOf, queueOrder, type SiteTask } from '@seo/shared';
 import type { SiteRow } from '../src/db/schema';
 import { actionFromApiBody, recommend, type SiteBundle } from '../src/services/recommendations';
 
@@ -53,7 +53,7 @@ describe('recommend', () => {
         },
       }),
     ).filter((r) => r.id.startsWith('tech:'));
-    expect(recs[0].evidence).toBe('4 page(s) affected');
+    expect(recs[0].evidence).toBe('4 pages affected')   // TR28-H L2: one plural rule;
   });
 
   it('a healthy, fully set-up site gets no setup nagging', () => {
@@ -235,9 +235,13 @@ describe('recommend', () => {
   it('returns the one queue in its own order: blocking setup first, then by value, then whatever nothing measured', () => {
     const recs = recommend(site, bundle({ settings: { ...bundle().settings, readiness: { score: 20, missing: ['Author name'] } }, alerts: { alerts: [], checkins: [], checkinDue: true } }));
     expect(recs).toEqual(queueOrder(recs));
-    const band = (r: (typeof recs)[number]) => (r.score?.blocking ? 0 : r.score?.ranked ? 1 : 2);
+    // TR28-A (H3): a High item with no score sits in the ranked band, and inside a band every High comes before Medium / Low, then by value
+    const band = (r: (typeof recs)[number]) => (r.score?.blocking ? 0 : orderBandOf(r) === 'ranked' ? 1 : 2);
     expect(recs.map(band)).toEqual([...recs.map(band)].sort());
-    const values = recs.filter((r) => band(r) === 1).map((r) => (r.score && r.score.ranked ? r.score.value : 0));
+    const ranked = recs.filter((r) => band(r) === 1);
+    const hi = ranked.map((r) => (r.priority === 'high' ? 0 : 1));
+    expect(hi).toEqual([...hi].sort());
+    const values = ranked.filter((r) => r.priority !== 'high').map((r) => (r.score && r.score.ranked ? r.score.value : -1));
     expect(values).toEqual([...values].sort((a, b) => b - a));
   });
 

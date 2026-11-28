@@ -42,7 +42,7 @@ describe('R111: a draft that failed its quality check is never offered for publi
 
   it('the growth loop says "1 page to publish · 1 needs a fix" and names the draft with "finish it by hand", never "publish" or a re-run for it', () => {
     const st = publishStage(waitingPages([NOT_READY, READY], NOW), 0);
-    expect(st.headline).toBe('1 page(s) to publish · 1 needs a fix');
+    expect(st.headline).toBe('1 page to publish · 1 needs a fix')   // TR28-H L2: one plural rule;
     expect(st.state).toBe('attention');
     expect(st.detail).toContain('"ai consulting" did not pass the quality check: finish it by hand');
     expect(st.detail).not.toMatch(/run (it|them) again/);
