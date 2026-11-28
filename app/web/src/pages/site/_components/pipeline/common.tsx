@@ -32,7 +32,7 @@ import {
   Zap,
   Signpost,
 } from 'lucide-react';
-import { AUTOMATIONS, PAGE_TYPE_VALUES, type AutomationId, type LadderCard, type LadderMode, type LadderPageState, type LadderStatus, type PageType, type PlanType, type PipelineData, type RankPoint, type ThisWeekItem } from '@seo/shared';
+import { AUTOMATIONS, ladderStepName, PAGE_TYPE_VALUES, type AutomationId, type LadderCard, type LadderMode, type LadderPageState, type LadderStatus, type PageType, type PlanType, type PipelineData, type RankPoint, type ThisWeekItem } from '@seo/shared';
 import { Badge, type Tone } from '@/components/ui/badge';
 import { useSiteCtx } from '@/lib/context';
 import { siteTimezone } from '@/lib/cycle-day';
@@ -160,7 +160,7 @@ export const PLAN_HINT: Record<PlanType, string> = {
 /** "9-12" -> "9-12 months" */
 export const monthsText = (m: string | null | undefined) => (m ? `${m.replace('-', '-')} months` : '');
 
-export const rungLabel = (rung: number) => (rung >= 4 ? 'Main page' : `Rung ${rung}`);
+export const rungLabel = (rung: number) => ladderStepName(rung);   // TR28-B (L1): the one shared name
 
 // ---------- page states ----------
 export const PAGE_STATE: Record<LadderPageState, { label: string; tone: Tone; icon: ReactNode }> = {

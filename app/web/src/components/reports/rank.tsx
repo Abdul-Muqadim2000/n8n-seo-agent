@@ -37,7 +37,8 @@ export function RankTrackerReport({ report }: { report: ReportDetail }) {
   const { org, can } = useOrgCtx();
   const p = report.payload;
   const positions = objs(p.positions);
-  const rungs = objs(p.rungs);
+  // TR28-B (L1): only the steps this ladder has (the tracker lists levels 1-3 always; a plan that starts at level 2 showed an empty "Rung 1")
+  const rungs = objs(p.rungs).filter((r) => (num(r.pages) ?? 0) > 0);
   const gains = objs(p.gains);
   const drops = objs(p.drops);
   // B6-8 (W3-C): a five-place move is the page's OWN only when it beats the results page's churn; the engine lists those apart from the

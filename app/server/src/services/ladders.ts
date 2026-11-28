@@ -7,6 +7,7 @@ import {
   formatCredits,
   isWon,
   keywordTokens,
+  lastCheck,
   LADDER_SITE_ROW,
   ladderOverlaps,
   ladderStatus,
@@ -695,6 +696,8 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
       siteWaiting: pileup?.now ? pileup.waiting : 0,
       maxWaiting: pileup?.now ? pileup.max : 0,
       now,
+      // TR28-B (H6): the main keyword's newest check of any kind, so "not checked yet" is said only when it never was
+      headLast: lastCheck((pages.find((p) => norm(p.keyword) === norm(b.head)) ?? pages.find((p) => p.rung === 4))?.history ?? b.headChart),
     });
     const count = (st: LadderPageState) => pages.filter((p) => p.state === st).length;
     const counts = { total: pages.length, published: count('published'), waiting: count('waiting'), writing: count('writing'), planned: count('planned') + count('gated'), ...((k) => (k ? { leftOut: k } : {}))(count('stopped') + count('set_aside') + count('failed')) };
@@ -1188,4 +1191,18 @@ export async function ladderReports(org: OrgRow, site: SiteRow, ladderId: string
     .limit(60);
   const fm = await filesFor(rows.map((r) => r.id));
   return rows.map((r) => toReport(r, fm.get(r.id) ?? [], site.domain));
+}
+
+/**
+ * TR28-B (tester report 2026-11-28, H6 / M16): every ladder page as the Pipeline reads it (its state, its counted positions, whether its draft
+ * needs a fix), for a screen that reads the ladder rows itself. Rankings read the raw row status: a merged, stopped or failed rung showed as
+ * "Planned" with "Write page" (a paid page for a search another page already holds), a ladder counted 3 of 4 live where the Pipeline counted
+ * 4 of 4, and a main keyword checked only before its page went live showed that check's position. One rule now: buildLadders. Keyed
+ * `${ladderId}|${keyword, normalised}`. Pure.
+ */
+export function ladderPageViews(src: LadderSources, now = Date.now()): Map<string, LadderPage> {
+  const b = buildLadders(src, { dated: [], cadenceRuns: [], rankNextAt: null }, { now });
+  const out = new Map<string, LadderPage>();
+  for (const [id, d] of b.details) for (const p of d.pages) out.set(`${id}|${norm(p.keyword)}`, p);
+  return out;
 }

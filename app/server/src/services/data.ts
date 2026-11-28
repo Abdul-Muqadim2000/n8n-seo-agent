@@ -92,6 +92,7 @@ import {
   type Finding,
   type Ladder,
   type LadderRow,
+  type LadderSettingsRow,
   type MetricsPoint,
   type MonitorsRow,
   type KiCompetitorRow,
@@ -672,7 +673,7 @@ export function rankSeries(rows: RankHistoryRow[]): { history: RankPoint[]; late
   };
 }
 
-export async function rankingsData(site: SiteRow): Promise<RankingsData> {
+export async function rankingsData(site: SiteRow, org?: OrgRow): Promise<RankingsData> {
   const d = site.domain;
   const [ladderRows, history, profiles, rkMons, kiComps, planLogs, planPages] = await Promise.all([
     siteRows<LadderRow>('ladders', d, { max: 1000 }),
@@ -688,6 +689,9 @@ export async function rankingsData(site: SiteRow): Promise<RankingsData> {
   ]);
   const rkCtx = competitorSiteOf(site, Array.isArray(rkMons) ? rkMons[0] : undefined, kiComps);
   const planSrc = { ladders: ladderRows, logs: planLogs, pages: planPages, market: String(site.country ?? ''), domain: d };
+  // TR28-B (tester report 2026-11-28, H6 / M16): each rung's state and counted positions by the Pipeline's own rule (buildLadders); a failure
+  // to read the app's side leaves the row's own status (as before), never a broken page
+  const views = org && ladderRows.length ? await rungViewsOf(org, site, { ladders: ladderRows, history, logs: planLogs, inventory: planPages }).catch(() => null) : null;
   const improvesOf = (r: LadderRow): string => {
     if (!WRITABLE_RUNG.has(s(r.status))) return '';
     try {
@@ -717,6 +721,7 @@ export async function rankingsData(site: SiteRow): Promise<RankingsData> {
       .map((r) => {
         const hist = histBy.get(`${id}|${s(r.keyword).toLowerCase()}`) ?? [];
         const series = rankSeries(hist);
+        const v = views?.get(`${id}|${normKeyword(s(r.keyword))}`);
         return {
           serp: serpReading(hist, rkCtx),
           rung: n(r.rung),
@@ -735,6 +740,9 @@ export async function rankingsData(site: SiteRow): Promise<RankingsData> {
           bestPosition: series.best,
           lastChecked: series.lastChecked,
           history: series.history,
+          // TR28-B: the Pipeline's reading of this page: its state, and its position counted as the ladder card counts it (a check taken
+          // before the page went live stays in the chart, marked, and is never its position)
+          ...(v ? { state: v.state, ...(v.needsFix ? { needsFix: true } : {}), latestPosition: v.position, previousPosition: v.previousPosition, bestPosition: v.bestPosition, history: v.history } : {}),
         };
       });
     const first = rs[0];
@@ -746,6 +754,7 @@ export async function rankingsData(site: SiteRow): Promise<RankingsData> {
       pages: rungs.length,
       published: rungs.filter((r) => r.status === 'published' || r.pageExists).length,
       rungs,
+      ...(rungs.every((r) => r.state) ? { live: rungs.filter((r) => r.state === 'published').length } : {}),
     };
   });
   out.sort((a, c) => c.startDate.localeCompare(a.startDate));
@@ -2282,4 +2291,12 @@ export async function aiRankShadowData(site: SiteRow): Promise<{ settings: AiRan
     siteRows<AiRankRunRow>('aiRankRuns', site.domain, { sortBy: 'checked_at:desc', max: 8 }).catch(() => [] as AiRankRunRow[]),
   ]);
   return { settings: aiRankSettingsOf(mons[0] as unknown as Record<string, unknown>), weeks: aiRankShadowOf(runs) };
+}
+
+/** TR28-B (H6): the ladder pages of a website as the Pipeline reads them (services/ladders.ts ladderPageViews), from the rows Rankings already
+ *  holds plus the app's own side (reports, runs, pages found live) and the ladder settings. */
+async function rungViewsOf(org: OrgRow, site: SiteRow, rows: { ladders: LadderRow[]; history: RankHistoryRow[]; logs: ContentLogRow[]; inventory: SitePageRow[] }) {
+  const L = await import('./ladders');
+  const [app, settings] = await Promise.all([L.ladderAppSources(org, site), siteRows<LadderSettingsRow>('ladderSettings', site.domain, { max: 500 }).catch(() => [] as LadderSettingsRow[])]);
+  return L.ladderPageViews({ ...rows, queries: [], settings, ...app, siteCountry: String(site.country ?? '') });
 }

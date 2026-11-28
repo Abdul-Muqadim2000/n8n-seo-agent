@@ -22,7 +22,7 @@ import {
   Trophy,
   Signpost,
 } from 'lucide-react';
-import { CHANGE_TEST_METHOD, CHANGE_VERDICT_TONES, compactNumber, type LadderDetail, type LadderPage, type LadderTimelineEvent } from '@seo/shared';
+import { CHANGE_TEST_METHOD, CHANGE_VERDICT_TONES, compactNumber, ladderStepName, type LadderDetail, type LadderPage, type LadderTimelineEvent } from '@seo/shared';
 import { formatCredits } from '@/lib/credits';
 import { AnnotationLegend, ChartCard, LineageNote, Sparkline, TimeSeriesChart } from '@/components/charts';
 import { Badge } from '@/components/ui/badge';
@@ -333,7 +333,7 @@ function resultLines(l: LadderDetail): HistoryLine[] {
     const pages = (l.pages ?? []).filter((p) => p.rung === rung && p.history?.length && p.keyword !== l.head);
     if (!pages.length) continue;
     const best = [...pages].sort((a, b) => score(a) - score(b))[0];
-    lines.push({ key: `r${rung}`, label: `Rung ${rung}: ${best.keyword}`, history: best.history, slot: rung });
+    lines.push({ key: `r${rung}`, label: `${ladderStepName(rung)}: ${best.keyword}`, history: best.history, slot: rung });
   }
   return lines.slice(0, 5);
 }

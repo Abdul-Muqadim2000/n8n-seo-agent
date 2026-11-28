@@ -20,7 +20,7 @@ import { Chips, DataGate, FillHeight, Kind, Panel, RunAnalysisMenu, SectionHeadi
 import { plural, sortByDate, urlPath } from './_components/format';
 import { BUCKETS, bucketOf, moveOf, plotPos, posSort, posText, PositionMove, PositionPill, ranked, type Bucket } from './_components/positions';
 import { PositionHistoryCard, type HistoryLine } from './_components/history';
-import { ladderShape, MAIN_RUNG, rungName, rungView, type RungView } from './_components/rungs';
+import { ladderShape, MAIN_RUNG, rungName, rungViewOf, type RungView } from './_components/rungs';
 import { ChartTitle, DashSkeleton, HeroEyebrow } from './_components/visuals';
 import { NotCompetitorButton } from './_components/not-competitor';
 
@@ -309,7 +309,7 @@ function NextRung({ ladders, readiness }: { ladders: Ladder[]; readiness?: Ranki
   const { org, site, can, tool, page } = useSitePage();
   if (!can('member')) return null;
   const ready = readiness?.ready !== false;
-  const rungs = ladders.flatMap((l) => l.rungs.map((r) => ({ l, r, v: rungView(r.status, ready) })));
+  const rungs = ladders.flatMap((l) => l.rungs.map((r) => ({ l, r, v: rungViewOf(r, ready) })));
   const pick =
     rungs.find((x) => x.v.state === 'written') ??
     rungs.find((x) => x.v.state === 'fix') ??
@@ -347,12 +347,17 @@ function NextRung({ ladders, readiness }: { ladders: Ladder[]; readiness?: Ranki
             <ButtonLink to={page(readiness?.page ?? 'settings/profile')} size="sm" variant="secondary">
               {readiness?.page === 'settings/business' ? 'Add your business facts' : 'Add your author profile'}
             </ButtonLink>
+          ) : v.action === 'ladder' ? (
+            // TR28-B (M16): a ladder page is written from its ladder (Write now there says what it moves in the weekly run)
+            <ButtonLink to={paths.ladder(org.id, site.id, l.ladderId)} size="sm" variant="secondary">
+              Open the ladder
+            </ButtonLink>
           ) : (
             <ButtonLink to={write} size="sm" variant="secondary">
               {r.existingPageUrl ? 'Improve page' : 'Write page'}
             </ButtonLink>
           )}
-          <HeroLink to={paths.ladder(org.id, site.id, l.ladderId)}>Open the ladder</HeroLink>
+          {v.action !== 'ladder' && <HeroLink to={paths.ladder(org.id, site.id, l.ladderId)}>Open the ladder</HeroLink>}
         </>
       }
     />
@@ -423,13 +428,13 @@ function HistoryExplorer({ all, loading, className }: { all: Kw[]; loading: bool
 function rungStatus(v: RungView) {
   if (v.state === 'live') return <StatusBadge tone="good">{v.label}</StatusBadge>;
   if (v.state === 'fix') return <StatusBadge tone="critical">{v.label}</StatusBadge>;
-  if (v.state === 'written')
+  if (v.state === 'written' || v.state === 'writing')
     return (
       <Badge tone="accent" icon={<Loader className="size-3" aria-hidden />}>
         {v.label}
       </Badge>
     );
-  if (v.state === 'held' || v.state === 'set_aside')
+  if (v.state === 'held' || v.state === 'set_aside' || v.state === 'closed')
     return (
       <Badge tone="warning" icon={<Hourglass className="size-3" aria-hidden />}>
         {v.label}
@@ -449,7 +454,8 @@ export function LadderCard({ ladder, readiness, onHistory }: { ladder: Ladder; r
     return [...m.entries()].sort((a, b) => b[0] - a[0]);
   }, [ladder.rungs]);
   const top = Math.max(...ladder.rungs.map((r) => r.rung), 0);
-  const published = ladder.rungs.filter((r) => r.status === 'published').length;
+  // TR28-B (H6): live as the Pipeline counts it (the server's page states), the row's own status only when those could not be read
+  const published = ladder.live ?? ladder.rungs.filter(isLiveRung).length;
   const pages = ladder.pages || ladder.rungs.length;
   const inTop10 = ladder.rungs.filter((r) => ranked(r.latestPosition) && r.latestPosition <= 10).length;
 
@@ -479,7 +485,7 @@ export function LadderCard({ ladder, readiness, onHistory }: { ladder: Ladder; r
         <div className="flex w-full max-w-[240px] items-center gap-3 rounded-lg bg-surface-2/70 px-3 py-2.5">
           <ScoreRing
             label="Pages published"
-            value={pages ? ((ladder.published || published) / pages) * 100 : 0}
+            value={pages ? (published / pages) * 100 : 0}
             tone={published === pages && pages > 0 ? 'good' : 'accent'}
             display={`${published}/${pages}`}
             valueText={`${published} of ${pages} published`}
@@ -505,7 +511,7 @@ export function LadderCard({ ladder, readiness, onHistory }: { ladder: Ladder; r
           </div>
         </li>
         {groups.map(([rung, rows], gi) => {
-          const done = rows.every((r) => r.status === 'published');
+          const done = rows.every(isLiveRung);
           const months = rows.find((r) => r.months)?.months;
           return (
             <li key={rung} className="relative pb-5 pl-11 last:pb-0">
@@ -526,7 +532,7 @@ export function LadderCard({ ladder, readiness, onHistory }: { ladder: Ladder; r
                 </h4>
                 <span className="text-xs text-ink-3">
                   {months ? `aim: months ${months.replace('-', '-')} · ` : ''}
-                  {rows.filter((r) => r.status === 'published').length} of {rows.length} published
+                  {rows.filter(isLiveRung).length} of {rows.length} published
                 </span>
               </div>
               <ul className="mt-2 space-y-2">
@@ -538,7 +544,7 @@ export function LadderCard({ ladder, readiness, onHistory }: { ladder: Ladder; r
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-medium text-ink">{r.keyword}</span>
                           {r.pageType && <Kind>{r.pageType}</Kind>}
-                          {rungStatus(rungView(r.status, ready))}
+                          {rungStatus(rungViewOf(r, ready))}
                         </div>
                         {r.supporting.length > 0 && (
                           <div className="mt-1 text-xs text-ink-3">
@@ -548,14 +554,14 @@ export function LadderCard({ ladder, readiness, onHistory }: { ladder: Ladder; r
                         {r.targetUrl && (
                           <a href={r.targetUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-xs text-ink-3 hover:text-accent-text transition-colors duration-150 ease-brand">
                             {urlPath(r.targetUrl)}
-                            {!r.pageExists && r.status !== 'published' && <span>(planned URL)</span>}
+                            {!r.pageExists && !isLiveRung(r) && <span>(planned URL)</span>}
                             <ExternalIcon className="size-3 shrink-0" aria-hidden />
                           </a>
                         )}
                       </div>
                       <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
                         {r.history.length === 0 && r.latestPosition == null ? (
-                          <span className="text-xs text-ink-3">{r.status === 'published' ? `first check ${day.on}` : 'not ranked yet'}</span>
+                          <span className="text-xs text-ink-3">{isLiveRung(r) ? `first check ${day.on}` : 'not ranked yet'}</span>
                         ) : (
                           <>
                         <div className="text-right">
@@ -578,7 +584,7 @@ export function LadderCard({ ladder, readiness, onHistory }: { ladder: Ladder; r
                           {r.history.length > 0 && (
                             <Button variant="ghost" size="sm" onClick={() => onHistory(r)} aria-label={`Position history of ${r.keyword}`} icon={<History className="size-4" />} />
                           )}
-                          <RungAction r={r} v={rungView(r.status, ready)} can={can('member')} tool={tool} profileTo={page(readiness?.page ?? 'settings/profile')} ladderTo={detail} />
+                          <RungAction r={r} v={rungViewOf(r, ready)} can={can('member')} tool={tool} profileTo={page(readiness?.page ?? 'settings/profile')} ladderTo={detail} />
                         </div>
                       </div>
                     </li>
@@ -615,6 +621,12 @@ function RungAction({ r, v, can, tool, profileTo, ladderTo }: { r: LadderRung; v
         Finish your profile
       </ButtonLink>
     );
+  if (v.action === 'ladder')
+    return (
+      <ButtonLink to={ladderTo} size="sm" variant="secondary">
+        Open the ladder
+      </ButtonLink>
+    );
   if (v.action === 'report')
     return (
       <ButtonLink to={tool('published', { keyword: r.keyword, ...(r.targetUrl ? { publishedUrl: r.targetUrl } : {}) })} size="sm" variant="secondary">
@@ -628,6 +640,9 @@ function RungAction({ r, v, can, tool, profileTo, ladderTo }: { r: LadderRung; v
     </ButtonLink>
   );
 }
+
+/** TR28-B (H6): a ladder page that is live, by the Pipeline's state (the row's own status when the server could not read the state) */
+const isLiveRung = (r: Pick<LadderRung, 'status' | 'state'>): boolean => (r.state ? r.state === 'published' : r.status === 'published');
 
 /** G6: the labels of the latest reading; the stored item-type list of a check made before G6 is still shown */
 function featureChips(serp: SerpReading | null | undefined, fallback: string[]): string[] {
