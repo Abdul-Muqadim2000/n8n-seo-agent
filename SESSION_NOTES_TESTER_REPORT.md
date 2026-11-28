@@ -26,3 +26,17 @@ readiness LR28 + CR26, merged as PR #76 and deployed 2026-11-28 ~07:50 UTC). Rep
 | H | UI polish / accessibility / performance | ../alaventra-tr-h |
 
 ## Files changed (filled in at merge time)
+(Merged and integrated 2026-11-28.) 187 source files changed (generated workflows and harness/code_v4 rebuilt, not listed):
+`git diff --stat 2758eb0c..HEAD -- . ':!n8n/seo-agent/workflows' ':!n8n/seo-agent/harness/code_v4'`. By area:
+- app/shared: format.ts, tracked-keywords.ts, queue.ts, redirect-plan.ts (new), site-tasks.ts, indexing.ts, site-health.ts,
+  ai-visibility.ts, ai-detail.ts, backlinks.ts, link-status.ts, outreach.ts, page-review.ts, credit-forecast.ts, ki.ts, ladder-rules /
+  site-pages generated copies, + tests.
+- app/server: pipeline.ts, recommendations.ts, summaries.ts, data.ts, ladders.ts, runCredits.ts, runs.ts, siteTasks.ts, kiData.ts,
+  mail / outreach, + tests.
+- app/web: Overview, Rankings, Search & traffic, Indexing, Technical health, AI visibility, Competitors, Backlinks, Link building, Keyword
+  research, Content, Runs, reports, CompanyUnavailable, changelog 4.22, + tests.
+- engine: v5/code kits (_ladder_rules, _index_kit, _ai_entities, _outreach_kit, _fit_gate, ...), prompts (answer_analyst), build_v4.py
+  sections 216-221, harness scenarios_tr28_{a,b,d,e,f,g,i,k}.js.
+Conflicts resolved by hand: pipeline.ts (C credits + H plural + E engines + G prospects), summaries.ts, format.ts, web/src/lib/ki.ts,
+tracker.tsx; build_v4.py / scenarios_v5.js appended sections kept from both sides; generated files rebuilt once from merged sources.
+Deliverable: TESTER_REPORT_TRIAGE.md.
