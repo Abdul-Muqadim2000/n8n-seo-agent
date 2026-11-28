@@ -667,6 +667,19 @@ export const INDEX_COVERAGE_SCHEDULE: ScheduleInfo = {
 export const SCHEDULES: ScheduleInfo[] = [...AUTOMATIONS, PAGE_WATCH_SCHEDULE, INDEX_COVERAGE_SCHEDULE];
 
 /**
+ * The website's own cycle day (the AI Pulse leaves it out): its zone and weekday, Monday for a website with no cycle yet. True when a
+ * daily schedule with `skipCycleDay` does NOT run for the website at that moment. LR28-U (issue 3): the Pipeline uses the same rule so a
+ * pulse running for other websites on this website's cycle day is not shown as "running now" here.
+ */
+export function skipsCycleDay(s: AutomationInfo['schedule'], at: number, site?: CycleIntent | null): boolean {
+  if (!(s.kind === 'daily' && s.skipCycleDay)) return false;
+  const siteRead = site ? readCycleIntent(site) : null;
+  const zone = siteRead?.tz ?? (site && isValidTimezone(site.tz) ? site.tz : ENGINE_TIMEZONE);
+  const wd = siteRead ? siteRead.weekday : 1;
+  return localDateOf(zone, at).weekday === wd;
+}
+
+/**
  * The next time a schedule runs after `from` (DST-safe, no libraries). `daily` / `weekly` / `monthly` fire on the engine's clock `tz`. A
  * `cycle` job runs in the website's own cycle (`site`: its seo_cycles row as an intent, or the app's anchor and zone): its next cycle's
  * due time, the next MONTHLY cycle for a monthly-only job; null without a site (the job has no shared slot any more). A daily schedule
@@ -693,14 +706,7 @@ export function nextScheduledRun(s: AutomationInfo['schedule'], tz: string, from
     const first = guess - offset(new Date(guess));
     return new Date(guess - offset(new Date(first)));
   };
-  // the website's own cycle day (the AI Pulse leaves it out): its zone and weekday, Monday for a website with no cycle yet
-  const siteRead = s.kind === 'daily' && s.skipCycleDay ? (site ? readCycleIntent(site) : null) : null;
-  const skipDay = (at: Date) => {
-    if (!(s.kind === 'daily' && s.skipCycleDay)) return false;
-    const zone = siteRead?.tz ?? (site && isValidTimezone(site.tz) ? site.tz : ENGINE_TIMEZONE);
-    const wd = siteRead ? siteRead.weekday : 1;
-    return localDateOf(zone, at.getTime()).weekday === wd;
-  };
+  const skipDay = (at: Date) => skipsCycleDay(s, at.getTime(), site);
   const today = parts(from);
   for (let i = 0; i < 70; i++) {
     const day = new Date(Date.UTC(today.y, today.m - 1, today.d + i));

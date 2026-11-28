@@ -12,6 +12,7 @@ import {
   aiPulseQuestions,
   estimateAiPanelCost,
   nextScheduledRun,
+  skipsCycleDay,
   // G12 / G29 (2026-10-13, FIX_PLAN): the ladder's chart marks, its page-change readings and the lineage of its numbers
   buildAnnotations,
   pageChangeTests,
@@ -36,6 +37,7 @@ import {
   type AutopilotRowId,
   type MonitorsRow,
   type AutomationStatus,
+  type CycleIntent,
   type AiTargetRow,
   type PageWatchRow,
   type ContentLogRow,
@@ -260,6 +262,20 @@ export function cycleRunning(jobs: CycleJobRow[], currentKey: string): PipelineD
   return jobs
     .filter((j) => String(j.cycle_key) === currentKey && (j.status === 'starting' || j.status === 'running') && AUTOMATIONS.some((a) => a.schedule.kind === 'cycle' && a.schedule.job === j.job))
     .map((j) => ({ automation: AUTOMATIONS.find((a) => a.schedule.kind === 'cycle' && a.schedule.job === j.job)!.id, startedAt: String(j.started_at || j.updated_at) }));
+}
+
+/**
+ * LR28-U (client report 2026-11-28, issue 3: "like all the features are running"): what runs now FOR THIS WEBSITE. A check counts only
+ * while it is on here, and one scheduled execution covers every website, so the daily AI pulse running on this website's own cycle day
+ * (when it skips this website, Pulse_Plan.js) is not "running now" here. One rule with the schedule (`skipsCycleDay`).
+ */
+export function runningForSite(running: PipelineData['running'], automations: Pick<AutomationStatus, 'id' | 'state'>[], intent: CycleIntent | null | undefined): PipelineData['running'] {
+  return running.filter((r) => {
+    if (!automations.some((a) => a.id === r.automation && a.state === 'on')) return false;
+    const info = AUTOMATIONS.find((a) => a.id === r.automation);
+    const at = Date.parse(r.startedAt);
+    return !(info && Number.isFinite(at) && skipsCycleDay(info.schedule, at, intent));
+  });
 }
 
 /** R104: the pulse's last run is its row's own `checked_at`, never a time made up from the date (it read 06:30 for an 11:11 fire). */
@@ -1045,7 +1061,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
   ];
 
   // ---------- keyword ladders: cards, Needs you, this week ----------
-  const runningHere = [...running, ...cycleRunning(cyc.jobs, String(cyc.row?.current_key ?? ''))].filter((r) => automations.some((a) => a.id === r.automation && a.state === 'on'));
+  const runningHere = runningForSite([...running, ...cycleRunning(cyc.jobs, String(cyc.row?.current_key ?? ''))], automations, intent);
   // the last Monday run said the pile-up guard held, and nothing was published since
   const lastAt = cadenceReport?.report.receivedAt ?? '';
   const lastRunPileup =

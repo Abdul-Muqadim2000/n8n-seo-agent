@@ -27,8 +27,12 @@ const titleOf = (id: AutomationId) => AUTOMATIONS.find((a) => a.id === id)?.titl
 export function backgroundSummary(data: Pick<PipelineData, 'automations' | 'running'> & Partial<Pick<PipelineData, 'thisWeek'>>, tz?: string, now: number = Date.now()): { on: number; off: number; next: { title: string; at: string } | null; running: string[]; line: string } {
   const checks = data.automations.filter((a) => a.id !== 'content_cadence');
   const on = checks.filter((a) => a.state === 'on').length;
-  const offList = checks.filter((a) => a.state !== 'on');
+  // LR28-U (issue 3): "off" is a check switched off. A check that waits for tracking to start (or for the website to be verified) is not
+  // off, and a paused one is paused: before, a website not started yet read "0 checks on, 8 off".
+  const offList = checks.filter((a) => a.state === 'off');
   const off = offList.length;
+  const paused = checks.filter((a) => a.state === 'paused').length;
+  const setup = checks.filter((a) => a.state === 'needs_setup').length;
   const ahead = (at: string | null | undefined): at is string => validDate(at) && Date.parse(at) >= now;
   const nextAuto = checks
     .filter((a) => a.state === 'on' && ahead(a.nextRunAt))
@@ -37,8 +41,16 @@ export function backgroundSummary(data: Pick<PipelineData, 'automations' | 'runn
   const next = nextWeek ? { title: nextWeek.title, at: nextWeek.at } : nextAuto ? { title: titleOf(nextAuto.id), at: nextAuto.nextRunAt! } : null;
   const running = [...new Set((data.running ?? []).filter((r) => r.automation !== 'content_cadence').map((r) => titleOf(r.automation)))];
   const offNames = off > 0 && off <= 2 ? ` (${offList.map((a) => titleOf(a.id)).join(', ')})` : '';
+  const states = [
+    on ? `${on} on` : '',
+    off ? `${off} off${offNames}` : '',
+    paused ? `${paused} paused` : '',
+    setup ? `${setup} ${setup === 1 ? 'starts' : 'start'} once weekly tracking starts` : '',
+  ].filter(Boolean);
+  // the first state carries the noun: "7 checks on, 1 off (AI pulse)", "8 checks start once weekly tracking starts"
+  const counted = states.length ? [`${states[0].replace(/^(\d+) /, (_, n) => `${plural(Number(n), 'check')} `)}`, ...states.slice(1)].join(', ') : `${plural(0, 'check')} on`;
   const parts = [
-    checks.length ? `${plural(on, 'check')} on${off ? `, ${off} off${offNames}` : ''}` : 'No checks set up yet',
+    checks.length ? counted : 'No checks set up yet',
     next ? `next: ${next.title}, ${fmtWhen(next.at, tz)}` : '',
     running.length ? `running now: ${running.join(', ')}` : '',
   ];
