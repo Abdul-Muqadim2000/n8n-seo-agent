@@ -1054,7 +1054,7 @@ export interface BacklinksData {
     timeseries: { month: string; backlinks: number; referringDomains: number; rank: number }[];
     /** v4.10 (null before) */
     coverage: BacklinkCoverage | null;
-    anchors: { kinds: Record<string, number>; top: { anchor: string; referringDomains: number; backlinks: number; kind: string }[] } | null;
+    anchors: { kinds: Record<string, number>; top: { anchor: string; referringDomains: number; backlinks: number; kind: string; farm?: boolean }[] } | null;
     pages: { url: string; referringDomains: number; backlinks: number; status: number | null }[];
     wins: { refDomain: string; url: string; why: string; seo: number; linkType: string }[];
     relChanged: { refDomain: string; url: string; rel: string; was: string }[];

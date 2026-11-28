@@ -83,6 +83,7 @@ import { annotatePublishNeeds } from './cms/service';
 import { CADENCE, simulateCadence, type CadenceWeek } from './cadence';
 import { profileNeedsYou } from './readiness';
 import { aiPanelNeedsYou } from '@seo/shared';
+import { backlinkFigures, openProspectCount } from '@seo/shared';   // TR28-G M29
 import { buildLadders, draftQa, failedPageRow, failedPageRequests, noPageRow, ladderAppSources, ladderNeedsYou, ladderReports, sortNeedsYou, type LadderBuild, type LadderSchedule, type SiteRun, type WaitingPage } from './ladders';
 import { loadBundle, recommendQueue, type SiteBundle } from './recommendations';
 import { todoRecommendations } from './recommendationStates';
@@ -870,10 +871,12 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
     base('backlinks', m?.backlinks ?? true, 'Switched off in the monitor settings', {
       lastRunAt: lastIso(lastBl?.checkedAt, blReport?.receivedAt),
       // R112: the merged count (every source) where the snapshot has one, never DataForSEO's index count shown as "the" count
-      lastResult: lastBl ? `${lastBl.unionDomains ?? lastBl.referringDomains} ${lastBl.unionDomains != null ? 'linking sites (all sources)' : 'referring domains (DataForSEO)'} · ${lastBl.lostLinks} lost · ${lastBl.newLinks} new` : null,
+      // TR28-G M29: the Backlinks page's own figures (shared backlinkFigures): sites that count, lost and new over the same rule
+      lastResult: lastBl ? (() => { if (!x.backlinks.refs.length) return `${lastBl.unionDomains ?? lastBl.referringDomains} ${lastBl.unionDomains != null ? 'linking sites (all sources)' : 'referring domains (DataForSEO)'} · ${lastBl.lostLinks} lost · ${lastBl.newLinks} new`;
+        const f = backlinkFigures(x.backlinks.refs, (x.backlinks.latest?.new ?? []).map((l) => l.fromDomain)); return `${f.sites} referring ${f.sites === 1 ? 'site' : 'sites'} that count · ${f.lost} lost · ${f.newSites} new`; })() : null,
       lastReportId: blReport?.id ?? null,
       monthlyUsd: rowUsd('backlinks'),
-      detail: x.backlinks.prospects.length ? `${x.backlinks.linkCounts ? x.backlinks.linkCounts.found + x.backlinks.linkCounts.inQueue : x.backlinks.prospects.filter((p) => p.status === 'new').length} open link prospects` : null,   // CR17-E (F9): the one link status
+      detail: x.backlinks.prospects.length ? `${x.backlinks.linkCounts ? openProspectCount(x.backlinks.linkCounts) : x.backlinks.prospects.filter((p) => p.status === 'new').length} open link prospects` : null,   // CR17-E (F9): the one link status
     }),
     base('rank_tracker', x.rankings.ladders.length > 0, 'No keyword ladder yet: plan one with "Rank my site for a keyword"', {
       lastRunAt: lastIso(...rungChecks, rtReport?.receivedAt),
