@@ -194,7 +194,7 @@ export function ReportList({ orgId, reports, limit, empty }: { orgId: string; re
           </div>
           <div className="relative z-[1] flex flex-wrap items-center gap-2 pl-12 md:pl-0">
             <ReportHighlights report={r} />
-            <FileLinks orgId={orgId} files={r.files} />
+            <FileLinks orgId={orgId} files={r.files} context={r.title} />
           </div>
         </li>
       ))}

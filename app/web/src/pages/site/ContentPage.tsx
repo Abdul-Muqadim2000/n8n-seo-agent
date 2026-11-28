@@ -600,7 +600,7 @@ function PipelineTable({ rows, reports, cms, onUnpublish }: { rows: ContentItem[
       hideOnMobile: true,
       cell: (r) => {
         const rep = reports.get(r.keyword.toLowerCase());
-        return rep ? <FileLinks orgId={org.id} files={rep.files} /> : <span className="text-ink-3">-</span>;
+        return rep ? <FileLinks orgId={org.id} files={rep.files} context={`the page for ${r.keyword}`} /> : <span className="text-ink-3">-</span>;
       },
     },
     {
@@ -900,7 +900,7 @@ export function GeneratedTable({ reports, orgId }: { reports: Report[]; orgId: s
     // TR28-H (L15): one date format in the page's tables ("Started" and "Published" are dates; "Delivered" was "3 days ago")
     { key: 'receivedAt', header: 'Delivered', sortValue: (r) => r.receivedAt, cell: (r) => <span className="whitespace-nowrap text-[13px] text-ink-2" title={fmtAgo(r.receivedAt)}>{fmtDate(r.receivedAt)}</span> },
     // TR28-H (L15): three final versions of 28-30 Oct 2026 were stored before final versions carried their files: say so, never an empty cell
-    { key: 'files', header: 'Downloads', cell: (r) => (r.files.length ? <FileLinks orgId={orgId} files={r.files} /> : <span className="text-xs text-ink-3">{NO_DOWNLOADS}</span>) },
+    { key: 'files', header: 'Downloads', cell: (r) => (r.files.length ? <FileLinks orgId={orgId} files={r.files} context={r.title} /> : <span className="text-xs text-ink-3">{NO_DOWNLOADS}</span>) },
   ];
   return (
     <DataTable

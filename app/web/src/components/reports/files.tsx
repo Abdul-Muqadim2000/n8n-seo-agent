@@ -76,13 +76,13 @@ export function FileButton({ file, compact, label }: { file: ReportFile; compact
 }
 
 /** Every file of a report as chips; `named` shows the file name instead of the kind. */
-export function FileChips({ files, compact, named, max }: { files: ReportFile[]; compact?: boolean; named?: boolean; max?: number }) {
+export function FileChips({ files, compact, named, max, context }: { files: ReportFile[]; compact?: boolean; named?: boolean; max?: number; /** names the Download button for screen readers (the report title) */ context?: string }) {
   const { org } = useOrgCtx();
   const list = sortFiles(uniqueFiles(files));
   if (!list.length) return null;
   // UX-2 (2026-11-28): one Download menu (every file, the same links) instead of a chip per format
   if (simplifyOn())
-    return <DownloadMenu items={fileDownloadItems(org.id, list, { inline: (f) => f.kind === 'pdf', label: (f) => (named ? f.fileName : fileKindLabel(f.kind)) })} className={compact ? 'h-7 px-2 text-xs' : undefined} />;
+    return <DownloadMenu items={fileDownloadItems(org.id, list, { inline: (f) => f.kind === 'pdf', label: (f) => (named ? f.fileName : fileKindLabel(f.kind)) })} context={context} className={compact ? 'h-7 px-2 text-xs' : undefined} />;
   const shown = max ? list.slice(0, max) : list;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
