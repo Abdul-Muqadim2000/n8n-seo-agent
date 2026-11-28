@@ -21,6 +21,7 @@ import {
   kiChooseCheck,
   kiCompetitorsHeadline,
   kiCsvUrl,
+  kiGapsEmptyText,
   kiPatchErrorText,
   kiSplit,
   kiStopNote,
@@ -30,9 +31,10 @@ import {
   type KiGap,
   type KiKw,
   type KiOverview,
+  type KiRunInfo,
 } from '@/lib/ki';
 import { useKi, useKiCompetitors, useKiCompetitorStatus, useKiGaps, useKiGapStatus, useKiKeywords, useSiteData } from '@/lib/queries';
-import { cn } from '@/lib/utils';
+import { cn, fmtDate } from '@/lib/utils';
 import { CompetitorsPanel } from './_components/ai-panels2';
 import { FilterChips, Panel, useSitePage } from './_components/kit';
 import { DashSkeleton, HeroEyebrow, RankedBars } from './_components/visuals';
@@ -218,7 +220,7 @@ export function Competitors({ o, data, gaps, keywords, keywordsLoading, onDrawer
         <CompetitorList title="Watchlist" phone={0} rows={s.others.filter((r) => r.status === 'watch')} empty="Nobody on your watchlist yet." onChange={change} onOpen={openDrawer} member={member} max={max} chosenCount={s.chosen.length} />
       </Panel>
 
-      <GapsPanel gaps={openGaps} />
+      <GapsPanel gaps={openGaps} chosen={s.chosen.length} max={max} run={run} />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Panel icon={<ListChecks />} title="Lists and directories to join" description="They rank for your services and show other companies" info="Directories and 'best of' lists that appear in Google's results for your services. Getting on them puts you where buyers already look, and AI answers often quote them.">
@@ -382,8 +384,10 @@ function CompetitorList({ title, rows, empty, onChange, onOpen, member, max, cho
   );
 }
 
-function GapsPanel({ gaps }: { gaps: KiGap[] }) {
+function GapsPanel({ gaps, chosen, max, run }: { gaps: KiGap[]; chosen: number; max: number; run: KiRunInfo | undefined }) {
   const { org, site, can } = useSitePage();
+  // TR28-E (M18): with competitors chosen and no gap, the next step is a run, never "choose your competitors"
+  const none = kiGapsEmptyText(chosen, max, run, fmtDate);
   const setGap = useKiGapStatus(org.id, site.id);
   const types = KI_GAP_TYPES.filter((t) => gaps.some((g) => g.type === t));
   const [type, setType] = useState<'' | KiGapType>('');
@@ -394,7 +398,7 @@ function GapsPanel({ gaps }: { gaps: KiGap[] }) {
     <Panel
       icon={<Target />}
       title="Gaps against your competitors"
-      description={gaps.length ? `${gaps.length} places where the competitors you follow are found and you are not` : 'Choose your competitors to see where they are ahead'}
+      description={gaps.length ? `${gaps.length} places where the competitors you follow are found and you are not` : none.title}
       info="A gap is a search your chosen competitors rank for and you do not (gaps in kinds of pages, lists, AI answers and links come later). Each one shows the step that would close it; the step opens the tool that does it, with its credits shown before anything starts."
       actions={<CsvLink href={kiCsvUrl(org.id, site.id, 'gaps', type ? { type } : {})} label="Download CSV" />}
     >
@@ -452,7 +456,7 @@ function GapsPanel({ gaps }: { gaps: KiGap[] }) {
           {show.button}
         </>
       ) : (
-        <p className="text-sm text-ink-3">{gaps.length ? 'No gap of this kind.' : 'Choose up to 5 competitors above. The next run shows where they are ahead of you.'}</p>
+        <p className="text-sm text-ink-3">{gaps.length ? 'No gap of this kind.' : none.text}</p>
       )}
     </Panel>
   );

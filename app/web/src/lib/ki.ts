@@ -243,10 +243,10 @@ export function kiSplit(rows: readonly KiComp[]) {
     chosen: scored.filter((r) => r.status === 'chosen').sort(byScore),
     others: scored.filter((r) => r.status !== 'chosen').sort(byScore),
     dismissed: rows.filter((r) => r.status === 'dismissed'),
-    /** directories and "best X" lists: places to be listed on */
-    listings: rows.filter((r) => r.cls === 'directory' || r.cls === 'publisher_list').sort(byScore),
-    /** platforms, software makers, media: the formats that win these searches, not rivals */
-    formats: rows.filter((r) => r.cls === 'platform' || r.cls === 'principal' || r.cls === 'media'),
+    /** directories and "best X" lists: places to be listed on (TR28-E L13: only those in the latest reading's results) */
+    listings: rows.filter((r) => (r.cls === 'directory' || r.cls === 'publisher_list') && kiSeenNow(r)).sort(byScore),
+    /** platforms, software makers, media: the formats that win these searches, not rivals (TR28-E L13: seen in the latest reading) */
+    formats: rows.filter((r) => (r.cls === 'platform' || r.cls === 'principal' || r.cls === 'media') && kiSeenNow(r)),
   };
 }
 
@@ -597,7 +597,8 @@ export function kiPartialNote(run: KiRunInfo | undefined): string | null {
   const parts = [...new Set(miss.map((s) => kiSectionWords(s.key)))];
   // review UX L8: "search volumes and your Search Console searches", "a, b and c"
   const what = parts.length ? kiAnd(parts) : 'part of the reading';
-  return `We could not read ${what} this time. Everything else is shown, and the next run tries again. You were only charged for what was read.`;
+  // TR28-E (M17): nothing runs it again by itself yet, so the note says who does
+  return `We could not read ${what} this time. Everything else is shown. Run it again to read the rest. You were only charged for what was read.`;
 }
 /** "a", "a and b", "a, b and c" */
 export const kiAnd = (parts: readonly string[]): string => (parts.length <= 1 ? parts[0] ?? '' : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`);
@@ -714,3 +715,36 @@ export function kiCsvUrl(orgId: string, siteId: string, kind: 'competitors' | 'k
 
 /** Whether the Start button of a plan action or gap can work yet (the start route answers 501 until the pipeline step ships). */
 export const kiStartSoon = (e: unknown) => e instanceof ApiRequestError && (e.status === 501 || e.status === 404);
+
+// ---------------- TR28-E (tester report 2026-11-28, M17 / M18 / L13) ----------------
+
+/**
+ * L13: a site at "0 of 20 of your searches" was carried from an earlier reading; it is not in the latest results, so it is never offered as
+ * a list to join or shown among the websites that win these searches. A row without the count (an older reading) is kept.
+ */
+export const kiSeenNow = (r: Pick<KiComp, 'seedsSeen'>): boolean => r.seedsSeen == null || r.seedsSeen > 0;
+
+/** M17: the age past which a reading is called old (nothing refreshes it by itself yet: the monthly refresh is not built). */
+export const KI_STALE_DAYS = 14;
+/** M17: "These results are from 10 Nov 2026 ..." when the last finished reading is older than KI_STALE_DAYS, else null. */
+export function kiStaleNote(run: KiRunInfo | undefined, fmt: (iso: string) => string, now = Date.now()): string | null {
+  if (!run || (run.status !== 'ok' && run.status !== 'partial')) return null;
+  const at = run.finishedAt ?? run.startedAt ?? '';
+  const t = Date.parse(at);
+  if (!Number.isFinite(t) || now - t < KI_STALE_DAYS * 864e5) return null;
+  return `These results are from ${fmt(at)}. They are not updated by themselves yet: run it again to see what changed since then.`;
+}
+
+/**
+ * M18: what the gaps panel says when it lists none. Gaps are worked out in a run against the competitors you follow, so with competitors
+ * chosen after the last run the answer is "run it again", never "choose your competitors".
+ */
+export function kiGapsEmptyText(chosen: number, max: number, run: KiRunInfo | undefined, fmt: (iso: string) => string): { title: string; text: string } {
+  if (!chosen) return { title: 'Choose your competitors to see where they are ahead', text: `Choose up to ${max} competitors above. The next run shows where they are ahead of you.` };
+  const who = chosen === 1 ? 'the competitor you follow' : `the ${chosen} competitors you follow`;
+  const at = run?.finishedAt ?? run?.startedAt ?? '';
+  return {
+    title: `No gaps yet against ${who}`,
+    text: `Gaps are worked out when the analysis runs.${at ? ` The last run was on ${fmt(at)}.` : ''} Run it again to compare you with ${who}.`,
+  };
+}
