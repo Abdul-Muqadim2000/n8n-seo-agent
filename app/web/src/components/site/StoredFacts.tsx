@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { BookCheck, Pencil, Trash2 } from 'lucide-react';
-import { answerProblem, FACT_DECISION_LABEL, type FactAnswer, type FactAnswers } from '@seo/shared';
+import { answerProblem, FACT_DECISION_LABEL, supersededFactKeys, type FactAnswer, type FactAnswers } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -33,6 +33,8 @@ export function StoredFacts({ orgId, siteId, admin }: { orgId: string; siteId: s
   const del = useDeleteFact(orgId, siteId);
   const [editing, setEditing] = useState<(FactAnswer & { key: string }) | null>(null);
   const rows = factRows(q.data?.facts);
+  // TR28-D H11: an older answer to the same question is kept for the record but is no longer used (the newest one is)
+  const replaced = supersededFactKeys(q.data?.facts);
   const remove = async (key: string) => {
     try {
       await del.mutateAsync(key);
@@ -68,7 +70,11 @@ export function StoredFacts({ orgId, siteId, admin }: { orgId: string; siteId: s
                   <p className="text-[13px] text-ink-2 [overflow-wrap:anywhere]">{f.question}</p>
                   {f.text ? <p className="mt-0.5 text-sm text-ink [overflow-wrap:anywhere]">{f.text}</p> : null}
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-3">
-                    <Badge tone={f.decision === 'remove' ? 'warning' : f.decision === 'general' ? 'neutral' : 'good'}>{FACT_DECISION_LABEL[f.decision]}</Badge>
+                    {replaced.has(f.key) ? (
+                      <Badge tone="neutral">Replaced by a newer answer</Badge>
+                    ) : (
+                      <Badge tone={f.decision === 'remove' ? 'warning' : f.decision === 'general' ? 'neutral' : 'good'}>{FACT_DECISION_LABEL[f.decision]}</Badge>
+                    )}
                     {f.at ? <span>{fmtDate(f.at)}</span> : null}
                   </p>
                 </div>
