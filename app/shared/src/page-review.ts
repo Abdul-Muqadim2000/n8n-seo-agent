@@ -658,6 +658,25 @@ export function duplicateDecisionFromAnswer(a: Pick<PageAnswer, 'factKey' | 'tex
   return a.factKey === DUPLICATE_UPDATE ? { choice: 'update', url: a.text.trim() } : { choice: 'differs', reason: a.text };
 }
 
+/**
+ * LR28 E: the engine's content-log fields after a duplicate decision, so the publish check (engine and app) reads the page this text now
+ * updates. `update` -> that page (its address and last path segment as the slug); taking an update back -> the page the run itself was sent
+ * to improve (the delivered `update`, else nothing). A reason (`differs`) changes nothing here. Null when there is nothing to write.
+ */
+export function contentLogAfterDecision(payload: P | null | undefined, next: DuplicateDecision | null, previous: DuplicateDecision | null): { request_id: string; existing_page_url: string; existing_page_source: string; planned_slug: string } | null {
+  const p = payload ?? {};
+  const requestId = s(p.request_id).trim();
+  if (!requestId) return null;
+  const slugOf = (u: string): string => u.replace(/^https?:\/\/[^/?#]+/i, '').replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').filter(Boolean).pop() ?? '';
+  if (next?.choice === 'update' && next.url) return { request_id: requestId, existing_page_url: next.url, existing_page_source: 'client_update', planned_slug: slugOf(next.url) };
+  if (previous?.choice === 'update') {
+    const own = obj(p.update).url ? obj(p.update) : obj(obj(p.meta).update);
+    const url = s(own.url).trim();
+    return { request_id: requestId, existing_page_url: url, existing_page_source: url ? 'named' : '', planned_slug: url ? s(own.slug) || slugOf(url) : s(obj(p.meta).slug) };
+  }
+  return null;
+}
+
 /** The website's page(s) a delivered page duplicates, while that blocker is open on it (the original's list, else the version's own). */
 export function duplicatePagesOf(payload: P | null | undefined): { url: string; title: string }[] {
   const pr = pageRunOf(payload);

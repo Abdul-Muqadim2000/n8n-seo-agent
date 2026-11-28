@@ -14,6 +14,7 @@ import {
   duplicateReasonProblem,
   duplicateDecisionFromAnswer,
   duplicateUpdateProblem,
+  contentLogAfterDecision,
   DUPLICATE_UPDATE,
   factOf,
   FACT_DECISION_LABEL,
@@ -65,7 +66,7 @@ import { requireVerified, type OrgAccess, type SiteAccess } from '../auth/access
 import { db, schema } from '../db';
 import type { PageReviewRow, ReportRow, RunRow, SiteRow } from '../db/schema';
 import { badRequest, conflict, forbidden, HttpError, notFound, validationError } from '../lib/errors';
-import { finalizeCall, publishCheckCall, siteAdmin, siteRows } from '../n8n/client';
+import { finalizeCall, publishCheckCall, siteAdmin, siteRows, updateRows } from '../n8n/client';
 import { quoteOf } from './runCredits';
 import { settingsRow } from './admin/settings';
 import { assertCredits, siteForecasts } from './billing';
@@ -455,9 +456,18 @@ export async function putDecision(a: OrgAccess, req: FastifyRequest | null, repo
       answers[DUPLICATE_DECISION_KEY] = { questionId: DUPLICATE_DECISION_KEY, factKey: '', decision: 'answer', text: reason, at: new Date().toISOString(), by: a.user.id };
     }
   }
+  const before = duplicateDecisionFromAnswer(duplicateDecisionOf(l.row?.answers ?? null));
   const row = await ensureRow(a.org.id, l);
   const [saved] = await db.update(schema.pageReviews).set({ answers, updatedAt: new Date() }).where(eq(schema.pageReviews.id, row.id)).returning();
   l.row = saved!;
+  // LR28 E: the engine's content log follows the choice, so the publish check (engine and app) knows which page this text updates now
+  const logFields = contentLogAfterDecision(obj(l.original.payload), duplicateDecisionFromAnswer(duplicateDecisionOf(answers)), before);
+  if (logFields && l.site) {
+    const { request_id, ...data } = logFields;
+    await updateRows('contentLog', [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(l.site.domain) }, { columnName: 'request_id', condition: 'eq', value: request_id }], data).catch((e) => {
+      req?.log?.warn({ err: e, reportId: l.original.id }, 'page review: the content log did not take the duplicate decision');
+    });
+  }
   await audit(req, a.org.id, { action: 'page.duplicate_decision', target: { type: 'report', id: l.original.id, label: str(obj(l.original.payload).keyword) || l.original.title }, details: { choice: parsed.data.choice ?? 'cleared' } });
   return reviewView(a, l);
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  contentLogAfterDecision,
   DUPLICATE_UPDATE,
   duplicateDecisionFromAnswer,
   duplicatePagesOf,
@@ -61,5 +62,18 @@ describe('LR28 E: "use this text as the new version of" the page the check found
     const body = finalizeBody({ requestId: 'r1', domain: 'lmsco.example', siteId: 'site_lmsco', payload: CL79, markdown: CL79.markdown, clientEdited: false, questions: [], answers: {},
       businessFacts: '', facts: {}, original: CL79, duplicateDecision: duplicateDecisionFromAnswer({ factKey: DUPLICATE_UPDATE, text: DEV }) });
     expect(body.duplicate_decision).toEqual({ choice: 'update', url: DEV });
+  });
+});
+
+describe('LR28 E: the content log follows the choice (the publish check reads the page this text now updates)', () => {
+  it('an update of the page the check found records that page and its own slug', () => {
+    expect(contentLogAfterDecision(CL79, { choice: 'update', url: DEV }, null)).toEqual({ request_id: 'cad_20261127_lmsco_1', existing_page_url: DEV, existing_page_source: 'client_update', planned_slug: 'open-edx-development' });
+  });
+  it('taking the update back restores the page the run was sent to improve', () => {
+    expect(contentLogAfterDecision(CL79, null, { choice: 'update', url: DEV })).toEqual({ request_id: 'cad_20261127_lmsco_1', existing_page_url: HUB, existing_page_source: 'named', planned_slug: 'open-edx-services' });
+  });
+  it('a reason changes nothing in the content log; a report with no request id writes nothing', () => {
+    expect(contentLogAfterDecision(CL79, { choice: 'differs', reason: 'It is for schools, not companies.' }, null)).toBeNull();
+    expect(contentLogAfterDecision({ ...CL79, request_id: '' }, { choice: 'update', url: DEV }, null)).toBeNull();
   });
 });
