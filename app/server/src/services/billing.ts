@@ -7,6 +7,7 @@ import {
   creditRunways,
   KI_RUN_MODES,
   measuredForecast,
+  typicalPageCredits,
   type AutoTopUpView,
   type CreditForecast,
   type CreditUsage,
@@ -990,4 +991,19 @@ export function startCreditGuard(log: Log): () => void {
     clearTimeout(first);
     clearInterval(every);
   };
+}
+
+/**
+ * TR28-C (M11, tester report 2026-11-28): one website's line of the Credits page's forecast (creditState, measured from what the work
+ * really used) and the typical charge of one of its written pages, so the Pipeline says the figures the Credits page says. The Pipeline
+ * priced its "about N credits a month" from the price list (devaicon: about 1,404 a month on the Pipeline beside about 685 on the Credits
+ * page; every page at the 114-credit quote while pages were charged about 55). null when the forecast cannot be built (a website not
+ * tracked, a read that failed): the caller keeps its price-list figure.
+ */
+export async function siteCreditForecast(org: Pick<OrgRow, 'id' | 'creditsEnforced' | 'creditLimits'>, domain: string, now: Date = new Date()): Promise<{ monthly: number; rows: Map<string, number>; pageCredits: number | null } | null> {
+  const st = await creditState(db, org, { now });
+  const host = (d: string) => d.trim().toLowerCase().replace(/^www\./, '');
+  const mine = st.forecast.sites.find((x) => host(x.domain) === host(domain));
+  if (!mine) return null;
+  return { monthly: mine.monthly, rows: new Map(mine.rows.map((r) => [r.id, r.credits])), pageCredits: typicalPageCredits(st.entries, domain, now)?.credits ?? null };
 }

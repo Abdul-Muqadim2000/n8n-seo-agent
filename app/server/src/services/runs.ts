@@ -68,7 +68,7 @@ import { applyLadderPrefs, archiveReplacedLadder, markLadderWon } from './ladder
 import { deliverReport } from './reportDelivery';
 import { emitForCallback, emitRunsFailed } from './webhooks';
 import { engineCostTable } from './engineCost';
-import { heldQuote } from './runCredits';
+import { heldQuote, noPageQuote, verdictAdvisedAgainst } from './runCredits';
 import { settingsRow } from './admin/settings';
 import { assertBudget, assertPlatformCapacity, lockCompany } from './spend';
 import { assertCredits, siteForecasts } from './billing';
@@ -758,8 +758,7 @@ export const STALE_RUN_ERROR =
 export function unwrittenPageReason(run: Pick<RunRow, 'mode'>, stage: string, payload: Record<string, unknown>, held: boolean): string | null {
   if (run.mode !== 'keyword' || stage !== 'content' || held) return null;
   if (String(payload.markdown ?? '').trim().length > 50 || String(payload.html ?? '').trim().length > 50) return null;
-  const verdict = typeof payload.verdict === 'string' ? payload.verdict.trim().toUpperCase() : '';
-  const advised = verdict === 'AVOID' || verdict === 'SKIP' || verdict === 'NO';
+  const advised = verdictAdvisedAgainst(payload);
   return `no page was written: ${advised ? 'the keyword check advised against this page, see its report' : 'the run delivered a report without a page'}`;
 }
 
@@ -1115,7 +1114,9 @@ export async function ingestCallback(
   const trial = kiTrialOf(stage, body, run);
   // W05-B: a page run held for the client's OK used only the check: it is quoted as the check, not as a written page
   const heldRun = !!run && run.mode === 'keyword' && stage === 'content' && holdOf(payload)?.held === true && !payload.html;
-  const heldSettings = heldRun ? await settingsRow().catch(() => null) : null;
+  // TR28-C (H2): a page run that finished without a page (and was not held) is never charged a page: runCredits.ts noPageQuote
+  const noPage = run ? unwrittenPageReason(run, stage, payload, heldRun) : null;
+  const heldSettings = heldRun || noPage ? await settingsRow().catch(() => null) : null;
   let closedFailed = null as string | null; // W06-B: the run this callback closed as failed (its opening content-log row is no page)
   const stored = await db.transaction(async (tx) => {
     const [rep] = await tx
@@ -1163,6 +1164,8 @@ export async function ingestCallback(
       Object.assign(patch, runOutcome(run.status, info?.finalStages ?? [], stage, body));
       if (patch.status === 'failed' && run.status !== 'failed') closedFailed = run.id; // W06-B
       if (heldRun && heldSettings) patch.quotedCredits = heldQuote(run.quotedCredits ?? null, heldSettings);
+      const unwrittenQuote = noPage && heldSettings ? noPageQuote(run, verdictAdvisedAgainst(payload), heldSettings) : null;
+      if (unwrittenQuote != null) patch.quotedCredits = run.quotedCredits == null ? unwrittenQuote : Math.min(run.quotedCredits, unwrittenQuote);
       await tx.update(schema.runs).set(patch).where(eq(schema.runs.id, run.id));
     }
     if (site && (stage === 'site_tracker_setup' || stage === 'site_tracker') && site.trackingStatus === 'not_started')
@@ -1177,7 +1180,7 @@ export async function ingestCallback(
   if (domain) invalidateSite(domain);
   if (domain && isKiStage(stage)) invalidateKi(domain);   // KI (A1): the KI pages read the new rows at once
   if (closedFailed) void releaseFailedPages([closedFailed]).catch(() => undefined);
-  const unwritten = run && !closedFailed ? unwrittenPageReason(run, stage, payload, heldRun) : null;
+  const unwritten = run && !closedFailed ? noPage : null;
   if (run && unwritten) void closeUnwrittenPage(run, unwritten).catch(() => undefined);
   // B-R1: push it. `deliverReport` decides for itself whether this report may leave the app (a page that failed its quality gate,
   // a refused plan or evidence the engine could not read is held with its reason), and a delivery that goes wrong is logged, never

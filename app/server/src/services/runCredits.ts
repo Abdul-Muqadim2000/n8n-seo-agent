@@ -25,6 +25,34 @@ export function heldQuote(quoted: number | null, s: { creditValueUsd: number; ma
   return quoted == null ? q : Math.min(quoted, q);
 }
 
+/** The check advised against the page (the verdict the engine stopped on before writing). */
+export function verdictAdvisedAgainst(payload: Record<string, unknown>): boolean {
+  const verdict = typeof payload.verdict === 'string' ? payload.verdict.trim().toUpperCase() : '';
+  return verdict === 'AVOID' || verdict === 'SKIP' || verdict === 'NO';
+}
+
+/**
+ * TR28-C (H2, tester report 2026-11-28): the quote of a page run that finished WITHOUT a page and was not held for the client's OK
+ * (services/runs.ts unwrittenPageReason). Such a run kept its page quote (114 credits) and was charged what its check used: techand's
+ * "Write it anyway" run 8f0a4bc3 for "what is a crm company" wrote nothing on 2026-11-10 (the engine stopped on the AVOID verdict the
+ * client had just accepted, fixed in the engine 2026-11-11, build section 186) and was charged 6.27 credits on top of the 6.77 of the
+ * check that held it. Charges never exceed the quote (services/admin/costSync.ts runCharge), so the quote decides:
+ *   - the client had already said "Write it anyway" (`input.holdAck`: the check was paid by the run that held it), or nothing advised
+ *     against the page: what was asked was not delivered, nothing is charged (0);
+ *   - the check advised against the page: the check's quote, exactly as a held page (W05-B, owner decision D8).
+ * null when no page was asked (a keyword report without a page).
+ */
+export function noPageQuote(
+  run: Pick<RunRow, 'quotedCredits' | 'input'>,
+  advisedAgainst: boolean,
+  s: { creditValueUsd: number; markup: number },
+): number | null {
+  const input = (run.input ?? {}) as Record<string, unknown>;
+  if (input.receiveContent === false) return null;
+  if (input.holdAck || !advisedAgainst) return 0;
+  return heldQuote(run.quotedCredits ?? null, s);
+}
+
 export interface RunCharge {
   /** −Σ the company's usage entries of the run (the `failed:` return included) */
   charged: number;
@@ -49,6 +77,12 @@ export async function chargesByRun(orgId: string, runIds: string[]): Promise<Map
       where org_id = ${orgId}::uuid and kind = 'usage' and ref->>'runId' in (${sql.join(part.map((id) => sql`${id}`), sql`, `)})
       group by 1`);
     for (const r of rows) out.set(r.run_id, { charged: Math.round(Math.max(0, Number(r.charged)) * 100) / 100, capped: r.capped === true || r.capped === 't' });
+    // TR28-C (M38): a run whose cost has settled (a cost event names it) with no usage entry was charged nothing: its cost rounded to
+    // less than 0.01 credit, or it was a free re-make (devaicon's final versions of 2026-11-03..11-18 read "6 credits, quote" for ever)
+    const settled = await execRows<{ run_id: string }>(db, sql`
+      select distinct run_id::text as run_id from ${schema.costEvents}
+      where org_id = ${orgId}::uuid and run_id::text in (${sql.join(part.map((id) => sql`${id}`), sql`, `)})`);
+    for (const r of settled) if (!out.has(r.run_id)) out.set(r.run_id, { charged: 0, capped: false });
   }
   return out;
 }

@@ -258,7 +258,7 @@ export function retryPrefill(input: Record<string, unknown>): Record<string, unk
 /** credits (app/docs/CREDITS.md): what a run's credit state means, in the customer's words */
 export const RUN_CREDIT_STATE_LABEL: Record<RunCredits['state'], string> = {
   free: 'free',
-  quoted: 'quote',
+  quoted: 'quote, not settled yet',
   held: 'held while it runs',
   charged: 'charged',
   not_charged: 'not charged: it failed',

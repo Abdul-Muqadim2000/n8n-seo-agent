@@ -138,6 +138,13 @@ describe('ladder pages: states', () => {
 });
 
 describe('ladder cards: status, next step, priority', () => {
+  it('TR28-C (M11): a page is priced at what the website\'s pages typically use when there is history, not the 114-credit quote', () => {
+    const picks = [pick('erp dubai part 1', 'l1', 1), pick('other topic', 'x', 1), pick('erp dubai part 2', 'l1', 2)];
+    const typical = buildLadders(src({ ladders: ladder('l1', 'erp dubai', 3) }), sched({ picks }), { now: NOW, pageCredits: 59.73 }).cards[0];
+    expect(typical.monthlyCredits).toBe(Math.round((Math.round(0.015 * 4 * 4.33 * 60 * 100) / 100 + 2 * 59.73) * 100) / 100);   // 135.05, was 243.59
+    const none = buildLadders(src({ ladders: ladder('l1', 'erp dubai', 3) }), sched({ picks }), { now: NOW, pageCredits: null }).cards[0];
+    expect(none.monthlyCredits).toBe(Math.round((0.015 * 4 * 4.33 + 2 * MODES.keyword.costUsd) * 60 * 100) / 100);
+  });
   it('the next step is the Monday the cadence writes one of its pages', () => {
     const b = buildLadders(src({ ladders: ladder('l1', 'erp dubai', 3) }), sched({ picks: [pick('erp dubai part 1', 'l1', 1), pick('other topic', 'x', 1), pick('erp dubai part 2', 'l1', 2)] }), { now: NOW });
     const c = b.cards[0];
