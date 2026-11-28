@@ -17,6 +17,7 @@ export function pageGscText(g: PageSearchConsole | null | undefined): string {
   if (!g) return '';
   const shown = `${compactNumber(g.impressions)} ${g.impressions === 1 ? 'time' : 'times'} shown`;
   const clicks = `${compactNumber(g.clicks)} ${g.clicks === 1 ? 'click' : 'clicks'}`;
-  const pos = g.position != null ? `, about #${g.position} on average` : '';
+  // TR28-A (M4): an average is never written like a live rank ("#16.8" next to the live "#10" read as a third position)
+  const pos = g.position != null ? `, average position ${g.position}` : '';
   return `${shown}, ${clicks}${pos} (Search Console, all searches and places, last 28 days)`;
 }

@@ -1,7 +1,7 @@
 // Search Console queries of one period with filters, and a per-query trend across periods in a dialog.
 import { useMemo, useState } from 'react';
 import { ArrowRight, Info, Star } from 'lucide-react';
-import { compactNumber, type QueryChange, type QueryPoint } from '@seo/shared';
+import { CLOSE_TO_PAGE_ONE_TEXT, closeToPageOne, compactNumber, NEW_QUERY_MIN_IMPRESSIONS, newQuery, type QueryChange, type QueryPoint } from '@seo/shared';
 import { fmtDate } from '@/lib/utils';
 import { ChartCard, TimeSeriesChart } from '@/components/charts';
 import { Badge } from '@/components/ui/badge';
@@ -16,9 +16,11 @@ import { PositionMove, PositionPill, plotAvgPos } from './positions';
 
 type QFilter = 'all' | 'striking' | 'top10' | 'new' | 'lost' | 'tracked';
 
-const isNew = (q: QueryPoint) => q.prevImpressions === 0 && q.impressions > 0;
+// TR28-A (M2 / L7): the server's flags are the one rules (shared closeToPageOne / newQuery: the Overview, the weekly chart, the report's New
+// tab and the Recommendations count the same rows); an older server sends none, then the same rules without the brand gate
+const isNew = (q: QueryPoint) => q.newQuery ?? newQuery(q);
 const isLost = (q: QueryPoint) => q.impressions === 0 && q.prevImpressions > 0;
-const isStriking = (q: QueryPoint) => q.impressions > 0 && q.position >= 4 && q.position <= 20;
+const isStriking = (q: QueryPoint) => q.closeToPageOne ?? closeToPageOne(q);
 
 /** Average-position change for Search Console rows (0 = no impressions in that period, not a position). */
 export function GscMove({ prev, cur }: { prev: number; cur: number }) {
@@ -39,7 +41,8 @@ export function LivePos({ p }: { p: number }) {
   );
 }
 
-export function QueryExplorer({ queries, periods }: { queries: readonly QueryPoint[]; periods: readonly string[] }) {
+/** `named`: how many queries Search Console named in each 28-day period (the weekly report's count); the table keeps the ones with the most impressions */
+export function QueryExplorer({ queries, periods, named }: { queries: readonly QueryPoint[]; periods: readonly string[]; named?: Readonly<Record<string, number>> }) {
   const { site } = useSitePage();
   const periodList = useMemo(() => [...new Set([...periods, ...queries.map((q) => q.periodEnd)])].filter(Boolean).sort().reverse(), [periods, queries]);
   const [period, setPeriod] = useState(periodList[0] ?? '');
@@ -138,7 +141,7 @@ export function QueryExplorer({ queries, periods }: { queries: readonly QueryPoi
               onChange={setFilter}
               options={[
                 { value: 'all', label: 'All', count: counts.all },
-                { value: 'striking', label: 'Striking distance 4-20', count: counts.striking },
+                { value: 'striking', label: 'Close to page one', count: counts.striking },
                 { value: 'top10', label: 'Top 10', count: counts.top10 },
                 { value: 'new', label: 'New', count: counts.new },
                 { value: 'lost', label: 'Lost', count: counts.lost },
@@ -151,7 +154,8 @@ export function QueryExplorer({ queries, periods }: { queries: readonly QueryPoi
       <p className="mt-2 flex items-start gap-1.5 text-xs text-ink-3">
         <Info className="mt-px size-3.5 shrink-0" aria-hidden />
         <span>
-          Select a query to see its trend across weekly reports. "Live" is the position found by this week's live Google check (tracked keywords). Star = a keyword you track.
+          {named?.[current] != null && named[current]! > rows.length ? `These are the ${rows.length} queries with the most impressions of the ${compactNumber(named[current]!)} Search Console named in these 28 days. ` : ''}
+          Close to page one: {CLOSE_TO_PAGE_ONE_TEXT}. New: no impressions in the 28 days before, at least {NEW_QUERY_MIN_IMPRESSIONS} now. Select a query to see its trend across weekly reports. "Live" is the position found by this week's live Google check (tracked keywords). Star = a keyword you track.
         </span>
       </p>
       {open && <QueryDialog query={open} history={history} domain={site.domain} onClose={() => setOpen(null)} />}

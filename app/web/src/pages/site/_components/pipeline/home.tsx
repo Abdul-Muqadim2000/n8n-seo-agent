@@ -397,7 +397,7 @@ export function PipelineHero({ data, needs, cards, onWrite }: { data: PipelineDa
         s ? (
           <>
             <HeroStat label="Pages published this month" value={<CountUp value={s.publishedThisMonth} />} hint="Pages for your keywords and other pages that went live" />
-            <HeroStat label="Keywords in the top 10" value={<CountUp value={s.top10} />} hint="Ladder pages and main keywords on page one of Google" />
+            <HeroStat label="Keywords in the top 10" value={<CountUp value={s.top10} />} hint="Keywords we check on Google every week, on page one now" />
             <HeroStat label="Clicks from ladder pages" value={<CountUp value={s.clicks28d} format={compactNumber} />} hint="Last 28 days, from Search Console" />
             {b && (
               <HeroStat
