@@ -14,7 +14,9 @@ import {
   kiFactorLevel,
   kiMarketName,
   kiOutOfCredits,
+  kiPartialDisplay,
   kiPartialNote,
+  kiScoreRange,
   kiStaleNote,
   kiRecentRun,
   kiScoreText,
@@ -24,6 +26,8 @@ import {
   type KiOverview,
 } from '@/lib/ki';
 import { cn, fmtDate } from '@/lib/utils';
+import { COPY } from '@/lib/copy';
+import { simplifyOn } from '@/lib/flags';
 import { ButtonLink } from '@/components/ui/button';
 import { Callout, EmptyState } from '@/components/ui/feedback';
 import { InfoTip } from '@/components/insight';
@@ -131,12 +135,24 @@ export function KiRunNotes({ o, kind }: { o: KiOverview | undefined; kind: KiRun
       </Callout>,
     );
   const partial = kiPartialNote(run);
-  if (partial)
-    notes.push(
-      <Callout key="p" tone="info" title="Part of the last reading is missing">
-        {partial}
-      </Callout>,
-    );
+  if (partial) {
+    // UX-7: older than a day (simplify on) = one quiet line that still says data is missing; the full text stays in the tooltip
+    if (simplifyOn() && kiPartialDisplay(run) === 'compact')
+      notes.push(
+        <p key="p" className="flex items-center gap-1 text-xs text-ink-3">
+          {COPY.ki.partialCompact}
+          <InfoTip label="What could not be read" className={KI_TIP}>
+            {partial}
+          </InfoTip>
+        </p>,
+      );
+    else
+      notes.push(
+        <Callout key="p" tone="info" title={simplifyOn() ? COPY.ki.partialTitle : 'Part of the last reading is missing'}>
+          {partial}
+        </Callout>,
+      );
+  }
   return notes.length ? <div className="space-y-3">{notes}</div> : null;
 }
 
@@ -160,11 +176,17 @@ export function KiFigure({ value, tip, basis, className }: { value: ReactNode; t
 export function KiScore({ r }: { r: Pick<KiKw, 'score' | 'scoreLow' | 'scoreHigh' | 'factors' | 'lowConfidence' | 'verdict'> }) {
   // review UX N3 (pass 2): a search we could not judge shows no score (a number with a range would read as a judgement)
   if (r.score == null || r.verdict === 'unknown') return <span className="text-ink-3" title="Not judged yet">-</span>;
+  const range = kiScoreRange(r.scoreLow, r.scoreHigh);
   const f = r.factors;
   const rows = (Object.keys(KI_FACTOR_WORDS) as (keyof typeof KI_FACTOR_WORDS)[]).filter((k) => f[k] != null);
   return (
     <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
-      <span className="font-medium tabular text-ink">{kiScoreText(r.score, r.scoreLow, r.scoreHigh)}</span>
+      <span className="font-medium tabular text-ink">{range && simplifyOn() ? Math.round(r.score) : kiScoreText(r.score, r.scoreLow, r.scoreHigh)}</span>
+      {range && simplifyOn() && (
+        <InfoTip label={COPY.ki.scoreRangeLabel} className={KI_TIP}>
+          {COPY.ki.scoreRangeTip(range[0], range[1])}
+        </InfoTip>
+      )}
       <InfoTip label="What makes up this score" className={KI_TIP}>
         <span className="block font-medium">How this score of {Math.round(r.score)} is made</span>
         {/* review UX N4 (pass 2): the direction of every factor */}

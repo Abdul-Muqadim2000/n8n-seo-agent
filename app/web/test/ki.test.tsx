@@ -319,7 +319,7 @@ describe('the Keyword research page', () => {
   it('answers first, then the plan, topics with verdict / score range / sources / page, striking, questions, every search', () => {
     const t = page();
     expect(t).toContain('You can win 1 topic soon, and 1 more in a few months.');
-    for (const s of ['Your plan', 'Improve your ERP page', 'about 40 credits', 'Improve this page', 'Topics', 'Ready to hire', 'Go', 'Takes a few months', 'Not for you', 'looking for a job', '55, likely 47 to 63', '2 sources', 'Improve your page novaand-demo.com/erp', 'Just off page one', 'Buyer questions', 'How much does erp cost in dubai?', 'Add to my AI questions', 'Every search', 'Download CSV', 'Part of the last reading is missing', 'search volumes'])
+    for (const s of ['Your plan', 'Improve your ERP page', 'about 40 credits', 'Improve this page', 'Topics', 'Ready to hire', 'Go', 'Takes a few months', 'Not for you', 'looking for a job', '55', 'Likely range', '2 sources', 'Improve your page novaand-demo.com/erp', 'Just off page one', 'Buyer questions', 'How much does erp cost in dubai?', 'Add to my AI questions', 'Every search', 'Download CSV', 'load in the last reading', 'search volumes'])
       expect(t, s).toContain(s);
     expect(t).not.toContain('Coming soon');
     expect(t).not.toMatch(NO_FORMS);
