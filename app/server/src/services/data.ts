@@ -584,13 +584,16 @@ export function searchQueryFlags(
     chosen: ladders.flatMap((r) => [s(r.head_keyword), s(r.keyword)]).filter(Boolean),
   }).ok;
   // The engine stored no previous-period figures on its tracked-keyword rows (prev_impressions always 0 there, Site_Metrics.js qrow until
-  // TR28-A): such a row is "new" only when the week before showed no impressions for it either
+  // TR28-A): such a row reads its previous 28 days from the stored period that ended 28 days earlier (3 days either way; the weekly
+  // periods before it overlap the current one). None stored: as before, no impressions.
   const periodsAsc = [...new Set(queries.map((q) => q.periodEnd))].filter(Boolean).sort();
   const seen = new Map<string, number>();
   for (const q of queries) seen.set(`${q.query.toLowerCase()}|${q.periodEnd}`, q.impressions);
+  const dayMs = (d: string) => Date.parse(`${d.slice(0, 10)}T00:00:00Z`);
   const prevOf = (q: QueryPoint): number => {
     if (q.prevImpressions > 0 || !q.tracked) return q.prevImpressions;
-    const before = periodsAsc.filter((p) => p < q.periodEnd).pop();
+    const want = dayMs(q.periodEnd) - 28 * 864e5;
+    const before = periodsAsc.filter((p) => Math.abs(dayMs(p) - want) <= 3 * 864e5).sort((a, b) => Math.abs(dayMs(a) - want) - Math.abs(dayMs(b) - want))[0];
     return before ? (seen.get(`${q.query.toLowerCase()}|${before}`) ?? 0) : 0;
   };
   return queries.map((q) => ({ ...q, tracked: isTracked(q.query), closeToPageOne: closeToPageOne(q, fits), newQuery: newQuery({ ...q, prevImpressions: prevOf(q) }, fits) }));

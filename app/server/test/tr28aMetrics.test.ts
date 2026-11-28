@@ -82,10 +82,14 @@ const T_QUERIES: QueryPoint[] = [
   Q('cloud vs on-premise erp', 0, 0, 0, 0, true),
   Q('dynamics 365 cloud migration services uae', 0, 0, 0, 0, true),
 ];
-// the week before (rolling 28 days to 16 Nov): the tracked rows the engine stored without previous figures
+// the tracked rows the engine stored without previous figures, in the stored periods before: the week before (28 days to 16 Nov, it
+// overlaps the current 28 days) and the 28 days before the current ones (to 26 Oct)
 const T_WEEK_BEFORE: QueryPoint[] = [
   { ...Q('microsoft dynamics erp', 0, 116, 49.5, 0, true), periodEnd: '2026-11-16' },
   { ...Q('dynamics 365 erp system', 0, 78, 35, 0, true), periodEnd: '2026-11-16' },
+  { ...Q('evergreen erp cloud dynamics 365', 0, 34, 19.3, 0, false), periodEnd: '2026-11-16' },
+  { ...Q('microsoft dynamics erp', 0, 15, 32.9, 0, true), periodEnd: '2026-10-26' },
+  { ...Q('dynamics 365 erp system', 0, 8, 24.1, 0, true), periodEnd: '2026-10-26' },
 ];
 const T_SITE = { domain: 'techand.ai', keywords: T_OWN, country: 'United Arab Emirates', brandNames: [], competitors: [], services: ['Microsoft Dynamics 365 consulting and implementation in the UAE and GCC: Busines', 'Finance & Operations', 'CRM and Project Operations. We also do NAV', 'GP and AX migrations', 'post-go-live and managed support', 'Copilot Studio AI agents', 'Power Platform and Power BI', 'and UAE e-invoicing (Peppol) and VAT compliance.'] };
 const T_LADDER_ROWS = T_RANKINGS.ladders.flatMap((l) => l.rungs.map((r) => ({ keyword: r.keyword, status: r.status, head_keyword: l.headKeyword })));
@@ -113,7 +117,7 @@ describe('TR28A3 the query rules on Search & traffic, the Overview and Recommend
     );
   });
 
-  it('new: 20+ impressions, none the 28 days before; a tracked row the engine stored without previous figures is not new when last week had it', () => {
+  it('new: 20+ impressions, none the 28 days before; a tracked row stored without previous figures reads the period 28 days earlier, not last week', () => {
     const n = flagged.filter((q) => q.newQuery).map((q) => q.query);
     expect(n).not.toContain('microsoft dynamics erp');
     expect(n).not.toContain('dynamics 365 erp system');
