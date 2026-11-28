@@ -15,6 +15,8 @@
 //   LR28L10 review M2: one row per address (newest reading wins, titles kept), old 3xx / 404 readings not trusted, publish check included
 //   LR28L11 review L1: the shared copy rule (LRU.copyOf)
 //   LR28L12 review L2: only the exact legal / account pages and job posts are no-topic, never a page about this search
+//   LR28L13 re-review N2: a 404 / 410 stays gone at any age (unless republished per the sitemap date); only redirect readings age out
+//   LR28L14 re-review N3: job posts are never link targets, whatever their words
 module.exports = async (ctx) => {
   const { H, run, mock, guard, reset, begin } = ctx;
   const fs = require('fs'); const path = require('path'); const zlib = require('zlib');
@@ -233,7 +235,7 @@ module.exports = async (ctx) => {
     check('the live copilot and D365 rollout pages are offered, never "gone"', cp.includes('/ai-copilot-advisory-uae') && cp.includes('/d365-finance-operations-implementation-rollout-uae') && !ex.has('/ai-copilot-advisory-uae'), J({ cp, ex: [...ex] }));
     const c1 = r.candidates.find(c => c.path === '/copilot-studio-uae') || {};
     check('a title from the other row of the same address is kept (the first row had none)', c1.page_title === 'Copilot Studio Services UAE' && r.candidates[0].path === '/ai-copilot-advisory-uae', J({ c1, first: r.candidates[0] }));
-    check('a 404 read 8 weeks ago and never again is not trusted (unknown, offered); a fresh 404 still is gone', cp.includes('/old-copilot-offer')
+    check('a 404 stays gone at any age (re-review N2: the inventory does not re-read it); a fresh 404 too', !cp.includes('/old-copilot-offer') && ex.get('/old-copilot-offer') === 'gone'
       && (await lp('pick', [{ keyword: 'copilot offer', pages: [{ ...inv[6], status_at: REC }, inv[1]], now: NOW }])).excluded.some(e => e.path === '/old-copilot-offer' && e.why === 'gone'), J(cp));
     // the same through the publish check (it read the raw inventory rows)
     reset();
@@ -267,5 +269,27 @@ module.exports = async (ctx) => {
       && ['/security', '/legal', '/privacy', '/careers/analyst'].every(p => exa.get(p) === 'no_topic'), J({ ca, ex: [...exa] }));
     const b = await lp('pick', [{ keyword: 'cyber security consulting', pages: pg }]);
     check('a page about security may link /security', b.candidates.some(c => c.path === '/security'), J(b.candidates.map(c => c.path)));
+  });
+
+  await guard('LR28L13 old readings: redirects age out, 404s do not', async () => {
+    const SN = 'LR28L13 (re-review N2) a 404 / 410 stays gone at any age unless the sitemap dates the page after it; only a redirect reading ages out after 14 days'; begin(SN); const check = mkCheck(SN);
+    const lp = async (fn, args) => (await run('LP Kit', [{ json: { fn, args } }], { code: '_link_pick' }))[0].json.r;
+    const NOW = new Date().toISOString(), D30 = new Date(Date.now() - 30 * 864e5).toISOString(), D10 = new Date(Date.now() - 10 * 864e5).toISOString();
+    const pg = [{ url: W + '/erp-guide-old', title: 'ERP Guide', http_status: 404, status_at: D30 }, { url: W + '/erp-pricing-old', title: 'ERP Pricing', http_status: 410, status_at: D30 },
+      { url: W + '/erp-republished', title: 'ERP Republished', http_status: 404, status_at: D30, lastmod: D10 }, { url: W + '/erp-hub', title: 'ERP Hub', http_status: 301, status_at: D30 },
+      { url: W + '/erp-implementation', title: 'ERP Implementation', http_status: 200, status_at: D10 }];
+    const r = await lp('pick', [{ keyword: 'erp software', pages: pg, now: NOW }]); const cp = r.candidates.map(c => c.path); const ex = new Map(r.excluded.map(e => [e.path, e.why]));
+    check('a 30-day-old 404 and 410 are still gone (before: offered as live)', ex.get('/erp-guide-old') === 'gone' && ex.get('/erp-pricing-old') === 'gone' && !cp.includes('/erp-guide-old'), J({ cp, ex: [...ex] }));
+    check('a 404 whose sitemap date is newer than the reading (republished) is offered; a 30-day-old redirect reading reads as unknown', cp.includes('/erp-republished') && cp.includes('/erp-hub'), J(cp));
+  });
+
+  await guard('LR28L14 job posts never link targets', async () => {
+    const SN = 'LR28L14 (re-review N3) a job post is never a link target, whatever its words (/careers/erp-consultant on an ERP page)'; begin(SN); const check = mkCheck(SN);
+    const lp = async (fn, args) => (await run('LP Kit', [{ json: { fn, args } }], { code: '_link_pick' }))[0].json.r;
+    const pg = ['/careers/erp-consultant', '/careers', '/jobs/erp-developer', '/erp-consulting'].map(p => ({ url: W + p, title: '', http_status: 200, status_at: FRESH }));
+    const r = await lp('pick', [{ keyword: 'erp consultant uae', pages: pg }]); const cp = r.candidates.map(c => c.path);
+    check('no job post or careers page is offered; the ERP consulting page is', cp.includes('/erp-consulting') && !cp.some(p => /^\/(careers|jobs)/.test(p)), J(cp));
+    const c2 = await lp('pick', [{ keyword: 'careers at erp works', pages: pg }]);
+    check('not even for a search about careers', !c2.candidates.some(c => /^\/(careers|jobs)/.test(c.path)), J(c2.candidates.map(c => c.path)));
   });
 };
