@@ -555,7 +555,8 @@ describe('a live page: readings after it went live, its own Search Console figur
     const d = build({ history: [history[0]] });
     expect(d.headPosition).toBeNull();
     // CR23-L (2026-11-23): every page live and none left out is said as such (it was "2 of 2 pages live")
-    expect(d.statusText).toBe('All 2 pages live; the main keyword is not checked yet. We check it every week; if no page moves up for 8 weeks, we say what to change.');
+    // TR28-B (H6): a check before the page went live is a check: never "not checked yet", the line says why there is no position
+    expect(d.statusText).toBe('All 2 pages live; the main keyword is not known yet: it was only checked before its page went live. We check it every week; if no page moves up for 8 weeks, we say what to change.');
     expect(d.headNote).toMatch(/^Our last check, on 30 Oct 2026, was taken before the page went live on 30 Oct 2026, so it does not count/);
   });
 });
