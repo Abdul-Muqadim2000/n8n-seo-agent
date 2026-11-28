@@ -242,4 +242,13 @@ module.exports = async (ctx) => {
     const O = (oc.content_qa || {}).originality || {};
     check('the real node Originality Check: the home-page run is held on the full-title page (the old rule)', (O.duplicate_targets || []).some(t => t.url === X + '/open-edx-customization-services'), J(O.duplicate_targets));
   });
+  await guard('LR28E13 re-review r1', async () => {
+    reset(); const SN = 'LR28E13 (re-review N1, r1) a one-word search after the country words ("crm uae"): a blog post with 500 impressions for "what is crm software" is not stronger for it'; begin(SN); const check = mkCheck(SN);
+    const pages = [xp('/a', 'CRM UAE', []), xp('/blog/what-is-crm', 'What is CRM UAE', [{ query: 'what is crm software', impressions: 500 }])];
+    const pa = SP.pageAction(xBase({ keyword: 'crm uae', existing_page_url: X + '/a', pages, automatic: true }));
+    check('the automatic run keeps /a (before: moved to /blog/what-is-crm on 500 impressions for another search)', pa.existing_url === X + '/a' && !pa.search_page, J(pa));
+    const pages2 = [xp('/a', 'CRM UAE', []), xp('/blog/what-is-crm', 'What is CRM UAE', [{ query: 'crm', impressions: 60 }, { query: 'crm uae', impressions: 40 }])];
+    const pa2 = SP.pageAction(xBase({ keyword: 'crm uae', existing_page_url: X + '/a', pages: pages2, automatic: true }));
+    check('control: impressions for the search itself ("crm uae", "crm") still count: the automatic run moves to the stronger page', pa2.existing_url === X + '/blog/what-is-crm' && pa2.source === 'search_page' && /100 impressions/.test(pa2.why), J(pa2));
+  });
 };

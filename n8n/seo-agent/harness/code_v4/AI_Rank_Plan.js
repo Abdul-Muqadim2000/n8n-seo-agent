@@ -6846,7 +6846,11 @@ SP.searchHolder = (o) => {
   const mWords = new Set(((LRU.CFG.market_words || {})[S(mk).length === 2 ? S(mk).toUpperCase() : ''] || []).flatMap(w => toks(w)));
   const kwT = toks(kw).filter(w => !mWords.has(w));
   const hasW = (set, w) => set.has(w) || set.has(w + 's') || (w.endsWith('s') && set.has(w.slice(0, -1)));
-  const isThis = (q) => { const t = S(q); if (!t) return false; if (LRU.sameSearch(t, kw, mk)) return true; const qs = new Set(toks(t)); return kwT.length > 0 && kwT.every(w => hasW(qs, w)); };
+  // re-review N1: the word cover needs two words or more left after the country words; with one word left ("crm" of "crm uae") only the
+  // search itself counts (a query that is that word, the country words aside), never every query that contains it ("what is crm software")
+  const isThis = (q) => { const t = S(q); if (!t) return false; if (LRU.sameSearch(t, kw, mk)) return true; const qt = toks(t).filter(w => !mWords.has(w));
+    if (kwT.length >= 2) { const qs = new Set(qt); return kwT.every(w => hasW(qs, w)); }
+    return kwT.length === 1 && qt.length === 1 && hasW(new Set(qt), kwT[0]); };
   const qOf = (p) => { if (Array.isArray(p.queries)) return p.queries; try { const a = JSON.parse(S(p.queries_json) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
   const stats = new Map();
   for (const p of arr(x.pages)) { const k = key(p.url); if (!k) continue; let imp = 0, clicks = 0, pos = 0;
