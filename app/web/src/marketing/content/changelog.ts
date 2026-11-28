@@ -34,6 +34,22 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 
 export const changelog: ChangelogEntry[] = [
   {
+    date: '2026-11-28',
+    version: '4.21',
+    title: 'Links chosen for each page, and updates that are never stopped halfway',
+    summary:
+      'Every page now gets its own internal links on its own topic, an update of one of your pages stays on the page Google shows for that search, and the Pipeline says what is running right now. Team invitations and API keys are safer.',
+    highlights: [
+      'Internal link suggestions are now chosen for each page. Pages of the same keyword ladder get different links on their own topic, and we never suggest a link to the page itself, a copy of it, a page that redirects or no longer exists, or pages like security or careers. A link to a page that moved points at its new address. After you publish a page, the pages we suggest linking from share that page\'s topic',
+      'An update of one of your pages is no longer stopped because another page of yours uses the same words: the page Google shows most stays the page for that search, and the other page is suggested as a link. When a page still waits for your choice, the report offers to make it the new version of the page it was written for, with nothing written again',
+      'AI answer pages now follow your AI question list: a question you took off the list is still measured, but no page is written for it on its own. Questions are never pointed at your home page; they use the page that already answers the search, and a page that moved stays marked as moved',
+      'The Pipeline says what is running right now and what runs next, each once: a check that is running is never shown as the next run, its card says Running now, and a website that has not started tracking or is paused says so instead of showing its checks as off. On the Overview, the setup steps your autopilot does by itself are one line, so the steps only you can do come first',
+      'Safer team invitations: a person you invite now confirms their own e-mail address after signing up. Setting a first password on an account that signs in with Google now asks you to sign in again first, and API keys stop working as soon as the person who created them leaves the company or is switched off',
+    ],
+    features: ['content', 'keyword-ladders', 'ai-visibility', 'autopilot'],
+    labels: ['Security'],
+  },
+  {
     date: '2026-11-26',
     version: '4.20',
     title: 'A clearer home, and advice that fits each page',

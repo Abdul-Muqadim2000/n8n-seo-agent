@@ -418,6 +418,8 @@ export const features: Feature[] = [
       'A second read of every finished page by a reviewer that has not seen the earlier drafts: a wrong or unsupported fact, figure, claim or local rule it quotes keeps the page from being called ready until it is fixed',
       'A live check of the published page: schema, the images in your article, links and metadata, and a grade of the live page that says how much of the text we delivered is on it, which parts lost points against the version we delivered and what to change on your website',
       'One search, one page: a search a live page of yours already answers is written as a refresh of that page',
+      'Updates stay on the page Google shows for the search, and a page that waits for your choice becomes the new version of your existing page in one click',
+      'Every page gets its own internal links, chosen for its topic, never to itself, a copy, or a page that redirects or is gone',
       'Check any page before you publish: paste a page (or send it from your build) and get the same quality verdict our own pages must pass (placeholders, invented prices, unsourced figures, coverage, readability, a direct answer first), with every reason named and what could not be checked. Free, and nothing is stored',
       'Refreshed pages re-check their facts: the cited sources are read again, and figures a source no longer states are flagged',
       'Local rules with their current dates: a page on a regulated topic in your market (for example UAE e-invoicing) states the timeline from the government\'s own published text, the newest decision first, with any deadline that has passed said as passed and the source linked',
