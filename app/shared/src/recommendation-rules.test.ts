@@ -31,7 +31,8 @@ describe('the registry: every family says why, how and how we check it', () => {
   it('prefixes are unique, and the longest one wins', () => {
     expect(new Set(REC_RULES.map((r) => r.prefix)).size).toBe(REC_RULES.length);
     expect(recRuleFor('engine:site_tracker:index:erp')?.prefix).toBe('engine:site_tracker:index');
-    expect(recRuleFor('engine:site_tracker:striking:erp')?.prefix).toBe('engine:site_tracker');
+    expect(recRuleFor('engine:site_tracker:decay:erp')?.prefix).toBe('engine:site_tracker');   // TR28-H (L10): striking has its own rule now
+    expect(recRuleFor('engine:site_tracker:striking:erp')?.prefix).toBe('engine:site_tracker:striking');
     expect(recRuleFor('ix:site_fix:sitemap_dates')?.prefix).toBe('ix:site_fix');
     expect(recRuleFor('tech:score-drop')?.prefix).toBe('tech:score-drop');
     expect(recRuleFor('nothing:here')).toBeUndefined();
