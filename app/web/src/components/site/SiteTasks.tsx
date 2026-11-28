@@ -8,6 +8,8 @@ import { CheckCircle2, CircleDashed, ListChecks, RotateCcw, SkipForward, Triangl
 import { aiRankAddressCheck, SITE_TASK_NOT_NEEDED_LABEL, siteTaskCheckLine, type SiteTask } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { CollapsePanel, DisclosureButton, InsightItem } from '@/components/insight';
+import { DetailsDisclosure, splitHowWeCheck } from '@/components/insight/once';
+import { simplifyOn } from '@/lib/flags';
 import { useOpenOnHash } from '@/lib/use-hash-open';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -71,6 +73,23 @@ export function SiteTaskCheckButton({ taskKey, label = "I've done it, check now"
   );
 }
 
+/**
+ * UX-3: what to do stays in view; the "How we check it: ..." part of a step's text (the AI ranking steps) goes behind "Details" when
+ * simplify is on. A text without that part is shown as before.
+ */
+function TaskDetail({ detail }: { detail: string }) {
+  const { what, check } = splitHowWeCheck(detail);
+  if (!check || !simplifyOn()) return <p>{detail}</p>;
+  return (
+    <>
+      <p>{what}</p>
+      <DetailsDisclosure>
+        <p className="pt-1">{check}</p>
+      </DetailsDisclosure>
+    </>
+  );
+}
+
 function stateMeta(t: SiteTask) {
   // CR17-C (client report 2026-11-17 F3): a step closed because the address now redirects was not needed, it was not done
   if (t.state === 'done' && t.notNeeded) return <Badge>{SITE_TASK_NOT_NEEDED_LABEL}</Badge>;
@@ -109,7 +128,7 @@ export function SiteTaskRow({ task }: { task: SiteTask }) {
           Skipped{task.skipped?.who ? ` by ${task.skipped.who}` : ''} on {fmtDate(task.skipped?.at ?? '')}. We do not check it or ask for it while it is skipped.
         </p>
       ) : (
-        <p>{task.detail}</p>
+        <TaskDetail detail={task.detail} />
       )}
       {todo && task.values.length > 0 && (
         <dl className="grid gap-1.5 sm:grid-cols-[max-content_minmax(0,1fr)] sm:gap-x-3">

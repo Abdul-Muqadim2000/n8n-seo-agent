@@ -18,6 +18,8 @@ import { paths } from '@/lib/paths';
 import { cn } from '@/lib/utils';
 import { buttonClass, ButtonLink } from '@/components/ui/button';
 import { CollapsePanel, DisclosureButton, InfoTip, InsightItem } from '@/components/insight';
+import { splitFirstSentence } from '@/components/insight/once';
+import { simplifyOn } from '@/lib/flags';
 import { GuideButton } from '@/components/guide';
 import { TicketButton } from '@/components/site/TicketButton';
 import { PriorityBadge, useSitePage } from './kit';
@@ -129,6 +131,11 @@ export function RecommendationItem({ rec, siteId }: { rec: Recommendation; siteI
   // CR17-H: the family's guide (the registry) first, then the older id map
   const guide = rec.rule?.guide || guideForRecommendation(rec.id);
   const open = !rec.state || rec.state === 'open' || rec.state === 'in_progress' || rec.state === 'failed';
+  // UX-3: with simplify on, the card shows the title, one line (the evidence, or the detail's first sentence) and the buttons; the
+  // rest of the detail, "Recommended since" and Why / How / How we check it sit behind one "Details" toggle. Off: as before.
+  const simple = simplifyOn();
+  const lead = splitFirstSentence(rec.detail);
+  const sinceInDetails = simple && (!rec.state || rec.state === 'open' || rec.state === 'in_progress');
   return (
     <InsightItem
       icon={meta.icon}
@@ -143,12 +150,12 @@ export function RecommendationItem({ rec, siteId }: { rec: Recommendation; siteI
       title={<span className="text-[15px] leading-snug">{rec.title}</span>}
       description={
         <span className="flex flex-col gap-1">
-          {rec.evidence ? <span className="tabular [overflow-wrap:anywhere]">{rec.evidence}</span> : <span className="text-[13px] leading-relaxed text-ink-2 [overflow-wrap:anywhere]">{rec.detail}</span>}
-          <RecStateLine rec={rec} />
+          {rec.evidence ? <span className="tabular [overflow-wrap:anywhere]">{rec.evidence}</span> : <span className="text-[13px] leading-relaxed text-ink-2 [overflow-wrap:anywhere]">{simple ? lead.first : rec.detail}</span>}
+          {!sinceInDetails && <RecStateLine rec={rec} />}
         </span>
       }
-      detail={<RecRuleBlock rec={rec} />}
-      detailLabel="Why, how, and how we check it"
+      detail={<RecRuleBlock rec={rec} rest={simple && !rec.evidence ? lead.rest : ''} since={sinceInDetails} />}
+      detailLabel={simple ? 'Details' : 'Why, how, and how we check it'}
       action={
         <div className="flex flex-col items-stretch gap-1.5">
           {/* site tasks: a step on the website is checked here as on the Pipeline */}
@@ -238,11 +245,13 @@ export function RecStateLine({ rec }: { rec: Recommendation }) {
 }
 
 /** Why it matters, how to do it, how we check it, who else reported it. */
-function RecRuleBlock({ rec }: { rec: Recommendation }) {
+function RecRuleBlock({ rec, rest = '', since = false }: { rec: Recommendation; /** UX-3: the detail after its first sentence */ rest?: string; /** UX-3: "Recommended since" here, not on the card */ since?: boolean }) {
   const r = rec.rule;
   return (
     <span className="flex flex-col gap-1.5 text-[13px] leading-relaxed [overflow-wrap:anywhere]">
       {rec.evidence && rec.detail ? <span>{rec.detail}</span> : null}
+      {rest ? <span>{rest}</span> : null}
+      {since ? <RecStateLine rec={rec} /> : null}
       {r && (
         <>
           <span>
