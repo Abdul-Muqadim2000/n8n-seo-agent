@@ -332,17 +332,31 @@ const numbers = (v: unknown): Record<string, number> => {
   }
   return out;
 };
+/**
+ * TR28-K M20 (tester: "cites no source" beside "Sources 12/15"): the engine's sources part says "The page cites no outside source" when the
+ * page cites nothing and states no figure that needs a source. The grade then gives the part 4 of 5 of its points (12 of 15), never full
+ * marks (`_grade.js` sources, `not_checked`), so the reason alone read as a contradiction. One rule for stored and new grades: the reason
+ * says why the part still has most of its points.
+ */
+export function livePartReason(dim: string, reason: string, points: number, max: number): string {
+  if (dim !== 'sources' || !/^the page cites no outside source\.?$/i.test(reason.trim()) || !(points > 0)) return reason;
+  return `The page cites no outside source and states no figure that needs one, so there was nothing to check: this part gets ${points} of ${max}, never full marks`;
+}
+
 const partsOf = (v: unknown): LiveGradePart[] =>
   arr(v)
     .map(obj)
-    .map((x) => ({
-      dim: s(x.dim).slice(0, 40),
-      label: plainWords(s(x.label)).slice(0, 60),
-      points: num(x.points) ?? 0,
-      max: num(x.max) ?? 0,
-      reasons: arr(x.reasons).map((r) => plainWords(s(r)).slice(0, 400)).filter(Boolean).slice(0, 5),
-      fix: plainWords(s(x.fix)).slice(0, 300),
-    }))
+    .map((x) => {
+      const dim = s(x.dim).slice(0, 40), points = num(x.points) ?? 0, max = num(x.max) ?? 0;
+      return {
+        dim,
+        label: plainWords(s(x.label)).slice(0, 60),
+        points,
+        max,
+        reasons: arr(x.reasons).map((r) => livePartReason(dim, plainWords(s(r)), points, max).slice(0, 400)).filter(Boolean).slice(0, 5),
+        fix: plainWords(s(x.fix)).slice(0, 300),
+      };
+    })
     .filter((x) => x.dim && x.max > 0)
     .slice(0, 10);
 

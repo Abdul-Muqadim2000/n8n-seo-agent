@@ -5,7 +5,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { BadgeCheck, Briefcase, CalendarClock, CheckCircle2, Clock, ExternalLink as ExternalIcon, FileText, Flame, Inbox, LayoutGrid, PenSquare, Rows3, Send, Target, TrendingDown, TrendingUp, Trophy, Undo2, UserRound, Wrench, XCircle } from 'lucide-react';
-import { cmsKindLabel, DRAFT_BY_HAND, generatedRowView, gradeDisplay, realJobTitle, titleCase, type CaseStudy, type CmsItemView, type ContentData, type ContentItem, type ContentLiveCheck, type Report } from '@seo/shared';
+import { cmsKindLabel, DRAFT_BY_HAND, generatedRowView, realJobTitle, titleCase, type CaseStudy, type CmsItemView, type ContentData, type ContentItem, type ContentLiveCheck, type Report } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { TwoPagesNote } from '@/components/site/TwoPages';
 import { RungTip, UpdateNote } from '@/components/site/PageUpdate';
@@ -880,9 +880,9 @@ function GeneratedTable({ reports, orgId }: { reports: Report[]; orgId: string }
       align: 'right',
       sortValue: (r) => generatedRowView(r).score,
       cell: (r) => {
+        // TR28-K M20: each cell names its measure (opportunity of the search, or grade of a final version's text)
         const v = generatedRowView(r);
-        if (v.scoreKind === 'grade') return v.score != null ? <span title="The grade of this final version">grade {gradeDisplay(v.score)}</span> : '-';
-        return v.score ?? '-';
+        return v.scoreText ? <span className="whitespace-nowrap" title={v.scoreTitle}>{v.scoreText}</span> : '-';
       },
     },
     { key: 'page', header: 'Page type', hideOnMobile: true, sortValue: (r) => s(r.summary.page), cell: (r) => (s(r.summary.page) ? <Kind className="h-auto max-w-[18rem] whitespace-normal py-0.5 leading-snug">{s(r.summary.page)}</Kind> : '-') },

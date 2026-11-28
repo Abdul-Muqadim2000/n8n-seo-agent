@@ -434,14 +434,33 @@ export interface GeneratedRowView {
   /** the number in the Score column: the verdict score of a page report, the grade of a final version */
   score: number | null;
   scoreKind: 'verdict' | 'grade';
+  /**
+   * TR28-K M20 (tester: "final 95+ vs score 64"): the Score column holds two different measures, so each cell names its own. A page report's
+   * number is the opportunity score of its search (how winnable the search is, the report's "Opportunity score"), never a grade of the page;
+   * a final version's is the grade of its text. '' when there is no number.
+   */
+  scoreText: string;
+  /** the cell's tooltip: what the number measures */
+  scoreTitle: string;
 }
 export function isFinalVersionReport(r: { title?: string | null; summary?: Record<string, unknown> | null }): boolean {
   return r.summary?.finalVersion === true || /^Final version: /.test(s(r.title));
 }
 export function generatedRowView(r: { title?: string | null; summary?: Record<string, unknown> | null }): GeneratedRowView {
   const sum = r.summary ?? {};
-  if (isFinalVersionReport(r)) return { finalVersion: true, verdict: '', score: num(sum.grade), scoreKind: 'grade' };
-  return { finalVersion: false, verdict: s(sum.verdict), score: num(sum.score), scoreKind: 'verdict' };
+  if (isFinalVersionReport(r)) {
+    const g = num(sum.grade);
+    return { finalVersion: true, verdict: '', score: g, scoreKind: 'grade', scoreText: g != null ? `grade ${gradeDisplay(g)}` : '', scoreTitle: 'The grade of the text of this final version, out of 100' };
+  }
+  const o = num(sum.score);
+  return {
+    finalVersion: false,
+    verdict: s(sum.verdict),
+    score: o,
+    scoreKind: 'verdict',
+    scoreText: o != null ? `opportunity ${Math.round(o)}` : '',
+    scoreTitle: 'The opportunity score of the search, out of 100: how winnable it is for your website. It is not a grade of the page.',
+  };
 }
 
 export const CHECKS_IMPROVED_AT = '2026-11-10T19:30:00Z';
