@@ -104,4 +104,32 @@ module.exports = async (ctx) => {
     check('LR28A4 ... and the stored row is corrected to 301 this run', !!row(OLD) && Number(row(OLD).http_status) === 301, J(row(OLD)));
     check('LR28A4 the page it moved to stays a live page', st(NEW) === 200, st(NEW));
   });
+  await guard('LR28A6 AI ranking never acts on a question off the panel', async () => {
+    reset(); const SN = 'LR28A6 (prod devaicon q_0rb948x1w5zuz5 / action 53 / content log 79, techand action 33) AI ranking measures a question the client took off the AI panel but never chooses a step (a page, a pitch, a fix) for it'; begin(SN); const check = mkCheck(SN);
+    const IX = require('./fixtures_air_integ');
+    const NV = 'site_nova-ai-example';
+    const planOf = (res) => (((res.last('AI Rank Plan') || []).find(i => i.json.site_id === NV) || { json: {} }).json.air || {});
+    const qsOf = (a) => (Array.isArray(a.questions) && a.questions.length ? a.questions : (a.ref && a.ref.prompt_id ? [a.ref.prompt_id] : [])).map(String);
+    const base = await IX.runOn({ nova: { mode: 'on' } }, {});
+    const p0 = planOf(base); const work = (p0.chosen || []).filter(a => a.sink === 'ai_target' || a.sink === 'prospect' || a.sink === 'growth_action');
+    const pid = (work.find(a => a.sink === 'ai_target' && qsOf(a).length === 1) || work.find(a => qsOf(a).length === 1) || {}); const q = qsOf(pid)[0];
+    check('LR28A6 (setup) the synthetic site gets a step for one question when every question is on the panel', !!q, J((p0.chosen || []).map(a => [a.lever, a.sink, qsOf(a)])));
+    if (!q) return;
+    const tables = IX.clone(base.F.tables);
+    const pr = (tables.seo_ai_prompts || []).find(x => String(x.prompt_id) === q);
+    check('LR28A6 (setup) the question is a stored panel question', !!pr, q);
+    if (!pr) return;
+    Object.assign(pr, { status: 'retired', retired_at: '2026-10-27T13:11:02.000Z', retire_reason: 'the website no longer works on this', focus_state: 'out' });
+    // as production: AI ranking keeps it in its core (it named the client before; _ai_rank_diag.js 'never retired while it does')
+    tables.seo_ai_rank_questions = (tables.seo_ai_rank_questions || []).filter(x => String(x.prompt_id) !== q);
+    tables.seo_ai_rank_questions.push({ site_id: NV, domain: 'nova-ai.example', prompt_id: q, question: String(pr.prompt || ''), core: true, core_since: new Date(base.F.nowMs - 20 * 864e5).toISOString(), core_until: new Date(base.F.nowMs + 40 * 864e5).toISOString(), arm: 'treated', stratum: '', arm_since: new Date(base.F.nowMs - 20 * 864e5).toISOString() });
+    const off = await IX.runOn({ nova: { mode: 'on' } }, { tables });
+    const p1 = planOf(off);
+    const stepFor = (p1.chosen || []).filter(a => a.sink !== 'protect' && qsOf(a).length && qsOf(a).every(x => x === q));
+    check('LR28A6 the question taken off the panel gets no step (no page, pitch or fix) this run', !stepFor.length, J(stepFor.map(a => [a.lever, a.sink, a.action_id])));
+    check('LR28A6 (setup) the question stays in AI ranking\'s core (measured), as in production', ((p1.panel || {}).core || []).some(c => String(c.prompt_id) === q), J(((p1.panel || {}).core || []).map(c => c.prompt_id)));
+    check('LR28A6 ... and the refusal says why in plain words', (p1.refused || []).some(r => /taken off your AI panel/.test(J(r))) || (p1.candidates || []).some(c => /taken off your AI panel/.test(String(c.refused || ''))), J((p1.refused || []).slice(0, 6)));
+    const actRows = ((p1.rows || {}).actions || []).filter(a => a.status !== 'expired' && (() => { let qs = a.questions; try { qs = typeof qs === 'string' ? JSON.parse(qs) : qs; } catch (e) { qs = []; } return Array.isArray(qs) && qs.length > 0 && qs.every(x => String(x) === q); })() && ['ai_target', 'prospect', 'growth_action'].includes(a.sink) && !a.happened_at && a.created_at && Date.parse(a.created_at) >= Date.parse(p1.checked_at) - 1000);
+    check('LR28A6 ... no new action row is registered for it alone (a step shared with questions still on the panel may stay)', !actRows.length, J(actRows.map(a => [a.lever, a.sink, a.status])));
+  });
 };
