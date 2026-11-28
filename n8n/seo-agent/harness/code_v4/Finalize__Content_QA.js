@@ -4696,12 +4696,14 @@ const LRU = (() => {
     const yes = (v) => v === true || v === 'true';
     const pass = all.filter(r => low(r.gate) === 'pass' && low(r.verdict) !== 'gated');
     const anyHead = pass.some(r => yes(r.is_head));
-    const heads = pass.filter(r => !anyHead || yes(r.is_head));
+    // TR28 H20: a search the research answers with "get onto the lists that rank" (page_action list) is never a page to write
+    const hd = pass.filter(r => !anyHead || yes(r.is_head)); const heads = hd.filter(r => low(r.page_action) !== 'list');
+    const nl = hd.length - heads.length; const lt = nl ? ' ' + nl + ' search' + (nl === 1 ? ' is' : 'es are') + ' answered by getting listed, so they went to Link building.' : '';
     const avoid = all.filter(r => low(r.gate_reason) === 'avoid').map(r => S(r.keyword));
     const min = Number(x.min) > 0 ? Number(x.min) : 3;
-    if (heads.length < min) return { ...off('too_few', 'Keyword intelligence holds only ' + heads.length + ' usable search' + (heads.length === 1 ? '' : 'es') + ' for ' + (mk || 'this market') + ' (at least ' + min + ' are needed), so this ladder used its own keyword research.'), run_id: cur, avoid };
+    if (heads.length < min) return { ...off('too_few', 'Keyword intelligence holds only ' + heads.length + ' usable search' + (heads.length === 1 ? '' : 'es') + ' for ' + (mk || 'this market') + ' (at least ' + min + ' are needed), so this ladder used its own keyword research.' + lt), run_id: cur, avoid };
     return { used: true, reason: '', run_id: cur, rows: heads, avoid,
-      note: 'The supporting pages come from keyword intelligence: ' + heads.length + ' search groups of its last keyword research (' + cur + '), one search per group, with its verdict, page action and Search Console position.' };
+      note: 'The supporting pages come from keyword intelligence: ' + heads.length + ' search groups of its last keyword research (' + cur + '), one search per group, with its verdict, page action and Search Console position.' + lt };
   };
 
   return { CFG, STAGES, COMMERCIAL, kiPool, ranksFor, urlKey, pathOf, isBlog, copyOf, wordsKey, marketKey, sameSearch, searchSame, wordsNear, serpShared, sameText, ownerOf, plannedUrl, classOf, folderOf, folderFor, folderKind, folderEvidence, rowType, folderAddress, headTarget, oneUrl,
