@@ -18,7 +18,7 @@ import { isValidTimezone } from './cycle-clock';
 import { TOPIC_SOURCES } from './cycles';
 import { aiAlertRulesSchema } from './ai-trends';
 import { SERVICE_MAX_CHARS, SERVICES_MAX } from './list-entries';
-import { isPlaceholderJobTitle, PLACEHOLDER_JOB_TITLE_MESSAGE } from './profile';
+import { isPlaceholderJobTitle, PLACEHOLDER_JOB_TITLE_MESSAGE, profileLocationProblems } from './profile';
 import { TERMS_REQUIRED_MESSAGE } from './legal';
 
 // ---------- building blocks ----------
@@ -468,6 +468,13 @@ export const profileFields = z.object({
 });
 export type ProfileFields = z.output<typeof profileFields>;
 
+/** TR28-D H19: the address and the phone are one office (city / region / phone in the address's country), else refused on the field */
+const profileLocationRefine = (v: { address: { city: string; region: string; country: string }; phone: string }, ctx: z.RefinementCtx) => {
+  for (const pr of profileLocationProblems(v)) ctx.addIssue({ code: 'custom', path: pr.path, message: pr.message });
+};
+/** The profile form's own check: the fields with the one-office rule (the server checks the same through profileInput). */
+export const profileFieldsChecked = profileFields.superRefine(profileLocationRefine);
+
 export const profileInput = profileFields
   // review S8: `clearEmptyTitles` (the app's profile form only): an emptied job title next to a name clears the stored one
   .extend({ mode: z.literal('profile'), siteId, emailCopy: z.boolean().default(false), clearEmptyTitles: z.boolean().default(false) })
@@ -488,7 +495,8 @@ export const profileInput = profileFields
       path: ['author', 'name'],
       message: 'Fill in at least the author name, the business details or your style guide',
     },
-  );
+  )
+  .superRefine(profileLocationRefine);
 
 export const aiVisibilityInput = z.object({
   mode: z.literal('ai_visibility'),
