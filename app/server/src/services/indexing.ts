@@ -38,6 +38,9 @@ import {
   type UpdateImpactRow,
   indexMovedAdviceOf,
   mergedPairsOf,
+  resultsSightingsOf,
+  withResultsSightings,
+  type RankHistoryRow,
   samePageUrl,
   redirectPlan,
   servedRedirectsOf,
@@ -104,18 +107,28 @@ async function pageView(domain: string, runs: IndexRunRow[], market = '', site?:
   const good = runs.map(indexRunOf).sort((a, b) => (b.runAt > a.runAt ? 1 : -1)).find((r) => r.runAt && !r.failed && !r.reservation);
   const improved = improvementsFor(domain, market);
   const steps = redirectStepsOf(site);
+  const seen = sightingsOf(domain);
   if (!good) {
-    const [all, imp, st] = await Promise.all([indexPageRows(domain), improved, steps]);
-    return { rows: planned(withImprovements(all, imp), st), capped: all.length >= INDEX_PAGES_MAX };
+    const [all, imp, st, sg] = await Promise.all([indexPageRows(domain), improved, steps, seen]);
+    return { rows: planned(withResultsSightings(withImprovements(all, imp), sg).rows, st), capped: all.length >= INDEX_PAGES_MAX };
   }
-  const [out, flagged, imp, st] = await Promise.all([
+  const [out, flagged, imp, st, sg] = await Promise.all([
     indexPageRows(domain, [{ columnName: 'state', condition: 'neq', value: 'indexed' }]),
     indexPageRows(domain, [{ columnName: 'state', condition: 'eq', value: 'indexed' }, { columnName: 'cause', condition: 'eq', value: 'indexed_not_in_sitemap' }], INDEXED_WITH_CAUSE_MAX),
     improved,
     steps,
+    seen,
   ]);
-  return { rows: planned(withImprovements([...out, ...flagged], imp), st), capped: out.length >= INDEX_PAGES_MAX, indexedCounts: { all: good.indexed, newLane: good.newIndexed } };
+  // TR28-F H18: a page Google's results showed lately is in search; the run's in-search count did not hold it, so it is added once
+  const shown = withResultsSightings(withImprovements([...out, ...flagged], imp), sg);
+  return { rows: planned(shown.rows, st), capped: out.length >= INDEX_PAGES_MAX, indexedCounts: { all: good.indexed + shown.found.all, newLane: good.newIndexed + shown.found.newLane } };
 }
+
+/** TR28-F H18: the website's own results on the rank checks of the last 10 days (a failed read: none). */
+const sightingsOf = (d: string) =>
+  siteRows<RankHistoryRow>('rankHistory', d, { extra: [{ columnName: 'checked_at', condition: 'gte', value: new Date(Date.now() - 10 * 864e5).toISOString() }], max: 500 })
+    .then((xs) => resultsSightingsOf(xs, d))
+    .catch(() => []);
 
 type SiteIds = { id?: string | null; orgId?: string | null };
 type RedirectSteps = { advice: RedirectAdvice[]; done: { from: string; to: string }[] };
@@ -303,7 +316,7 @@ export async function indexingForRecs(site: Pick<SiteRow, 'domain'> & Partial<Pi
 }
 
 async function readForRecs(d: string, settleP?: Promise<SettleInputs>, site?: SiteIds): Promise<IndexingForRecs | null> {
-  const [settings, runs, readOut, ask, imp, settleIn, steps] = await Promise.all([
+  const [settings, runs, readOut0, ask, imp, settleIn, steps, sg] = await Promise.all([
     indexSettings(d),
     rows<IndexRunRow>('indexRuns', { filters: [bySite(d)], sortBy: 'run_at:desc', max: 5 }).then((xs) => mine(d, xs)),
     // 2026-11-05: every page Google read and left out (an improved one waiting for Google is `wait` in the engine, or not yet recorded)
@@ -315,11 +328,14 @@ async function readForRecs(d: string, settleP?: Promise<SettleInputs>, site?: Si
     // no facts for this load (the 28-day floor), never a late answer here that would drop the index items
     (settleP ?? settleInputsFor(d)).catch(() => null),
     redirectStepsOf(site),
+    sightingsOf(d),
   ]);
   const settle: NonNullable<IndexingForRecs['settle']> = settleIn?.indexRows ?? [];
   // a page the client improved that Google has not read since is waiting for Google: never "Improve this page" again, never counted as
   // a page to improve (the run's cause count still holds it)
   // (and one whose improved version went live at another address is the redirect step, `indexing:merge`, not a page to improve again)
+  // TR28-F H18: a page Google's results showed lately is in search: never "Improve this page" for being left out
+  const readOut = withResultsSightings(readOut0, sg).rows.filter((p) => String(p.state) !== 'indexed');
   const readOutNow = withImprovements(readOut, imp);
   // TR28-F H17: a page the Pipeline's redirect step keeps (another address is redirected to it) is that step's, never "Improve this page"
   const kept = (p: IndexPageRow) => steps.advice.some((a) => a.source === 'merge' && samePageUrl(a.to, String(p.url ?? '')));
@@ -357,7 +373,7 @@ async function readForRecs(d: string, settleP?: Promise<SettleInputs>, site?: Si
       .slice(0, 3)
       .map((p) => ({ url: String(p.url), title: String(p.title ?? '').slice(0, 200), impressions28d: Number(p.impressions_28d) || 0 })),
     // FIX_CONTRACT (X8): at most 5, never a page left out on purpose, never a rewrite candidate while an update rolls out
-    askGoogle: ask
+    askGoogle: withResultsSightings(ask, sg).rows
       .map(indexPageOf)
       // wave 2: a page the client asked about in the last 14 days is waiting for Google, not asked for again
       .filter((p) => p.askGoogle && p.action !== 'leave_out' && !(freeze.on && p.action === 'quality') && !askedLately(p))

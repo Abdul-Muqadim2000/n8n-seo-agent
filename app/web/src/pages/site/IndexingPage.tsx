@@ -32,6 +32,8 @@ import {
   type IndexResolved,
   type IndexResolvedStep,
   type UpdateImpact,
+  indexVisitLine,
+  updateImpactLine,
 } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { CountUp, HeroLink, HeroNextStep, HeroStat, InfoTip, InsightItem, Stagger, SummaryHero } from '@/components/insight';
@@ -173,7 +175,7 @@ function IndexingBody({ d, orgId, siteId, domain, member }: { d: IndexingData; o
         stats={
           <>
             <HeroStat label="In Google search" value={<CountUp value={t.indexed} format={n} />} hint={`of ${n(t.shouldBe)} that should be`} info={`Pages Google has and can show in search: its own inspection said so, or the page had search impressions in the last 28 days. ${INDEX_POPULATION_LINE}`} />
-            <HeroStat label="Need you" value={<CountUp value={t.needYou} format={n} />} info="Pages to fix on your website, to improve, to merge, or to link to, and pages Google has not visited after 3 weeks." />
+            <HeroStat label="Need you" value={<CountUp value={t.needYou} format={n} />} hint={`new ${n(d.lanes.new.needYou)} · existing ${n(d.lanes.existing.needYou)}`} info="Pages to fix on your website, to improve, to merge, or to link to, and pages Google has not visited after 3 weeks, in both tabs below. The groups list one tab at a time; pages Google has not visited after 3 weeks have their own panel." />
             <HeroStat label="Not checked yet" value={<CountUp value={t.unknown} format={n} />} info="Google lets each website be checked a limited number of times a day, shared with every tool you use. We check new pages first, then work through the rest." />
             <HeroStat label="Dropped out" value={<CountUp value={d.dropped.length} format={n} />} info="Pages that were in Google search and are not any more." />
           </>
@@ -765,7 +767,7 @@ function PageFacts({ p }: { p: IndexPage }) {
   const rows = [
     p.note ? { k: 'In short', v: p.note } : null,
     p.coverage ? { k: 'Google says', v: p.coverage } : null,
-    p.httpStatus ? { k: 'Our visit', v: `answered ${p.httpStatus}${p.finalUrl && p.finalUrl !== p.url ? `, ended at ${p.finalUrl}` : ''}${p.noindex ? `, noindex in the ${p.noindex === 'header' ? 'server answer' : 'page'}` : ''}` } : null,
+    p.httpStatus ? { k: 'Our visit', v: indexVisitLine(p) } : null,   // TR28-F M24: a redirect reads as one, never "answered 200"
     p.googleCanonical && p.googleCanonical !== p.url ? { k: 'Main version Google chose', v: p.googleCanonical } : null,
     p.pageCanonical && p.pageCanonical !== p.url ? { k: 'Main version the page names', v: p.pageCanonical } : null,
     p.mergeInto ? { k: 'Suggested to merge into', v: p.mergeInto } : null,
@@ -855,7 +857,7 @@ function UpdatesPanel({ events, impacts, rolling }: { events: GoogleEvent[]; imp
             <div key={i.eventId} className="text-[13px] text-ink-2">
               <p className="font-medium text-ink">After {i.eventTitle}</p>
               <p>
-                {n(i.dropped)} of your pages lost ground, {n(i.stable)} held and {n(i.gained)} gained
+                {n(i.dropped)} of your pages were shown less in Google search, {n(i.stable)} held and {n(i.gained)} were shown more
                 {i.before.from && i.after.to ? ` (${fmtDay(i.before.from)} to ${fmtDay(i.before.to)} against ${fmtDay(i.after.from)} to ${fmtDay(i.after.to)})` : ''}.
                 {i.note ? ` ${i.note}` : ''}
               </p>
@@ -866,7 +868,7 @@ function UpdatesPanel({ events, impacts, rolling }: { events: GoogleEvent[]; imp
                     .slice(0, 8)
                     .map((r) => (
                       <li key={r.url} className="break-all">
-                        {r.path}: {n(r.beforeClicks)} clicks before, {n(r.afterClicks)} after
+                        {updateImpactLine(r)}
                       </li>
                     ))}
                 </ul>

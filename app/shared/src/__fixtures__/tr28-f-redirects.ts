@@ -20,3 +20,11 @@ export const row126: Partial<IndexPageRow> = {
 };
 export const mergePairD = { at: '2026-11-23T08:42:54.087Z', to: ORIG, why: 'copy' as const, from: COPY, keyword: 'ai app development companies', otherText: 'ai app development', keepSearch: 'ai app development companies' };
 
+// H18 / M26: the rank check's stored results page of 2026-11-27 01:13 UTC (seo_rank_history, "ai app development companies", desktop):
+// Google's redirect links give only the host, the title names the page (production: row 112's own title).
+export const rankRow112 = {
+  keyword: 'ai app development companies', checked_at: '2026-11-27T01:13:32.000Z', position: 10, url: '',
+  snapshot_json: JSON.stringify({ at: '2026-11-27T01:13:32.000Z', device: 'desktop', results: 70, unavailable: false, error: '', features: ['ai_overview', 'local_pack'], own_hidden: true,
+    top: [{ p: 1, u: 'https://competitor-1.example/', t: '7 Best Companies for AI-Powered Mobile App ...', x: 1 }, { p: 2, u: 'https://competitor-2.example/', t: 'Top 10 AI Development Companies in UAE', x: 1 },
+      { p: 10, u: `https://${D}/`, t: 'AI App Development Companies in the UAE | Client D', x: 1 }] }),
+};
