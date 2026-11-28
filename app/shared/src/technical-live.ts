@@ -210,3 +210,21 @@ export function effectiveSeverity(f: { severity: string; live?: FindingLive | nu
 }
 /** A live finding the daily index check shows resolved: not open any more, whatever the audit said. */
 export const liveResolved = (f: { live?: FindingLive | null }): boolean => f.live?.state === 'resolved';
+
+/**
+ * TR28-F M22 / L16 (both sites): the ONE count of a technical audit's open issues, used by the page headline, the severity filter and the
+ * issues-by-category chart: a finding counts while it is not fixed and the daily index check does not show it resolved, under the severity
+ * it has today (`effectiveSeverity`). The headline used the audit's stored counts and the filter the stored severity, so the three
+ * disagreed once a live reading changed a finding.
+ */
+export function openFindingCounts(findings: readonly { severity: string; status?: string; live?: FindingLive | null }[]): { critical: number; high: number; medium: number; low: number; info: number; open: number } {
+  const c = { critical: 0, high: 0, medium: 0, low: 0, info: 0, open: 0 };
+  for (const f of findings) {
+    if (f.status === 'fixed' || liveResolved(f)) continue;
+    const k = String(effectiveSeverity(f) ?? '').toLowerCase();
+    const key = k === 'critical' || k === 'high' || k === 'medium' || k === 'low' ? k : 'info';
+    c[key] += 1;
+    c.open += 1;
+  }
+  return c;
+}

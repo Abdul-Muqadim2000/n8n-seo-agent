@@ -106,7 +106,10 @@ export function ReportSummaryLine({ report, className }: { report: Report; class
       parts.push(
         // N-app-6: a run that could not check the website says so first; its figures are the last check's
         s.failed === true ? 'could not check the website this time' : null,
-        nm(s, 'known') != null && `${compactNumber(nm(s, 'indexed') ?? 0)} of ${compactNumber(nm(s, 'known'))} pages in Google search${s.failed === true ? ' (last check)' : ''}`,
+        // TR28-F H5: the Indexing page's figure (in Google of the pages that should be); a report stored before it says "pages we know"
+        nm(s, 'shouldBe') != null
+          ? `${compactNumber(nm(s, 'inGoogle') ?? 0)} of ${compactNumber(nm(s, 'shouldBe'))} pages that should be in Google are in search${s.failed === true ? ' (last check)' : ''}`
+          : nm(s, 'known') != null && `${compactNumber(nm(s, 'indexed') ?? 0)} of ${compactNumber(nm(s, 'known'))} addresses we know are in Google search${s.failed === true ? ' (last check)' : ''}`,
         nm(s, 'siteFixes') ? `${nm(s, 'siteFixes')} to fix on your website` : null,
         // wave 3: pages Google has not visited after 3 weeks need the client
         nm(s, 'escalated') ? `${nm(s, 'escalated')} not visited by Google after 3 weeks` : null,

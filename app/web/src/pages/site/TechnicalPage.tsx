@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { BarChart3, BellRing, CheckCircle2, Circle, Eye, FileArchive, FileSearch, FileText, Gauge, ListChecks, Siren, Sparkles, TrendingUp } from 'lucide-react';
-import { effectiveSeverity, foldMinor, healthLabelFor, liveResolved, minorFoldNote, pagesInGoogleLead, technicalGrade, TECHNICAL_HEALTH_LINE, titleCase, type AuditPoint, type Finding, type FindingLive, type FindingStatus, type IndexCoverage, type PageWatch, type RecheckRequest, type TechnicalData } from '@seo/shared';
+import { effectiveSeverity, foldMinor, healthLabelFor, liveResolved, openFindingCounts, minorFoldNote, pagesInGoogleLead, technicalGrade, TECHNICAL_HEALTH_LINE, titleCase, type AuditPoint, type Finding, type FindingLive, type FindingStatus, type IndexCoverage, type PageWatch, type RecheckRequest, type TechnicalData } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { api, fileUrl, toastError } from '@/lib/api';
 import { qk, useSiteData } from '@/lib/queries';
@@ -117,6 +117,8 @@ function Technical({ d, refetching }: { d: TechnicalData; refetching: boolean })
   const prev: AuditPoint | null = audits.find((a) => a.auditId === d.previousAuditId) ?? null;
   // one score scale per chart: the trend lines hold the selected audit's own type only
   const trend = audits.filter((a) => a.reportType === sel.reportType);
+  // TR28-F L17 (techand.ai): two audits of one type on one day were two points under one date label; the chart keeps the day's last audit
+  const trendDays = trend.filter((a, i) => !trend.slice(i + 1).some((b) => b.auditedAt.slice(0, 10) === a.auditedAt.slice(0, 10)));
   const st = countBy(d.findings, (f) => f.status);
   const tone = scoreTone(sel.healthScore);
   const fixReport = sortByDate(d.reports, (r) => r.receivedAt, 'desc').find((r) => r.files.some(isFixPackFile));
@@ -135,7 +137,7 @@ function Technical({ d, refetching }: { d: TechnicalData; refetching: boolean })
       <SummaryHero
         tone="blue"
         eyebrow={<HeroEyebrow tag={reportTypeLabel(sel.reportType)}>{`${fmtDate(sel.auditedAt)} · ${sel.pagesCrawled.toLocaleString('en-US')} pages crawled · ${sel.scheduled ? 'monthly schedule' : 'run on demand'}`}</HeroEyebrow>}
-        title={healthHeadline(sel)}
+        title={healthHeadline(d.selectedAuditId === sel.auditId && d.findings.length ? { ...sel, ...openFindingCounts(d.findings) } : sel)}
         description={
           prev
             ? `${lead ? `${lead}: see Indexing. ` : ''}Since the ${reportTypeLabel(prev.reportType).toLowerCase()} of ${fmtDate(prev.auditedAt)}: ${plural(st.fixed ?? 0, 'issue')} fixed, ${plural(st.new ?? 0, 'new issue')}, ${st.open ?? 0} still open. ${label} ${sel.healthScore >= prev.healthScore ? 'up' : 'down'} from ${prev.healthScore} to ${sel.healthScore}.`
@@ -278,7 +280,7 @@ function Technical({ d, refetching }: { d: TechnicalData; refetching: boolean })
           }}
         >
           <FillHeight min={240}>
-            {(h) => <TimeSeriesChart data={trend.map((a) => ({ auditedAt: a.auditedAt, healthScore: a.healthScore }))} xKey="auditedAt" xFormat={timeAxisFormat(trend.map((a) => a.auditedAt))} series={[{ key: 'healthScore', label, format: (v) => `${v}/100` }]} yDomain={[0, 100]} reference={{ y: 80, label: 'Good' }} area height={h} />}
+            {(h) => <TimeSeriesChart data={trendDays.map((a) => ({ auditedAt: a.auditedAt, healthScore: a.healthScore }))} xKey="auditedAt" xFormat={timeAxisFormat(trendDays.map((a) => a.auditedAt))} series={[{ key: 'healthScore', label, format: (v) => `${v}/100` }]} yDomain={[0, 100]} reference={{ y: 80, label: 'Good' }} area height={h} />}
           </FillHeight>
         </ChartCard>
         <CategoryChart rows={d.byCategory} loading={refetching} />
@@ -421,10 +423,11 @@ function CategoryChart({ rows, loading }: { rows: TechnicalData['byCategory']; l
           horizontal
           stacked
           height={Math.max(160, 44 + sorted.length * 34)}
-          categoryWidth={132}
+          categoryWidth={190}
           categoryFormat={(v) => {
+            // TR28-F L16: the category names were cut at 20 characters ("Crawlability & Inde...")
             const s = String(v ?? '');
-            return s.length > 20 ? `${s.slice(0, 19)}...` : s;
+            return s.length > 30 ? `${s.slice(0, 29)}...` : s;
           }}
         />
       ) : (
@@ -457,14 +460,16 @@ function FindingsTable({ findings: all, hasPrevious, auditId }: { findings: Find
   const { main, minor } = useMemo(() => foldMinor(all), [all]);
   const findings = showMinor ? all : main;
   const minorId = 'minor-findings';
-  const categories = [...new Set(findings.map((f) => f.category))].sort();
+  // TR28-F M22 / L16: every category of the audit (the chart shows them all, minor ones included) and today's severity, as in the table,
+  // the chart and the headline (openFindingCounts)
+  const categories = [...new Set(all.map((f) => f.category))].sort();
   const base = findings.filter((f) => (cat === 'all' || f.category === cat) && (status === 'all' || f.status === status));
-  const sevCounts = countBy(base, (f) => sevKey(f.severity));
+  const sevCounts = countBy(base, (f) => sevKey(effectiveSeverity(f)));
   const statusCounts = countBy(
-    findings.filter((f) => (cat === 'all' || f.category === cat) && (sev === 'all' || sevKey(f.severity) === sev)),
+    findings.filter((f) => (cat === 'all' || f.category === cat) && (sev === 'all' || sevKey(effectiveSeverity(f)) === sev)),
     (f) => f.status,
   );
-  const rows = base.filter((f) => sev === 'all' || sevKey(f.severity) === sev);
+  const rows = base.filter((f) => sev === 'all' || sevKey(effectiveSeverity(f)) === sev);
 
   const columns: Column<Finding>[] = [
     { key: 'severity', header: 'Severity', sortValue: (f) => SEV_RANK[sevKey(effectiveSeverity(f))], cell: (f) => <StatusBadge tone={severityTone(effectiveSeverity(f))}>{titleCase(effectiveSeverity(f))}</StatusBadge> },
@@ -646,17 +651,19 @@ function WatchPanel({ watch, coverage }: { watch: PageWatch | null; coverage: In
           label="Changes in the last 7 days"
           value={<CountUp value={watch.changedLast7Days} />}
           icon={<BellRing />}
-          tone={watch.changedLast7Days ? 'warning' : 'good'}
-          meta={watch.changedLast7Days ? 'alerted the same day' : 'nothing changed'}
+          // TR28-F M36: a change is not an open alert (most are good news, closed at once): the Alerts page says which still need you
+          tone={watch.changedLast7Days ? 'blue' : 'good'}
+          meta={watch.changedLast7Days ? 'on the Alerts page, open only if something needs you' : 'nothing changed'}
           info="A page gone, a noindex, a redirect, a moved canonical, a changed title, or a changed robots.txt. You also get these on the Alerts page."
         />
         <MetricCard
-          label="In Google's index"
-          value={coverage && coverage.checked ? `${coverage.indexed}/${coverage.checked}` : '-'}
+          // TR28-F H5: the watched key pages only (another set than Pages in Google, which counts every page that should be in Google)
+          label="Key pages in Google's index"
+          value={coverage && coverage.checked ? `${coverage.indexed} of ${coverage.checked} key pages` : '-'}
           icon={<FileSearch />}
           tone={coverage && coverage.notIndexed ? 'warning' : 'blue'}
           meta={coverage ? (coverage.notChecked ? `${coverage.notChecked} not checked yet` : 'every key page inspected') : 'Search Console not connected'}
-          info={coverage?.text ?? "Connect Search Console to see which of these pages Google has indexed and which canonical it chose."}
+          info={coverage ? `${coverage.text} This counts the key pages we watch every day, so it can differ from Pages in Google, which counts every page that should be in Google.` : "Connect Search Console to see which of these pages Google has indexed and which canonical it chose."}
         />
       </div>
       {watch.changes.length > 0 && (

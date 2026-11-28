@@ -545,8 +545,9 @@ const IX = (() => {
   const stillAnswers = (x) => { const st = S(x.fetch_at) ? n0(x.http_status) : 0; return !S(x.final_url) && !(st >= 300); };
   // CR23 fix round (ADDENDUM 3 K0): the home page is never "moved" into another address (an improvement of it published elsewhere is a page of its own)
   const homeAddr = (u) => /^[^\/]+$/.test(key(u));
+  // TR28-F H17 (build section 219, devaicon 2026-11-28 row 112): an improvement stored as live at a COPY of this page before CR23 D12 is not one
   const improveState = (r) => {
-    const x = r || {}; if (homeAddr(x.url)) return '';
+    const x = r || {}; if (homeAddr(x.url) || (S(x.improved_to) && copyAddr(x.improved_to, x.url))) return '';
     if (S(x.state) === 'indexed') { const at0 = ts(x.improved_at); return at0 && S(x.improved_to) && !same(x.improved_to, x.url) && stillAnswers(x) ? 'moved' : ''; }
     if (!IMPROVABLE.includes(S(x.cause))) return '';
     const at = ts(x.improved_at); if (!at) return '';
@@ -973,8 +974,8 @@ const IX = (() => {
         sitemap_lastmod: p._insm ? S(p._lastmod) : smComplete ? '' : S(pv.sitemap_lastmod),
         first_seen_at: S(pv.first_seen_at) || nowIso,
         published_at: S(p._pub) || S(pv.published_at),
-        improved_at: S(p._impr) > S(pv.improved_at) ? S(p._impr) : S(pv.improved_at),
-        improved_to: S(p._impr) > S(pv.improved_at) ? S(p._imprTo) : S(pv.improved_to),
+        improved_at: S(p._impr) > S(pv.improved_at) ? S(p._impr) : copyAddr(pv.improved_to, url) ? '' : S(pv.improved_at),
+        improved_to: S(p._impr) > S(pv.improved_at) ? S(p._imprTo) : copyAddr(pv.improved_to, url) ? '' : S(pv.improved_to),
         impressions_28d: keep('impr28', n0(pv.impressions_28d)), clicks_28d: keep('clicks28', n0(pv.clicks_28d)),
         last_impression_at: ev ? (S(ev.last_at) || (CFG.sa_windows.some(d => ev['impr' + d] == null) ? S(pv.last_impression_at) : '')) : S(pv.last_impression_at),
         title: S(pv.title) || S(inv.title).slice(0, 300),
@@ -1879,7 +1880,8 @@ const IX = (() => {
     const first = S(r.escalate_why).split(',').map(S).filter(Boolean)[0] || '';
     const n = n0(r.linked_n), dp = n0(r.link_depth);
     const step = first === 'not_asked' ? (yes(r.ask_google) ? 'Ask Google to read it in Search Console (it is on your list today).' : 'Ask Google to read it in Search Console (it comes onto your daily list as the pages before it are done).')
-      : first === 'asked_no_visit' ? 'Google did not come even after you asked, so it does not see the page as important yet: link it from your home page or main menu, and get a link from another website.'
+      : first === 'asked_no_visit' ? (dp === 1 ? 'Google did not come even after you asked, so it does not see the page as important yet. Your home page already links here: link it from related pages too, and get a link from another website.'
+        : 'Google did not come even after you asked, so it does not see the page as important yet: link it from your home page or main menu, and get a link from another website.')
       : first === 'weak_links' ? (dp === 1 ? 'Only your home page links here: also link it from related pages.'
         : n === 0 ? 'No page of your website links here that we could find: link it from your home page or main menu.'
         : 'Only ' + n + ' page(s) link here and your home page does not: link it from your home page or main menu.')

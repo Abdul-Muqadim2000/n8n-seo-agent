@@ -1,4 +1,4 @@
-import { changePct, indexingReportFailed, STAGE_LABELS } from '@seo/shared';
+import { changePct, indexingReportFailed, indexReportFigures, STAGE_LABELS } from '@seo/shared';
 
 // Headline values per callback stage for lists and run cards (field names from the live callbacks of 2026-10-01/02).
 
@@ -223,6 +223,12 @@ export function summarize(stage: string, p: P): Summary {
       if (indexingReportFailed(m)) put('failed', true);
       put('known', num(m.known));
       put('indexed', num(m.indexed));
+      // TR28-F H5: the one "pages in Google" figure (indexReportFigures: the Indexing page's population), the line every screen shows
+      if (num(m.known) != null) {
+        const f = indexReportFigures(m);
+        put('inGoogle', f.indexed);
+        put('shouldBe', f.shouldBe);
+      }
       put('notIndexed', num(m.not_indexed));
       put('backlogLeft', num(m.backlog_left));
       put('newPages', num(m.new_pages));

@@ -33,7 +33,8 @@ export function IndexCoverageReport({ report }: { report: ReportDetail }) {
   const p = report.payload;
   const m = obj(p.summary);
   const known = num(m.known) ?? 0;
-  const indexed = num(m.indexed) ?? 0;
+  // TR28-F H5: one figure (indexReportFigures), the title's and the Indexing page's
+  const fig = indexReportFigures(m);
   const byAction = obj(m.by_action);
   const byCause = obj(m.by_cause);
   const needYou = (['site_fix', 'quality', 'duplicate', 'links'] as const).reduce((s, a) => s + (num(byAction[a]) ?? 0), 0) + (num(byCause.unclassified) ?? 0);
@@ -99,7 +100,8 @@ export function IndexCoverageReport({ report }: { report: ReportDetail }) {
         stats={
           failed && !known ? undefined : (
             <>
-              <HeroStat label={`In Google search${last}`} value={<CountUp value={indexed} format={(v) => fmt(v)} />} />
+              {/* TR28-F H5: the same figure as the title and the Indexing page (indexReportFigures), never the raw count of every address */}
+              <HeroStat label={`In Google search${last}`} value={<CountUp value={fig.indexed} format={(v) => fmt(v)} />} hint={`of ${fmt(fig.shouldBe)} that should be`} />
               <HeroStat label={`Need you${last}`} value={<CountUp value={needYou} format={(v) => fmt(v)} />} />
               <HeroStat label={`Not checked yet${last}`} value={<CountUp value={num(m.backlog_left) ?? 0} format={(v) => fmt(v)} />} info="Pages we have not looked up in Search Console yet. We check a set number each day, new pages first." />
               <HeroStat label={`New pages in search${last}`} value={`${fmt(num(m.new_indexed))} of ${fmt(num(m.new_pages))}`} info="Pages from the last 30 days." />
