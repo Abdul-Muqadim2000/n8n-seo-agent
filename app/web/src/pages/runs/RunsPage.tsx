@@ -89,6 +89,14 @@ export default function RunsPage() {
         )}
       </div>
       <RunList key={filterKey} filters={filters} filtered={filtered} />
+      {/* TR28-C (M38): the autopilot's own work has no run here; say where it is, with what it used */}
+      <p className="mt-3 text-xs text-ink-3">
+        The work your autopilot does on its own (weekly checks and the pages it writes) is not listed here. See it on each website's Pipeline, and what it used in{' '}
+        <Link to={paths.settings(org.id, 'credits')} className="text-accent-text underline-offset-2 hover:underline">
+          Credits
+        </Link>
+        .
+      </p>
     </div>
   );
 }
