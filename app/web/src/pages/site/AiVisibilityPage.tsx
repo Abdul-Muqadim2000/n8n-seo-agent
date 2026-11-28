@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, BadgeCheck, CheckCircle2, OctagonAlert, Bot, LineChart as LineChartIcon, ExternalLink as ExternalIcon, FileText, Gauge, Globe, Grid3x3, Library, Lightbulb, ListChecks, MessageCircleQuestion, MessagesSquare, ScanSearch, ShieldAlert, ShieldCheck, Sparkles, Trophy } from 'lucide-react';
-import { AI_ENGINE_VALUES, type AiQuestionInputs, type EngineAction, aiCiMethodLabel, aiFilterQuery, aiInRange, aiTrendRows, aiWindowLabel, compactNumber, estimateAiVisibilityCost, titleCase, type AiData, type AiDay, type AiEngine, type AiEngineStat, type AiFilter, type AiRun } from '@seo/shared';
+import { AI_ENGINE_VALUES, type AiQuestionInputs, type EngineAction, aiCiMethodLabel, aiEnginesSummary, aiPanelQuestions, aiPulseCadenceText, aiFilterQuery, aiInRange, aiTrendRows, aiWindowLabel, compactNumber, estimateAiVisibilityCost, titleCase, type AiData, type AiDay, type AiEngine, type AiEngineStat, type AiFilter, type AiRun } from '@seo/shared';
 import { formatCredits, quoteLabel } from '@/lib/credits';
 import { AiPrecisionTable } from '@/components/site/AiPrecision';
 import { useSiteData } from '@/lib/queries';
@@ -40,12 +40,15 @@ export default function AiVisibilityPage() {
   // W2-A: one filter bar scopes the page; it lives in the URL (?engine=&cluster=&persona=&market=&stage=&from=&to=)
   const [filter, setFilter, clearFilter] = useAiFilter();
   const q = useSiteData(org.id, site.id, 'ai', aiFilterQuery(filter));
+  // TR28-E (M27): the engines and the panel size from the website's own data (one count everywhere), never "above 50 questions" for 10
+  const engines = aiEnginesSummary(q.data?.latest?.engines.map((e) => e.key));
+  const panelN = q.data ? aiPanelQuestions(q.data.prompts) : 0;
   return (
     <div>
       <PageHeader
         icon={<Bot />}
         title="AI visibility"
-        description={`Is ${site.domain} named when buyers ask ChatGPT, Gemini, Perplexity, Claude and Google's AI? And what is that worth? Your questions are asked on the fast engines most mornings (a rotating sample above 50 questions) and fully ${day.every}.`}
+        description={`Is ${site.domain} named when buyers ask AI assistants, and what is that worth? Your questions go to ${engines.text}, in the weekly run ${day.every}. The daily pulse asks ${aiPulseCadenceText(panelN)} on ChatGPT, Gemini and Google AI Mode.`}
         actions={
           <ToolButton mode="ai_visibility" variant="primary" icon={<Bot className="size-4" />}>
             Run an AI visibility check
@@ -149,7 +152,7 @@ function AiBody({ d, refetching, filter, setFilter, clearFilter }: { d: AiData; 
         tone="blue"
         eyebrow={
           <HeroEyebrow tag="AI answers">
-            {L ? `Run of ${fmtDate(L.checkedAt)} · ${compactNumber(L.answers)} answers to ${L.prompts} questions${cmp?.comparable && cmp.previousAt ? ` · change vs ${fmtDate(cmp.previousAt)}` : P ? ' · not compared with the previous run' : ''}` : d.report ? `Weekly AI visibility report · ${fmtAgo(d.report.receivedAt)}` : undefined}
+            {L ? `Run of ${fmtDate(L.checkedAt)} · ${compactNumber(L.answers)} answers to ${d.panel?.size || L.prompts} buyer questions${cmp?.comparable && cmp.previousAt ? ` · change vs ${fmtDate(cmp.previousAt)}` : P ? ' · not compared with the previous run' : ''}` : d.report ? `Weekly AI visibility report · ${fmtAgo(d.report.receivedAt)}` : undefined}
           </HeroEyebrow>
         }
         title={aiHeadline(L?.mentionRate ?? null, cmp, reportCurrent ? brief?.headline : undefined)}
@@ -179,7 +182,7 @@ function AiBody({ d, refetching, filter, setFilter, clearFilter }: { d: AiData; 
                 value={<CountUp value={L.citationRate} format={(v) => pct(v)} />}
                 delta={<AiDelta compare={cmp} metric="cited_rate" />}
                 trend={<Sparkline data={runs.map((r) => ({ v: r.citationRate }))} dataKey="v" />}
-                hint={`Answers that link to a page of yours · AI Overview shown for ${pct(L.aioPresence, 0)} of your searches`}
+                hint={`Answers that link to a page of yours, of ${compactNumber(L.samples || L.answers)} answers, ${period} · AI Overview shown for ${pct(L.aioPresence, 0)} of your searches`}
               />
               <HeroStat
                 label="AI visits (28 days)"
@@ -332,7 +335,7 @@ function AiBody({ d, refetching, filter, setFilter, clearFilter }: { d: AiData; 
 
       {d.report && d.report.questions.length > 0 && (
         <section>
-          <SectionHeading icon={<Grid3x3 />} title="Question × engine" description={`Every tracked buyer question on every engine · report of ${fmtDate(d.report.receivedAt)}${reportCurrent ? '' : ' (an earlier run than the figures above)'}`} info="Darker blue = stronger presence: cited (named and linked), then named; grey = answered without you." />
+          <SectionHeading icon={<Grid3x3 />} title="Question × engine" description={`Every tracked buyer question on every engine · report of ${fmtDate(d.report.receivedAt)}${reportCurrent ? '' : ' (an earlier run than the figures above)'}`} info="Darker blue = stronger presence: cited (links to your page), then named; grey = answered without you." />
           <Card className="p-4">
             <QuestionGrid questions={d.report.questions} engineNames={engineNames} />
           </Card>
@@ -502,7 +505,7 @@ function RunsTrend({ runs, daily, loading, className }: { runs: AiRun[]; daily: 
       description={
         m === 'daily'
           ? `${daily.length} days of the AI pulse (fast engines) · percent of answers${sampledDays ? ` · ${sampledDays} mornings asked a rotating sample of the panel, so day-to-day moves are partly which questions were drawn` : ''}${markedDays ? ` · ${markedDays} partial or thin mornings are marked in the table` : ''}`
-          : `${runs.length} ${runs.length === 1 ? 'run' : 'runs'} · ${m === 'score' ? '0-100' : 'percent of answers'}${runs.some((r) => r.compare && !r.compare.comparable && r.compare.previousAt) ? ' · runs marked "not compared" asked a different panel or different engines than the run before' : ''}`
+          : `${runs.length} ${runs.length === 1 ? 'run' : 'runs'} · ${m === 'score' ? '0-100' : 'percent of answers'}${runs.some((r) => r.compare && !r.compare.comparable && r.compare.previousAt) ? ' · runs marked "not compared" changed the questions, the engines or the way answers are counted; the table says why for each' : ''}`
       }
       series={series}
       loading={loading}

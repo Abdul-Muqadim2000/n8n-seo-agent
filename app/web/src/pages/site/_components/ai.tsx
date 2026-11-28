@@ -33,7 +33,7 @@ const cellState = (v: string | undefined): CellState => {
 // the question x engine grid is a heat-map on the blue scale: cited (named + linked) is the strongest step, named the tint, answered
 // without you neutral; failed checks keep the warning colour because that is a status. Every cell keeps its icon and word.
 const CELL: Record<CellState, { label: string; icon: ReactNode; cls: string; help: string }> = {
-  cited: { label: 'Cited', icon: <Link2 className="size-3.5" aria-hidden />, cls: 'bg-accent text-accent-ink font-semibold', help: 'Named and linked to one of your pages' },
+  cited: { label: 'Cited', icon: <Link2 className="size-3.5" aria-hidden />, cls: 'bg-accent text-accent-ink font-semibold', help: 'Links to one of your pages (it may or may not name you)' },
   named: { label: 'Named', icon: <CheckCircle2 className="size-3.5" aria-hidden />, cls: 'bg-accent-soft text-accent-text font-medium ring-1 ring-accent/20 ring-inset', help: 'Your brand is named in the answer' },
   absent: { label: 'Not named', icon: <CircleX className="size-3.5" aria-hidden />, cls: 'bg-surface-2 text-ink-2', help: 'Answered without you' },
   none: { label: 'No answer', icon: <Minus className="size-3.5" aria-hidden />, cls: 'text-ink-3 ring-1 ring-line ring-inset', help: 'The engine gave no answer (e.g. no AI Overview shown)' },

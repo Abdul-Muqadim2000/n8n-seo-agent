@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { LineChart as LineChartIcon, Trophy } from 'lucide-react';
-import { aiInRange, aiTrendRows, type AiFilter, type AiRun, type AiTrendRun, type ChartAnnotation } from '@seo/shared';
+import { aiInRange, aiSovRivals, aiTrendRows, type AiFilter, type AiRun, type AiTrendRun, type ChartAnnotation } from '@seo/shared';
 import { fmtDate, fmtDay } from '@/lib/utils';
 import { AnnotationLegend, ChartCard, SERIES_COLORS, TimeSeriesChart, type Series } from '@/components/charts';
 import { EmptyState } from '@/components/ui/feedback';
@@ -122,7 +122,7 @@ export function SovTrendPanel({ runs, filter, domain, className }: { runs: AiRun
   const shown = runs.filter((r) => aiInRange(r.checkedAt, filter));
   const latest = shown[shown.length - 1];
   // the brands of the latest run, largest first (seven at most, so every line keeps its own colour); you are always drawn
-  const top = (latest?.sov?.brands ?? []).filter((b) => b.share != null && b.name !== domain).sort((a, b) => (b.share ?? 0) - (a.share ?? 0)).slice(0, 7);
+  const top = aiSovRivals(latest?.sov?.brands ?? [], domain).filter((b) => b.share != null).sort((a, b) => (b.share ?? 0) - (a.share ?? 0)).slice(0, 7);
   const keyOf = (i: number) => `b${i}`;
   const series: Series[] = [{ key: 'you', label: domain, color: SERIES_COLORS[0], format: (v) => pct(v) }, ...top.map((b, i) => ({ key: keyOf(i), label: b.name, color: SERIES_COLORS[(i + 1) % SERIES_COLORS.length], format: (v: number) => pct(v) }))];
   // a run that counts against a different basis (fixed set vs every brand) is a break too
@@ -137,7 +137,7 @@ export function SovTrendPanel({ runs, filter, domain, className }: { runs: AiRun
     <ChartCard
       className={className}
       title={<ChartTitle icon={<Trophy />}>Share of voice over time</ChartTitle>}
-      description={`Share of brand mentions, ${basis} · a run that asked a different panel, other engines or another brand set starts a new line`}
+      description={`Share of brand mentions, ${basis} · a run that changed the questions, the engines, the brand set or the way answers are counted starts a new line`}
       series={series}
       table={{ columns: [{ key: 'checkedAt', label: 'Run', format: (v) => fmtDate(String(v)) }, ...series.map((s) => ({ key: s.key, label: s.label, align: 'right' as const, format: (v: unknown) => (v == null ? '-' : pct(Number(v))) }))], rows: rows.filter((r) => !r.gap).reverse() }}
     >

@@ -8,7 +8,7 @@
 import { z } from 'zod';
 import type { AiCompare } from './ai-compare';
 import type { AiAnswersPage, AiData, AiScopeSummary } from './data';
-import { AI_MIN_RATE_SAMPLES } from './ai-visibility';
+import { AI_MIN_RATE_SAMPLES, aiIsBrandQuestion } from './ai-visibility';
 
 const S = (v: unknown, max = 80): string => (typeof v === 'string' ? v.trim().slice(0, max) : Array.isArray(v) && typeof v[0] === 'string' ? v[0].trim().slice(0, max) : '');
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -63,7 +63,8 @@ export function aiWilson(k: number, n: number): [number, number] | null {
 }
 /** The filter's figures over a list of answers (rates with their range, "too few" under 12, rivals and sources named most). */
 export function aiScopeSummary(list: AiData['answers']): AiScopeSummary {
-  const answered = list.filter((a) => a.answered);
+  // TR28-E (H10): the rates count the buyer questions only (the brand question measures recognition, as in the engine's headline)
+  const answered = list.filter((a) => a.answered && !aiIsBrandQuestion(a));
   const named = answered.filter((a) => a.mentioned).length, cited = answered.filter((a) => a.cited).length, n = answered.length;
   const tally = (xs: string[]) => [...xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>()).entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
   return {

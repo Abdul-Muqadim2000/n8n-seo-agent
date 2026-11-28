@@ -62,6 +62,7 @@ import {
   healthLabelFor,
   technicalGrade,
 } from '@seo/shared';
+import { aiEnginesSummary } from '@seo/shared';   // TR28-E (M27 / L9): the one engine count
 import { config } from '../config';
 import { db } from '../db';
 import { creditUsage, monthStartUtc, siteAutopilotRows } from './billing';
@@ -837,11 +838,11 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       lastResult: lastAi ? `Named in ${formatPercent(lastAi.mentionRate, 0)} of ${lastAi.answers} answers · share of voice ${formatPercent(lastAi.shareOfVoice, 0)}` : null,
       lastReportId: aiReport?.id ?? null,
       monthlyUsd: rowUsd('ai_visibility'),
-      detail: m ? `${m.aiPromptsMax} questions · ${m.aiEngines.length} engines` : `${AI_PROMPTS_DEFAULT} questions · 6 engines (defaults)`,
+      detail: `${pulseQuestions} buyer questions · ${aiEnginesSummary(m?.aiEngines).text}`,   // TR28-E (M27 / L9): the panel asked and the one engine count
     }),
     base('ai_pulse', (m?.aiVisibility ?? true) && (m?.aiPulse ?? true), m?.aiVisibility === false ? 'AI visibility is switched off' : 'The daily pulse is switched off in the monitor settings', {
       lastRunAt: pulseLastRun(x.ai.daily as { date: string; checkedAt?: string }[]),
-      lastResult: x.ai.daily.length ? (() => { const dd = x.ai.daily[x.ai.daily.length - 1]; return `Named in ${formatPercent(dd.mentionRate, 0)} of ${dd.samples} answers${dd.alerts.length ? ` · ${dd.alerts.length} alert(s)` : ''}`; })() : null,
+      lastResult: x.ai.daily.length ? (() => { const dd = x.ai.daily[x.ai.daily.length - 1]; return `One morning: named in ${formatPercent(dd.mentionRate, 0)} of ${dd.samples} answers${lastAi?.mentionRate != null ? ` (the weekly figure, over every morning: ${formatPercent(lastAi.mentionRate, 1)})` : ''}${dd.alerts.length ? ` · ${dd.alerts.length} alert(s)` : ''}`; })() : null,   // TR28-E (H10): one morning is not the weekly rate
       lastReportId: reportOf(['ai_pulse'])?.id ?? null,
       monthlyUsd: rowUsd('ai_pulse'),
       // the panel's brand question is asked once a month ("8 questions" on AI visibility, 7 a day here): said, not left to look like a mismatch

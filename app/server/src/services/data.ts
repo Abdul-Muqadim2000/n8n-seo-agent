@@ -172,6 +172,7 @@ import {
   type SitePageRow,
   n8nSiteId,
 } from '@seo/shared';
+import { aiAnswerNamesYou } from '@seo/shared';   // TR28-E (H10): one names-you rule
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { config } from '../config';
@@ -1756,7 +1757,6 @@ type AiAnswerOut = AiData['answers'][number];
 export function toAiAnswer(a: AiAnswerRow, detailFor?: string): AiAnswerOut {
   const citedRaw = a.cited as unknown;
   const citedUrl = typeof citedRaw === 'string' && /^https?:\/\//i.test(citedRaw.trim()) ? citedRaw.trim() : '';
-  const named = typeof a.named === 'string' ? a.named.trim() : '';
   const entities = arr(safeJson(s(a.entities), [])).map((e) => ({
     id: s(e.id),
     name: s(e.name),
@@ -1773,7 +1773,8 @@ export function toAiAnswer(a: AiAnswerRow, detailFor?: string): AiAnswerOut {
     topic: s(a.topic),
     engine: s(a.engine),
     answered: b(a.answered),
-    mentioned: b(a.mentioned) || (!!named && !/^(false|0|no)$/i.test(named)),
+    // TR28-E (H10): names you = the answer's text names you (the engine's `named`); a link alone is `cited`, never "named"
+    mentioned: aiAnswerNamesYou(a),
     cited: b(citedRaw) || !!citedUrl,
     rank,
     // A4: the engine joins our cited pages with a space

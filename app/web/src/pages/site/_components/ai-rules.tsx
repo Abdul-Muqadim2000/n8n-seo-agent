@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { BellRing, Pencil, Plus, Trash2 } from 'lucide-react';
-import { AI_RULE_METRICS, AI_RULE_METRIC_LABEL, AI_RULE_UNIT, AI_RULES_MAX, aiAlertRuleSchema, aiRulePreview, aiRuleSentence, type AiAlertRule, type AiData, type AiRuleResult, type AiRuleRun } from '@seo/shared';
+import { AI_RULE_METRICS, AI_RULE_METRIC_LABEL, AI_RULE_UNIT, AI_RULES_MAX, aiAlertRuleSchema, aiRulePreview, aiRuleSentence, aiSovRivals, type AiAlertRule, type AiData, type AiRuleResult, type AiRuleRun } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { toastError } from '@/lib/api';
 import { useSiteAdmin } from '@/lib/queries';
@@ -112,12 +112,13 @@ function previewText(p: ReturnType<typeof aiRulePreview>): string {
 }
 
 function RuleForm({ d, draft, runs, engineName, busy, onCancel, onSave }: { d: AiData; draft: Draft; runs: AiRuleRun[]; engineName: (k: string) => string; busy: boolean; onCancel: () => void; onSave: (r: AiAlertRule) => void }) {
+  const { site } = useSitePage();
   const [v, setV] = useState(draft);
   const set = (p: Partial<Draft>) => setV((x) => ({ ...x, ...p }));
   const opts = filterOptions(d);
   const parsed = aiAlertRuleSchema.safeParse(fromDraft(v));
   const err = (path: string) => (parsed.success ? undefined : parsed.error.issues.find((i) => i.path.join('.') === path)?.message);
-  const competitors = [...new Set([...(d.latest?.competitors.map((c) => c.domain) ?? []), ...((d.runs[d.runs.length - 1]?.sov?.brands ?? []).map((b) => b.name))])].filter(Boolean);
+  const competitors = [...new Set([...(d.latest?.competitors.map((c) => c.domain) ?? []), ...aiSovRivals(d.runs[d.runs.length - 1]?.sov?.brands ?? [], site.domain).map((b) => b.name)])].filter(Boolean);
   const preview = parsed.success ? aiRulePreview(parsed.data, runs) : null;
   return (
     <div className="mt-3 space-y-3 rounded-xl border border-accent bg-accent-soft/40 p-4">

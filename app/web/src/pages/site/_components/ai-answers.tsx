@@ -100,7 +100,7 @@ export function AnswersBrowser({ filter, engineNames, embedded }: { filter: AiFi
         />
       </div>
       <p className="text-[13px] text-ink-2">
-        Run of {fmtDate(d.checkedAt!)} · {s.answered} answers in this view, {s.questions} {s.questions === 1 ? 'question' : 'questions'}:{' '}
+        Run of {fmtDate(d.checkedAt!)} · {s.answered} answers to buyer questions in this view (the brand question and the daily pulse are not counted here), {s.questions} {s.questions === 1 ? 'question' : 'questions'}:{' '}
         {s.enough && s.namedRate != null ? (
           <>
             named in <span className="font-medium text-ink">{pct(s.namedRate)}</span>
