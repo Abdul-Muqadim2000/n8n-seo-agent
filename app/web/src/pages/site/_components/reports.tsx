@@ -12,6 +12,8 @@ import { scoreTone } from '@/components/ui/misc';
 import { StageGlyph, stageLabel } from '@/components/reports/meta';
 import { verdictLabel } from '@/components/reports/kit';
 import { pct } from './format';
+import { simplifyOn } from '@/lib/flags';
+import { DownloadMenu, fileDownloadItems } from '@/components/ui/download-menu';
 
 const PRIMARY_KINDS: ReportFile['kind'][] = ['pdf', 'docx', 'doc', 'html', 'md', 'zip'];
 const FIX_NAMES = /^(robots\.txt|llms\.txt|readme\.txt|internal-links\.csv|redirects?\b.*|.*\.jsonld|_redirects|\.htaccess)$/i;
@@ -66,13 +68,27 @@ export function FileChip({ orgId, f, size = 'sm' }: { orgId: string; f: ReportFi
 }
 
 /** Documents as short chips; up to two data files by name; more data files grouped behind one chip with the full list. */
-export function FileLinks({ orgId, files, className, size = 'sm' }: { orgId: string; files: readonly ReportFile[]; className?: string; size?: 'sm' | 'md' }) {
+export function FileLinks({ orgId, files, className, size = 'sm', context }: { orgId: string; files: readonly ReportFile[]; className?: string; size?: 'sm' | 'md'; context?: string }) {
   if (!files.length) return null;
   const sorted = [...files].sort((a, b) => FILE_ORDER.indexOf(a.kind) - FILE_ORDER.indexOf(b.kind) || a.fileName.localeCompare(b.fileName));
   const docs = sorted.filter((f) => PRIMARY_KINDS.includes(f.kind));
   const data = sorted.filter((f) => !PRIMARY_KINDS.includes(f.kind));
   const grouped = data.length > 2;
   const fixPack = grouped && data.filter(isFixPackFile).length >= data.length / 2;
+  // UX-2 (2026-11-28): one Download menu instead of a chip per format; same links, same open / download rule per file
+  if (simplifyOn()) {
+    const items = fileDownloadItems(orgId, [...docs, ...data], {
+      // the grouped data files were always downloads (the old popover list), documents keep their own rule
+      inline: (f) => PRIMARY_KINDS.includes(f.kind) && isInline(f),
+      label: fileLabel,
+      group: (f) => (grouped && !PRIMARY_KINDS.includes(f.kind) ? (fixPack ? 'Fix pack: upload or apply each file' : 'Data files') : undefined),
+    });
+    return (
+      <span className={cn('inline-flex', className)}>
+        <DownloadMenu items={items} context={context} size={size === 'sm' ? 'sm' : 'md'} className={size === 'sm' ? 'h-7 px-2 text-xs' : undefined} />
+      </span>
+    );
+  }
   return (
     <span className={cn('inline-flex flex-wrap gap-1.5', className)}>
       {docs.map((f) => (

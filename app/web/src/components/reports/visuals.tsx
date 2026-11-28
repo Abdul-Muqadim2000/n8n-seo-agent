@@ -13,6 +13,8 @@ import { CountUp, IconTile, InfoTip, ScoreRing, SummaryHero, type IconTileTone, 
 import { stageLabel, StageIcon } from './meta';
 import { sortFiles, uniqueFiles } from './files';
 import { verdictLabel } from './kit';
+import { simplifyOn } from '@/lib/flags';
+import { DownloadMenu, fileDownloadItems } from '@/components/ui/download-menu';
 
 /** The files of the report on screen (null = the page shows them elsewhere): the hero renders them as download cards under itself. */
 export const ReportFilesContext = createContext<ReportFile[] | null>(null);
@@ -238,11 +240,14 @@ export function FileCard({ file, title }: { file: ReportFile; title?: ReactNode 
 
 /** The report's documents as download cards (fix-pack files are listed in their own section). */
 export function ReportDownloads({ files }: { files: ReportFile[] }) {
+  const { org } = useOrgCtx();
   const main = sortFiles(uniqueFiles(files.filter((f) => !f.field.startsWith('fix_pack.files['))));
   const fixPack = files.filter((f) => f.field.startsWith('fix_pack.files[')).length;
   if (!main.length && !fixPack) return null;
   const kindCount = new Map<string, number>();
   main.forEach((f) => kindCount.set(f.kind, (kindCount.get(f.kind) ?? 0) + 1));
+  // UX-2 (2026-11-28): one Download menu instead of a card per file; the formats on offer are named beside it
+  if (simplifyOn()) return <ReportDownloadMenu orgId={org.id} files={main} fixPack={fixPack} kindCount={kindCount} />;
   return (
     <section aria-label="Downloads">
       <h3 className="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-ink-3">
@@ -329,6 +334,22 @@ export function TickGrid({ items }: { items: { ok: boolean | null; label: ReactN
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The report's documents behind one Download menu (UX-2): same links as the cards, the formats named in a line beside it. */
+function ReportDownloadMenu({ orgId, files, fixPack, kindCount }: { orgId: string; files: ReportFile[]; fixPack: number; kindCount: Map<string, number> }) {
+  const items = fileDownloadItems(orgId, files, {
+    inline: (f) => f.kind === 'pdf',
+    label: (f) => ((kindCount.get(f.kind) ?? 0) > 1 ? `${KIND_TITLE[f.kind] ?? 'File'} · ${f.fileName}` : (KIND_TITLE[f.kind] ?? 'File')),
+  });
+  const formats = [...new Set(files.map((f) => KIND_TITLE[f.kind] ?? 'File'))];
+  return (
+    <section aria-label="Downloads" className="flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="report-downloads">
+      {items.length > 0 && <DownloadMenu items={items} context="the report" size="md" align="start" />}
+      {formats.length > 0 && <span className="text-[13px] text-ink-3">{formats.join(', ')}</span>}
+      {fixPack > 0 && <span className="text-xs text-ink-3">+ {fixPack} fix-pack files in the Fix pack section</span>}
+    </section>
   );
 }
 
