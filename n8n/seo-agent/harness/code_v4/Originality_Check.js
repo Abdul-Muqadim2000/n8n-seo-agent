@@ -1415,7 +1415,7 @@ const SP = (() => {
   /** THE page action. o: { keyword, market, home, domain, ladder_id, ladder_rung, ladder_target_url, existing_page_url, ladder_row, pages
    *  (the inventory, or SP.sitePages / SM.pages of siteModel), logs (content log), ladders (ladder rows), choice ('new' = a separate page
    *  chosen on purpose), moves ([{ from, to }], the site's permanent redirects), source ('ai' for an AI question run), settings, serps, index,
-   *  metrics, done }
+   *  metrics, done, automatic (true: a run no person started; only then may the page move to one stronger for this search, LR28 E) }
    *  -> { action: 'improve' | 'new', url (where the page is written), existing_url ('' for new), source ('named' | 'ladder' | 'own_page' | ''),
    *       live (liveOf of the address decided on), copies [{ url, of }], moved { from, to, why } | null, adopted { url, keyword, why } | null,
    *       consolidate [{ from, to, kind: 'copy' | 'same_search' | 'improved_elsewhere' }] (SP.consolidation's pairs that concern this page),
@@ -1475,7 +1475,14 @@ const SP = (() => {
       search_holder = SP.searchHolder({ keyword: kw, improving: improve, targets: dt.targets, self: [T].filter(Boolean), pages: arr(x.pages), logs, ladders: lads, settings: x.settings, market: mk, serps: x.serps,
         index: x.index, metrics: x.metrics, source: S(x.source), domain: x.domain });
       const h = search_holder.keep;
-      if (h && key(h) !== key(improve) && key(cons.final(h)) === key(h) && liveOf(h, ctx).live !== false) {
+      // REVIEW H2 (2026-11-28): the decision never changes under the client. A page a person named (Write now, the app, the form) and the
+      // ladder's own page are kept, unless that page cannot be used (gone, redirected, a copy, the home page, another search's page: not a
+      // candidate). Only a fully automatic run (cadence, tracker, AI ranking: o.automatic) moves to another page, and only when that page is
+      // strictly stronger FOR THIS SEARCH (search_holder.above). The last check holds on the same rule, so the two still agree.
+      const unusable = !search_holder.improving_candidate;
+      const ladderOwn = !!T && key(T) === key(improve);
+      const mayMove = unusable || (x.automatic === true && !ladderOwn && search_holder.above.some(c => key(c.url) === key(h)));
+      if (h && mayMove && key(h) !== key(improve) && key(cons.final(h)) === key(h) && liveOf(h, ctx).live !== false) {
         search_page = { from: improve, to: S(h), why: pathText(h) + ' is your page for this search (' + (search_holder.keep_why || 'its title and address carry it') + '), so it is improved at its own address and ' + pathText(improve) + ' stays as it is' };
         why = search_page.why; improve = S(h); source = 'search_page'; } }
     // R2 / H2 b: the page decided on must belong to this search (or to no other)
@@ -1669,43 +1676,65 @@ SP.keepsSearch = (text, search, market) => LRU.keepsSearch(text, search, market)
 // against one with 559; 78 was held against our guide written for ANOTHER search ("crm service provider in uae"). Now both ask this:
 //   candidates: the pages the title rule finds (DUP.targets, handed in as `targets`) and the page being improved (`improving`); a page that
 //               is gone, a copy, the home page, or a page another search owns (SP.mayRefresh: other_search / other_market) is not one;
-//   order:      SP.consolidation K2: the page Google shows most (impressions in 28 days), then an indexed page, then the ladder's planned /
-//               improved page; the title words only break a tie (share of the words, then their weight), then the address.
-// -> { keep, keep_why, candidates: [{ url, title, impressions, indexed, ours: improving? }], above: [pages ranked over `improving`],
-//      below: [pages ranked under it: advice, never a hold], other_search: [{ url, search }] }. Pure; no DUP inside (the caller runs it).
+//   order:      Google's evidence FOR THIS SEARCH (review H2): the impressions, then the clicks, then the best position of the page's own
+//               Search Console queries that are this search; on a tie the page being improved wins (review H1), then the ladder's planned
+//               page; the title words only break what is left, then the address.
+// -> { keep, keep_why, candidates: [{ url, title, impressions, clicks, position, planned, plain, weighted, improving }], above: [pages
+//      strictly stronger than `improving` for this search: the only ones that may hold it], below: [the rest: advice, never a hold],
+//      other_search: [{ url, search }], improving_candidate (false: the page improved is home / gone / a copy / another search's page, and
+//      the caller keeps its old rule: review M1) }. Pure; no DUP inside (the caller runs it).
 // o: { keyword, improving, targets (DUP.targets(...).targets), self ([urls], the ladder's own page), pages, logs, ladders, settings, market,
 //      serps, index, metrics, source, domain }
 SP.searchHolder = (o) => {
   const x = o || {}; const S = (v) => String(v == null ? '' : v).trim();
   const arr = (v) => (Array.isArray(v) ? v : []).filter(r => r && typeof r === 'object');
-  const key = (u) => LRU.urlKey(u); const kw = S(x.keyword);
+  const key = (u) => LRU.urlKey(u); const kw = S(x.keyword); const mk = S(x.market);
   const isHome = (u) => /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?$/.test(LRU.pathOf(u));
   const pages = SP.sitePages(arr(x.pages), arr(x.logs), arr(x.ladders), { domain: x.domain });
   const ctx = { pages, logs: arr(x.logs), ladders: arr(x.ladders) };
-  const M = SP.measuresOf({ pages: arr(x.pages), index: x.index, metrics: x.metrics });
-  const own = { ladders: arr(x.ladders), logs: arr(x.logs), settings: arr(x.settings), market: S(x.market), serps: x.serps, source: S(x.source) };
+  const own = { ladders: arr(x.ladders), logs: arr(x.logs), settings: arr(x.settings), market: mk, serps: x.serps, source: S(x.source) };
   const planned = new Set(); for (const r of arr(x.ladders)) { if (S(r.target_url)) planned.add(key(r.target_url)); if (S(r.improves_url)) planned.add(key(r.improves_url)); }
   for (const u of (Array.isArray(x.self) ? x.self : [])) if (S(u)) planned.add(key(u));
-  const imp = (u) => { const v = (M.get(key(u)) || {}).imp; return v == null ? 0 : v; };
-  const idx = (u) => ((M.get(key(u)) || {}).indexed === true ? 1 : 0);
-  const out = { keep: '', keep_why: '', candidates: [], above: [], below: [], other_search: [] };
+  // REVIEW H2 (2026-11-28): Google's evidence FOR THIS SEARCH, never the page's total: the Search Console queries of the page that are this
+  // search (LRU.sameSearch, the market's own country words ignored) or carry every word of it of 3 letters or more (a plural counts)
+  const toks = (t) => S(t).toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').split(' ').filter(w => w.length > 2);
+  const mWords = new Set(((LRU.CFG.market_words || {})[S(mk).length === 2 ? S(mk).toUpperCase() : ''] || []).flatMap(w => toks(w)));
+  const kwT = toks(kw).filter(w => !mWords.has(w));
+  const hasW = (set, w) => set.has(w) || set.has(w + 's') || (w.endsWith('s') && set.has(w.slice(0, -1)));
+  const isThis = (q) => { const t = S(q); if (!t) return false; if (LRU.sameSearch(t, kw, mk)) return true; const qs = new Set(toks(t)); return kwT.length > 0 && kwT.every(w => hasW(qs, w)); };
+  const qOf = (p) => { if (Array.isArray(p.queries)) return p.queries; try { const a = JSON.parse(S(p.queries_json) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  const stats = new Map();
+  for (const p of arr(x.pages)) { const k = key(p.url); if (!k) continue; let imp = 0, clicks = 0, pos = 0;
+    for (const q of qOf(p)) { if (!q || !isThis(q.query || q.keyword)) continue; imp += Number(q.impressions) || 0; clicks += Number(q.clicks) || 0; const ps = Number(q.position) || 0; if (ps > 0 && (!pos || ps < pos)) pos = ps; }
+    const was = stats.get(k); if (!was || imp > was.imp || (imp === was.imp && clicks > was.clicks)) stats.set(k, { imp, clicks, pos }); }
+  const st = (u) => stats.get(key(u)) || { imp: 0, clicks: 0, pos: 0 };
+  const out = { keep: '', keep_why: '', candidates: [], above: [], below: [], other_search: [], improving_candidate: false };
   const seen = new Set(); const imK = key(x.improving);
   const add = (url, title, plain, weighted) => { const k = key(url); if (!k || seen.has(k)) return; seen.add(k);
     if (isHome(url) || SP.liveOf(url, ctx).live === false || SP.copyOf(url, pages)) return;
     // a page another search owns is not a page of this search, the page this run was sent to included (the plan then refuses it anyway: techand log 71)
-    { const mr = SP.mayRefresh(url, kw, { ...own, market: S(x.market) }); if (!mr.ok && ['other_search', 'other_market'].includes(mr.how)) { out.other_search.push({ url: S(url), search: mr.owner ? S(mr.owner.search) : '' }); return; } }
-    out.candidates.push({ url: S(url), title: S(title), impressions: imp(url), indexed: idx(url) === 1, planned: planned.has(k), plain: Number(plain) || 0, weighted: Number(weighted) || 0, improving: k === imK }); };
-  if (S(x.improving)) add(x.improving, '', 0, 0);
+    { const mr = SP.mayRefresh(url, kw, { ...own, market: mk }); if (!mr.ok && ['other_search', 'other_market'].includes(mr.how)) { out.other_search.push({ url: S(url), search: mr.owner ? S(mr.owner.search) : '' }); return; } }
+    const g = st(url);
+    out.candidates.push({ url: S(url), title: S(title), impressions: g.imp, clicks: g.clicks, position: g.pos, planned: planned.has(k), plain: Number(plain) || 0, weighted: Number(weighted) || 0, improving: k === imK }); };
+  // REVIEW H1: the title rule's own entry for the page being improved is kept (targets first), the page alone only when the rule did not list it
   for (const t of arr(x.targets)) add(t.url, t.title, t.keyword_words_shared_pct, t.weighted_pct);
-  const order = (a, b) => (b.impressions - a.impressions) || ((b.indexed ? 1 : 0) - (a.indexed ? 1 : 0)) || ((b.planned ? 1 : 0) - (a.planned ? 1 : 0)) || (b.plain - a.plain) || (b.weighted - a.weighted) || (key(a.url) < key(b.url) ? -1 : key(a.url) > key(b.url) ? 1 : 0);
+  if (S(x.improving)) add(x.improving, '', 0, 0);
+  // order: impressions for this search, clicks for it, its best position (only when both have one); on a tie the page being improved wins
+  // (REVIEW H1), then the ladder's planned page, then the title words, then the address
+  const posK = (a, b) => (a.position > 0 && b.position > 0 ? a.position - b.position : 0);
+  const order = (a, b) => (b.impressions - a.impressions) || (b.clicks - a.clicks) || posK(a, b) || ((b.improving ? 1 : 0) - (a.improving ? 1 : 0)) || ((b.planned ? 1 : 0) - (a.planned ? 1 : 0)) || (b.plain - a.plain) || (b.weighted - a.weighted) || (key(a.url) < key(b.url) ? -1 : key(a.url) > key(b.url) ? 1 : 0);
   out.candidates.sort(order);
   const k0 = out.candidates[0]; if (!k0) return out;
   out.keep = k0.url;
   const path = (u) => LRU.pathOf(u) || '/';
   const second = out.candidates[1];
-  out.keep_why = !second ? '' : k0.impressions !== second.impressions ? 'Google shows it most: ' + k0.impressions + ' impressions in 28 days, ' + second.impressions + ' for ' + path(second.url)
-    : k0.indexed !== second.indexed ? 'Google has it in search and not ' + path(second.url) : k0.planned !== second.planned ? 'it is the page your keyword ladder plans for this search' : 'its title and address carry the search';
+  out.keep_why = !second ? '' : k0.impressions !== second.impressions ? 'Google shows it for this search: ' + k0.impressions + ' impressions in 28 days, ' + second.impressions + ' for ' + path(second.url)
+    : k0.clicks !== second.clicks ? 'it gets the clicks for this search: ' + k0.clicks + ', ' + second.clicks + ' for ' + path(second.url)
+    : posK(k0, second) ? 'it ranks higher for this search: position ' + Math.round(k0.position) + ', ' + Math.round(second.position) + ' for ' + path(second.url)
+    : k0.improving ? 'it is the page this run improves, and no other page of yours does better for this search'
+    : k0.planned !== second.planned ? 'it is the page your keyword ladder plans for this search' : 'its title and address carry the search';
   const at = out.candidates.findIndex(c => c.improving);
+  out.improving_candidate = at >= 0;
   if (at >= 0) { out.above = out.candidates.slice(0, at); out.below = out.candidates.slice(at + 1); }
   return out;
 };
@@ -1934,15 +1963,16 @@ const DT = MODEL ? DUP.targets(d.keyword, SM.pages(MODEL), { skip: [...readKeys,
 // words only as a tie-break; a page another search owns is never "the same search"). A weaker page of the same search is advice (link it,
 // merge it later), a page of another search is not mentioned. A new page keeps the rule as it was.
 const HOLD_OC = (MODEL && improving) ? SP.searchHolder({ keyword: S(d.keyword), improving: (d.existing_page && d.existing_page.url) || d.existing_page_url || '', targets: DT.targets, self: [S(d.ladder_target_url)].filter(Boolean),
-  pages: SM.pages(MODEL), logs: rowsOC('Load Drafts (Run)'), ladders: rowsOC('Load Ladders (Run)'), settings: rowsOC('Load Ladder Settings (Run)'), market: marketOC, source: aiOC ? 'ai' : S(d.source) }) : null;
-const aboveOC = HOLD_OC ? new Set(HOLD_OC.above.map(c => keyOf(c.url))) : null;
+  pages: SM.pages(MODEL), logs: rowsOC('Load Drafts (Run)'), ladders: rowsOC('Load Ladders (Run)'), settings: rowsOC('Load Ladder Settings (Run)'), market: marketOC, source: aiOC ? 'ai' : '' }) : null;   // review L4: the plan's own source value
+// review M1: when the page improved is not a candidate (home, a redirected or gone address, a copy, another search's page) the old rule holds
+const aboveOC = HOLD_OC && HOLD_OC.improving_candidate ? new Set(HOLD_OC.above.map(c => keyOf(c.url))) : null;
 const duplicate_targets = aboveOC ? DT.targets.filter(t => aboveOC.has(keyOf(t.url))) : DT.targets;
 // CR23 (build section 203, PLAN D6): the Publish Check and Page Finalize workflows have no Site Model, so this rule saw no page and said
 // "0 pages for the same search" as if it had looked. Without a page list it now says it did not check, and why (never a silent 0).
 const sameSearchChecked = !!MODEL;
 const duplicate_advice = (DT.other_market || []).map(x => ({ ...x, why: 'other_market' }));
 // LR28 E: the weaker pages of the same search beside the page this run improves (never a hold)
-const weakerOC = HOLD_OC ? DT.targets.filter(t => HOLD_OC.below.some(c => keyOf(c.url) === keyOf(t.url))).map(t => { const c = HOLD_OC.below.find(z => keyOf(z.url) === keyOf(t.url)) || {}; return { ...t, why: 'weaker_same_search', impressions: c.impressions || 0, indexed: !!c.indexed }; }) : [];
+const weakerOC = HOLD_OC && HOLD_OC.improving_candidate ? DT.targets.filter(t => HOLD_OC.below.some(c => keyOf(c.url) === keyOf(t.url))).map(t => { const c = HOLD_OC.below.find(z => keyOf(z.url) === keyOf(t.url)) || {}; return { ...t, why: 'weaker_same_search', impressions: c.impressions || 0, indexed: !!c.indexed }; }) : [];
 duplicate_advice.push(...weakerOC);
 
 const worst = measured.filter(m => m.kind !== 'improved')[0] || null;
@@ -1993,7 +2023,7 @@ if (duplicate_targets.length) {
     + '. Improve that page instead of publishing a second one, or make clear in the brief how this page is different (its text could not be compared: it was not read in this run)');
 }
 
-for (const x of weakerOC.slice(0, 2)) warnings.push('Your website also has ' + x.url + ' for this search. Google shows the page this text improves more, so that page stays the one for this search: link ' + x.url + ' from it, or merge it into it later if it adds nothing');
+for (const x of weakerOC.slice(0, 2)) warnings.push('Your website also has ' + x.url + ' for this search. It does no better in Google for this search than the page this text improves, so that page stays the one for this search: link ' + x.url + ' from it, or merge it into it later if it adds nothing');
 for (const x of duplicate_advice.filter(z => z.why === 'other_market').slice(0, 2)) warnings.push('Your website also has ' + x.url + ', aimed at searches in ' + (x.places || []).join(', ') + '. This page is for another market, so it is not the same search: link the two pages to each other');
 qa.originality = originality;
 qa.warnings = warnings;

@@ -203,6 +203,11 @@ export function DuplicateCard({ view }: { view: PageReviewView }) {
                     Use it as the new version of {pathOfUrl(p.url)}
                   </Button>
                 ))}
+                {d.improves && d.pages.length > 0 && (
+                  <p className="basis-full text-xs leading-snug text-ink-3">
+                    Your website also has {pathOfUrl(d.pages[0]!.url)} for this search. If you keep this text on {pathOfUrl(d.improves.url)}, the two pages compete for the same search: link one from the other, or merge them later.
+                  </p>
+                )}
               </div>
             )
           )}

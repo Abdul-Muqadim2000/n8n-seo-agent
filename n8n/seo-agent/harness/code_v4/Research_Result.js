@@ -2477,7 +2477,7 @@ const SP = (() => {
   /** THE page action. o: { keyword, market, home, domain, ladder_id, ladder_rung, ladder_target_url, existing_page_url, ladder_row, pages
    *  (the inventory, or SP.sitePages / SM.pages of siteModel), logs (content log), ladders (ladder rows), choice ('new' = a separate page
    *  chosen on purpose), moves ([{ from, to }], the site's permanent redirects), source ('ai' for an AI question run), settings, serps, index,
-   *  metrics, done }
+   *  metrics, done, automatic (true: a run no person started; only then may the page move to one stronger for this search, LR28 E) }
    *  -> { action: 'improve' | 'new', url (where the page is written), existing_url ('' for new), source ('named' | 'ladder' | 'own_page' | ''),
    *       live (liveOf of the address decided on), copies [{ url, of }], moved { from, to, why } | null, adopted { url, keyword, why } | null,
    *       consolidate [{ from, to, kind: 'copy' | 'same_search' | 'improved_elsewhere' }] (SP.consolidation's pairs that concern this page),
@@ -2526,7 +2526,10 @@ const SP = (() => {
       search_holder = SP.searchHolder({ keyword: kw, improving: improve, targets: dt.targets, self: [T].filter(Boolean), pages: arr(x.pages), logs, ladders: lads, settings: x.settings, market: mk, serps: x.serps,
         index: x.index, metrics: x.metrics, source: S(x.source), domain: x.domain });
       const h = search_holder.keep;
-      if (h && key(h) !== key(improve) && key(cons.final(h)) === key(h) && liveOf(h, ctx).live !== false) {
+      const unusable = !search_holder.improving_candidate;
+      const ladderOwn = !!T && key(T) === key(improve);
+      const mayMove = unusable || (x.automatic === true && !ladderOwn && search_holder.above.some(c => key(c.url) === key(h)));
+      if (h && mayMove && key(h) !== key(improve) && key(cons.final(h)) === key(h) && liveOf(h, ctx).live !== false) {
         search_page = { from: improve, to: S(h), why: pathText(h) + ' is your page for this search (' + (search_holder.keep_why || 'its title and address carry it') + '), so it is improved at its own address and ' + pathText(improve) + ' stays as it is' };
         why = search_page.why; improve = S(h); source = 'search_page'; } }
     let owner_refused = null;
@@ -2658,33 +2661,47 @@ SP.keepsSearch = (text, search, market) => LRU.keepsSearch(text, search, market)
 SP.searchHolder = (o) => {
   const x = o || {}; const S = (v) => String(v == null ? '' : v).trim();
   const arr = (v) => (Array.isArray(v) ? v : []).filter(r => r && typeof r === 'object');
-  const key = (u) => LRU.urlKey(u); const kw = S(x.keyword);
+  const key = (u) => LRU.urlKey(u); const kw = S(x.keyword); const mk = S(x.market);
   const isHome = (u) => /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?$/.test(LRU.pathOf(u));
   const pages = SP.sitePages(arr(x.pages), arr(x.logs), arr(x.ladders), { domain: x.domain });
   const ctx = { pages, logs: arr(x.logs), ladders: arr(x.ladders) };
-  const M = SP.measuresOf({ pages: arr(x.pages), index: x.index, metrics: x.metrics });
-  const own = { ladders: arr(x.ladders), logs: arr(x.logs), settings: arr(x.settings), market: S(x.market), serps: x.serps, source: S(x.source) };
+  const own = { ladders: arr(x.ladders), logs: arr(x.logs), settings: arr(x.settings), market: mk, serps: x.serps, source: S(x.source) };
   const planned = new Set(); for (const r of arr(x.ladders)) { if (S(r.target_url)) planned.add(key(r.target_url)); if (S(r.improves_url)) planned.add(key(r.improves_url)); }
   for (const u of (Array.isArray(x.self) ? x.self : [])) if (S(u)) planned.add(key(u));
-  const imp = (u) => { const v = (M.get(key(u)) || {}).imp; return v == null ? 0 : v; };
-  const idx = (u) => ((M.get(key(u)) || {}).indexed === true ? 1 : 0);
-  const out = { keep: '', keep_why: '', candidates: [], above: [], below: [], other_search: [] };
+  const toks = (t) => S(t).toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').split(' ').filter(w => w.length > 2);
+  const mWords = new Set(((LRU.CFG.market_words || {})[S(mk).length === 2 ? S(mk).toUpperCase() : ''] || []).flatMap(w => toks(w)));
+  const kwT = toks(kw).filter(w => !mWords.has(w));
+  const hasW = (set, w) => set.has(w) || set.has(w + 's') || (w.endsWith('s') && set.has(w.slice(0, -1)));
+  const isThis = (q) => { const t = S(q); if (!t) return false; if (LRU.sameSearch(t, kw, mk)) return true; const qs = new Set(toks(t)); return kwT.length > 0 && kwT.every(w => hasW(qs, w)); };
+  const qOf = (p) => { if (Array.isArray(p.queries)) return p.queries; try { const a = JSON.parse(S(p.queries_json) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  const stats = new Map();
+  for (const p of arr(x.pages)) { const k = key(p.url); if (!k) continue; let imp = 0, clicks = 0, pos = 0;
+    for (const q of qOf(p)) { if (!q || !isThis(q.query || q.keyword)) continue; imp += Number(q.impressions) || 0; clicks += Number(q.clicks) || 0; const ps = Number(q.position) || 0; if (ps > 0 && (!pos || ps < pos)) pos = ps; }
+    const was = stats.get(k); if (!was || imp > was.imp || (imp === was.imp && clicks > was.clicks)) stats.set(k, { imp, clicks, pos }); }
+  const st = (u) => stats.get(key(u)) || { imp: 0, clicks: 0, pos: 0 };
+  const out = { keep: '', keep_why: '', candidates: [], above: [], below: [], other_search: [], improving_candidate: false };
   const seen = new Set(); const imK = key(x.improving);
   const add = (url, title, plain, weighted) => { const k = key(url); if (!k || seen.has(k)) return; seen.add(k);
     if (isHome(url) || SP.liveOf(url, ctx).live === false || SP.copyOf(url, pages)) return;
-    { const mr = SP.mayRefresh(url, kw, { ...own, market: S(x.market) }); if (!mr.ok && ['other_search', 'other_market'].includes(mr.how)) { out.other_search.push({ url: S(url), search: mr.owner ? S(mr.owner.search) : '' }); return; } }
-    out.candidates.push({ url: S(url), title: S(title), impressions: imp(url), indexed: idx(url) === 1, planned: planned.has(k), plain: Number(plain) || 0, weighted: Number(weighted) || 0, improving: k === imK }); };
-  if (S(x.improving)) add(x.improving, '', 0, 0);
+    { const mr = SP.mayRefresh(url, kw, { ...own, market: mk }); if (!mr.ok && ['other_search', 'other_market'].includes(mr.how)) { out.other_search.push({ url: S(url), search: mr.owner ? S(mr.owner.search) : '' }); return; } }
+    const g = st(url);
+    out.candidates.push({ url: S(url), title: S(title), impressions: g.imp, clicks: g.clicks, position: g.pos, planned: planned.has(k), plain: Number(plain) || 0, weighted: Number(weighted) || 0, improving: k === imK }); };
   for (const t of arr(x.targets)) add(t.url, t.title, t.keyword_words_shared_pct, t.weighted_pct);
-  const order = (a, b) => (b.impressions - a.impressions) || ((b.indexed ? 1 : 0) - (a.indexed ? 1 : 0)) || ((b.planned ? 1 : 0) - (a.planned ? 1 : 0)) || (b.plain - a.plain) || (b.weighted - a.weighted) || (key(a.url) < key(b.url) ? -1 : key(a.url) > key(b.url) ? 1 : 0);
+  if (S(x.improving)) add(x.improving, '', 0, 0);
+  const posK = (a, b) => (a.position > 0 && b.position > 0 ? a.position - b.position : 0);
+  const order = (a, b) => (b.impressions - a.impressions) || (b.clicks - a.clicks) || posK(a, b) || ((b.improving ? 1 : 0) - (a.improving ? 1 : 0)) || ((b.planned ? 1 : 0) - (a.planned ? 1 : 0)) || (b.plain - a.plain) || (b.weighted - a.weighted) || (key(a.url) < key(b.url) ? -1 : key(a.url) > key(b.url) ? 1 : 0);
   out.candidates.sort(order);
   const k0 = out.candidates[0]; if (!k0) return out;
   out.keep = k0.url;
   const path = (u) => LRU.pathOf(u) || '/';
   const second = out.candidates[1];
-  out.keep_why = !second ? '' : k0.impressions !== second.impressions ? 'Google shows it most: ' + k0.impressions + ' impressions in 28 days, ' + second.impressions + ' for ' + path(second.url)
-    : k0.indexed !== second.indexed ? 'Google has it in search and not ' + path(second.url) : k0.planned !== second.planned ? 'it is the page your keyword ladder plans for this search' : 'its title and address carry the search';
+  out.keep_why = !second ? '' : k0.impressions !== second.impressions ? 'Google shows it for this search: ' + k0.impressions + ' impressions in 28 days, ' + second.impressions + ' for ' + path(second.url)
+    : k0.clicks !== second.clicks ? 'it gets the clicks for this search: ' + k0.clicks + ', ' + second.clicks + ' for ' + path(second.url)
+    : posK(k0, second) ? 'it ranks higher for this search: position ' + Math.round(k0.position) + ', ' + Math.round(second.position) + ' for ' + path(second.url)
+    : k0.improving ? 'it is the page this run improves, and no other page of yours does better for this search'
+    : k0.planned !== second.planned ? 'it is the page your keyword ladder plans for this search' : 'its title and address carry the search';
   const at = out.candidates.findIndex(c => c.improving);
+  out.improving_candidate = at >= 0;
   if (at >= 0) { out.above = out.candidates.slice(0, at); out.below = out.candidates.slice(at + 1); }
   return out;
 };
