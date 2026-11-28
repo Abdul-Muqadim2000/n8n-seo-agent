@@ -67,6 +67,14 @@ Enterprise SEO automation built as n8n workflows: keyword research, keyword verd
 - `.env` values contain spaces: do not `source` it in a shell; read it with `env_settings.load_env()` (Python). `build_docs.py --pdf` renders the guide through Gotenberg from inside the n8n container (without `--pdf` it writes only the HTML).
 - Spend: `ai_budget_usd` / `ai_budget_period` in *Normalize Input* CONFIG is an estimate-based guard ($6 per day since 2026-10-02, set in `build_v4.py`); the Anthropic Console workspace limit is the real cap. Run reports for people outside the build: `python3 run_report.py --exec <ladder id> --exec <page id>` → styled HTML in `docs/run-reports/` (stages, outputs, page preview, delivered documents, cost; reads n8n through the API). DataForSEO balance was $32.6 on 2026-10-01.
 
+## Status (2026-11-28, launch readiness (CR26 + LR28) - engine + API DEPLOYED, web PR #76 - latest)
+Read **`LAUNCH_READINESS.md`** (repo root). CR26 (devaicon Issues-3: update stays the page, settle period, calmer UI, pitch targets) and LR28
+(Open edX: one page decision SP.searchHolder, internal links per page `_link_pick.js`, true running state, AI ranking skips retired
+questions, security fixes) deployed 2026-11-28 ~07:50 UTC: backup *T074103Z, prod == main before / == build after (0), column
+kept_separate_from, API 1be0e6bc (rollback alaventra-app:rollback-511e215e); repairs u1 / r / a_pages / a_ai_targets applied. Harness
+21376 / 0; app 1935 / 506 / 2424. Owner: merge PR #76 (Vercel), credit refunds in the admin panel, decisions in LAUNCH_READINESS.md.
+Main workflow 15.37 MB vs the 15.5 MB build guard.
+
 ## Status (2026-11-24, client report 2026-11-23 (techand CRM ladder stuck) - engine + API DEPLOYED, web PR #75 - latest)
 Verified on prod first: the CRM ladder had no pages left while saying "every page is written", we wrote one CRM guide twice (Write now sent
 no page to improve; our own pages invisible to duplicate checks until the weekly sitemap read), and a striking refresh rewrote techand's ERP

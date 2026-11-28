@@ -169,6 +169,8 @@ All of these were fixed and verified by the reviewer's re-run of its own probes.
   moves; this is post-launch item 3.
 
 ## Launch blockers
+**Resolved 2026-11-28: engine and API deployed, web on PR #76 (see "Deployed 2026-11-28").**
+
 1. **CR26 + LR28 are not deployed.** The client sees Issues 1-4 until they are. Deploy order, from the CR26 notes, adjusted:
    1. Backup.
    2. Merge origin/main, then node-diff production first (rule: never overwrite another session's deploy).
@@ -180,6 +182,18 @@ All of these were fixed and verified by the reviewer's re-run of its own probes.
    7. Do not deploy the engine while a Friday / Monday cycle is running.
 2. **No other blocker found.** The production mechanics checked healthy. The disk on this Mac is 96% full, which affects building here,
    not the launch.
+
+## Deployed 2026-11-28 (owner's go-ahead)
+- 07:41 UTC backup `gs://alaventra-prod-backups/pg/2026-11-28/{app,n8n}-2026-11-28T074103Z.dump`.
+- Production == `main` (823c7f93) before the deploy (fingerprints, 0 differences): no other session's deploy was overwritten.
+- Engine `deploy_engine.py --no-build --apply` from 1be0e6bc: guard ok, column `seo_content_log.kept_separate_from` added, 21 workflows
+  updated, 29 published; production == build after (0 differences).
+- API on the VM at 1be0e6bc (git bundle), healthy; rollback image `alaventra-app:rollback-511e215e`.
+- Web: PR #76 to `main` (merging it deploys Vercel; the owner triggers it, the git author has no Vercel access).
+- Repairs applied (dry runs first, identical to the recorded ones): CR26 `repair_u1` (2 ladder rows), `repair_r` (10 recommendations
+  expired, 3 Link Builder rows closed; rixdigi.com was already closed), LR28 `repair_a_pages` (9 changes), `repair_a_ai_targets` (6 changes);
+  `repair_e` had nothing to write. Outputs in `~/seo-agent-secrets/launch-readiness-2026-11-28/applied/`.
+- Not done (owner): credit refunds through the admin panel (261.63 + 11.86, and the 48.48 question); the decisions below.
 
 ## Decisions needed from you
 1. **Deploy** CR26 + LR28 before launch (engine, API, web PR).
