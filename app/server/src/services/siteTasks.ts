@@ -75,6 +75,7 @@ import { rows as n8nRows, siteRows, updateRows, upsertRow } from '../n8n/client'
 import { audit } from './audit';
 import { fetchPublicOnce, fetchPublicText, publicHttpsHost } from './verify';
 import { checkBingAccess } from './bingCheck';
+import { indexPageRows } from './indexing';   // review M2: one read of the index rows
 
 /** what this module logs through: a request's or the app's logger, or the callback's delivery log */
 type Log = { warn: (o: object, msg: string) => void };
@@ -140,9 +141,10 @@ export async function engineReadings(org: Pick<OrgRow, 'id'>, site: Pick<SiteRow
       .then(([xs, ls, pages]) => mergeReadingOf({ logs: xs, ladders: ls, pages, market: site.country, done: opts.mergeDone ?? [] }))
       .catch(() => null),
     aiRankReading(org, site),
-    // TR28-F H17: the redirects the website serves (Index coverage's newest reading of each moved address): no step may loop with them
-    n8nRows<IndexPageRow>('indexPages', { filters: [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(d) }, { columnName: 'cause', condition: 'eq', value: 'redirect' }], max: 300 })
-      .then((xs) => servedRedirectsOf({ index: xs.filter((r) => !r.domain || cleanDomain(r.domain) === cleanDomain(d)) }))
+    // TR28-F H17: the redirects the website serves (Index coverage's newest reading of each moved address): no step may loop with them.
+    // review M2 (TR28 integration): the SAME rows the Indexing page reads (indexPageRows: every row, its cap), so the two never disagree
+    indexPageRows(d)
+      .then((xs) => servedRedirectsOf({ index: xs }))
       .catch(() => null),
   ]);
   const g = growth[0];

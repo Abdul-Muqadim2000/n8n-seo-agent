@@ -75,9 +75,11 @@ describe('Index coverage rows pass the plan (any stale "moved" advice, not only 
 });
 
 describe('the Pipeline steps pass the plan', () => {
-  it('a merge pair that would loop with a redirect the website serves is never asked (client D shape)', () => {
+  it('a merge pair that would loop with a redirect the website serves is asked with that redirect to remove first (client D shape; review M1)', () => {
     const t = deriveSiteTasks({ ...base, merges: { pairs: [mergePairD] }, served: [{ from: mergePairD.to, to: mergePairD.from }] }, []);
-    expect(t.find((x) => x.kind === 'index_merge')).toBeUndefined();
+    const m = t.find((x) => x.kind === 'index_merge');
+    expect(m?.pairs?.[0]?.removeFirst).toBe(mergePairD.from);
+    expect(m?.values?.[0]?.label).toMatch(/^First remove the redirect from /);
     const ok = deriveSiteTasks({ ...base, merges: { pairs: [mergePairD] } }, []).find((x) => x.kind === 'index_merge');
     expect(ok?.pairs?.length).toBe(1);
   });

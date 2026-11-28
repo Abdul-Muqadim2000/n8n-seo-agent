@@ -300,8 +300,17 @@ function aiExportDraft(e: SiteTaskInputs['aiExport'], stored: StoredSiteTask[]):
 /** 2026-11-05: one step for the old pages whose improved version went live at another address (`indexing:merge`). Our own fetch decides. */
 function mergeDraft(m: SiteTaskInputs['merges'], stored: StoredSiteTask | undefined, plan?: RedirectPlan): Draft | null {
   // TR28-F H17: a pair the website's redirect plan refuses (it would loop with a redirect the site serves, or with another step) is never asked
-  const ok = (x: { from?: unknown; to?: unknown }) => !plan || !planRefusal(plan, str(x.from), str(x.to));
-  const pairs = (m?.pairs ?? []).filter((x) => x.from && x.to && ok(x)).slice(0, INDEXING_MERGE_MAX_PAIRS);
+  // review M1 (TR28 integration): the merge step is the plan's first authority. A pair that loops only with a redirect the website serves
+  // today (a reading of /x -> /x-2, current or stale) is kept, with that redirect to remove first; a pair refused against other advice is not
+  const servedLoop = (x: { from?: unknown; to?: unknown }) => {
+    const r = plan ? planRefusal(plan, str(x.from), str(x.to)) : null;
+    return r && r.reason === 'loop' && r.served && r.against ? r.against : '';
+  };
+  const ok = (x: { from?: unknown; to?: unknown }) => !plan || !planRefusal(plan, str(x.from), str(x.to)) || !!servedLoop(x);
+  const pairs = (m?.pairs ?? [])
+    .filter((x) => x.from && x.to && ok(x))
+    .map((x) => (servedLoop(x) ? { ...x, removeFirst: servedLoop(x) } : x))
+    .slice(0, INDEXING_MERGE_MAX_PAIRS);
   if (pairs.length) return { key: INDEXING_MERGE_KEY, kind: 'index_merge', engine: null, payload: { pairs } };
   if (!stored) return null;
   const kept = Array.isArray(stored.payload?.pairs) ? (stored.payload.pairs as Record<string, unknown>[]) : null;
@@ -327,6 +336,8 @@ export interface MergePair {
   from: string;
   to: string;
   at: string;
+  /** review M1 (TR28): the website serves `to` -> this address today; that redirect is removed first, or the two would loop */
+  removeFirst?: string;
   why?: SearchDuplicateKind;
   keyword?: string;
   also?: string[];
@@ -377,6 +388,7 @@ export const mergePairsOf = (p: Record<string, unknown>): MergePair[] =>
         ...(also.length ? { also } : {}),
         ...(x?.reverse === true ? { reverse: true } : {}),
         ...(x?.improved === true ? { improved: true } : {}),
+        ...(str(x?.removeFirst) ? { removeFirst: str(x?.removeFirst) } : {}),   // review M1: the website's reverse redirect to remove first
         ...(str(x?.otherText) ? { otherText: str(x?.otherText), keepSearch: str(x?.keepSearch) } : {}),
       };
     })
@@ -821,6 +833,14 @@ function presentCrawlers(p: Record<string, unknown>, domain: string): Pick<SiteT
   };
 }
 
+/** review M1: the pair's redirect, after the website's own reverse redirect to remove first when there is one */
+function mergeValues(pairs: { from: string; to: string; removeFirst?: string }[]): { label: string; value: string }[] {
+  return pairs.flatMap((x) => [
+    ...(x.removeFirst ? [{ label: `First remove the redirect from ${indexPath(x.to)} to`, value: x.removeFirst }] : []),
+    { label: `Redirect ${indexPath(x.from)} to`, value: x.to },
+  ]);
+}
+
 function presentMerge(p: Record<string, unknown>): Pick<SiteTask, 'title' | 'detail' | 'values' | 'guide' | 'guideVars'> {
   const pairs = mergePairsOf(p);
   const one = pairs.length === 1;
@@ -829,7 +849,7 @@ function presentMerge(p: Record<string, unknown>): Pick<SiteTask, 'title' | 'det
   if (words)
     return {
       ...words,
-      values: pairs.map((x) => ({ label: `Redirect ${indexPath(x.from)} to`, value: x.to })),
+      values: mergeValues(pairs),
       guide: duplicateStepGuide(pairs.map((x) => ({ why: x.why ?? 'improved_elsewhere' }))),
       guideVars: { brokenUrl: pairs[0]?.from ?? '', redirectTo: pairs[0]?.to ?? '' },
     };
@@ -838,7 +858,7 @@ function presentMerge(p: Record<string, unknown>): Pick<SiteTask, 'title' | 'det
     detail:
       `The improved version of ${one ? 'this page' : 'these pages'} went live at a new address, and the old address still opens the old page, so the two compete for the same search and Google may keep showing the old one. ` +
       `Redirect each old address to its improved version with a permanent (301) redirect. Or put the improved text back on the old address and remove the new one. We open ${one ? 'it' : 'them'} every day and tick this step off once ${one ? 'it is' : 'they are'} one page again.`,
-    values: pairs.map((x) => ({ label: `Redirect ${indexPath(x.from)} to`, value: x.to })),
+    values: mergeValues(pairs),
     guide: 'index-merge-improved',
     guideVars: { brokenUrl: pairs[0]?.from ?? '', redirectTo: pairs[0]?.to ?? '' },
   };
