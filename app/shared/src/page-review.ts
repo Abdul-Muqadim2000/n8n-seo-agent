@@ -645,6 +645,20 @@ export function duplicateReasonProblem(reason: string): string {
  */
 export const DUPLICATE_UPDATE = 'update';
 const pageKeyDR = (u: string): string => u.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+/** LR28 E: the page an improve run was written for (the delivered `update`), offered first as "the new version of" it; null for a new page. */
+export function duplicateOwnPageOf(payload: P | null | undefined): { url: string; title: string } | null {
+  const p = payload ?? {};
+  const u = obj(p.update).url ? obj(p.update) : obj(obj(p.meta).update);
+  const url = s(u.url).trim();
+  return /^https?:\/\/[^\s]+$/i.test(url) ? { url, title: s(u.previous_title).trim() } : null;
+}
+/** The pages "use this text as the new version of" may name: the page the run was written for first, then the pages the check found. */
+export function duplicateChoicePages(payload: P | null | undefined): { url: string; title: string }[] {
+  const own = duplicateOwnPageOf(payload);
+  const found = duplicatePagesOf(payload);
+  if (!found.length) return [];
+  return own && !found.some((f) => pageKeyDR(f.url) === pageKeyDR(own.url)) ? [own, ...found] : found;
+}
 /** '' when `url` is one of the pages the check found for this search, else what is wrong (the engine refuses the same). */
 export function duplicateUpdateProblem(url: string, pages: { url: string }[]): string {
   const u = (url ?? '').trim();
@@ -899,6 +913,8 @@ export interface PageReviewView {
     pages: { url: string; title: string }[];
     /** LR28 E: `update` = use this text as the new version of `url` (one of `pages`); `differs` = the client's reason */
     decision: { choice: 'differs' | 'update'; reason: string; url?: string; at: string; by: string | null } | null;
+    /** LR28 E: the page this text was written for (an improve run), offered first as "Use it as the new version of"; null for a new page */
+    improves?: { url: string; title: string } | null;
     rewrite: { keyword: string; pageType: string; country: string };
   } | null;
   /**

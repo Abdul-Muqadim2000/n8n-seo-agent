@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   contentLogAfterDecision,
   DUPLICATE_UPDATE,
+  duplicateChoicePages,
   duplicateDecisionFromAnswer,
+  duplicateOwnPageOf,
   duplicatePagesOf,
   duplicateUpdateProblem,
   finalizeBody,
@@ -75,5 +77,19 @@ describe('LR28 E: the content log follows the choice (the publish check reads th
   it('a reason changes nothing in the content log; a report with no request id writes nothing', () => {
     expect(contentLogAfterDecision(CL79, { choice: 'differs', reason: 'It is for schools, not companies.' }, null)).toBeNull();
     expect(contentLogAfterDecision({ ...CL79, request_id: '' }, { choice: 'update', url: DEV }, null)).toBeNull();
+  });
+});
+
+describe('LR28 E: the page this text was written for is offered first ("make it an improved version", the client\'s words)', () => {
+  it('an improve run offers its own page first, then the page the check found', () => {
+    expect(duplicateOwnPageOf(CL79)).toEqual({ url: HUB, title: 'Open edX Services | Lmsco' });
+    expect(duplicateChoicePages(CL79).map((p) => p.url)).toEqual([HUB, DEV]);
+    expect(duplicateUpdateProblem(HUB, duplicateChoicePages(CL79))).toBe('');
+  });
+  it('a new page offers only the pages the check found; no hold, nothing to choose', () => {
+    const { update: _u, ...newPage } = CL79;
+    expect(duplicateOwnPageOf(newPage)).toBeNull();
+    expect(duplicateChoicePages(newPage).map((p) => p.url)).toEqual([DEV]);
+    expect(duplicateChoicePages({ ...CL79, qa_blocking: [], meta: { ...CL79.meta, originality: { passed: true, duplicate_targets: [] } } })).toEqual([]);
   });
 });

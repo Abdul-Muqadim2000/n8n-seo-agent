@@ -182,6 +182,7 @@ export function DuplicateCard({ view }: { view: PageReviewView }) {
           <h3 className="font-display text-[15px] font-semibold text-ink">Use this text as the new version of your page</h3>
           <p className="mt-1 text-[13px] leading-snug text-ink-2">
             Nothing is written again. The final version says it replaces the text of the page you choose, at that page&apos;s own address.
+            {d.improves ? ` This text was written for ${pathOfUrl(d.improves.url)}.` : ''}
           </p>
           {chosenUpdate ? (
             <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-ink-2 [overflow-wrap:anywhere]">
@@ -197,8 +198,8 @@ export function DuplicateCard({ view }: { view: PageReviewView }) {
           ) : (
             editable && (
               <div className="mt-3 flex flex-wrap gap-2">
-                {d.pages.map((p) => (
-                  <Button key={p.url} size="sm" icon={<ArrowRight className="size-4" />} loading={save.isPending} onClick={() => chooseUpdate(p.url)}>
+                {[...(d.improves ? [d.improves] : []), ...d.pages.filter((p) => !d.improves || pathOfUrl(p.url) !== pathOfUrl(d.improves.url))].map((p, i) => (
+                  <Button key={p.url} size="sm" variant={i === 0 ? 'primary' : 'secondary'} icon={<ArrowRight className="size-4" />} loading={save.isPending} onClick={() => chooseUpdate(p.url)}>
                     Use it as the new version of {pathOfUrl(p.url)}
                   </Button>
                 ))}

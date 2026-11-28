@@ -137,6 +137,17 @@ module.exports = async (ctx) => {
     check('the final version updates the child page: address, path, slug, update line (before: the folder page while the note said the child)',
       M.target_url === DEV && M.path === '/capabilities/open-edx-services/open-edx-development' && M.slug === 'open-edx-development' && B.update && B.update.url === DEV
       && M.update_line === 'This is a new version of ' + DEV + '. Replace that page\'s text; do not create a new page.', J(M));
+    // the client's own words: "an option to make it as an improved version" of the existing page: the page this text was written for
+    reset(); delete store['Finalize Editor'];
+    const body2 = { ...body, duplicate_decision: { choice: 'update', url: HUB } };
+    const lp2 = await run('Live Read Plan', [{ json: { body: body2, headers: {} } }], { code: 'Finalize__Live_Read_Plan' }); mock('Live Read Plan', lp2);
+    const pb2 = await run('Parse Brief', await run('Duplicate Status Plan', lp2, { code: 'Finalize__Duplicate_Status_Plan' }), { code: 'Finalize__Parse_Brief' });
+    check('Parse Brief takes "the new version of the page it was written for" (before: refused, the address was not one the check found)', pb2[0].json.ok && pb2[0].json.prc.duplicate_decision.url === HUB, J(pb2[0].json.errors));
+    if (!pb2[0].json.ok) return;
+    mock('Parse Brief', pb2); mock('Finalize Plan', pb2);
+    const vd2 = await run('Finalize Verdict', await run('Originality Check', await run('Content QA', await run('Finalize Merge', await run('Finalize Apply', pb2, { code: 'Finalize__Finalize_Apply' }), { code: 'Finalize__Finalize_Merge' }), { code: 'Finalize__Content_QA' }), { code: 'Finalize__Originality_Check' }), { code: 'Finalize__Finalize_Verdict' });
+    const B2 = vd2[0].json.body || {};
+    check('the hold is resolved and the final version updates the folder page it was written for', (B2.page_run.resolved || []).includes('duplicate_page') && B2.meta.target_url === HUB && B2.update && B2.update.url === HUB, J({ r: B2.page_run, m: B2.meta }));
   });
   // ---- content logs 76 / 78 (techand.ai, anonymised): two improve runs held against another page ----
   const E = 'https://erpco.example';

@@ -15,6 +15,8 @@ import {
   duplicateDecisionFromAnswer,
   duplicateUpdateProblem,
   contentLogAfterDecision,
+  duplicateChoicePages,
+  duplicateOwnPageOf,
   DUPLICATE_UPDATE,
   factOf,
   FACT_DECISION_LABEL,
@@ -313,6 +315,7 @@ export async function reviewView(a: OrgAccess, l: Loaded): Promise<PageReviewVie
       ? {
           pages: dupPages,
           decision: decision ? (decision.factKey === DUPLICATE_UPDATE ? { choice: 'update' as const, reason: '', url: decision.text, at: decision.at, by: decision.by ?? null } : { choice: 'differs' as const, reason: decision.text, at: decision.at, by: decision.by ?? null }) : null,
+          improves: duplicateOwnPageOf(obj(l.original.payload)),
           rewrite: { keyword: str(obj(l.original.payload).keyword) || str(obj(obj(l.original.payload).meta).primary_keyword), pageType: str(obj(obj(l.original.payload).meta).page_type), country: str(obj(l.original.payload).country) },
         }
       : null,
@@ -441,7 +444,7 @@ export async function putDecision(a: OrgAccess, req: FastifyRequest | null, repo
     if (!(DUPLICATE_DECISION_KEY in answers)) return reviewView(a, l);
     delete answers[DUPLICATE_DECISION_KEY];
   } else {
-    const dupPages = duplicatePagesOf(obj(l.original.payload));
+    const dupPages = duplicateChoicePages(obj(l.original.payload));   // LR28 E: the page the run was written for, then the pages the check found
     if (!dupPages.length) throw badRequest('This page has no other page of your website for the same search, so there is nothing to decide.');
     if (parsed.data.choice === 'update') {
       const url = (parsed.data.url ?? '').trim();
