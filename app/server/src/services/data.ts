@@ -2026,7 +2026,7 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
           anchors: anchors
             ? {
                 kinds: Object.fromEntries(Object.entries((anchors.kinds ?? {}) as P).map(([k, v]) => [k, n(v)])),
-                top: arr(anchors.top).map((a) => ({ anchor: s(a.anchor), referringDomains: n(a.referring_domains), backlinks: n(a.backlinks), kind: s(a.kind) })),
+                top: arr(anchors.top).map((a) => ({ anchor: s(a.anchor), referringDomains: n(a.referring_domains), backlinks: n(a.backlinks), kind: s(a.kind), ...(a.farm === true ? { farm: true } : {}) })),   // TR28-G M32: the engine marks link-farm anchors
               }
             : null,
           pages: arr(safeJson(last.pages_json, [])).map((x) => ({ url: s(x.url), referringDomains: n(x.referring_domains), backlinks: n(x.backlinks), status: nn(x.status) })),

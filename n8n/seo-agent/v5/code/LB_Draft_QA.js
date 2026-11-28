@@ -17,7 +17,7 @@ let inputs = [], outs = [];
 try { inputs = $('LB Writer Input').all().map(i => i.json).filter(j => !j.skip); outs = $('Outreach Sequence Writer').all().map(i => i.json); } catch (e) {}
 const parse = (raw) => { if (raw && typeof raw === 'object') return raw; const s = String(raw || '').replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '');
   try { return JSON.parse(s); } catch (e) { const a = s.indexOf('{'), b = s.lastIndexOf('}'); try { return JSON.parse(s.slice(a, b + 1)); } catch (e2) { return null; } } };
-const clean = (t, n) => String(t || '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, n);
+const clean = (t, n) => LK.ent(t).replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, n);   // TR28-G H15: plain-text e-mail, never an HTML entity
 const out = [];
 inputs.forEach((job, i) => {
   const p = plans.find(x => x.site_id === job.site_id) || {};

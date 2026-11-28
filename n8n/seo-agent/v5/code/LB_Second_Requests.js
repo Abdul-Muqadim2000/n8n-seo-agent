@@ -31,7 +31,7 @@ for (const p of plans) {
     if (['resource', 'list', 'gap', 'comp_new'].includes(r.type) && nOut < 40) {
       const seen = new Set(); const place = LK.anchorPlacements(html);   // every link's placement in one walk
       for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)) {
-        const href = LK.attr(m[1], 'href') || ''; if (!/^https?:\/\//i.test(href) || SKIPU.test(href)) continue;
+        const href = LK.attr(m[1], 'href') || ''; if (!OK.webUrl(href) || SKIPU.test(href)) continue;   // TR28-G M34: http://b and …/%22 are no addresses
         const h = LK.hostOf(href); if (!h || LK.sameSite(h, LK.hostOf(r.url)) || LK.sameSite(h, p.domain) || BIG.test(h) || LK.isInfra(h)) continue;
         if (/(^|\/\/|\.)(app|login|portal|my|account|admin|secure|auth)\.|\/(login|signin|sign-in|account|cart|checkout|auth)\b|privatelogin/i.test(href) || place.get(m.index) !== 'content') continue;   // real azdan.com: a login portal is not a dead resource
         const k = LK.normUrl(href); if (seen.has(k)) continue; seen.add(k); if (nOut >= 40 || seen.size > 12) break; nOut++;

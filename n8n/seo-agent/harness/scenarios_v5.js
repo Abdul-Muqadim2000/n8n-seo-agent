@@ -19851,5 +19851,6 @@ await require('./scenarios_tr28_b')({ H, run, mock, store, guard, reset, begin }
 await require('./scenarios_tr28_d')({ H, run, mock, store, guard, reset, begin });   // TR28D1 (tester report 2026-11-28, agent D, section 217, H16): every service reaches the outreach writer and the AI answer check
 await require('./scenarios_tr28_k')({ H, run, mock, store, guard, reset, begin });   // TR28K1 (tester report 2026-11-28, H7, section 221): a research run counts as topics only the groups whose main search fits
 await require('./scenarios_tr28_a')({ H, run, mock, store, guard, reset, begin });   // TR28A1 (tester report 2026-11-28, agent A): tracked query rows keep the previous 28 days' impressions (no false "new" query)
+await require('./scenarios_tr28_g')({ H, run, mock, store, guard, reset, begin });   // TR28G1-TR28G4 (tester report 2026-11-28, agent G, section 220): no HTML entity in a pitch, one link-address rule, no false mention / non-resource / jobs prospect, sentences as quotes, one contact per address
 H.report();
 })();

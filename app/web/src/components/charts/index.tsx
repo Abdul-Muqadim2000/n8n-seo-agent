@@ -511,7 +511,7 @@ export function ShareBars({ items, valueFormat = (v: number) => `${v.toFixed(1)}
           </span>
           <span className="text-right tabular text-ink">
             {valueFormat(it.value)}
-            {it.sub && <span className="ml-1 text-xs text-ink-3">{it.sub}</span>}
+            {it.sub && <span className="ml-1 text-xs text-ink-3">{' '}{it.sub}</span>}
           </span>
         </li>
       ))}

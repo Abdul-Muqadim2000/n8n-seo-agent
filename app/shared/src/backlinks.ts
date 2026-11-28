@@ -201,3 +201,62 @@ export function bingSourceText(
   if (st.inAccount === false) return { ok: false, text: `Not readable yet. Adding the site to your own Bing account is the first half; we read Bing through our own account, so it needs your permission too. ${share}` };
   return { ok: false, text: st.error || 'Not connected' };
 }
+
+// ---- TR28-G [M29 M30 M32] (tester report 2026-11-28): one set of backlink figures for every page --------------------------------
+// The Backlinks page, its hero chips, the "Referring sites by source" bars, the Pipeline row and the report each counted a different
+// population: devaicon.com read 1,314 "linking sites" (Pipeline), "DataForSEO · 42" (hero chips, the last check only), "DataForSEO 1,310,
+// 100%" (bars, every row ever reported, automatic report pages included) and "DataForSEO alone sees 47" (the index's own figure). One rule
+// now: a referring site is a ledger row that counts (real links, listings, not identified yet), live or at risk; automatic report pages
+// and link farms are counted apart; the sources are read over the sites that count; DataForSEO's own referring-domain figure is the
+// index's, and says so.
+export interface BacklinkFigures {
+  /** referring sites that count, live or at risk */
+  sites: number;
+  /** automatic report pages and link farms, live or at risk: listed apart, never counted */
+  ignored: number;
+  /** sites that count, lost (checked twice on the page and gone) */
+  lost: number;
+  /** sites that count, missed once and checked again on the next run */
+  atRisk: number;
+  /** the latest check's new referring sites that count, and the automatic / spam ones it also found */
+  newSites: number;
+  newIgnored: number;
+  /** sources over the sites that count (the bars and the hero chips) */
+  sources: ReturnType<typeof sourcesFromLedger>;
+}
+
+export function backlinkFigures(refs: readonly (RefLike & { status?: string })[], newFrom: readonly string[] = []): BacklinkFigures {
+  const web = refs.filter((r) => r.kind === 'web');
+  const open = web.filter((r) => r.status !== 'lost');
+  const counted = open.filter(linkCounts);
+  const countsBy = new Map<string, boolean>();
+  for (const r of web) { const h = hostOf(r.refDomain); countsBy.set(h, (countsBy.get(h) ?? false) || linkCounts(r)); }
+  const newHosts = [...new Set(newFrom.map(hostOf).filter(Boolean))];
+  const newSites = newHosts.filter((h) => countsBy.get(h) !== false).length;
+  return {
+    sites: counted.length,
+    ignored: open.length - counted.length,
+    lost: web.filter((r) => r.status === 'lost' && linkCounts(r)).length,
+    atRisk: counted.filter((r) => r.status === 'at_risk').length,
+    newSites,
+    newIgnored: newHosts.length - newSites,
+    sources: sourcesFromLedger(counted),
+  };
+}
+
+/** One source's bar: its count and, when some sites came from it alone, "(n only here)" as its own phrase (L21: "2626 only here"). */
+export const onlyHereText = (n: number | undefined): string | undefined => (n ? `(${n} only here)` : undefined);
+
+// ---- TR28-G [M32]: the anchor percentages are of the sites in the list ----------------------------------------------------------
+// The panel printed percentages over the engine's own check of 5 sites (link farms set aside) under a list of the index's anchors where
+// one farm anchor alone had 26 sites: "Image or empty 60%" beside "High Quality Dofollow Backlink: 26 sites". The shares are now
+// computed from the listed anchors themselves, by referring site, with the link-farm anchors marked and kept out of the shares.
+export interface AnchorRow { anchor: string; referringDomains: number; kind: string; farm?: boolean }
+export function anchorShares(top: readonly AnchorRow[]): { shares: { kind: string; sites: number; pct: number }[]; sites: number; farmSites: number } {
+  const clean = top.filter((a) => !a.farm && a.referringDomains > 0);
+  const sites = clean.reduce((n, a) => n + a.referringDomains, 0);
+  const by = new Map<string, number>();
+  for (const a of clean) by.set(a.kind || 'money', (by.get(a.kind || 'money') ?? 0) + a.referringDomains);
+  const shares = [...by].map(([kind, n]) => ({ kind, sites: n, pct: sites ? (100 * n) / sites : 0 })).sort((a, b) => b.sites - a.sites);
+  return { shares, sites, farmSites: top.filter((a) => a.farm).reduce((n, a) => n + a.referringDomains, 0) };
+}

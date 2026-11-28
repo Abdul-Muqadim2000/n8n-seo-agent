@@ -51,7 +51,7 @@ export function LinkBuilderReport({ report }: { report: ReportDetail }) {
       <ReportHero
         report={report}
         eyebrow={free ? 'Free check' : undefined}
-        title={pitches ? `${pitches} ${pitches === 1 ? 'pitch' : 'pitches'} ready for your approval` : free ? 'Link opportunities found (free check, no pitches drafted)' : 'Link opportunities this week'}
+        title={pitches ? `${pitches} new ${pitches === 1 ? 'pitch' : 'pitches'} ready for your approval` : free ? 'Link opportunities found (free check, no pitches drafted)' : 'Link opportunities this week'}
         description="Nothing is sent for you: every pitch waits for approval on the Link building page and goes out from your own mailbox. Listings are never submitted automatically."
         actions={
           page ? (
@@ -62,7 +62,7 @@ export function LinkBuilderReport({ report }: { report: ReportDetail }) {
         }
         stats={
           <>
-            <HeroStat label="Pitches drafted" value={<CountUp value={pitches} />} hint={n('needs_contact') ? `${n('needs_contact')} more without an e-mail address` : 'waiting for approval'} />
+            <HeroStat label="New pitches this run" value={<CountUp value={pitches} />} hint={[pitches ? 'waiting for your approval' : 'pitches from earlier weeks wait on the Link building page', n('needs_contact') ? `${n('needs_contact')} sites without an e-mail address` : ''].filter(Boolean).join(' · ')} />
             <HeroStat label="Journalist requests" value={<CountUp value={n('press') + n('digests')} />} hint={n('digests') ? `${n('digests')} from the digests in your mailbox` : 'on your topics'} />
             <HeroStat label="Not listed yet" value={<CountUp value={missing} />} hint={n('listings_linked') ? `${n('listings_linked')} linked already` : 'places to add yourself'} />
             <HeroStat label="Redirects to add" value={<CountUp value={num(s.redirects) ?? redirects.length} />} hint="old URLs that 404" />
@@ -171,7 +171,7 @@ export function LinkBuilderReport({ report }: { report: ReportDetail }) {
         <Block
           title="What your links did"
           icon={<BarChart3 />}
-          description="The page each won link points to, against your pages without a new link"
+          description="The page each new link points to, against your pages without a new link (links that appeared since we started watching, whoever placed them)"
           info="We say &quot;likely helped&quot;, never &quot;caused&quot;: the page's position is compared with your other pages over the same weeks, so site-wide swings cancel out."
           flush
         >

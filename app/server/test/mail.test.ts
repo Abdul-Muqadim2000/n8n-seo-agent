@@ -74,3 +74,13 @@ describe('B11-4 the sending domain is checked before a new conversation', () => 
     expect(authCheckStale(dns({}))).toBe(false);
   });
 });
+
+// TR28-G [H15] (tester report 2026-11-28): the sender is the last boundary before a real person: no HTML entity goes out
+describe('TR28-G H15: compose never sends an HTML entity', () => {
+  it('decodes the subject and the body of the production pitch text', () => {
+    const m = compose(mb, { sequenceId: '0f3c2a9b-1111-2222-3333-444455556666', step: 0, to: 'editor@erpdaily.ae', subject: 'Your UAE Buyer&#x27;s Guide', body: 'Hi,\n\nOur "Is Microsoft Dynamics 365 an ERP System? UAE Buyer&#x27;s Guide" &amp; more.', firstSubject: 'Your UAE Buyer&#x27;s Guide', country: 'AE', foundOn: '', previousIds: [] });
+    expect(m.subject).toBe("Your UAE Buyer's Guide");
+    expect(m.text).toContain("UAE Buyer's Guide\" & more.");
+    expect(m.text).not.toMatch(/&(#\d+|#x[0-9a-f]+|[a-z]+);/i);
+  });
+});
