@@ -23,6 +23,23 @@ the nine branches (conflicts were appended sections plus five hand-merged spots 
 `web/src/lib/ki.ts`, `tracker.tsx`), applied the H20 planner rule, rebuilt the engine once, ran every suite and the full harness, and fixed
 nine tests that still expected the old wording. An independent reviewer then read the whole diff and challenged the triage (section 6).
 
+## Deployed 2026-11-28 (owner: "go ahead")
+- The owner merged PR #77 (this branch) at 16:23 UTC and PR #78 (`fix/ux-review-2026-11-28`) right after; main = 0e4db670. The combined
+  main was tested before the API went out: typecheck 0, server 2,457 (+46 skipped), shared 2,050, web 592 (+10 skipped).
+- 16:24 UTC production engine == old main 2758eb0c by fingerprints (0 differences): no other session's deploy overwritten.
+- 16:25 UTC backup `gs://alaventra-prod-backups/pg/2026-11-28/{app,n8n}-2026-11-28T162528Z.dump`.
+- Engine `deploy_engine.py --no-build --apply` (deploy guard ok, no column, 22 updated, 29 published); production == build after (0).
+- API on the VM at 0e4db670 (git bundle), healthy; `api.alaventra.com/api/health` 200; rollback image `alaventra-app:rollback-1be0e6bc`.
+- Web: Vercel from main; the live bundle carries the new text (changelog 4.22, "Searches your name", "Visits if you rank", update list).
+- Repairs applied (dry runs re-checked first, identical): `repair_f` (index row 112's stale "improved at the -2 copy" cleared, now indexed
+  with no advice; techand alert row 9 closed), `repair_e` (heading labels removed from 2 AI visibility rows + 1 cache row),
+  `apply_repair_g.py` (G's 63 field changes on 57 rows, each written only when unchanged since the dry run: 63 written, 0 skipped).
+  Outputs and rollback values: `~/seo-agent-secrets/tester-report-2026-11-28/applied/`. `repair_d` waits for the client's confirmation.
+- Owner decisions taken by the integrator on the owner's go-ahead: the "in Google from the live results" rule (10 days), "close to page
+  one" at 30+ impressions, the stricter resource-page rule, free no-page runs: all kept as built.
+- Left to the owner (needs the admin login or the client): refunds in the admin panel, devaicon rows 56 / 57, KI / competitors re-runs,
+  client notes, `repair_d` after the client confirms.
+
 ## 1. Triage table
 Class: **Bug** confirmed bug; **Partly** partly correct, the real problem differs; **UX** expected behaviour, confusing wording; **Fixed
 before** already fixed by CR23 / CR26 / LR28 (verified on today's rows); **Not a bug**. Tests: harness scenario names `TR28<X><n>`, app test
