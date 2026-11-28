@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { ArrowLeft, CalendarClock, ListChecks, Printer } from 'lucide-react';
 import { useOrgCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
@@ -14,10 +14,18 @@ import { SendReport } from '@/components/reports/SendReport';
 import { ShareReport } from '@/components/reports/ShareReport';
 import { NotWhatIWanted } from '@/components/reports/ContentFeedback';
 
+/** A "back" target passed in router state by the page that linked here (only in-app addresses of this kind are taken). */
+export function backFrom(state: unknown): { to: string; label: string } | null {
+  const b = (state as { back?: { to?: unknown; label?: unknown } } | null)?.back;
+  return b && typeof b.to === 'string' && b.to.startsWith('/o/') && typeof b.label === 'string' && b.label ? { to: b.to, label: b.label } : null;
+}
+
 export default function ReportPage() {
   const { reportId = '' } = useParams();
   const { org, can } = useOrgCtx();
   const q = useReport(org.id, reportId);
+  // UX-2 (2026-11-28): opened from a Content card, the way back is to Content (the card's links carry it as router state)
+  const back = backFrom(useLocation().state);
 
   if (q.isLoading)
     return (
@@ -34,8 +42,8 @@ export default function ReportPage() {
   const r = q.data;
   return (
     <div>
-      <Link data-print-hide to={paths.reports(org.id)} className="group mb-3 inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-3 transition-colors duration-150 ease-brand hover:text-ink">
-        <ArrowLeft className="size-4 transition-transform duration-200 ease-brand group-hover:-translate-x-0.5" aria-hidden /> All reports
+      <Link data-print-hide to={back ? back.to : paths.reports(org.id)} className="group mb-3 inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-3 transition-colors duration-150 ease-brand hover:text-ink">
+        <ArrowLeft className="size-4 transition-transform duration-200 ease-brand group-hover:-translate-x-0.5" aria-hidden /> {back ? back.label : 'All reports'}
       </Link>
       <PageHeader
         icon={<StageIcon stage={r.stage} report={r} />}

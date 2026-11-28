@@ -29,6 +29,8 @@ import { countBy, daysSince, plural, urlPath } from './_components/format';
 import { FileLinks } from './_components/reports';
 import { PublishCheckPanel } from './_components/publish-check';
 import { ReviewLine } from './_components/review-status';
+import { ContentCardActions } from './_components/content-card-actions';
+import { simplifyOn } from '@/lib/flags';
 import { StageBadge } from '@/components/reports/review/ReviewPanels';
 import { verdictLabel } from '@/components/reports/kit';
 
@@ -520,6 +522,10 @@ function PipelineCard({ item, report, cms, onUnpublish }: { item: ContentItem; r
           </a>
         )}
       </div>
+      {/* UX-2 (2026-11-28): one primary button chosen by the page's state; files in one Download menu; the rest in "More actions" */}
+      {simplifyOn() ? (
+        <ContentCardActions item={item} report={report} live={liveNow} fix={fix} onUnpublish={onUnpublish} />
+      ) : (
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         {report ? (
           <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -559,6 +565,7 @@ function PipelineCard({ item, report, cms, onUnpublish }: { item: ContentItem; r
           )}
         </span>
       </div>
+      )}
     </Card>
   );
 }
