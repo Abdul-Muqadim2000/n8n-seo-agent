@@ -15,6 +15,9 @@ describe('UX copy', () => {
   it('central strings have no em dash, curly quote or ellipsis character', () => {
     for (const s of flat(COPY)) expect(s).not.toMatch(/[—–‘’“”…]/);
   });
+  it('the compact missing-data line names what is missing and says to run it again', () => {
+    expect(COPY.ki.partialCompact('search volumes')).toBe('Search volumes could not be read in the last run. Run it again to read the rest.');
+  });
   it('the keyword count line', () => {
     expect(COPY.reports.strikingCount(4)).toBe('4 keywords are close to page 1 of Google');
     expect(COPY.reports.strikingCount(1)).toBe('1 keyword is close to page 1 of Google');
@@ -26,14 +29,12 @@ describe('UX copy', () => {
     const t = { ...TERMS.recommendation, active: 'proposed' as const };
     expect((t.active === 'proposed' ? t.proposed : t).plural).toBe('tasks');
   });
-  // enable with ux-review-deferred/copy.patch
-  it.skip('partial reading: full while fresh, compact after 24 hours, full with no timestamp', () => {
+  it('partial reading: full while fresh, compact after 24 hours, full with no timestamp', () => {
     expect(kiPartialDisplay(run('2026-11-28T06:00:00Z'), NOW)).toBe('full');
     expect(kiPartialDisplay(run('2026-11-26T06:00:00Z'), NOW)).toBe('compact');
     expect(kiPartialDisplay(run(null), NOW)).toBe('full');
   });
-  // enable with ux-review-deferred/copy.patch
-  it.skip('the score shows the main number and keeps the range in a tip', () => {
+  it('the score shows the main number and keeps the range in a tip', () => {
     expect(kiScoreRange(27.2, 37.8)).toEqual([27, 38]);
     expect(kiScoreRange(30, 30)).toBeNull();
     expect(kiScoreText(34, 27, 38)).toBe('34, likely 27 to 38');

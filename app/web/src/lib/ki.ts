@@ -591,14 +591,20 @@ const SECTION_WORDS: Record<string, string> = {
 };
 export const kiSectionWords = (key: string): string => SECTION_WORDS[key.toLowerCase()] ?? SECTION_WORDS[key.toLowerCase().replace(/_.*/, '')] ?? 'one part of the reading';
 
-/** A partial run in calm words (null when nothing is missing). */
-export function kiPartialNote(run: KiRunInfo | undefined): string | null {
+/** What a partial run could not read ("search volumes", "a, b and c"), or null when nothing is missing. */
+export function kiPartialWhat(run: KiRunInfo | undefined): string | null {
   if (!run) return null;
   const miss = run.sections.filter((s) => s.state === 'missing' || s.state === 'partial');
   if (!miss.length && run.status !== 'partial') return null;
   const parts = [...new Set(miss.map((s) => kiSectionWords(s.key)))];
   // review UX L8: "search volumes and your Search Console searches", "a, b and c"
-  const what = parts.length ? kiAnd(parts) : 'part of the reading';
+  return parts.length ? kiAnd(parts) : 'part of the reading';
+}
+
+/** A partial run in calm words (null when nothing is missing). */
+export function kiPartialNote(run: KiRunInfo | undefined): string | null {
+  const what = kiPartialWhat(run);
+  if (!what) return null;
   // TR28-E (M17): nothing runs it again by itself yet, so the note says who does
   return `We could not read ${what} this time. Everything else is shown. Run it again to read the rest. You were only charged for what was read.`;
 }

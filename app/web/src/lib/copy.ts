@@ -5,7 +5,10 @@ export const COPY = {
     /** title of the banner while the last reading is less than a day old */
     partialTitle: "Some data couldn't load",
     /** the one-line note once the reading is older than a day (the data gap is still said) */
-    partialCompact: "Some data couldn't load in the last reading. The next reading tries again.",
+    partialCompact: (what: string): string => {
+      const w = String(what);
+      return `${w.charAt(0).toUpperCase()}${w.slice(1)} could not be read in the last run. Run it again to read the rest.`;
+    },
     /** InfoTip on the score: the likely range */
     scoreRangeLabel: 'Likely range',
     scoreRangeTip: (low: number, high: number): string => `Likely range: ${low} to ${high}. The score can move a little as we read more.`,

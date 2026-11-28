@@ -16,6 +16,7 @@ import {
   kiOutOfCredits,
   kiPartialDisplay,
   kiPartialNote,
+  kiPartialWhat,
   kiScoreRange,
   kiStaleNote,
   kiRecentRun,
@@ -140,7 +141,7 @@ export function KiRunNotes({ o, kind }: { o: KiOverview | undefined; kind: KiRun
     if (simplifyOn() && kiPartialDisplay(run) === 'compact')
       notes.push(
         <p key="p" className="flex items-center gap-1 text-xs text-ink-3">
-          {COPY.ki.partialCompact}
+          {COPY.ki.partialCompact(kiPartialWhat(run) ?? 'part of the reading')}
           <InfoTip label="What could not be read" className={KI_TIP}>
             {partial}
           </InfoTip>
