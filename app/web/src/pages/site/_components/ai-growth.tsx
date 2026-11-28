@@ -20,7 +20,7 @@ import { Callout } from '@/components/ui/feedback';
 import { CopyButton, Meter, scoreTone } from '@/components/ui/misc';
 import { DataTable, type Column } from '@/components/ui/table';
 import { Panel, SectionHeading, useSitePage } from './kit';
-import { urlPath } from './format';
+import { plural, urlPath } from './format';
 import { FigureTile } from './visuals';
 import { engineLabel } from './ai';
 
@@ -74,9 +74,9 @@ export function AiGrowthSection({ growth, inputs }: { growth: AiGrowth | null; i
           value={sent}
           hint={!g.submitted.bing.enabled ? 'Bing key not set' : !g.submitted.bing.inAccount ? 'site not in the Bing account' : sent ? 'new and updated pages this week' : 'nothing new to send this week'}
         />
-        <FigureTile icon={<FileCheck2 />} label="Key pages AI-ready" value={g.avgScore != null ? `${g.avgScore}/100` : '-'} hint={`${g.pagesChecked} page(s) checked this week`} />
-        <FigureTile icon={<Megaphone />} label="Pages citing others, not you" value={g.earned.filter((e) => e.kind !== 'competitor' && e.mentionsUs !== true).length} hint={`${new Set(g.earned.filter((e) => e.drafted && e.kind !== 'competitor').map((e) => e.host)).size} site(s) with an outreach draft`} />
-        <FigureTile icon={<PenSquare />} label="AI pages this month" value={`${g.writtenThisMonth} / ${g.pagesPerMonth}`} hint={`${g.targets.filter((t) => t.status === 'queued').length} question(s) queued`} />
+        <FigureTile icon={<FileCheck2 />} label="Key pages AI-ready" value={g.avgScore != null ? `${g.avgScore}/100` : '-'} hint={`${plural(g.pagesChecked, 'page')} checked this week`} />
+        <FigureTile icon={<Megaphone />} label="Pages citing others, not you" value={g.earned.filter((e) => e.kind !== 'competitor' && e.mentionsUs !== true).length} hint={`${plural(new Set(g.earned.filter((e) => e.drafted && e.kind !== 'competitor').map((e) => e.host)).size, 'site')} with an outreach draft`} />
+        <FigureTile icon={<PenSquare />} label="AI pages this month" value={`${g.writtenThisMonth} / ${g.pagesPerMonth}`} hint={`${plural(g.targets.filter((t) => t.status === 'queued').length, 'question')} queued`} />
       </div>
       {g.submitted.indexnow.key && <IndexNowStep keyUrl={g.submitted.indexnow.keyUrl} k={g.submitted.indexnow.key} weeklyFound={g.submitted.indexnow.verified} />}
       <EarnedPanel earned={g.earned} />

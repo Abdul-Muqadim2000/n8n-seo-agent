@@ -291,7 +291,7 @@ export const MODES: Record<ModeId, ModeInfo> = {
   ai_visibility: {
     id: 'ai_visibility',
     title: 'AI visibility check',
-    summary: 'Ask buyer questions on ChatGPT, Perplexity, Gemini, Claude and Google AI: mentions, citations, share of voice, sources AI trusts.',
+    summary: 'Ask buyer questions on ChatGPT, Perplexity, Gemini, Claude, Google AI Overviews and Google AI Mode: mentions, citations, share of voice, sources AI trusts.',
     delivers: 'AI visibility report (PDF) with the answer grid and actions',
     category: 'growth',
     costUsd: modeCostUsd('ai_visibility'),
@@ -521,8 +521,8 @@ export const AUTOMATIONS: AutomationInfo[] = [
   {
     id: 'ai_visibility',
     title: 'AI visibility check',
-    summary: 'Asks your buyer questions on ChatGPT, Gemini, Perplexity and Google AI (Claude once a month): mentions with their 95% range, citations, share of voice, how AI describes you, AI visits and revenue (GA4), AI crawler access.',
-    cadence: 'Every week in your website\'s cycle · Claude, new questions and the market-wide index in the monthly cycle',
+    summary: 'Asks your buyer questions on each AI engine listed below (Claude once a month): mentions with their 95% range, citations, share of voice, how AI describes you, AI visits and revenue (GA4), AI crawler access.',
+    cadence: 'Every week in your website\'s cycle · Claude, new questions and the market-wide index in the monthly run',
     schedule: { kind: 'cycle', job: 'ai_visibility', order: 1 },
     workflow: 'SEOagentAIVisib1',
     since: '2026-10-02T12:32:00.000Z',
@@ -556,7 +556,7 @@ export const AUTOMATIONS: AutomationInfo[] = [
     id: 'backlinks',
     title: 'Backlink monitor',
     summary: 'Watches for lost and spammy links every week; once a month a full report with broken-link reclaim, unlinked mentions and outreach drafts (link gap each quarter).',
-    cadence: 'Every week in your website\'s cycle · full report in the monthly cycle',
+    cadence: 'Every week in your website\'s cycle · full report in the monthly run',
     schedule: { kind: 'cycle', job: 'backlinks', order: 2 },
     workflow: 'SEOagentBacklnk1',
     since: '2026-10-02T12:32:00.000Z',
@@ -613,8 +613,8 @@ export const AUTOMATIONS: AutomationInfo[] = [
   {
     id: 'audit',
     title: 'Technical audit',
-    summary: 'Re-audits the site when its sitemap changed (or after 60 days): health score, what changed since the last audit, fix pack.',
-    cadence: 'In your website\'s monthly cycle (the first cycle on or after the day of the month tracking started) · skipped when nothing changed',
+    summary: 'Once a month, in the monthly run: audits the site again when its pages changed since the last audit, and at least every 60 days: health score, what changed since the last audit, fix pack.',
+    cadence: `Once a month, in ${monthlyRunWords()} · skipped when nothing changed`,
     schedule: { kind: 'cycle', job: 'audit', order: 8, monthlyOnly: true },
     workflow: 'SEOagentAuditSc1',
     since: '2026-10-02T12:32:00.000Z',
@@ -717,4 +717,12 @@ export function nextScheduledRun(s: AutomationInfo['schedule'], tz: string, from
     if (at.getTime() > from.getTime() && !skipDay(at)) return at;
   }
   return new Date(from.getTime() + 7 * 864e5);
+}
+
+/**
+ * TR28-H (tester report 2026-11-28, L8): the website's monthly run in one sentence everywhere (the audit's schedule, "Your week"):
+ * the first weekly run on or after the day of the month tracking started (shared cycle-clock: monthly_day, at most 28).
+ */
+export function monthlyRunWords(day?: number | null): string {
+  return day ? `the first weekly run on or after day ${day} of each month (the day tracking started)` : 'the first weekly run on or after the day of the month tracking started';
 }

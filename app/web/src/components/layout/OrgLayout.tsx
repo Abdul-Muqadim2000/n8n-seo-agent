@@ -45,7 +45,8 @@ import { paths } from '@/lib/paths';
 import { useKi, useLogout, useMe, useNavSwitches, useOrg, useSites } from '@/lib/queries';
 import { CreditBanner, CreditPill } from '@/pages/settings/_components/credits/CreditsShell';
 import { cn } from '@/lib/utils';
-import { ErrorState, PageLoader } from '../ui/feedback';
+import { PageLoader } from '../ui/feedback';
+import { CompanyUnavailable } from './CompanyUnavailable';
 import { Avatar } from '../ui/misc';
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from '../ui/overlay';
 import { CollapsePanel } from '../insight/disclosure';
@@ -224,7 +225,7 @@ export function OrgLayout() {
 
   // G1: the company requires two-step verification and this session has not passed it
   if (org.isError && org.error instanceof ApiRequestError && COMPANY_MFA_CODES.includes(org.error.code ?? '')) return <CompanyMfaGate error={org.error} />;
-  if (org.isError) return <ErrorState error={org.error} title="Company not available" />;
+  if (org.isError) return <CompanyUnavailable error={org.error} onRetry={() => void org.refetch()} />;
   if (!ctx) return <PageLoader fullPage />;
   // G5: a client person stays inside the portal's pages
   if (portal && !portalPathAllowed(loc.pathname.slice(`/o/${ctx.org.id}`.length).split('/').filter(Boolean))) return <Navigate to={paths.org(ctx.org.id)} replace />;

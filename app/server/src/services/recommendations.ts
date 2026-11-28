@@ -74,6 +74,8 @@ import {
   junkLinkSite,
   type LinkStatusCounts,
   type LadderSettingsRow,
+  daysAgo,
+  plural,
 } from '@seo/shared';
 import type { OrgRow, SiteRow } from '../db/schema';
 import { aiData, alertsData, backlinksData, contentData, ga4Now, gscNow, previousOfType, rankingsData, searchData, settingsData, technicalData } from './data';
@@ -683,12 +685,12 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
       priority: /^(critical|high)$/i.test(f.severity) ? 'high' : 'medium',
       title: `Fix: ${f.title}`,
       detail: `${f.category} · ${f.severity}${f.status === 'new' ? ' · new since the last audit' : ''}. The audit report explains the fix; the fix pack has ready files where one applies.`,
-      evidence: f.impactBasis || (f.affectedCount ? `${f.affectedCount} page(s) affected` : undefined),
+      evidence: f.impactBasis || (f.affectedCount ? `${plural(f.affectedCount, 'page')} affected` : undefined),
       action: { label: 'Open technical health', page: 'technical' },
     }, f.impact != null
       ? { impact: impactFromAuditWeight(Number(f.impact)), confidence: f.impactBasis ? 'measured' : 'modelled', effort: 'session', basis: f.impactBasis || `the audit weighted this finding at ${f.impact}` }
       // G26 weighted nothing for this row (an audit written before it, or no Search Console): the severity alone is not a quantity
-      : { impact: null, confidence: 'rule', effort: 'session', basis: '', reason: `the audit could not weigh it: ${f.severity} severity on ${f.affectedCount || 'some'} page(s), with no traffic figure behind it` });
+      : { impact: null, confidence: 'rule', effort: 'session', basis: '', reason: `the audit could not weigh it: ${f.severity} severity on ${f.affectedCount ? plural(f.affectedCount, 'page') : 'some pages'}, with no traffic figure behind it` });
   // with the monthly audit on, the scheduler itself re-audits within 60 days (sooner when the sitemap changes): only past that is it a step
   // the audit runs in the monthly cycle and re-audits an unchanged site after 60 days, so the next one can land near day 90
   const staleDays = auto.audit ? 95 : 45;
@@ -739,18 +741,18 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
       basis: `authority ${l.domainRank} in the backlink index, and our own two checks of the page agree it is gone`,
     });
   for (const r of (bl.report?.reclaim ?? []).filter((r) => taskOpen(redirectTaskKey(r.brokenUrl))).slice(0, 2))
-    add({ id: `bl:reclaim:${r.brokenUrl}`, taskKey: redirectTaskKey(r.brokenUrl), guideVars: { brokenUrl: r.brokenUrl, redirectTo: r.redirectTo }, category: 'backlinks', priority: 'medium', title: `Redirect ${r.brokenUrl.replace(/^https?:\/\/[^/]+/, '') || '/'}: ${r.links} link(s) point to a broken page`, detail: `A 301 redirect to ${r.redirectTo.replace(/^https?:\/\/[^/]+/, '') || '/'} keeps the value of those links.`, evidence: r.domains.slice(0, 3).join(', '), action: { label: 'Open backlinks', page: 'backlinks' } });
+    add({ id: `bl:reclaim:${r.brokenUrl}`, taskKey: redirectTaskKey(r.brokenUrl), guideVars: { brokenUrl: r.brokenUrl, redirectTo: r.redirectTo }, category: 'backlinks', priority: 'medium', title: `Redirect ${r.brokenUrl.replace(/^https?:\/\/[^/]+/, '') || '/'}: ${plural(r.links, 'link')} ${r.links === 1 ? 'points' : 'point'} to a broken page`, detail: `A 301 redirect to ${r.redirectTo.replace(/^https?:\/\/[^/]+/, '') || '/'} keeps the value of those links.`, evidence: r.domains.slice(0, 3).join(', '), action: { label: 'Open backlinks', page: 'backlinks' } });
   if (lastBl && lastBl.spammyNew > 2)
-    add({ id: 'bl:spam', category: 'backlinks', priority: 'low', title: `${lastBl.spammyNew} new spammy link(s): nothing to do unless they keep coming`, detail: 'Google ignores most link spam on its own; disavow only after a manual action or for a paid-link pattern you did not create.', action: { label: 'Review links', page: 'backlinks' } });
+    add({ id: 'bl:spam', category: 'backlinks', priority: 'low', title: `${plural(lastBl.spammyNew, 'new spammy link')}: nothing to do unless they keep coming`, detail: 'Google ignores most link spam on its own; disavow only after a manual action or for a paid-link pattern you did not create.', action: { label: 'Review links', page: 'backlinks' } });
   const missingLists = (bl.latest?.lists ?? []).filter((l) => !l.named && l.competitors.length);
   if (missingLists.length)
-    add({ id: 'bl:lists', category: 'backlinks', priority: 'medium', title: `Get onto ${missingLists.length} "best of" list(s) that name your competitors`, detail: 'Lists and comparisons are what AI answers and searchers read first. Each has an outreach draft with the facts the editor needs.', evidence: missingLists.slice(0, 2).map((l) => `${l.domain}: ${l.competitors.join(', ')}`).join(' · '), action: { label: 'Open the pipeline', page: 'backlinks' } });
+    add({ id: 'bl:lists', category: 'backlinks', priority: 'medium', title: `Get onto ${plural(missingLists.length, '"best of" list')} that name your competitors`, detail: 'Lists and comparisons are what AI answers and searchers read first. Each has an outreach draft with the facts the editor needs.', evidence: missingLists.slice(0, 2).map((l) => `${l.domain}: ${l.competitors.join(', ')}`).join(' · '), action: { label: 'Open the pipeline', page: 'backlinks' } });
   const fresh = bl.prospects.filter((p) => p.status === 'new' && p.outreachBody).sort((a, c) => c.score - a.score);
   if (fresh.length)
-    add({ id: 'bl:outreach', category: 'backlinks', priority: 'medium', title: `Send outreach to ${fresh.length} link prospect(s)`, detail: 'Each has a ready subject and message (and a contact when one was found on their site). Start with the highest score; mark them contacted to get the follow-ups.', evidence: fresh.slice(0, 3).map((p) => p.prospectDomain).join(', '), action: { label: 'Open the pipeline', page: 'backlinks' } });
+    add({ id: 'bl:outreach', category: 'backlinks', priority: 'medium', title: `Send outreach to ${plural(fresh.length, 'link prospect')}`, detail: 'Each has a ready subject and message (and a contact when one was found on their site). Start with the highest score; mark them contacted to get the follow-ups.', evidence: fresh.slice(0, 3).map((p) => p.prospectDomain).join(', '), action: { label: 'Open the pipeline', page: 'backlinks' } });
   const followups = bl.prospects.filter((p) => p.status === 'contacted' && p.followupBody);
   if (followups.length)
-    add({ id: 'bl:followup', category: 'backlinks', priority: 'medium', title: `${followups.length} follow-up e-mail(s) are due`, detail: 'No reply and no link yet. One short follow-up roughly doubles the replies; the second is the last.', evidence: followups.slice(0, 3).map((p) => p.prospectDomain).join(', '), action: { label: 'Open the pipeline', page: 'backlinks' } });
+    add({ id: 'bl:followup', category: 'backlinks', priority: 'medium', title: `${plural(followups.length, 'follow-up e-mail')} ${followups.length === 1 ? 'is' : 'are'} due`, detail: 'No reply and no link yet. One short follow-up roughly doubles the replies; the second is the last.', evidence: followups.slice(0, 3).map((p) => p.prospectDomain).join(', '), action: { label: 'Open the pipeline', page: 'backlinks' } });
   if (lastBl && lastBl.unionDomains != null && !bl.imports.some((i) => i.source.startsWith('gsc')))
     add({ id: 'bl:gsc-import', category: 'backlinks', priority: 'low', title: "Add Google's own list of your links", detail: 'Search Console shows a sample of the links Google knows; its API cannot read them. Export "Latest links" (Links, then Export external links) and upload the CSV: the monitor checks every page and shows how much of Google\'s view each source covers.', action: { label: 'Open backlinks', page: 'backlinks' } });
 
@@ -759,13 +761,13 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   // R111: a draft whose last quality round failed is not a page to publish; it is a page to fix and run again (with the reasons)
   for (const c of x.content.items.filter((c) => c.status === 'not_ready').slice(0, 4)) {
     const reasons = String((c as typeof c & { qaReasons?: string }).qaReasons ?? '').split(';').map((r) => r.trim()).filter(Boolean);
-    add({ id: `content:fix:${c.keyword}`, category: 'content', priority: 'high', title: `Finish the draft for "${c.keyword}" by hand`, detail: `It did not pass the quality check${reasons.length ? `: ${reasons.slice(0, 3).join('; ')}` : ''}. ${DRAFT_BY_HAND}. ${NO_RERUN_NEEDED}`, evidence: c.startedAt ? `written ${Math.max(0, Math.round((now - Date.parse(c.startedAt)) / 864e5))} days ago` : undefined, action: draftAction(c.keyword) });
+    add({ id: `content:fix:${c.keyword}`, category: 'content', priority: 'high', title: `Finish the draft for "${c.keyword}" by hand`, detail: `It did not pass the quality check${reasons.length ? `: ${reasons.slice(0, 3).join('; ')}` : ''}. ${DRAFT_BY_HAND}. ${NO_RERUN_NEEDED}`, evidence: c.startedAt ? `written ${daysAgo((now - Date.parse(c.startedAt)) / 864e5)}` : undefined, action: draftAction(c.keyword) });
   }
   // W0-D (2026-10-29): a `held` row is a page that was never written (it waits for the client's OK), so it is never offered as "publish it"
   // S1-05 (prod review 2026-11-12): nor is a `started` row (a page run that is still writing, or that never finished) or a `failed` one:
   // only a page the engine wrote (`written`) is offered for publishing
   for (const c of x.content.items.filter((c) => c.status === 'written' && !c.publishedUrl && c.startedAt && now - Date.parse(c.startedAt) > 3 * 864e5).slice(0, 4))
-    add({ id: `content:publish:${c.keyword}`, category: 'content', priority: 'high', title: `Publish the page for "${c.keyword}"`, detail: 'It is written but not live; nothing can rank before it is published. Then report the URL so tracking and link suggestions start.', evidence: `written ${Math.round((now - Date.parse(c.startedAt)) / 864e5)} days ago`, action: { label: 'I published it', mode: 'published', prefill: { keyword: c.keyword } } });
+    add({ id: `content:publish:${c.keyword}`, category: 'content', priority: 'high', title: `Publish the page for "${c.keyword}"`, detail: 'It is written but not live; nothing can rank before it is published. Then report the URL so tracking and link suggestions start.', evidence: `written ${daysAgo((now - Date.parse(c.startedAt)) / 864e5)}`, action: { label: 'I published it', mode: 'published', prefill: { keyword: c.keyword } } });
   // keyword-first (SCHEDULING_KEYWORDS_PLAN.md §5.3): nothing is written without a keyword the client chose, so the first step is the keyword
   const ladderCount = x.rankings.ladders.length;
   const researchAge = x.researchAt ? (now - Date.parse(x.researchAt)) / 864e5 : null;

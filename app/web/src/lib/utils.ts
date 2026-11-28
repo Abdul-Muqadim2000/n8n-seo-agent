@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx';
-import { format, formatDistanceToNowStrict, isValid, parseISO } from 'date-fns';
+import { format, isValid, parseISO } from 'date-fns';
+import { timeAgo } from '@seo/shared';
 import { twMerge } from 'tailwind-merge';
 
 export function cn(...inputs: ClassValue[]) {
@@ -30,10 +31,13 @@ export function fmtDateTime(v: string | Date | null | undefined): string {
   return d ? format(d, 'd MMM yyyy, HH:mm') : '-';
 }
 
-/** "5 minutes ago" */
-export function fmtAgo(v: string | Date | null | undefined): string {
+/**
+ * "5 minutes ago", "yesterday", "3 days ago". TR28-H (M3): the shared rule (`timeAgo`): hours are never rounded up and days are calendar
+ * days, so a report listed under "Yesterday" says "yesterday", not "2 days ago" (date-fns rounded 36 hours up to "2 days").
+ */
+export function fmtAgo(v: string | Date | null | undefined, now: number = Date.now()): string {
   const d = toDate(v);
-  return d ? formatDistanceToNowStrict(d, { addSuffix: true }) : '-';
+  return d ? timeAgo(d, now) : '-';
 }
 
 export function fmtBytes(n: number): string {

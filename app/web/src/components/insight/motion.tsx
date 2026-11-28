@@ -78,9 +78,12 @@ export function CountUp({
     };
   }, [value, duration, still]);
   const final = format(value);
+  // TR28-H (L3): once the number has landed it is ONE text node. The hidden twin (visible digits aria-hidden + the final value for screen
+  // readers) is only needed while the digits move; kept after that, every reader of the page text heard and copied "56 56".
+  if (shown === value) return <span className={cn('relative', className)}>{final}</span>;
   return (
     <span className={cn('relative', className)}>
-      <span aria-hidden>{shown === value ? final : format(shown)}</span>
+      <span aria-hidden>{format(shown)}</span>
       <span className="sr-only">{final}</span>
     </span>
   );

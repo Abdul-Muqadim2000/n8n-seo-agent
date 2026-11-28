@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { compactNumber, healthLabelFor, technicalGrade, type Report } from '@seo/shared';
+import { compactNumber, healthLabelFor, isInternalKey, keyLabel, plural, technicalGrade, valueLabel, type Report } from '@seo/shared';
 import { cn } from '@/lib/utils';
 import { StatusBadge } from '@/components/ui/badge';
 import { VerdictBadge } from './kit';
@@ -96,11 +96,11 @@ export function ReportSummaryLine({ report, className }: { report: Report; class
         nm(s, 'shareOfVoice') != null && `share of voice ${pctText(nm(s, 'shareOfVoice'))}`,
         nm(s, 'questions') != null && `${nm(s, 'questions')} questions`,
         nm(s, 'aiSessions') != null && `${compactNumber(nm(s, 'aiSessions'))} AI visits`,
-        nm(s, 'wrongClaims') ? `${nm(s, 'wrongClaims')} wrong claim(s)` : null,
+        nm(s, 'wrongClaims') ? plural(nm(s, 'wrongClaims')!, 'wrong claim') : null,
       );
       break;
     case 'ai_pulse':
-      parts.push(nm(s, 'alerts') ? `${nm(s, 'alerts')} change(s) in today's AI answers` : 'no change', nm(s, 'mentionRate') != null && `named in ${pctText(nm(s, 'mentionRate'))} of ${nm(s, 'samples') ?? 0} answers`);
+      parts.push(nm(s, 'alerts') ? `${plural(nm(s, 'alerts')!, 'change')} in today's AI answers` : 'no change', nm(s, 'mentionRate') != null && `named in ${pctText(nm(s, 'mentionRate'))} of ${nm(s, 'samples') ?? 0} answers`);
       break;
     case 'index_coverage':
       parts.push(
@@ -116,7 +116,7 @@ export function ReportSummaryLine({ report, className }: { report: Report; class
       );
       break;
     case 'ai_growth':
-      parts.push(s.dryRun === true ? 'dry run: nothing submitted' : nm(s, 'submitted') ? `${nm(s, 'submitted')} page(s) sent to Bing / IndexNow` : null, nm(s, 'avgScore') != null && `key pages ${nm(s, 'avgScore')}/100 AI-ready`, nm(s, 'earned') ? `${nm(s, 'earned')} page(s) AI cites without you` : null, nm(s, 'targets') ? `${nm(s, 'targets')} question(s) queued` : null);
+      parts.push(s.dryRun === true ? 'dry run: nothing submitted' : nm(s, 'submitted') ? `${plural(nm(s, 'submitted')!, 'page')} sent to Bing / IndexNow` : null, nm(s, 'avgScore') != null && `key pages ${nm(s, 'avgScore')}/100 AI-ready`, nm(s, 'earned') ? `${plural(nm(s, 'earned')!, 'page')} AI cites without you` : null, nm(s, 'targets') ? `${plural(nm(s, 'targets')!, 'question')} queued` : null);
       break;
     case 'backlinks':
       parts.push(
@@ -129,10 +129,10 @@ export function ReportSummaryLine({ report, className }: { report: Report; class
     case 'link_builder':
       parts.push(
         nm(s, 'drafted') != null && `${nm(s, 'drafted')} pitch${nm(s, 'drafted') === 1 ? '' : 'es'} to approve`,
-        nm(s, 'press') ? `${nm(s, 'press')} journalist request(s)` : null,
-        nm(s, 'listingsMissing') ? `${nm(s, 'listingsMissing')} listing(s) to add` : null,
-        nm(s, 'redirects') ? `${nm(s, 'redirects')} redirect(s)` : null,
-        nm(s, 'impactReads') ? `${nm(s, 'impactReads')} impact read(s)` : null,
+        nm(s, 'press') ? plural(nm(s, 'press')!, 'journalist request') : null,
+        nm(s, 'listingsMissing') ? `${plural(nm(s, 'listingsMissing')!, 'listing')} to add` : null,
+        nm(s, 'redirects') ? plural(nm(s, 'redirects')!, 'redirect') : null,
+        nm(s, 'impactReads') ? plural(nm(s, 'impactReads')!, 'impact read') : null,
       );
       break;
     case 'published':
@@ -183,12 +183,22 @@ export function ReportSummaryLine({ report, className }: { report: Report; class
       if (tx(s, 'severity')) badge = <StatusBadge tone={/crit|high/i.test(tx(s, 'severity')) ? 'critical' : 'warning'}>{tx(s, 'severity')}</StatusBadge>;
       parts.push(tx(s, 'subject') || tx(s, 'kind'));
       break;
+    case 'cycle_preview':
+      // TR28-H (M1): the "Coming up" plan's figures in words (it fell to the default below: "needsOk: 3", "cycle: 2026-11-26")
+      parts.push(
+        tx(s, 'cycle') && `for the weekly run of ${valueLabel(tx(s, 'cycle'))}`,
+        nm(s, 'automatic') ? `${plural(nm(s, 'automatic')!, 'page')} written automatically` : null,
+        nm(s, 'needsOk') ? `${plural(nm(s, 'needsOk')!, 'item')} waiting for your OK` : null,
+        s.waitingForKeyword === true ? 'waiting for you to choose a keyword' : null,
+      );
+      break;
     default:
+      // TR28-H (M1): any other stage's first figures, each named in words (keyLabel), never the stored key, an id or an ISO time
       parts.push(
         ...Object.entries(s)
-          .filter(([, x]) => typeof x === 'string' || typeof x === 'number')
+          .filter(([k, x]) => (typeof x === 'string' || typeof x === 'number') && !isInternalKey(k))
           .slice(0, 3)
-          .map(([k, x]) => `${k}: ${x}`),
+          .map(([k, x]) => `${keyLabel(k)}: ${valueLabel(x)}`),
       );
   }
   const items = parts.filter((x): x is string => typeof x === 'string' && !!x);

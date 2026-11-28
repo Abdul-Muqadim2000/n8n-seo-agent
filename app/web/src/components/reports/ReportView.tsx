@@ -77,7 +77,7 @@ export function ReportView({ report, hideFiles }: { report: ReportDetail; hideFi
         fallback={(e) => (
           <div className="space-y-5">
             <Callout tone="warning" title="This report could not be laid out">
-              Part of the data has an unexpected shape ({e.message}). The downloads and the raw data are below.
+              Part of the data has an unexpected shape ({e.message}). The downloads and the main figures are below.
             </Callout>
             {/* the downloads must survive any crash: if even the generic view (its hero) fails, show them on their own */}
             <RenderBoundary resetKey={report.id} fallback={() => (hideFiles ? null : <ReportDownloads files={report.files} />)}>
