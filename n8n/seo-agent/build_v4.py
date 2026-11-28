@@ -14413,9 +14413,10 @@ log('An improve run is a new version of its page (CR26 U1, section 208): SP.upda
 assert code('Own Coverage (Run)').count('const DUP = (() => {') == 0, 'section 212: Own Coverage (Run) already carries DUP'
 setcode('Own Coverage (Run)', DUP_SRC153.rstrip('\n') + '\n' + code('Own Coverage (Run)'))
 assert code('Own Coverage (Run)').count('const DUP = (() => {') == 1 and code('Own Coverage (Run)').index('const DUP = (() => {') < code('Own Coverage (Run)').index('SP.pageAction({'), 'section 212: DUP must be declared before Own Coverage (Run) decides the page'
-assert "typeof DUP === 'object' && DUP && typeof DUP.targets === 'function'" in code('Own Coverage (Run)') and 'search_page, why };' in code('Own Coverage (Run)'), 'section 212: SP.pageAction does not ask the last check\'s rule'
+assert "typeof DUP === 'object' && DUP && typeof DUP.targets === 'function'" in code('Own Coverage (Run)') and 'search_page, search_holder:' in code('Own Coverage (Run)') and 'SP.searchHolder = (o) =>' in code('Own Coverage (Run)'), 'section 212: SP.pageAction does not ask the one holder rule'
+assert 'const HOLD_OC = (MODEL && improving) ? SP.searchHolder(' in code('Originality Check') and 'SP.searchHolder = (o) =>' in code('Originality Check'), 'section 212: the last check does not ask the one holder rule (plan and hold would disagree again)'
 assert "page_action.source === 'search_page' ? 'search_page' : 'named'" in code('Own Coverage (Run)') and "PAC.search_page && String(PAC.existing_url" in code('Content Log Row'), 'section 212: the decided page does not travel to the run and the content log'
-log('One page decision before writing (LR28 E, section 212): SP.pageAction asks the last check\'s rule (DUP.targets) for the page that holds the search; an improve run of a broader page improves that page at its own address, recorded on the content log (search_page)')
+log('One page decision before writing (LR28 E, section 212): SP.searchHolder (the pages the title rule finds and the page improved; the page Google shows most first, then indexed, then the ladder\'s page, titles only as a tie-break; a page another search owns is never one) is asked by the plan (SP.pageAction) and the last check (Originality Check): an improve run is held only by a page that holds the search more, a weaker page is advice, and a page that holds it more is improved at its own address (search_page, recorded on the content log)')
 
 # =============================================================================
 # 9. WRITE
