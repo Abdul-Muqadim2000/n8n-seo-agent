@@ -8,7 +8,7 @@
 // call to action, and orders the rest by a per-page key so two pages with nothing closer never get the same list. LP.filter applies the
 // same rule to the brief's own picks (no excluded target, no target or anchor twice, the shared cap). Pure, deterministic.
 const LP = (() => {
-  const CFG = { max: 40, shared_cap: 2 };
+  const CFG = { max: 40, shared_cap: 2, status_days: 14 };   // status_days: DUP's freshness rule (a 3xx / 404 reading older than 14 days is not trusted)
   const S = (v) => String(v == null ? '' : v).trim();
   const pathOf = (u) => { let p = S(u); if (/^https?:\/\//i.test(p)) p = p.replace(/^https?:\/\/[^\/?#]+/i, ''); p = p.split('#')[0].split('?')[0].replace(/\/+$/, '').toLowerCase(); return p || '/'; };
   const STOP = new Set(['the', 'a', 'an', 'and', 'or', 'of', 'for', 'to', 'in', 'on', 'with', 'by', 'at', 'from', 'your', 'our', 'is', 'are', 'how', 'what', 'why', 'vs', 'best', 'top', 'page', 'html', 'php', 'index', 'home', 'www', 'com']);
@@ -16,9 +16,11 @@ const LP = (() => {
   const toks = (s) => [...new Set(S(s).toLowerCase().replace(/\.(html?|php|aspx?)$/g, '').split(/[^a-z0-9]+/).filter(t => t.length > 1 && !STOP.has(t)).map(stem))];
   const slugify = (t) => S(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const lastSeg = (p) => p.split('/').filter(Boolean).pop() || '';
-  const baseSeg = (p) => lastSeg(p).replace(/-\d+$/, '');
   // pages with no topic of their own: never a contextual link (the contact page is the call to action, kept once)
-  const UTILITY = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:privacy(?:-policy)?|terms(?:-[a-z-]+)?|cookies?(?:-policy)?|legal|security|careers?|jobs|login|log-in|signin|sign-in|signup|register|cart|checkout|account|search|feed|sitemap|imprint|disclaimer|accessibility|thank-you)(?:\/|$)|\/(?:tag|tags|author|category)\/|\/wp-/i;
+  // review L2 (LR28): only the exact legal / account pages (a security or law firm's /security/... or /legal/... service pages stay), the
+  // careers / jobs folder (job posts) and the blog's tag / author / category lists; and never a page whose word is in this page's own search
+  // ("security" for a page about security)
+  const UTILITY = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:(?:privacy(?:-policy)?|terms(?:-[a-z-]+)?|cookies?(?:-policy)?|legal|security|login|log-in|signin|sign-in|signup|register|cart|checkout|account|search|feed|sitemap|imprint|disclaimer|accessibility|thank-you)$|(?:careers?|jobs)(?:\/|$))|\/(?:tag|tags|author|category)\/|\/wp-/i;
   const CTA = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:contact(?:-us)?|get-in-touch|book(?:-a-call|-a-demo)?|request-a-quote|quote)$/i;
   const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h; };
   // LR28-L follow-up: a 3xx is a MOVE only when it goes to another page. An address on the site's twin host (bare vs www) that redirects is
@@ -38,17 +40,34 @@ const LP = (() => {
   const pick = (o) => {
     const x = o || {}; const kw = S(x.keyword); const max = Number(x.max) || CFG.max; const cap = x.shared_cap == null ? CFG.shared_cap : Number(x.shared_cap);
     const ownP = new Set((x.own || []).map(pathOf).filter(p => p && p !== '/'));
-    const ownBase = new Set([...ownP].map(baseSeg).filter(Boolean)); const kwSlug = slugify(kw); if (kwSlug) ownBase.add(kwSlug);
+    // review M2 (LR28): ONE row per address before anything is judged (the inventory holds techand's bare-host 404 rows of 10-22 beside the
+    // live www rows): the newest reading with a status wins (GONE.latest's rule), a title / H1 is kept from any row; a 3xx / 404 reading
+    // older than CFG.status_days (or undated) is not trusted (DUP's freshness rule) and reads as unknown
+    const nowT = Number.isFinite(Date.parse(S(x.now))) ? Date.parse(S(x.now)) : Date.now();
+    const freshAt = (at) => { const t = Date.parse(S(at)); return Number.isFinite(t) && (nowT - t) / 864e5 <= CFG.status_days; };
+    const byPath = new Map();
+    for (const p of x.pages || []) { const u = S(p && p.url); if (!/^https?:\/\//i.test(u)) continue; const k = pathOf(u); const o = byPath.get(k);
+      const st = Number(p.http_status) || 0, ost = o ? Number(o.http_status) || 0 : 0;
+      const n = !o ? { ...p } : (st && (!ost || S(p.status_at) > S(o.status_at))) ? { ...o, ...p } : { ...o };
+      if (o) { if (!S(n.title)) n.title = S(p.title) || S(o.title); if (!S(n.h1)) n.h1 = S(p.h1) || S(o.h1); }
+      byPath.set(k, n); }
+    const rows = [...byPath.values()].map(p => { const n = Number(p.http_status) || 0; return n >= 300 && n < 500 && !freshAt(p.status_at) ? { ...p, http_status: 0, status_note: 'stale' } : p; });
+    // review L1 (LR28): the shared copy rule (LRU.copyOf: "-2" / "-copy" / "-old" ... of a page the site has, titles checked), inlined beside LP
+    const known = rows.map(p => ({ url: S(p.url), title: S(p.title) }));
+    const copyOf = (u) => (typeof LRU !== 'undefined' && LRU.copyOf) ? LRU.copyOf(u, known) : '';
+    const ownBase = new Set([...ownP].map(lastSeg).filter(Boolean)); const kwSlug = slugify(kw); if (kwSlug) ownBase.add(kwSlug);
+    for (const o of (x.own || [])) { const orig = copyOf(o); if (orig) ownBase.add(lastSeg(pathOf(orig))); }   // this page is itself a copy: the original is "self" too
+    const kwTok = toks(kw);
     const sibs = [...new Set((x.siblings || []).map(S).filter(s => s && s.toLowerCase() !== kw.toLowerCase()))];
     const homeP = '/';
     const seen = new Set(); const docs = []; const excluded = [];
-    const allP = new Set((x.pages || []).map(p => pathOf(p && p.url)));
+    const allP = new Set(rows.map(p => pathOf(p.url)));
     const hostOfU = (u) => ((S(u).match(/^https?:\/\/([^\/?#]+)/i) || [])[1] || '').toLowerCase();
     const canon = S(x.canonical_host).toLowerCase().replace(/^https?:\/\//, '').replace(/[\/?#].*$/, '') || (() => {   // else the host most pages use
-      const c = new Map(); for (const p of x.pages || []) { const h = hostOfU(p && p.url); if (h) c.set(h, (c.get(h) || 0) + 1); } return [...c].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(e => e[0])[0] || ''; })();
+      const c = new Map(); for (const p of rows) { const h = hostOfU(p && p.url); if (h) c.set(h, (c.get(h) || 0) + 1); } return [...c].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(e => e[0])[0] || ''; })();
     const isLive = (p) => { const n = Number((p || {}).http_status) || 0; return !(n >= 300 && n < 500); };
     const brandless = (t) => S(t).split(/\s+[|\u2013\u2014-]\s+/)[0];
-    const liveT = (x.pages || []).filter(p => p && /^https?:\/\//i.test(S(p.url)) && isLive(p) && pathOf(p.url) !== '/').map(p => ({ url: S(p.url), path: pathOf(p.url), t: new Set([...toks(pathOf(p.url)), ...toks(brandless(p.title)), ...toks(p.h1)]) }));
+    const liveT = rows.filter(p => p && /^https?:\/\//i.test(S(p.url)) && isLive(p) && pathOf(p.url) !== '/').map(p => ({ url: S(p.url), path: pathOf(p.url), t: new Set([...toks(pathOf(p.url)), ...toks(brandless(p.title)), ...toks(p.h1)]) }));
     const dfL = new Map(); for (const c of liveT) for (const t of c.t) dfL.set(t, (dfL.get(t) || 0) + 1);
     const wL = (t) => Math.log((liveT.length + 1) / ((dfL.get(t) || 0) + 1)) + 1;   // a word most pages carry ("dynamics", "uae") decides little
     // the old page's title words count most (70%), its address words the rest; words weighted by rarity across the live pages
@@ -57,14 +76,16 @@ const LP = (() => {
       let best = null; for (const c of liveT) { if (c.path === path) continue; const sc = tT.length ? 0.7 * shareW(tT, c.t) + 0.3 * shareW(pT, c.t) : shareW(pT, c.t);
         if (!best || sc > best.sc + 1e-9 || (Math.abs(sc - best.sc) <= 1e-9 && c.path.length < best.path.length)) best = { ...c, sc }; }
       return best && best.sc >= 0.6 ? best.url : ''; };
-    const queue = [...(x.pages || [])];
+    const queue = [...rows];
     for (let qi = 0; qi < queue.length; qi++) { const p = queue[qi];
       let url = S(p && p.url); if (!/^https?:\/\//i.test(url)) continue; const path = pathOf(url);
       if (seen.has(path) || path === homeP) continue; seen.add(path);
       const out = (why) => excluded.push({ url, path, why });
       if (ownP.has(path)) { out('self'); continue; }
-      if (ownBase.has(baseSeg(path))) { out(/-\d+$/.test(lastSeg(path)) ? 'copy' : 'self'); continue; }   // the keyword's own slug, or an own address in another folder / with a -2
-      if (/-\d+$/.test(path) && allP.has(path.replace(/-\d+$/, ''))) { out('copy'); continue; }   // a "-2" copy of another page of the site
+      const origC = copyOf(url);
+      if (origC && (ownP.has(pathOf(origC)) || ownBase.has(lastSeg(pathOf(origC))))) { out('copy'); continue; }   // a copy of this page
+      if (ownBase.has(lastSeg(path))) { out('self'); continue; }   // the keyword's own slug, or an own address in another folder
+      if (origC) { out('copy'); continue; }   // a copy of another page of the site
       const n = Number(p.http_status) || 0;
       if (n === 404 || n === 410) { out('gone'); continue; }
       if (n >= 300 && n < 400) {
@@ -76,7 +97,7 @@ const LP = (() => {
           continue; }
         url = canon ? 'https://' + canon + rawPath(url) : url;   // the same page on its twin host: kept, at the canonical address
       }
-      if (UTILITY.test(path)) { out('no_topic'); continue; }
+      if (UTILITY.test(path) && !toks(path).some(t => kwTok.includes(t))) { out('no_topic'); continue; }
       const title = S(p.title || p.h1).split(/\s+[|\u2013\u2014-]\s+/)[0];
       docs.push({ url, path, title, t: new Set([...toks(path), ...toks(title)]), cta: CTA.test(path) });
     }
@@ -94,7 +115,7 @@ const LP = (() => {
     for (const d of docs) {
       if (d.cta) { if (!cta || d.path.length < cta.path.length) cta = d; continue; }
       d.r = +rel(d, kw).toFixed(3);
-      const owner = sibSlug.has(baseSeg(d.path)) ? kw : ownerOf(d);
+      const owner = sibSlug.has(lastSeg(d.path)) ? kw : ownerOf(d);
       if (owner && owner !== kw) { d.shared_with = owner; shared.push(d); } else if (d.r > 0) own.push(d); else rest.push(d);
     }
     const byRel = (a, b) => b.r - a.r || hash(kw + '|' + a.path) - hash(kw + '|' + b.path) || (a.path < b.path ? -1 : 1);   // equal weight: a per-page draw
