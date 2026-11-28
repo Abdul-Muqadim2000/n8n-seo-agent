@@ -1,0 +1,152 @@
+diff --git a/app/web/src/components/layout/OrgLayout.tsx b/app/web/src/components/layout/OrgLayout.tsx
+index ca94dcf9..0e178eba 100644
+--- a/app/web/src/components/layout/OrgLayout.tsx
++++ b/app/web/src/components/layout/OrgLayout.tsx
+@@ -52,6 +52,8 @@ import { CollapsePanel } from '../insight/disclosure';
+ import { Brand, pageTitle } from './Brand';
+ import { rememberOrg } from './HomeRedirect';
+ import { ThemeMenu } from './ThemeMenu';
++import { AdvancedNavGroup } from './AdvancedNavGroup';
++import { ADVANCED_COMPANY_PAGES, ADVANCED_SITE_PAGES, useAdvancedNav } from '@/lib/nav-advanced';
+ import { useDocumentTitle, useScrolled } from './useDocumentTitle';
+ 
+ type IconType = ComponentType<{ className?: string }>;
+@@ -326,6 +328,9 @@ function Sidebar({ onClose }: { onClose: () => void }) {
+   // FX-A (review UX M1): a paused (kill switch) On website keeps its two links; the pages say "paused", never "rolling out"
+   const kiQ = useKi(org.id, site?.verifiedAt ? site.id : null, !isClientRole(role)).data;
+   const kiVisible = !!kiQ?.visible || !!kiQ?.killed;
++  // UX-5: the simple sidebar (flag on and this person's "Show advanced pages" off) folds the expert pages into an Advanced group
++  const adv = useAdvancedNav();
++  const companyPage = useLocation().pathname.slice(`/o/${org.id}/`.length).split('/')[0] ?? '';
+ 
+   useEffect(() => {
+     if (site) rememberSite(org.id, site.id);
+@@ -403,19 +408,23 @@ function Sidebar({ onClose }: { onClose: () => void }) {
+       >
+         {site && (
+           <NavGroup title="Website">
+-            <SiteNavList orgId={org.id} site={site} items={siteNavFor(kiVisible)} />
++            <SiteNavList orgId={org.id} site={site} items={siteNavFor(kiVisible)} simple={adv.simple} />
+           </NavGroup>
+         )}
+         <NavGroup title="Company">
+           <NavItem to={paths.tools(org.id)} icon={Wrench}>
+             Run an analysis
+           </NavItem>
+-          <NavItem to={paths.runs(org.id)} icon={ListChecks}>
+-            Runs
+-          </NavItem>
+-          <NavItem to={paths.reports(org.id)} icon={FileText}>
+-            Reports
+-          </NavItem>
++          {!adv.simple && (
++            <>
++              <NavItem to={paths.runs(org.id)} icon={ListChecks}>
++                Runs
++              </NavItem>
++              <NavItem to={paths.reports(org.id)} icon={FileText}>
++                Reports
++              </NavItem>
++            </>
++          )}
+           {/* G5: an agency's clients; a client workspace's approvals */}
+           {org.kind === 'agency' && (
+             <NavItem to={paths.clients(org.id)} icon={Briefcase}>
+@@ -435,6 +444,16 @@ function Sidebar({ onClose }: { onClose: () => void }) {
+               Platform admin
+             </NavItem>
+           )}
++          {adv.simple && (
++            <AdvancedNavGroup id="advanced-company" pages={['Runs', 'Reports']} active={ADVANCED_COMPANY_PAGES.includes(companyPage)}>
++              <NavItem to={paths.runs(org.id)} icon={ListChecks}>
++                Runs
++              </NavItem>
++              <NavItem to={paths.reports(org.id)} icon={FileText}>
++                Reports
++              </NavItem>
++            </AdvancedNavGroup>
++          )}
+         </NavGroup>
+         {can('member') && (
+           <div className="mt-4 short:mt-3">
+@@ -719,9 +738,12 @@ function writeNavOpen(group: string, open: boolean) {
+  * current page opens; the others keep the state the person left them in (remembered per browser). A page whose work is off for this
+  * website stays listed, muted, with "Off" (read from the website's settings; a read error or no read mutes nothing).
+  */
+-function SiteNavList({ orgId, site, items }: { orgId: string; site: Site; items: SiteNavEntry[] }) {
++function SiteNavList({ orgId, site, items: all, simple }: { orgId: string; site: Site; items: SiteNavEntry[]; simple?: boolean }) {
+   const loc = useLocation();
+   const current = sitePageOf(loc.pathname);
++  // UX-5: in the simple sidebar the expert pages leave their groups for the Advanced group at the bottom
++  const items = simple ? all.filter((n) => !ADVANCED_SITE_PAGES.includes(n.to)) : all;
++  const advanced = simple ? all.filter((n) => ADVANCED_SITE_PAGES.includes(n.to)) : [];
+   const nav = siteNavSections(items, current);
+   // CR26 fix round (review M6): one small cached read of the four switches (not the whole settings), per website
+   const switches = useNavSwitches(orgId, site.id, !!site.verifiedAt);
+@@ -757,6 +779,11 @@ function SiteNavList({ orgId, site, items }: { orgId: string; site: Site; items:
+         </NavSection>
+       ))}
+       {nav.settings.map(item)}
++      {advanced.length > 0 && (
++        <AdvancedNavGroup id="advanced" pages={advanced.map((n) => n.label)} active={advanced.some((n) => n.to === current)}>
++          {advanced.map(item)}
++        </AdvancedNavGroup>
++      )}
+     </>
+   );
+ }
+diff --git a/app/web/src/pages/settings/AccountPage.tsx b/app/web/src/pages/settings/AccountPage.tsx
+index c252c825..bc0dc0b4 100644
+--- a/app/web/src/pages/settings/AccountPage.tsx
++++ b/app/web/src/pages/settings/AccountPage.tsx
+@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
+ import { z } from 'zod';
+ import { toast } from 'sonner';
+ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+-import { Building2, ChevronRight, KeyRound, Lock, LogIn, LogOut, Mail, Plus, ShieldCheck, Trash2, UserRound } from 'lucide-react';
++import { Building2, ChevronRight, KeyRound, LayoutList, Lock, LogIn, LogOut, Mail, Plus, ShieldCheck, Trash2, UserRound } from 'lucide-react';
+ import { changePasswordSchema, updateMeSchema, type AccountDeletionPlan, type Me } from '@seo/shared';
+ import { Badge, StatusBadge } from '@/components/ui/badge';
+ import { Button, ButtonLink } from '@/components/ui/button';
+@@ -20,6 +20,8 @@ import { api, ApiRequestError, errorMessage, toastError } from '@/lib/api';
+ import { paths } from '@/lib/paths';
+ import { qk, useLogout, useMe, usePost, useProviders, useUpdateMe } from '@/lib/queries';
+ import { fmtDate } from '@/lib/utils';
++import { useAdvancedNav } from '@/lib/nav-advanced';
++import { SwitchRow } from '@/components/ui/tabs';
+ import { StandaloneShell } from './_components/StandaloneShell';
+ import { RoleChip, SettingsCard } from './_components/SettingsCard';
+ import { TwoStepSection } from './_components/TwoStepSection';
+@@ -38,6 +40,7 @@ export default function AccountPage() {
+         <PasswordSection me={me.data} />
+         <SessionsSection />
+         <CompaniesSection me={me.data} />
++        <MenuSection />
+         <SignOutSection />
+         <DeleteAccountSection me={me.data} />
+       </Stagger>
+@@ -267,6 +270,24 @@ function CompaniesSection({ me }: { me: Me }) {
+   );
+ }
+ 
++/** UX-5: the person's "Show advanced pages" switch (only while the `advancedNav` flag is on; kept in this browser). */
++export function MenuSection() {
++  const { enabled, advanced, setAdvanced } = useAdvancedNav();
++  if (!enabled) return null;
++  return (
++    <SettingsCard icon={<LayoutList />} title="Menu" description="How much of the app your sidebar shows.">
++      <div className="px-5 pb-2">
++        <SwitchRow
++          title="Show advanced pages"
++          description="Put Indexing, Crawlers, Runs and Reports in the main menu instead of the Advanced group."
++          checked={advanced}
++          onCheckedChange={setAdvanced}
++        />
++      </div>
++    </SettingsCard>
++  );
++}
++
+ function SignOutSection() {
+   const logout = useLogout();
+   const navigate = useNavigate();

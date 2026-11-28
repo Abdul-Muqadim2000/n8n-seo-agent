@@ -1,0 +1,100 @@
+diff --git a/app/web/src/pages/site/BacklinksPage.tsx b/app/web/src/pages/site/BacklinksPage.tsx
+index 9b8f3cb3..955ccdfd 100644
+--- a/app/web/src/pages/site/BacklinksPage.tsx
++++ b/app/web/src/pages/site/BacklinksPage.tsx
+@@ -16,6 +16,7 @@ import { Card } from '@/components/ui/card';
+ import { Callout, EmptyState } from '@/components/ui/feedback';
+ import { Field, Input, Select, Textarea } from '@/components/ui/field';
+ import { CopyButton, Delta, ExternalLink, KeyValue, PageHeader } from '@/components/ui/misc';
++import { simplifyOn } from '@/lib/flags';
+ import { Collapsible, CountUp, DistributionBar, HeroStat, IconTile, InfoTip, InsightItem, MetricCard, ScoreRing, SEQ, Stagger, SummaryHero, type IconTileTone } from '@/components/insight';
+ import { Dialog } from '@/components/ui/overlay';
+ import { Tab, TabList, TabPanel, Tabs } from '@/components/ui/tabs';
+@@ -540,7 +541,7 @@ function LinkTabs({ d, live }: { d: BacklinksData; live: BacklinkRef[] }) {
+         <RefTable rows={sending} empty="No link sent a visit in GA4 over the past year (or GA4 is not connected)." sortKey="visits" />
+       </TabPanel>
+       <TabPanel value="spammy">
+-        <LinkTable rows={d.report?.spammy ?? []} empty="No spammy links found." />
++        <SpamLinks rows={d.report?.spammy ?? []} />
+         {(d.report?.spammy.length ?? 0) > 0 && (
+           <p className="mt-2 text-xs text-ink-3">
+             <ShieldAlert className="mr-1 inline size-3.5" aria-hidden />
+@@ -552,6 +553,16 @@ function LinkTabs({ d, live }: { d: BacklinksData; live: BacklinkRef[] }) {
+   );
+ }
+ 
++/** UX-8: the spam links are one calm line ("N spam links ignored. No action needed.") that opens the list; counts are the same rows as before. */
++export function SpamLinks({ rows }: { rows: BacklinkLink[] }) {
++  if (!simplifyOn() || !rows.length) return <LinkTable rows={rows} empty="No spammy links found." />;
++  return (
++    <Collapsible label={`${rows.length.toLocaleString('en-US')} spam ${rows.length === 1 ? 'link' : 'links'} ignored. No action needed. Show the list`} openLabel="Hide the list" contentClassName="pt-3">
++      <LinkTable rows={rows} empty="No spammy links found." />
++    </Collapsible>
++  );
++}
++
+ function RefTable({ rows, empty, search, sortKey = 'seo' }: { rows: BacklinkRef[]; empty: string; search?: boolean; sortKey?: string }) {
+   const columns: Column<BacklinkRef>[] = [
+     {
+diff --git a/app/web/src/pages/site/CompetitorsPage.tsx b/app/web/src/pages/site/CompetitorsPage.tsx
+index 966e9a0f..abf88ea2 100644
+--- a/app/web/src/pages/site/CompetitorsPage.tsx
++++ b/app/web/src/pages/site/CompetitorsPage.tsx
+@@ -13,6 +13,7 @@ import { Menu, MenuItem } from '@/components/ui/overlay';
+ import { Badge } from '@/components/ui/badge';
+ import { Button, buttonClass } from '@/components/ui/button';
+ import { Callout, EmptyState, ErrorState } from '@/components/ui/feedback';
++import { ShowAllList } from '@/components/ui/show-all';
+ import { PageHeader } from '@/components/ui/misc';
+ import { formatCredits } from '@/lib/credits';
+ import {
+@@ -249,30 +250,39 @@ export function Competitors({ o, data, gaps, keywords, keywordsLoading, onDrawer
+ 
+       {s.formats.length > 0 && (
+         <Panel icon={<Target />} title="Websites that win these searches but are not companies like you" description="Platforms, software makers and news sites" info="They rank for your services, but they do not sell what you sell. We do not count them as competitors; they show which kinds of pages Google likes for these searches.">
+-          <div className="flex flex-wrap gap-2">
+-            {s.formats.map((f) => (
++          <ShowAllList
++            items={s.formats}
++            limit={8}
++            noun="websites"
++            className="flex flex-wrap gap-2"
++            render={(f) => (
+               <Badge key={f.domain}>
+                 {f.domain} · {KI_CLASSES[f.cls]}
+               </Badge>
+-            ))}
+-          </div>
++            )}
++          />
+         </Panel>
+       )}
+ 
+       {s.dismissed.length > 0 && (
+         <Panel icon={<Ban />} title="Not competitors" description="You said these are not competitors. They stay off your list, even after the next run." flush>
+-          <ul className="divide-y divide-line">
+-            {s.dismissed.map((d) => (
+-              <li key={d.domain} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
++          <ShowAllList
++            items={s.dismissed}
++            limit={5}
++            noun="websites"
++            className="divide-y divide-line"
++            toggleClassName="mx-5 mb-3"
++            render={(d) => (
++              <div key={d.domain} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
+                 <span className="font-medium text-ink">{d.domain}</span>
+                 {member && (
+                   <Button variant="ghost" size="sm" className={TAP} icon={<Undo2 className="size-4" />} onClick={() => change(d, 'watch')}>
+                     Put back on the watchlist
+                   </Button>
+                 )}
+-              </li>
+-            ))}
+-          </ul>
++              </div>
++            )}
++          />
+         </Panel>
+       )}
+ 

@@ -1,0 +1,138 @@
+diff --git a/app/web/src/components/reports/ReportSummaryLine.tsx b/app/web/src/components/reports/ReportSummaryLine.tsx
+index dcd77e81..75b2b0e2 100644
+--- a/app/web/src/components/reports/ReportSummaryLine.tsx
++++ b/app/web/src/components/reports/ReportSummaryLine.tsx
+@@ -1,6 +1,7 @@
+ import type { ReactNode } from 'react';
+ import { compactNumber, healthLabelFor, technicalGrade, type Report } from '@seo/shared';
+ import { cn } from '@/lib/utils';
++import { COPY } from '@/lib/copy';
+ import { StatusBadge } from '@/components/ui/badge';
+ import { VerdictBadge } from './kit';
+ 
+@@ -163,7 +164,7 @@ export function ReportSummaryLine({ report, className }: { report: Report; class
+         nm(s, 'competitors') != null && `${nm(s, 'competitors')} competitor${nm(s, 'competitors') === 1 ? '' : 's'} found`,
+         nm(s, 'listings') ? `${nm(s, 'listings')} list${nm(s, 'listings') === 1 ? '' : 's'} to join` : null,
+         nm(s, 'clusters') != null && `${nm(s, 'clusters')} topic${nm(s, 'clusters') === 1 ? '' : 's'}`,
+-        nm(s, 'striking') ? `${nm(s, 'striking')} just off page one` : null,
++        nm(s, 'striking') ? COPY.reports.strikingCount(nm(s, 'striking') as number) : null,
+         nm(s, 'gaps') ? `${nm(s, 'gaps')} gap${nm(s, 'gaps') === 1 ? '' : 's'}` : null,
+         nm(s, 'plan') ? `${nm(s, 'plan')} step${nm(s, 'plan') === 1 ? '' : 's'} in the plan` : null,
+       );
+diff --git a/app/web/src/lib/ki.ts b/app/web/src/lib/ki.ts
+index 86a04c64..bb0921ac 100644
+--- a/app/web/src/lib/ki.ts
++++ b/app/web/src/lib/ki.ts
+@@ -599,6 +599,14 @@ export function kiPartialNote(run: KiRunInfo | undefined): string | null {
+   const what = parts.length ? kiAnd(parts) : 'part of the reading';
+   return `We could not read ${what} this time. Everything else is shown, and the next run tries again. You were only charged for what was read.`;
+ }
++/**
++ * UX-7: the partial-reading note is a full banner while the reading is under 24 hours old, then a compact one-line note (the gap is
++ * still said, never hidden). No timestamp: full, as before.
++ */
++export function kiPartialDisplay(run: KiRunInfo | undefined, now = Date.now()): 'full' | 'compact' {
++  const at = Date.parse(run?.finishedAt ?? run?.startedAt ?? '');
++  return Number.isFinite(at) && now - at >= 864e5 ? 'compact' : 'full';
++}
+ /** "a", "a and b", "a, b and c" */
+ export const kiAnd = (parts: readonly string[]): string => (parts.length <= 1 ? parts[0] ?? '' : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`);
+ 
+@@ -705,6 +713,11 @@ export function kiScoreText(score: number | null, low: number | null, high: numb
+   return low != null && high != null && Math.round(low) !== Math.round(high) ? `${s}, likely ${Math.round(low)} to ${Math.round(high)}` : String(s);
+ }
+ 
++/** The likely range of a score as [low, high], or null when there is none to show (same rounding as kiScoreText). */
++export function kiScoreRange(low: number | null, high: number | null): [number, number] | null {
++  return low != null && high != null && Math.round(low) !== Math.round(high) ? [Math.round(low), Math.round(high)] : null;
++}
++
+ /** The CSV the server builds for a list, with the filter set on the page (same-origin GET with the session cookie). */
+ export function kiCsvUrl(orgId: string, siteId: string, kind: 'competitors' | 'keywords' | 'gaps', params: Record<string, string> = {}): string {
+   const q = new URLSearchParams(Object.entries(params).filter(([k, v]) => v !== '' && k !== 'page' && k !== 'page_size'));
+diff --git a/app/web/src/pages/site/_components/ki/common.tsx b/app/web/src/pages/site/_components/ki/common.tsx
+index 3ce40847..ff197b87 100644
+--- a/app/web/src/pages/site/_components/ki/common.tsx
++++ b/app/web/src/pages/site/_components/ki/common.tsx
+@@ -14,7 +14,9 @@ import {
+   kiFactorLevel,
+   kiMarketName,
+   kiOutOfCredits,
++  kiPartialDisplay,
+   kiPartialNote,
++  kiScoreRange,
+   kiRecentRun,
+   kiScoreText,
+   kiStopNote,
+@@ -23,6 +25,8 @@ import {
+   type KiOverview,
+ } from '@/lib/ki';
+ import { cn, fmtDate } from '@/lib/utils';
++import { COPY } from '@/lib/copy';
++import { simplifyOn } from '@/lib/flags';
+ import { ButtonLink } from '@/components/ui/button';
+ import { Callout, EmptyState } from '@/components/ui/feedback';
+ import { InfoTip } from '@/components/insight';
+@@ -122,12 +126,24 @@ export function KiRunNotes({ o, kind }: { o: KiOverview | undefined; kind: KiRun
+       </Callout>,
+     );
+   const partial = kiPartialNote(run);
+-  if (partial)
+-    notes.push(
+-      <Callout key="p" tone="info" title="Part of the last reading is missing">
+-        {partial}
+-      </Callout>,
+-    );
++  if (partial) {
++    // UX-7: older than a day (simplify on) = one quiet line that still says data is missing; the full text stays in the tooltip
++    if (simplifyOn() && kiPartialDisplay(run) === 'compact')
++      notes.push(
++        <p key="p" className="flex items-center gap-1 text-xs text-ink-3">
++          {COPY.ki.partialCompact}
++          <InfoTip label="What could not be read" className={KI_TIP}>
++            {partial}
++          </InfoTip>
++        </p>,
++      );
++    else
++      notes.push(
++        <Callout key="p" tone="info" title={simplifyOn() ? COPY.ki.partialTitle : 'Part of the last reading is missing'}>
++          {partial}
++        </Callout>,
++      );
++  }
+   return notes.length ? <div className="space-y-3">{notes}</div> : null;
+ }
+ 
+@@ -151,11 +167,17 @@ export function KiFigure({ value, tip, basis, className }: { value: ReactNode; t
+ export function KiScore({ r }: { r: Pick<KiKw, 'score' | 'scoreLow' | 'scoreHigh' | 'factors' | 'lowConfidence' | 'verdict'> }) {
+   // review UX N3 (pass 2): a search we could not judge shows no score (a number with a range would read as a judgement)
+   if (r.score == null || r.verdict === 'unknown') return <span className="text-ink-3" title="Not judged yet">-</span>;
++  const range = kiScoreRange(r.scoreLow, r.scoreHigh);
+   const f = r.factors;
+   const rows = (Object.keys(KI_FACTOR_WORDS) as (keyof typeof KI_FACTOR_WORDS)[]).filter((k) => f[k] != null);
+   return (
+     <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
+-      <span className="font-medium tabular text-ink">{kiScoreText(r.score, r.scoreLow, r.scoreHigh)}</span>
++      <span className="font-medium tabular text-ink">{range && simplifyOn() ? Math.round(r.score) : kiScoreText(r.score, r.scoreLow, r.scoreHigh)}</span>
++      {range && simplifyOn() && (
++        <InfoTip label={COPY.ki.scoreRangeLabel} className={KI_TIP}>
++          {COPY.ki.scoreRangeTip(range[0], range[1])}
++        </InfoTip>
++      )}
+       <InfoTip label="What makes up this score" className={KI_TIP}>
+         <span className="block font-medium">How this score of {Math.round(r.score)} is made</span>
+         {/* review UX N4 (pass 2): the direction of every factor */}
+diff --git a/app/web/test/ki.test.tsx b/app/web/test/ki.test.tsx
+index 592faf21..d12e413d 100644
+--- a/app/web/test/ki.test.tsx
++++ b/app/web/test/ki.test.tsx
+@@ -316,7 +316,7 @@ describe('the Keyword research page', () => {
+   it('answers first, then the plan, topics with verdict / score range / sources / page, striking, questions, every search', () => {
+     const t = page();
+     expect(t).toContain('You can win 1 topic soon, and 1 more in a few months.');
+-    for (const s of ['Your plan', 'Improve your ERP page', 'about 40 credits', 'Improve this page', 'Topics', 'Ready to hire', 'Go', 'Takes a few months', 'Not for you', 'looking for a job', '55, likely 47 to 63', '2 sources', 'Improve your page novaand-demo.com/erp', 'Just off page one', 'Buyer questions', 'How much does erp cost in dubai?', 'Add to my AI questions', 'Every search', 'Download CSV', 'Part of the last reading is missing', 'search volumes'])
++    for (const s of ['Your plan', 'Improve your ERP page', 'about 40 credits', 'Improve this page', 'Topics', 'Ready to hire', 'Go', 'Takes a few months', 'Not for you', 'looking for a job', '55', '2 sources', 'Improve your page novaand-demo.com/erp', 'Just off page one', 'Buyer questions', 'How much does erp cost in dubai?', 'Add to my AI questions', 'Every search', 'Download CSV', 'load in the last reading', 'search volumes'])
+       expect(t, s).toContain(s);
+     expect(t).not.toContain('Coming soon');
+     expect(t).not.toMatch(NO_FORMS);
