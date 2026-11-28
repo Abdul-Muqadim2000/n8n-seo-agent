@@ -121,8 +121,7 @@ describe('the sidebar with the Advanced flag', () => {
     expect(navHrefs(html)).toEqual(TODAY);
     expect(html).not.toContain('data-nav-group="advanced');
   });
-  // enable with ux-review-deferred/nav.patch
-  it.skip('flag on, simple: the four pages move to folded Advanced groups with the same links; nothing else moves', () => {
+  it('flag on, simple: the four pages move to folded Advanced groups with the same links; nothing else moves', () => {
     setFlags({ advancedNav: true, advancedDefault: 'off' });
     const html = sidebarAt('sites/s1/overview');
     const hrefs = navHrefs(html);
@@ -147,8 +146,7 @@ describe('the sidebar with the Advanced flag', () => {
     // and the company's after Company settings
     expect(hrefs.indexOf(`/o/${ORG}/runs`)).toBeGreaterThan(hrefs.indexOf(`/o/${ORG}/settings/company`));
   });
-  // enable with ux-review-deferred/nav.patch
-  it.skip('flag on, simple, on a deep link to Indexing / Runs: that Advanced group is open and the page is the active one', () => {
+  it('flag on, simple, on a deep link to Indexing / Runs: that Advanced group is open and the page is the active one', () => {
     setFlags({ advancedNav: true, advancedDefault: 'off' });
     const ix = sidebarAt('sites/s1/indexing');
     expect(ix).toContain('data-nav-group="advanced" data-open="true"');
@@ -159,8 +157,7 @@ describe('the sidebar with the Advanced flag', () => {
   });
 });
 
-// enable with ux-review-deferred/nav.patch
-describe.skip('the "Show advanced pages" switch in Your account', () => {
+describe('the "Show advanced pages" switch in Your account', () => {
   const render = () => wrap(<MenuSection />, '/account');
   it('is not there with the flag off', () => {
     expect(text(render())).not.toContain('Show advanced pages');

@@ -59,8 +59,7 @@ describe('ShowAllList', () => {
 
 const link = (i: number) => ({ refDomain: `spam${i}.example`, fromUrl: `https://spam${i}.example/`, toUrl: '', anchor: '', rank: 0, spam: 80 }) as unknown as BacklinkLink;
 
-// enable with ux-review-deferred/dense.patch
-describe.skip('Backlinks spam line', () => {
+describe('Backlinks spam line', () => {
   it('collapses to one calm line with the same count', () => {
     const t = text(wrap(<SpamLinks rows={[link(1), link(2), link(3)]} />));
     expect(t).toContain('3 spam links ignored. No action needed.');
