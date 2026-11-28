@@ -246,11 +246,14 @@ previous rendering. The Advanced navigation stays off unless `VITE_UX_ADVANCED_N
 | Typecheck web (`tsc -p web/tsconfig.json`) | clean (run twice: after integration and after the review fixes) |
 | Web test suite, full (after integration, before review fixes) | 563 passed, 14 failed of 577: 10 needed code from the deferred patches (now `skip` with a pointer), `ki.test.tsx` (restored to main; its change is in `copy.patch`), `ux-comp` FileLinks (test bug: JSX space; fixed), `creditScreens` and `onePrice` (5 s timeouts under load average 150-300) |
 | Affected files re-run after the fixes (15 files incl. every `ux-*`, ki, pageReview, finalFiles, aiVisibilityF3, creditScreens, onePrice, crawlers, indexingWave2) | **140 passed, 10 skipped, 0 failed** (`--testTimeout=60000`; 25 minutes under load) |
-| Full suite after the fixes | **not re-run** (the first full run took about 30 minutes under the current load); the fixes touched only the files re-run above |
+| Full suite after the fixes (21:25 UTC, lower load) | **66 files, 568 passed, 10 skipped, 0 failed** |
 | Shared / server tests | not needed: this branch changes `app/web` only |
 | Lint | the web workspace has no linter configured (no ESLint in `app/`); typecheck is the static check |
-| Build (`vite build` + prerender) | **not run** (time and load); typecheck clean. Run `npm run build -w @seo/web` before merging |
+| Build (`npm run build -w @seo/web`: tsc + vite + SSR + prerender) | **passes**: 126 pages + 404 prerendered |
 | axe-core in the browser, CLS, screenshots, timed key tasks | **not run**: lost in the reboot (section 3). Token-level contrast is enforced by `ux-a11y.test.ts` |
 | Independent review | done (skeptical reviewer, code only): 2 blocking (tests depending on deferred code; Technical score explanation lost with the tile) and 4 should-fix (link text, Crawlers header shift, abbreviation split, duplicate download names) found; **all fixed except duplicate accessible names on list download buttons** (the callers are in deferred `ContentPage.tsx` / Reports list: pass `context` when applying `comp.patch`) |
 | Secret scan of the diff | clean |
 | Copy rules (no em dash, curly quotes, ellipsis character) | checked by the reviewer and `ux-copy.test.tsx` |
+
+
+PR: https://github.com/Abdul-Muqadim2000/n8n-seo-agent/pull/78 (merge after #77; clean on top of #77 and on main, no shared files). CI "dependency review" fails on #77 too and this PR changes no package file: not caused by this branch.
