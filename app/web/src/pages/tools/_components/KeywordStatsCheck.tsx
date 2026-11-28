@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DifficultyBadge } from '@/components/site/keyword';
 import { useOrgCtx } from '@/lib/context';
-import { formatCredits } from '@/lib/credits';
 import { PRICES } from '@/lib/prices';
 import { useAssessKeyword } from '@/lib/queries';
 import { fmtDate } from '@/lib/utils';
@@ -12,6 +11,7 @@ import { ApiRequestError, errorMessage, isConfirmCancelled } from '@/lib/api';
 import { Callout } from '@/components/ui/feedback';
 import { CreditRefusal, isCreditRefusal } from '@/components/site/CreditRefusal';
 import { WarnLine } from '@/pages/site/_components/pipeline/home';
+import { creditCost } from '@/lib/credit-format';
 
 /**
  * Owner ask 2026-11-12: wherever a client types a keyword they should see how many people search it before they spend on it. On the
@@ -63,7 +63,7 @@ export function KeywordStatsCheck({ siteId, keyword, country }: { siteId: string
           {r.navigational && <WarnLine className="mt-2">People who search it are looking for one particular company or website.</WarnLine>}
           {r.fit === 0 && <WarnLine className="mt-2">This looks outside your business: pages far from what you sell rank poorly.</WarnLine>}
           {r.alternatives.length > 0 && <p className="mt-2 text-xs text-ink-3">Keywords to consider instead: {r.alternatives.slice(0, 5).join(', ')}.</p>}
-          <p className="mt-2 text-xs text-ink-3">{shown!.cached ? `Checked on ${fmtDate(shown!.createdAt)}: shown again for free.` : `Checked just now (${formatCredits(shown!.credits)}).`}</p>
+          <p className="mt-2 text-xs text-ink-3">{shown!.cached ? `Checked on ${fmtDate(shown!.createdAt)}: shown again for free.` : `Checked just now (${creditCost(shown!.credits)}).`}</p>
         </div>
       )}
       {!r && assess.error != null && !isConfirmCancelled(assess.error) && (

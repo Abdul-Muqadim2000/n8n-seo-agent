@@ -1,6 +1,5 @@
 import { useEngineCal } from '@/lib/engine-cal';
 import { PRICES, runCost, runMinutes } from '@/lib/prices';
-import { quoteLabel } from '@/lib/credits';
 import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { ArrowRight, CheckCircle2, Clock, Coins, Compass, Globe, History, Lock, PackageCheck, PenLine, Plus, Radar, Settings, Sparkles, Telescope, TriangleAlert, Wrench } from 'lucide-react';
@@ -18,6 +17,7 @@ import { Select } from '@/components/ui/field';
 import { PageHeader } from '@/components/ui/misc';
 import { CountUp, HeroLink, HeroNextStep, HeroStat, IconTile, Stagger, SummaryHero } from '@/components/insight';
 import { CATEGORY_ICON, ModeGlyph } from '@/components/reports/meta';
+import { quoteCost } from '@/lib/credit-format';
 
 /** Typical price per mode in credits, as a range where the options change it. Every figure comes from the shared cost table (R99). */
 const COST_TEXT: Partial<Record<ModeId, () => string>> = {
@@ -266,7 +266,7 @@ function ToolCard({ info, site, recommended }: { info: ModeInfo; site: Site | nu
   const tab = SETTINGS_TAB[info.id];
   const verified = !!site?.verifiedAt;
   const usd = runCost(info.id);   // D-2: the form's own figure, not the shipped MODES[].costUsd
-  const cost = COST_TEXT[info.id]?.() ?? (usd > 0 ? `about ${quoteLabel(usd)}` : 'Free');   // credits (app/docs/CREDITS.md): the quote
+  const cost = COST_TEXT[info.id]?.() ?? (usd > 0 ? quoteCost(usd, { approx: true }) : 'Free');   // credits (app/docs/CREDITS.md): the quote
 
   let action;
   let opens = false; // the action is a link (styling only: hover lift, glyph highlight)
