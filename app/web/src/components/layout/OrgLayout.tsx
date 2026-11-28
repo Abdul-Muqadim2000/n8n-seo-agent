@@ -53,6 +53,8 @@ import { CollapsePanel } from '../insight/disclosure';
 import { Brand, pageTitle } from './Brand';
 import { rememberOrg } from './HomeRedirect';
 import { ThemeMenu } from './ThemeMenu';
+import { AdvancedNavGroup } from './AdvancedNavGroup';
+import { ADVANCED_COMPANY_PAGES, ADVANCED_SITE_PAGES, useAdvancedNav } from '@/lib/nav-advanced';
 import { useDocumentTitle, useScrolled } from './useDocumentTitle';
 
 type IconType = ComponentType<{ className?: string }>;
@@ -327,6 +329,9 @@ function Sidebar({ onClose }: { onClose: () => void }) {
   // FX-A (review UX M1): a paused (kill switch) On website keeps its two links; the pages say "paused", never "rolling out"
   const kiQ = useKi(org.id, site?.verifiedAt ? site.id : null, !isClientRole(role)).data;
   const kiVisible = !!kiQ?.visible || !!kiQ?.killed;
+  // UX-5: the simple sidebar (flag on and this person's "Show advanced pages" off) folds the expert pages into an Advanced group
+  const adv = useAdvancedNav();
+  const companyPage = useLocation().pathname.slice(`/o/${org.id}/`.length).split('/')[0] ?? '';
 
   useEffect(() => {
     if (site) rememberSite(org.id, site.id);
@@ -404,19 +409,23 @@ function Sidebar({ onClose }: { onClose: () => void }) {
       >
         {site && (
           <NavGroup title="Website">
-            <SiteNavList orgId={org.id} site={site} items={siteNavFor(kiVisible)} />
+            <SiteNavList orgId={org.id} site={site} items={siteNavFor(kiVisible)} simple={adv.simple} />
           </NavGroup>
         )}
         <NavGroup title="Company">
           <NavItem to={paths.tools(org.id)} icon={Wrench}>
             Run an analysis
           </NavItem>
-          <NavItem to={paths.runs(org.id)} icon={ListChecks}>
-            Runs
-          </NavItem>
-          <NavItem to={paths.reports(org.id)} icon={FileText}>
-            Reports
-          </NavItem>
+          {!adv.simple && (
+            <>
+              <NavItem to={paths.runs(org.id)} icon={ListChecks}>
+                Runs
+              </NavItem>
+              <NavItem to={paths.reports(org.id)} icon={FileText}>
+                Reports
+              </NavItem>
+            </>
+          )}
           {/* G5: an agency's clients; a client workspace's approvals */}
           {org.kind === 'agency' && (
             <NavItem to={paths.clients(org.id)} icon={Briefcase}>
@@ -435,6 +444,16 @@ function Sidebar({ onClose }: { onClose: () => void }) {
             <NavItem to={paths.admin} icon={Shield}>
               Platform admin
             </NavItem>
+          )}
+          {adv.simple && (
+            <AdvancedNavGroup id="advanced-company" pages={['Runs', 'Reports']} active={ADVANCED_COMPANY_PAGES.includes(companyPage)}>
+              <NavItem to={paths.runs(org.id)} icon={ListChecks}>
+                Runs
+              </NavItem>
+              <NavItem to={paths.reports(org.id)} icon={FileText}>
+                Reports
+              </NavItem>
+            </AdvancedNavGroup>
           )}
         </NavGroup>
         {can('member') && (
@@ -720,9 +739,12 @@ function writeNavOpen(group: string, open: boolean) {
  * current page opens; the others keep the state the person left them in (remembered per browser). A page whose work is off for this
  * website stays listed, muted, with "Off" (read from the website's settings; a read error or no read mutes nothing).
  */
-function SiteNavList({ orgId, site, items }: { orgId: string; site: Site; items: SiteNavEntry[] }) {
+function SiteNavList({ orgId, site, items: all, simple }: { orgId: string; site: Site; items: SiteNavEntry[]; simple?: boolean }) {
   const loc = useLocation();
   const current = sitePageOf(loc.pathname);
+  // UX-5: in the simple sidebar the expert pages leave their groups for the Advanced group at the bottom
+  const items = simple ? all.filter((n) => !ADVANCED_SITE_PAGES.includes(n.to)) : all;
+  const advanced = simple ? all.filter((n) => ADVANCED_SITE_PAGES.includes(n.to)) : [];
   const nav = siteNavSections(items, current);
   // CR26 fix round (review M6): one small cached read of the four switches (not the whole settings), per website
   const switches = useNavSwitches(orgId, site.id, !!site.verifiedAt);
@@ -758,6 +780,11 @@ function SiteNavList({ orgId, site, items }: { orgId: string; site: Site; items:
         </NavSection>
       ))}
       {nav.settings.map(item)}
+      {advanced.length > 0 && (
+        <AdvancedNavGroup id="advanced" pages={advanced.map((n) => n.label)} active={advanced.some((n) => n.to === current)}>
+          {advanced.map(item)}
+        </AdvancedNavGroup>
+      )}
     </>
   );
 }

@@ -5,6 +5,7 @@
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Ban, FileText, FileUp, FlaskConical, Library, Megaphone, MessageSquareQuote, Route, ShoppingBag, Sigma, Trophy, Upload, Users } from 'lucide-react';
+import { RateWithMethod } from '@/components/insight/verdict';
 import {
   AI_IMPORT_SOURCE_LABEL,
   AI_SENTIMENT_EARLY,
@@ -232,7 +233,8 @@ export function SentimentPanel2({ sentiment }: { sentiment: AiSentimentPanel }) 
       )}
       <p className="text-sm text-ink">
         Net sentiment <span className="font-display text-xl font-semibold">{sentiment.net != null ? (sentiment.net > 0 ? '+' : '') + sentiment.net.toFixed(0) : '-'}</span>
-        {r && <span className="ml-2 text-xs text-ink-3">95% range {sentiment.netLo!.toFixed(0)} to {sentiment.netHi!.toFixed(0)}</span>}
+        {/* UX-4: the range sits in the info tip (simplify off: inline, as before) */}
+        {r && <RateWithMethod rate={null} inline={<span className="ml-2 text-xs text-ink-3">95% range {sentiment.netLo!.toFixed(0)} to {sentiment.netHi!.toFixed(0)}</span>} method={`95% range ${sentiment.netLo!.toFixed(0)} to ${sentiment.netHi!.toFixed(0)}: where the true figure most likely lies.`} />}
       </p>
       {sentiment.note && <p className="mt-1 text-xs text-ink-3">{sentiment.note}</p>}
       {sentiment.unreadNote && <p className="mt-1 text-xs text-ink-3">{sentiment.unreadNote}</p>}

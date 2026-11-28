@@ -16,6 +16,7 @@ import { Card } from '@/components/ui/card';
 import { Callout, EmptyState } from '@/components/ui/feedback';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { CopyButton, Delta, ExternalLink, KeyValue, PageHeader } from '@/components/ui/misc';
+import { simplifyOn } from '@/lib/flags';
 import { Collapsible, CountUp, DistributionBar, HeroStat, IconTile, InfoTip, InsightItem, MetricCard, ScoreRing, SEQ, Stagger, SummaryHero, type IconTileTone } from '@/components/insight';
 import { Dialog } from '@/components/ui/overlay';
 import { Tab, TabList, TabPanel, Tabs } from '@/components/ui/tabs';
@@ -542,7 +543,7 @@ function LinkTabs({ d, live }: { d: BacklinksData; live: BacklinkRef[] }) {
         <RefTable rows={sending} empty="No link sent a visit in GA4 over the past year (or GA4 is not connected)." sortKey="visits" />
       </TabPanel>
       <TabPanel value="spammy">
-        <LinkTable rows={d.report?.spammy ?? []} empty="No spammy links found." />
+        <SpamLinks rows={d.report?.spammy ?? []} />
         {(d.report?.spammy.length ?? 0) > 0 && (
           <p className="mt-2 text-xs text-ink-3">
             <ShieldAlert className="mr-1 inline size-3.5" aria-hidden />
@@ -551,6 +552,16 @@ function LinkTabs({ d, live }: { d: BacklinksData; live: BacklinkRef[] }) {
         )}
       </TabPanel>
     </Tabs>
+  );
+}
+
+/** UX-8: the spam links are one calm line ("N spam links ignored. No action needed.") that opens the list; counts are the same rows as before. */
+export function SpamLinks({ rows }: { rows: BacklinkLink[] }) {
+  if (!simplifyOn() || !rows.length) return <LinkTable rows={rows} empty="No spammy links found." />;
+  return (
+    <Collapsible label={`${rows.length.toLocaleString('en-US')} spam ${rows.length === 1 ? 'link' : 'links'} ignored. No action needed. Show the list`} openLabel="Hide the list" contentClassName="pt-3">
+      <LinkTable rows={rows} empty="No spammy links found." />
+    </Collapsible>
   );
 }
 

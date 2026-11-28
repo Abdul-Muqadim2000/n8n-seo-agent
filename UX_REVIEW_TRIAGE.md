@@ -4,7 +4,9 @@ Source: "Alaventra UI/UX Review" (Nov 28, 2026, @DevaiconDeveloper3). It is not 
 `~/Downloads/Alaventra UI UX Improvments.md`. Branch `fix/ux-review-2026-11-28` (worktree `../alaventra-ux-review`), from `main`
 2758eb0c. Presentation only: no API, billing, engine, metric calculation or schema change. File log: `SESSION_NOTES_UX_REVIEW.md`.
 
-_Status: done for this session (2026-11-28 12:40 UTC). Shipped in this branch: shared components + the parts in files no other session is editing; everything else is in `ux-review-deferred/` (section 4)._
+_Status (2026-11-28 21:40 UTC): PR #78 merged after #77 and deployed (Vercel). The deferred patches of section 4 are now APPLIED on branch `fix/ux-review-deferred-2026-11-28` (follow-up PR): the `ux-review-deferred/` folder is removed there; two merges were resolved by hand (SearchPage keeps the metrics layer's `changePct` values; ki/common keeps both new imports), the compact missing-data note now says "Run it again to read the rest" to match TR28-E, and list Download buttons are named per report. Full web suite 69 files / 603 passed / 0 skipped; build passes._
+
+_Earlier status: done for this session (2026-11-28 12:40 UTC). Shipped in this branch: shared components + the parts in files no other session is editing; everything else is in `ux-review-deferred/` (section 4)._
 
 ## How this was evaluated
 

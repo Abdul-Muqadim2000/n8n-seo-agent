@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { compactNumber, healthLabelFor, isInternalKey, keyLabel, plural, technicalGrade, valueLabel, type Report } from '@seo/shared';
 import { cn } from '@/lib/utils';
+import { COPY } from '@/lib/copy';
 import { StatusBadge } from '@/components/ui/badge';
 import { VerdictBadge } from './kit';
 
@@ -166,7 +167,7 @@ export function ReportSummaryLine({ report, className }: { report: Report; class
         nm(s, 'competitors') != null && `${nm(s, 'competitors')} competitor${nm(s, 'competitors') === 1 ? '' : 's'} found`,
         nm(s, 'listings') ? `${nm(s, 'listings')} list${nm(s, 'listings') === 1 ? '' : 's'} to join` : null,
         nm(s, 'clusters') != null && `${nm(s, 'clusters')} topic${nm(s, 'clusters') === 1 ? '' : 's'}`,
-        nm(s, 'striking') ? `${nm(s, 'striking')} just off page one` : null,
+        nm(s, 'striking') ? COPY.reports.strikingCount(nm(s, 'striking') as number) : null,
         nm(s, 'gaps') ? `${nm(s, 'gaps')} gap${nm(s, 'gaps') === 1 ? '' : 's'}` : null,
         nm(s, 'plan') ? `${nm(s, 'plan')} step${nm(s, 'plan') === 1 ? '' : 's'} in the plan` : null,
       );

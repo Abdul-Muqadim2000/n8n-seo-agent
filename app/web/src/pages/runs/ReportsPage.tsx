@@ -194,7 +194,7 @@ function ReportRow({ report }: { report: Report }) {
       </div>
       {report.files.length > 0 && (
         <div className="relative z-[1] pl-12 sm:max-w-[45%] sm:pl-0">
-          <FileChips files={report.files.filter((f) => !f.field.startsWith('fix_pack.files['))} compact max={4} />
+          <FileChips files={report.files.filter((f) => !f.field.startsWith('fix_pack.files['))} compact max={4} context={report.title} />
         </div>
       )}
     </div>

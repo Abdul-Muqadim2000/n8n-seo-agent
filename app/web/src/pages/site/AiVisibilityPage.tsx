@@ -31,7 +31,8 @@ import { AiRankSection, AiRankShadowPanel } from './_components/ai-rank';
 import { useOrgCtx } from '@/lib/context';
 import { Chips, DataGate, FillHeight, MetricSwitch, Kind, Panel, SectionHeading, ToolButton, YesNo, useSitePage } from './_components/kit';
 import { lastTwo, pct, sortByDate, timeAxisFormat, urlPath } from './_components/format';
-import { AiDelta, aiHeadline, compareNote } from './_components/ai-compare';
+import { AiDelta, aiHeadline, aiNamedHint, compareNote } from './_components/ai-compare';
+import { simplifyOn } from '@/lib/flags';
 import { ChartTitle, DashSkeleton, FigureTile, HeroEyebrow, RankedBars } from './_components/visuals';
 
 export default function AiVisibilityPage() {
@@ -116,6 +117,9 @@ function AiBody({ d, refetching, filter, setFilter, clearFilter }: { d: AiData; 
   // A8: the period the rates were counted over, as the run records it
   const period = aiWindowLabel(cmp);
   const runNote = L ? (P ? `Run of ${fmtDate(L.checkedAt)}, rates counted over ${period}. ${compareNote(cmp, fmtDate) ?? ''} AI answers vary between asks: read a change against the 95% range.` : `First run, ${fmtDate(L.checkedAt)}: changes appear from the next comparable run.`) : null;
+  // UX-4: the hero says the run and, when there is no comparison, why; the method (95% range, the test) stays in the info tips
+  const runPlain = L && P && simplifyOn() ? `Run of ${fmtDate(L.checkedAt)}, rates counted over ${period}.${cmp && !cmp.comparable ? ` ${cmp.reason}` : ''}` : runNote;
+  const namedHint = L ? aiNamedHint(L, period) : null;
   const engines = d.latest?.engines ?? [];
   const askedBrand = engines.filter((e) => e.knowsBrand != null);
   const knownBrand = askedBrand.filter((e) => e.knowsBrand).length;
@@ -156,18 +160,18 @@ function AiBody({ d, refetching, filter, setFilter, clearFilter }: { d: AiData; 
           </HeroEyebrow>
         }
         title={aiHeadline(L?.mentionRate ?? null, cmp, reportCurrent ? brief?.headline : undefined)}
-        description={L ? ((reportCurrent ? brief?.headline : undefined) ?? runNote ?? undefined) : undefined}
+        description={L ? ((reportCurrent ? brief?.headline : undefined) ?? runPlain ?? undefined) : undefined}
         aside={d.report && reportCurrent && d.report.actions.length > 0 ? <AiNextStep actions={d.report.actions} inputs={aiInputsOf(d, site.country)} /> : undefined}
         stats={
           L ? (
             <>
               <HeroStat
                 label="Named in answers"
-                info={runNote}
+                info={simplifyOn() && namedHint?.method ? <>{runNote} {namedHint.method}.</> : runNote}
                 value={L.mentionRate == null ? <span className="text-base">Not measured</span> : <CountUp value={L.mentionRate} format={(v) => pct(v)} />}
                 delta={<AiDelta compare={cmp} metric="named_rate" />}
                 trend={<Sparkline data={runs.map((r) => ({ v: r.mentionRate }))} dataKey="v" />}
-                hint={L.ciNamed ? `95% range ${pct(L.ciNamed[0], 0)} to ${pct(L.ciNamed[1], 0)} · ${compactNumber(L.samples)} answers, ${period}` : L.mentionLo != null && L.mentionHi != null ? `95% range ${pct(L.mentionLo, 0)} to ${pct(L.mentionHi, 0)} · ${compactNumber(L.samples)} answers, ${period}` : `of ${compactNumber(L.answers)} answers to ${L.prompts} questions`}
+                hint={simplifyOn() && namedHint ? namedHint.hint : L.ciNamed ? `95% range ${pct(L.ciNamed[0], 0)} to ${pct(L.ciNamed[1], 0)} · ${compactNumber(L.samples)} answers, ${period}` : L.mentionLo != null && L.mentionHi != null ? `95% range ${pct(L.mentionLo, 0)} to ${pct(L.mentionHi, 0)} · ${compactNumber(L.samples)} answers, ${period}` : `of ${compactNumber(L.answers)} answers to ${L.prompts} questions`}
               />
               <HeroStat
                 label="Share of voice"

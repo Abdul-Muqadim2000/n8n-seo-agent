@@ -44,6 +44,7 @@ import { PageHeader } from '@/components/ui/misc';
 import { Tab, TabList, TabPanel, Tabs } from '@/components/ui/tabs';
 import { SitemapAccessLine } from '@/components/site/MonitorSettingsFields';
 import { toastError } from '@/lib/api';
+import { ShowAllList } from '@/components/ui/show-all';
 import { useAskedGoogle, useIndexing, useIndexingHistory, useIndexingPages, usePageType } from '@/lib/queries';
 import { paths } from '@/lib/paths';
 import { fmtDay } from '@/lib/utils';
@@ -878,8 +879,14 @@ function UpdatesPanel({ events, impacts, rolling }: { events: GoogleEvent[]; imp
         </div>
       )}
       {events.length > 0 ? (
-        <ul className="divide-y divide-line border-t border-line">
-          {events.map((e) => (
+        <ShowAllList
+          as="ul"
+          items={events}
+          limit={2}
+          noun="updates"
+          className="divide-y divide-line border-t border-line"
+          toggleClassName="mx-5 mb-3"
+          render={(e) => (
             <InsightItem
               key={e.id}
               tone={e.status === 'rolling_out' ? 'warning' : 'neutral'}
@@ -890,8 +897,8 @@ function UpdatesPanel({ events, impacts, rolling }: { events: GoogleEvent[]; imp
               action={e.url ? <a className="text-[13px] text-accent-text underline" href={e.url} target="_blank" rel="noreferrer">Google&apos;s notice</a> : undefined}
               actionPosition="side"
             />
-          ))}
-        </ul>
+          )}
+        />
       ) : (
         <p className="border-t border-line px-5 py-4 text-[13px] text-ink-3">No core or spam update was announced in the period we keep.</p>
       )}

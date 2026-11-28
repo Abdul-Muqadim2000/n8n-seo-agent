@@ -15,6 +15,7 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/feedback';
 import { Select } from '@/components/ui/field';
 import { Delta, PageHeader, scoreTone } from '@/components/ui/misc';
+import { simplifyOn } from '@/lib/flags';
 import { CountUp, DisclosureButton, DistributionBar, HeroStat, IconTile, InfoTip, InsightItem, MetricCard, ScoreRing, Stagger, SummaryHero, type IconTileTone } from '@/components/insight';
 import { DataTable, type Column } from '@/components/ui/table';
 import { TicketButton, useTicketStates } from '@/components/site/TicketButton';
@@ -148,6 +149,7 @@ function Technical({ d, refetching }: { d: TechnicalData; refetching: boolean })
         aside={
           <div className="flex items-center gap-4 md:flex-col md:gap-2">
             <ScoreRing label={label} value={sel.healthScore} display={<CountUp value={sel.healthScore} />} suffix="/100" size={112} />
+            {simplifyOn() && <InfoTip label={`About ${label.toLowerCase()}`}>{`${TECHNICAL_HEALTH_LINE} 90 and above is excellent, 75 good, 60 needs improvement, below 60 poor.`}</InfoTip>}
             <span className="text-sm font-medium text-on-ink">{grade}</span>
           </div>
         }
@@ -163,8 +165,9 @@ function Technical({ d, refetching }: { d: TechnicalData; refetching: boolean })
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
-        <MetricCard
+      {/* UX-8: the score is in the hero ring, its change in the hero stats and its history in the chart below; the fourth copy is a tile */}
+      <div className={cn('grid grid-cols-2 gap-3', simplifyOn() ? 'xl:grid-cols-4' : 'lg:grid-cols-3 xl:grid-cols-5')}>
+        {!simplifyOn() && <MetricCard
           label={label}
           icon={<Gauge />}
           tone={tone === 'accent' ? 'blue' : tone}
@@ -184,7 +187,7 @@ function Technical({ d, refetching }: { d: TechnicalData; refetching: boolean })
               {prev ? `change vs ${fmtDate(prev.auditedAt)}` : 'first audit'}
             </span>
           }
-        />
+        />}
         <MetricCard
           label="Issues found"
           icon={<ListChecks />}

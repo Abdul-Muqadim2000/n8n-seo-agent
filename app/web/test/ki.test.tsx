@@ -317,9 +317,10 @@ describe('the Keyword research page', () => {
   const summary = kiKeywordsOf({ rows: KWS, total: 4, plan: [{ action_id: 'a1', kind: 'refresh', title: 'Improve your ERP page', why: 'You are #14 and 2 competitors rank on page one', target: `https://${D}/erp`, credits: 40 }] });
   const page = (f = KI_KW_FILTER_EMPTY, o = overview()) => text(wrap(<Keywords o={o} summary={summary} table={summary} tableLoading={false} tableError={null} gaps={GAPS} filter={f} onFilter={() => {}} />));
   it('answers first, then the plan, topics with verdict / score range / sources / page, striking, questions, every search', () => {
+    // the score's likely range moved into an info tip (UX-29): checked in ux-copy.test.tsx ("keeps the range in a tip")
     const t = page();
     expect(t).toContain('You can win 1 topic soon, and 1 more in a few months.');
-    for (const s of ['Your plan', 'Improve your ERP page', 'about 40 credits', 'Improve this page', 'Topics', 'Ready to hire', 'Go', 'Takes a few months', 'Not for you', 'looking for a job', '55, likely 47 to 63', '2 sources', 'Improve your page novaand-demo.com/erp', 'Just off page one', 'Buyer questions', 'How much does erp cost in dubai?', 'Add to my AI questions', 'Every search', 'Download CSV', 'Part of the last reading is missing', 'search volumes'])
+    for (const s of ['Your plan', 'Improve your ERP page', 'about 40 credits', 'Improve this page', 'Topics', 'Ready to hire', 'Go', 'Takes a few months', 'Not for you', 'looking for a job', '55', '2 sources', 'Improve your page novaand-demo.com/erp', 'Just off page one', 'Buyer questions', 'How much does erp cost in dubai?', 'Add to my AI questions', 'Every search', 'Download CSV', 'Search volumes could not be read in the last run', 'Run it again to read the rest'])
       expect(t, s).toContain(s);
     expect(t).not.toContain('Coming soon');
     expect(t).not.toMatch(NO_FORMS);

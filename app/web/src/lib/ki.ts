@@ -591,16 +591,30 @@ const SECTION_WORDS: Record<string, string> = {
 };
 export const kiSectionWords = (key: string): string => SECTION_WORDS[key.toLowerCase()] ?? SECTION_WORDS[key.toLowerCase().replace(/_.*/, '')] ?? 'one part of the reading';
 
-/** A partial run in calm words (null when nothing is missing). */
-export function kiPartialNote(run: KiRunInfo | undefined): string | null {
+/** What a partial run could not read ("search volumes", "a, b and c"), or null when nothing is missing. */
+export function kiPartialWhat(run: KiRunInfo | undefined): string | null {
   if (!run) return null;
   const miss = run.sections.filter((s) => s.state === 'missing' || s.state === 'partial');
   if (!miss.length && run.status !== 'partial') return null;
   const parts = [...new Set(miss.map((s) => kiSectionWords(s.key)))];
   // review UX L8: "search volumes and your Search Console searches", "a, b and c"
-  const what = parts.length ? kiAnd(parts) : 'part of the reading';
+  return parts.length ? kiAnd(parts) : 'part of the reading';
+}
+
+/** A partial run in calm words (null when nothing is missing). */
+export function kiPartialNote(run: KiRunInfo | undefined): string | null {
+  const what = kiPartialWhat(run);
+  if (!what) return null;
   // TR28-E (M17): nothing runs it again by itself yet, so the note says who does
   return `We could not read ${what} this time. Everything else is shown. Run it again to read the rest. You were only charged for what was read.`;
+}
+/**
+ * UX-7: the partial-reading note is a full banner while the reading is under 24 hours old, then a compact one-line note (the gap is
+ * still said, never hidden). No timestamp: full, as before.
+ */
+export function kiPartialDisplay(run: KiRunInfo | undefined, now = Date.now()): 'full' | 'compact' {
+  const at = Date.parse(run?.finishedAt ?? run?.startedAt ?? '');
+  return Number.isFinite(at) && now - at >= 864e5 ? 'compact' : 'full';
 }
 /** "a", "a and b", "a, b and c" */
 export const kiAnd = (parts: readonly string[]): string => (parts.length <= 1 ? parts[0] ?? '' : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`);
@@ -706,6 +720,11 @@ export function kiScoreText(score: number | null, low: number | null, high: numb
   if (score == null) return '-';
   const s = Math.round(score);
   return low != null && high != null && Math.round(low) !== Math.round(high) ? `${s}, likely ${Math.round(low)} to ${Math.round(high)}` : String(s);
+}
+
+/** The likely range of a score as [low, high], or null when there is none to show (same rounding as kiScoreText). */
+export function kiScoreRange(low: number | null, high: number | null): [number, number] | null {
+  return low != null && high != null && Math.round(low) !== Math.round(high) ? [Math.round(low), Math.round(high)] : null;
 }
 
 /** The CSV the server builds for a list, with the filter set on the page (same-origin GET with the session cookie). */

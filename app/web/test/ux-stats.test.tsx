@@ -116,8 +116,7 @@ describe('AI visibility: the verdict leads, the 95% range is one step away', () 
     const noise = aiCompareInterim(side(4.4, '2026-10-19T07:00:00Z'), side(4, '2026-10-12T07:00:00Z'));
     expect(aiHeadline(4.4, noise)).toBe("You're named in 4.4% of AI answers, no real change");
   });
-  // enable with ux-review-deferred/stats.patch
-  it.skip('the AI visibility report: "No real change", no range in the visible card, a tip to reach it', () => {
+  it('the AI visibility report: "No real change", no range in the visible card, a tip to reach it', () => {
     const r = report('ai_visibility', {
       metrics: { mention_rate: 4.4, mention_ci: [1.3, 13.4], samples: 90, answered: 90, mentioned: 4, citation_rate: 2, share_of_voice: 5, delta: { mention_rate: 0.4, significant: false } },
       questions: [], engines: {},

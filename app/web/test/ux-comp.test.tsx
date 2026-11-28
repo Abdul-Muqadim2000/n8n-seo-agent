@@ -191,8 +191,7 @@ describe('copy and the way back', () => {
     expect(t).toContain('Make the final version again (free)');
     expect(t).not.toContain('Make it again');
   });
-  // enable with ux-review-deferred/comp.patch
-  it.skip('a report opened from Content offers "Back to Content"; other state is ignored', () => {
+  it('a report opened from Content offers "Back to Content"; other state is ignored', () => {
     expect(backFrom({ back: { to: '/o/a/sites/b/content', label: 'Back to Content' } })).toEqual({ to: '/o/a/sites/b/content', label: 'Back to Content' });
     expect(backFrom({ back: { to: 'https://evil.example', label: 'x' } })).toBeNull();
     expect(backFrom(null)).toBeNull();
