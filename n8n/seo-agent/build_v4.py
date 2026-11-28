@@ -15510,5 +15510,7 @@ def _tr28e_checks():
     assert pa and 'banking procurement communication' in pa[0]['parameters']['jsCode'], 'section 218: Parse AI Answers does not inline the TR28-E label words'
     _sz = {f: os.path.getsize(os.path.join(HERE0, 'workflows', f)) for f in ('SEO_Agent_v4.json', 'SEO_Agent_AI_Visibility.json', 'SEO_Agent_AI_Pulse.json', 'SEO_Agent_AI_Pilot.json')}
     assert all(v < 15_500_000 for v in _sz.values()), 'section 218: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
+    am = [n for n in w['nodes'] if n['name'] == 'AI Metrics']
+    assert am and "(it.engines.length === 1 ? ' states this' : ' state this')" in am[0]['parameters']['jsCode'], 'section 218 (TR28 L2): one engine "state this" again'
     print('TR28-E (section 218): labels AI answers use are never competitors (HEADING_WORDS); sizes ' + str(_sz))
 _tr28e_checks()
