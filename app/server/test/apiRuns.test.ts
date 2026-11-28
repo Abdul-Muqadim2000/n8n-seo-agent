@@ -34,6 +34,7 @@ vi.mock('../src/services/apiKeys', () => ({
     return null;
   }),
   creatorMembership: vi.fn(async (_org: string, userId: string | null) => (userId === 'user-1' && st.membership ? { user: { id: 'user-1', name: 'Dana', email: 'dana@example.com' }, role: st.membership.role } : null)),
+  creatorStanding: vi.fn(async (_org: string, userId: string | null) => (userId === 'user-1' && st.membership ? 'active' : 'gone')),
   createKey: vi.fn(),
   listKeys: vi.fn(),
   revokeKey: vi.fn(),

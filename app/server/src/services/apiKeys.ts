@@ -111,6 +111,15 @@ export async function creatorMembership(orgId: string, userId: string | null): P
   return r && creatorCanAct({ suspendedAt: r.user.suspendedAt, deactivatedAt: r.deactivatedAt }) ? { user: r.user, role: r.role as Role } : null;
 }
 
+/** LR28-B (M1): may a key still act (and read) for its creator? 'suspended' (admin panel), 'gone' (left the company, switched off by the
+ *  identity provider, deleted), else 'active'. The read path (routes/apiV1.ts v1Ctx) refuses anything but 'active'. */
+export async function creatorStanding(orgId: string, userId: string | null): Promise<'active' | 'suspended' | 'gone'> {
+  if (await creatorMembership(orgId, userId)) return 'active';
+  if (!userId) return 'gone';
+  const u = await db.query.users.findFirst({ where: eq(schema.users.id, userId), columns: { suspendedAt: true } }).catch(() => undefined);
+  return u?.suspendedAt ? 'suspended' : 'gone';
+}
+
 /** LR28-B (M1): a key acts for its creator only while the creator may act: not suspended (admin panel) and not switched off by the
  *  company's identity provider (SCIM `deactivated_at`, which already locks the person's own sessions out in orgAccess). */
 export function creatorCanAct(m: { suspendedAt: Date | null; deactivatedAt: Date | null }): boolean {

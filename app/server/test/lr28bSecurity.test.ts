@@ -24,7 +24,7 @@ vi.mock('../src/db', async () => {
 });
 
 const { acceptInvitation } = await import('../src/services/invitations');
-const { creatorMembership, creatorCanAct } = await import('../src/services/apiKeys');
+const { creatorMembership, creatorCanAct, creatorStanding } = await import('../src/services/apiKeys');
 
 beforeEach(() => {
   st.updates = [];
@@ -57,6 +57,12 @@ describe('LR28-B M1: the API key creator', () => {
     st.selectRows = [];
     expect(await creatorMembership('org-1', 'user-1')).toBeNull();
     expect(await creatorMembership('org-1', null)).toBeNull();
+  });
+  it('standing: active, gone (switched off or never a member)', async () => {
+    st.selectRows = [{ user: user(null), role: 'viewer', deactivatedAt: null }];
+    expect(await creatorStanding('org-1', 'user-1')).toBe('active');
+    st.selectRows = [{ user: user(null), role: 'viewer', deactivatedAt: new Date() }];
+    expect(await creatorStanding('org-1', null)).toBe('gone');
   });
   it('one rule', () => {
     expect(creatorCanAct({ suspendedAt: null, deactivatedAt: null })).toBe(true);
