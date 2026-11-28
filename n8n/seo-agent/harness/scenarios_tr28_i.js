@@ -23,5 +23,9 @@ module.exports = async (ctx) => {
     check('TR28I1 the note says how many searches were left to Link building', /3 searches .*Link building/.test(kp.note), kp.note);
     const few = LRU.kiPool({ mode: 'on', killed: false, rows: rows.slice(0, 4), runs, market: 'AE-en' });
     check('TR28I1 too few left: the ladder keeps its own research and still says why', !few.used && few.reason === 'too_few' && /Link building/.test(few.note), JSON.stringify(few));
+    check('TR28I1 review M4: the listed searches travel in every answer, so the fallback research drops them too', JSON.stringify(few.listed) === JSON.stringify(['software development agency', 'software development companies in dubai', 'software development services in dubai'])
+      && kp.listed.length === 3, JSON.stringify({ few: few.listed, kp: kp.listed }));
+    const lp = fs.readFileSync(path.join(__dirname, '..', 'v5', 'code', 'Ladder_Pool.js'), 'utf8');
+    check('TR28I1 review M4: Ladder Pool deletes the listed searches from its own pool', /for \(const k of \(Array\.isArray\(ki_pool\.listed\)[^\n]*pool\.delete\(/.test(lp), 'no listed filter in Ladder_Pool.js');
   });
 };
