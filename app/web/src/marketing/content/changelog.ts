@@ -35,6 +35,26 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 export const changelog: ChangelogEntry[] = [
   {
     date: '2026-11-28',
+    version: '4.22',
+    title: 'The same numbers on every page, and advice that never contradicts itself',
+    summary:
+      'Every page now shows the same figure for the same thing, from tracked keywords and positions to pages in Google, backlinks and AI visibility. Redirect advice is checked as one plan, so two steps can never send a page in a circle, and credits match what you get.',
+    highlights: [
+      'One figure everywhere: tracked keywords, ranking moves, searches close to page one, new searches, percent changes and the number of things to do are the same on the Overview, Rankings, Search and traffic, Recommendations, the Pipeline and your reports. Reports say which day their figures are from.',
+      'Pages in Google is one number with one percentage on the Overview, Technical health, Indexing and reports. A page that Google already shows in its results is counted as in Google, even while Google\'s own check is catching up.',
+      'Redirect advice is one plan for your website: every step is checked against the others and against the redirects you already have, so we never suggest two redirects that would send a page in a circle.',
+      'Credits match the work: a page run that ends without a page no longer keeps its page price, the Pipeline\'s monthly credit figures match the Credits page, and finished runs show what they really cost.',
+      'AI visibility counts your business once, so share of voice always adds up to 100%, and "names you" means an answer that says your name. Headings such as "Fixed-price" are no longer shown as competitors, and the Competitors page says how old its reading is.',
+      'Backlinks and Link building count the same sites on every screen, pitch texts never show leftover web code, a contact appears once, and quotes are real sentences from the page.',
+      'Website settings ask each question about your business once and use your newest answer. Your business profile must describe one office, and saving settings never drops a competitor you chose.',
+      'Keyword research shows one search volume per search and one topic count, a search for your own name is never suggested as a page, and a search best answered by getting listed goes to Link building instead of a new page.',
+      'Clearer wording across the app: times say "yesterday" when it was yesterday, counts use the right singular or plural, internal codes are no longer shown, and screen readers read each figure once.',
+    ],
+    features: ['site-tracking', 'index-coverage', 'ai-visibility', 'competitors', 'backlinks', 'link-building', 'keyword-research', 'keyword-ladders', 'reports'],
+    labels: ['Billing'],
+  },
+  {
+    date: '2026-11-28',
     version: '4.21',
     title: 'Links chosen for each page, and updates that are never stopped halfway',
     summary:
