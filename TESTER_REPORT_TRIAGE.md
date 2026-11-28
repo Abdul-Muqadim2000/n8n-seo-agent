@@ -208,6 +208,9 @@ session. Its worktrees (and merged agent worktrees older than 7 days) were remov
 
 ## 8. Merge plan
 - This branch is based on origin/main 2758eb0c, which has not moved; a PR to `main` merges without conflicts.
+- A parallel UX-review session pushed `fix/ux-review-2026-11-28` (also from 2758eb0c, not merged). A trial merge of it into this branch
+  (`git merge-tree`, 2026-11-28 ~16:40 UTC) is **clean**. That session kept 8 patches for files this branch edits apart (its session
+  notes, commit d284a28e): merge this branch first, then the UX branch, then apply its deferred patches on top and re-run the web suite.
 - Deploy together (engine + API + web), not on a cycle day, after a backup and a node diff of production against `main`
   (`feedback-engine-deploy-check-prod-first`). Engine workflows changed: main (+12.5 KB, 15,386,043 B of the 15.5 MB guard), Index
   Coverage, AI Visibility, AI Pulse, AI Pilot, Link Builder, AI Growth, Backlink Monitor, Site Tracker, Rank Tracker, Keyword
