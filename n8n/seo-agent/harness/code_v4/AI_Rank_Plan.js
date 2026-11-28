@@ -6969,7 +6969,7 @@ for (const g of gateSites) {
         if (i >= 0) sources[i] = x; else sources.push(x); } }
     const srcByKey = new Map(sources.map(x => [S0(x.url_key) || AIRF.urlKey(x.url), x]));
     // ---- D / E: candidates, scores, the choice ----
-    const candidates = ARL.candidates({ site: { ...site, hosts: ourHosts, prompts, pages: aiPages, gsc_pages: gscPages }, diag, sources, arms, stored_actions: storedA, settings: rank, now: nowMs }) || [];
+    const candidates0 = ARL.candidates({ site: { ...site, hosts: ourHosts, prompts, pages: aiPages, gsc_pages: gscPages }, diag, sources, arms, stored_actions: storedA, settings: rank, now: nowMs }) || [];
     // LIVE1 (2026-11-07): every placement (a pitch: sink prospect) passes the Link Builder's own vetting BEFORE the choice (OK.placementVet: its
     // stored verdicts, an earlier pitch to the same site, and its rules that need no page), so a refused or already-pitched list is never chosen
     // and the pitch slots go to the next candidates. A reachable contact is preferred; a contact form only is allowed and marked a manual step.
@@ -6991,6 +6991,15 @@ for (const g of gateSites) {
     const ownWhy = (c) => { if (c.lever === 'L06') { const u = S0((c.ref || {}).url) || S0(c.page_url); const st = u ? settleA(u) : null;
         return st && st.settling ? (st.changed_by === 'refresh_written' ? 'a new version of its page is written and waits to be published' + (st.until ? ' (at most until ' + st.until + ')' : '') : 'its page was published or improved on ' + st.since + ', so Google gets time to read it' + (st.until ? ' (until ' + st.until + ')' : '')) : ''; }
       const kw = normKw(c.keyword || (promptById.get(S0((c.ref || {}).prompt_id)) || {}).keyword); const at = kw ? kwAt.get(kw) : ''; return at ? 'a page for "' + kw + '" was written on ' + at + ': the Content Cadence writes a search again only after 90 days' : ''; };
+    // LR28-A (build section 214; production 2026-11-27, devaicon question q_0rb948x1w5zuz5, content log 79 = the client's Issue 4): the client
+    // took the Open edX question off the AI panel on 2026-10-27 ("the website no longer works on open edx"); AI ranking kept it in its core because
+    // it had named the client before (measuring it is fine), then CHOSE a step for it, and the Content Cadence wrote an Open edX page from it.
+    // A question that is off the panel (retired, off, refused, only proposed) is measured but never acted on: no page, no pitch, no fix.
+    const OFF_PANEL = new Set(['off', 'refused', 'retired', 'proposed']);
+    const offPanel = (pid) => { const p = promptById.get(S0(pid)); return !!p && (OFF_PANEL.has(S0(p.status || 'active').toLowerCase()) || !!S0(p.retired_at)); };
+    const qsOfC = (c) => (Array.isArray(c.questions) && c.questions.length ? c.questions : (c.ref && c.ref.prompt_id ? [c.ref.prompt_id] : [])).map(S0).filter(Boolean);
+    const candidates = candidates0.map(c => { const qs = qsOfC(c); if (c.refused || S0(c.sink) === 'protect' || !qs.length || !qs.every(offPanel)) return c;   // protecting a page that already names the client is no work
+      const p = promptById.get(qs[0]) || {}; return { ...c, refused: 'not acted on: the question was taken off your AI panel' + (S0(p.retire_reason) ? ' (' + S0(p.retire_reason).slice(0, 160) + ')' : '') }; });
     const vetted = candidates.map(c => { if (c.sink === 'ai_target' && !c.refused && ['L05', 'L06'].includes(c.lever)) { const w = ownWhy(c); return w ? { ...c, refused: 'not written this week: ' + w } : c; }
       if (c.sink !== 'prospect' || c.refused) return c; const url = S0((c.ref || {}).url); const src = url ? srcByKey.get(AIRF.urlKey(url)) || {} : {};
       const v = OK.placementVet({ url, domain: hostOf(url), title: S0(src.title), outreach: outreachSite, prospects: prospectsSite, competitors, ai_rivals: gp.rival_sources || [], topics: gp.topics || [], terms: site.services, contact_email: S0(src.contact_email), contact_url: S0(src.contact_url) });

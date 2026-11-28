@@ -298,7 +298,7 @@ return plans.map(p => {
     // shown follows it, so a regulator is official and the maker of the platform you build on is a maker, never a "site (PR target)"
     .map(x => { const t = targetOf(x); const kind = TARGET_KIND[t.as] || REFUSED_KIND[t.code] || x.kind; return { ...x, kind, target: { as: t.as, code: t.code, ok: t.ok, why: t.why } }; });
   const pages = new Map(); for (const r of ansAll) for (const u of String(r.our_urls || '').split(/\s+/).filter(Boolean)) { const x = pages.get(u) || { url: u, citations: 0, engines: new Set() }; x.citations++; x.engines.add(r.engine); pages.set(u, x); }
-  const invMine = pageInv.filter(r => r.site_id === p.site_id);
+  const invMine = GONE.latest(pageInv.filter(r => r.site_id === p.site_id));   // LR28-A (section 214): one reading per address, the newest
   const goneKeys = new Set(invMine.filter(r => GONE.isGone(r.http_status)).map(r => GONE.keyOf(r.url)));
   const statusOf = new Map(invMine.filter(r => Number(r.http_status) > 0).map(r => [GONE.keyOf(r.url), Number(r.http_status)]));
   const our_pages = [...pages.values()].sort((a, b) => b.citations - a.citations).slice(0, 10).map(x => ({ url: x.url, citations: x.citations, engines: [...x.engines],
