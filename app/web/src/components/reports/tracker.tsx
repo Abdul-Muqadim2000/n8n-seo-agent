@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Activity, BarChart3, ClipboardCheck, Eye, Flame, Layers, LineChart, MousePointerClick, Rocket, ScanSearch, Search, Target, TrendingUp, Users } from 'lucide-react';
-import { clicksHeadline, DRAFT_BY_HAND, formatPosition, pctChange, type ReportDetail } from '@seo/shared';
+import { clicksHeadline, daysAgo, DRAFT_BY_HAND, formatPosition, pctChange, type ReportDetail } from '@seo/shared';
 import { useOrgCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
 import { fmtDate } from '@/lib/utils';
@@ -181,7 +181,7 @@ export function SiteTrackerReport({ report }: { report: ReportDetail }) {
                   icon={<Rocket />}
                   title={str(x.keyword)}
                   // E-QA (2026-10-21): a draft is finished by hand (each bracket its report lists), never run again
-                  description={fix ? `did not pass the quality check${why ? `: ${why}` : ''}. ${DRAFT_BY_HAND}` : `written ${num(x.days) ?? 0} days ago`}
+                  description={fix ? `did not pass the quality check${why ? `: ${why}` : ''}. ${DRAFT_BY_HAND}` : `written ${daysAgo(num(x.days) ?? 0)}`}
                   action={
                     can('member') &&
                     (fix ? (

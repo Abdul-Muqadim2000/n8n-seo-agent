@@ -107,7 +107,7 @@ export function aiPulsePerWeek(o: { asked: number; weeklyEngines: number; pulseE
     return { perWeek: N, ...at(N), capped: N < 6, why: N < 6 ? `every question every morning would be ${asked * pE} requests; one morning asks at most ${L.pulse_max_requests}, so each question is asked ${N} mornings a week` : 'every question, every pulse morning' };
   }
   const fixed = n0(o.perWeek);
-  if (fixed >= 1) { const N = Math.min(6, Math.round(fixed), capN); return { perWeek: N, ...at(N), capped: N < Math.round(fixed), why: `set by the owner: each question ${N} morning(s) a week${N < Math.round(fixed) ? ` (more would pass the ${L.pulse_max_requests}-request morning limit)` : ''}` }; }
+  if (fixed >= 1) { const N = Math.min(6, Math.round(fixed), capN); return { perWeek: N, ...at(N), capped: N < Math.round(fixed), why: `set by the owner: each question ${N} ${N === 1 ? 'morning' : 'mornings'} a week${N < Math.round(fixed) ? ` (more would pass the ${L.pulse_max_requests}-request morning limit)` : ''}` }; }
   for (let N = 1; N <= capN; N++) { const h = at(N); if ((h.headline ?? 99) <= L.target_headline && (h.cluster ?? 99) <= L.target_cluster) return { perWeek: N, ...h, capped: false, why: `the fewest mornings that bring the weekly rate to ±${h.headline} points and a ${cl}-question cluster to ±${h.cluster} (95%)` }; }
   return { perWeek: capN, ...at(capN), capped: true, why: `the most one morning allows (${L.pulse_max_requests} requests): a ${cl}-question cluster reaches ±${at(capN).cluster} points, not ±${L.target_cluster}` };
 }

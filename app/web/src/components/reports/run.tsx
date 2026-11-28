@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Check, Coins, Loader2, Mail } from 'lucide-react';
-import { formatCredits, GOALS, PAGE_TYPES, runOverdueMinutes, RUN_RESULT_GRACE_MINUTES, type ModeId, type Run, type RunCredits } from '@seo/shared';
+import { formatCredits, GOALS, isInternalKey, keyLabel, PAGE_TYPES, readableDate, valueLabel, runOverdueMinutes, RUN_RESULT_GRACE_MINUTES, type ModeId, type Run, type RunCredits } from '@seo/shared';
 import { cn, fmtBytes } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Meter } from '@/components/ui/misc';
@@ -224,8 +224,10 @@ function LongText({ text }: { text: string }) {
 export function inputRows(input: Record<string, unknown>): { label: string; value: ReactNode }[] {
   const rows: { label: string; value: ReactNode }[] = [];
   for (const [k, v] of Object.entries(input)) {
-    if (k === 'mode' || k === 'siteId' || v == null || v === '' || (Array.isArray(v) && !v.length)) continue;
-    const label = INPUT_LABELS[k] ?? k;
+    // TR28-H (M1): an id the form carries for us (contentRequestId, siteId, a request id) is never a row; any other field is named in
+    // words, never the stored key ("confirmMismatch" was shown as it is)
+    if (k === 'mode' || (isInternalKey(k) && !(k in INPUT_LABELS)) || v == null || v === '' || (v === false && !(k in INPUT_LABELS)) || (Array.isArray(v) && !v.length)) continue;
+    const label = INPUT_LABELS[k] ?? keyLabel(k);
     let value: ReactNode;
     if (k === 'pagesCsv' && typeof v === 'string') value = `uploaded (${fmtBytes(v.length)})`;
     else if (k === 'videoTranscript' && typeof v === 'string') value = `provided (${v.length.toLocaleString()} characters)`;
@@ -234,11 +236,11 @@ export function inputRows(input: Record<string, unknown>): { label: string; valu
     else if (k === 'reportType') value = v === 'full' ? 'Full SEO report' : 'Technical audit';
     else if (k === 'ladder' && v && typeof v === 'object' && !Array.isArray(v)) value = ladderWords(v as Record<string, unknown>);
     else if (k === 'source' && typeof v === 'string') value = SOURCE_WORDS[v] ?? v.replace(/_/g, ' ');
-    else if (k === 'aiTarget' && v && typeof v === 'object' && !Array.isArray(v)) value = String((v as Record<string, unknown>).question ?? '') || 'yes';
+    else if ((k === 'aiTarget' || k === 'ai_target') && v && typeof v === 'object' && !Array.isArray(v)) value = String((v as Record<string, unknown>).question ?? '') || 'yes';
     else if (typeof v === 'boolean') value = v ? 'Yes' : 'No';
     else if (Array.isArray(v)) value = v.map(String).join(', ');
-    else if (typeof v === 'object') value = JSON.stringify(v);
-    else value = <LongText text={String(v)} />;
+    else if (typeof v === 'object') value = valueLabel(Object.values(v as Record<string, unknown>).filter((x) => typeof x === 'string' || typeof x === 'number'));
+    else value = <LongText text={readableDate(String(v))} />;
     rows.push({ label, value });
   }
   return rows;

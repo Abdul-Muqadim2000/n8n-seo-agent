@@ -1,7 +1,7 @@
 // The two operator tools kept from the first admin page (2026-10-13): the delivery rate (G21) and the password reset link (no app e-mails).
 import { useMemo, useState } from 'react';
 import { Activity, AlarmClock, KeyRound } from 'lucide-react';
-import { compactNumber, type DeliveryReport, type DeliveryWeek } from '@seo/shared';
+import { compactNumber, plural, type DeliveryReport, type DeliveryWeek } from '@seo/shared';
 import { StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout, EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback';
@@ -170,7 +170,7 @@ export function DeliveryCard({ enabled, className }: { enabled: boolean; classNa
                 value={ratePct(report.alerts.ratePct)}
                 meta={
                   report.alerts.total
-                    ? `${report.alerts.delivered} of ${report.alerts.total} alert(s)${
+                    ? `${report.alerts.delivered} of ${plural(report.alerts.total, 'alert')}${
                         Object.keys(report.alerts.byChannel).length
                           ? ` · ${Object.entries(report.alerts.byChannel)
                               .map(([c, n]) => `${c} ${n}`)

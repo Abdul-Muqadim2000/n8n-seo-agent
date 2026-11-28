@@ -429,7 +429,7 @@ export function MetaPanel({ meta, update = null, keepsSearch = true }: { meta: P
           <Chips items={strs(meta.secondary_keywords)} />
         </div>
       )}
-      <JsonViewer value={meta} title="meta.json" />
+      <JsonViewer value={meta} title="meta.json" forClients />
       {placeholdersInMeta(meta) && (
         <p className="flex items-center gap-1.5 text-xs text-warning-text">
           <AlertTriangle className="size-3.5" aria-hidden /> The schema and meta also carry placeholders: replace them before publishing.

@@ -146,7 +146,7 @@ export function waitingPages(logs: ContentLogRow[], now = Date.now(), failedRequ
 export function publishStage(waiting: WaitingEntry[], publishedCount: number): PipelineStage {
   const ready = waiting.filter((w) => !w.needsFix);
   const fix = waiting.filter((w) => w.needsFix);
-  const headline = [ready.length ? `${ready.length} page(s) to publish` : '', fix.length ? `${fix.length} need${fix.length === 1 ? 's' : ''} a fix` : ''].filter(Boolean).join(' · ');
+  const headline = [ready.length ? `${plural(ready.length, 'page')} to publish` : '', fix.length ? `${fix.length} need${fix.length === 1 ? 's' : ''} a fix` : ''].filter(Boolean).join(' · ');
   return {
     id: 'publish',
     title: 'Publish',
@@ -841,7 +841,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
     }),
     base('ai_pulse', (m?.aiVisibility ?? true) && (m?.aiPulse ?? true), m?.aiVisibility === false ? 'AI visibility is switched off' : 'The daily pulse is switched off in the monitor settings', {
       lastRunAt: pulseLastRun(x.ai.daily as { date: string; checkedAt?: string }[]),
-      lastResult: x.ai.daily.length ? (() => { const dd = x.ai.daily[x.ai.daily.length - 1]; return `Named in ${formatPercent(dd.mentionRate, 0)} of ${dd.samples} answers${dd.alerts.length ? ` · ${dd.alerts.length} alert(s)` : ''}`; })() : null,
+      lastResult: x.ai.daily.length ? (() => { const dd = x.ai.daily[x.ai.daily.length - 1]; return `Named in ${formatPercent(dd.mentionRate, 0)} of ${dd.samples} answers${dd.alerts.length ? ` · ${plural(dd.alerts.length, 'alert')}` : ''}`; })() : null,
       lastReportId: reportOf(['ai_pulse'])?.id ?? null,
       monthlyUsd: rowUsd('ai_pulse'),
       // the panel's brand question is asked once a month ("8 questions" on AI visibility, 7 a day here): said, not left to look like a mismatch
@@ -849,20 +849,20 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
     }),
     base('ai_growth', (m?.aiVisibility ?? true) && (m?.aiGrowth ?? true), m?.aiVisibility === false ? 'AI visibility is switched off' : 'The AI growth loop is switched off in the monitor settings', {
       lastRunAt: lastIso(x.ai.growth?.checkedAt, reportOf(['ai_growth'])?.receivedAt),
-      lastResult: x.ai.growth ? `${x.ai.growth.submitted.bing.submitted + x.ai.growth.submitted.indexnow.submitted} page(s) sent to Bing / IndexNow · ${x.ai.growth.pagesChecked} checked${x.ai.growth.avgScore != null ? ` (avg ${x.ai.growth.avgScore}/100)` : ''} · ${x.ai.growth.earned.length} pages AI cites without you` : null,
+      lastResult: x.ai.growth ? `${plural(x.ai.growth.submitted.bing.submitted + x.ai.growth.submitted.indexnow.submitted, 'page')} sent to Bing / IndexNow · ${x.ai.growth.pagesChecked} checked${x.ai.growth.avgScore != null ? ` (avg ${x.ai.growth.avgScore}/100)` : ''} · ${x.ai.growth.earned.length} pages AI cites without you` : null,
       lastReportId: reportOf(['ai_growth'])?.id ?? null,
       // rehearsal 2026-10-20: AI answer pages are written on their own at level 3 only (plan §5.4, as the credits forecast in
       // shared/src/autopilot.ts); at levels 1-2 they are suggestions and cost nothing unless approved, so they are not in this figure
       monthlyUsd: rowUsd('ai_growth'),
       detail: level === 3
-        ? `${m?.aiPagesPerMonth ?? 2} AI answer page(s) a month · Bing / IndexNow · earned-media drafts`
+        ? `${plural(m?.aiPagesPerMonth ?? 2, 'AI answer page')} a month · Bing / IndexNow · earned-media drafts`
         : 'AI answer pages are suggested for your OK · Bing / IndexNow · earned-media drafts',
     }),
     base('link_builder', m?.linkBuilder ?? true, 'The Link Builder is switched off in the monitor settings', {
       lastRunAt: reportOf(['link_builder'])?.receivedAt ?? null,
       // CR17-E (F9): "written this run" from the run's report, "waiting for you" from the one link status (shared link-status.ts), the same
       // number the Links page and the recommendations show; a draft nobody has sent is never called progress
-      lastResult: (() => { const r = reportOf(['link_builder']); const sm = (r?.summary ?? {}) as Record<string, unknown>; const lc = x.backlinks.linkCounts; return r ? `This run: ${Number(sm.drafted) || 0} pitch(es) written · ${lc ? `${lc.waitingForYou} waiting for you · ${lc.won} won (link checked)` : `${Number(sm.press) || 0} journalist request(s)`} · ${Number(sm.listingsMissing) || 0} listing(s) missing` : null; })(),
+      lastResult: (() => { const r = reportOf(['link_builder']); const sm = (r?.summary ?? {}) as Record<string, unknown>; const lc = x.backlinks.linkCounts; return r ? `This run: ${plural(Number(sm.drafted) || 0, 'pitch', 'pitches')} written · ${lc ? `${lc.waitingForYou} waiting for you · ${lc.won} won (link checked)` : `${plural(Number(sm.press) || 0, 'journalist request')}`} · ${plural(Number(sm.listingsMissing) || 0, 'listing')} missing` : null; })(),
       lastReportId: reportOf(['link_builder'])?.id ?? null,
       monthlyUsd: rowUsd('link_builder'),
       detail: 'Up to 10 drafted sequences a week · sent from your mailbox after approval',
@@ -882,7 +882,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
         : null,
       lastReportId: rtReport?.id ?? null,
       monthlyUsd: rowUsd('rank_tracker'),
-      detail: x.rankings.ladders.length ? `${x.rankings.ladders.length} ladder(s) · ${x.rankings.ladders.reduce((t, l) => t + l.pages, 0)} pages` : null,
+      detail: x.rankings.ladders.length ? `${plural(x.rankings.ladders.length, 'ladder')} · ${plural(x.rankings.ladders.reduce((t, l) => t + l.pages, 0), 'page')}` : null,
     }),
     base('site_tracker', true, null, {
       lastRunAt: lastIso(x.settings.tracking.lastRunAt, stReport?.receivedAt),
@@ -898,11 +898,11 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
     }),
     base('content_cadence', pagesPerWeek > 0, 'Pages a week is 0', {
       lastRunAt: lastIso(cadenceLogs[0]?.started_at, cadenceReport?.report.receivedAt),
-      lastResult: cadenceLogs.length ? `${cadenceLogs.length} page(s) written in your cycles · ${cadenceLogs.filter((l) => l.status === 'published').length} published` : null,
+      lastResult: cadenceLogs.length ? `${plural(cadenceLogs.length, 'page')} written in your cycles · ${cadenceLogs.filter((l) => l.status === 'published').length} published` : null,
       lastReportId: cadenceReport?.report.id ?? null,
       // keyword-first (plan §5.4): pages are counted only while a keyword the client chose has pages to write (level 3: always)
       monthlyUsd: rowUsd('blog_posts'),
-      detail: pagesPerWeek ? `${pagesPerWeek} page(s) a week${writingNow ? '' : ', once you have chosen a keyword'}` : null,
+      detail: pagesPerWeek ? `${plural(pagesPerWeek, 'page')} a week${writingNow ? '' : ', once you have chosen a keyword'}` : null,
     }),
     base('audit', m?.auditMonthly ?? true, 'Switched off in the monitor settings', {
       lastRunAt: lastIso(lastAudit?.auditedAt, auReport?.receivedAt),
@@ -1007,7 +1007,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       id: 'research',
       title: 'Research',
       state: ladders.length || strategy ? 'done' : 'waiting',
-      headline: ladders.length ? `${new Set(x.rankings.ladders.map((l) => l.headKeyword)).size} target keyword(s)` : strategy ? 'Keyword strategy ready' : 'No target keyword yet',
+      headline: ladders.length ? `${plural(new Set(x.rankings.ladders.map((l) => l.headKeyword)).size, 'target keyword')}` : strategy ? 'Keyword strategy ready' : 'No target keyword yet',
       detail: ladders.length ? [...new Set(x.rankings.ladders.map((l) => l.headKeyword))].slice(0, 3).join(', ') : 'Find the keywords worth winning for your business',
       action: ladders.length ? { label: 'More keywords', mode: 'discover' } : { label: 'Find keywords', mode: 'discover' },
     },
@@ -1023,7 +1023,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       id: 'write',
       title: 'Write',
       state: pagesPerWeek ? 'active' : 'waiting',
-      headline: pagesPerWeek ? `${pagesPerWeek} page(s) a week` : 'Weekly pages off',
+      headline: pagesPerWeek ? `${plural(pagesPerWeek, 'page')} a week` : 'Weekly pages off',
       detail: queue.next.length
         ? `Next: ${queue.next.map((q) => q.keyword).join(', ')}`
         : week0.waitingForKeyword
@@ -1054,7 +1054,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       id: 'improve',
       title: 'Improve',
       state: high ? 'attention' : recs.length ? 'active' : 'done',
-      headline: `${recs.length} recommendation(s)`,
+      headline: `${plural(recs.length, 'recommendation')}`,
       detail: high ? `${high} high priority` : 'Nothing urgent',
       action: { label: 'Recommendations', page: 'recommendations' },
     },

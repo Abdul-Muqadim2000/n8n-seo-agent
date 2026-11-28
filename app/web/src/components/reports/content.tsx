@@ -17,7 +17,7 @@ import { CmsPublishPanel } from './CmsPublish';
 import { aiTargetInput, cleanMetaDescription, deliveryOf, duplicateOwnPageOf, duplicatePagesOf, pathOfUrl, draftNextStep, gradeDisplay, holdButtons, holdLadderLine, holdOf, holdTitle, ladderInputOf, ownerEdits, PAGE_TYPE_VALUES, pageUpdateOf, payloadKeepsPageSearch, updateHeadline, type AiTargetInput, type HoldInfo } from '@seo/shared';
 import { RungTip, UpdateBanner } from '@/components/site/PageUpdate';
 import { DeliveryCallout, PageReview } from './review/ReviewPanels';
-import { Block, Bullets, Chips, Facts, has, CreditsCard, n, num, obj, objs, str, strs, usd, verdictLabel, type P } from './kit';
+import { Block, Bullets, Chips, Facts, has, CreditsCard, n, num, obj, objs, plural, str, strs, usd, verdictLabel, type P } from './kit';
 import { keywordPrefill } from './meta';
 import { ChartTitle, ReportHero, ScoreMark, TickGrid, WordValue } from './visuals';
 import { AUTOPILOT_SCREEN_GUIDES } from '@seo/shared/guide-links';
@@ -516,7 +516,7 @@ function PageChecks({ html, meta, qa, qaOk, notReady, qaLabel, ledger }: { html:
             detail:
               orig.passed == null
                 ? 'Could not be checked: no competitor or own page text was available in this run'
-                : `${origPct ?? 0}% of the page matches ${str(orig.highest_source) || 'another page'} word for word (limit ${origLimit}%, measured in ${num(orig.window_words) ?? 8}-word runs over ${num(orig.pages_compared) ?? 0} page(s) this run read)`,
+                : `${origPct ?? 0}% of the page matches ${str(orig.highest_source) || 'another page'} word for word (limit ${origLimit}%, measured in ${num(orig.window_words) ?? 8}-word runs over ${plural(num(orig.pages_compared) ?? 0, 'page')} this run read)`,
           },
         ]
       : []),

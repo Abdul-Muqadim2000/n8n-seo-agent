@@ -1,7 +1,8 @@
-import { Component, useId, useState, type ErrorInfo, type ReactNode } from 'react';
+import { Component, useContext, useId, useState, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, BellRing, CheckCircle2, ChevronDown, CircleMinus, Coins, Info, XCircle } from 'lucide-react';
 import { compactNumber, formatCredits, formatUsd } from '@seo/shared';
 import { cn, downloadText } from '@/lib/utils';
+import { OrgContext } from '@/lib/context';
 import { StatusBadge, verdictTone, type Tone } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { CopyButton, Meter, scoreTone } from '@/components/ui/misc';
@@ -43,7 +44,8 @@ export const pct = (v: unknown, digits = 1) => {
   return x == null ? '-' : `${x.toFixed(digits).replace(/\.0+$/, '')}%`;
 };
 export const shortUrl = (u: string) => u.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '') || u;
-export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+/** TR28-H (L2): the one pluralisation rule, from `@seo/shared` (format.ts). */
+export { plural } from '@seo/shared';
 
 export const VERDICT_LABEL: Record<string, string> = { GO: 'Go', GO_WITH_CHANGES: 'Go with changes', AVOID: 'Avoid' };
 export const verdictLabel = (v: string) => VERDICT_LABEL[v.toUpperCase()] ?? v.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
@@ -275,7 +277,14 @@ export function CodeBlock({ text, fileName, maxHeight = 'max-h-[420px]', mime }:
   );
 }
 
-export function JsonViewer({ value, title = 'Raw data', defaultOpen }: { value: unknown; title?: ReactNode; defaultOpen?: boolean }) {
+/**
+ * The stored data as JSON. TR28-H (M1): our stored keys, ids and ISO times ("needsOk", "ai_target:...", "2026-11-24T01:03:12Z") are
+ * for the platform's own admins; a client never sees them, so the viewer renders only for a platform admin unless `forClients` says
+ * the JSON is itself the deliverable (a page's meta.json).
+ */
+export function JsonViewer({ value, title = 'Raw data', defaultOpen, forClients }: { value: unknown; title?: ReactNode; defaultOpen?: boolean; forClients?: boolean }) {
+  const admin = useContext(OrgContext)?.me.platformAdmin === true;
+  if (!forClients && !admin) return null;
   const text = JSON.stringify(value, null, 2) ?? 'null';
   return (
     <Disclosure title={title} defaultOpen={defaultOpen} meta={`${Math.max(1, Math.round(text.length / 1024))} KB`}>
