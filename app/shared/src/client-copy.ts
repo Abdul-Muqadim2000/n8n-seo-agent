@@ -109,7 +109,10 @@ export function splitTitle(v: unknown, max = 140): { title: string; rest: string
   const head = t.slice(0, max);
   // the last place a sentence or a clause ends inside the limit, but not so early that the title says nothing
   const ends = [...head.matchAll(/[.;:!?](?=\s)|,(?=\s)|\s\((?=[^)]*$)|\s(?:and|then|or)\s/g)].map((m) => (m[0].startsWith(' ') ? m.index! : m.index! + 1)).filter((i) => i >= 40);
-  let cut = ends.length ? ends[ends.length - 1] : head.replace(/\s+\S*$/, '').length;
+  // TR28-B (M13): a whole sentence first. techand.ai's card was cut between two items of a quoted list ("Write or improve: "a", "b"" over a
+  // detail starting with ""c". Ladder ..."), so title and detail no longer matched; a sentence end inside the limit wins over a comma
+  const sentences = [...head.matchAll(/[.!?;](?=\s)/g)].map((m) => m.index! + 1).filter((i) => i >= 40);
+  let cut = sentences.length ? sentences[sentences.length - 1] : ends.length ? ends[ends.length - 1] : head.replace(/\s+\S*$/, '').length;
   if (cut < 20) cut = head.replace(/\s+\S*$/, '').length;
   const title = t.slice(0, cut).replace(/[\s,;:(-]+$/, '').trim();
   const rest = t.slice(cut).replace(/^[\s,;:.)]+/, '').replace(/^(and|then|or)\s+/i, '').trim();

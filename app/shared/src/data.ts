@@ -122,6 +122,8 @@ export interface EngineAction {
   receivedAt: string;
   /** API body of the run that carries the action out (snake_case, as n8n takes it) */
   apiBody: Record<string, unknown> | null;
+  /** TR28-B (M12): the ladder a rank tracker step is about ('' / absent for other reports) */
+  ladderId?: string;
 }
 
 /** The latest weekly Site Tracker report (richer than the stored metrics: daily series, channels, landing pages). */
@@ -251,6 +253,11 @@ export interface LadderRung {
   history: RankPoint[];
   /** G6: the results page of the latest check (features, competitors, share of voice, the mobile reading); absent before G6 */
   serp?: SerpReading | null;
+  /** TR28-B (H6): the page's state as the Pipeline reads it (buildLadders: the content log, the reports, the runs, pages found live), so
+   *  Rankings and the Pipeline say the same; absent when it could not be read (then `status`, the ladder row's own word, is shown) */
+  state?: LadderPageState;
+  /** TR28-B: written, but its draft did not pass the quality check */
+  needsFix?: boolean;
 }
 
 export interface Ladder {
@@ -261,6 +268,8 @@ export interface Ladder {
   pages: number;
   published: number;
   rungs: LadderRung[];
+  /** TR28-B (H6): pages live, counted as the Pipeline's ladder card counts them (absent when the states could not be read) */
+  live?: number;
 }
 
 export interface TrackedKeyword {

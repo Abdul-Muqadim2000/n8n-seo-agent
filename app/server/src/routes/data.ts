@@ -38,7 +38,7 @@ export async function dataRoutes(app: FastifyInstance) {
   });
   app.get('/api/orgs/:orgId/sites/:siteId/data/rankings', async (req) => {
     const a = await portal(req);
-    return shown(a.role, await rankingsData(a.site));
+    return shown(a.role, await rankingsData(a.site, a.org));
   });
   app.get('/api/orgs/:orgId/sites/:siteId/data/content', async (req) => {
     const a = await guard(req);

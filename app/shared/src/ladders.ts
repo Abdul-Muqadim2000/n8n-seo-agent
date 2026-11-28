@@ -161,6 +161,9 @@ export interface LadderStatusInput {
   /** the pile-up guard: no new pages while this many wait */
   maxWaiting: number;
   now?: number;
+  /** TR28-B (H6): the main keyword's newest check of any kind (an unreadable one, one taken before its page went live), so "not checked yet"
+   *  is said only when it never was (headReadingWords) */
+  headLast?: HeadCheck | null;
 }
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -202,7 +205,7 @@ export function ladderStatus(i: LadderStatusInput): { status: LadderStatus; stat
   // CR23-L: nothing planned or on its way while pages were left out: the ladder cannot climb further on its own plan (never "climbing" with
   // "Every page is written"); its page offers the ways forward
   const left = ladderLeft(i.pages);
-  const headWords = head == null ? 'not checked yet' : head > 0 ? `at #${head}` : 'not in the top 50 yet';
+  const headWords = headReadingWords(head, i.headLast);
   if (left.exhausted)
     return {
       status: 'no_pages_left',
@@ -384,3 +387,30 @@ export function pageSearchConsole(urls: readonly string[], rows: readonly { url?
   if (!used.length) return null;
   return { impressions, clicks, position: impressions > 0 && weighted > 0 ? Math.round((weighted / impressions) * 10) / 10 : null, measuredAt, urls: used };
 }
+
+// ---------- TR28-B (tester report 2026-11-28, H6): the main keyword's reading, in words, one rule ----------
+// devaicon.com: the Pipeline said the main keyword was "not checked yet" while it had been checked four times (two checks before its page went
+// live, two whose results could not be read), and Rankings showed the pre-launch "not in the top 50". Both screens now read the ladder pages
+// of buildLadders (counted readings only) and say why there is no position.
+
+/** One check of a keyword: its position (-1: the results could not be read) and whether it was taken before the page went live. */
+export interface HeadCheck {
+  position: number;
+  beforePublish?: boolean;
+}
+
+/** The newest check in a history, of any kind (null: never checked). Pure. */
+export const lastCheck = (history: readonly RankPoint[]): HeadCheck | null =>
+  history.length ? [...history].sort((a, b) => a.checkedAt.localeCompare(b.checkedAt))[history.length - 1] : null;
+
+/** "at #7" / "not in the top 50 yet" / why there is no position yet, from the counted position and the newest check. Pure. */
+export function headReadingWords(head: number | null, last?: HeadCheck | null): string {
+  if (head != null) return head > 0 ? `at #${head}` : 'not in the top 50 yet';
+  if (!last) return 'not checked yet';
+  if (last.position < 0) return 'not known yet: the last check could not read Google\'s results for it, and the next check tries again';
+  return 'not known yet: it was only checked before its page went live';
+}
+
+/** TR28-B (L1): what a ladder page's step is called, one rule for every screen and card: the head term's own page (rung 4) is "Main page",
+ *  never "Rung 4"; a supporting page is "Rung 1" to "Rung 3" (the plan's levels: a short plan starts at rung 2). Pure. */
+export const ladderStepName = (rung: number): string => (Number(rung) >= 4 ? 'Main page' : `Rung ${Number(rung) || 1}`);
