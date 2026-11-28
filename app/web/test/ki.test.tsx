@@ -14,6 +14,7 @@ import {
   type KiCompetitorRow,
   type KiGapRow,
   type KiKeywordRow,
+  kiRunView,
   type Me,
   type Org,
   type Role,
@@ -46,6 +47,8 @@ import {
   kiStopNote,
   kiStrikingOf,
   kiWithStatus,
+  kiVisitsText,
+  KI_VISITS_TIP,
 } from '@/lib/ki';
 import { kiCreditsText } from '@/pages/site/_components/ki/common';
 import { ThemeProvider } from '@/lib/theme';
@@ -406,5 +409,44 @@ describe('the discovery form no longer offers a page it never writes (R2 H1)', (
     expect(t).not.toContain('The page for the best keyword');
     expect(costKeys('discover', { receiveContent: true })).not.toContain('content');
     expect(estimateRunCost('discover', { receiveContent: true })).toBe(estimateRunCost('discover', {}));
+  });
+});
+
+// TR28-K H7 / M19 (tester report 2026-11-28): the anonymised devaicon case. Run 13298's head "software development companies in dubai"
+// had volume 590 and cluster_demand 43.9; the Topics panel printed 44 under "Searches a month" while the table printed 590 for it.
+describe('TR28-K H7: one search shows one search volume; the topic\'s visits are their own figure', () => {
+  const head = kw('custom software companies in dubai', { volume: 590, cluster_demand: 43.9, cluster_size: 6, verdict: 'hard', win: 0.2, page_action: 'list', page_url: null, striking: false });
+  const k = kiKeywordsOf({ rows: [head], total: 1 });
+  const t = text(wrap(<Keywords o={overview()} summary={k} table={k} tableLoading={false} tableError={null} gaps={GAPS} filter={KI_KW_FILTER_EMPTY} onFilter={() => {}} />));
+  it('the Topics row says the search volume the table says (590), never the click demand under "Searches a month"', () => {
+    expect(t).toContain('Searches a month: 590');
+    expect(t).not.toContain('Searches a month: 44');
+  });
+  it('the topic\'s click demand is labelled as visits if you rank', () => {
+    expect(t).toContain('Visits if you rank: about 44');
+    expect(kiVisitsText(5.8)).toBe('under 10');
+    expect(kiVisitsText(null)).toBe('-');
+    expect(KI_VISITS_TIP).not.toMatch(NO_FORMS);
+  });
+});
+
+describe('TR28-K M19: the stored 12 Nov run is not "partial" for 1 of 300 results pages', () => {
+  it('a run whose only partial section is 299 of 300 exact addresses shows no "part is missing" note (engine rule since 2026-11-13)', () => {
+    const sections = [{ key: 'results_pages', state: 'ok', reason: '', rows: 300 }, { key: 'results_pages_exact', state: 'partial', reason: '1 of 300 results pages were read without exact page addresses', rows: 299 }, { key: 'gap', state: 'skipped', reason: 'no competitor is chosen yet', rows: 0 }];
+    const o = kiOverviewOf({ mode: 'on', visible: true, lastRuns: [kiRunView({ run_id: '13298', kind: 'keyword_research', market: 'AE-en', mode: 'trial', status: 'partial', reason: '', started_at: '2026-11-12T13:29:58Z', finished_at: '2026-11-12T13:50:19Z', sections_json: JSON.stringify(sections), counts_json: '{}' } as never)] });
+    expect(o.lastRuns.keyword_research?.status).toBe('ok');
+    expect(kiPartialNote(o.lastRuns.keyword_research)).toBeNull();
+  });
+  it('a run with a real gap (exact addresses under 90%) still says so', () => {
+    const sections = [{ key: 'results_pages', state: 'ok', reason: '', rows: 300 }, { key: 'results_pages_exact', state: 'partial', reason: '', rows: 200 }];
+    const o = kiOverviewOf({ mode: 'on', visible: true, lastRuns: [kiRunView({ run_id: 'x', kind: 'keyword_research', market: 'AE-en', mode: 'on', status: 'partial', reason: '', started_at: '2026-11-12', finished_at: '2026-11-12', sections_json: JSON.stringify(sections), counts_json: '{}' } as never)] });
+    expect(kiPartialNote(o.lastRuns.keyword_research)).toContain('We could not read');
+  });
+  it('the plan the server sends with the overview fills "Your plan" (no "Run the research to get your plan")', () => {
+    const k = kiKeywordsOf({ rows: KWS, total: KWS.length });
+    const o = overview({ plan: [{ action_id: 'a1', kind: 'refresh', title: 'Improve your ERP page', why: 'You are #14', target: `https://${D}/erp`, credits: 40 }] });
+    const t = text(wrap(<Keywords o={o} summary={k} plan={o.plan} table={k} tableLoading={false} tableError={null} gaps={GAPS} filter={KI_KW_FILTER_EMPTY} onFilter={() => {}} />));
+    expect(t).toContain('Improve your ERP page');
+    expect(t).not.toContain('Run the research to get your plan');
   });
 });

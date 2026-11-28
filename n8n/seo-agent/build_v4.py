@@ -15511,3 +15511,11 @@ def _tr28d_checks():
     assert _sz217 < 15_500_000, 'section 217: the main workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz217)
     print('TR28-D (section 217): one office in the LocalBusiness schema (a phone of another country leaves the country out); a service missing from the facts is unknown, never a wrong AI claim; the analyst and the outreach writer read every service')
 _tr28d_checks()
+
+# ---- section 221 (TR28-K, tester report 2026-11-28, H7): a research run counts as topics only the groups whose main search fits the business
+# (the app's kiIsTopic). Before, counts.clusters held every group, the ones of searches stopped after their results page was read included
+# (techand.ai run 13297: 258 in the report, 166 topics on the page).
+def _tr28k_checks():
+    assert "clusters: heads.filter(h => h._gate !== 'fail').length" in _rd0('code/KI_Research_Result.js'), 'section 221: the topic count counts only groups that fit'
+    print('TR28-K (section 221): a research run counts as topics only the groups whose main search fits the business')
+_tr28k_checks()

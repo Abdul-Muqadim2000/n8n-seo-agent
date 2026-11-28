@@ -30,6 +30,8 @@ import {
   kiMaxCompetitorsOf,
   kiModeOf,
   kiPage,
+  kiPlanRunId,
+  kiPlanForClient,
   kiQuestionText,
   kiQuickWin,
   kiRunView,
@@ -67,7 +69,9 @@ import {
   competitorList,
   splitList,
 } from '@seo/shared';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { isPlatformAdmin } from '../auth/access';
+import { db, schema } from '../db';
 import type { SiteRow, UserRow } from '../db/schema';
 import { HttpError, notFound } from '../lib/errors';
 import { invalidateSite, rows, siteAdmin, siteRows } from '../n8n/client';
@@ -266,7 +270,28 @@ export async function kiOverview(site: SiteRow, user: UserRow | null, role: Role
   const f = inMarket(m);
   const lastRuns = [...data.runs.filter((r) => r.kind === 'competitors').slice(0, 3), ...data.runs.filter((r) => r.kind === 'keyword_research').slice(0, 3)]
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
-  return { ...base, lastRuns, summary: kiSummaryOf(m, compsInMarket(data.competitors, m), data.keywords.filter(f), data.gaps.filter(f)) };
+  const plan = kiPlanForClient(await kiPlanFor(site.id, kiPlanRunId([...data.keywordRows.values()], data.runs, m)), data.keywords.filter(f), kiBrandTokens(site.domain, site.brandNames ?? []));
+  return { ...base, lastRuns, summary: kiSummaryOf(m, compsInMarket(data.competitors, m), data.keywords.filter(f), data.gaps.filter(f)), ...(plan.length ? { plan } : {}) };
+}
+
+/**
+ * TR28-K M19: the plan of the research the page shows, read from that run's report. The report is read whatever its Trial mark: this is
+ * called only for a website whose research is visible to this person, and the searches of that same run are already on the page. A read
+ * error leaves the plan out (the page then reads the latest report it may open, as before).
+ */
+export async function kiPlanFor(siteId: string, runId: string): Promise<unknown[]> {
+  if (!runId) return [];
+  try {
+    const [r] = await db
+      .select({ plan: sql<unknown>`${schema.reports.payload}->'plan'` })
+      .from(schema.reports)
+      .where(and(eq(schema.reports.siteId, siteId), eq(schema.reports.stage, 'ki_research'), sql`${schema.reports.payload}->>'run_id' = ${runId}`))
+      .orderBy(desc(schema.reports.receivedAt))
+      .limit(1);
+    return Array.isArray(r?.plan) ? r.plan.slice(0, 10) : [];
+  } catch {
+    return [];
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------

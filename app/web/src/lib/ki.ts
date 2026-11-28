@@ -10,8 +10,10 @@ import {
   KI_SCORED_CLASSES,
   KI_STAGE_WEIGHT,
   KI_VERDICT_IDS,
+  compactNumber,
   kiBasisLabel,
   kiGateWords,
+  kiIsTopic,
   kiModeOf,
   kiQuestionText,
   kiVerdict,
@@ -456,7 +458,7 @@ export function kiClustersOf(rows: readonly KiKw[]) {
   const members = new Map<string, number>();
   for (const r of rows) if (r.clusterId) members.set(r.clusterId, (members.get(r.clusterId) ?? 0) + 1);
   return rows
-    .filter((r) => r.isHead || !r.clusterId)
+    .filter(kiIsTopic)
     .map((r) => ({ head: r, members: Math.max(r.clusterSize ?? 0, members.get(r.clusterId) ?? 1) }))
     .sort((a, b) => (b.head.score ?? -1) - (a.head.score ?? -1) || a.head.keyword.localeCompare(b.head.keyword));
 }
@@ -714,3 +716,14 @@ export function kiCsvUrl(orgId: string, siteId: string, kind: 'competitors' | 'k
 
 /** Whether the Start button of a plan action or gap can work yet (the start route answers 501 until the pipeline step ships). */
 export const kiStartSoon = (e: unknown) => e instanceof ApiRequestError && (e.status === 501 || e.status === 404);
+
+/**
+ * TR28-K H7: a topic's click demand (seo_ki_keywords.cluster_demand, KI.cluster in the engine) is the visits a month a page at place 5 of
+ * Google would get from all the searches of the topic, after AI answers take their share. It is not a number of searches, so it is never
+ * shown as "Searches a month" (the tester read 44 and 590 for one search). Rounded: under 10 it is "under 10".
+ */
+export const KI_VISITS_TIP = 'About how many visits a month a page in place 5 of Google would get from all the searches of this topic, after AI answers take their share. It is lower than the searches a month: most people click the first results.';
+export function kiVisitsText(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(v) || v <= 0) return '-';
+  return v < 10 ? 'under 10' : `about ${compactNumber(Math.round(v))}`;
+}

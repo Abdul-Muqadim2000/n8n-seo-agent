@@ -860,7 +860,8 @@ function fitGate(keyword, ctx) {
   //    (services "Peppol network", "Peppol access point certification") made "what is peppol", "peppol access point" and "peppol uae"
   //    navigational. Such a label is judged like any other topic word; a login, a job or a course search for it is still refused below.
   const ownLabels = fitOwnLabels(ctx.own_domain, toks, protect);
-  for (const l of ownLabels) if ((toks.includes(l) || squashed.includes(l)) && !decl.toks.has(l)) {
+  // TR28-K L14: also across stop words
+  for (const l of ownLabels) if ((toks.includes(l) || (squashed + ' ' + kw.replace(/[^\p{L}\p{N}]/gu, '')).includes(l)) && !decl.toks.has(l)) {
     if (has(FIT_JOBS) && !sellsWhat.jobs) return { ok: false, reason: 'job search', detail: 'people looking for work at this company (' + l + '), not buyers of what it sells' };
     return { ok: false, reason: 'own brand', detail: 'names the website itself (' + l + ')' };
   }

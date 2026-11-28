@@ -19849,5 +19849,6 @@ await require('./scenarios_lr28_l')({ H, run, mock, store, guard, reset, begin }
 await require('./scenarios_lr28_e')({ H, run, mock, store, guard, reset, begin });   // LR28E1..6 (launch readiness 2026-11-28, devaicon Issues-4 #4, agent E, section 212): one page decision before writing, by the last check's rule (a folder page named for a child page's search improves the child), the content log records it, the final version follows the client's "new version of" choice
 await require('./scenarios_tr28_b')({ H, run, mock, store, guard, reset, begin });   // TR28B1..TR28B3 (tester report 2026-11-28, agent B): the tester's page-decision cases on production's rows: an improve keeps its own address (M21), the -2 copy is one redirect into its sibling (H1), the ERP guide is its ladder's page (H1)
 await require('./scenarios_tr28_d')({ H, run, mock, store, guard, reset, begin });   // TR28D1 (tester report 2026-11-28, agent D, section 217, H16): every service reaches the outreach writer and the AI answer check
+await require('./scenarios_tr28_k')({ H, run, mock, store, guard, reset, begin });   // TR28K1 (tester report 2026-11-28, H7, section 221): a research run counts as topics only the groups whose main search fits
 H.report();
 })();

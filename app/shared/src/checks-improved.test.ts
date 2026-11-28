@@ -51,16 +51,16 @@ describe('the Generated pages table (generatedRowView)', () => {
   const page = { title: 'Page: crm for customers', summary: { keyword: 'crm for customers', verdict: 'AVOID', score: 30, hasPage: true } };
   const final = { title: 'Final version: "crm for customers"', summary: { keyword: 'crm for customers', verdict: 'AVOID', score: 30, hasPage: true, grade: 78, delivery: 'needs_work', finalVersion: true } };
   it('a page shows its verdict and verdict score', () => {
-    expect(generatedRowView(page)).toEqual({ finalVersion: false, verdict: 'AVOID', score: 30, scoreKind: 'verdict' });
+    expect(generatedRowView(page)).toMatchObject({ finalVersion: false, verdict: 'AVOID', score: 30, scoreKind: 'verdict' });
   });
   it('a final version is labelled as one and shows its own grade, never the verdict score it copied', () => {
-    expect(generatedRowView(final)).toEqual({ finalVersion: true, verdict: '', score: 78, scoreKind: 'grade' });
+    expect(generatedRowView(final)).toMatchObject({ finalVersion: true, verdict: '', score: 78, scoreKind: 'grade' });
   });
   it('a final version from before the summary flag is known by its title', () => {
     const old = { title: final.title, summary: { ...final.summary, finalVersion: undefined } };
     expect(isFinalVersionReport(old)).toBe(true);
     expect(isFinalVersionReport(page)).toBe(false);
-    expect(generatedRowView({ title: final.title, summary: { verdict: 'AVOID', score: 30 } })).toEqual({ finalVersion: true, verdict: '', score: null, scoreKind: 'grade' });
+    expect(generatedRowView({ title: final.title, summary: { verdict: 'AVOID', score: 30 } })).toMatchObject({ finalVersion: true, verdict: '', score: null, scoreKind: 'grade', scoreText: '' });
   });
 });
 

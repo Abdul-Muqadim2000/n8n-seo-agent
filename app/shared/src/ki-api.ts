@@ -136,6 +136,11 @@ export interface KiOverview {
   lastRuns: KiRunView[];
   /** null when not visible */
   summary: KiSummary | null;
+  /**
+   * TR28-K M19: the plan of the research whose searches the page shows (the report of that run carries it). Sent with the overview because
+   * that report can be a Trial one our team ran, which only a platform admin may open: the searches were shown, their plan was not.
+   */
+  plan?: unknown[];
 }
 
 export interface KiCompetitorView {
@@ -420,7 +425,8 @@ export function kiIsBrand(keyword: string, tokens: readonly string[]): boolean {
 }
 
 export function kiKeywordView(r: KiKeywordRow, brandTokens: readonly string[], includeSerp = false): KiKeywordView {
-  const stage = KI_STAGE_IDS.includes(S(r.stage) as KiStage) ? (S(r.stage) as KiStage) : null;
+  // TR28-K L14: a search for the website's own name ("tech and ai" for techand.ai) is not a buyer stage: it never reads "Ready to hire"
+  const stage = KI_STAGE_IDS.includes(S(r.stage) as KiStage) && !kiIsBrand(S(r.keyword), brandTokens) ? (S(r.stage) as KiStage) : null;
   const sources = arrOf<{ source?: unknown; fetched_at?: unknown }>(r.sources_json)
     .map((x) => ({ source: S(x?.source) as KiSource, fetchedAt: S(x?.fetched_at) }))
     .filter((x) => (KI_SOURCES as readonly string[]).includes(x.source))
@@ -507,12 +513,18 @@ export function kiRunView(r: KiRunRow): KiRunView {
     rows: N(s?.rows) ?? 0,
   }));
   const counts = kiJson<Record<string, unknown>>(r.counts_json, {});
+  // TR28-K M19: the engine's rule since 2026-11-13 (KI_Research_SERP_Picture.js): results pages read with exact addresses for 90% or more
+  // are read in full. A run stored before it says partial for 1 of 300, and its note stayed on the page until the next run.
+  const pages = sections.find((x) => x.key === 'results_pages')?.rows ?? 0;
+  for (const x of sections) if (x.key === 'results_pages_exact' && x.state === 'partial' && pages > 0 && x.rows >= pages * 0.9) x.state = 'ok';
+  const stillPartial = sections.some((x) => x.state === 'missing' || x.state === 'partial');
+  const status = pick(r.status, ['ok', 'partial', 'failed', 'refused'] as const, 'failed');
   return {
     runId: S(r.run_id),
     kind: S(r.kind) === 'keyword_research' ? 'keyword_research' : 'competitors',
     market: S(r.market),
     mode: S(r.mode) === 'on' ? 'on' : 'trial',
-    status: pick(r.status, ['ok', 'partial', 'failed', 'refused'] as const, 'failed'),
+    status: status === 'partial' && !stillPartial && !S(r.reason) ? 'ok' : status,
     reason: S(r.reason),
     startedAt: S(r.started_at),
     finishedAt: S(r.finished_at) || null,
@@ -583,7 +595,7 @@ export function kiKeywordMatches(
   if (q.q && !v.keyword.toLowerCase().includes(q.q)) return false;
   // striking distance is a quick win: a search that is not for this business is never one (the same rule as kiQuickWin)
   if (q.striking && !kiQuickWin(v)) return false;
-  if (q.heads && !v.isHead) return false;
+  if (q.heads && !kiIsTopic(v)) return false;
   if (q.questions && !v.question) return false;
   if (q.service !== undefined && (q.service === null ? v.service !== null : (v.service ?? '').toLowerCase() !== q.service)) return false;
   return true;
@@ -642,7 +654,7 @@ export function kiSummaryOf(market: string | null, comps: readonly KiCompetitorV
   let newest = '';
   for (const k of kws) {
     byVerdict[k.verdict]++;
-    if (k.isHead || !k.clusterId) headsByVerdict[k.verdict]++;
+    if (kiIsTopic(k)) headsByVerdict[k.verdict]++;
     if (k.stage) byStage[k.stage] = (byStage[k.stage] ?? 0) + 1;
     if (kiQuickWin(k)) {
       striking++;
@@ -787,3 +799,38 @@ export const kiCsvHeader = <K extends string>(cols: readonly K[], words: Record<
 
 export const kiCsvFileName = (kind: 'competitors' | 'keywords' | 'gaps', domain: string, at = new Date()): string =>
   `${kind}-${S(domain).replace(/[^a-z0-9.-]+/gi, '_')}-${at.toISOString().slice(0, 10)}.csv`;
+
+/**
+ * TR28-K M19: the run whose searches a market shows (the run id of its current keyword rows, kiCurrentRows). Its report carries the plan.
+ * '' when the market has no rows. When rows of two runs are left (a delete that failed), the newest run that wrote rows wins.
+ */
+export function kiPlanRunId(rows: readonly { run_id?: unknown; market?: unknown }[], runs: readonly Pick<KiRunView, 'runId' | 'kind' | 'market' | 'startedAt'>[], market: string | null): string {
+  const ids = new Set(rows.filter((r) => !market || !S(r.market) || S(r.market) === market).map((r) => S(r.run_id)).filter(Boolean));
+  if (ids.size <= 1) return [...ids][0] ?? '';
+  const newest = [...runs].filter((r) => r.kind === 'keyword_research' && ids.has(r.runId)).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+  return newest?.runId ?? [...ids].sort().at(-1) ?? '';
+}
+
+/**
+ * TR28-K H7: what one topic is, for every count and list of topics (the hero, the Topics panel, its list, the server's summary): the main
+ * search of a group, or a search that fits the business and could not be grouped. A search that is not for this business is never a topic:
+ * before, the 100 searches stopped before their results page was read (they have no group) were counted as topics, so the page said
+ * 266 topics and listed 166.
+ */
+export const kiIsTopic = (v: { isHead: boolean; clusterId: string | null; gate: string }): boolean => v.isHead || (!v.clusterId && v.gate === 'pass');
+
+/**
+ * TR28-K L14: the plan never asks for work on a search for the website's own name. The research's plan of 12 Nov (techand.ai) had
+ * "Improve your page for \"tech and ai\"" (the client's name, searched with spaces; the home page is at place 2 for it). A step's search is its
+ * topic's main search when the plan names the topic, else the search its title quotes, else its target when that is a search.
+ */
+export function kiPlanForClient<T>(plan: readonly T[], heads: readonly Pick<KiKeywordView, 'clusterId' | 'keyword'>[], brandTokens: readonly string[]): T[] {
+  const byCluster = new Map(heads.filter((h) => h.clusterId).map((h) => [h.clusterId as string, h.keyword]));
+  return plan.filter((p) => {
+    const o = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>;
+    const quoted = /"([^"]{2,120})"/.exec(S(o.title))?.[1] ?? '';
+    const target = S(o.target);
+    const search = byCluster.get(S(o.cluster_id ?? o.clusterId)) ?? (quoted || (target && !/^https?:|\//.test(target) ? target : ''));
+    return !search || !kiIsBrand(search, brandTokens);
+  });
+}
