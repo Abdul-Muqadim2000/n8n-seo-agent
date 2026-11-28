@@ -8,7 +8,8 @@ import { GuideProvider } from '@/components/guide';
 import { TooltipProvider } from '@/components/ui/overlay';
 import { makeCan, OrgContext, SiteContext } from '@/lib/context';
 import { ThemeProvider } from '@/lib/theme';
-import { SetupChecklist } from '@/pages/site/OverviewPage';
+import OverviewPage, { SetupChecklist } from '@/pages/site/OverviewPage';
+import { qk } from '@/lib/queries';
 import { text } from './renderReport';
 
 // LR28-U (client report 2026-11-28, issue 3: "Alaventra shows all features in a same scenario instead of showing the main features"). The
@@ -22,8 +23,9 @@ const site: Site = { id: 's1', orgId: ORG, domain: 'devaicon.example.com', verif
 const org = { id: ORG, name: 'Devaicon', slug: 'devaicon', role: 'owner', kind: 'standard' } as Org;
 const me = { user: { id: 'u1', email: 'owner@devaicon.example.com', name: 'Owner' }, orgs: [], platformAdmin: false } as unknown as Me;
 
-function render(node: ReactNode) {
+function render(node: ReactNode, seed: (qc: QueryClient) => void = () => undefined) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, enabled: false } } });
+  seed(qc);
   return (
     renderToString(
       <ThemeProvider>
@@ -77,5 +79,18 @@ describe('LR28-U: the setup checklist keeps open only what the client can do', (
     const v = visible(render(<SetupChecklist d={{ ...base, site: { ...base.site, trackingStatus: 'not_started' }, search: { latest: null } } as unknown as OverviewData} />));
     expect(v).not.toContain('Your autopilot does');
     expect(v).toContain('Start weekly tracking');
+  });
+});
+
+describe('LR28-U: the empty Technical health card agrees with the autopilot', () => {
+  const page = { ...base, search: { latest: null, series: [], seriesKind: 'weekly', annotations: [], lineage: [] }, rankings: { ladders: 2, keywords: 0, top3: 0, top10: 0, top50: 0, movers: [] }, content: { started: 0, published: 0, pendingPublish: 0, needsFix: 0, pagesPerWeek: 2, caseStudies: 0 }, alerts: { open: 0, checkinDue: false }, recommendations: [], reports: [] } as unknown as OverviewData;
+  it('the autopilot audits on its own: the card says so instead of asking the client to run an audit', () => {
+    const t = text(render(<OverviewPage />, (qc) => qc.setQueryData(qk.siteData('s1', 'overview', ''), page)));
+    expect(t).toContain('Your autopilot runs the first audit on its own');
+    expect(t).not.toContain('Run a technical audit to score the site');
+  });
+  it('audit switched off: the card still offers the audit', () => {
+    const off = { ...page, autopilot: { ...page.autopilot, audit: false } } as OverviewData;
+    expect(text(render(<OverviewPage />, (qc) => qc.setQueryData(qk.siteData('s1', 'overview', ''), off)))).toContain('Run a technical audit to score the site');
   });
 });

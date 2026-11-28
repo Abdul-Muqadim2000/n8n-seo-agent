@@ -211,7 +211,7 @@ function Overview({ d, refetching }: { d: OverviewData; refetching: boolean }) {
           value="-"
           delta={H ? <Delta value={diff(H.healthScore, prevHealth?.healthScore)} suffix=" pts" digits={0} /> : undefined}
           sparkline={<Sparkline data={health} dataKey="healthScore" />}
-          meta={H ? <HealthHint grade={H.grade} score={H.healthScore} critical={H.critical} high={H.high} at={H.auditedAt} /> : 'Run a technical audit to score the site'}
+          meta={H ? <HealthHint grade={H.grade} score={H.healthScore} critical={H.critical} high={H.high} at={H.auditedAt} /> : d.autopilot?.audit && d.site.trackingStatus === 'active' ? 'Your autopilot runs the first audit on its own' : 'Run a technical audit to score the site'}
           onClick={() => navigate(page('technical'))}
         />
         <PagesInGoogleCard p={pig} loading={pigLoading} onClick={() => navigate(page('indexing'))} />
