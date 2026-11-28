@@ -58,6 +58,20 @@ export interface CompetitorOneList {
   removed: string[];
 }
 
+/** CR26-R (section 209): where a client may be told to get featured, quoted, listed or to post, or why nowhere (CMP.pitchTarget) */
+export type PitchAs = 'featured' | 'comment' | 'listed' | 'register' | 'publish' | '';
+export interface PitchTarget {
+  ok: boolean;
+  as: PitchAs;
+  /** why it is a target ('business', 'media', 'listing', 'registry', 'partner_directory', 'platform', 'publisher', 'not_competitor') or why it is
+   *  not ('competitor', 'competitor_list', 'you', 'your_platform', 'software', 'authority', 'search_engine', 'analyst', 'also_ranks', 'not_a_page',
+   *  'unknown', or a Link Builder reason code) */
+  code: string;
+  role: CompetitorRole;
+  why: string;
+  host: string;
+}
+
 export declare const CMP: {
   host(h: string): string;
   reg(h: string): string;
@@ -72,6 +86,18 @@ export declare const CMP: {
   ROLE_WORDS: Record<CompetitorRole, string>;
   LEFT_OUT: Record<CompetitorLeftOut, string>;
   KI_ROLE: Record<string, CompetitorRole>;
+  REGULATORS: string[];
+  regulator(host: string): boolean;
+  registryPage(title: string, url: string): boolean;
+  categoryList(title: string, url: string, ctx?: CompetitorRoleContext): boolean;
+  pitchTarget(o: { host?: string; url?: string; title?: string; ctx?: CompetitorRoleContext; named?: readonly string[]; refused?: Record<string, string> }): PitchTarget;
+  LB_REFUSED: Set<string>;
+  /** CR26 fix round (M6): the Link Builder verdicts about a whole site (a page verdict such as page_gone is keyed by its page: 'url:' + key) */
+  HOST_REFUSED: Set<string>;
+  /** days a stored Link Builder verdict is read before the site is judged again */
+  LB_VERDICT_DAYS: number;
+  /** the Link Builder's not_fit rows -> { host | registrable domain | 'url:' + page key: reason code } (verdicts older than LB_VERDICT_DAYS left out) */
+  lbVerdicts(rows: readonly Record<string, unknown>[], now?: number | string): Record<string, string>;
 };
 """
 

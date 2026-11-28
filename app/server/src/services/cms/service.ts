@@ -26,6 +26,10 @@ import {
   type CmsRemoteStatus,
   type CmsReportState,
   type CmsSiteState,
+  cmsUpdateNotFound,
+  cmsUpdateElsewhere,
+  indexPath,
+  samePageUrl,
 } from '@seo/shared';
 import { requireVerified, type OrgAccess, type SiteAccess } from '../../auth/access';
 import { config } from '../../config';
@@ -384,6 +388,9 @@ async function imagesWithBytes(orgId: string, page: CmsPage): Promise<ImageWithB
 async function tellEngine(a: OrgAccess, site: SiteRow, page: CmsPage, url: string, log?: Log): Promise<{ told: boolean; runId: string | null; note: string }> {
   if (!url || !urlOnDomain(url, site.domain))
     return { told: false, runId: null, note: `The engine was not told: the page's address${url ? ` (${url})` : ''} is not on ${site.domain}. Set the address pattern of this connection, or use "I published a page" with the live address.` };
+  // CR26 fix round (REVIEW_APP L5): a new version of a live page is reported only at that page's own address, never at a copy or another
+  // address the CMS put it at (the server would refuse a copy anyway, and "the engine could not be told" said nothing useful)
+  if (page.update && !samePageUrl(url, page.update.url)) return { told: false, runId: null, note: cmsUpdateElsewhere(indexPath(url), page.update.path) };
   const keyword = (page.keyword || page.title).slice(0, 120);
   const input = parseRunInput({ mode: 'published', siteId: site.id, keyword, publishedUrl: url, emailCopy: false });
   if (!input.success) return { told: false, runId: null, note: 'The engine was not told: the page address could not be used. Use "I published a page".' };
@@ -447,14 +454,33 @@ export async function publishReport(a: OrgAccess, reportId: unknown, body: unkno
     const ctx = ctxOf(conn);
     // 3. what the CMS already has: our item, or one carrying the same slug (adopted, so a lost write cannot make a duplicate)
     let remote: RemoteItem | null = null;
-    if (item.remoteId) {
-      remote = await connector.status(ctx, item.remoteId);
-      if (!remote && conn.kind !== 'webhook') notes.push('The earlier item was not found in the CMS any more, so a new one was made.');
-      if (!remote && conn.kind === 'webhook') remote = { id: item.remoteId, url: item.remoteUrl, status: item.remoteStatus as CmsRemoteStatus };
+    // CR26 fix round (REVIEW_APP L5): for a new version of a live page, the page's OWN item is looked up first (by its address's slug), and a
+    // saved item is used only when it is at that page's address: a report sent before updates kept their page was made as a NEW item (its saved
+    // id is the duplicate, devaicon.com's "-2"), and updating it would update the duplicate
+    const atPage = (r: Pick<RemoteItem, 'url'> | null) => !!r && !!page.update && !!r.url && samePageUrl(r.url, page.update.url);
+    if (page.update && conn.kind !== 'webhook') {
+      remote = await connector.find(ctx, page);
+      if (remote) notes.push(`${page.update.path} was found in ${label(conn)}: its text was replaced and its address kept.`);
     }
-    if (!remote) {
+    if (!remote && item.remoteId) {
+      remote = await connector.status(ctx, item.remoteId);
+      if (remote && page.update && conn.kind !== 'webhook' && !atPage(remote)) remote = null;
+      if (!remote && conn.kind !== 'webhook' && !page.update) notes.push('The earlier item was not found in the CMS any more, so a new one was made.');
+      if (!remote && conn.kind === 'webhook' && (!page.update || atPage({ url: item.remoteUrl }))) remote = { id: item.remoteId, url: item.remoteUrl, status: item.remoteStatus as CmsRemoteStatus };
+    }
+    if (!remote && !page.update) {
       remote = await connector.find(ctx, page);
       if (remote) notes.push(`An item with the slug "${page.slug}" was already in the CMS: it was updated, not duplicated.`);
+    }
+    // CR26 (client report 2026-11-26, PLAN O3): a new version of a live page UPDATES that page's item. Not found in the CMS: nothing is made
+    // (a new item would be a second page for one search, as devaicon.com's /services/ai-app-development-companies-2). The webhook receiver
+    // gets `page.update` and updates the page itself.
+    if (!remote && page.update && conn.kind !== 'webhook') {
+      const message = cmsUpdateNotFound(page.update.path, label(conn));
+      const row = await record({ ...base, status: 'blocked', error: message, blockers: [{ code: 'update_not_found', message }] });
+      await db.update(schema.cmsItems).set({ lockUntil: null }).where(eq(schema.cmsItems.id, item.id));
+      audit(log, 'publish.blocked', { orgId: a.org.id, reportId: report.id, connectionId: conn.id, mode, codes: ['update_not_found'] });
+      return { ok: false, record: publishView(row, a.user.name), item: null, engine: { told: false, runId: null, note: '' } };
     }
     // 4. a live page is never replaced by a "draft" (in WordPress an update of a live post is live at once)
     if (remote?.status === 'published' && mode === 'draft') {

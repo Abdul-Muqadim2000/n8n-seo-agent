@@ -22,6 +22,7 @@ _rd0 = lambda p: open(os.path.join(V5, p), encoding='utf-8').read()
 # shared kits, one copy each, inlined where a node asks for them (2026-10-11, FIX_PLAN D9: the anchor words a link to our own page uses;
 # G6: _serp_obs.js carries the observation rules a results-page reading must be worded with, _rank_serp.js reads the page itself)
 from ladder_common import PAGE_WATCH_TABLE   # build section 194 (F10): the watch's moves, read by the Rank Tracker report
+from ladder_common import INDEX_PAGES_TABLE   # CR26 (section 207): Google's state of each page, read by the settle rule (SP.settle)
 import seo_events   # 2026-10-13 (G12 / G29): the dated event registry and the lineage / annotation / change-test kits
 rd = lambda p: (seo_events.inline(_rd0(p)).replace('/*__ANCHOR__*/', _rd0('code/_anchor.js').rstrip('\n'))
                 .replace('/*__SITE_MODEL__*/', _rd0('code/_site_model.js').rstrip('\n'))
@@ -148,6 +149,10 @@ N.append(node('Load Ladder Settings (Tracker)', DT_TYPE, DT_VERSION, dt_get_all_
 # build section 194 (client report 2026-11-17, F10): the daily watch's redirects and confirmed moves, so the report treats an address and the
 # address it moved to permanently as one page (no false "Google ranks a different page of yours")
 N.append(node('Load Page Watch (Tracker)', DT_TYPE, DT_VERSION, dt_get_all_params(PAGE_WATCH_TABLE), [1120, 1100], alwaysOutputData=True, executeOnce=True, onError='continueRegularOutput'))
+# CR26 (client report 2026-11-26, build section 207): Google's state of each page (seo_index_pages, written daily by Index coverage: indexed, last
+# crawl, impressions, internal links in, improved_at), so the report gives a page we published or improved recently time to settle (SP.settle)
+# and says why; no row (a website without Index coverage) = the 28-day floor alone. The table is Index coverage's: no Ensure node here.
+N.append(node('Load Index Pages (Tracker)', DT_TYPE, DT_VERSION, dt_get_all_params(INDEX_PAGES_TABLE), [1120, 1240], alwaysOutputData=True, executeOnce=True, onError='continueRegularOutput'))
 N.append(code('Tracker Plan', rd('code/Tracker_Plan.js'), [1120, 100]))
 N.append(iff('Any Checks?', '{{ !$json.nothing_to_do }}', [1340, 100]))
 N.append(node('SERP Check', 'n8n-nodes-base.httpRequest', 4.5, DFS_HTTP, [1560, 0], credentials=DFS, onError='continueRegularOutput', **retry_lint.RETRY))
@@ -180,7 +185,7 @@ for a, b in [('Manual Run', 'Ensure Ladder Table'), ('Ensure Ladder Table', 'Ens
                  ('Load Pages (Tracker)', 'Ensure Sites Table (Tracker)'), ('Ensure Sites Table (Tracker)', 'Load Sites (Tracker)'),
                  ('Load Sites (Tracker)', 'Ensure Query Table (Tracker)'), ('Ensure Query Table (Tracker)', 'Load Query History (Tracker)'),   # B6-14
                  ('Load Query History (Tracker)', 'Ensure Monitors Table (Tracker)'), ('Ensure Monitors Table (Tracker)', 'Load Monitors (Tracker)'),
-                 ('Load Monitors (Tracker)', 'Load AI Brands (Tracker)'), ('Load AI Brands (Tracker)', 'Ensure Ladder Settings Table (Tracker)'), ('Ensure Ladder Settings Table (Tracker)', 'Load Page Watch (Tracker)'), ('Load Page Watch (Tracker)', 'Load Ladder Settings (Tracker)'), ('Load Ladder Settings (Tracker)', 'Tracker Plan'), ('Tracker Plan', 'Any Checks?'),
+                 ('Load Monitors (Tracker)', 'Load AI Brands (Tracker)'), ('Load AI Brands (Tracker)', 'Ensure Ladder Settings Table (Tracker)'), ('Ensure Ladder Settings Table (Tracker)', 'Load Page Watch (Tracker)'), ('Load Page Watch (Tracker)', 'Load Index Pages (Tracker)'), ('Load Index Pages (Tracker)', 'Load Ladder Settings (Tracker)'), ('Load Ladder Settings (Tracker)', 'Tracker Plan'), ('Tracker Plan', 'Any Checks?'),
                  ('Tracker Report', 'Tracker Ladder Marks'), ('Tracker Ladder Marks', 'Any Tracker Marks?'), ('SERP Check', 'Parse Positions'), ('Parse Positions', 'Save History'), ('Save History', 'Tracker Report'), ('Tracker Report', 'Has Report?')]:
     link(C, a, b)
 link(C, 'Any Checks?', 'SERP Check', 0); link(C, 'Any Checks?', 'Nothing To Track', 1)

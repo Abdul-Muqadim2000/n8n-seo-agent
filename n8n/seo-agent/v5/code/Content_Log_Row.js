@@ -68,6 +68,8 @@ const namedC = String(d.existing_page_url || '').trim();
 const pvExisting = PVH.existing_page_action === 'improve' && PVH.existing_page && String(PVH.existing_page.url || '').trim() ? String(PVH.existing_page.url).trim() : '';
 const decided = (() => {
   if (heldRun || unreadRun) return { url: '', source: '' };
+  // LR28 E (section 212): the run's page action moved the improvement to the page that holds this search (search_page): that page is recorded
+  if (PAC && PAC.applied && PAC.action === 'improve' && PAC.search_page && String(PAC.existing_url || '').trim()) return { url: String(PAC.existing_url).trim(), source: 'search_page' };
   if (namedC) return { url: namedC, source: 'named' };
   if (PAC && PAC.applied && PAC.action === 'improve' && String(PAC.existing_url || '').trim()) return { url: String(PAC.existing_url).trim(), source: String(PAC.source || '') || 'found' };
   if (pvExisting) return { url: pvExisting, source: String((PVH.existing_page || {}).source || '') === 'provided' ? 'named' : 'found' };
@@ -104,11 +106,14 @@ const row = {
   qa_reasons: notReady ? reasons.join('; ').slice(0, 1500) : '',
   publish_note: '',   // 2026-10-27: a page written again waits again, so a note about how its earlier version was marked published no longer applies
   // client reports 2026-11-16 (INV1 F4): the page as written, so publish detection looks for it at its own address and by its own title
-  planned_slug: String(meta.slug || page.article_slug || (prior && prior.planned_slug) || '').slice(0, 200),
+  // CR26 U1 (contract C2): a new version of a page keeps that page's slug (its path's last segment; '' for the home page), never the brief's
+  planned_slug: String(meta.update && typeof meta.update === 'object' ? (meta.slug || '') : (meta.slug || page.article_slug || (prior && prior.planned_slug) || '')).slice(0, 200),
   planned_title: String(meta.title || page.article_title || (prior && prior.planned_title) || '').replace(/\s+/g, ' ').trim().slice(0, 300),
   planned_h1: String(meta.h1 || (prior && prior.planned_h1) || '').replace(/\s+/g, ' ').trim().slice(0, 300),
   // CR23 (PLAN D5, package E2): the live title / heading the publish path read, kept like published_url (exactly the table's columns)
-  published_title: String((prior && prior.published_title) || ''), published_h1: String((prior && prior.published_h1) || '')
+  published_title: String((prior && prior.published_title) || ''), published_h1: String((prior && prior.published_h1) || ''),
+  // CR26 final round (REVIEW_VERIFY N3): the client's "Keep it as a separate page" stays with the row (a page written again keeps the choice)
+  kept_separate_from: String((prior && prior.kept_separate_from) || '')
 };
 if (held) { row.status = 'held'; row.qa_reasons = reasons.join('; ').slice(0, 1500); }   // W0-D: what was held and why, for the cadence and the app
 if (unread) { row.status = 'failed'; row.qa_reasons = ('page run failed: the pages it needs could not be read, so nothing was written: ' + String(PVH.pages_unread.client_reason || 'the service we use to read web pages did not answer')).slice(0, 1500); }   // W07-A

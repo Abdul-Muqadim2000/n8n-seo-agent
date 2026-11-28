@@ -109,6 +109,13 @@ out.min_shared_urls = overlap.min_shared_urls;
 out.clusters = overlap.clusters;
 out.clustered = overlap.clustered;
 out.compared_keywords = overlap.compared_keywords || entries.map(e => String(e.keyword).toLowerCase());   // R40: compared BY NAME, so the plan never assumes it
+// CR26 U1 (INV_B #9): a reading of fewer than KWI.CFG.min_urls_own (5) real results that joined no group proves nothing about the search: it is
+// "not compared" (the plan then reads its words, LRU.searchSame), never "its own results page"; its results still count where 3 are shared
+{ const inGroup = new Set((overlap.clusters || []).flatMap(cl => (cl.keywords || []).map(m => String(m.keyword).toLowerCase())));
+  const thin = entries.map(e => ({ e, n: [...new Set(e.urls.map(KWI.urlKey).filter(Boolean))].length })).filter(x => x.n < (KWI.CFG.min_urls_own || 5) && !inGroup.has(String(x.e.keyword).toLowerCase()));
+  for (const x of thin) out.not_compared.push({ keyword: x.e.keyword, reason: 'its results page was read but had only ' + x.n + ' ordinary result(s): too few results to compare', retried: false, thin: true });
+  const thinK = new Set(thin.map(x => String(x.e.keyword).toLowerCase()));
+  out.compared_keywords = out.compared_keywords.filter(k => !thinK.has(String(k).toLowerCase())); }
 out.urls_of = { ...(overlap.urls_of || {}) };
 for (const e of supportingEntries) out.urls_of[String(e.keyword).toLowerCase()] = [...new Set(e.urls.map(KWI.urlKey).filter(Boolean))].slice(0, out.top_n);
 for (const cl of overlap.clusters) for (const m of (cl.keywords || []))
@@ -124,6 +131,9 @@ out.note = !out.available
     + '. ' + out.cost_basis;
 if (out.supporting_compared || out.supporting_not_compared.length) out.note += ' ' + out.supporting_compared + ' supporting keyword(s) the verdict proposed for the main page were read as well'
   + (out.supporting_not_compared.length ? ' (' + out.supporting_not_compared.length + ' could not be)' : '') + ', so each one is kept on the main page only if Google answers it with the main keyword\'s own pages.';
-if (out.not_compared.length) out.note += ' ' + out.not_compared.length + ' keyword(s) could not be compared and were left in their own group: '
-  + out.not_compared.slice(0, 5).map(x => '"' + x.keyword + '" (' + x.reason + ')').join(', ') + (out.not_compared.length > 5 ? ' …' : '') + '.';
+// CR26 fix round (REVIEW_ENGINE L5): a thin reading was read (too few results to compare), a failed one could not be read: said apart
+const ncList = (xs) => xs.slice(0, 5).map(x => '"' + x.keyword + '" (' + x.reason + ')').join(', ') + (xs.length > 5 ? ' and ' + (xs.length - 5) + ' more' : '') + '.';
+const ncFailed = out.not_compared.filter(x => !x.thin), ncThin = out.not_compared.filter(x => x.thin);
+if (ncFailed.length) out.note += ' ' + ncFailed.length + ' keyword(s) could not be compared and were left in their own group: ' + ncList(ncFailed);
+if (ncThin.length) out.note += ' ' + ncThin.length + ' keyword(s) had too few results to compare and were left in their own group: ' + ncList(ncThin);
 return [{ json: { ...pool, serp_clusters: out } }];

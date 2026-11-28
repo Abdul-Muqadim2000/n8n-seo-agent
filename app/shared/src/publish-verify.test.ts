@@ -37,6 +37,19 @@ describe('publishVerifyState', () => {
     expect(used.confirmable).toBe(false);
     expect(used.evidence.at(-1)).toEqual({ label: 'Already the page of', value: 'business central erp uae' });
   });
+  it('CR26 (U1 engine outcome refresh_copy_address, PLAN O4): a new version live at a copy of its page warns, is never confirmable, and "Put it on" opens the page', () => {
+    // devaicon content log 73 (production, 2026-11-23): the update of /services/ai-app-development-companies went live at its -2 copy
+    const orig = 'https://devaicon.com/services/ai-app-development-companies';
+    const s = publishVerifyState({ ...base, keyword: 'ai app development', published_url: `${orig}-2`, verify: 'refresh_copy_address', confirmable: false, verify_evidence: { ...base.verify_evidence, refresh_of: orig } });
+    expect(s).not.toBeNull();
+    expect(s!.title).toMatch(/copy of the page the update was for/);
+    expect(s!.confirmable).toBe(false);
+    expect(s!.copyAddress).toBe(true);
+    expect(s!.updateOf).toBe(orig);
+    expect(publishVerifyPrefill(s!, false).publishedUrl).toBe(orig);
+    // even if an older engine said confirmable, a copy address never is
+    expect(publishVerifyState({ ...base, published_url: `${orig}-2`, verify: 'refresh_copy_address', confirmable: true, verify_evidence: { refresh_of: orig } })!.confirmable).toBe(false);
+  });
   it('nothing to warn about: recorded, older reports, a page that did not answer', () => {
     expect(publishVerifyState({ ...base, recorded: true, verify: 'ok' })).toBeNull();
     const { recorded: _r, verify: _v, ...older } = base;

@@ -422,6 +422,10 @@ loads += [('Load AI Imports', None), ('Load SERP Cache (AI)', None)]
 # chose it, so the question panel follows the ladders the client works on (a paused ladder was a topic for ever: the AI workflow never read the settings)
 from ladder_common import LADDER_SETTINGS_TABLE as _LS_FOCUS
 A.node('Load Ladder Settings (AI)', DT_TYPE, DT_VERSION, dt_get_all_where_params(_LS_FOCUS, [SITE_EQ]), at(16, 2), **LOAD); loads += [('Load Ladder Settings (AI)', None)]
+# CR26-R (2026-11-27, client report 2026-11-26 I4, build section 209): the Link Builder's verdicts on this site's prospects (its not_fit rows, with
+# their reason code), so AI Metrics never advises getting featured on a site the Link Builder read and left out (lumay.ai, a competitor, was both)
+from ladder_common import LINK_OUTREACH_TABLE as _LOT_R
+A.node('Load Link Outreach (AI)', DT_TYPE, DT_VERSION, dt_get_all_where_params(_LOT_R, [SITE_EQ, ('status', 'eq', 'not_fit')]), at(17, 2), **LOAD); loads += [('Load Link Outreach (AI)', None)]
 A.code('AI Plan', 'AI_Plan.js', at(11, 1)); A.iff('Any Sites (AI)?', '{{ !$json.nothing_to_do }}', at(12, 1)); A.node('Nothing To Do (AI)', 'n8n-nodes-base.noOp', 1, {}, at(13, 2))
 A.code('Site Text Jobs', 'Site_Text_Jobs.js', at(13, -2)); A.iff('Need Site Text?', '{{ !$json.skip }}', at(14, -2))
 A.node('Read Site (AI)', 'n8n-nodes-base.httpRequest', 4.5, {'url': '=https://r.jina.ai/https://{{ $json.domain }}', 'authentication': 'genericCredentialType', 'genericAuthType': 'httpHeaderAuth', 'sendHeaders': True, 'headerParameters': {'parameters': [{'name': 'X-Retain-Images', 'value': 'none'}]}, 'options': {'response': {'response': {'responseFormat': 'text', 'outputPropertyName': 'site_text'}}, 'timeout': 30000}}, at(15, -3), credentials={'httpHeaderAuth': {'id': 'SEOcredJinaReade', 'name': 'Jina Reader'}}, onError='continueRegularOutput', **retry_lint.RETRY)
@@ -872,6 +876,9 @@ loads = [('Load Sites', SITES_TABLE), ('Load Ladders', LADDER_TABLE), ('Load Mon
 for i, (nm, t) in enumerate(loads): vis_scoped(G, nm, at(1 + i, 1), 70) if nm == 'Load AI Visibility' else G.load(nm, t, at(1 + i, 1))   # W2-E3: scoped (F2 'Not fixed'): six weekly runs
 G.node('Load AI Answers', DT_TYPE, DT_VERSION, dt_get_all_where_params(AI_ANSWERS_TABLE, [('checked_at', 'gte', SINCE(8))]), at(13, 1), **LOAD)
 G.node('Load Cache (Growth)', DT_TYPE, DT_VERSION, dt_get_where_params(CACHE_TABLE, 'kind', 'eq', 'ai'), at(14, 1), **LOAD)
+# CR26 fix round (section 210, REVIEW_ENGINE M4): Index coverage's rows (one read per run), so Growth Plan's SP.settle waits for Google's crawl as
+# the Rank Tracker and the Content Cadence do (the key pages and the refresh targets ask it)
+G.node('Load Index Pages (Growth)', DT_TYPE, DT_VERSION, dt_get_all_params(__import__('ladder_common').INDEX_PAGES_TABLE), at(14, 2), **LOAD)
 G.code('Growth Plan', 'Growth_Plan.js', at(15, 1)); G.iff('Any Sites (Growth)?', '{{ !$json.nothing_to_do }}', at(16, 1)); G.node('Nothing To Do (Growth)', 'n8n-nodes-base.noOp', 1, {}, at(17, 2))
 def g_http(name, pos, url='={{ $json.url }}', batch=1, interval=300, timeout=30000, headers=None, cred=None, text=False, method='GET', body=None):
     params = {'method': method, 'url': url, 'options': {'batching': {'batch': {'batchSize': batch, 'batchInterval': interval}}, 'timeout': timeout, 'redirect': {'redirect': {'followRedirects': True, 'maxRedirects': 10}},
@@ -936,7 +943,7 @@ G.node('Save AI Growth', DT_TYPE, DT_VERSION, dt_insert_params(AI_GROWTH_TABLE, 
 G.code('Growth Report', 'Growth_Report.js', at(62, 0))
 G.code('Build Growth Callback', "// Callback payload per site (stage ai_growth): the summary; the table rows stay in n8n.\nreturn $input.all().map(i => { const { html, page_rows, target_rows, prospect_rows, growth_row, cache_rows, ...rest } = i.json; return { json: rest }; });", at(63, 1))
 G.deliver('Growth', at(63, 0), None)
-G.chain(*[e[0] for e in ens], *[l[0] for l in loads], 'Load AI Answers', 'Load Cache (Growth)', 'Growth Plan', 'Any Sites (Growth)?'); G.link('Manual Run', ens[0][0])
+G.chain(*[e[0] for e in ens], *[l[0] for l in loads], 'Load AI Answers', 'Load Cache (Growth)', 'Load Index Pages (Growth)', 'Growth Plan', 'Any Sites (Growth)?'); G.link('Manual Run', ens[0][0])
 G.link('Any Sites (Growth)?', 'Robots Requests (Growth)', 0); G.link('Any Sites (Growth)?', 'Nothing To Do (Growth)', 1)
 def gstep(code, iff, http, nxt): G.link(code, iff); G.link(iff, http, 0); G.link(iff, nxt, 1); G.link(http, nxt)
 # B9-3: robots.txt is read and judged before any page is scored or submitted

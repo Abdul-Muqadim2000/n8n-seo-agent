@@ -71,7 +71,8 @@ module.exports = async (ctx) => {
     check('the publish check names the page it improves and refuses the other address (before: verify ok, refresh_of "")', c.improves_url === X && c.verify === 'refresh_other_address' && c.verify_evidence && c.verify_evidence.refresh_of === X && c.confirmable === true, J({ imp: c.improves_url, v: c.verify, ev: c.verify_evidence && c.verify_evidence.refresh_of }));
     check('nothing is recorded: no ladder update (before: target_url overwritten with the new address), the log row keeps its state, no page row', c.recorded_live === false && c.ladder_row === null && c.log_row.status === 'written' && c.log_row.published_url === '' && c.page_row === null, J({ rec: c.recorded_live, lad: c.ladder_row, row: c.log_row.status, pr: c.page_row }));
     check('the old address was read without following redirects and answered 200 (the evidence says so)', c.verify_evidence.old_address && c.verify_evidence.old_address.status === 200 && c.verify_evidence.old_address.moved_here === false, J(c.verify_evidence.old_address));
-    check('the message says what to do, in plain words', /planned as an update of https:\/\/www\.techand\.ai\/dynamics-365-crm-uae/.test(c.verify_message) && /permanent \(301\) redirect/.test(c.verify_message) && !/[—…“”]/.test(c.verify_message), c.verify_message);
+    // CR26 U1 (PLAN O4): "a new version of" the page, two explicit choices, no direction guessed (before: "redirect the old address to the new one")
+    check('the message says what to do, in plain words', /new version of https:\/\/www\.techand\.ai\/dynamics-365-crm-uae/.test(c.verify_message) && /Put the new text on https:\/\/www\.techand\.ai\/dynamics-365-crm-uae and keep its address/.test(c.verify_message) && /permanent \(301\) redirect/.test(c.verify_message) && !/[—…“”]/.test(c.verify_message), c.verify_message);
   });
 
   await guard('CR23E2-2 the owner confirms the other address', async () => {
@@ -81,9 +82,11 @@ module.exports = async (ctx) => {
       old: { statusCode: 200, headers: {}, data: '' } });
     const L = c.ladder_row || {}, K = cons(L) || [];
     check('recorded on the owner\'s confirmation', c.recorded_live === true && c.confirmed === true && c.log_row.status === 'published' && c.log_row.published_url === Y, J({ rec: c.recorded_live, v: c.verify }));
-    check('the content log records the page it improved (existing_page_url, so Index coverage and the app pair the two addresses)', c.log_row.existing_page_url === X, J(c.log_row));
-    check('the ladder row follows the live page but keeps what it knew: improves_url and moved_from = the old page', L.target_url === Y && L.improves_url === X && L.moved_from === X && L.status === 'published' && L.page_exists === true, J(L));
-    check('consolidate_json carries the structured step { from old, to new, kind improved_elsewhere, raised_at, done_at "" }', K.some(k => k.from === X && k.to === Y && k.kind === 'improved_elsewhere' && k.raised_at && k.done_at === ''), J(K));
+    // CR26 fix round (PLAN O4, REVIEW_ENGINE L9, owner decision): a confirmed other address is "Keep it as a separate page": a page of its own beside
+    // the one it was meant to update, with no move recorded and no redirect asked (before: existing_page_url = X, moved_from = X, an improved_elsewhere step)
+    check('the content log records a page of its own (no existing_page_url: the other page did not change) and the choice in the publish note', c.log_row.existing_page_url === '' && /Kept as a separate page beside https:\/\/www\.techand\.ai\/dynamics-365-crm-uae/.test(c.log_row.publish_note || ''), J(c.log_row));
+    check('the ladder row follows the live page, keeps improves_url (what the plan knew) and records no move off the other page', L.target_url === Y && L.improves_url === X && L.moved_from === '' && L.status === 'published' && L.page_exists === true, J(L));
+    check('consolidate_json carries no step between the two pages the client chose to keep apart', !K.some(k => [k.from, k.to].includes(X) && [k.from, k.to].includes(Y)), J(K));
     check('published_title / published_h1 are the live page\'s own', c.log_row.published_title === 'CRM Service Provider in the UAE: How to Choose | Tech&' && c.log_row.published_h1 === 'Choosing a CRM Service Provider in the UAE', J([c.log_row.published_title, c.log_row.published_h1]));
     check('the page row for seo_pages: exactly the table columns, our title and heading, 200 now, source ours', !!c.page_row && PAGE_COLS.length > 10 && J(Object.keys(c.page_row).sort()) === J([...PAGE_COLS].sort()) && c.page_row.url === Y && c.page_row.http_status === 200 && c.page_row.source === 'ours' && /How to Choose/.test(c.page_row.title),
       J({ keys: c.page_row && Object.keys(c.page_row), cols: PAGE_COLS }));
@@ -91,15 +94,15 @@ module.exports = async (ctx) => {
       (c.same_search || []).some(x => x.url === AIG) && (c.checks || []).some(k => k.name === 'One page for this search' && k.ok === false && /insights\/dynamics-365-crm-uae/.test(k.detail)) && (c.consolidate || []).some(k => k.from === AIG && k.to === Y && k.kind === 'same_search') && K.some(k => k.from === AIG && k.to === Y && k.kind === 'same_search'),
       J({ ss: c.same_search, cons: c.consolidate }));
     check('the page it improves is never "another page" here (the verify note covers it) and the duplicate check says what it read', !(c.same_search || []).some(x => x.url === X) && c.duplicate_check && c.duplicate_check.checked === true && c.duplicate_check.pages >= 5, J(c.duplicate_check));
-    check('the note asks for the redirect and the summary carries it', /still opens\. Redirect it to https:\/\/www\.techand\.ai\/crm-service-provider-uae/.test(c.verify_note) && c.summary.includes('Redirect it to'), c.verify_note);
+    check('the note says the page stays and no redirect is asked (CR26 fix round, O4)', /stays as it is/.test(c.verify_note) && /separate page/.test(c.verify_note) && !/Redirect it to/.test(c.verify_note) && !/Redirect it to/.test(c.summary), c.verify_note);
     const page = (await run('Page Row (Published)', [{ json: {} }]))[0].json;
     check('Page Row (Published) hands the row to the upsert', page.url === Y && page.site_id === 'site_techand-ai' && !page.skip, J(page));
     const cb = (await run('Build Published Response', [{ json: { ...c, stored: true } }]))[0].json;
     check('the callback carries the structured fields the app reads (improves_url, same_search, consolidate, duplicate_check, the ladder row\'s improves_url / moved_from / consolidate_json)',
-      cb.improves_url === X && Array.isArray(cb.same_search) && cb.consolidate.some(k => k.kind === 'improved_elsewhere' && k.from === X && k.to === Y) && cb.duplicate_check && cb.duplicate_check.checked === true
-      && cb.ladder && cb.ladder.improves_url === X && cb.ladder.moved_from === X && typeof cb.ladder.consolidate_json === 'string' && cb.copy_of === '' && cb.owner_lost === null, J({ imp: cb.improves_url, lad: cb.ladder, cons: cb.consolidate }));
+      cb.improves_url === X && Array.isArray(cb.same_search) && !cb.consolidate.some(k => k.kind === 'improved_elsewhere' && k.from === X && k.to === Y) && cb.duplicate_check && cb.duplicate_check.checked === true
+      && cb.ladder && cb.ladder.improves_url === X && cb.ladder.moved_from === '' && typeof cb.ladder.consolidate_json === 'string' && cb.copy_of === '' && cb.owner_lost === null, J({ imp: cb.improves_url, lad: cb.ladder, cons: cb.consolidate }));
     const lad = (await run('Published Ladder Row', [{ json: c }]))[0].json;
-    check('Published Ladder Row hands the three structured columns to the update', lad.improves_url === X && lad.moved_from === X && typeof lad.consolidate_json === 'string', J(lad));
+    check('Published Ladder Row hands the three structured columns to the update', lad.improves_url === X && lad.moved_from === '' && typeof lad.consolidate_json === 'string', J(lad));
   });
 
   await guard('CR23E2-3 the move done right', async () => {
@@ -200,12 +203,20 @@ module.exports = async (ctx) => {
     const L59 = { ...L73, keyword: 'ai app development companies', existing_page_url: '', request_id: '7700', status: 'published', published_url: CO, published_at: '2026-11-06T09:00:00.000Z', planned_slug: '' };
     const DP = [{ site_id: 'site_devaicon-com', url: CO, title: 'AI App Development Companies in the UAE | Devaicon', h1: 'AI App Development Companies in the UAE', source: 'sitemap', http_status: 200, status_at: NOWISH, impressions: 9 }];
     const AH = html({ title: 'AI App Development UAE: Arabic & PDPL-Ready | Devaicon', h1: 'AI App Development in the UAE: What It Involves, What Drives Cost and How to Start', paras: ['ai app development in the uae.', 'ai app development costs.', 'ai app development steps.'] });
-    const { c } = await publish({ domain: 'devaicon.com', body: { keyword: 'ai app development', content_request_id: '16374', url: CO2, confirm_mismatch: true }, logs: [L59, L73], ladders: [R52, R53], pages: DP, html: ok200(AH), old: { statusCode: 200, headers: {}, data: '' } });
+    // CR26 U1 (PLAN O4, client report 2026-11-26): a NEW VERSION of a page (content log 73 improves /services/ai-app-development-companies) sent at
+    // a copy of that page is refused, also on a confirmation (before: recorded on the client's one tick, with "redirect the original to -2")
+    const r0 = await publish({ domain: 'devaicon.com', body: { keyword: 'ai app development', content_request_id: '16374', url: CO2, confirm_mismatch: true }, logs: [L59, L73], ladders: [R52, R53], pages: DP, html: ok200(AH), old: { statusCode: 200, headers: {}, data: '' } });
+    check('a new version sent at a copy of its page: refused even when confirmed, nothing written (CR26 U1, O4)', r0.c.verify === 'refresh_copy_address' && r0.c.recorded_live === false && r0.c.confirmable === false && r0.c.ladder_row === null, J({ v: r0.c.verify, rec: r0.c.recorded_live }));
+    // D12 stays for a NEW page (no page to improve) published at a copy address of a live page: recorded, the row never takes the copy
+    const L73n = { ...L73, existing_page_url: '' };
+    const { c } = await publish({ domain: 'devaicon.com', body: { keyword: 'ai app development', content_request_id: '16374', url: CO2, confirm_mismatch: true }, logs: [L59, L73n], ladders: [R52, R53], pages: DP, html: ok200(AH), old: { statusCode: 200, headers: {}, data: '' } });
     const K = cons(c.ladder_row) || [];
-    check('recorded on confirmation; the content log says where it went live', c.recorded_live === true && c.log_row.published_url === CO2, J({ rec: c.recorded_live, v: c.verify }));
+    check('recorded; the content log says where it went live', c.recorded_live === true && c.log_row.published_url === CO2, J({ rec: c.recorded_live, v: c.verify }));
     check('the ladder row keeps its own target (never the -2 copy), its status and page_exists', !!c.ladder_row && c.ladder_row.target_url === PLAN && c.ladder_row.status === 'written' && c.ladder_row.page_exists === false && c.ladder_row.moved_from === '', J(c.ladder_row));
     check('the step is copy -> original (never the original redirected into the copy)', K.some(k => k.from === CO2 && k.to === CO && k.kind === 'copy') && !K.some(k => k.to === CO2) && (c.consolidate || []).some(k => k.from === CO2 && k.to === CO) && !(c.consolidate || []).some(k => k.to === CO2), J({ K, cons: c.consolidate }));
-    check('a check says the text belongs on the original and the copy is redirected', c.copy_of === CO && (c.checks || []).some(k => k.name === 'Published at its own address' && k.ok === false && /redirect \/services\/ai-app-development-companies-2 to it/.test(k.detail)), J(c.checks && c.checks.filter(k => k.ok === false).map(k => k.name)));
+    // CR26 U1 (INV_B #6): the copy's text was written for "ai app development", not for the original's search: redirect it, keep the original's
+    // own title and heading, move only what fits (before: "Put this text on" the original)
+    check('a check says the copy is redirected to the original, which keeps its own title (the text was written for another search)', c.copy_of === CO && (c.checks || []).some(k => k.name === 'Published at its own address' && k.ok === false && /redirect \/services\/ai-app-development-companies-2 to \/services\/ai-app-development-companies \(301\)/.test(k.detail) && /Keep the title and main heading/.test(k.detail) && !/Put this text on/.test(k.detail)), J(c.checks && c.checks.filter(k => k.ok === false).map(k => k.detail)));
   });
 
   await guard('CR23E2-10 Index coverage: an indexed old page still answering', async () => {

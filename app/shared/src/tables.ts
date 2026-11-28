@@ -74,6 +74,9 @@ export interface ContentLogRow extends DtRow {
   planned_slug?: string; planned_title?: string; planned_h1?: string;
   /** CR23 (D4): who decided `existing_page_url` ('named' | 'ladder' | 'found' | 'own_page' | ''), and what the live page showed at publish */
   existing_page_source?: string; published_title?: string; published_h1?: string;
+  /** CR26 final round (REVIEW_VERIFY N3): the page this one stands beside by the client's choice ("Keep it as a separate page"); SP.consolidation
+   *  never pairs the two ('' = no such choice) */
+  kept_separate_from?: string;
 }
 export interface TrendRow extends DtRow {
   site_id: string; domain: string; keyword: string; checked_at: string; period_end: string; direction: string; change_pct: number;

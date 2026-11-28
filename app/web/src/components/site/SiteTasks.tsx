@@ -1,13 +1,14 @@
 // Steps on your website (app/docs/SITE_TASKS.md, 2026-10-28): the things only the client can change on their own website, each checked by
 // us. The Pipeline lists them all (to do highlighted, done ticked with when and how we know, skipped muted); Recommendations and the AI
 // page reuse the check button. "I've done it, check now" reads the website at once; we also look again every day on our own.
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CheckCircle2, CircleDashed, ListChecks, RotateCcw, SkipForward, TriangleAlert } from 'lucide-react';
 import { aiRankAddressCheck, SITE_TASK_NOT_NEEDED_LABEL, siteTaskCheckLine, type SiteTask } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
-import { InsightItem } from '@/components/insight';
+import { CollapsePanel, DisclosureButton, InsightItem } from '@/components/insight';
+import { useOpenOnHash } from '@/lib/use-hash-open';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/misc';
@@ -17,6 +18,7 @@ import { noRetryOn4xx } from '@/lib/queries';
 import { useOrgCtx, useSiteCtx } from '@/lib/context';
 import { fmtDate } from '@/lib/utils';
 import { Panel } from '@/pages/site/_components/kit';
+import { plural } from '@/pages/site/_components/format';
 
 const tasksKey = (siteId: string) => ['site', siteId, 'tasks'] as const;
 
@@ -183,10 +185,17 @@ export function SiteTaskRow({ task }: { task: SiteTask }) {
   );
 }
 
-/** The Pipeline's panel: every step on the website, to do first (highlighted), then done, then skipped. */
+/**
+ * The Pipeline's panel: every step on the website, to do first (highlighted), then done, then skipped. CR26-W (client report 2026-11-26,
+ * I3): the steps to do stay open; the done and skipped ones fold under "Show N done or skipped" (opened by a link to one of them).
+ */
 export function SiteTasksPanel({ tasks }: { tasks: readonly SiteTask[] | undefined }) {
+  const rest = (tasks ?? []).filter((t) => t.state !== 'todo');
+  const [restOpen, setRestOpen] = useOpenOnHash((id) => rest.some((t) => siteTaskAnchor(t.key) === id));
+  const restId = useId();
   if (!tasks?.length) return null;
-  const todo = tasks.filter((t) => t.state === 'todo').length;
+  const open = tasks.filter((t) => t.state === 'todo');
+  const todo = open.length;
   const done = tasks.filter((t) => t.state === 'done').length;
   const important = tasks.some((t) => t.state === 'todo' && (t.severity === 'warning' || t.reopened));
   return (
@@ -205,11 +214,32 @@ export function SiteTasksPanel({ tasks }: { tasks: readonly SiteTask[] | undefin
         }
         description="Changes only you can make on your own website. We check them for you and tick each one off when it is in place."
       >
-        <ul className="divide-y divide-line border-t border-line">
-          {tasks.map((t) => (
-            <SiteTaskRow key={t.key} task={t} />
-          ))}
-        </ul>
+        {open.length > 0 && (
+          <ul className="divide-y divide-line border-t border-line">
+            {open.map((t) => (
+              <SiteTaskRow key={t.key} task={t} />
+            ))}
+          </ul>
+        )}
+        {rest.length > 0 && (
+          <div className="border-t border-line">
+            <DisclosureButton
+              open={restOpen}
+              onToggle={() => setRestOpen(!restOpen)}
+              controls={restId}
+              variant="row"
+              className="px-5 py-2.5 text-[13px] font-medium text-ink-2 hover:bg-surface-2/60"
+              label={restOpen ? `Hide ${plural(rest.length, 'step')} done or skipped` : `Show ${plural(rest.length, 'step')} done or skipped`}
+            />
+            <CollapsePanel open={restOpen} id={restId}>
+              <ul className="divide-y divide-line border-t border-line">
+                {rest.map((t) => (
+                  <SiteTaskRow key={t.key} task={t} />
+                ))}
+              </ul>
+            </CollapsePanel>
+          </div>
+        )}
       </Panel>
     </section>
   );

@@ -127,6 +127,8 @@ const V = {
   redirectTo: { key: 'redirectTo', label: 'Where it should go', example: 'https://your-domain.com/new-page' },
   // Index coverage (2026-10-29): the first page a step lists (every page is on the Indexing page)
   pageUrl: { key: 'pageUrl', label: 'A page in this step', example: 'https://your-domain.com/a-page' },
+  // CR26 (client report 2026-11-26): the live page a written page is a new version of
+  updateUrl: { key: 'updateUrl', label: 'The page this version replaces', example: 'https://your-domain.com/services/your-page' },
   // wave 2 (2026-10-30): the page of the website to add a link on
   sourceUrl: { key: 'sourceUrl', label: 'The page to add the link on', example: 'https://your-domain.com/a-related-page' },
   // the weekly autopilot: each example reads as a sentence on its own, because the searchable catalogue opens a guide with no values
@@ -1221,11 +1223,17 @@ export const GUIDES = [
     why: 'A written page earns nothing until it is live. Publishing it as planned (same slug, same links, same images) is what lets the rest of the plan and the rank tracking follow it.',
     where: 'Your CMS',
     minutes: 20,
-    vars: [V.domain],
+    vars: [V.domain, V.updateUrl],
     steps: [
       {
         title: 'Download the package',
         body: 'Every finished page comes with the article as **HTML** and as **Markdown**, plus a `meta.json` holding the title, the meta description, the planned slug, the image plan and the structured data.',
+      },
+      // CR26 (client report 2026-11-26, devaicon.com): a rewrite of a live page went live as a new CMS page at <address>-2 beside it
+      {
+        title: 'A new version of a page you have? Edit that page instead',
+        body: 'If the report says **New version of** an address, do not create a page. Open that page in your CMS, replace its text and keep its address; do not press "Add new" or "Duplicate". A new page gets another address (often ending in -2) and competes with the page it was meant to replace. The title tag and the main heading in the package keep the search that page is for.',
+        copy: [{ label: 'The page a new version replaces', value: '{{updateUrl}}' }],
       },
       {
         title: 'Create the page at the planned slug',
@@ -1253,10 +1261,11 @@ export const GUIDES = [
     done: 'The page shows as published in the content list, and the rank tracker begins reporting its position from the next weekly check.',
     trouble: [
       { q: 'My editor strips the HTML', a: 'Paste into a code / raw block rather than the visual editor. Visual editors routinely drop headings, link attributes and structured data.' },
+      { q: 'My CMS made a new page ending in -2', a: 'Move the new text onto the original page and keep its title, then delete the -2 page or redirect it to the original with a permanent (301) redirect. A copy address cannot be marked published.' },
       { q: 'The check says images are missing', a: 'The names in the package are a plan, not uploaded files. Add your own images, keep the alt text, and run the check again.' },
     ],
     related: ['wordpress-application-password', 'webflow-api-token', 'contentful-cma-token', 'cms-webhook', 'indexnow-key-file', 'business-facts'],
-    keywords: ['publish', 'cms', 'wordpress', 'article', 'slug'],
+    keywords: ['publish', 'cms', 'wordpress', 'article', 'slug', 'update', 'new version', '-2'],
   },
   // ---------------------------------------------------------------- G2: publishing to your CMS from Alaventra
   {

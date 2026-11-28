@@ -323,11 +323,13 @@ export interface RowQuery {
   /** stop after this many rows (pages of 250) */
   max?: number;
   fresh?: boolean;
+  /** CR26 fix round (M5): 'or' = a row matching ANY filter (n8n's filter type); default 'and' */
+  match?: 'and' | 'or';
 }
 
 export async function rows<T>(table: TableKey, q: RowQuery = {}): Promise<T[]> {
   const name = TABLES[table];
-  const key = JSON.stringify([name, q.filters, q.sortBy, q.max]);
+  const key = JSON.stringify([name, q.filters, q.sortBy, q.max, ...(q.match === 'or' ? ['or'] : [])]);
   const hit = q.fresh ? undefined : cache.get(key);
   if (hit) return hit as T[];
   const running = q.fresh ? undefined : inflight.get(key);
@@ -355,7 +357,7 @@ async function fetchRows<T>(name: string, q: RowQuery): Promise<{ rows: T[]; byt
   let cursor: string | null = null;
   do {
     const params = new URLSearchParams({ limit: String(Math.min(250, max - out.length)) });
-    if (q.filters?.length) params.set('filter', JSON.stringify({ type: 'and', filters: q.filters }));
+    if (q.filters?.length) params.set('filter', JSON.stringify({ type: q.match === 'or' ? 'or' : 'and', filters: q.filters }));
     if (q.sortBy) params.set('sortBy', q.sortBy);
     if (cursor) params.set('cursor', cursor);
     const r = await apiSized<{ data: T[]; nextCursor: string | null }>(`/data-tables/${id}/rows?${params}`);

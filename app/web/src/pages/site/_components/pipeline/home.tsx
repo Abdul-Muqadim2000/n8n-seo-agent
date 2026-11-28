@@ -23,7 +23,6 @@ import {
   Layers,
   ListChecks,
   ListOrdered,
-  Loader2,
   PenSquare,
   PlugZap,
   TrendingUp,
@@ -44,7 +43,7 @@ import { siteTimezone, useCycleDay } from '@/lib/cycle-day';
 import { cn, fmtAgo } from '@/lib/utils';
 import { Panel } from '../kit';
 import { plural } from '../format';
-import { AUTO_ICON, dayKey, fmtDayHead, fmtTime, fmtWhen, useSiteZone, validDate } from './common';
+import { AUTO_ICON, dayKey, fmtDayHead, fmtTime, fmtWhen, RunningBadge, useSiteZone, validDate, weekGlance } from './common';
 import type { WriteNowItem } from './WriteNowDialog';
 import { guideForNeedsYou } from '@seo/shared/guide-links';
 import { GuideButton } from '@/components/guide';
@@ -71,11 +70,6 @@ function thisWeekOf(data: PipelineData): ThisWeekItem[] {
 
 const sortedWeek = (data: PipelineData) => [...thisWeekOf(data)].filter((i) => validDate(i.at)).sort((a, b) => a.at.localeCompare(b.at));
 
-const RunningBadge = () => (
-  <Badge tone="accent" icon={<Loader2 className="size-3 animate-spin" aria-hidden />}>
-    Running now
-  </Badge>
-);
 
 /** A day as a small calendar tile: the weekday on top, the day of the month under it. */
 export function DayTile({ iso, tz, className }: { iso: string; tz?: string; className?: string }) {
@@ -269,7 +263,8 @@ function NeedsYouAction({ it, primary, onWrite, variant }: { it: NeedsYouItem; p
   return null;
 }
 
-export function NeedsYou({ items, onWrite }: { items: NeedsYouItem[]; onWrite?: (i: WriteNowItem) => void }) {
+/** `title`: CR26-W, the Pipeline's "Needs you" part names the panel "To do" under its own heading (default "Needs you"). */
+export function NeedsYou({ items, onWrite, title = 'Needs you' }: { items: NeedsYouItem[]; onWrite?: (i: WriteNowItem) => void; title?: string }) {
   const { site } = useSiteCtx();
   const vars = useMemo(() => autopilotGuideVars(site), [site]);
   if (!items.length) return null;
@@ -283,7 +278,7 @@ export function NeedsYou({ items, onWrite }: { items: NeedsYouItem[]; onWrite?: 
         flush
         title={
           <span className="inline-flex items-center gap-2">
-            Needs you
+            {title}
             <span className="rounded-full bg-warning-soft px-2 text-xs font-semibold tabular text-warning-text">{items.length}</span>
           </span>
         }
@@ -330,12 +325,25 @@ export function HeroMeter({ value, label, alert }: { value: number; label: strin
   );
 }
 
-function heroTitle(status: PipelineData['tracking']['status'], needs: NeedsYouItem[], next: ThisWeekItem | undefined): string {
+export function heroTitle(status: PipelineData['tracking']['status'], needs: NeedsYouItem[], next: ThisWeekItem | null | undefined, running: { title: string }[] = []): string {
   if (needs.length) return `${needs.length === 1 ? 'One thing needs' : `${needs.length} things need`} you; the rest runs on its own`;
   if (status === 'not_started') return 'The autopilot is not started yet';
   if (status === 'paused') return 'The pipeline is paused';
+  if (running.length) return `All on track. Running now: ${running[0].title}`;
   if (next) return `All on track. Next up: ${next.title}`;
   return 'Nothing needs you right now';
+}
+
+/** LR28-U: the hero's line under its title: what runs now, the next run still to come, and how many runs are still to come this week. */
+export function heroLine(g: ReturnType<typeof weekGlance>, ladders: number, tz?: string): string {
+  return [
+    g.running.length ? `Running now: ${g.running.map((r) => r.title).join(', ')}` : '',
+    g.next ? `Next automatic run: ${g.next.title}, ${fmtWhen(g.next.at, tz)}` : g.running.length ? '' : 'No automatic run in the next seven days',
+    g.upcoming.length > 1 ? `${plural(g.upcoming.length, 'run')} still to come this week` : '',
+    ladders ? plural(ladders, 'keyword ladder') : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /**
@@ -350,16 +358,13 @@ export function PipelineHero({ data, needs, cards, onWrite }: { data: PipelineDa
   const billing = useBilling(org.id);
   const b = billing.data;
   const week = useMemo(() => sortedWeek(data), [data]);
-  const next = week[0];
+  // LR28-U: a check that is running is "running now", never the "next automatic run" (it was listed at its start time, in the past)
+  const glance = weekGlance({ running: data.running, week });
+  const next = glance.next;
+  const nowRunning = glance.running[0];
   const s = data.summary;
   const first = needs[0];
-  const line = [
-    next ? `Next automatic run: ${next.title}, ${fmtWhen(next.at, tz)}` : 'No automatic run in the next seven days',
-    week.length > 1 ? `${plural(week.length, 'run')} this week` : '',
-    cards.length ? plural(cards.length, 'keyword ladder') : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const line = heroLine(glance, cards.length, tz);
   return (
     <SummaryHero
       tone="blue"
@@ -372,7 +377,7 @@ export function PipelineHero({ data, needs, cards, onWrite }: { data: PipelineDa
           <span className="basis-full sm:basis-auto">{site.domain}</span>
         </>
       }
-      title={heroTitle(data.tracking.status, needs, next)}
+      title={heroTitle(data.tracking.status, needs, next, glance.running)}
       description={line}
       aside={
         first ? (
@@ -382,6 +387,8 @@ export function PipelineHero({ data, needs, cards, onWrite }: { data: PipelineDa
             title={first.title}
             actions={<NeedsYouAction it={first} primary={false} onWrite={onWrite} variant="secondary" />}
           />
+        ) : nowRunning ? (
+          <HeroNextStep icon={AUTO_ICON[nowRunning.automation] ?? <CalendarClock />} eyebrow="Running now" title={`${nowRunning.title} · started ${fmtWhen(nowRunning.startedAt, tz)}`} />
         ) : next ? (
           <HeroNextStep icon={AUTO_ICON[next.automation] ?? <CalendarClock />} eyebrow="Next automatic run" title={`${next.title} · ${fmtWhen(next.at, tz)}`} />
         ) : undefined

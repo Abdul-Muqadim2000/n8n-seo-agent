@@ -824,7 +824,14 @@ const schema = (Array.isArray(d.schema_blocks) ? d.schema_blocks : []).map(b => 
 const title = metaLines.title || h1 || d.keyword || 'New page';
 const slugOf = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
 // F-05 (production review 2026-11-12): a title with no Latin letters left the slug "page" (every such page at /page); the keyword's own slug comes first
-const slug = slugOf(d.content_brief_slug || metaLines.slug || title) || slugOf(d.keyword) || 'page';
+// CR26 U1 (client report 2026-11-26, devaicon.com exec 16374; PLAN O3, contract C2): an improve run is a NEW VERSION of the page it improves.
+// The run decided "improve /services/ai-app-development-companies" and delivered the slug "ai-app-development" (the brief's own), files named
+// ai-app-development.*, and a checklist for a new page; the client created a new page and the CMS made "-2". The page's own address decides
+// now: SP.updateTarget (v5/code/_site_pages.js, computed by Parse Verdict, carried by Build Word File) gives its url, path, slug (the path's
+// last segment), its previous title / H1 and the search it belongs to. A new page (update_target null) keeps the rule below unchanged.
+const UPD = (d.update_target && typeof d.update_target === 'object' && /^https?:\/\//i.test(String(d.update_target.url || ''))) ? d.update_target : null;
+const updateLine = UPD ? 'This is a new version of ' + String(UPD.url).trim() + '. Replace that page\'s text; do not create a new page.' : '';   // the words of SP.UPDATE_LINE (harness CR26U1-3 holds them together)
+const slug = UPD ? (slugOf(UPD.slug) || 'home') : (slugOf(d.content_brief_slug || metaLines.slug || title) || slugOf(d.keyword) || 'page');
 const description = /^(?:Title|Meta Description|Meta Title|Slug|Primary Keyword|Secondary Keywords|URL|Page Type)\s*:/i.test(metaLines['meta description'] || '') ? '' : (metaLines['meta description'] || '');   // W0-A: a field label is never a description
 const headings = [...md.matchAll(/^(#{2,3})\s+(.+)$/gm)].map(x => ({ level: x[1].length, text: x[2].trim() }));
 // client report 2026-11-17 (Q2, section 197): the questions this page was written to answer, said in the package and the app's content report,
@@ -1056,6 +1063,21 @@ if (CS) extra.push('Get the client\'s approval of the text' + (CS.client_public 
 if (role === 'local') extra.push('Name, address and phone must match the Google Business Profile exactly; ' + ((P && P.phone && PA.street) ? 'add the map embed' : 'fill in the [bracketed] NAP details (or complete the business profile)') + '; keep the LocalBusiness schema');
 if (V) extra.push('Keep the video embed and the transcript under it; ' + ((V.missing || []).filter(m => m !== 'transcript').length ? 'fill in the VideoObject ' + V.missing.filter(m => m !== 'transcript').join(', ') : 'the VideoObject details were read from the video page') + (V.transcript ? '' : '; paste the transcript (in YouTube Studio, under Subtitles)'));
 meta.publish_checklist.splice(meta.publish_checklist.length - 1, 0, ...extra);
+// CR26 U1: a new version of a page says so first, keeps the page's address, and never "publish it at" / "keep the slug" as for a new page
+if (UPD) {
+  const updPath = String(UPD.path || '/');
+  const keepsQ = String(UPD.owner_search || '').trim();
+  meta.slug = String(UPD.slug || '');
+  meta.suggested_url = ownUrl(String(UPD.url).trim());
+  meta.update = { url: String(UPD.url).trim(), path: updPath, previous_title: String(UPD.previous_title || ''), previous_h1: String(UPD.previous_h1 || ''), owner_search: keepsQ };
+  meta.publish_checklist = meta.publish_checklist.filter(x => !/^Publish it at /.test(String(x)) && x !== 'Keep the slug (URL) unless your CMS needs another')
+    .map(x => x === 'Use "title" as the page <title> and "h1" as the main heading'
+      ? 'In your CMS, open the page at ' + updPath + ' and replace its title tag with "title" and its main heading with "h1"' + (keepsQ ? ' (both keep "' + keepsQ + '", the search this page ranks for)' : '') + (UPD.previous_title ? '. Its title today: "' + String(UPD.previous_title) + '"' : '')
+      : x === 'Then report the published URL ("I published a page" in the form, or API mode "published") so indexing and positions are tracked'
+        ? 'Then report ' + String(UPD.url).trim() + ' ("I published a page" in the form, or API mode "published") so the new version is checked and its positions are tracked'
+        : x);
+  meta.publish_checklist.unshift(updateLine, 'Keep the address ' + updPath + ': replace the text of that page with this version. A new page would get another address (such as ' + updPath.replace(/\/+$/, '') + '-2) and compete with this one for the same search.');
+}
 // C12 (2026-10-22): the live pages of the site that should link to this one (Inbound Links: each answered 200 today and does not link
 // here yet), with the section, the anchor and a sentence; the generic "add 2-3 links from existing pages" becomes that list.
 const INL = d.inbound_links && typeof d.inbound_links === 'object' ? d.inbound_links : null;
@@ -1066,7 +1088,7 @@ if (INL) {
   if (picks.length) {
     const gi = meta.publish_checklist.indexOf('Keep the internal links in the article and add 2-3 links to this page from existing pages');
     if (gi >= 0) meta.publish_checklist[gi] = 'Keep the internal links in the article';
-    meta.publish_checklist.splice(meta.publish_checklist.length - 1, 0, String(INL.checklist_line || ''));
+    meta.publish_checklist.splice(meta.publish_checklist.length - 1, 0, UPD ? String(INL.checklist_line || '').split(' to the new page').join(' to ' + String(UPD.path || 'this page')) : String(INL.checklist_line || ''));   // CR26 U1: an update is not a new page
   }
 }
 const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
@@ -1076,6 +1098,7 @@ const doc = '<!DOCTYPE html>\n<html lang="' + esc(d.language_code || 'en') + '">
 const articleMd = '# ' + (h1 || title) + '\n\n' + (bylineMd ? bylineMd + '\n\n' : '') + (heroImg ? mdImg(heroImg) + '\n\n' : '') + (snapshotMd ? snapshotMd + '\n\n' : '') + mdOut + (authorBoxMd ? '\n\n' + authorBoxMd : '') + '\n';
 return [{ json: { ...d, article_html: html, article_meta: meta, article_slug: slug, article_title: title, article_markdown: articleMd },
   binary: { ...(item.binary || {}),
-    article_html: { data: b64(doc), mimeType: 'text/html', fileName: slug + '.html', fileExtension: 'html' },
-    article_md: { data: b64(articleMd), mimeType: 'text/markdown', fileName: slug + '.md', fileExtension: 'md' },
+    // CR26 U1: the downloaded files of a new version say so on their first line (an HTML comment: it never shows on the page)
+    article_html: { data: b64(UPD ? doc.replace('<body>\n', '<body>\n<!-- ' + updateLine + ' -->\n') : doc), mimeType: 'text/html', fileName: slug + '.html', fileExtension: 'html' },
+    article_md: { data: b64(UPD ? '<!-- ' + updateLine + ' -->\n\n' + articleMd : articleMd), mimeType: 'text/markdown', fileName: slug + '.md', fileExtension: 'md' },
     meta_json: { data: b64(JSON.stringify(meta, null, 2)), mimeType: 'application/json', fileName: slug + '.meta.json', fileExtension: 'json' } } }];

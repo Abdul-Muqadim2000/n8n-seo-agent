@@ -156,7 +156,6 @@ export function leftOutOf(pages: readonly Pick<LadderPage, 'keyword' | 'state' |
   return kinds.flatMap((kind) => pages.filter((p) => p.state === kind).map((p) => ({ keyword: p.keyword, kind, reason: S(p.reason) || (kind === 'stopped' ? 'our check advised against this page' : kind === 'failed' ? 'its writing stopped without a result' : 'not a search for this ladder') })));
 }
 
-const RECENT_DAYS = 28;
 /**
  * The ways forward of one ladder (PLAN D7), shown for a ladder with no pages left and for a stuck one; null otherwise. `mainChangedAt` is the
  * last time the main page was published or improved (content log); `proposal` the weekly rank check's own proposal (G32). Pure.
@@ -170,16 +169,25 @@ export function waysForwardOf(o: {
   /** CR23 fix round (REVIEW_APP M4): the one consolidation of the website's pages (SP.consolidation): the main page's address is the page
    *  its search keeps, and "Improve the main page" is not offered for an address a merge step asks to redirect */
   consolidation?: { final(url: string): string; pairs: readonly { from: string }[] } | null;
+  /** CR26 (section 207, contract C1): the website's content log (and Index coverage rows) for the ONE settle rule (SP.settle, by address, any
+   *  keyword): "Improve the main page" waits while the main page settles. Absent: the main page's own change (`mainChangedAt`) alone */
+  settle?: { logs?: readonly object[]; ladders?: readonly object[]; index_rows?: readonly object[] } | null;
 }): LadderWaysForward | null {
   const l = o.ladder;
   if (l.status !== 'no_pages_left' && l.status !== 'stuck') return null;
   const now = o.now ?? Date.now();
   const main = l.pages.find((p) => p.rung >= 4);
   const changed = S(o.mainChangedAt);
-  const recent = !!changed && Number.isFinite(Date.parse(changed)) && now - Date.parse(changed) < RECENT_DAYS * 864e5 ? changed : '';
   const liveMain = main && main.state === 'published' && (main.publishedUrl || main.targetUrl) ? main : null;
   const mainUrl0 = liveMain ? liveMain.publishedUrl || liveMain.targetUrl : '';
   const mainUrl = mainUrl0 && o.consolidation ? o.consolidation.final(mainUrl0) || mainUrl0 : mainUrl0;
+  // CR26 (section 207): the main page settles by the one rule (28 days and Google's crawl, at most 56), keyed by its ADDRESS, so a change made
+  // under another keyword counts (techand.ai's ERP guide, rewritten 2026-11-19 by a striking refresh); the old 28-day window read the main
+  // keyword's own publishes only
+  const settleUrl = mainUrl || mainUrl0 || (main ? S(main.publishedUrl || main.targetUrl) : '');
+  const ownChange = changed && settleUrl ? [{ keyword: main?.keyword ?? '', status: 'published', published_url: settleUrl, published_at: changed }] : [];
+  const st = settleUrl ? SP.settle(settleUrl, { logs: [...((o.settle?.logs ?? []) as object[]), ...ownChange], ladders: (o.settle?.ladders ?? []) as object[], index_rows: (o.settle?.index_rows ?? []) as object[], now, consolidation: o.consolidation ?? null }) : null;
+  const recent = st && st.settling ? (changed && st.since === changed.slice(0, 10) ? changed : st.since) : '';
   const redirected = !!mainUrl && !!o.consolidation?.pairs.some((p) => urlKey(p.from) === urlKey(mainUrl));
   const improveMain = liveMain && !recent && !redirected && !(liveMain.position != null && liveMain.position > 0 && liveMain.position <= 3)
     ? { keyword: liveMain.keyword, url: mainUrl, position: liveMain.position, pageType: liveMain.pageType || 'Service Page' }

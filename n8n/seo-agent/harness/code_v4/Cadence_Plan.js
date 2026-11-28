@@ -715,7 +715,12 @@ const FIT_SYNONYMS = [[/\bartificial[\s-]+intelligence\b/g, 'ai'], [/\bcustomer[
 const fitSyn = (s) => FIT_SYNONYMS.reduce((t, [re, to]) => t.replace(re, to), String(s || '').normalize('NFKC').toLowerCase());
 const fitTokens = (s) => fitLow(s).replace(/[’']/g, '').split(FIT_SPLIT).map(t => t.replace(/^\.+|\.+$/g, '')).filter(t => t.length > 1 && !FIT_STOP.has(t));
 const fitHost = (d) => String(d || '').toLowerCase().trim().replace(/^https?:\/\//, '').replace(/[\/?#].*$/, '').replace(/:\d+$/, '').replace(/^(www|m|app|en|ar)\./, '');
-const fitGovHost = (d) => { const h = fitHost(d); return /(^|\.)gov(\.[a-z]{2,3})?$/.test(h) || /(^|\.)(gouv|gob|go|gv)\.[a-z]{2}$/.test(h) || /(^|\.)mil(\.[a-z]{2})?$/.test(h) || /(^|\.)(u\.ae|government\.ae|dubai\.ae|abudhabi\.ae|sharjah\.ae|ajman\.ae|rak\.ae|tax\.gov\.ae|europa\.eu)$/.test(h); };
+// CR26-R (2026-11-27, build section 209): the regulators whose address does not end in .gov (a central bank's rulebook is a government
+// source); the same list as CMP.REGULATORS in _competitors.js (section 209 holds the two equal). Matched as whole labels before a public ending.
+// CR26 fix round (L6): the regulators by their own registrable domains, matched exactly (CMP.REGULATORS holds the same list, build section 209)
+const FIT_REGULATORS = ['centralbank.ae', 'centralbank.ie', 'cbuae.gov.ae', 'rbi.org.in', 'sbp.org.pk', 'fca.org.uk', 'ico.org.uk', 'cma.org.sa', 'dfsa.ae', 'vara.ae', 'qfcra.com', 'bankofengland.co.uk', 'ofcom.org.uk', 'cnil.fr', 'bafin.de', 'finma.ch', 'dataprotection.ie', 'uaelegislation.gov.ae'];
+const fitRegulator = (h) => FIT_REGULATORS.some(d => h === d || h.endsWith('.' + d));
+const fitGovHost = (d) => { const h = fitHost(d); return /(^|\.)gov(\.[a-z]{2,3})?$/.test(h) || /(^|\.)(gouv|gob|go|gv)\.[a-z]{2}$/.test(h) || /(^|\.)mil(\.[a-z]{2})?$/.test(h) || /(^|\.)(u\.ae|government\.ae|dubai\.ae|abudhabi\.ae|sharjah\.ae|ajman\.ae|rak\.ae|tax\.gov\.ae|europa\.eu)$/.test(h) || fitRegulator(h); };
 // the brand label(s) of a domain: "facts.ae" -> ["facts"], "northwind-erp.com" -> ["northwind"] (generic / short parts dropped), "e-invoicing.ae" -> []
 const fitLabels = (domain, protect) => { const h = fitHost(domain); if (!h) return []; const first = h.split('.')[0]; const parts = [...new Set([first, ...first.split(/[-_]/)])];
   return parts.map(p => p.replace(/[^a-z0-9]/g, '')).filter(p => p.length >= FIT_CFG.min_label && !FIT_GENERIC.has(p) && !FIT_GEO.has(p) && !(protect || []).includes(p)); };
@@ -1472,9 +1477,70 @@ const LRU = (() => {
   // page they were meant to improve went live for one search): with a `market` (ISO-2 or country name), the words naming that market's OWN
   // country ("uae", "the emirates", "united arab emirates" for AE; never a bare "emirates") are dropped from both sides first. A city stays a word ("crm dubai" is not "crm")
   // and another country is another search ("crm service provider saudi arabia"). No market: every word kept, as before.
-  const sameSearch = (a, b, market) => { const x = low(a), y = low(b); if (!x || !y) return false; if (x === y) return true;
+  const exactSame = (a, b, market) => { const x = low(a), y = low(b); if (!x || !y) return false; if (x === y) return true;
     if (S(market)) { const ka = marketKey(x, market); return !!ka && ka === marketKey(y, market); }
     const wa = wordsKey(x); return !!wa && wa === wordsKey(y); };
+  // ---- CR26 U1 (client report 2026-11-26, devaicon.com I1; PLAN O2): ONE same-search decision, the three old rules are its parts ----
+  // Three rules disagreed on "ai app development" vs "ai app development companies" (devaicon ladder lad_mw28vc20jc4w rungs 52 / 53): the words
+  // rule of other ladders (LDUP.sameWords, 75% of the folded words: same), the exact rule (LRU.sameSearch: different) and the stored results
+  // pages (SP.serpSame: unknown, the readings were Google's redirect links). The plan kept two rungs, the client got two pages for one search.
+  // searchSame() is the one call; the old names are wrappers that keep their own answers exactly:
+  //   exact   the same words (joining words out, plurals folded), with a market the words naming its own country ignored (LRU.sameSearch);
+  //   results both searches read with 3+ results and 3 or more of their top 7 shared (SP.serpSame, the ladder's 40% cluster rule);
+  //   words   (o.near only: a near form inside ONE plan, PLAN O2) 75% of the folded words shared (LDUP.sameWords) UNLESS both results pages
+  //           were read with 5 or more real results each and share fewer than 2 of their top 7 (then Google answers them with other pages),
+  //           or the words that differ name another kind of page (CFG.near_kind_words: calculator, template, jobs, course ...) or a number.
+  // o: { market, near, exact (false: skip the words-equal test), serps ({ wordsKey: [top url keys] }, SP.serpIndex), urls_of ({ keyword:
+  //      [urls] }, today's readings of Ladder Clusters), top (7) } -> { same, by: 'exact' | 'results' | 'words' | '', shared, of, known: [a, b], differ }
+  // CR26 fix round (REVIEW_ENGINE M1, owner decision): near words alone join only when no stored results pages contradict them: two readings of
+  // 5+ real results each that do not share 3 of their top 7 (the `results` rule's own bar) keep the searches apart (2 shared was "same by words")
+  CFG.near_words = 0.75; CFG.serp_same_shared = 3; CFG.serp_split_shared = 3; CFG.serp_known_min = 5;
+  CFG.word_families = [[/^consult/, 'consult'], [/^compan/, 'company'], [/^agenc/, 'agency'], [/^servic/, 'service'], [/^provid/, 'provider'], [/^firm/, 'firm'],
+    [/^solution/, 'solution'], [/^develop/, 'develop'], [/^automat/, 'automat'], [/^implement/, 'implement'], [/^integrat/, 'integrat'], [/^special/, 'special']];
+  // the words of _reach.js overlapTokens (one-letter and stop words out, a light stem), then the word families folded (LDUP.fam): the same tokens
+  const NEAR_STOP = new Set(['the', 'a', 'an', 'and', 'or', 'of', 'for', 'to', 'in', 'on', 'with', 'by', 'at', 'from', 'near', 'me', 'vs', 'is', 'are', 'what', 'how', 'best', 'top', 'your', 'my']);
+  const nearTokens = (s) => { const out = []; for (const t of String(s || '').toLowerCase().split(/[^a-z0-9]+/)) { if (t.length <= 1 || NEAR_STOP.has(t)) continue;
+    const w = t.replace(/ies$/, 'y').replace(/(ing|ed|es|s)$/, '').replace(/[^a-z0-9]/g, ''); if (w && !out.includes(w)) out.push(w); } return out; };
+  const famOf = (s) => [...new Set(nearTokens(s).map(t => { for (const [re, f] of CFG.word_families) if (re.test(t)) return f; return t; }))];
+  const jaccard = (a, b) => { if (!a.length || !b.length) return 0; const sb = new Set(b); const c = a.filter(t => sb.has(t)).length; return c / (a.length + b.length - c); };
+  /** LDUP.sameWords, the same answer: the same keyword, or 75% of the folded words shared */
+  const wordsNear = (a, b) => { const ka = low(a), kb = low(b); if (!ka || !kb) return false; return ka === kb || jaccard(famOf(ka), famOf(kb)) >= CFG.near_words; };
+  /** the top results two readings share: lists of address keys (or urls) -> { shared, of, known: [na, nb] } (Google's own links never count) */
+  const serpShared = (A, B, top) => { const n = Math.min(7, Number(top) || 7);
+    const clean = (l) => [...new Set((Array.isArray(l) ? l : []).map(u => urlKey(u)).filter(k => k && !/(^|\.)google\./.test(k.split('/')[0])))].slice(0, n);
+    const a = clean(A), b = clean(B); const sb = new Set(b); return { shared: a.filter(k => sb.has(k)).length, of: n, known: [a.length, b.length] }; };
+  // a near form whose extra words name ANOTHER KIND of page (a calculator, a template, jobs, a course ...) is another search: the words rule
+  // joins "ai app development" with "ai app development companies", never "uae e invoicing penalties" with "e invoicing penalty calculator uae"
+  CFG.near_kind_words = ['calculator', 'calculators', 'template', 'templates', 'checklist', 'checklists', 'generator', 'tool', 'tools', 'example', 'examples',
+    'sample', 'samples', 'pdf', 'download', 'free', 'course', 'courses', 'training', 'certification', 'certificate', 'jobs', 'job', 'salary', 'salaries', 'career',
+    'careers', 'vs', 'versus', 'alternative', 'alternatives', 'login', 'definition', 'meaning', 'news',
+    // CR26 fix round (M1): words that change the intent ("erp software price uae" is not "erp software uae")
+    'price', 'prices', 'pricing', 'cost', 'costs', 'fee', 'fees', 'quote', 'quotes', 'rate', 'rates', 'cheap', 'cheapest'];
+  // a phrase that changes the intent ("near me": both words are stop words of the near rule)
+  CFG.near_kind_phrases = [/\bnear me\b/];
+  const kindApart = (a, b) => { const A = new Set(low(a).split(/[^a-z0-9]+/).filter(Boolean)), B = new Set(low(b).split(/[^a-z0-9]+/).filter(Boolean));
+    const extra = [...A].filter(w => !B.has(w)).concat([...B].filter(w => !A.has(w)));
+    // a number that differs is another search too ("e invoicing phase 1 uae" / "phase 2 e invoicing in uae"): the words rule drops one-letter tokens
+    if (CFG.near_kind_phrases.some(re => re.test(low(a)) !== re.test(low(b)))) return true;
+    return extra.some(w => CFG.near_kind_words.includes(w) || /\d/.test(w)); };
+  const listOf = (kw, x) => { const s = (x.serps || {})[wordsKey(kw)]; if (Array.isArray(s)) return s; const u = (x.urls_of || {})[low(kw)]; return Array.isArray(u) ? u : null; };
+  const searchSame = (a, b, o) => {
+    const x = o || {}; const none = { same: false, by: '', shared: null, of: null, known: null, differ: false };
+    if (!low(a) || !low(b)) return none;
+    if (x.exact !== false && exactSame(a, b, x.market)) return { ...none, same: true, by: 'exact' };
+    const A = listOf(a, x), B = listOf(b, x); const sh = A && B ? serpShared(A, B, x.top) : null;
+    if (sh && sh.known[0] >= 3 && sh.known[1] >= 3 && sh.shared >= CFG.serp_same_shared) return { ...none, same: true, by: 'results', shared: sh.shared, of: sh.of, known: sh.known };
+    if (x.near && wordsNear(a, b) && !kindApart(a, b)) {
+      const differ = !!sh && sh.known[0] >= CFG.serp_known_min && sh.known[1] >= CFG.serp_known_min && sh.shared < CFG.serp_split_shared;
+      return differ ? { ...none, differ: true, shared: sh.shared, of: sh.of, known: sh.known } : { ...none, same: true, by: 'words', shared: sh ? sh.shared : null, of: sh ? sh.of : null, known: sh ? sh.known : null };
+    }
+    return sh ? { ...none, shared: sh.shared, of: sh.of, known: sh.known } : none; };
+  /** the exact rule (CR23 D2, market-aware): a wrapper of searchSame, the same answer as before */
+  const sameSearch = (a, b, market) => searchSame(a, b, { market }).by === 'exact';
+  /** why two keywords are one page, in plain words (the plan's notes) */
+  const sameText = (m, a, b) => !m || !m.same ? '' : m.by === 'exact' ? '"' + a + '" is the same search as "' + b + '"'
+    : m.by === 'results' ? 'Google shows ' + m.shared + ' of the same top ' + m.of + ' pages for "' + a + '" and "' + b + '"'
+    : '"' + a + '" and "' + b + '" are the same search in other words' + (!m.known || Math.min(m.known[0], m.known[1]) < CFG.serp_known_min ? ' (their results pages could not tell them apart)' : '');
   /** who already holds an address: owners [{ url, keyword, supporting?: [..], ladder_id?, by? }] -> the owner of `url` whose search is NOT
    *  `keyword` (nor one of its supporting keywords), or null. The same search may always improve its own page. */
   const ownerOf = (url, keyword, owners, mine, market) => {   // CR23 (D2): `market` makes the same search market-aware
@@ -1634,13 +1700,17 @@ const LRU = (() => {
   /** rule 1 inside one plan: pages [{ keyword, target_url, exists, rung, supporting }] in plan order (the main page first) -> { pages, moved }.
    *  Two pages on one address: the first keeps it; a later page of the SAME search joins it as a supporting keyword, any other gets its own
    *  new address (`planned(keyword)`). */
-  const oneUrl = (pages, planned, market) => {   // CR23 (D2): `market` makes the same search market-aware
+  const oneUrl = (pages, planned, market, same) => {   // CR23 (D2): `market` makes the same search market-aware
+    // CR26 U1 (PLAN O2): `same` (a, b) -> searchSame's answer, when the plan joins near forms of one search (the caller's own rule, one decision)
+    const isSame = (a, b) => { if (typeof same !== 'function') return { same: sameSearch(a, b, market), by: 'exact' }; const m = same(a, b); return m && typeof m === 'object' ? m : { same: !!m, by: 'exact' }; };
     const seen = new Map(); const out = []; const moved = [];
     for (const p of (Array.isArray(pages) ? pages : [])) {
       const k = urlKey(p && p.target_url); if (!p || !k) { out.push(p); continue; }
       const o = seen.get(k);
       if (!o) { seen.set(k, p); out.push(p); continue; }
-      if (sameSearch(o.keyword, p.keyword, market)) { o.supporting = [...new Set([...(o.supporting || []), p.keyword, ...(p.supporting || [])])]; moved.push({ keyword: p.keyword, to: o.keyword, url: o.target_url, how: 'joined', text: '"' + p.keyword + '" is the same search as "' + o.keyword + '", so it is a supporting keyword of that page' }); continue; }
+      const sm = isSame(o.keyword, p.keyword);
+      if (sm.same) { o.supporting = [...new Set([...(o.supporting || []), p.keyword, ...(p.supporting || [])])]; moved.push({ keyword: p.keyword, to: o.keyword, url: o.target_url, how: 'joined', by: sm.by || 'exact',
+        text: (sm.by && sm.by !== 'exact' ? sameText(sm, p.keyword, o.keyword) : '"' + p.keyword + '" is the same search as "' + o.keyword + '"') + ', so it is a supporting keyword of that page' }); continue; }
       const nu = typeof planned === 'function' ? S(planned(p.keyword)) : '';
       if (!nu || seen.has(urlKey(nu))) { moved.push({ keyword: p.keyword, to: o.keyword, url: o.target_url, how: 'dropped', text: '"' + p.keyword + '" had the same address as "' + o.keyword + '" and no address of its own could be made, so it waits' }); continue; }
       moved.push({ keyword: p.keyword, from: p.target_url, url: nu, how: 'own address', text: '"' + p.keyword + '" had the same address as "' + o.keyword + '" (' + pathOf(p.target_url) + '): one search, one page, so it gets its own page at ' + pathOf(nu) });
@@ -1839,7 +1909,7 @@ const LRU = (() => {
       note: 'The supporting pages come from keyword intelligence: ' + heads.length + ' search groups of its last keyword research (' + cur + '), one search per group, with its verdict, page action and Search Console position.' };
   };
 
-  return { CFG, STAGES, COMMERCIAL, kiPool, ranksFor, urlKey, pathOf, isBlog, copyOf, wordsKey, marketKey, sameSearch, ownerOf, plannedUrl, classOf, folderOf, folderFor, folderKind, folderEvidence, rowType, folderAddress, headTarget, oneUrl,
+  return { CFG, STAGES, COMMERCIAL, kiPool, ranksFor, urlKey, pathOf, isBlog, copyOf, wordsKey, marketKey, sameSearch, searchSame, wordsNear, serpShared, sameText, ownerOf, plannedUrl, classOf, folderOf, folderFor, folderKind, folderEvidence, rowType, folderAddress, headTarget, oneUrl,
     stageOf, isCommercial, isDefinitional, definitionalOk, stageText, countryName, market, marketRefusal, verdictStop, stuck, rungState, qWords, sameQuestion, coversHead, isHeadRow, questionPage };
 })();
 // ---- CR23-L (client report 2026-11-23, techand.ai "the CRM ladder is stuck"): what is left of a ladder, ONE rule ----
@@ -1866,6 +1936,21 @@ LRU.ladderState = (rows, o) => {
   out.left_out = out.closed.stopped.length + out.closed.set_aside.length + out.closed.failed.length;
   out.exhausted = !(o || {}).won && !out.open.length && !out.waiting.length && out.left_out > 0;
   return out;
+};
+// ---- CR26 U1 (client report 2026-11-26, PLAN O3): does a title / main heading keep a search? The search's words (joining words out, plurals folded, the words naming the market's own country
+// left out) as a phrase in one part of the text (parts split at ? ! : | and spaced dashes), or all of them inside one short part: the rule the
+// publish check reads the live page with (_publish_verify.js carriedOf), here before delivery. -> true | false ('' search: true)
+LRU.keepsSearch = (text, search, market) => {
+  const STOP = new Set(['a', 'an', 'the', 'in', 'of', 'for', 'to', 'and', 'on', 'at', 'by', 'with', 'is', 'are', 'vs', 'versus', 'or', 'from', 'into', 'about', 'your', 'our', 'its']);
+  const stem = (t) => (t.length > 4 && /ies$/.test(t)) ? t.slice(0, -3) + 'y' : (t.length > 4 && /(sses|shes|ches|xes|zes)$/.test(t)) ? t.slice(0, -2) : (t.length > 3 && /s$/.test(t) && !/(ss|us|is)$/.test(t)) ? t.slice(0, -1) : t;
+  const toks = (s) => String(s || '').toLowerCase().replace(/&amp;/g, '&').replace(/'s\b/g, '').replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').split(' ').filter(t => t && !STOP.has(t)).map(stem);
+  const iso = (() => { const m = String(market || '').trim(); if (/^[A-Za-z]{2}$/.test(m)) return m.toUpperCase(); return Object.keys(LRU.CFG.countries).find(c => LRU.CFG.countries[c].toLowerCase() === m.toLowerCase()) || ''; })();
+  let q = ' ' + String(search || '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ') + ' ';
+  for (const w of ((LRU.CFG.market_words || {})[iso] || [])) q = q.split(' ' + w + ' ').join(' ');
+  const want = toks(q); if (!want.length) return true;
+  const parts = String(text || '').split(/[?!|:;\u00b7\u2022\u2013\u2014]|\.(?=\s|$)|\s-\s/).map(toks).filter(p => p.length);
+  const phraseIn = (p) => { for (let i = 0; i + want.length <= p.length; i++) { let ok = true; for (let j = 0; j < want.length; j++) if (p[i + j] !== want[j]) { ok = false; break; } if (ok) return true; } return false; };
+  return parts.some(p => phraseIn(p) || (p.length <= want.length + 6 && want.every(t => p.includes(t))));
 };
 // ---- CR23 (2026-11-23, techand.ai "the CRM ladder is stuck"): ONE page action for every path, and our own pages are pages of the site ----
 // Production: the ladder's "Write now" for the main page "crm service provider" (run 14918 / exec 14919) wrote a NEW guide although the ladder
@@ -1940,7 +2025,8 @@ const SP = (() => {
       const ai = /^ai_/.test(low(l.source));
       if (st === 'published' && S(l.published_url)) put({ url: S(l.published_url), title: S(l.published_title) || S(l.planned_title), h1: S(l.published_h1) || S(l.planned_h1), source: 'ours', keyword: kw,
         kind: 'published', ladder_id: S(l.ladder_id), rung: Number(l.rung) || 0, ai, http_status: 200, status_at: S(l.published_at), improves: S(l.existing_page_url) });
-      else if (['written', 'not_ready', 'started', 'writing'].includes(st) && S(l.planned_slug) && home) put({ url: home + '/' + S(l.planned_slug).replace(/^\/+/, ''), title: S(l.planned_title), h1: S(l.planned_h1),
+      // CR26 U1 (INV_B #14): a new version of a page is written for that page's own address, never "home + slug" (which had no folder)
+      else if (['written', 'not_ready', 'started', 'writing'].includes(st) && (S(l.planned_slug) || /^https?:\/\//i.test(S(l.existing_page_url))) && (home || /^https?:\/\//i.test(S(l.existing_page_url)))) put({ url: /^https?:\/\//i.test(S(l.existing_page_url)) && !isHome(l.existing_page_url) ? S(l.existing_page_url) : home + '/' + S(l.planned_slug).replace(/^\/+/, ''), title: S(l.planned_title), h1: S(l.planned_h1),
         source: 'ours', keyword: kw, kind: 'written', ladder_id: S(l.ladder_id), rung: Number(l.rung) || 0, ai, http_status: 0, status_at: S(l.started_at), improves: S(l.existing_page_url) });
     }
     for (const r of R) if (low(r.status) === 'published' && S(r.target_url) && S(r.keyword))
@@ -2040,7 +2126,8 @@ const SP = (() => {
       if (!best[k] || S(r.checked_at) > best[k].at) best[k] = { at: S(r.checked_at), urls }; }
     const out = {}; for (const k of Object.keys(best)) out[k] = best[k].urls; return out; };
   /** both searches were read and share 3 or more of their top 7 results (the ladder's own 40% cluster rule) */
-  const serpSame = (a, b, idx) => { const A = (idx || {})[LRU.wordsKey(a)], B = (idx || {})[LRU.wordsKey(b)]; if (!A || !B) return false; const sb = new Set(B); return A.filter(u => sb.has(u)).length >= 3; };
+  // CR26 U1 (PLAN O2): the results part of the one same-search decision (LRU.searchSame), the same answer as before
+  const serpSame = (a, b, idx) => LRU.searchSame(a, b, { serps: idx || {}, exact: false }).by === 'results';
   /** one search: the words (market words of the site's own country ignored), else the stored results pages. o: { market, serps } */
   const same = (a, b, o) => LRU.sameSearch(a, b, (o || {}).market) || serpSame(a, b, (o || {}).serps);
   const splitList = (v) => (Array.isArray(v) ? v : S(v).split(',')).map(S).filter(Boolean);
@@ -2148,6 +2235,11 @@ const SP = (() => {
     // every reader that has the rows sees the same group; o.also: [{ url, keyword }] pages a caller found answer a search (the same use)
     for (const r of lads) for (const c of jsonArr(r.consolidate_json)) if (c && S(c.kind) === 'same_search' && !S(c.done_at) && S(r.keyword)) for (const u of [c.from, c.to]) if (isUrl(u)) addSearch(fact(u), r.keyword, S(r.country) || mk, true);
     for (const a0 of arr(x.also)) if (isUrl(a0.url) && S(a0.keyword)) addSearch(fact(a0.url), a0.keyword, S(a0.market) || mk, false);
+    // CR26 final round (REVIEW_VERIFY N3, owner decision L9): a pair the client chose to keep as two pages ("Keep it as a separate page" on the
+    // publish check: the content-log row of the new page records kept_separate_from = the page it stands beside) is never paired by this rule,
+    // now or later: no same-search step and no "improved elsewhere" move between the two (a copy address can never be kept: it is refused)
+    const sepPair = new Set(); for (const l of logs) { const a = S(l.published_url), b = S(l.kept_separate_from); if (isUrl(a) && isUrl(b) && key(a) !== key(b)) { sepPair.add(key(a) + '|' + key(b)); sepPair.add(key(b) + '|' + key(a)); } }
+    const keptApart = (u, v) => sepPair.has(key(u) + '|' + key(v));
     const sameS = (a, b) => !otherMarket(a.market, b.market) && same(a.kw, b.kw, { market: S(a.market) || S(b.market) || mk, serps: x.serps });
     const shares = (f, g) => f.searches.some(a => g.searches.some(b => sameS(a, b)));
     // the ladder's planned / improved pages (K2's third criterion) and every address the decision touches (K1's copies)
@@ -2188,7 +2280,7 @@ const SP = (() => {
     const work = comps(members);
     while (work.length) { const c = work.shift(); if (c.length < 2) continue;
       const keep = c.slice().sort(order)[0]; kept.add(keep.k);
-      const into = c.filter(g => g !== keep && shares(g, keep));
+      const into = c.filter(g => g !== keep && shares(g, keep) && !keptApart(g.url, keep.url));
       for (const g of into) { const sh = [...keep.searches.filter(a => g.searches.some(b => sameS(a, b))), ...g.searches.filter(a => keep.searches.some(b => sameS(a, b)))];
         const kw = (sh.find(z => z.ladder) || sh[0] || keep.searches[0]).kw;   // the ladder's words name the search
         add({ from: g.url, to: keep.url, kind: 'same_search', keyword: kw, at: [g.at, keep.at].sort().pop() || '', why: pathText(keep.url) + ' is kept: ' + reasonOf(keep, g) }); }
@@ -2199,11 +2291,21 @@ const SP = (() => {
       if (!involved.has(key(og)) && !involved.has(key(u))) continue;
       const fo = F.get(key(og)), fc = F.get(key(u)); const evK = events.find(e => [key(e.from), key(e.to)].some(k => k === key(og) || k === key(u)));
       const kw = ((fo && fo.searches[0]) || (fc && fc.searches[0]) || {}).kw || (evK ? evK.kw : '');
-      const improved = !!(fc && fc.ours) || events.some(e => key(e.to) === key(u));
-      add({ from: u, to: og, kind: 'copy', keyword: kw, at: (fc && fc.at) || '', why: pathText(u) + ' is a copy of ' + pathText(og), ...(improved ? { improved: true } : {}) }); }
+      const holds = !!(fc && fc.ours) || events.some(e => key(e.to) === key(u));
+      // CR26 U1 (INV_B #6, devaicon.com 2026-11-26): the copy's text goes onto the original only when it was written for the original's OWN
+      // search (SP.mayRefresh's same-search answer). devaicon's "-2" holds text written for "ai app development" (a new title and heading)
+      // while /services/ai-app-development-companies is the page for "ai app development companies": putting that text there rewrites the
+      // page for another search. Then the copy is only redirected, the original keeps its own title and heading, and only the sections that
+      // fit its search move (other_text: the copy's search, keep_search: the original's).
+      const copyKw = (() => { const ls = logs.filter(l => low(l.status) === 'published' && key(l.published_url) === key(u) && S(l.keyword)).sort((a, b) => S(b.published_at).localeCompare(S(a.published_at)));
+        if (ls.length) return S(ls[0].keyword); const r0 = lads.find(r => key(r.target_url) === key(u) && S(r.keyword)); return r0 ? S(r0.keyword) : ''; })();
+      const ow = holds && copyKw ? ownerOf(og, { ladders: lads, logs, market: mk, serps: x.serps, settings: x.settings }) : null;
+      const forOrig = !ow || same(copyKw, ow.search, { market: S(ow.market) || mk, serps: x.serps });
+      add({ from: u, to: og, kind: 'copy', keyword: kw, at: (fc && fc.at) || '', why: pathText(u) + ' is a copy of ' + pathText(og),
+        ...(holds && forOrig ? { improved: true } : {}), ...(holds && !forOrig ? { other_text: copyKw, keep_search: ow.search } : {}) }); }
     // K3: an improvement published elsewhere follows the client's move, unless the K2 / K1 answer says otherwise
     for (const e of events) {
-      if (pairOf.has(key(e.from)) || !live(e.from) || !live(e.to) || origOf(e.to) || kept.has(key(e.from)) || pairOf.has(key(e.to))) continue;
+      if (pairOf.has(key(e.from)) || !live(e.from) || !live(e.to) || origOf(e.to) || kept.has(key(e.from)) || pairOf.has(key(e.to)) || keptApart(e.from, e.to)) continue;
       const fx = F.get(key(e.from)), fy = F.get(key(e.to));
       // the page meant answers a search of its own (another ladder row's page, our page for another search): never redirected for this one
       if (fx && fx.searches.length && !(fy && shares(fx, fy)) && !fx.searches.some(z => sameS(z, { kw: e.kw, market: '' }))) continue;
@@ -2227,7 +2329,7 @@ const SP = (() => {
   /** THE page action. o: { keyword, market, home, domain, ladder_id, ladder_rung, ladder_target_url, existing_page_url, ladder_row, pages
    *  (the inventory, or SP.sitePages / SM.pages of siteModel), logs (content log), ladders (ladder rows), choice ('new' = a separate page
    *  chosen on purpose), moves ([{ from, to }], the site's permanent redirects), source ('ai' for an AI question run), settings, serps, index,
-   *  metrics, done }
+   *  metrics, done, automatic (true: a run no person started; only then may the page move to one stronger for this search, LR28 E) }
    *  -> { action: 'improve' | 'new', url (where the page is written), existing_url ('' for new), source ('named' | 'ladder' | 'own_page' | ''),
    *       live (liveOf of the address decided on), copies [{ url, of }], moved { from, to, why } | null, adopted { url, keyword, why } | null,
    *       consolidate [{ from, to, kind: 'copy' | 'same_search' | 'improved_elsewhere' }] (SP.consolidation's pairs that concern this page),
@@ -2274,6 +2376,29 @@ const SP = (() => {
       moved = { from: improve, to: f, why: pr.kind === 'copy' ? pathText(improve) + ' is a copy of ' + pathText(f) + ': the original is improved, never the copy'
         : pathText(improve) + ' and ' + pathText(f) + ' answer the same search and ' + S(pr.why || (pathText(f) + ' is kept')) + ', so ' + pathText(f) + ' is improved' };
       why = moved.why; improve = f; } }
+    // LR28 E (section 212, devaicon content logs 76 / 78 / 79): the page improved is the page that HOLDS the search by the one rule the last
+    // check also asks (SP.searchHolder: the pages the title rule finds and this page; the page Google shows most first, then indexed, then the
+    // ladder's planned page, the title words only as a tie-break; a page another search owns is never one). The cadence sent the folder page
+    // /capabilities/open-edx-services (indexed, 22 impressions) and the last check held it against its child page (not indexed, 0
+    // impressions) by title words: now both keep the folder page and the child is advice. When another page holds the search (a named
+    // address that now redirects, an AI refresh of the home page, a page Google shows more), that page is improved at its own address.
+    // Same rows, same answer, so the last check cannot contradict the plan. Without the DUP kit in scope (the app's copy) nothing changes.
+    let search_page = null, search_holder = null;
+    if (improve && !choiceNew && typeof DUP === 'object' && DUP && typeof DUP.targets === 'function') {
+      const dt = DUP.targets(kw, arr(x.pages), { self: [T].filter(Boolean), self_aware: true, market: mk, max: 10 });
+      search_holder = SP.searchHolder({ keyword: kw, improving: improve, targets: dt.targets, self: [T].filter(Boolean), pages: arr(x.pages), logs, ladders: lads, settings: x.settings, market: mk, serps: x.serps,
+        index: x.index, metrics: x.metrics, source: S(x.source), domain: x.domain });
+      const h = search_holder.keep;
+      // REVIEW H2 (2026-11-28): the decision never changes under the client. A page a person named (Write now, the app, the form) and the
+      // ladder's own page are kept, unless that page cannot be used (gone, redirected, a copy, the home page, another search's page: not a
+      // candidate). Only a fully automatic run (cadence, tracker, AI ranking: o.automatic) moves to another page, and only when that page is
+      // strictly stronger FOR THIS SEARCH (search_holder.above). The last check holds on the same rule, so the two still agree.
+      const unusable = !search_holder.improving_candidate;
+      const ladderOwn = !!T && key(T) === key(improve);
+      const mayMove = unusable || (x.automatic === true && !ladderOwn && search_holder.above.some(c => key(c.url) === key(h)));
+      if (h && mayMove && key(h) !== key(improve) && key(cons.final(h)) === key(h) && liveOf(h, ctx).live !== false) {
+        search_page = { from: improve, to: S(h), why: pathText(h) + ' is your page for this search (' + (search_holder.keep_why || 'its title and address carry it') + '), so it is improved at its own address and ' + pathText(improve) + ' stays as it is' };
+        why = search_page.why; improve = S(h); source = 'search_page'; } }
     // R2 / H2 b: the page decided on must belong to this search (or to no other)
     let owner_refused = null;
     if (improve && !choiceNew) { const mr = mayRefresh(improve, kw, ownO); if (!mr.ok) { owner_refused = { url: improve, search: mr.owner ? mr.owner.search : '', why: mr.why }; improve = ''; source = ''; moved = null; } }
@@ -2287,7 +2412,7 @@ const SP = (() => {
     const target = improve || url;
     // the consolidation steps that concern this page: the pages merged into it (copies first), and the page itself when it is a copy
     const consolidate = []; const seen = new Set();
-    const push = (p) => { const k = key(p.from) + '>' + key(p.to); if (seen.has(k)) return; seen.add(k); consolidate.push({ from: S(p.from), to: S(p.to), kind: p.kind, ...(p.improved ? { improved: true } : {}) }); };
+    const push = (p) => { const k = key(p.from) + '>' + key(p.to); if (seen.has(k)) return; seen.add(k); consolidate.push({ from: S(p.from), to: S(p.to), kind: p.kind, ...(p.improved ? { improved: true } : {}), ...(p.other_text ? { other_text: p.other_text, keep_search: p.keep_search } : {}) }); };
     const keptT = target ? cons.final(target) : '';
     // the addresses this run is about: its own page, the ladder's address, the page it was meant for, and every page we published for this
     // search (a copy of one of them stays this row's step every cycle: devaicon row 53's "-2")
@@ -2300,16 +2425,237 @@ const SP = (() => {
     const copies = consolidate.filter(c => c.kind === 'copy').map(c => ({ url: c.from, of: c.to }));
     return { action, url, existing_url: improve, source, live: target ? liveOf(target, ctx) : { live: null, ok: false, by: '', http_status: 0, status_at: '' }, copies, moved,
       adopted, consolidate, owner_refused, ladder_row: row ? { ladder_id: S(row.ladder_id), keyword: S(row.keyword), rung: Number(row.rung) || 0, target_url: S(row.target_url), page_exists: yes(row.page_exists), status: S(row.status) } : null,
-      choice: choiceNew ? 'new' : '', why };
+      choice: choiceNew ? 'new' : '', search_page, search_holder: search_holder ? { keep: search_holder.keep, keep_why: search_holder.keep_why, below: search_holder.below.map(c => c.url), other_search: search_holder.other_search } : null, why };
   };
   /** one plain line per consolidation step, for a report */
-  const consolidateText = (c) => arr(c).map(s => s.kind === 'copy' ? pathText(s.from) + ' is a copy of ' + pathText(s.to) + ': ' + (s.improved ? 'put its new text on ' + pathText(s.to) + ', then ' : '') + 'redirect it there (301) so one page answers the search'
+  // CR26 U1 (INV_B #6): a copy holding text written for another search is only redirected; the original keeps its own title and heading
+  const consolidateText = (c) => arr(c).map(s => s.kind === 'copy' ? (s.other_text
+      ? pathText(s.from) + ' is a copy of ' + pathText(s.to) + ': redirect ' + pathText(s.from) + ' to ' + pathText(s.to) + ' (301). Keep the title and main heading of ' + pathText(s.to) + ' (its search is "' + S(s.keep_search) + '") and move only the sections that fit that search'
+      : pathText(s.from) + ' is a copy of ' + pathText(s.to) + ': ' + (s.improved ? 'put its new text on ' + pathText(s.to) + ', then ' : '') + 'redirect it there (301) so one page answers the search')
     : s.kind === 'improved_elsewhere' ? 'the improved version of ' + pathText(s.from) + ' is live at ' + pathText(s.to) + ': redirect ' + pathText(s.from) + ' there (301) so one page answers the search'
     : pathText(s.from) + ' answers the same search as ' + pathText(s.to) + ': merge what it adds into ' + pathText(s.to) + ' and redirect it there (301)');
   // the app's names for the one same-search rule (LRU.sameSearch / LRU.marketKey, never a second copy) and the freshness the kit reads
   const FRESH_DAYS = 14;
   return { FRESH_DAYS, MARKET_WORDS: LRU.CFG.market_words, sameSearch: (a, b, market) => LRU.sameSearch(a, b, market), marketKey: (k, market) => LRU.marketKey(k, market), ownPages, sitePages, siteModel, liveOf, copyOf, improvesOf, rowFor, sameSearchOwn, pageAction, consolidateText, serpIndex, serpSame, same, ownerOf, mayRefresh, consolidation, keptPage, measuresOf, isAiSource };
 })();
+
+// ---- CR26 (2026-11-26, devaicon.com "the tool writes the page and after some time says we should improve it"; build section 207, contract C1) ----
+// ONE settle rule for every path that advises or starts an improve / rewrite / refresh of a page. Production: the Rank Tracker told devaicon to
+// "improve" /services/ai-development-companies 13 days after we published it (grade 100), and techand's ERP guide was offered for a paid refresh
+// 7 days after our own striking refresh rewrote it. Four windows existed (28 / 60 / 90 days), keyed by keyword or by URL, and the rung step and
+// the app's cards had none. The rule (owner decision O1):
+//   a page changed by us or published (ANY keyword: the content log by address, a copy "-2" / "-copy" counted as its original, the address after
+//   SP.consolidation when the caller passes it; an improvement the client published, seo_index_pages.improved_at) is SETTLING for at least
+//   SETTLE.min_days (28) AND until Google crawled it after the change (seo_index_pages.last_crawl), at most SETTLE.max_days (56). With no index row
+//   (Search Console not connected, a page the daily check has not read yet) the 28 days alone apply. A new version of the page that is written and
+//   waiting to be published also holds it, until it is published or SETTLE.max_days after it was written (a run writing it right now: 12 hours).
+//   A draft that failed its quality check (not_ready) never holds it: fixing that draft is the advice (O1 exception, CR26 fix round H1).
+// While settling, no path advises or starts an improvement of that address; the card says until when, with the facts (days, indexed, last crawl,
+// impressions, position, internal links in). The O1 exceptions: a broken / noindex / blocked page (the index row) and a draft that failed its
+// quality check are answered here (never settling); a wrong market stays the caller's. Pure: the clock is ctx.now, no table, no network, no URL constructor.
+// ctx: { logs (content log rows), ladders (ladder rows), index_rows (seo_index_pages rows), now (ISO or ms), consolidation (SP.consolidation's
+// answer: its final() maps an address to the page kept), position (the page's position for its search, 0 = not in the top 50, optional) }
+// -> { settling, until 'YYYY-MM-DD' | '' (only when not settling), since 'YYYY-MM-DD' | '', changed_by 'publish' | 'improve' | 'refresh_written' | '',
+//      facts { days, indexed, last_crawl, impressions, position, links_in }, why, needs_fix 'broken' | 'noindex' | 'blocked' | '' (a page Google
+//      cannot use as our last read after the change saw it: never settling), waiting { keyword, status, started_at, url } | null }
+SP.SETTLE = { min_days: 28, max_days: 56, writing_hours: 12 };
+SP.settle = (() => {
+  const S = (v) => String(v == null ? '' : v).trim();
+  const low = (v) => S(v).toLowerCase();
+  const arr = (v) => (Array.isArray(v) ? v : []).filter(x => x && typeof x === 'object');
+  const key = (u) => LRU.urlKey(u);
+  const DAY = 864e5;
+  const ts = (v) => { if (typeof v === 'number') return v; const t = Date.parse(S(v)); return Number.isFinite(t) ? t : NaN; };
+  const iso = (t) => (Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : '');
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const human = (t) => { const d = new Date(t); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); };
+  const num = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+  const finalOf = (u, c) => { const f = c && typeof c.final === 'function' ? S(c.final(S(u))) : ''; return f || S(u); };
+  const settle = (url, ctx) => {
+    const x = ctx || {}; const c = x.consolidation; const cfg = SP.SETTLE;
+    const now = Number.isFinite(ts(x.now)) ? ts(x.now) : Date.now();
+    const target = finalOf(url, c); const k = key(target);
+    const facts = { days: null, indexed: null, last_crawl: '', impressions: null, position: num(x.position), links_in: null };
+    const out = { settling: false, until: '', since: '', changed_by: '', facts, why: '', needs_fix: '', waiting: null };
+    if (!k) return out;
+    // CR26 fix round (REVIEW_ENGINE L3): a page's title, so "/x/phase-2" beside a different "/x/phase" is not a copy of it (LRU.copyOf's title test):
+    // Index coverage's read of the page, else our own live / written title from the content log
+    const titleOf = (u) => { const ku = key(u); if (!ku) return '';
+      const r = arr(x.index_rows).find(r => key(r.url) === ku && S(r.title)); if (r) return S(r.title);
+      const l = arr(x.logs).find(l => key(l.published_url) === ku && S(l.published_title || l.planned_title)); return l ? S(l.published_title || l.planned_title) : ''; };
+    const selfOf = (u) => { const s = S(u); return !!s && (key(s) === k || key(finalOf(s, c)) === k); };
+    const copyOfT = (u) => { const s = S(u); if (!s) return false; const og = LRU.copyOf(s, [{ url: target, title: titleOf(target) }, { url: s, title: titleOf(s) }]); return !!og && key(og) === k; };
+    // the page itself: its own address, the address it ends up at, or a copy of it ("-2" of this page counts as this page, PLAN O1)
+    const isPage = (u) => selfOf(u) || copyOfT(u);
+    let at = NaN, by = '', atUrl = '';
+    const take = (t, b, u) => { if (Number.isFinite(t) && t <= now + DAY && (!Number.isFinite(at) || t > at)) { at = t; by = b; atUrl = S(u); } };
+    // CR26 fix round (REVIEW_ENGINE H1 / REVIEW_APP M1, owner decision): a new version waiting holds the page only while it can still go live:
+    //   written   until it is published or SETTLE.max_days after it was written, whichever first (an abandoned draft never holds a page for ever);
+    //   started / writing   the 12 hours a run takes;
+    //   not_ready (the quality check failed) NEVER holds the page: it is an O1 exception, every path keeps its "fix the draft" advice.
+    let wait = null;
+    for (const l of arr(x.logs)) { const st = low(l.status);
+      if (st === 'published' && isPage(l.published_url)) take(ts(l.published_at) || ts(l.started_at), S(l.existing_page_url) && isPage(l.existing_page_url) ? 'improve' : 'publish', l.published_url);
+      else if (S(l.existing_page_url) && isPage(l.existing_page_url) && !S(l.published_url)) { const t = ts(l.started_at); if (!Number.isFinite(t) || t > now + DAY) continue;
+        const end = st === 'written' ? t + cfg.max_days * DAY : ['started', 'writing'].includes(st) ? t + cfg.writing_hours * 36e5 : NaN;
+        if (Number.isFinite(end) && now < end && (!wait || t > wait.t)) wait = { t, end, status: st, keyword: S(l.keyword), url: S(l.existing_page_url) }; } }
+    for (const r of arr(x.ladders)) if (low(r.status) === 'published' && isPage(r.target_url)) take(ts(r.published_at), 'publish', r.target_url);
+    // CR26 fix round (REVIEW_ENGINE M5): the facts are the page's OWN index row, never a copy's (a "-2" row would lend its state and its crawl)
+    const idx = arr(x.index_rows).find(r => key(r.url) === k) || null;
+    // the client's improvement (Index coverage improved_at) counts when it went live at this address or at a copy of it; one published at another
+    // address (improved_to) is about that address (a home page update sent elsewhere is a page of its own)
+    if (idx) { const to = S(idx.improved_to); if (!to || key(to) === k || (!!LRU.pathOf(target) && copyOfT(to))) take(ts(idx.improved_at), 'improve', to || target); }
+    const crawl = idx ? ts(idx.last_crawl) : NaN;
+    if (idx) { const st = low(idx.state); facts.indexed = st ? st === 'indexed' : null; facts.last_crawl = iso(crawl); facts.impressions = num(idx.impressions_28d);
+      facts.links_in = low(idx.linked_by) === 'unread' ? null : num(idx.linked_n); }
+    const hasIdx = !!idx && (!!S(idx.state) || Number.isFinite(crawl));
+    // the words of the facts, one sentence each
+    const google = () => { if (!idx) return '';
+      const more = [Number.isFinite(crawl) ? 'last read on ' + human(crawl) : '', facts.impressions != null ? facts.impressions + ' impressions in 28 days' : ''].filter(Boolean).join(', ');
+      const base = facts.indexed === true ? 'Google has it in search' : facts.indexed === false ? 'Google has not put it in search yet' : more ? 'Google knows it' : '';
+      return base ? base + (more ? ' (' + more + ')' : '') + '.' : ''; };
+    const posLine = () => (facts.position == null ? '' : facts.position === 0 ? 'It is not in the top 50 for its search yet.' : facts.position > 0 ? 'It is at position ' + facts.position + ' for its search.' : '');
+    // CR26 fix round (REVIEW_ENGINE L1): Index coverage reads links from the home page and the page's parent only: say what was read
+    const parentOf = () => { const p = LRU.pathOf(target); const i = p.lastIndexOf('/'); return i > 0 ? p.slice(0, i) : ''; };
+    const linkLine = () => (facts.links_in !== 0 ? '' : (parentOf() ? 'Neither your home page nor ' + parentOf() + ' links to it yet' : 'Your home page does not link to it yet')
+      + ': a link from your related pages is the step that helps now.');
+    if (Number.isFinite(at)) facts.days = Math.max(0, Math.floor((now - at) / DAY));
+    // CR26 fix round (REVIEW_ENGINE L2, O1 exception): a page Google cannot use as it is needs a fix, never "give Google time"
+    // (only a read made after the last change counts: a page we published at an address that answered 404 the week before is not broken; a page
+    // the client keeps out of Google on purpose, Index coverage's leave_out, is no fix to make)
+    const readAt = idx ? ts(idx.fetch_at) : NaN;
+    if (idx && low(idx.action) !== 'leave_out' && (!Number.isFinite(at) || (Number.isFinite(readAt) && readAt >= at))) { const hs = Number(idx.http_status) || 0;
+      out.needs_fix = hs >= 400 ? 'broken' : S(idx.noindex) ? 'noindex' : low(idx.robots_ok) === 'no' ? 'blocked' : '';
+      if (out.needs_fix) { out.since = Number.isFinite(at) ? iso(at) : ''; out.changed_by = Number.isFinite(at) ? by : '';
+        out.why = (out.needs_fix === 'broken' ? 'This page answered ' + hs + ' when we last read it'
+          : out.needs_fix === 'noindex' ? 'This page tells Google not to put it in search (noindex)' : 'Your robots.txt stops Google from reading this page')
+          + ': fix that first. Waiting does not help a page Google cannot use.';
+        return out; } }
+    // a new version waiting to be published (newer than the last change) holds the page until it is live, or until its date
+    if (wait && !(Number.isFinite(at) && at >= wait.t)) {
+      const writing = wait.status !== 'written';
+      out.settling = true; out.changed_by = 'refresh_written'; out.since = iso(wait.t); out.until = iso(wait.end);
+      out.waiting = { keyword: wait.keyword, status: wait.status, started_at: iso(wait.t), url: wait.url };
+      out.why = [(writing ? 'A new version of this page is being written now (started ' + human(wait.t) + ')' : 'A new version of this page was written on ' + human(wait.t) + ' and waits to be published at ' + (wait.url || target))
+        + ', so nothing else changes the page before that version is live' + (writing ? '.' : ' (at most until ' + human(wait.end) + ').'), google(), posLine()].filter(Boolean).join(' ');
+      return out; }
+    if (!Number.isFinite(at)) { out.why = [google(), posLine()].filter(Boolean).join(' '); return out; }
+    out.since = iso(at); out.changed_by = by;
+    const minU = at + cfg.min_days * DAY, maxU = at + cfg.max_days * DAY;
+    const crawledAfter = Number.isFinite(crawl) && crawl >= at;
+    const untilT = (!hasIdx || crawledAfter) ? minU : (now < minU ? minU : maxU);
+    out.settling = now < minU || (hasIdx && !crawledAfter && now < maxU);
+    const ago = ' (' + facts.days + ' day' + (facts.days === 1 ? '' : 's') + ' ago).';
+    // CR26 fix round (REVIEW_ENGINE M5): a version that went live at a copy address is said as such, never "this page was improved"
+    const head = atUrl && !selfOf(atUrl) ? 'A new version of this page went live at ' + (LRU.pathOf(atUrl) || atUrl) + ' on ' + human(at) + ago
+      : (by === 'publish' ? 'This page was published on ' : 'This page was improved on ') + human(at) + ago;
+    const notRead = hasIdx && !crawledAfter ? 'Google has not read it since that change.' : '';
+    if (out.settling) { out.until = iso(untilT);
+      out.why = [head, google(), notRead, posLine(), linkLine(), 'Give Google time until ' + human(untilT) + ' before changing it' + (hasIdx && !crawledAfter && untilT === minU ? ' (longer if Google has not read it again by then, at most until ' + human(maxU) + ')' : '') + '.'].filter(Boolean).join(' '); }
+    else out.why = [head, google(), posLine(), linkLine()].filter(Boolean).join(' ');
+    return out; };
+  return settle;
+})();
+
+// ---- CR26 U1 (client report 2026-11-26, devaicon.com I1; PLAN O3, contract C2): an improve run is delivered as a new version of ITS page ----
+// Production (exec 16374, content log 73): the run decided "improve /services/ai-app-development-companies" (existing_page_url) but delivered
+// the slug "ai-app-development", a new title and H1 written for "ai app development", files named ai-app-development.*, and a checklist that
+// said "Keep the slug" and "Publish it at ...". Nothing said "replace that page's text". The client created a new page, the CMS made it
+// ".../ai-app-development-companies-2", and the site had two pages for one search. The rule, one place for the engine and the app:
+//   * an improve run keeps the page's address: its slug is the last segment of the improved page's path, never the keyword's;
+//   * the title and H1 may be improved but keep the search the page belongs to (SP.ownerOf; the run's keyword when no search owns it);
+//   * every delivered artifact says "This is a new version of <url>. Replace that page's text; do not create a new page."
+// updateTarget(keyword, ctx) -> { url, path, slug, previous_title, previous_h1, owner_search } | null (null: a new page).
+// ctx: { url (the page this run improves, as the run decided it), read: { title, h1 } (what this run read on the page), pages (the inventory),
+//        logs (content log), ladders (ladder rows), settings, market, domain }
+SP.UPDATE_LINE = (url) => 'This is a new version of ' + String(url || '').trim() + '. Replace that page\'s text; do not create a new page.';
+SP.updateTarget = (keyword, ctx) => {
+  const x = ctx || {}; const S = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  const url = S(x.url); if (!/^https?:\/\/[^\s\/]+/i.test(url)) return null;
+  const path = (url.replace(/^https?:\/\/[^\/?#]+/i, '').replace(/[?#].*$/, '').replace(/\/+$/, '')) || '/';
+  const segs = path.split('/').filter(Boolean); const slug = segs.length ? segs[segs.length - 1] : '';
+  const k = LRU.urlKey(url); const rows = (v) => (Array.isArray(v) ? v : []).filter(r => r && typeof r === 'object');
+  // the page as it is: what this run read on it first, else the inventory (with our own published pages in it: their live title / heading)
+  const inv = SP.sitePages(rows(x.pages), rows(x.logs), rows(x.ladders), { domain: x.domain }).find(p => LRU.urlKey(p.url) === k) || {};
+  const read = x.read && typeof x.read === 'object' ? x.read : {};
+  const ow = SP.ownerOf(url, { ladders: rows(x.ladders), logs: rows(x.logs), settings: rows(x.settings), market: S(x.market) });
+  return { url, path, slug, previous_title: S(read.title || inv.title).slice(0, 300), previous_h1: S(read.h1 || inv.h1).slice(0, 300), owner_search: S((ow && ow.search) || keyword) };
+};
+// does a title / main heading keep a search? (LRU.keepsSearch: one rule, also in Content QA, which carries the ladder rules kit)
+SP.keepsSearch = (text, search, market) => LRU.keepsSearch(text, search, market);
+// ---- LR28 E (2026-11-28, build section 212; devaicon.com Issues-4 #4, content logs 76 / 78 / 79): ONE answer to "which page holds this search" ----
+// The plan (SP.pageAction) and the last check (Originality Check) asked two rules: the plan trusted the page it was sent to, the last check
+// held any page whose title carried the search's words. Content log 79 improved the folder page /capabilities/open-edx-services (indexed,
+// 22 impressions) and was held against its child page (not indexed, 0 impressions); 76 improved a page with 838 impressions and was held
+// against one with 559; 78 was held against our guide written for ANOTHER search ("crm service provider in uae"). Now both ask this:
+//   candidates: the pages the title rule finds (DUP.targets, handed in as `targets`) and the page being improved (`improving`); a page that
+//               is gone, a copy, the home page, or a page another search owns (SP.mayRefresh: other_search / other_market) is not one;
+//   order:      Google's evidence FOR THIS SEARCH (review H2): the impressions, then the clicks, then the best position of the page's own
+//               Search Console queries that are this search; on a tie the page being improved wins (review H1), then the ladder's planned
+//               page; the title words only break what is left, then the address.
+// -> { keep, keep_why, candidates: [{ url, title, impressions, clicks, position, planned, plain, weighted, improving }], above: [pages
+//      strictly stronger than `improving` for this search: the only ones that may hold it], below: [the rest: advice, never a hold],
+//      other_search: [{ url, search }], improving_candidate (false: the page improved is home / gone / a copy / another search's page, and
+//      the caller keeps its old rule: review M1) }. Pure; no DUP inside (the caller runs it).
+// o: { keyword, improving, targets (DUP.targets(...).targets), self ([urls], the ladder's own page), pages, logs, ladders, settings, market,
+//      serps, index, metrics, source, domain }
+SP.searchHolder = (o) => {
+  const x = o || {}; const S = (v) => String(v == null ? '' : v).trim();
+  const arr = (v) => (Array.isArray(v) ? v : []).filter(r => r && typeof r === 'object');
+  const key = (u) => LRU.urlKey(u); const kw = S(x.keyword); const mk = S(x.market);
+  const isHome = (u) => /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?$/.test(LRU.pathOf(u));
+  const pages = SP.sitePages(arr(x.pages), arr(x.logs), arr(x.ladders), { domain: x.domain });
+  const ctx = { pages, logs: arr(x.logs), ladders: arr(x.ladders) };
+  const own = { ladders: arr(x.ladders), logs: arr(x.logs), settings: arr(x.settings), market: mk, serps: x.serps, source: S(x.source) };
+  const planned = new Set(); for (const r of arr(x.ladders)) { if (S(r.target_url)) planned.add(key(r.target_url)); if (S(r.improves_url)) planned.add(key(r.improves_url)); }
+  for (const u of (Array.isArray(x.self) ? x.self : [])) if (S(u)) planned.add(key(u));
+  // REVIEW H2 (2026-11-28): Google's evidence FOR THIS SEARCH, never the page's total: the Search Console queries of the page that are this
+  // search (LRU.sameSearch, the market's own country words ignored) or carry every word of it of 3 letters or more (a plural counts)
+  const toks = (t) => S(t).toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').split(' ').filter(w => w.length > 2);
+  const mWords = new Set(((LRU.CFG.market_words || {})[S(mk).length === 2 ? S(mk).toUpperCase() : ''] || []).flatMap(w => toks(w)));
+  const kwT = toks(kw).filter(w => !mWords.has(w));
+  const hasW = (set, w) => set.has(w) || set.has(w + 's') || (w.endsWith('s') && set.has(w.slice(0, -1)));
+  // re-review N1: the word cover needs two words or more left after the country words; with one word left ("crm" of "crm uae") only the
+  // search itself counts (a query that is that word, the country words aside), never every query that contains it ("what is crm software")
+  const isThis = (q) => { const t = S(q); if (!t) return false; if (LRU.sameSearch(t, kw, mk)) return true; const qt = toks(t).filter(w => !mWords.has(w));
+    if (kwT.length >= 2) { const qs = new Set(qt); return kwT.every(w => hasW(qs, w)); }
+    return kwT.length === 1 && qt.length === 1 && hasW(new Set(qt), kwT[0]); };
+  const qOf = (p) => { if (Array.isArray(p.queries)) return p.queries; try { const a = JSON.parse(S(p.queries_json) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  const stats = new Map();
+  for (const p of arr(x.pages)) { const k = key(p.url); if (!k) continue; let imp = 0, clicks = 0, pos = 0;
+    for (const q of qOf(p)) { if (!q || !isThis(q.query || q.keyword)) continue; imp += Number(q.impressions) || 0; clicks += Number(q.clicks) || 0; const ps = Number(q.position) || 0; if (ps > 0 && (!pos || ps < pos)) pos = ps; }
+    const was = stats.get(k); if (!was || imp > was.imp || (imp === was.imp && clicks > was.clicks)) stats.set(k, { imp, clicks, pos }); }
+  const st = (u) => stats.get(key(u)) || { imp: 0, clicks: 0, pos: 0 };
+  const out = { keep: '', keep_why: '', candidates: [], above: [], below: [], other_search: [], improving_candidate: false };
+  const seen = new Set(); const imK = key(x.improving);
+  const add = (url, title, plain, weighted) => { const k = key(url); if (!k || seen.has(k)) return; seen.add(k);
+    if (isHome(url) || SP.liveOf(url, ctx).live === false || SP.copyOf(url, pages)) return;
+    // a page another search owns is not a page of this search, the page this run was sent to included (the plan then refuses it anyway: techand log 71)
+    { const mr = SP.mayRefresh(url, kw, { ...own, market: mk }); if (!mr.ok && ['other_search', 'other_market'].includes(mr.how)) { out.other_search.push({ url: S(url), search: mr.owner ? S(mr.owner.search) : '' }); return; } }
+    const g = st(url);
+    out.candidates.push({ url: S(url), title: S(title), impressions: g.imp, clicks: g.clicks, position: g.pos, planned: planned.has(k), plain: Number(plain) || 0, weighted: Number(weighted) || 0, improving: k === imK }); };
+  // REVIEW H1: the title rule's own entry for the page being improved is kept (targets first), the page alone only when the rule did not list it
+  for (const t of arr(x.targets)) add(t.url, t.title, t.keyword_words_shared_pct, t.weighted_pct);
+  if (S(x.improving)) add(x.improving, '', 0, 0);
+  // order: impressions for this search, clicks for it, its best position (only when both have one); on a tie the page being improved wins
+  // (REVIEW H1), then the ladder's planned page, then the title words, then the address
+  const posK = (a, b) => (a.position > 0 && b.position > 0 ? a.position - b.position : 0);
+  const order = (a, b) => (b.impressions - a.impressions) || (b.clicks - a.clicks) || posK(a, b) || ((b.improving ? 1 : 0) - (a.improving ? 1 : 0)) || ((b.planned ? 1 : 0) - (a.planned ? 1 : 0)) || (b.plain - a.plain) || (b.weighted - a.weighted) || (key(a.url) < key(b.url) ? -1 : key(a.url) > key(b.url) ? 1 : 0);
+  out.candidates.sort(order);
+  const k0 = out.candidates[0]; if (!k0) return out;
+  out.keep = k0.url;
+  const path = (u) => LRU.pathOf(u) || '/';
+  const second = out.candidates[1];
+  out.keep_why = !second ? '' : k0.impressions !== second.impressions ? 'Google shows it for this search: ' + k0.impressions + ' impressions in 28 days, ' + second.impressions + ' for ' + path(second.url)
+    : k0.clicks !== second.clicks ? 'it gets the clicks for this search: ' + k0.clicks + ', ' + second.clicks + ' for ' + path(second.url)
+    : posK(k0, second) ? 'it ranks higher for this search: position ' + Math.round(k0.position) + ', ' + Math.round(second.position) + ' for ' + path(second.url)
+    : k0.improving ? 'it is the page this run improves, and no other page of yours does better for this search'
+    : k0.planned !== second.planned ? 'it is the page your keyword ladder plans for this search' : 'its title and address carry the search';
+  const at = out.candidates.findIndex(c => c.improving);
+  out.improving_candidate = at >= 0;
+  if (at >= 0) { out.above = out.candidates.slice(0, at); out.below = out.candidates.slice(at + 1); }
+  return out;
+};
 // ---- results-page observations (2026-10-11, FIX_PLAN D26): an AI Overview (and every other SERP feature) is what ONE Google query showed at
 // ONE moment — live, the ladder plan said "no AI Overview" and the page run minutes later "cites 11 domains". Inlined by the build
 // (the SERP_OBS placeholder) into Analyze Competitor Pages (the digest the verdict reads), Build Keyword Strategy (stored vs live checks) and Build
@@ -3757,7 +4103,7 @@ const CONFIG = { default_pages_per_week: 1, max_pages_per_week: 3, skip_recent_d
   // B4-3 (2026-10-15, benchmark area 4): at most this many refreshes of decaying pages offered in one week, and the days a page
   // is left alone after any refresh before it can be queued again (Semrush's own content-audit guide says to wait at least two
   // months before judging a refresh: https://www.semrush.com/blog/content-audit/)
-  decay_per_week: 2, decay_refresh_days: 60,
+  decay_per_week: 2,   // CR26 (section 207): decay_refresh_days (60) is gone: a page refreshed or published recently settles by SP.settle
   // R-K7: a run outside a cycle (on demand, the old weekly schedule) counts the pages started in the last 6 days as this week's
   // P1 (2026-11-12): a page run may wait up to 6 h for a writing slot and then write for up to 2 h, so a `started` row is in flight for 8 h
   // (app/server/src/services/cadence.ts CADENCE.inFlightHours, shared PAGE_IN_FLIGHT_HOURS)
@@ -3786,6 +4132,9 @@ const headRanks = allRanks.filter(r => Number(r.rung) === 4 || r.rung === '' || 
 // 2026-10-12 (FIX_PLAN D11): the site's page inventory (seo_pages, filled weekly by the Site Tracker). A candidate whose search a live page
 // already answers is not written as a new post: a ladder page becomes a refresh of that page, an opportunity post is dropped and named.
 const pageRows = rowsOf('Load Pages (Cadence)').filter(r => r.site_id && r.url);
+// CR26 (section 207, contract C1): Google's state of each page (seo_index_pages: indexed, last crawl, the client's own improvement) for the settle
+// rule; no row = the 28-day floor alone. Mirror: app/server/src/services/cadence.ts (CadenceInput.indexRows)
+const indexRowsC = rowsOf('Load Index Pages (Cadence)').filter(r => r.url);
 // v4.12 (AI_GROWTH_SPEC.md): the AI targets the AI Growth loop queued (questions AI answers without the business) and each site's AI pages a month
 const aiTargets = rowsOf('Load AI Targets (Cadence)').filter(r => r.target_id && r.status === 'queued'), monitors = rowsOf('Load Monitors (Cadence)');
 // FX-C RC-11: the AI targets being written (an AIR page started this cycle is on top of pages_per_week; read only for a website that is on)
@@ -3915,7 +4264,35 @@ for (const s of list) {
   // CR23 fix round (REVIEW_ENGINE H3 / M1): the ownership check knows the item's source (only an AI question may use the question rule), and a
   // held item is marked: it is a suggestion for a page of its own, never "covered" by the very page it was held off
   const ownerHold = (o, mr) => ownerHeld.push({ ...o, existing_page_url: '', owner_held: true, owner_url: o.existing_page_url, owner_search: mr.owner ? mr.owner.search : '', why: o.why + '; ' + mr.why });
-  const pushOwned = (list, o) => { const mr = o.existing_page_url ? SP.mayRefresh(o.existing_page_url, o.keyword, { ...ownC, market: marketC, source: o.source }) : { ok: true }; if (mr.ok) list.push(o); else ownerHold(o, mr); };
+  // CR26 (section 207, contract C1, client report 2026-11-26 I2): ONE settle rule. A page we published or improved (any keyword, by address; a
+  // "-2" copy counts as its original; the client's own improvement; a new version written and waiting) is never refreshed on its own for 28
+  // days and until Google crawled it after the change (at most 56): every refresh source (decay, striking, AI, AI ranking, a ladder page on an
+  // existing page) asks SP.settle, and what it holds is listed in `settling` with the date and the facts. The local windows (60 days by
+  // started_at for decay, 60 days for AI refreshes) are gone. APPROVALS FIRST keeps every hold for an approved item too (settleHold below).
+  const settleC = new Map(); const settling = [];
+  const idxSite = indexRowsC.filter(r => r.site_id === s.site_id || normD(r.domain) === s.domain);
+  // CR26 final round (REVIEW_VERIFY N6): SP.consolidation (consC below, the page each search keeps) goes with every settle reading, as in the Rank
+  // Tracker; every settle call runs after it is built (a reading asked before would have none: never the case, the refresh sources come later)
+  let consSettle = null;
+  const settleOf = (u) => { const k = String(u || '').toLowerCase(); if (!settleC.has(k)) settleC.set(k, SP.settle(u, { logs: slog, ladders: lrows, index_rows: idxSite, now: atIso, consolidation: consSettle })); return settleC.get(k); };
+  // a new version waiting: SP.settle names the content-log row that holds the page (its keyword and day go in the reason). CR26 fix round (H1):
+  // a draft that failed its quality check never holds a page, and a written one holds it at most SETTLE.max_days, so the rule decides, not a scan here
+  const settleWhy = (u, st) => { const w = st.changed_by === 'refresh_written' ? st.waiting : null; if (!w) return st.why;
+    return 'a new version of ' + u + ' for "' + w.keyword + '" ' + (w.status === 'written' ? 'was written on ' + w.started_at + ' and waits to be published' : 'is being written (started ' + w.started_at + ')')
+      + ', so nothing else changes the page before that version is live' + (w.status === 'written' && st.until ? ' (at most until ' + st.until + ')' : ''); };
+  /** true (and listed) when the item's page is settling. APPROVALS FIRST keeps every hold for an approval too (the owner's rule): an approved
+   *  refresh of a settling page is reported (approved_not_written, no_longer_offered, with the date) and offered again once it has settled */
+  // CR26 final round (REVIEW_VERIFY N4, O1 exception): a page Google cannot use as it is (SP.settle needs_fix: 4xx / 5xx, noindex, robots.txt, as
+  // our read after the last change saw) is never refreshed (a paid rewrite of a broken page does not help): the item is held and listed in
+  // `page_fixes` with the fix, and comes back once the page is fixed
+  const page_fixes = [];
+  const settleHold = (o) => { if (!o.existing_page_url) return false; const st = settleOf(o.existing_page_url);
+    if (st.needs_fix) { const had = page_fixes.find(x => LRU.urlKey(x.url) === LRU.urlKey(o.existing_page_url)); if (!had) page_fixes.push({ keyword: o.keyword, source: o.source, url: o.existing_page_url, needs_fix: st.needs_fix, why: st.why }); else if (!had.keyword && o.keyword) Object.assign(had, { keyword: o.keyword, source: o.source }); return true; }
+    if (!st.settling) return false;
+    if (!settling.some(x => norm(x.keyword) === norm(o.keyword) && x.url === o.existing_page_url)) settling.push({ keyword: o.keyword, source: o.source, url: o.existing_page_url, until: st.until, since: st.since, changed_by: st.changed_by, why: settleWhy(o.existing_page_url, st) });
+    return true; };
+  // the ownership check first: an item held off another search's page becomes a page of its own (it rewrites nothing, so it does not wait)
+  const pushOwned = (list, o) => { const mr = o.existing_page_url ? SP.mayRefresh(o.existing_page_url, o.keyword, { ...ownC, market: marketC, source: o.source }) : { ok: true }; if (!mr.ok) { ownerHold(o, mr); return; } if (!settleHold(o)) list.push(o); };
   for (const l of lrows) if (WAITING.LADDER_WRITTEN.has(l.status) || l.status === 'published') recent.add(norm(l.keyword));   // A-20: writing, written, not_ready
   // R16: every stored rung goes through the fit gate before it can be written. Context: the website's own domain, the competitors it
   // declared (seo_monitors / the site model) and, PROTECTED so that the ladder's own topic can never look like a brand, the ladder head
@@ -4093,6 +4470,7 @@ for (const s of list) {
   const sitePagesC = SP.sitePages(pageRows.filter(r => r.site_id === s.site_id), slog, lrows, { domain: s.domain });   // CR23: the inventory + our published pages
   // CR23 fix round (ADDENDUM 3): the one consolidation of the site's pages (which page each search keeps), as the page run decides it
   const consC = SP.consolidation({ pages: pageRows.filter(r => r.site_id === s.site_id), logs: slog, ladders: lrows, settings, market: marketC, serps: serpsC, domain: s.domain });
+  consSettle = consC;   // N6
   const knownC = (() => { const m = new Map(); for (const r of sitePagesC) if (r.url && !m.has(LRU.urlKey(r.url))) m.set(LRU.urlKey(r.url), { url: String(r.url), title: String(r.title || r.h1 || '') });
     for (const o of ownersC) if (o.url && !m.has(LRU.urlKey(o.url))) m.set(LRU.urlKey(o.url), { url: String(o.url), title: '' }); return [...m.values()]; })();
   const pagesQ = pageRows.filter(r => r.site_id === s.site_id).map(r => ({ url: r.url, queries: (() => { try { const q = JSON.parse(r.queries_json || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } })() }));
@@ -4150,18 +4528,17 @@ for (const s of list) {
   // AHEAD of striking distance and rising trends: recovering clicks a page already earned beats guessing at new ones, and a
   // decaying page is measured fact where a rising trend is a forecast. Ladder rungs still come first — they are the plan the
   // owner chose. Only `decaying` qualifies: `seasonal`, `watch` and `too_small` are never written, so nothing is rewritten
-  // because of a quiet month. A page refreshed in the last `decay_refresh_days` is left to settle before being touched again.
+  // because of a quiet month. A page published or improved recently is left to settle before being touched again (CR26: SP.settle).
   // Keyword-first (2026-10-19): written on its own from level 2 when in topic, else a suggestion.
   const decayRows = pageRows.filter(r => r.site_id === s.site_id && String(r.decay_state || '') === 'decaying' && r.url);
   const ukeyD = (u) => String(u || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
-  const touchedRecently = new Set(slog.filter(l => l.existing_page_url && (at - new Date(l.started_at || 0)) < CONFIG.decay_refresh_days * 864e5).map(l => ukeyD(l.existing_page_url)));
   const topQueryRow = (r) => { let best = null; try { const qs = JSON.parse(r.queries_json || '[]');
       for (const q of (Array.isArray(qs) ? qs : [])) { const k = String(q.query || '').trim(); if (!k) continue;
         if (!best || (Number(q.impressions) || 0) > (Number(best.impressions) || 0)) best = q; } } catch (e) {}
     return best; };
   const decayCands = decayRows.map(r => ({ row: r, q: topQueryRow(r), lost: Number(r.decay_lost) || 0 }))
     // a refresh needs a search to be refreshed FOR; a page Search Console names no query for is reported, never written blind
-    .filter(x => x.q && !touchedRecently.has(ukeyD(x.row.url)) && !recent.has(norm(x.q.query)) && !ladderKw.has(norm(x.q.query)))
+    .filter(x => x.q && !recent.has(norm(x.q.query)) && !ladderKw.has(norm(x.q.query)) && !settleHold({ keyword: x.q.query, source: 'decay', existing_page_url: x.row.url }))   // CR26: SP.settle, not a 60-day window
     .sort((a, b) => b.lost - a.lost).slice(0, CONFIG.decay_per_week);
   const decay_skipped = decayRows.length - decayCands.length;
   for (const x of decayCands) pushOwned(opps, { keyword: x.q.query, page_type: 'Guide', existing_page_url: x.row.url, source: 'decay', decay_lost: x.lost,
@@ -4201,10 +4578,9 @@ for (const s of list) {
   const aiUsed = slog.filter(l => isAutoAi(l) && String(l.started_at || '').slice(0, 7) === atIso.slice(0, 7)).length;
   const aiThisWeek = slog.some(l => isAutoAi(l) && (at - new Date(l.started_at || 0)) < 6 * 864e5);
   const keyOfU = (u) => String(u || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
-  const refreshedRecently = new Set(slog.filter(l => l.existing_page_url && (at - new Date(l.started_at || 0)) < 60 * 864e5).map(l => keyOfU(l.existing_page_url)));
-  // F-38 (AIR P3, 2026-11-06, prod review 2026-10-31): a page the agent PUBLISHED in the same 60 days is as fresh as one it refreshed (the content
-  // log's published_at is its date), so an AI refresh of it waits too; it was offered for a refresh ten days after it went live.
-  for (const l of slog) if (l.published_url && l.published_at && (at - new Date(l.published_at)) < 60 * 864e5) refreshedRecently.add(keyOfU(l.published_url));
+  // F-38 (AIR P3) / CR26 (section 207): a page refreshed or PUBLISHED recently is settling (SP.settle by address, any keyword): an AI refresh of it waits
+  const refreshedRecently = { has: (u) => settleHold({ keyword: '', source: 'ai_refresh', existing_page_url: u }) };
+  for (const t of aiTargets) if (t.site_id === s.site_id && t.kind === 'refresh' && t.page_url && (settleOf(t.page_url).settling || settleOf(t.page_url).needs_fix)) settleHold({ keyword: t.keyword || t.question || '', source: 'ai_refresh', existing_page_url: t.page_url });
   // one search, one page: an AI question that a keyword-ladder page already targets is written AS that ladder page (with the AI target), never twice.
   // client reports 2026-11-16 (devaicon.com, INV1 F7): the old rule stripped every word of every ladder head and then called one shared word the
   // same search in either direction, so "agentic ai development companies uae" was written as the rung "ai app development companies". Now a
@@ -4221,8 +4597,8 @@ for (const s of list) {
     why: 'AI answers "' + t.question + '" without you' + (t.competitors ? ' (it names ' + String(t.competitors).split(', ').slice(0, 3).join(', ') + ')' : '') + (t.kind === 'refresh' ? ': refresh ' + t.page_url : ': a new answer page'),
     ai_target: aiTargetOf(t) });
   const aiQueue = [];
-  const aiEligible = (t) => t.site_id === s.site_id && t.keyword && !(t.kind !== 'refresh' && ladderFor(t)) && (t.kind === 'refresh' ? !!t.page_url && !refreshedRecently.has(keyOfU(t.page_url)) : !recent.has(norm(t.keyword)) && !ladderKw.has(norm(t.keyword)));
-  for (const t of aiTargets.filter(t => !(airReserve && isAirTarget(t)) && t.site_id === s.site_id && t.keyword && !(t.kind !== 'refresh' && ladderFor(t)) && (t.kind === 'refresh' ? !!t.page_url && !refreshedRecently.has(keyOfU(t.page_url)) : !recent.has(norm(t.keyword)) && !ladderKw.has(norm(t.keyword))))
+  const aiEligible = (t) => t.site_id === s.site_id && t.keyword && !(t.kind !== 'refresh' && ladderFor(t)) && (t.kind === 'refresh' ? !!t.page_url && !refreshedRecently.has(t.page_url) : !recent.has(norm(t.keyword)) && !ladderKw.has(norm(t.keyword)));
+  for (const t of aiTargets.filter(t => !(airReserve && isAirTarget(t)) && t.site_id === s.site_id && t.keyword && !(t.kind !== 'refresh' && ladderFor(t)) && (t.kind === 'refresh' ? !!t.page_url && !refreshedRecently.has(t.page_url) : !recent.has(norm(t.keyword)) && !ladderKw.has(norm(t.keyword))))
     .sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0))) {
     const o = aiCandOf(t); const g = gateOf(o);   // R-K4: the AI target's keyword passes the same gate (the Techand D365 refresh did not)
     if (!g.ok) { refuse(o, g); continue; }
@@ -4241,7 +4617,7 @@ for (const s of list) {
   // LIVE1 (2026-11-07): an AIR target the reserved slot cannot write is never dropped silently: it is listed in `refused` with a plain reason
   // (beside the gate's refusals), and the slot passes to the next eligible AIR target
   const airWhyNot = (t) => !t.keyword ? 'it has no keyword' : t.kind !== 'refresh' && ladderFor(t) ? 'a keyword ladder already covers this search ("' + ladderFor(t).keyword + '")'
-    : t.kind === 'refresh' ? (!t.page_url ? 'it asks to refresh a page but names no page address' : 'its page was refreshed or published in the last 60 days')
+    : t.kind === 'refresh' ? (!t.page_url ? 'it asks to refresh a page but names no page address' : settleOf(t.page_url).needs_fix ? 'its page needs a fix first: ' + settleOf(t.page_url).why : 'its page was published or improved recently, so Google gets time to read it' + (settleOf(t.page_url).until ? ' (until ' + settleOf(t.page_url).until + ')' : ''))
     : recent.has(norm(t.keyword)) ? 'a page for this search was written or published recently' : 'a keyword ladder already targets this keyword';
   if (airReserve) for (const t of aiTargets.filter(t => isAirTarget(t) && t.site_id === s.site_id && !aiEligible(t))) { const detail = airWhyNot(t); const kw = String(t.keyword || t.question || '');
     refused.push({ keyword: kw, source: t.kind === 'refresh' ? 'ai_refresh' : 'ai_answer', reason: 'cannot be written now', detail, note: 'the AI ranking page "' + kw + '" is not written this week: ' + detail, target_id: t.target_id }); }
@@ -4363,8 +4739,10 @@ for (const s of list) {
   const protOf = (x) => { if (!airOn || !airProtect.size || x.approved || x.air) return null; const u = x.existing_page_url || (x.source === 'ladder' ? x.target_url : '') || '';
     return u ? (airProtect.get(keyOfU(u)) || null) : null; };
   const protWhy = (pr) => '; AI answers cite this page' + (pr.why ? ' (' + pr.why + ')' : '') + ': a rewrite for another keyword could lose it, so it is only suggested';
-  const uniqP = (airOn && airProtect.size) ? uniq.filter(x => { const pr = protOf(x); if (!pr) return true;
-    air_protected.push({ keyword: x.keyword, source: x.source, url: pr.url, until: pr.until, why: pr.why }); protectedItems.push({ ...x, why: x.why + protWhy(pr) }); return false; }) : uniq;
+  // CR26 (section 207): a ladder page (or any item) that would rewrite a page settling waits (listed in `settling`; an approval is reported)
+  const uniqS = uniq.filter(x => !settleHold(x));
+  const uniqP = (airOn && airProtect.size) ? uniqS.filter(x => { const pr = protOf(x); if (!pr) return true;
+    air_protected.push({ keyword: x.keyword, source: x.source, url: pr.url, until: pr.until, why: pr.why }); protectedItems.push({ ...x, why: x.why + protWhy(pr) }); return false; }) : uniqS;
   if (airOn && airProtect.size && aiCand0 && !aiCand0.air && airProtect.has(keyOfU(aiCand0.existing_page_url)) && !/AI answers cite this page/.test(aiCand0.why)) aiCand0.why += protWhy(airProtect.get(keyOfU(aiCand0.existing_page_url)));
   // client report 2026-11-16 (devaicon.com, "custom ai solutions uae"): a slot freed by the one-page-one-rewrite hold below passes to the next item
   // instead of being lost (the 13 Nov run held one of its two picks, wrote one ordinary page and left the client's approval, next in line, out).
@@ -4468,7 +4846,9 @@ for (const s of list) {
       return approveRows.filter(r => { const k = cycleNorm(r.item_key); if (!k || seen0.has(k) || approvedSeen.has(k) || offered.has(k, r) || skipAlways.has(k) || skipCycle.has(k) || approval_ambiguous.some(a => a.item_key === k) || picks.some(p => cycleNorm(p.keyword) === k)) return false; seen0.add(k); return true; })
         .map(r => { const k = cycleNorm(r.item_key); const src = lc(r.source); const rung = lrows.find(l => cycleNorm(l.keyword) === k && (!String(r.ladder_id || '').trim() || String(l.ladder_id) === String(r.ladder_id)));
           const st = rung ? lc(rung.status) : '';
-          const detail = rung && ['published', 'merged'].includes(st) ? 'this ladder page is already ' + (st === 'merged' ? 'part of another page' : 'published')
+          const sw = settling.find(x => cycleNorm(x.keyword) === k);   // CR26 (section 207): held while its page settles
+          const detail = sw ? 'its page ' + sw.url + ' changed recently, so Google gets time to read it' + (sw.until ? ' (until ' + sw.until + ')' : ' (a new version of it waits to be published)') + ': it is offered again after that'
+            : rung && ['published', 'merged'].includes(st) ? 'this ladder page is already ' + (st === 'merged' ? 'part of another page' : 'published')
             : rung && st ? 'this ladder page is no longer planned (' + st.replace(/_/g, ' ') + ')'
             : /^ai/.test(src) ? 'the AI answer question it was for was taken off your questions to win before the run (it is no longer one we track for your market, or the AI answers changed)'
             : 'it was no longer among the pages to write when the run planned';
@@ -4476,6 +4856,8 @@ for (const s of list) {
   // CR23 (D9): owner_held = the refreshes held because their page belongs to another search (they wait as suggestions)
   const facts = { set_aside, refused, covered_by_live_pages: covered.slice(0, 10),
     owner_held: ownerHeld.slice(0, 10).map(o => ({ keyword: o.keyword, source: o.source, url: o.owner_url, owner_search: o.owner_search })), paused_reason, waiting_publish: waitingKw.size,
+    settling: settling.filter(x => x.keyword).slice(0, 10),
+    page_fixes: page_fixes.slice(0, 10),   // CR26 final round (N4): refreshes held because their page needs a fix first (SP.settle needs_fix): keyword, source, url, needs_fix, why   // CR26 (section 207): refreshes held while their page settles (SP.settle): keyword, source, url, until, since, changed_by, why
     needs_fix, needs_fix_keywords: needs_fix.map(w => w.keyword),   // R111: of the waiting pages, the drafts that failed their quality check
     paused_ladders: info.filter(x => x.head_aside).map(x => ({ ladder_id: x.id, head: x.head, reason: x.head_aside.reason })),   // R87
     // B4-3: what the week knows about pages losing traffic, whether or not one was picked — `decaying` is how many the Site

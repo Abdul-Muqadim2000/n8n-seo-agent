@@ -1,10 +1,10 @@
 // Recommendations: the category of each, the order, the button that carries one out, and the list row (InsightItem) used on the
 // Recommendations page; the Overview builds its top-5 rows from the same parts.
 import { SiteTaskCheckButton } from '@/components/site/SiteTasks';
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Activity, ArrowRight, Bot, CheckCircle2, ExternalLink as ExternalIcon, Gauge, Link2, PenSquare, RotateCcw, Settings, TrendingUp, XCircle } from 'lucide-react';
-import { DISMISS_REASONS, MODES, queueOrder, scoreNote, type Priority, type Recommendation, type RecommendationAction, type RecommendationCategory, type RecommendationState } from '@seo/shared';
+import { DISMISS_REASONS, MODES, queueOrder, recFamilyNames, scoreNote, type Priority, type RecFamilyRow, type Recommendation, type RecommendationAction, type RecommendationCategory, type RecommendationState } from '@seo/shared';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field, Select, Textarea } from '@/components/ui/field';
@@ -17,7 +17,7 @@ import { autopilotGuideVars } from '@/lib/guide-vars';
 import { paths } from '@/lib/paths';
 import { cn } from '@/lib/utils';
 import { buttonClass, ButtonLink } from '@/components/ui/button';
-import { InfoTip, InsightItem } from '@/components/insight';
+import { CollapsePanel, DisclosureButton, InfoTip, InsightItem } from '@/components/insight';
 import { GuideButton } from '@/components/guide';
 import { TicketButton } from '@/components/site/TicketButton';
 import { PriorityBadge, useSitePage } from './kit';
@@ -163,6 +163,41 @@ export function RecommendationItem({ rec, siteId }: { rec: Recommendation; siteI
       }
       actionPosition="side"
     />
+  );
+}
+
+/**
+ * CR26-W (client report 2026-11-26, I3): one row of the list. The first item of a family in full, then "N more like this: a, b, c" that
+ * opens the others (each with its own buttons). A family of one is a plain row. The family rule is `foldRecFamilies` in `@seo/shared`.
+ */
+export function RecFamilyItem({ row, siteId }: { row: RecFamilyRow<Recommendation>; siteId?: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  if (!row.more.length) return <RecommendationItem rec={row.lead} siteId={siteId} />;
+  const names = recFamilyNames([row.lead.title, ...row.more.map((r) => r.title)]).slice(1);
+  const label = `${row.more.length} more like this: ${names.join(', ')}`;
+  return (
+    <>
+      <RecommendationItem rec={row.lead} siteId={siteId} />
+      <li className="bg-surface-2/40" data-rec-family={row.key}>
+        <DisclosureButton
+          open={open}
+          onToggle={() => setOpen(!open)}
+          controls={id}
+          variant="row"
+          className="px-5 py-2.5 pl-16 text-[13px] font-medium text-ink-2 hover:bg-surface-2/70"
+          label={<span className="line-clamp-2 min-w-0" title={label}>{label}</span>}
+          openLabel={`Hide the ${row.more.length} more like this`}
+        />
+        <CollapsePanel open={open} id={id}>
+          <ul className="divide-y divide-line border-t border-line bg-surface">
+            {row.more.map((r) => (
+              <RecommendationItem key={r.id} rec={r} siteId={siteId} />
+            ))}
+          </ul>
+        </CollapsePanel>
+      </li>
+    </>
   );
 }
 

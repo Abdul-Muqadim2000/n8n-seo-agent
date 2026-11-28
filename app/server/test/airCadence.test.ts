@@ -30,6 +30,8 @@ interface Case {
     same_as_stripped?: boolean;
     protect_reason?: string[];
     held_reason?: string[];
+    /** CR26 (section 207): refreshes held while their page settles (SP.settle) */
+    settling?: string[];
   };
 }
 
@@ -81,6 +83,13 @@ describe('the shared AIR cadence cases (n8n/seo-agent/harness/air_cadence_cases.
         it('no page address is written twice in one run (FX-C RC-2)', () => {
           const us = p.picks.map((x) => S(x.existingPageUrl).toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '')).filter(Boolean);
           expect(new Set(us).size).toBe(us.length);
+        });
+      if (c.expect.settling)
+        it('CR26 (section 207): the refreshes of a page that settles are listed in settling, never suggested', () => {
+          for (const k of c.expect.settling!) {
+            expect((p.settling ?? []).some((x) => x.keyword === k && !!x.why)).toBe(true);
+            expect(p.suggestions.some((x) => x.keyword === k)).toBe(false);
+          }
         });
       if (c.expect.held_reason)
         it('the suggestions held because this week already covers their page or search say why', () => {

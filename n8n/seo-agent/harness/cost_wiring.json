@@ -116,6 +116,7 @@
     "spelling",
     "timeline_facts",
     "tone",
+    "update_target",
     "verdict_exclusions",
     "video_context"
    ],
@@ -132,7 +133,7 @@
    "model_node": "Claude \u2014 Copywriter",
    "node": "Copywriter",
    "streaming": true,
-   "template_chars": 14468,
+   "template_chars": 15000,
    "think_model": 3277
   },
   {
@@ -381,6 +382,7 @@
     "spelling",
     "term_digest",
     "tone",
+    "update_target",
     "verdict",
     "verdict_exclusions",
     "verdict_reasons",
@@ -400,7 +402,7 @@
    "model_node": "Claude \u2014 Strategy Brief",
    "node": "Strategy Brief",
    "streaming": true,
-   "template_chars": 16617,
+   "template_chars": 17622,
    "think_model": 2458
   },
   {

@@ -80,8 +80,8 @@ module.exports = async (ctx) => {
         published_url: 'https://nova-ai.example/services/just-published', published_at: new Date(F.nowMs - 9 * 864e5).toISOString(), existing_page_url: '' }]; } });
     const tgF = fr.r.writes.filter(w => w.node === 'Save AI Rank Targets').flatMap(w => w.rows).filter(r => r.site_id === 'site_nova-ai-example');
     const planF = ((((fr.r.runs['AI Rank Plan'] || []).slice(-1)[0] || [[]])[0] || []).find(i => i.json && i.json.site_id === 'site_nova-ai-example') || {}).json || {};
-    check('LIVE1-2 a refresh of a page the agent published 9 days ago is refused before the choice (the cadence waits 60 days), and the week\'s one AI ranking page goes to the next own page, which the reserved slot can write',
-      tgF.length === 1 && tgF[0].prompt_id === 'nq2' && tgF[0].kind === 'refresh' && /older-page/.test(tgF[0].page_url) && J((planF.air || {}).refused || []).includes('refreshes a page again only after 60 days') && !fr.r.errors.length,
+    check('LIVE1-2 a refresh of a page the agent published 9 days ago is refused before the choice (it settles: SP.settle, CR26), and the week\'s one AI ranking page goes to the next own page, which the reserved slot can write',
+      tgF.length === 1 && tgF[0].prompt_id === 'nq2' && tgF[0].kind === 'refresh' && /older-page/.test(tgF[0].page_url) && J((planF.air || {}).refused || []).includes('so Google gets time to read it') && !fr.r.errors.length,
       J({ tg: tgF.map(t => [t.prompt_id, t.kind, t.page_url]), refused: (planF.air || {}).refused, e: fr.r.errors }).slice(0, 700));
 
     // ---------------- LIVE1-3 placements through the Link Builder's vetting ----------------

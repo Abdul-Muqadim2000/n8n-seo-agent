@@ -12,6 +12,12 @@ import {
   DUPLICATE_DECISION_KEY,
   duplicatePagesOf,
   duplicateReasonProblem,
+  duplicateDecisionFromAnswer,
+  duplicateUpdateProblem,
+  contentLogAfterDecision,
+  duplicateChoicePages,
+  duplicateOwnPageOf,
+  DUPLICATE_UPDATE,
   factOf,
   FACT_DECISION_LABEL,
   FINALIZE_STALE_MINUTES,
@@ -62,7 +68,7 @@ import { requireVerified, type OrgAccess, type SiteAccess } from '../auth/access
 import { db, schema } from '../db';
 import type { PageReviewRow, ReportRow, RunRow, SiteRow } from '../db/schema';
 import { badRequest, conflict, forbidden, HttpError, notFound, validationError } from '../lib/errors';
-import { finalizeCall, publishCheckCall, siteAdmin, siteRows } from '../n8n/client';
+import { finalizeCall, publishCheckCall, siteAdmin, siteRows, updateRows } from '../n8n/client';
 import { quoteOf } from './runCredits';
 import { settingsRow } from './admin/settings';
 import { assertCredits, siteForecasts } from './billing';
@@ -117,7 +123,8 @@ export function duplicateDecisionOf(all: Record<string, PageAnswer> | null | und
   return a && typeof a.text === 'string' && a.text.trim() ? a : null;
 }
 /** The decision as the engine reads it (FinalizeBody.duplicate_decision). */
-export const duplicateDecisionBody = (a: PageAnswer | null): DuplicateDecision | null => (a ? { choice: 'differs', reason: a.text } : null);
+// LR28 E: an update of the page the check found travels as { choice: 'update', url } (duplicateDecisionFromAnswer, one rule for view and body)
+export const duplicateDecisionBody = (a: PageAnswer | null): DuplicateDecision | null => duplicateDecisionFromAnswer(a);
 
 interface Loaded {
   report: ReportRow;
@@ -307,7 +314,8 @@ export async function reviewView(a: OrgAccess, l: Loaded): Promise<PageReviewVie
     duplicate: dupPages.length
       ? {
           pages: dupPages,
-          decision: decision ? { choice: 'differs', reason: decision.text, at: decision.at, by: decision.by ?? null } : null,
+          decision: decision ? (decision.factKey === DUPLICATE_UPDATE ? { choice: 'update' as const, reason: '', url: decision.text, at: decision.at, by: decision.by ?? null } : { choice: 'differs' as const, reason: decision.text, at: decision.at, by: decision.by ?? null }) : null,
+          improves: duplicateOwnPageOf(obj(l.original.payload)),
           rewrite: { keyword: str(obj(l.original.payload).keyword) || str(obj(obj(l.original.payload).meta).primary_keyword), pageType: str(obj(obj(l.original.payload).meta).page_type), country: str(obj(l.original.payload).country) },
         }
       : null,
@@ -423,7 +431,8 @@ export async function putAnswers(a: OrgAccess, req: FastifyRequest | null, repor
  * (the report offers a page run that rewrites it, quoted and charged as a page) or with the client's reason, recorded here, sent with the
  * next final version and shown on it; the grade keeps its limit for fit. `choice: null` takes the reason back.
  */
-export const decisionSchema = z.object({ choice: z.enum(['differs']).nullable(), reason: z.string().max(2000).optional() });
+// LR28 E (devaicon.com Issues-4 #4): `update` = use this text as the new version of one of the pages the check found (`url`), no new run
+export const decisionSchema = z.object({ choice: z.enum(['differs', 'update']).nullable(), reason: z.string().max(2000).optional(), url: z.string().max(2000).optional() });
 
 export async function putDecision(a: OrgAccess, req: FastifyRequest | null, reportId: unknown, body: unknown): Promise<PageReviewView> {
   const parsed = decisionSchema.safeParse(body ?? {});
@@ -435,15 +444,33 @@ export async function putDecision(a: OrgAccess, req: FastifyRequest | null, repo
     if (!(DUPLICATE_DECISION_KEY in answers)) return reviewView(a, l);
     delete answers[DUPLICATE_DECISION_KEY];
   } else {
-    if (!duplicatePagesOf(obj(l.original.payload)).length) throw badRequest('This page has no other page of your website for the same search, so there is nothing to decide.');
-    const reason = plainWords(parsed.data.reason ?? '').replace(/\s+/g, ' ').trim();
-    const why = duplicateReasonProblem(reason);
-    if (why) throw badRequest(why);
-    answers[DUPLICATE_DECISION_KEY] = { questionId: DUPLICATE_DECISION_KEY, factKey: '', decision: 'answer', text: reason, at: new Date().toISOString(), by: a.user.id };
+    const dupPages = duplicateChoicePages(obj(l.original.payload));   // LR28 E: the page the run was written for, then the pages the check found
+    if (!dupPages.length) throw badRequest('This page has no other page of your website for the same search, so there is nothing to decide.');
+    if (parsed.data.choice === 'update') {
+      const url = (parsed.data.url ?? '').trim();
+      const bad = duplicateUpdateProblem(url, dupPages);
+      if (bad) throw badRequest(bad);
+      const page = dupPages.find((p) => !duplicateUpdateProblem(url, [p]))!;   // the page as the check named it (scheme / www / slash aside)
+      answers[DUPLICATE_DECISION_KEY] = { questionId: DUPLICATE_DECISION_KEY, factKey: DUPLICATE_UPDATE, decision: 'answer', text: page.url, at: new Date().toISOString(), by: a.user.id };
+    } else {
+      const reason = plainWords(parsed.data.reason ?? '').replace(/\s+/g, ' ').trim();
+      const why = duplicateReasonProblem(reason);
+      if (why) throw badRequest(why);
+      answers[DUPLICATE_DECISION_KEY] = { questionId: DUPLICATE_DECISION_KEY, factKey: '', decision: 'answer', text: reason, at: new Date().toISOString(), by: a.user.id };
+    }
   }
+  const before = duplicateDecisionFromAnswer(duplicateDecisionOf(l.row?.answers ?? null));
   const row = await ensureRow(a.org.id, l);
   const [saved] = await db.update(schema.pageReviews).set({ answers, updatedAt: new Date() }).where(eq(schema.pageReviews.id, row.id)).returning();
   l.row = saved!;
+  // LR28 E: the engine's content log follows the choice, so the publish check (engine and app) knows which page this text updates now
+  const logFields = contentLogAfterDecision(obj(l.original.payload), duplicateDecisionFromAnswer(duplicateDecisionOf(answers)), before);
+  if (logFields && l.site) {
+    const { request_id, ...data } = logFields;
+    await updateRows('contentLog', [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(l.site.domain) }, { columnName: 'request_id', condition: 'eq', value: request_id }], data).catch((e) => {
+      req?.log?.warn({ err: e, reportId: l.original.id }, 'page review: the content log did not take the duplicate decision');
+    });
+  }
   await audit(req, a.org.id, { action: 'page.duplicate_decision', target: { type: 'report', id: l.original.id, label: str(obj(l.original.payload).keyword) || l.original.title }, details: { choice: parsed.data.choice ?? 'cleared' } });
   return reviewView(a, l);
 }

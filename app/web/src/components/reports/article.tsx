@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AlertTriangle, Braces, Download, Eye, FileCode, FileJson, FileText, Heading, Image as ImageIcon, Link2, ListChecks, Quote, Share2, Tags } from 'lucide-react';
-import type { ReportFile } from '@seo/shared';
-import { findOpenBrackets, gradeDisplay, isOpenBracket, metaDescriptionView, placeholderRe } from '@seo/shared';
+import type { PageUpdate, ReportFile } from '@seo/shared';
+import { findOpenBrackets, gradeDisplay, isOpenBracket, metaDescriptionView, placeholderRe, UPDATE_STEP, UPDATE_STEP_OTHER_SEARCH, updateHeadline } from '@seo/shared';
 import { fileUrl } from '@/lib/api';
 import { useOrgCtx } from '@/lib/context';
 import { downloadText } from '@/lib/utils';
@@ -177,7 +177,7 @@ function DownloadFor({ file, fallback }: { file: ReportFile | null; fallback: { 
   );
 }
 
-export function ArticleViewer({ html, markdown, meta, files, slug }: { html: string; markdown: string; meta: P; files: ReportFile[]; slug: string }) {
+export function ArticleViewer({ html, markdown, meta, files, slug, update = null, keepsSearch = true }: { html: string; markdown: string; meta: P; files: ReportFile[]; slug: string; update?: PageUpdate | null; keepsSearch?: boolean }) {
   const tokens = useThemeTokens();
   const body = useMemo(() => prepareBody(html), [html]);
   const doc = useMemo(() => srcDoc(body, tokens), [body, tokens]);
@@ -249,7 +249,7 @@ export function ArticleViewer({ html, markdown, meta, files, slug }: { html: str
               <CopyButton text={metaText} label="Copy meta.json" />
               <DownloadFor file={fileFor('meta')} fallback={{ name: `${slug}.meta.json`, text: metaText, mime: 'application/json' }} />
             </div>
-            <MetaPanel meta={meta} />
+            <MetaPanel meta={meta} update={update} keepsSearch={keepsSearch} />
           </TabPanel>
         )}
       </Tabs>
@@ -268,7 +268,7 @@ const lengthHint = (len: number | null, min: number, max: number) => {
 };
 
 /** meta.json laid out for a person: what goes where when publishing. */
-export function MetaPanel({ meta }: { meta: P }) {
+export function MetaPanel({ meta, update = null, keepsSearch = true }: { meta: P; update?: PageUpdate | null; keepsSearch?: boolean }) {
   const headings = objs(meta.headings);
   const internal = objs(meta.internal_links);
   const external = objs(meta.external_links);
@@ -294,8 +294,21 @@ export function MetaPanel({ meta }: { meta: P }) {
           { label: 'Meta description', value: (() => { const d = metaDescriptionView(meta.meta_description); return d.text
             ? <>{d.text} <span className="block text-xs">{lengthHint(num(meta.meta_description_length) ?? d.text.length, 120, 160)}</span></>
             : <>-<span className="block text-xs">{d.note}</span></>; })() },
-          { label: 'URL slug', value: <code className="text-[13px]">{str(meta.slug) || '-'}</code> },
-          ...(str(meta.suggested_url)
+          // CR26 (PLAN O3): a new version of a live page keeps that page's address; its old slug beside "Suggested URL" read as a new page
+          ...(update
+            ? [
+                {
+                  label: 'Address',
+                  value: (
+                    <span data-testid="meta-update-address">
+                      Keep <span className="font-mono text-[13px] [overflow-wrap:anywhere]">{update.path}</span>
+                      <span className="block text-xs">{updateHeadline(update)}. {keepsSearch ? UPDATE_STEP : UPDATE_STEP_OTHER_SEARCH}</span>
+                    </span>
+                  ),
+                },
+              ]
+            : [{ label: 'URL slug', value: <code className="text-[13px]">{str(meta.slug) || '-'}</code> }]),
+          ...(str(meta.suggested_url) && !update
             ? [
                 {
                   label: 'Suggested URL',

@@ -309,6 +309,11 @@ export interface MergePair {
   keyword?: string;
   also?: string[];
   reverse?: boolean;
+  /** K1: the copy holds newer text for the same search; CR26 U1: or text written for another search (`otherText`), the kept page's own
+   *  search being `keepSearch` (the step words name it: keep the original and its own title) */
+  improved?: boolean;
+  otherText?: string;
+  keepSearch?: string;
 }
 /**
  * CR23: the payload a stored merge step takes from a new reading. Pairs our last check found one page again stay in it (the Content page's
@@ -349,6 +354,8 @@ export const mergePairsOf = (p: Record<string, unknown>): MergePair[] =>
         ...(str(x?.keyword) ? { keyword: str(x?.keyword) } : {}),
         ...(also.length ? { also } : {}),
         ...(x?.reverse === true ? { reverse: true } : {}),
+        ...(x?.improved === true ? { improved: true } : {}),
+        ...(str(x?.otherText) ? { otherText: str(x?.otherText), keepSearch: str(x?.keepSearch) } : {}),
       };
     })
     .filter((x) => x.from && x.to && !isSiteRoot(x.from));

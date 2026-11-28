@@ -34,6 +34,37 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 
 export const changelog: ChangelogEntry[] = [
   {
+    date: '2026-11-28',
+    version: '4.21',
+    title: 'Links chosen for each page, and updates that are never stopped halfway',
+    summary:
+      'Every page now gets its own internal links on its own topic, an update of one of your pages stays on the page Google shows for that search, and the Pipeline says what is running right now. Team invitations and API keys are safer.',
+    highlights: [
+      'Internal link suggestions are now chosen for each page. Pages of the same keyword ladder get different links on their own topic, and we never suggest a link to the page itself, a copy of it, a page that redirects or no longer exists, or pages like security or careers. A link to a page that moved points at its new address. After you publish a page, the pages we suggest linking from share that page\'s topic',
+      'An update of one of your pages is no longer stopped because another page of yours uses the same words: the page Google shows most stays the page for that search, and the other page is suggested as a link. When a page still waits for your choice, the report offers to make it the new version of the page it was written for, with nothing written again',
+      'AI answer pages now follow your AI question list: a question you took off the list is still measured, but no page is written for it on its own. Questions are never pointed at your home page; they use the page that already answers the search, and a page that moved stays marked as moved',
+      'The Pipeline says what is running right now and what runs next, each once: a check that is running is never shown as the next run, its card says Running now, and a website that has not started tracking or is paused says so instead of showing its checks as off. On the Overview, the setup steps your autopilot does by itself are one line, so the steps only you can do come first',
+      'Safer team invitations: a person you invite now confirms their own e-mail address after signing up. Setting a first password on an account that signs in with Google now asks you to sign in again first, and API keys stop working as soon as the person who created them leaves the company or is switched off',
+    ],
+    features: ['content', 'keyword-ladders', 'ai-visibility', 'autopilot'],
+    labels: ['Security'],
+  },
+  {
+    date: '2026-11-26',
+    version: '4.20',
+    title: 'A clearer home, and advice that fits each page',
+    summary:
+      'Each website now opens on what we do for you and your most important next steps, with every other feature one click away. A page we rewrite arrives as a new version of your existing page, a page that changed recently gets time in Google before anything new is suggested for it, and we no longer suggest approaching competitors or regulators.',
+    highlights: [
+      'A clearer home for each website: the menu shows Overview, Pipeline, Recommendations and Content first, with search, site health and AI and links one click away, and anything switched off marked Off. The Overview opens with what we do for you and your most important next steps, the Pipeline puts your to-dos and pages first and folds the weekly checks into one line, and Recommendations shows the ten most important steps and groups steps of the same kind',
+      'A page we rewrite is shown everywhere as a new version of your existing page: the Content card, the report and the page package say which page it replaces and that its address and its search stay. Publishing it at a copy address such as one ending in -2 is refused with the step to fix it, and putting it anywhere else asks you to choose: on the existing page, or as a separate page after a short confirmation. The Content card, the report and the publish form give the same instruction. Pages sent to WordPress, Webflow or Contentful update the existing page instead of creating a new one',
+      'Pages we publish or improve now get time to settle: for four weeks, and until Google has read the change, we no longer suggest improving that page again. The card says why (in Google or not, when Google last read it, impressions, position, links to it) and the date to wait for, and starting an improvement by hand warns you first',
+      'Keyword ladders plan one page for searches that are the same in other words, such as "ai app development" and "ai app development companies"',
+      'AI visibility no longer suggests getting featured on a competitor\'s site, a competitor\'s own list of top companies, the platform you build on or a regulator\'s page. With link building on, the sites to approach are checked and pitched there, and official lists of approved providers are kept',
+    ],
+    features: ['autopilot', 'content', 'keyword-ladders', 'ai-visibility', 'link-building'],
+  },
+  {
     date: '2026-11-24',
     version: '4.19',
     title: 'One search, one page, on every path',

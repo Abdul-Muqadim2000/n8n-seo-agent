@@ -6822,13 +6822,13 @@ for _c67, _t67 in PAGES_COLS:
 _cp67 = _rd0('code/Cadence_Plan.js')
 assert "source: 'decay'" in _cp67 and "String(r.decay_state || '') === 'decaying'" in _cp67, \
     'B4-3: the Content Cadence does not queue a decaying page'
-assert 'decay_per_week' in _cp67 and 'decay_refresh_days' in _cp67, 'B4-3: the refresh has no weekly cap or settle period'
+assert 'decay_per_week' in _cp67 and ('decay_refresh_days *' in _cp67 or "source: 'decay', existing_page_url: x.row.url })" in _cp67), 'B4-3: the refresh has no weekly cap or settle period (CR26 section 207: the settle period is SP.settle)'
 assert _cp67.index("source: 'decay'") < _cp67.index("source: 'striking'"), \
     'B4-3: a measured loss must be queued before a striking-distance guess'
 assert 'decayUrls.has(' in _cp67, 'B4-3: one page could be queued twice, as a refresh and as a striking-distance page'
 # the app mirrors the rule, or the Pipeline page promises a page n8n will not write
 _ct67 = open(os.path.join(HERE0, '..', '..', 'app', 'server', 'src', 'services', 'cadence.ts'), encoding='utf-8').read()
-assert "source: 'decay'" in _ct67 and 'decayPerWeek' in _ct67 and 'decayRefreshDays' in _ct67, \
+assert "source: 'decay'" in _ct67 and 'decayPerWeek' in _ct67 and ('decayRefreshDays' in _ct67 or "settleHold({ keyword: x.q!.query, source: 'decay'" in _ct67), \
     'B4-3: app/server/src/services/cadence.ts does not mirror the decay rule (Cadence_Plan.js and it must change together)'
 assert _ct67.index("source: 'decay'") < _ct67.index("source: 'striking'"), 'B4-3: the app orders the queue differently from n8n'
 # harness shim (S77): the decay test as a runnable script, one judgement per item
@@ -14279,7 +14279,8 @@ assert "$('Own Coverage (Run)').first()" in code('Content Log Row') and 'existin
 assert "$('Own Coverage (Run)').first()" in code('Ladder Row Written') and 'improves_url' in code('Ladder Row Written'), 'CR23 D4: the ladder row does not record the decided page'
 assert 'SP.copyOf(m.url' in code('Client Page Requests') and 'paCC.source' in code('Collect Client Pages') and 'page_action: PAV' in code('Parse Verdict'), 'CR23: the page decision is not consumed'
 assert 'inventory_checked: !!MODEL' in code('Originality Check'), 'CR23 D6: Originality Check would report a silent 0 without the site\'s pages'
-assert 'LRU.oneUrl([top, ...rungPages]' in code('Ladder Plan') and 'LRU.sameSearch(o.keyword, p.keyword, mkJ)' in code('Ladder Plan'), 'CR23 D10: Ladder Plan keeps two rungs of one search'
+# CR26 U1 (section 208): the one same-search decision (LRU.searchSame) replaced the exact rule of the in-plan join
+assert 'LRU.oneUrl([top, ...rungPages]' in code('Ladder Plan') and 'samePlanLP(o.keyword, p.keyword).same' in code('Ladder Plan'), 'CR23 D10: Ladder Plan keeps two rungs of one search'
 from ladder_common import LOG_COLS as _LC202, LADDER_COLS as _LDC202
 assert ('existing_page_source', 'string') in _LC202 and all((c, 'string') in _LDC202 for c in ('improves_url', 'moved_from', 'consolidate_json')), 'CR23 D4: columns missing (sync_tables.py adds them on deploy)'
 import site_pages_app
@@ -14359,6 +14360,176 @@ assert "{ ...r, status: 'archived' }" in code('Ladder Plan') and 'const replaces
 assert 'prio(own) || takeOver || top + 1' in code('Ladder Settings Rows'), 'section 206: the new ladder of a re-plan does not take over the replaced ladder\'s priority'
 assert "const replaces = " in code('Ladder Settings Rows') and "status: 'archived', priority: null, chosen_by" in code('Ladder Settings Rows') and "if (!id || L.planned === false || !stored) return [{ json: { skip: true } }];" in code('Ladder Settings Rows'), 'section 206: Ladder Settings Rows does not archive the replaced ladder (or not only after the new plan is stored)'
 log('CR23-R2 (section 206): a re-plan names the ladder it replaces (replaces_ladder); it is no duplicate for the new plan, and Ladder Settings Rows archives it only once the new plan is stored')
+
+# =============================================================================
+# 208. AN IMPROVE RUN IS A NEW VERSION OF ITS PAGE, ONE PUBLISH DIRECTION, ONE SAME-SEARCH DECISION (CR26 U1, client report 2026-11-26,
+#      devaicon.com I1; private: ~/seo-agent-secrets/client-reports-2026-11-26/PLAN.md O2 / O3 / O4, contract C2, INV_B_update_delivery.md).
+#      Production exec 16374 (content log 73): the run decided "improve /services/ai-app-development-companies" and delivered the slug
+#      "ai-app-development", a title / H1 written for "ai app development", files ai-app-development.* and a new-page checklist; the client made
+#      a new page (CMS: "-2"), the publish check told it to redirect the original to the copy while the merge step said the opposite, and the
+#      ladder plan of 4 Nov had kept "ai app development" and "ai app development companies" as two rungs. Now:
+#  (1) SP.updateTarget (v5/code/_site_pages.js, C2) in Parse Verdict: the improved page's url / path / slug / title / H1 today / owner search,
+#      carried by Build Word File; the brief and the copywriter keep the address and the search (prompts); Content QA restores a Title / H1 that
+#      lost the search (LRU.keepsSearch) and the page's own slug; Blog Package delivers meta.slug = the page's slug, meta.update (C2), file names,
+#      "This is a new version of <url>. Replace that page's text; do not create a new page." first in the checklist and atop the files; the
+#      callback carries `update`; the content log keeps planned_slug = that slug.
+#  (2) publish: a copy address (-2 / -copy / -old) of the page a draft updates is refused, never confirmable (refresh_copy_address, O4); a
+#      confirmed other address gets ONE direction, SP.consolidation's; a copy holding text written for ANOTHER search is only redirected (the
+#      original keeps its own title and heading, only sections that fit its search move: K1 other_text).
+#  (3) ladder plans: one same-search decision (LRU.searchSame; LRU.sameSearch / LDUP.sameWords / SP.serpSame are its wrappers, same answers),
+#      a near form inside one plan is one page (O2, unless both results pages were read with 5+ results and share < 2 of the top 7); a search
+#      is "its own results page" only on 5 real results (KWI min_urls_own; a thinner reading may still join a group, INV_B #9).
+# =============================================================================
+patch('Build Word File', "    existing_page: d.existing_page || null,\n",
+      "    existing_page: d.existing_page || null,\n    update_target: d.update_target || null,   // CR26 U1 (section 208, contract C2): the page this run writes a new version of\n")
+patch('Build Word File', "    parts.push('<div class=\"note\"><b>Existing page found:</b> ' + esc(d.existing_page.url) + (d.existing_page.source === 'sitemap' ? ' (matched from the sitemap)' : '') + '. The content below is written to improve that page rather than create a duplicate.</div>');\n",
+      "    parts.push('<div class=\"note\"><b>Existing page found:</b> ' + esc(d.existing_page.url) + (d.existing_page.source === 'sitemap' ? ' (matched from the sitemap)' : '') + '. The content below is written to improve that page rather than create a duplicate.</div>');\n"
+      "    // CR26 U1 (section 208): the Word report says it the way the package does\n"
+      "    if (d.update_target && d.update_target.url) parts.push('<div class=\"note\"><b>' + esc('This is a new version of ' + String(d.update_target.url).trim() + '. Replace that page\\'s text; do not create a new page.') + '</b>' + (d.update_target.owner_search ? ' Its title and main heading keep \"' + esc(d.update_target.owner_search) + '\", the search this page ranks for.' : '') + '</div>');\n")
+patch('Build Webhook Response', "    meta: d.article_meta || null,\n",
+      "    meta: d.article_meta || null,\n    update: (d.article_meta && d.article_meta.update) || null,   // CR26 U1 (section 208, contract C2): a new version of <url>, null for a new page\n")
+patch('Content QA', "  content_qa: { cut_off: __cut.cut_off,", "  content_qa: { update_check: __upd_check, cut_off: __cut.cut_off,")
+assert 'const update_target = (() =>' in code('Parse Verdict') and '    update_target,   // CR26 U1' in code('Parse Verdict') and code('Parse Verdict').count('SP.updateTarget = ') == 1, 'section 208: Parse Verdict does not compute the update target'
+assert 'const __upd_check = ' in code('Content QA') and code('Content QA').count('LRU.keepsSearch = ') == 1, 'section 208: Content QA does not check the title / H1 of a new version'
+assert 'const UPD = ' in code('Blog Package') and 'meta.update = { url:' in code('Blog Package') and "x !== 'Keep the slug (URL) unless your CMS needs another'" in code('Blog Package'), 'section 208: Blog Package does not deliver an update as a new version'
+assert "meta.update && typeof meta.update === 'object' ? (meta.slug || '')" in code('Content Log Row'), 'section 208: the content log does not keep the page\'s own slug for an update'
+for _p208 in ('strategy_brief.txt', 'copywriter.txt'):
+    assert '$json.update_target ?' in rd('prompts/' + _p208), 'section 208: ' + _p208 + ' does not tell the writer the page keeps its address and search'
+assert "verify = 'refresh_copy_address'" in code('Publish Check') and "verify !== 'refresh_copy_address'" in code('Publish Check') and 'const keptSeparatePC = ' in code('Publish Check'), 'section 208: the publish check accepts a copy address or guesses the redirect direction'   # CR26 fix round (section 210, L9): a confirmed other address is a separate page, no redirect guessed
+assert 'const samePlanLP = ' in code('Ladder Plan') and code('Ladder Plan').count('LRU.searchSame(') >= 2 and "LRU.wordsNear(ka, kb)" in code('Ladder Plan'), 'section 208: Ladder Plan does not use the one same-search decision'
+assert 'min_urls_own: 5,' in KW_INPUTS_SRC and 'thin: true' in code('Ladder Clusters'), 'section 208: a search is still "its own results page" on fewer than 5 results'
+_upd208 = ("'This is a new version of '", "'. Replace that page\\'s text; do not create a new page.'")
+assert all(x in _rd0('code/_site_pages.js') and x in code('Blog Package') for x in _upd208), 'section 208: Blog Package and SP.UPDATE_LINE say the update line differently'
+log('An improve run is a new version of its page (CR26 U1, section 208): SP.updateTarget in Parse Verdict (address, slug, title / H1 today, owner search), the brief and the copywriter keep them, Content QA restores a Title / H1 that lost the search, the package says "This is a new version of <url>. Replace that page\'s text; do not create a new page." with meta.update and the page\'s own slug, the callback carries update; a copy address of the page a draft updates is refused, one publish direction (SP.consolidation), a copy holding another search\'s text is only redirected; ladder plans join near forms of one search (LRU.searchSame) and call a search its own results page only on 5 real results')
+
+# =============================================================================
+# 213. EVERY PAGE SUGGESTS ITS OWN INTERNAL LINKS (LR28-L, launch readiness 2026-11-28, devaicon.com Issues-4 issue 1 read literally:
+#      "suggest same links for both the pages"; private evidence ~/seo-agent-secrets/launch-readiness-2026-11-28/L/, HANDOFF_L.md).
+#      On production the two rung-2 pages of ladder 2 ("ai development companies", "ai app development companies") went out with 5 of 6
+#      link targets the same (Jaccard 0.83); two unrelated service pages had the very same six; /security sat on 18 of 20 devaicon pages;
+#      7 pages linked an address that 301s, 3 a 308; an improve run linked its own page; one page linked a "-2" copy. Collect Site URLs
+#      ranked the sitemap by URL words only (no titles, no weights, no exclusions, no sibling awareness) and Content QA allowed every
+#      sitemap address and the existing page itself. One kit, v5/code/_link_pick.js (LP), now decides in every place the page writer
+#      suggests links:
+#      * Collect Site URLs: LP.pick ranks the site's pages for THIS page (address + title words, a word every page carries counts little),
+#        leaves out the page itself / its copies / redirected and gone pages (seo_pages.http_status via the site model) / pages with no
+#        topic (legal, security, careers), shares pages out across the ladder's pages (a page goes to the search whose words it carries
+#        most; at most 2 of a sibling's kept), keeps one contact page as the call to action, orders ties per page; `link_excluded` says why.
+#        A ladder page that is the page itself, a copy, redirects or is gone is not offered either.
+#      * Parse Brief: LP.filter applies the same rule to the brief's picks (no excluded target, no target or anchor twice, the shared cap).
+#      * Content QA: never keeps a link to the page itself, a copy, a redirecting or gone address (LP.blocked); a page the client kept
+#        (W07-B) is still linked once.
+#      * the Strategy Brief prompt: the list is ordered for this page; anchors from the target's own topic.
+#      Pinned by harness/scenarios_lr28_l.js (LR28L1..) on the anonymised devaicon rung-2 case.
+# =============================================================================
+LP_SRC213 = _rd0('code/_link_pick.js').rstrip('\n')
+assert LP_SRC213.count('const LP = (() => {') == 1 and LP_SRC213.rstrip().endswith('})();'), 'section 213: _link_pick.js is not one LP kit'
+for _bad213 in ('—', '–', '“', '”', '…'):
+    assert _bad213 not in LP_SRC213, 'section 213: customer wording rule broken in _link_pick.js'
+patch('Collect Site URLs', """// Internal-link candidates: related pages first, then short hub pages
+const candidates = pages
+  .filter(p => p.path !== '/' && !/privacy|terms|cookie|legal|login|cart|checkout|account|search|feed|wp-|\\/tag\\/|\\/author\\//i.test(p.path))
+  .map(p => ({ url: p.url, path: p.path, score: overlap(p) * 10 - p.path.split('/').filter(Boolean).length }))
+  .sort((a, b) => b.score - a.score)
+  .slice(0, 40)
+  .map(p => ({ url: p.url, path: p.path }));
+""", """// Internal-link candidates (LR28-L, section 213): ranked for THIS page by LP.pick (v5/code/_link_pick.js): its own topic first, never the page
+// itself, a copy, a page that redirects or is gone, or a page with no topic; pages closer to a sibling page's search go to that sibling
+const metaLP = new Map(((SITE_MODEL && Array.isArray(SITE_MODEL.pages)) ? SITE_MODEL.pages : []).map(p => [LP.pathOf(p && p.url), p || {}]));
+const ownLP = [ctx.existing_page_url, ctx.ladder_target_url].filter(Boolean);   // the page this run writes over (named, or the ladder's address); a sitemap guess (existing_page.source 'sitemap') is not proof it is this page
+const sibsLP = [...(ctx.ladder_links || []), ...(ctx.planned_link_targets || [])].map(l => l && (l.keyword || l.about)).filter(Boolean);
+const LPK = LP.pick({ keyword: ctx.keyword, own: ownLP, siblings: sibsLP, max: 40, canonical_host: (SITE_MODEL && SITE_MODEL.canonical_host) || '',
+  pages: pages.map(p => { const m = metaLP.get(LP.pathOf(p.url)) || {}; return { url: p.url, title: m.title || m.h1 || '', h1: m.h1 || '', http_status: m.http_status || 0, status_at: m.status_at || '', lastmod: m.lastmod || '' }; }) });
+const blockedLP = new Set(LP.blocked(LPK.excluded));
+const candidates = LPK.candidates;
+""")
+patch('Collect Site URLs', "const ladderLive = ladderLinks.filter(l => liveUrls.has(String(l.url).replace(/\\/$/, ''))).map(l => ({ ...l, planned: false }));",
+      "const ladderLive = ladderLinks.filter(l => liveUrls.has(String(l.url).replace(/\\/$/, '')) && !blockedLP.has(LP.pathOf(l.url))).map(l => ({ ...l, planned: false }));   // LR28-L: never the page itself, a copy, a redirect or a gone page")
+patch('Collect Site URLs', "    planned_link_targets: ladderPlanned,\n    existing_page\n",
+      "    planned_link_targets: ladderPlanned,\n    link_excluded: LPK.excluded.slice(0, 80),   // LR28-L (section 213): what the link list left out and why (self, copy, redirects, gone, no_topic, closer_to_sibling)\n    existing_page\n")
+patch('Parse Brief', "\n// 4c. W07-B (2026-10-31", r"""
+// 4b2. LR28-L (2026-11-28, section 213): the brief's internal links follow the one link rule (LP.filter, v5/code/_link_pick.js): never a page
+//      Collect Site URLs left out (the page itself, a copy, a redirect, a gone page, a page with no topic, a sibling's page over the cap),
+//      no target and no anchor twice, at most 6. The ladder's own live pages stay (unless the page itself, a copy, a redirect or gone).
+if (typeof LP !== 'undefined' && Array.isArray(brief.internal_link_suggestions)) {
+  const ladderLB = new Set((prev.ladder_links || []).map(l => LP.pathOf(l && l.url)));
+  const hardLB = new Set(LP.blocked(prev.link_excluded));
+  const exLB = (prev.link_excluded || []).filter(e => e && (hardLB.has(e.path) || !ladderLB.has(e.path)));
+  const ownLB = [brief.slug ? '/' + String(brief.slug).replace(/^\/+|\/+$/g, '') : '', prev.ladder_target_url, prev.existing_page_url].filter(Boolean);
+  const FLB = LP.filter(brief.internal_link_suggestions, { excluded: exLB, candidates: prev.internal_link_candidates || [], own: ownLB, max: 6 });
+  if (FLB.dropped.length) adjustments.push('Internal links: left out ' + FLB.dropped.map(d => d.url + ' (' + d.why.replace(/_/g, ' ') + ')').join(', ') + ', so this page links pages of its own topic');
+  brief.internal_link_suggestions = FLB.links;
+}
+
+// 4c. W07-B (2026-10-31""")
+patch('Content QA', "if (prev.existing_page && prev.existing_page.url) allowed.add(normUrl(prev.existing_page.url));\n",
+      "if (prev.existing_page && prev.existing_page.url) allowed.add(normUrl(prev.existing_page.url));\n"
+      "// LR28-L (section 213): a page never links itself, a copy, an address that redirects or a gone page (LP.blocked of what Collect Site URLs left out);\n"
+      "// the page the client kept (W07-B, below) is still linked once\n"
+      "if (typeof LP !== 'undefined') { const blkQA = new Set(LP.blocked(prev.link_excluded)); for (const u of [...allowed]) if (blkQA.has(LP.pathOf(u))) allowed.delete(u); }\n"
+      "// a link to a page that moved points at the page it moved to (devaicon /engagement-models -> /services/engagement-models)\n"
+      "const movesQA = new Map(typeof LP !== 'undefined' ? LP.moves(prev.link_excluded).map(m => [m.path, m.to]) : []);\n")
+patch('Content QA', "  const internal = !!domain && (host === domain || host.endsWith('.' + domain));\n  if (internal || isRelative) {",
+      "  const internal = !!domain && (host === domain || host.endsWith('.' + domain));\n  if (internal && movesQA.has(LP.pathOf(u))) u = movesQA.get(LP.pathOf(u));   // LR28-L: a moved page's link goes to where it moved\n  if (internal || isRelative) {")
+for _n213 in ('Collect Site URLs', 'Parse Brief', 'Content QA'):
+    assert 'const LP = (() => {' not in code(_n213), 'section 213: ' + _n213 + ' already carries an LP kit'
+    setcode(_n213, LP_SRC213 + '\n' + code(_n213))
+    assert code(_n213).count('const LP = (() => {') == 1, 'section 213: LP kit missing or doubled in ' + _n213
+# review L1 (LR28): LP.pick finds copies with the shared rule LRU.copyOf; Collect Site URLs is the one LP.pick node without the rules kit
+if 'const LRU = (() => {' not in code('Collect Site URLs'):
+    setcode('Collect Site URLs', _rd0('code/_ladder_rules.js').rstrip('\n') + '\n' + code('Collect Site URLs'))
+assert 'const candidates = LPK.candidates;' in code('Collect Site URLs') and 'link_excluded: LPK.excluded' in code('Collect Site URLs'), 'section 213: Collect Site URLs does not rank links with LP'
+assert code('Parse Brief').index('// 4b2. LR28-L') < code('Parse Brief').index('// 4c. W07-B'), 'section 213: Parse Brief filters links after the kept page is offered'
+assert "{ excluded: exLB, candidates: prev.internal_link_candidates || [], own: ownLB, max: 6 }" in code('Parse Brief') and 'blkQA.has(LP.pathOf(u))' in code('Content QA') and 'if (internal && movesQA.has(LP.pathOf(u)))' in code('Content QA'), 'section 213: Parse Brief / Content QA miss the link rule'
+assert 'shared_with' in _rd0('prompts/strategy_brief.txt'), 'section 213: the Strategy Brief prompt does not explain the ordered link list'
+# the "I published a page" check's "Add a link to the new page from" (production: /insights/autonomous-ai-customer-service on 17 of 18 devaicon
+# pages, 8 page pairs with the very same list, the page itself twice on techand, a "-2" copy, 301 / 308 / 404 addresses): the pages to link
+# FROM follow the same rule (LP.pick over the page inventory + Search Console pages: related to THIS page, shared out across the ladder)
+patch('Publish Check', """const link_from = [...pageScore.values()].sort((a, b) => (b.overlap - a.overlap) || (b.impressions - a.impressions)).slice(0, 5).map(s => ({ page: s.page, impressions: s.impressions, related: s.overlap > 0, ladder: false }));
+if (ladder) for (const l of ladders.filter(l => normD(l.domain) === domain && l.ladder_id === ladder.ladder_id && l.keyword !== ladder.keyword && l.target_url && (l.status === 'published' || l.page_exists)).slice(0, 3)) if (!link_from.some(x => same(x.page, l.target_url))) link_from.unshift({ page: l.target_url, impressions: 0, related: true, ladder: true });
+""", """// LR28-L (section 213): the pages to link FROM are chosen for THIS page by the one link rule (LP.pick, v5/code/_link_pick.js): related to its
+// topic, never the page itself, a copy, an address that redirects or is gone, or a page with no topic; shared out across the ladder's pages.
+// Before, every page got the pages with the most impressions (devaicon: the same customer-service article on 17 of 18 pages).
+const ladderSibsPC = ladder ? ladders.filter(l => normD(l.domain) === domain && l.ladder_id === ladder.ladder_id && l.keyword !== ladder.keyword) : [];
+const imprPC = new Map([...pageScore.values()].map(s => [LP.pathOf(s.page), s.impressions]));
+const pagesPC = [...rowsOf('Load Pages (Published)').filter(p => p && p.url && (!p.site_id || p.site_id === site_id)).map(p => ({ url: String(p.url), title: String(p.title || p.h1 || ''), h1: String(p.h1 || ''), http_status: Number(p.http_status) || 0, status_at: String(p.status_at || ''), lastmod: String(p.lastmod || '') })),   // LP merges rows per address (newest reading wins, review M2)
+  ...[...pageScore.values()].map(s => ({ url: s.page, title: '' })), ...ladderSibsPC.filter(l => l.target_url).map(l => ({ url: l.target_url, title: '' }))];   // LP keeps the first row of an address (the inventory's, with its title and status)
+const LPF = LP.pick({ keyword: kw, own: [url, (log && log.existing_page_url) || ''], siblings: ladderSibsPC.map(l => l.keyword), pages: pagesPC, max: 40 });
+const blockedPC = new Set(LP.blocked(LPF.excluded));
+const ladderPC = new Set(ladderSibsPC.map(l => LP.pathOf(l.target_url)));
+const link_from = LPF.candidates.filter(c => c.relevance > 0 && c.role !== 'call_to_action').slice(0, 5).map(c => ({ page: c.url, impressions: imprPC.get(c.path) || 0, related: true, ladder: ladderPC.has(c.path) }))
+  .sort((x, y) => (y.ladder ? 1 : 0) - (x.ladder ? 1 : 0));   // the ladder's own pages first, then the site's pages by relevance to this page
+if (ladder) for (const l of ladderSibsPC.filter(l => l.target_url && (l.status === 'published' || l.page_exists) && !blockedPC.has(LP.pathOf(l.target_url))).slice(0, 3)) if (!link_from.some(x => LP.pathOf(x.page) === LP.pathOf(l.target_url))) link_from.unshift({ page: l.target_url, impressions: 0, related: true, ladder: true });
+""")
+assert 'const LP = (() => {' not in code('Publish Check'), 'section 213: Publish Check already carries an LP kit'
+setcode('Publish Check', LP_SRC213 + '\n' + code('Publish Check'))
+assert code('Publish Check').count('const LP = (() => {') == 1 and 'const LPF = LP.pick({ keyword: kw,' in code('Publish Check'), 'section 213: Publish Check does not choose the pages to link from with LP'
+# Publish Check inlines the rules kit after its link suggestions: a `const LRU` read before its line throws (temporal dead zone), so the
+# (pure, self-contained) kit moves to the top of the node, before LP
+_lru213 = _rd0('code/_ladder_rules.js').rstrip('\n')
+if code('Publish Check').index('const LRU = (() => {') > code('Publish Check').index('LP.pick({ keyword: kw'):
+    assert code('Publish Check').count(_lru213) == 1, 'section 213: Publish Check does not carry the rules kit verbatim'
+    setcode('Publish Check', _lru213 + '\n' + code('Publish Check').replace(_lru213, '', 1))
+for _n213 in ('Collect Site URLs', 'Publish Check'):
+    assert code(_n213).index('const LRU = (() => {') < code(_n213).index('LP.pick('), 'section 213: ' + _n213 + ' reads LRU before it is defined'
+    assert 'LP.pick(' in code(_n213) and code(_n213).count('const LRU = (() => {') == 1, 'section 213 (review L1): ' + _n213 + ' calls LP.pick without the shared copy rule (LRU)'
+open(os.path.join(OUT_CODE, '_link_pick.js'), 'w').write("// harness shim (written by build_v4.py section 213): the LP kit with the ladder rules kit (LRU.copyOf), { fn, args } -> { r }\n" + _rd0('code/_ladder_rules.js').rstrip('\n') + '\n' + LP_SRC213
+    + "\nreturn $input.all().map(i => { const j = i.json || {}; return { json: { r: LP[j.fn].apply(null, j.args || []) } }; });\n")
+log('Every page suggests its own internal links (LR28-L, section 213): one kit v5/code/_link_pick.js (LP) ranks the site\'s pages for the page being written (address and title words, rare words weigh more), leaves out the page itself, its copies, redirected or gone pages and pages with no topic, shares pages out across a ladder\'s pages (at most 2 of a sibling\'s kept), keeps one contact page; Collect Site URLs, Parse Brief and Content QA apply it; the Strategy Brief prompt reads the ordered list')
+# LR28 E (2026-11-28, build section 212; devaicon.com Issues-4 #4, content log 79, exec 19162): ONE page decision for an improve run, made
+# BEFORE writing by the rule the last check holds a page with. The cadence's AI-ranking refresh named the folder page
+# /capabilities/open-edx-services for "open edx customization services"; the late duplicate check (DUP.targets in Originality Check) then
+# found the child page whose title is that search and held the finished page. SP.pageAction now asks DUP.targets (same options) when it
+# decides the page to improve: a page that is not a page for the search gives way to the live page that is (page_action.search_page), which
+# Own Coverage (Run) hands on as the run's existing page and Content Log Row records (existing_page_source 'search_page').
+# =============================================================================
+assert code('Own Coverage (Run)').count('const DUP = (() => {') == 0, 'section 212: Own Coverage (Run) already carries DUP'
+setcode('Own Coverage (Run)', DUP_SRC153.rstrip('\n') + '\n' + code('Own Coverage (Run)'))
+assert code('Own Coverage (Run)').count('const DUP = (() => {') == 1 and code('Own Coverage (Run)').index('const DUP = (() => {') < code('Own Coverage (Run)').index('SP.pageAction({'), 'section 212: DUP must be declared before Own Coverage (Run) decides the page'
+assert "typeof DUP === 'object' && DUP && typeof DUP.targets === 'function'" in code('Own Coverage (Run)') and 'search_page, search_holder:' in code('Own Coverage (Run)') and 'SP.searchHolder = (o) =>' in code('Own Coverage (Run)'), 'section 212: SP.pageAction does not ask the one holder rule'
+assert 'const HOLD_OC = (MODEL && improving) ? SP.searchHolder(' in code('Originality Check') and 'SP.searchHolder = (o) =>' in code('Originality Check'), 'section 212: the last check does not ask the one holder rule (plan and hold would disagree again)'
+assert "page_action.source === 'search_page' ? 'search_page' : 'named'" in code('Own Coverage (Run)') and "PAC.search_page && String(PAC.existing_url" in code('Content Log Row'), 'section 212: the decided page does not travel to the run and the content log'
+log('One page decision before writing (LR28 E, section 212): SP.searchHolder (the pages the title rule finds and the page improved; the page Google shows most first, then indexed, then the ladder\'s page, titles only as a tie-break; a page another search owns is never one) is asked by the plan (SP.pageAction) and the last check (Originality Check): an improve run is held only by a page that holds the search more, a weaker page is advice, and a page that holds it more is improved at its own address (search_page, recorded on the content log)')
 
 # =============================================================================
 # 9. WRITE
@@ -15159,3 +15330,164 @@ def _cr23f_checks():
     assert "'shared_search'" in _rd0('code/_ai_question.js'), 'section 205: AQ has no shared_search code'
     print('CR23-F (section 205): dead page rows closed every sweep (engine + app, %s h, one note), hold names its holder (engine == app), plan pages not written keep a line, one search one AI target, no question parked on another search\'s page' % hours)
 _cr23f_checks()
+
+# =============================================================================
+# CR26-S (client report 2026-11-26, devaicon.com "Issues-3.docx" I2, build section 207, contract C1): ONE settle rule. SP.settle (appended to
+# v5/code/_site_pages.js, app copy through site_pages_app.py) says whether a page we published or improved (any keyword, by address after the
+# consolidation, a "-2" copy counted as its original, the client's own improvement, a new version written and waiting) is still settling: 28 days
+# AND until Google crawled it after the change, at most 56. Every path that advises or starts an improve / rewrite / refresh asks it: the Rank
+# Tracker's rung step (wait_rung, pages already in the top 10 left out) and main page (wait_top by address), the Content Cadence (decay,
+# striking, AI and AI-ranking refreshes, ladder pages on an existing page: `settling`), AI ranking's L06, AI Growth's refresh targets and the
+# Site Tracker's striking / title / decay actions. The Rank Tracker and the Content Cadence read seo_index_pages for Google's crawl.
+# =============================================================================
+def _cr26s_checks():
+    import json as _j207
+    def _wf(f):
+        d = _j207.load(open(os.path.join(HERE0, 'workflows', f), encoding='utf-8'))
+        return d[0] if isinstance(d, list) else d
+    def _down(w, a):
+        return [t['node'] for l_ in (((w.get('connections') or {}).get(a) or {}).get('main') or []) for t in (l_ or [])]
+    js = lambda w, n: ((({x['name']: x for x in w['nodes']}.get(n) or {}).get('parameters') or {}).get('jsCode') or '')
+    kit = _rd0('code/_site_pages.js')
+    assert kit.count('SP.settle = (() => {') == 1 and 'SP.SETTLE = { min_days: 28, max_days: 56' in kit, 'section 207: _site_pages.js has no SP.settle (or not the owner\'s 28 / 56 days)'
+    import site_pages_app as _spa207
+    assert 'settle(url: string, ctx: SettleCtx): Settle;' in _spa207.DTS and 'export interface Settle {' in _spa207.DTS, 'section 207: the app copy of SP has no settle type'
+    rt = _wf('SEO_Agent_Rank_Tracker.json')
+    assert 'Load Index Pages (Tracker)' in _down(rt, 'Load Page Watch (Tracker)') and 'Load Ladder Settings (Tracker)' in _down(rt, 'Load Index Pages (Tracker)'), 'section 207: the Rank Tracker does not read seo_index_pages on the path to its report'
+    trk = js(rt, 'Tracker Report')
+    assert trk.count('SP.settle = (() => {') == 1 and "action: 'wait_rung'" in trk and 'const settleTop = topRow ? settleOfRow(topRow)' in trk and "$('Load Index Pages (Tracker)')" in trk, 'section 207: Tracker Report does not ask SP.settle for the rung step and the main page'
+    assert "!(Number(x.current) > 0 && Number(x.current) <= 10)" in trk, 'section 207: Tracker Report lists rung pages already in the top 10 under "write or improve"'
+    assert '28 * 864e5' not in trk, 'section 207: Tracker Report keeps a local 28-day window'
+    cd = _wf('SEO_Agent_Content_Cadence.json')
+    assert 'Load Index Pages (Cadence)' in _down(cd, 'Load Profiles (Cadence)'), 'section 207: the Content Cadence does not read seo_index_pages'
+    cp = js(cd, 'Cadence Plan')
+    assert 'const settleHold = (o) =>' in cp and 'const uniqS = uniq.filter(x => !settleHold(x));' in cp and 'settling: settling.filter(x => x.keyword)' in cp, 'section 207: the Content Cadence does not hold refreshes of a settling page'
+    assert 'decay_refresh_days * 864e5' not in cp and '< 60 * 864e5) refreshedRecently' not in cp, 'section 207: the Content Cadence keeps a local refresh window'
+    ct = open(os.path.join(HERE0, '..', '..', 'app', 'server', 'src', 'services', 'cadence.ts'), encoding='utf-8').read()
+    assert 'const uniqS = uniq.filter((x) => !settleHold(x));' in ct and 'SP.settle(u, {' in ct and 'decayRefreshDays' not in ct, 'section 207: the app mirror cadence.ts does not hold settling pages as the engine does'
+    gro = _wf('SEO_Agent_AI_Growth.json')
+    assert 'const settleA = (u) => SP.settle(' in js(gro, 'AI Rank Plan') and '< 60 * DAY) freshAt' not in js(gro, 'AI Rank Plan'), 'section 207: AI Rank Plan keeps its own 60-day refresh window'
+    assert 'const settleG = page ? settleOfG(page.url)' in js(gro, 'Growth Plan') and 'SP.settle(u, { logs: slog, ladders: lrowsAll, index_rows: idxSiteG' in js(gro, 'Growth Plan'), 'section 207: Growth Plan queues a refresh of a page that settles'   # CR26 fix round (210): one reading per page, the same inputs
+    st = _wf('SEO_Agent_Site_Tracker.json')
+    sm = js(st, 'Site Metrics')
+    assert sm.count('SP.settle = (() => {') == 1 and "type: 'settling'" in sm and '!settlingPage(q.page)' in sm, 'section 207: the Site Tracker advises a rewrite of a page that settles'
+    print('CR26-S (section 207): one settle rule (SP.settle, 28 / 56 days, Google\'s crawl) in the Rank Tracker (wait_rung / wait_top, top 10 left out, seo_index_pages), the Content Cadence (+ app mirror), AI ranking, AI Growth and the Site Tracker')
+_cr26s_checks()
+# CR26-R (2026-11-27, client report 2026-11-26 devaicon.com "Issues-3", I4 from the screenshots; build section 209): no client is told to get
+# featured on, be listed on or pitch a competitor, a competitor's own "top companies" list, the platform it builds on, a software maker or a
+# government / regulator page (an official LIST of approved providers excepted). devaicon read "Get featured on brainboxautomations.com /
+# lumay.ai / rixdigi.com / rulebook.centralbank.ae", techand.ai "Get featured on azdan.com / microsoft.com / learn.microsoft.com"; the Link
+# Builder pitched rixdigi.com, masterofcode.com, sparkixtech.com and the Central Bank.
+#  (1) ONE host rule (C3): CMP.pitchTarget / CMP.regulator / CMP.registryPage / CMP.categoryList in v5/code/_competitors.js (app copy through
+#      competitor_roles_app.py). AI Metrics (its sources, the pr / media / directory / official items and the prospects it hands on), AI Growth's
+#      earned media, the answer-data source types, the Link Builder (OK.isGov) and the fit gate (FIT_REGULATORS == CMP.REGULATORS) read it.
+#  (2) ONE answer naming a business keeps it out (AI Metrics' rival set); a list of your category on a business's own site is its own list.
+#  (3) the Link Builder's stored verdicts are read first (new load 'Load Link Outreach (AI)'); with the Link Builder on (O5) AI visibility writes
+#      no pr / media / directory item, the sites go to the Link Builder as prospects (to_link_builder in the report).
+#  (4) RV.providerOf: "AI <work> Company" for the broad categories, "for startups / SMBs", "Best X Company in Y" is one company's own title.
+# =============================================================================
+def _cr26r_checks():
+    import json as _j209, re as _re209
+    def _wf(f):
+        d = _j209.load(open(os.path.join(HERE0, 'workflows', f), encoding='utf-8'))
+        wf = d[0] if isinstance(d, list) else d
+        return {n['name']: n for n in wf['nodes']}, wf.get('connections') or {}
+    js = lambda nd, n: ((nd.get(n) or {}).get('parameters') or {}).get('jsCode') or ''
+    ai, aic = _wf('SEO_Agent_AI_Visibility.json'); am = js(ai, 'AI Metrics')
+    assert am.count('const CMP = (() => {') == 1 and 'const pitchTarget = (o0) => {' in am and 'CMP.pitchTarget({ host: s.domain' in am, 'section 209: AI Metrics does not judge its sources with the one host rule'
+    assert "(n >= 1 && /\\./.test(String(d)) && CMP.role(d, roleCtx).class === 'business')) addRival(d);" in am and "w2read('Load Link Outreach (AI)')" in am and 'if (!lbOn) for (const s of pitchable' in am, 'section 209: AI Metrics: single-answer rival, Link Builder verdicts or the O5 routing missing'
+    assert "tgt(s).ok && tgt(s).as !== 'publish'" in am and "tgt(s).as === 'register'" in am, 'section 209: AI Metrics still writes prospects / official items outside the one rule'
+    assert 'Load Link Outreach (AI)' in ai and ai['Load Link Outreach (AI)']['parameters']['filters']['conditions'][1]['keyValue'] == 'not_fit', 'section 209: the AI tracker does not read the Link Builder verdicts'
+    nxt = [t['node'] for t in (aic.get('Load Link Outreach (AI)', {}).get('main') or [[]])[0]]
+    assert nxt, 'section 209: Load Link Outreach (AI) is not on the load chain before AI Plan'
+    assert "w2read('Load Monitors').find(r => r && r.site_id === p.site_id)" in am, 'section 209: AI Metrics does not read the Link Builder switch'
+    gro, _ = _wf('SEO_Agent_AI_Growth.json')
+    assert 'CMP.pitchTarget({ host: e.host' in js(gro, 'Earned Media') and "CMP.regulator(host)" in js(gro, 'Growth Plan'), 'section 209: AI Growth earned media does not use the one host rule'
+    lb, _ = _wf('SEO_Agent_Link_Builder.json')
+    assert "CMP.regulator(h)" in js(lb, 'LB Assemble') and 'const BROAD_WORK = ' in js(lb, 'LB Assemble') and 'const SINGULAR_BEST = ' in js(lb, 'LB Assemble'), 'section 209: the Link Builder does not refuse regulators or read "AI <work> Company"'
+    cmp_src = _rd0('code/_competitors.js'); fg_src = _rd0('code/_fit_gate.js')
+    regs = lambda src, name: _re209.search(r"const " + name + r" = \[([^\]]*)\]", src).group(1)
+    assert regs(cmp_src, 'REGULATORS') == regs(fg_src, 'FIT_REGULATORS'), 'section 209: the fit gate and CMP hold different regulator lists'
+    assert "CMP.regulator(h)" in _rd0('code/_ai_answer_data.js'), 'section 209: the answer data still types a regulator "other"'
+    import competitor_roles_app as _cra209
+    assert 'pitchTarget(o: {' in _cra209.DTS and 'export type PitchAs' in _cra209.DTS, 'section 209: the app copy of CMP has no pitchTarget type'
+    print('CR26-R (section 209): one host rule (CMP.pitchTarget) for AI visibility items, prospects, earned media and the app; regulators in every government test; one answer names a rival; Link Builder verdicts read; Link Builder on = it alone pitches; RV reads "AI <work> Company"')
+_cr26r_checks()
+# =============================================================================
+# CR26 engine fix round (2026-11-27, build section 210; REVIEW_ENGINE H1 / M1-M6 / Lows, REVIEW_APP M1; HANDOFF_FXE.md):
+#  H1  SP.settle: a draft that failed its quality check (not_ready) never holds a page (an O1 exception: "fix the draft" stays the advice); a
+#      written new version holds it until it is published or SETTLE.max_days after it was written, with that date and the version (`waiting`)
+#  M1  the Ladder Plan never joins two live rung pages at distinct addresses; near words join only when no stored reading contradicts them
+#      (both read with 5+ results and under 3 of the top 7 shared); price / cost / near me / numbers keep searches apart unless 3 are shared
+#  M2  Page Finalize keeps an improve run's update target (page_run.update): the full address, the update line, never a new page
+#  M3 / M4 / L4 / L11  every refresh path asks SP.settle with the same inputs (content log, ladder rows, seo_index_pages: new loads in the Site
+#      Tracker, AI Growth and Keyword Intelligence); AI Growth's decay / readiness advice and keyword research's refreshes wait; reason code settling
+#  M5 / L1 / L2 / L3  settle facts are the page's own (improved_to, own index row, the home page), the link line says what was read, a broken /
+#      noindex / blocked page is a fix (needs_fix), a "-2" with another title is no copy
+#  M6  a Link Builder page verdict (page_gone) is keyed by its page; verdicts older than 180 days are not read (CMP.lbVerdicts)
+#  L5 / L6 / L7 / L9 / L10 / L12  thin readings worded as read; regulators by their own domain; article titles no provider claim; "Keep it as a
+#      separate page" asks no redirect; a rung with no reading is not checked; the cadence comment
+# =============================================================================
+def _cr26fxe_checks():
+    import json as _j210
+    def _wf(f):
+        d = _j210.load(open(os.path.join(HERE0, 'workflows', f), encoding='utf-8'))
+        return d[0] if isinstance(d, list) else d
+    def _down(w, a):
+        return [t['node'] for l_ in (((w.get('connections') or {}).get(a) or {}).get('main') or []) for t in (l_ or [])]
+    js = lambda w, n: ((({x['name']: x for x in w['nodes']}.get(n) or {}).get('parameters') or {}).get('jsCode') or '')
+    kit = _rd0('code/_site_pages.js')
+    assert "const end = st === 'written' ? t + cfg.max_days * DAY" in kit and "out.needs_fix = hs >= 400 ? 'broken'" in kit and "const idx = arr(x.index_rows).find(r => key(r.url) === k) || null;" in kit, 'section 210: SP.settle still holds a page for a not_ready / stale draft, ignores a page that needs a fix, or borrows a copy\'s row'
+    import site_pages_app as _spa210
+    assert "needs_fix: 'broken' | 'noindex' | 'blocked' | '';" in _spa210.DTS and 'waiting: { keyword: string;' in _spa210.DTS, 'section 210: the app copy of SP.settle has no needs_fix / waiting type'
+    lp = code('Ladder Plan')
+    assert 'const bothLiveLP = (o, p) =>' in lp and '!bothLiveLP(o, p) && samePlanLP(o.keyword, p.keyword).same' in lp, 'section 210: the Ladder Plan joins two live rung pages'
+    lr = _rd0('code/_ladder_rules.js')
+    assert 'CFG.serp_split_shared = 3;' in lr and "'price', 'prices', 'pricing', 'cost'" in lr and 'CFG.near_kind_phrases' in lr, 'section 210: the near rule still joins price / near me / contradicted searches'
+    fn = _wf('SEO_Agent_Page_Finalize.json')
+    assert 'update_target: UPDF' in js(fn, 'Parse Brief') and 'P.update_target && P.update_target.url ? { target_url: P.update_target.url' in js(fn, 'Finalize Verdict') and "rows.push(['Publish it at', S(upd.url)" in js(fn, 'Final Version Document'), 'section 210: Page Finalize loses the update target'
+    st = _wf('SEO_Agent_Site_Tracker.json'); gro = _wf('SEO_Agent_AI_Growth.json'); ki = _wf('SEO_Agent_Keyword_Intelligence.json')
+    assert _down(st, 'Load Index Pages (Site)') == ['Load Cycles'] and 'index_rows: idxSettle' in js(st, 'Site Metrics'), 'section 210: the Site Tracker asks SP.settle without Index coverage\'s rows'
+    assert _down(gro, 'Load Index Pages (Growth)') == ['Growth Plan'] and 'index_rows: idxSiteG' in js(gro, 'Growth Plan') and 'index_rows: idxSiteA' in js(gro, 'AI Rank Plan'), 'section 210: AI Growth / AI ranking ask SP.settle with other inputs'
+    assert "k.decay && !k.settle" in js(gro, 'Growth Metrics') and "code: 'settling'" in js(gro, 'Growth Plan'), 'section 210: AI Growth advises refreshing a settling page'
+    assert any(n['name'] == 'Load Index Pages (KI)' for n in ki['nodes']) and js(ki, 'Research Result').count('SP.settle = (() => {') == 1 and '!h._settling' in js(ki, 'Research Result'), 'section 210: keyword research advises refreshing a settling page'
+    assert 'const lbRefused = CMP.lbVerdicts(' in js(_wf('SEO_Agent_AI_Visibility.json'), 'AI Metrics') and 'const lbVerdicts = (rows, now0) =>' in _rd0('code/_competitors.js'), 'section 210: a Link Builder page verdict bans the whole site'
+    assert 'const keptSeparatePC = ' in code('Publish Check') and "log_row.existing_page_url = ''" in code('Publish Check'), 'section 210: "Keep it as a separate page" still asks for a redirect'
+    _sz = {f: os.path.getsize(os.path.join(HERE0, 'workflows', f)) for f in ('SEO_Agent_v4.json', 'SEO_Agent_Keyword_Intelligence.json')}
+    assert all(v < 15_500_000 for v in _sz.values()), 'section 210: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
+    print('CR26 fix round (section 210): no draft holds a page for ever (not_ready never, written 56 days at most); two live pages never joined by the planner; the final version keeps its page; every refresh path asks SP.settle with the same inputs; page verdicts per page; sizes ' + str(_sz))
+_cr26fxe_checks()
+
+# =============================================================================
+# CR26 final fix round (2026-11-27, build section 211; REVIEW_VERIFY N3-N6, N8; HANDOFF_FXV.md):
+#   N3 "Keep it as a separate page" is a field (seo_content_log.kept_separate_from) SP.consolidation reads: the pair is never a redirect step;
+#   N4 a page that needs a fix (SP.settle needs_fix) gets the fix in the Rank Tracker (fix_rung / fix_top_page), the Content Cadence
+#      (page_fixes, never a refresh) and the Site Tracker (one fix line);
+#   N5 the Ladder Plan's near-word join keeps the live page;
+#   N6 the Content Cadence and the Site Tracker pass SP.consolidation to SP.settle, as the Rank Tracker;
+#   N8 the client's own "not a fit" never ages out (CMP.lbVerdicts).
+# =============================================================================
+def _cr26fxv_checks():
+    import json as _j211
+    def _wf(f):
+        d = _j211.load(open(os.path.join(HERE0, 'workflows', f), encoding='utf-8'))
+        return d[0] if isinstance(d, list) else d
+    js = lambda w, n: ((({x['name']: x for x in w['nodes']}.get(n) or {}).get('parameters') or {}).get('jsCode') or '')
+    kit = _rd0('code/_site_pages.js')
+    assert 'const keptApart = (u, v) => sepPair.has(' in kit and '!keptApart(g.url, keep.url)' in kit and '|| keptApart(e.from, e.to)) continue;' in kit, 'section 211: SP.consolidation still pairs two pages the client chose to keep apart'
+    import ladder_common as _lc211
+    assert ('kept_separate_from', 'string') in _lc211.LOG_COLS, 'section 211: seo_content_log has no kept_separate_from column'
+    assert 'log_row.kept_separate_from = improvesUrl;' in code('Publish Check'), 'section 211: the publish check does not record "Keep it as a separate page"'
+    rt = js(_wf('SEO_Agent_Rank_Tracker.json'), 'Tracker Report')
+    assert "action: 'fix_rung'" in rt and "action: 'fix_top_page'" in rt and 'const fixRowT = (r) =>' in rt, 'section 211: the Rank Tracker advises improving a page that needs a fix'
+    cp = js(_wf('SEO_Agent_Content_Cadence.json'), 'Cadence Plan')
+    assert 'if (st.needs_fix) { const had = page_fixes.find' in cp and 'page_fixes: page_fixes.slice(0, 10)' in cp and 'consolidation: consSettle' in cp and 'consSettle = consC;' in cp, 'section 211: the cadence refreshes a page that needs a fix, or asks SP.settle without the consolidation'
+    sm = js(_wf('SEO_Agent_Site_Tracker.json'), 'Site Metrics')
+    assert "type: 'fix_page'" in sm and 'consolidation: consS' in sm, 'section 211: the Site Tracker advises a rewrite of a page that needs a fix, or asks SP.settle without the consolidation'
+    lp = code('Ladder Plan')
+    assert 'const liveFirst = [];' in lp and 'liveLP(p) && !liveLP(into)' in lp, 'section 211: the Ladder Plan folds a live rung page into a new page'
+    assert "c !== 'client_declined' && Number.isFinite(at)" in _rd0('code/_competitors.js'), 'section 211: a client\'s own "not a fit" ages out'
+    _sz = {f: os.path.getsize(os.path.join(HERE0, 'workflows', f)) for f in ('SEO_Agent_v4.json', 'SEO_Agent_Keyword_Intelligence.json')}
+    assert all(v < 15_500_000 for v in _sz.values()), 'section 211: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
+    print('CR26 final round (section 211): a pair kept as two pages is never a redirect step; a page that needs a fix gets the fix, never a rewrite (Rank Tracker, cadence, Site Tracker); the plan keeps the live page; consolidation on every settle path; the client\'s "not a fit" never ages; sizes ' + str(_sz))
+_cr26fxv_checks()

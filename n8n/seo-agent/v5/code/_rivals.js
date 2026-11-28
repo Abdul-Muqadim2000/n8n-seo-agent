@@ -38,15 +38,21 @@ const RV = (() => {
   // often a news headline; "AI consulting", "Cloud Services", "IT Company" is a provider
   const PROV_SELL = '(consulting|consultancy|consultant|company|agency|partner|implementation|implementer|services|service|reseller|integrator|firm|expert)';
   const BROAD = new Set(['ai', 'cloud', 'it']);
+  const BROAD_WORK = '(?:development|developer|automation|agents?|agentic|apps?|software|chatbots?|engineering|integration|transformation|solutions?|ml|machine[\\s-]+learning|data|analytics|migration|conversational|generative|workflow)';   // CR26-R: the work a broad category names
   const NOT_AFTER = '(?![\\s-]+(?:providers|partners|companies|vendors|consultants|firms|agencies|experts|list|lists|directory|rules?|requirements?|deadlines?|guide))';
   const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '[\\s-]+');
-  const ROUNDUP = /\b(best|top\s*\d+|top ten|alternatives?|round-?up|shortlist|directory|listing|list of|compar(?:e|ed|ison)|vs)\b/i;   // 'Top ERP System' is a vendor's SEO title, not a list (R89)
+  const ROUNDUP = /\b(best|top\s*\d+|top ten|alternatives?|round-?up|shortlist|directory|listing|list of|compar(?:e|ed|ison)|vs)\b/i;
+  const SINGULAR_BEST = /^\s*(?:the\s+)?(?:#\s?1\s+|no\.?\s?1\s+)?(?:best|top|leading|#\s?1)\s+(?:[\w&.\/+-]+\s+){0,4}?(?:company|agency|firm|partner|consultancy|consultant|provider|developer|integrator|implementer|studio)\b(?!s)(?![\s-]+(?:list|lists|directory|guide))/i;   // CR26-R: one company's own title   // 'Top ERP System' is a vendor's SEO title, not a list (R89)
   const res = {};
   const reOf = (fam, w) => { const k = fam + ':' + w; if (res[k]) return res[k];
     // "IT" is only the category in capitals ("IT Company", "IT Services"), never the pronoun
     const P = BROAD.has(fam) ? PROV_SELL : PROV;
+    // CR26-R (section 209): a broad category may carry up to two words of the WORK it names before the provider word ("AI Development
+    // Company", "AI Agent Development Company", "AI Automation Agency": sparkixtech.com, rixdigi.com, masterofcode.com were drafted as pitches),
+    // never any word ("AI Startup Company raises" stays a headline)
+    const MID = BROAD.has(fam) ? '(?:[\\s-]+' + BROAD_WORK + '){0,2}' : '(?:[\\s-]+[A-Za-z0-9&.]+){0,1}?';
     return (res[k] = fam === 'it' ? new RegExp('\\bIT[\\s-]+' + P + '(?:[\\s-]+' + P + ')?\\b' + NOT_AFTER, 'gi')
-      : new RegExp('\\b' + esc(w) + '\\b(?:[\\s-]+[A-Za-z0-9&.]+){0,' + (BROAD.has(fam) ? 0 : 1) + '}?[\\s-]+' + P + '(?:[\\s-]+' + P + ')?\\b' + NOT_AFTER, 'gi')); };
+      : new RegExp('\\b' + esc(w) + '\\b' + MID + '[\\s-]+' + P + '(?:[\\s-]+' + P + ')?\\b' + NOT_AFTER, 'gi')); };
   // the categories THIS site sells: a family is active when one of its words is in the site's own topics or services
   const families = (o) => { const t = ' ' + [...(o.topics || []), ...(o.services || []), ...(o.terms || [])].map(S).join(' | ').toLowerCase() + ' ';
     return Object.keys(FAMILIES).filter(f => f === 'it' ? /\bit (consult|servic|solution|support|compan|managed)/.test(t) || /\bmanaged it\b/.test(t)
@@ -54,12 +60,17 @@ const RV = (() => {
   // a CLAIM in a title is the category phrase standing for what the page sells: at the end, before a separator, a place or a year
   // ("ERPNext Implementation Partner in UAE", "Elate ERP | ERP Software in Dubai") - not a topic phrase inside a sentence ("ERP software for
   // distributors in the UAE: what to ask" is an article). The address and the site's own pages are read without that condition.
-  const TAIL = /^\s*(?:$|[|\-\u2013\u2014:,(&]|(?:in|across|for (?:businesses|companies|smes|enterprises))\b|(?:uae|dubai|saudi|ksa|qatar|oman|bahrain|kuwait)\b|\d{4}\b)/i;
+  const TAIL = /^\s*(?:$|[|\-\u2013\u2014:,(&]|(?:in|across|for (?:businesses|companies|smes|smbs|startups|small businesses|enterprises))\b|(?:uae|dubai|saudi|ksa|qatar|oman|bahrain|kuwait)\b|\d{4}\b)/i;   // CR26-R: + startups / SMBs ("AI Development Company for Startups & SMBs")
+  // CR26 fix round (REVIEW_ENGINE L7): a magazine's article title opens with the category and goes on to the article ("AI Development Services:
+  // what UAE firms need to know", "AI Development Company: 7 questions to ask"): a colon followed by an article's words is no provider's claim
+  const ARTICLE_AFTER = /^\s*:\s*(?:what|how|why|when|which|who|where|is|are|do|does|can|should|will|everything|things|tips|guide\b|a\s+(?:guide|complete|practical|buyer|beginner|short|quick)|the\s+(?:guide|complete|buyer|ultimate|definitive|real)|\d+\s+(?:things|ways|tips|questions|steps|reasons|mistakes|trends|signs|lessons|facts|myths)|key\s|explained|trends|myths|lessons|faqs?\b|pros\b|costs?\b|benefits\b|risks?\b|challenges?\b|opportunit)/i;
+  const ARTICLE_ANY = /\b(?:need to know|explained|a guide|the guide|what to (?:ask|look for|expect)|how to choose|lessons from)\b/i;
   const claims = (text, fams, strict) => { const out = []; const src = S(text);
     for (const f of fams) for (const w of FAMILIES[f].words) { const re = reOf(f, w); re.lastIndex = 0;
-      const m = [...src.matchAll(re)].find(x => (f !== 'it' || src.slice(x.index, x.index + 2) === 'IT') && (!strict || TAIL.test(src.slice(x.index + x[0].length))));
+      const m = [...src.matchAll(re)].find(x => (f !== 'it' || src.slice(x.index, x.index + 2) === 'IT') && (!strict || (TAIL.test(src.slice(x.index + x[0].length)) && !ARTICLE_AFTER.test(src.slice(x.index + x[0].length)) && !ARTICLE_ANY.test(src))));
       if (m) { out.push({ family: f, label: FAMILIES[f].label, phrase: m[0].replace(/\s+/g, ' ').trim().slice(0, 80) }); break; } }
     return out; };
+  const QSLUG = /^(?:how|what|which|who|why|when|where|is|are|do|does|can|should|choosing|choose|guide|tips|checklist)\b/i;
   const slugWords = (u) => S(u).replace(/^https?:\/\/[^\/]+/i, '').replace(/[\/_?.&=#-]+/g, ' ').trim();
   // CR17-F: a host whose ONE role (CMP.role) is not `competitor` is never a rival or a provider of your category; NOT_RIVAL stays the floor
   const roleCtx = (c) => ({ own_domain: c.own || c.own_domain || '', services: [...(c.services || []), ...(c.terms || [])], topics: c.topics || [], principals: c.principals || [], not_competitors: c.not_competitors || [], declared: c.declared_ctx || [] });
@@ -99,10 +110,15 @@ const RV = (() => {
     if (c.domain && NOT_RIVAL_HOST(c.domain, c)) return '';   // a platform, an official body, a news site, a directory or a consultancy is never a provider of your category
     const title = S(c.title);
     // a question ("Which e-invoicing provider are you using?" on a forum) asks about providers; it does not claim to be one
-    const question = /\?\s*$/.test(title) || /^(which|what|who|how|where|why|is|are|do|does|can|should|best)\b/i.test(title);
-    if (title && !ROUNDUP.test(title) && !question) { const t = claims(title, fams, true); if (t.length) return 'its page title says it sells ' + t[0].label + ' ("' + title.slice(0, 90) + '")'; }
-    if (!ROUNDUP.test(title) && !question) { const sf = storefront(c, fams); if (sf) return sf; }   // C-8 leftover: the page's own menu + a sales call to action
-    const slug = slugWords(c.url); if (slug && !ROUNDUP.test(slug)) { const t = claims(slug, fams); if (t.length) return 'its page address says it sells ' + t[0].label + ' (' + S(c.url).replace(/^https?:\/\/(www\.)?/i, '').slice(0, 90) + ')'; }
+    // CR26-R (section 209): "Best AI Development Company in Abu Dhabi - Tomsher Technologies" is a provider's own SEO title (ONE company, the
+    // writer's), not a roundup or a question: a singular provider noun after "best" / "top" / "#1" is a claim
+    const bestSelf = SINGULAR_BEST.test(title);
+    const question = /\?\s*$/.test(title) || (!bestSelf && /^(which|what|who|how|where|why|is|are|do|does|can|should|best)\b/i.test(title));
+    const roundT = ROUNDUP.test(title) && !bestSelf;
+    if (title && !roundT && !question) { const t = claims(title, fams, true); if (t.length) return 'its page title says it sells ' + t[0].label + ' ("' + title.slice(0, 90) + '")'; }
+    if (!roundT && !question) { const sf = storefront(c, fams); if (sf) return sf; }   // C-8 leftover: the page's own menu + a sales call to action
+    // CR26-R: an address that asks or guides ("how-to-choose-an-ai-automation-partner") is a buyer's article, not a provider's own page
+    const slug = slugWords(c.url); if (slug && !ROUNDUP.test(slug) && !QSLUG.test(slug)) { const t = claims(slug, fams); if (t.length) return 'its page address says it sells ' + t[0].label + ' (' + S(c.url).replace(/^https?:\/\/(www\.)?/i, '').slice(0, 90) + ')'; }
     const site = S(c.site_text).slice(0, 60000); if (site.length < 200) return '';
     // its own about / contact pages: two different phrases presenting it as a provider of your category
     const seen = new Map();

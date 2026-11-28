@@ -524,7 +524,8 @@
   "planned_h1",
   "existing_page_source",
   "published_title",
-  "published_h1"
+  "published_h1",
+  "kept_separate_from"
  ],
  "LADDER": [
   "ladder_id",

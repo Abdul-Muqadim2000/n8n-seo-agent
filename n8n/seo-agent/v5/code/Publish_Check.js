@@ -292,7 +292,11 @@ const rowsPC = publishedRows({ site_id, domain, keyword, url, log, ladder, reque
   also: titleHits.map(t => ({ url: t.url, keyword })) });
 // the pairs of the one consolidation that concern this page: the page kept for its search (this one, or the stronger page it goes into)
 const keptPC = rowsPC.kept || url;
-const consPairs = ((rowsPC.consolidation || {}).pairs || []).filter(p => LRU.urlKey(p.to) === LRU.urlKey(keptPC) || LRU.urlKey(p.from) === LRU.urlKey(url) || (improvesUrl && LRU.urlKey(p.from) === LRU.urlKey(improvesUrl)));
+// CR26 fix round (REVIEW_ENGINE L9, owner decision O4): "Keep it as a separate page" (the client confirmed an update live at another address that
+// is no copy) is a page of its own beside the one it was meant to update: no redirect between the two is asked (no note, no merge step)
+const keptSeparatePC = !!(V.confirmed && V.verify === 'refresh_other_address' && improvesUrl && !(V.evidence && V.evidence.old_address && V.evidence.old_address.moved_here));
+const pairOfSeparate = (p) => keptSeparatePC && p.kind !== 'copy' && [LRU.urlKey(p.from), LRU.urlKey(p.to)].includes(LRU.urlKey(improvesUrl)) && [LRU.urlKey(p.from), LRU.urlKey(p.to)].includes(LRU.urlKey(url));
+const consPairs = ((rowsPC.consolidation || {}).pairs || []).filter(p => !pairOfSeparate(p) && (LRU.urlKey(p.to) === LRU.urlKey(keptPC) || LRU.urlKey(p.from) === LRU.urlKey(url) || (improvesUrl && LRU.urlKey(p.from) === LRU.urlKey(improvesUrl))));
 const sameSearch = consPairs.filter(p => p.kind === 'same_search').map(p => { const other = LRU.urlKey(p.from) === LRU.urlKey(url) ? p.to : p.from;
   const t = titleHits.find(h => LRU.urlKey(h.url) === LRU.urlKey(other)); const sp = sitePagesPC.find(q => LRU.urlKey(q.url) === LRU.urlKey(other)) || {};
   return { url: other, title: (t && t.title) || sp.title || '', by: t ? 'title' : 'keyword', keyword: p.keyword, kind: 'same_search', from: p.from, to: p.to, why: p.why || '' }; });
@@ -316,8 +320,26 @@ if (otherSame.length) {
 }
 // D12 (production 2026-11-23, devaicon.com publish check 17668): an address that is a copy of another page of the site never becomes the
 // ladder's page; the row keeps its own address and the step is said
-if (copyOfThis) checksOut.push({ name: 'Published at its own address', ok: false, detail: pathP(url) + ' is a copy address of ' + pathP(copyOfThis) + '. Put this text on ' + pathP(copyOfThis)
-  + ' and redirect ' + pathP(url) + ' to it with a permanent (301) redirect, so your site has one page for this search.' + (ladder ? ' The ladder keeps following ' + pathP((ladder || {}).target_url) + '.' : '') });
+// CR26 U1 (INV_B #6): the step is the one consolidation's own words (SP.consolidateText): the copy's text goes on the original only when it
+// was written for the original's own search; else the copy is only redirected and the original keeps its own title and heading
+const copyPairPC = copyOfThis ? (consPairs.find(p => p.kind === 'copy' && LRU.urlKey(p.from) === LRU.urlKey(url)) || null) : null;
+if (copyOfThis) checksOut.push({ name: 'Published at its own address', ok: false, detail: (copyPairPC && copyPairPC.other_text ? SP.consolidateText([copyPairPC])[0] + '.'
+  : pathP(url) + ' is a copy address of ' + pathP(copyOfThis) + '. Put this text on ' + pathP(copyOfThis) + ' and redirect ' + pathP(url) + ' to it with a permanent (301) redirect, so your site has one page for this search.')
+  + (ladder ? ' The ladder keeps following ' + pathP((ladder || {}).target_url) + '.' : '') });
+// CR26 U1 (PLAN O4, INV_B #3): an update the client confirmed at ANOTHER address gets ONE direction, the one SP.consolidation decides for the
+// pair (the page the draft updates and the address it went live at), never a hard-coded "old to new" beside an opposite check
+if (keptSeparatePC) {
+  const owV = SP.ownerOf(improvesUrl, { ladders: onSite, logs: logs.filter(l => normD(l.domain) === domain), market: countryPC });
+  V.note = 'The page this draft was meant to update, ' + improvesUrl + ', stays as it is' + (owV && owV.search ? ': it is your page for "' + owV.search + '"' : '') + '. You chose to keep ' + url + ' as a separate page for "' + keyword + '", so no redirect between the two is asked.';
+  // the content log records a page of its own (no update of the other page: its text did not change, nothing settles or merges it); the choice
+  // and the page it stands beside are kept in the publish note
+  // CR26 final round (REVIEW_VERIFY N3): the choice is a field every reader can use (SP.consolidation never pairs the two again, engine and app)
+  if (log_row && typeof log_row === 'object') { log_row.existing_page_url = ''; log_row.kept_separate_from = improvesUrl; V.publish_note = 'Kept as a separate page beside ' + improvesUrl + ' (your choice, ' + String(now || '').slice(0, 10) + ')'; }
+  // the ladder row follows its live page but records no move off the other page (no moved_from, no step between the two)
+  if (ladder_row && typeof ladder_row === 'object') { const same2 = (c) => [LRU.urlKey(c.from), LRU.urlKey(c.to)].includes(LRU.urlKey(improvesUrl)) && [LRU.urlKey(c.from), LRU.urlKey(c.to)].includes(LRU.urlKey(url));
+    if (LRU.urlKey(ladder_row.moved_from) === LRU.urlKey(improvesUrl)) { const prior = String((ladder || {}).moved_from || ''); ladder_row.moved_from = LRU.urlKey(prior) === LRU.urlKey(improvesUrl) ? '' : prior; }
+    try { const cj = JSON.parse(String(ladder_row.consolidate_json || '[]')); if (Array.isArray(cj)) ladder_row.consolidate_json = JSON.stringify(cj.filter(c => !(c && c.kind !== 'copy' && same2(c)))); } catch (e) { /* kept as it was */ } }
+}
 // D9: the page no longer targets the search it was the page for
 if (V.owner_lost) checksOut.push({ name: 'Still the page for "' + V.owner_lost.keywords[0] + '"', ok: false, detail: V.owner_lost.text });
 // ---- CR23 (D5): the page inventory has our page the minute it is recorded live (seo_pages, upsert by site_id + url, exactly the table's

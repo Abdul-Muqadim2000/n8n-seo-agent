@@ -4,7 +4,7 @@ import { useForm, type DefaultValues } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import { CheckCircle2, FileSpreadsheet, Upload, X } from 'lucide-react';
-import { CRAWL_PAGE_OPTIONS, indexPath, publishAddressWarning, RUN_SCHEMAS, urlOnDomain, type ContentItem, type Site } from '@seo/shared';
+import { CRAWL_PAGE_OPTIONS, indexPath, pageUpdateOfItem, publishAddressWarningFor, RUN_SCHEMAS, samePageUrl, updateHeadline, updateStepOf, urlOnDomain, type ContentItem, type Site } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { useOrgCtx } from '@/lib/context';
 import { useSiteData } from '@/lib/queries';
@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/feedback';
 import { Checkbox, ChoiceCard, Field, Select } from '@/components/ui/field';
 import { SwitchRow } from '@/components/ui/tabs';
+import { Dialog } from '@/components/ui/overlay';
 import { IconTile } from '@/components/insight';
 import { estimateCost, estimateEta } from '../estimate';
 import { CountryField, DeliveryCard, DomainTagsField, EmailCopyField, errMsg, FormCard, setPristine, siteDefaults, SiteField, ToolShell, useRunSubmit, useSiteChange, useSyncSiteParam } from '../kit';
@@ -181,6 +182,9 @@ const normKw = (k: string) => k.trim().toLowerCase().replace(/\s+/g, ' ');
 const draftId = (i: Pick<ContentItem, 'requestId'>) => (/^[A-Za-z0-9:_.-]{1,120}$/.test(i.requestId ?? '') ? i.requestId : '');
 const draftKey = (i: Pick<ContentItem, 'requestId' | 'keyword'>) => (draftId(i) ? `id:${draftId(i)}` : `kw:${normKw(i.keyword)}`);
 
+/** CR26 fix round (review M5): what the form's main button says while a new version is sent at another address than its page. */
+export const publishChoiceBlocked = 'Choose one of the two buttons above: put it on its page, or keep it as a separate page.';
+
 export function PublishedForm({ initialSiteId, prefill }: ToolFormProps) {
   const { org, sites } = useOrgCtx();
   const form = useForm<PIn, unknown, POut>({
@@ -222,6 +226,9 @@ export function PublishedForm({ initialSiteId, prefill }: ToolFormProps) {
       .slice(0, 50);
   }, [content.data]);
   const chosen = drafts.find((i) => (v.contentRequestId ? draftId(i) === v.contentRequestId : normKw(i.keyword) === normKw(v.keyword ?? ''))) ?? null;
+  // CR26: the page being reported, live ones too ("Re-check page"), for what it is a new version of (the server reads the same row)
+  const known = chosen ?? (content.data?.items ?? []).find((i) => (v.contentRequestId ? draftId(i) === v.contentRequestId : !!v.keyword && normKw(i.keyword) === normKw(v.keyword))) ?? null;
+  const update = known ? pageUpdateOfItem(known) : null;
   const choose = (key: string) => {
     const d = drafts.find((i) => draftKey(i) === key);
     if (!d) {
@@ -234,11 +241,37 @@ export function PublishedForm({ initialSiteId, prefill }: ToolFormProps) {
     const at = d.improvesUrl || d.existingPageUrl;
     if (!v.publishedUrl && at) form.setValue('publishedUrl', at, { shouldDirty: true });
   };
-  // CR23 (client report 2026-11-23, PLAN D5): sent at another address than the page it improves (or than its planned address), the form
-  // says what happens; it never blocks (the client may have a reason, and the Pipeline then lists the redirect step)
-  const addressWarning = chosen
-    ? publishAddressWarning({ typed: v.publishedUrl ?? '', improvesUrl: chosen.improvesUrl || chosen.existingPageUrl, plannedUrl: chosen.plannedUrl, plannedSlug: chosen.plannedSlug, ladder: !!chosen.ladderId })
+  // CR23 (PLAN D5) + CR26 (client report 2026-11-26, PLAN O4): sent at another address than the page it is a new version of, the ONE shared
+  // rule decides (the server enforces the same): a copy address (-2, -copy, -old) is refused; any other address needs one of two choices,
+  // "Put it on <page>" or "Keep it as a separate page" (recorded). A new page sent elsewhere than planned is a note, never blocking.
+  // CR26 final round (REVIEW_VERIFY N2): the server's rule with what this form knows: a Re-check of the address the page is already recorded
+  // published at, or of the address it moved to with a 301 (the item's `moved`, our daily check), runs with no two-choice block (the server
+  // stays the authority and answers with its own warning when it knows otherwise)
+  const improvesAt = known ? known.improvesUrl || known.existingPageUrl : '';
+  const recordedAt = known && /^published$/i.test(known.status) ? known.publishedUrl : '';
+  const addressWarning = known
+    ? publishAddressWarningFor({
+        typed: v.publishedUrl ?? '',
+        improvesUrl: improvesAt,
+        plannedUrl: known.plannedUrl,
+        plannedSlug: known.plannedSlug,
+        ladder: !!known.ladderId,
+        keyword: known.keyword,
+        recordedUrl: recordedAt,
+        moved: !!known.moved && !!improvesAt && samePageUrl(known.moved.from, improvesAt) && !!known.publishedUrl && samePageUrl(known.publishedUrl, v.publishedUrl ?? ''),
+      })
     : null;
+  const putOn = (url: string) => {
+    confirmedUrl.current = '';
+    setAck(false);
+    form.setValue('confirmMismatch', false, { shouldDirty: true });
+    form.setValue('publishedUrl', url, { shouldDirty: true, shouldValidate: true });
+  };
+  // the generic "it is the right page" tick is for a page at the address it was meant for (it did not match the draft); a new version sent
+  // elsewhere has its own two choices instead
+  const tickConfirm = confirming && addressWarning?.kind !== 'copy' && addressWarning?.kind !== 'improves';
+  // CR26 fix round (review M5, PLAN O4): "Keep it as a separate page" asks once before the audited choice starts the check
+  const [separateAsk, setSeparateAsk] = useState(false);
   return (
     <ToolShell
       onAccept={onAccept}
@@ -251,10 +284,16 @@ export function PublishedForm({ initialSiteId, prefill }: ToolFormProps) {
       onSubmit={onSubmit}
       pending={pending}
       error={error}
-      submitLabel={confirming ? 'Mark it published' : 'Check the page'}
-      blocked={noVerified(sites) ?? (confirming && !ack ? 'Tick the box in the warning above to mark it published anyway.' : undefined)}
+      submitLabel={tickConfirm ? 'Mark it published' : 'Check the page'}
+      blocked={
+        noVerified(sites) ??
+        (addressWarning?.refuse ? `Put it on ${indexPath(known?.improvesUrl || known?.existingPageUrl || '')}: a copy address cannot be marked published.` : undefined) ??
+        // CR26 fix round (review M5, PLAN O4): another address has exactly two explicit choices; "Check the page" is not a third way round them
+        (addressWarning?.kind === 'improves' ? publishChoiceBlocked : undefined) ??
+        (tickConfirm && !ack ? 'Tick the box in the warning above to mark it published anyway.' : undefined)
+      }
     >
-      {confirming && (
+      {tickConfirm && (
         <Callout tone="warning" title="This page did not match the page that was written">
           <p>
             The last check of {v.publishedUrl} found that it did not match the page written for "{v.keyword}" (or the update was not on it yet), so nothing was marked published. If you are sure it is the right page, it is marked published and
@@ -291,18 +330,66 @@ export function PublishedForm({ initialSiteId, prefill }: ToolFormProps) {
             )}
           </Field>
         )}
-        {chosen && (chosen.improvesUrl || chosen.existingPageUrl || chosen.plannedUrl) && (
+        {known && (update || known.plannedUrl) && (
           <p className="text-[13px] leading-snug text-ink-2 [overflow-wrap:anywhere]" data-testid="publish-planned">
-            {chosen.improvesUrl || chosen.existingPageUrl ? `Written to improve ${indexPath(chosen.improvesUrl || chosen.existingPageUrl)}: publish it there, as an update of that page.` : `Planned at ${indexPath(chosen.plannedUrl ?? '')}.`}
+            {update ? (
+              <>
+                <span className="font-medium text-ink">{updateHeadline(update)}.</span> {updateStepOf(known)}
+              </>
+            ) : (
+              `Planned at ${indexPath(known.plannedUrl ?? '')}.`
+            )}
           </p>
         )}
         <TextField label="Page address" reg={form.register('publishedUrl')} error={errMsg(e.publishedUrl)} inputMode="url" placeholder={site ? `https://${site.domain}/...` : 'https://...'} hint={site ? `The live URL on ${site.domain}.` : 'The live URL.'} />
         {addressWarning && (
-          <Callout tone="warning" title={addressWarning.title}>
+          <Callout tone={addressWarning.refuse ? 'critical' : 'warning'} title={addressWarning.title}>
             <p data-testid="publish-address-warning">{addressWarning.text}</p>
-            {addressWarning.kind === 'improves' && (
-              <div className="mt-2">
-                <GuideButton id="index-merge-improved" vars={{ domain: site?.domain, brokenUrl: chosen?.improvesUrl || chosen?.existingPageUrl, redirectTo: v.publishedUrl }} label="How to redirect the old page" />
+            {addressWarning.steps?.length ? (
+              <ol className="mt-1.5 list-decimal space-y-0.5 pl-5 [overflow-wrap:anywhere]" data-testid="publish-address-steps">
+                {addressWarning.steps.map((st) => (
+                  <li key={st}>{st}</li>
+                ))}
+              </ol>
+            ) : null}
+            {(addressWarning.kind === 'copy' || addressWarning.kind === 'improves') && update && (
+              <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="publish-address-choices">
+                {/* CR26 fix round (review M1): a long address wraps inside the button instead of pushing the page sideways on a phone */}
+                <Button type="button" size="sm" variant="primary" className="h-auto min-h-8 max-w-full py-1.5 text-left whitespace-normal [overflow-wrap:anywhere]" onClick={() => putOn(update.url)}>
+                  {`Put it on ${update.path}`}
+                </Button>
+                {addressWarning.choices && (
+                  <Dialog
+                    open={separateAsk}
+                    onOpenChange={setSeparateAsk}
+                    title={addressWarning.choices.separate.confirm.title}
+                    description={addressWarning.choices.separate.confirm.body}
+                    trigger={
+                      <Button type="button" size="sm" variant="secondary" disabled={pending}>
+                        {addressWarning.choices.separate.label}
+                      </Button>
+                    }
+                    footer={
+                      <>
+                        <Button type="button" variant="secondary" onClick={() => setSeparateAsk(false)}>
+                          Cancel
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="primary"
+                          loading={pending}
+                          onClick={() => {
+                            setSeparateAsk(false);
+                            onSubmit(undefined, [addressWarning.choices!.separate.ackId]);
+                          }}
+                        >
+                          {addressWarning.choices.separate.confirm.yes}
+                        </Button>
+                      </>
+                    }
+                  />
+                )}
+                <GuideButton id="publish-page" vars={{ domain: site?.domain, updateUrl: update.url }} label="How to put it on the page" />
               </div>
             )}
           </Callout>

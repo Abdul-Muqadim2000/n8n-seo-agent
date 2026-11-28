@@ -45,6 +45,7 @@ import type { SiteRow } from '../db/schema';
 import { HttpError, notFound } from '../lib/errors';
 import { rows, siteRows, updateRows } from '../n8n/client';
 import { audit } from './audit';
+import { settleInputsFor, type SettleInputs } from './settleInputs';
 
 // Index coverage (2026-10-29, n8n/seo-agent/docs/indexing-2026-10-29/DESIGN.md §6): the app's reads of the engine's daily index check.
 // Read only (the engine writes every row); every read is bounded (pages capped, runs 12, events 12, impacts 3) and every failure is a
@@ -244,27 +245,32 @@ export async function indexingHistory(site: Pick<SiteRow, 'domain'>, url: string
  * (one recommendation with "Improve this page" for the most important), and the pages to ask Google about. Small bounded reads with a
  * deadline (A15); the caller catches, and a late answer is "no index items".
  */
-export async function indexingForRecs(site: Pick<SiteRow, 'domain'>): Promise<IndexingForRecs | null> {
+export async function indexingForRecs(site: Pick<SiteRow, 'domain'>, settle?: Promise<SettleInputs>): Promise<IndexingForRecs | null> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), RECS_DEADLINE_MS);
   });
   try {
-    return await Promise.race([readForRecs(site.domain), late]);
+    return await Promise.race([readForRecs(site.domain, settle), late]);
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function readForRecs(d: string): Promise<IndexingForRecs | null> {
-  const [settings, runs, readOut, ask, imp] = await Promise.all([
+async function readForRecs(d: string, settleP?: Promise<SettleInputs>): Promise<IndexingForRecs | null> {
+  const [settings, runs, readOut, ask, imp, settleIn] = await Promise.all([
     indexSettings(d),
     rows<IndexRunRow>('indexRuns', { filters: [bySite(d)], sortBy: 'run_at:desc', max: 5 }).then((xs) => mine(d, xs)),
     // 2026-11-05: every page Google read and left out (an improved one waiting for Google is `wait` in the engine, or not yet recorded)
     indexPageRows(d, [{ columnName: 'cause', condition: 'eq', value: 'crawled_not_indexed' }], 50).catch(() => [] as IndexPageRow[]),
     indexPageRows(d, [{ columnName: 'ask_google', condition: 'eq', value: true }], 10).catch(() => [] as IndexPageRow[]),
     improvementsFor(d),
+    // CR26 (section 207) / fix round (REVIEW_APP H1, M5): the Google facts of the pages that can still be settling, for the settle rule
+    // (SP.settle). One bounded read shared with the Pipeline and the bundle (settleInputs.ts), with its own shorter deadline: late or failed =
+    // no facts for this load (the 28-day floor), never a late answer here that would drop the index items
+    (settleP ?? settleInputsFor(d)).catch(() => null),
   ]);
+  const settle: NonNullable<IndexingForRecs['settle']> = settleIn?.indexRows ?? [];
   // a page the client improved that Google has not read since is waiting for Google: never "Improve this page" again, never counted as
   // a page to improve (the run's cause count still holds it)
   // (and one whose improved version went live at another address is the redirect step, `indexing:merge`, not a page to improve again)
@@ -278,7 +284,7 @@ async function readForRecs(d: string): Promise<IndexingForRecs | null> {
   const latest = all[0];
   const run = all.find((r) => !r.failed);
   const freeze = latest?.freeze ? { on: true, reason: latest.freezeReason } : { on: false, reason: '' };
-  if (!run) return { on: settings.on, runAt: null, freeze, siteFix: [], other: [], quality: [], askGoogle: [] };
+  if (!run) return { on: settings.on, runAt: null, freeze, siteFix: [], other: [], quality: [], askGoogle: [], settle };
   const count = (c: IndexCause) => Math.max(0, Math.round(run.byCause[c] ?? 0));
   // wave 2 (DESIGN_WAVE2 §3.2): pages that need a link are the `indexing:links` step's recommendation (the cause counts also hold pages the
   // website already links to, which wait for Google with nothing to do)
@@ -293,6 +299,8 @@ async function readForRecs(d: string): Promise<IndexingForRecs | null> {
     runAt: run.runAt,
     freeze,
     siteFix: [],
+    // REVIEW_APP H1: on every branch (this one was missing it, so every website with an index run got the 28-day floor alone)
+    settle,
     other,
     quality: quality
       // wave 2 (DESIGN_WAVE2 §2.4): a policy or utility page is never a page to improve

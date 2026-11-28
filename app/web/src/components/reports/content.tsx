@@ -14,7 +14,8 @@ import { ChartCard, TimeSeriesChart } from '@/components/charts';
 import { CountUp, HeroStat, Stagger } from '@/components/insight';
 import { absolutePageUrl, ArticleViewer, findPlaceholders } from './article';
 import { CmsPublishPanel } from './CmsPublish';
-import { aiTargetInput, cleanMetaDescription, deliveryOf, draftNextStep, gradeDisplay, holdButtons, holdLadderLine, holdOf, holdTitle, ladderInputOf, ownerEdits, PAGE_TYPE_VALUES, type AiTargetInput, type HoldInfo } from '@seo/shared';
+import { aiTargetInput, cleanMetaDescription, deliveryOf, duplicateOwnPageOf, duplicatePagesOf, pathOfUrl, draftNextStep, gradeDisplay, holdButtons, holdLadderLine, holdOf, holdTitle, ladderInputOf, ownerEdits, PAGE_TYPE_VALUES, pageUpdateOf, payloadKeepsPageSearch, updateHeadline, type AiTargetInput, type HoldInfo } from '@seo/shared';
+import { RungTip, UpdateBanner } from '@/components/site/PageUpdate';
 import { DeliveryCallout, PageReview } from './review/ReviewPanels';
 import { Block, Bullets, Chips, Facts, has, CreditsCard, n, num, obj, objs, str, strs, usd, verdictLabel, type P } from './kit';
 import { keywordPrefill } from './meta';
@@ -52,7 +53,11 @@ export function ContentReport({ report }: { report: ReportDetail }) {
   const cbs = obj(kd.competitor_backlink_strength);
   const ladderHead = str(p.ladder_head) || str(obj(meta.ladder).head_keyword);
   const rung = num(p.ladder_rung) ?? num(obj(meta.ladder).rung);
-  const slug = str(meta.slug) || keyword.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'page';
+  // CR26 (client report 2026-11-26, PLAN O3 / C2): a run that improves a live page is a new version of it (the engine's `update`, else the
+  // page the run improved): the hero says so, a callout says what to do, the meta panel shows the address to keep, the files carry its slug
+  const update = useMemo(() => pageUpdateOf(p), [p]);
+  const keepsSearch = useMemo(() => payloadKeepsPageSearch(p), [p]);   // CR26 fix round (M4): one rule with the Content card and the form
+  const slug = update?.slug || str(meta.slug) || keyword.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'page';
   const existing = obj(p.existing_page);
   const pageRole = str(meta.page_role);
   const qa = str(p.qa_summary) || str(meta.qa_summary);
@@ -101,7 +106,7 @@ export function ContentReport({ report }: { report: ReportDetail }) {
         // the form asks for a full https:// address: prefill only one built from the website's domain, never a bare path
         prefill: {
           keyword,
-          publishedUrl: absolutePageUrl(str(meta.suggested_url), str(p.domain) || str(meta.domain) || report.siteDomain || ''),
+          publishedUrl: absolutePageUrl(update?.url || str(meta.suggested_url), str(p.domain) || str(meta.domain) || report.siteDomain || ''),
           ...(/^[A-Za-z0-9:_.-]{1,120}$/.test(str(p.request_id)) ? { contentRequestId: str(p.request_id) } : {}),
         },
       })}
@@ -114,8 +119,17 @@ export function ContentReport({ report }: { report: ReportDetail }) {
   );
   // with the delivered status, publishing follows the approval (the review's last card); the hero leads to the questions instead
   const publishLink = hasDelivery ? null : publishLinkEl;
+  // LR28 E (devaicon.com Issues-4 #4): a page held because the website already has a page for the same search leads with the way out: use
+  // this text as the new version of the page it was written for (or the page the check found; the review's first choice, no new run),
+  // never only "Answer N questions"
+  const dupPages = useMemo(() => (hasDelivery ? duplicatePagesOf(p) : []), [hasDelivery, p]);
+  const dupLink = dupPages.length > 0 && can('member') && (
+    <ButtonLink to="#duplicate" variant="primary" size="sm" icon={<ArrowRight className="size-4" />}>
+      Make it the new version of {pathOfUrl((duplicateOwnPageOf(p) ?? dupPages[0]!).url)}
+    </ButtonLink>
+  );
   const questionsLink = hasDelivery && delivery.questionCount > 0 && (
-    <ButtonLink to="#questions" variant="primary" size="sm" icon={<ListChecks className="size-4" />}>
+    <ButtonLink to="#questions" variant={dupLink ? 'secondary' : 'primary'} size="sm" icon={<ListChecks className="size-4" />}>
       Answer {delivery.questionCount} {delivery.questionCount === 1 ? 'question' : 'questions'}
     </ButtonLink>
   );
@@ -136,13 +150,21 @@ export function ContentReport({ report }: { report: ReportDetail }) {
     str(p.domain) && str(p.domain) !== report.siteDomain && `Website: ${str(p.domain)}`,
     str(p.emailed_to) && `E-mailed to ${str(p.emailed_to)}`,
   ].filter(Boolean);
-  const eyebrowExtra = [pageRole && pageRole !== 'standard' ? `${pageRole.replace(/_/g, ' ')} page` : '', ladderHead ? `${rung != null ? `Rung ${rung} · ` : ''}ladder for "${ladderHead}"` : ''].filter(Boolean).join(' · ');
+  const eyebrowExtra = [update && html ? updateHeadline(update) : '', pageRole && pageRole !== 'standard' ? `${pageRole.replace(/_/g, ' ')} page` : '', ladderHead ? `${rung != null ? (rung >= 4 ? 'Main page · ' : `Rung ${rung} · `) : ''}ladder for "${ladderHead}"` : ''].filter(Boolean).join(' · ');
+  const rungTip = !!ladderHead && rung != null && rung < 4;
 
   return (
     <Stagger className="space-y-5">
       <ReportHero
         report={report}
-        eyebrow={eyebrowExtra ? <span className="normal-case">{eyebrowExtra}</span> : undefined}
+        eyebrow={
+          eyebrowExtra ? (
+            <span className="inline-flex items-center gap-1 normal-case">
+              {eyebrowExtra}
+              {rungTip && <RungTip className="-my-1" />}
+            </span>
+          ) : undefined
+        }
         title={held && hold ? <>{holdTitle(keyword, hold)}</> : pagesUnread ? <>We could not read the pages this check needs for "{keyword || 'this keyword'}"</> : hasDelivery ? <>"{keyword || 'Your page'}": {delivery.headline}</> : html ? (notReady ? <>The draft for "{keyword || 'this keyword'}" needs your edits before you publish it</> : <>The page for "{keyword || 'this keyword'}" is written</>) : verdict ? <>{verdictLabel(verdict)}: "{keyword || 'Keyword'}"</> : keyword || 'Keyword'}
         description={details.length ? details.join(' · ') : undefined}
         aside={
@@ -177,8 +199,11 @@ export function ContentReport({ report }: { report: ReportDetail }) {
           ) : undefined
         }
         actions={
-          questionsLink ? (
-            questionsLink
+          dupLink || questionsLink ? (
+            <>
+              {dupLink}
+              {questionsLink}
+            </>
           ) : hasDelivery ? undefined : publishLink || writeLink ? (
             <>
               {publishLink}
@@ -314,7 +339,9 @@ export function ContentReport({ report }: { report: ReportDetail }) {
           seen as meant to (meta.questions_answered: the AI question its run carried, its own question headings) */}
       <QuestionsAnswered value={meta.questions_answered} onLadder={!!meta.ladder && typeof meta.ladder === 'object'} />
 
-      {has(existing) && (
+      {/* CR26: the page this run is a new version of, in words (was a raw key / value block "Existing page: url / match / source") */}
+      {update && html && <UpdateBanner update={update} keeps={keepsSearch} />}
+      {has(existing) && !(update && html) && (
         <Block title="Existing page" description="The page this run improves" icon={<FileSearch />}>
           <ExistingPage page={existing} />
         </Block>
@@ -379,7 +406,7 @@ export function ContentReport({ report }: { report: ReportDetail }) {
           icon={<FileText />}
           description={[words != null ? `${words.toLocaleString()} words` : '', str(meta.page_type), hasDelivery ? (delivery.grade != null ? `grade ${delivery.gradeLabel}/100` : '') : contentScore != null ? `content score ${gradeDisplay(contentScore)}/100${notReady ? ', but the quality check did not pass' : ''}` : ''].filter(Boolean).join(' · ')}
         >
-          <ArticleViewer html={html} markdown={markdown} meta={meta} files={report.files} slug={slug} />
+          <ArticleViewer html={html} markdown={markdown} meta={meta} files={report.files} slug={slug} update={update} keepsSearch={keepsSearch} />
         </Block>
       ) : (
         verdict && !held && !pagesUnread && (

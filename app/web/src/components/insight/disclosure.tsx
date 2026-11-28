@@ -61,10 +61,11 @@ export function CollapsePanel({ open, id, children, className }: { open: boolean
 }
 
 /** The toggle of a disclosure ("Details ⌄"): `link` = small blue text, `row` = full-width header row. */
-export function DisclosureButton({ open, onToggle, controls, label, openLabel, variant = 'link', icon, className }: { open: boolean; onToggle: () => void; controls: string; label: ReactNode; openLabel?: ReactNode; variant?: 'link' | 'row'; icon?: ReactNode; className?: string }) {
+export function DisclosureButton({ open, onToggle, controls, label, openLabel, variant = 'link', icon, className, id }: { open: boolean; onToggle: () => void; controls: string; label: ReactNode; openLabel?: ReactNode; variant?: 'link' | 'row'; icon?: ReactNode; className?: string; id?: string }) {
   return (
     <button
       type="button"
+      id={id}
       aria-expanded={open}
       aria-controls={controls}
       onClick={onToggle}

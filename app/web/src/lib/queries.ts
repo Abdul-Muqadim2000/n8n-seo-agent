@@ -3,6 +3,7 @@ import { kiCompetitorsOf, kiGapsOf, kiKeywordsOf, kiOverviewOf, kiWithStatus, ty
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import type {
   AiRankSettings,
+  NavSwitches,
   AiRankShadowWeek,
   AnswerDecision,
   FactAnswer,
@@ -560,6 +561,21 @@ export function useSiteData<P extends keyof DataPages>(orgId: string, siteId: st
     ...opts,
   });
 }
+
+/**
+ * CR26 fix round (review M6): the sidebar's "Off" marks. One small read per website (its monitors row), kept 10 minutes and not re-read on
+ * window focus; never the previous website's answer while the new one loads (no placeholder: nothing is shown as off until it arrives).
+ * Saving the website's settings refreshes it (the save invalidates every ['site', id] key).
+ */
+export const navSwitchesQuery = (orgId: string, siteId: string, enabled: boolean) => ({
+  queryKey: qk.siteData(siteId, 'switches'),
+  queryFn: () => api<{ monitors: NavSwitches | null }>(`/api/orgs/${orgId}/sites/${siteId}/data/switches`),
+  enabled,
+  retry: noRetryOn4xx,
+  staleTime: 10 * 60_000,
+  refetchOnWindowFocus: false,
+});
+export const useNavSwitches = (orgId: string, siteId: string, enabled: boolean) => useQuery(navSwitchesQuery(orgId, siteId, enabled));
 
 /** AIR (2026-11-06): the AI-ranking trial beside the current plan, week by week. Platform admins only (the server answers 403 to anyone else). */
 export const useAiRankShadow = (orgId: string, siteId: string, enabled: boolean) =>
@@ -1584,7 +1600,7 @@ export const useRevertVersion = (orgId: string, reportId: string) => useReviewMu
 export const useFinalizePage = (orgId: string, reportId: string) => useReviewMutation<void>(orgId, reportId, () => ({ method: 'POST', path: '/finalize' }));
 /** W0-B (D2): the client's reason for publishing a page beside the website's page for the same search; null takes it back. */
 export const useDuplicateDecision = (orgId: string, reportId: string) =>
-  useReviewMutation<{ choice: 'differs' | null; reason?: string }>(orgId, reportId, (b) => ({ method: 'PUT', path: '/decision', body: b }));
+  useReviewMutation<{ choice: 'differs' | 'update' | null; reason?: string; url?: string }>(orgId, reportId, (b) => ({ method: 'PUT', path: '/decision', body: b }));
 export const useApprovePage = (orgId: string, reportId: string) =>
   useReviewMutation<{ versionReportId?: string }>(orgId, reportId, (b) => ({ method: 'POST', path: '/approve', body: b ?? {} }));
 

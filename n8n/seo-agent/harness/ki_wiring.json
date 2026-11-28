@@ -699,6 +699,11 @@
     "Load Site Metrics (KI)"
    ]
   ],
+  "Load Index Pages (KI)": [
+   [
+    "KI Plan"
+   ]
+  ],
   "Load KI Cache": [
    [
     "Load KI Competitors"
@@ -781,7 +786,7 @@
   ],
   "Load Site Metrics (KI)": [
    [
-    "KI Plan"
+    "Load Index Pages (KI)"
    ]
   ],
   "Manual Run": [
@@ -1463,6 +1468,7 @@
   "Load AI Answers (KI)",
   "Load AI Visibility (KI)",
   "Load Content Log (KI)",
+  "Load Index Pages (KI)",
   "Load KI Cache",
   "Load KI Competitors",
   "Load KI Gaps",

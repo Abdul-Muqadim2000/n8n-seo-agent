@@ -33,14 +33,18 @@ const homePA = SM.siteUrl(model || { domain: item.domain || '' }, '/').replace(/
 const page_action = kw ? { ...SP.pageAction({ keyword: kw, market: S0(item.country), home: homePA, domain: item.domain || '', ladder_id: item.ladder_id, ladder_rung: item.ladder_rung,
   ladder_target_url: item.ladder_target_url, existing_page_url: item.existing_page_url, pages: model ? SM.pages(model) : [], logs: logRows || [], ladders: ladRows || [], settings: setRows || [], choice: item.page_choice,
   // CR23 fix round (REVIEW_ENGINE H2 / H3): an AI question run may improve the page of the search it asks about (SP.mayRefresh's question rule); any other run only its own search's page
-  source: item.ai_target && typeof item.ai_target === 'object' ? 'ai' : '' }),
+  source: item.ai_target && typeof item.ai_target === 'object' ? 'ai' : '',
+  // LR28 E review H2: only a fully automatic run may move to a page that is stronger for this search (a page a person named is kept)
+  automatic: /^(cadence|ladder|tracker|casestudy|audit):/.test(S0(item.client_ip).toLowerCase()) }),
   read: { ladders: ladRows !== null, logs: logRows !== null, pages: !!model }, applied: false } : null;
 const takePA = !!page_action && writesPA;
 const pageFields = !takePA ? {} : (() => { const o = {}; page_action.applied = true;
   if (page_action.action === 'improve' && !S0(item.existing_page_url)) { o.existing_page_url = page_action.existing_url; o.existing_page_source = page_action.source; }
   // REVIEW_ENGINE H2 b: a named page another search owns is not rewritten: the run writes a page of its own and says why (the app warned)
   else if (page_action.owner_refused && S0(item.existing_page_url) && page_action.action === 'new') { o.existing_page_url = ''; o.existing_page_source = ''; o.existing_page_refused = page_action.owner_refused; }
-  else if (page_action.action === 'improve' && S0(item.existing_page_url) && LRU.urlKey(page_action.existing_url) !== LRU.urlKey(S0(item.existing_page_url))) { o.existing_page_url = page_action.existing_url; o.existing_page_source = 'named'; }   // a named copy / a page merged into another: the kept page is improved
+  // LR28 E (section 212): the page the caller named is not the page for this search by the last check's rule, another live page is: that page
+  // is improved at its own address (page_action.search_page says which and why), the named page stays as it is
+  else if (page_action.action === 'improve' && S0(item.existing_page_url) && LRU.urlKey(page_action.existing_url) !== LRU.urlKey(S0(item.existing_page_url))) { o.existing_page_url = page_action.existing_url; o.existing_page_source = page_action.source === 'search_page' ? 'search_page' : 'named'; if (page_action.search_page) o.existing_page_planned = S0(item.existing_page_url); }   // a named copy / a page merged into another: the kept page is improved
   else o.existing_page_source = S0(item.existing_page_url) ? 'named' : '';
   if (S0(item.ladder_id) && page_action.url && LRU.urlKey(page_action.url) !== LRU.urlKey(item.ladder_target_url)) { o.ladder_target_url = page_action.url; o.ladder_target_url_planned = S0(item.ladder_target_url); }
   return o; })();

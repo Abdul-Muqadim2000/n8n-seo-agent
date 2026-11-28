@@ -1,5 +1,6 @@
 import {
   AUTOMATIONS,
+  SP,
   formatPercent,
   HOLD_THRESHOLD,
   holdTitle,
@@ -11,6 +12,7 @@ import {
   aiPulseQuestions,
   estimateAiPanelCost,
   nextScheduledRun,
+  skipsCycleDay,
   // G12 / G29 (2026-10-13, FIX_PLAN): the ladder's chart marks, its page-change readings and the lineage of its numbers
   buildAnnotations,
   pageChangeTests,
@@ -35,6 +37,7 @@ import {
   type AutopilotRowId,
   type MonitorsRow,
   type AutomationStatus,
+  type CycleIntent,
   type AiTargetRow,
   type PageWatchRow,
   type ContentLogRow,
@@ -259,6 +262,20 @@ export function cycleRunning(jobs: CycleJobRow[], currentKey: string): PipelineD
   return jobs
     .filter((j) => String(j.cycle_key) === currentKey && (j.status === 'starting' || j.status === 'running') && AUTOMATIONS.some((a) => a.schedule.kind === 'cycle' && a.schedule.job === j.job))
     .map((j) => ({ automation: AUTOMATIONS.find((a) => a.schedule.kind === 'cycle' && a.schedule.job === j.job)!.id, startedAt: String(j.started_at || j.updated_at) }));
+}
+
+/**
+ * LR28-U (client report 2026-11-28, issue 3: "like all the features are running"): what runs now FOR THIS WEBSITE. A check counts only
+ * while it is on here, and one scheduled execution covers every website, so the daily AI pulse running on this website's own cycle day
+ * (when it skips this website, Pulse_Plan.js) is not "running now" here. One rule with the schedule (`skipsCycleDay`).
+ */
+export function runningForSite(running: PipelineData['running'], automations: Pick<AutomationStatus, 'id' | 'state'>[], intent: CycleIntent | null | undefined): PipelineData['running'] {
+  return running.filter((r) => {
+    if (!automations.some((a) => a.id === r.automation && a.state === 'on')) return false;
+    const info = AUTOMATIONS.find((a) => a.id === r.automation);
+    const at = Date.parse(r.startedAt);
+    return !(info && Number.isFinite(at) && skipsCycleDay(info.schedule, at, intent));
+  });
 }
 
 /** R104: the pulse's last run is its row's own `checked_at`, never a time made up from the date (it read 06:30 for an 11:11 fire). */
@@ -677,6 +694,26 @@ export async function airCacheRowsFor(mode: unknown, siteId: string, read: (key:
   return [...protect, ...kill].filter((r) => r && typeof r === 'object');
 }
 
+/** CR26 (client report 2026-11-26, I2): every address we published or improved (content log), with the engine's settle rule's answer
+ *  (SP.settle: 28 days and Google's crawl after the change, at most 56, by address and any keyword), kept only while it settles. The write
+ *  form warns with it before a manual run changes such a page again; one entry per address. */
+export function settlingPagesOf(logs: readonly object[], ladders: readonly object[], indexRows: readonly object[], now: number = Date.now(), consolidation: Parameters<typeof SP.settle>[1]['consolidation'] = null): { url: string; until: string; since: string; why: string; changedBy: string }[] {
+  const key = (u: string) => u.toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  const urls = new Map<string, string>();
+  for (const l of logs as Record<string, unknown>[]) {
+    for (const u of [l.published_url, l.existing_page_url]) {
+      const s = String(u ?? '').trim();
+      if (/^https?:\/\//i.test(s) && !urls.has(key(s))) urls.set(key(s), s);
+    }
+  }
+  const out: { url: string; until: string; since: string; why: string; changedBy: string }[] = [];
+  for (const url of urls.values()) {
+    const st = SP.settle(url, { logs, ladders, index_rows: indexRows, now, consolidation });   // CR26 final round (N6): the bundle's consolidation
+    if (st.settling) out.push({ url, until: st.until, since: st.since, why: st.why, changedBy: st.changed_by });
+  }
+  return out;
+}
+
 async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: PipelineData; ladders: LadderBuild; rows: { logs: ContentLogRow[]; queries: QueryRow[]; audits: AuditPoint[] } }> {
   const d = site.domain;
   const sid = n8nSiteId(d);
@@ -712,6 +749,9 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
     // CR17 (Q3): the client's own permanent redirects, for the AI-question page list (the same list as the AI visibility page's)
     siteRows<PageWatchRow>('pageWatch', d, { max: 200 }).catch(() => [] as PageWatchRow[]),
   ]);
+  // CR26 fix round (REVIEW_APP M5): the settle rule's Google facts, from the bundle's one bounded read (shared with the recommendations);
+  // late = none for this load (the 28-day floor)
+  const settleIndexRows: readonly object[] = x.settleSrc?.indexRows ?? x.indexing?.settle ?? [];
   // AIR (2026-11-06, P6): a website whose AI ranking is `on` has the kind-'air' cache rows (kill switch, protect list) read for the cadence mirror;
   // any other website reads nothing more and plans exactly as before
   // FX-C RC-10: read by key (this website's protect list and the kill switch), never the first 50 kind-'air' rows of every website
@@ -916,6 +956,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       aiTargets,
       aiPagesPerMonth: aiQuotaOf((monRows[0] ?? null) as Parameters<typeof aiQuotaOf>[0]),
       pages: sitePages,
+      indexRows: settleIndexRows as unknown as Record<string, unknown>[],   // CR26 fix round (M5): the bundle's one bounded read
       services: servicesOf(engineSite, site.services),
       // F-KW: what the client said they sell (the app's "What do you sell?" and the engine row's declared_services), the menu pages, the
       // earlier cadence runs (R-K7 counts ladder starts from the previous one)
@@ -1020,7 +1061,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
   ];
 
   // ---------- keyword ladders: cards, Needs you, this week ----------
-  const runningHere = [...running, ...cycleRunning(cyc.jobs, String(cyc.row?.current_key ?? ''))].filter((r) => automations.some((a) => a.id === r.automation && a.state === 'on'));
+  const runningHere = runningForSite([...running, ...cycleRunning(cyc.jobs, String(cyc.row?.current_key ?? ''))], automations, intent);
   // the last Monday run said the pile-up guard held, and nothing was published since
   const lastAt = cadenceReport?.report.receivedAt ?? '';
   const lastRunPileup =
@@ -1103,6 +1144,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
     })(),
     ladders: ladderSummaries(ladders, build.existingPages, inactiveLadders),
     ownedPages: ownedPagesOf(ladders, logs, inactiveLadders, site.country ?? ''),   // CR23 D9 + R3: the pages that belong to a search (the form's "your page for S" warning), in the website's market
+    settlingPages: settlingPagesOf(logs, ladders, settleIndexRows, Date.now(), x.settleCons ?? null),   // CR26 (I2): the write form's "give Google time" warning
     ladderCards: build.cards,
     needsYou,
     thisWeek,

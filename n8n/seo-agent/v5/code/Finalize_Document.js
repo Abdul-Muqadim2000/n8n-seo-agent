@@ -82,7 +82,10 @@ if (score != null && Number.isFinite(Number(score))) facts.push('<span>Grade ' +
 const rows = [];
 if (title && title !== h1Text) rows.push(['Title in search results', title]);
 if (desc) rows.push(['Search description', desc]);
-if (target) rows.push(['Publish it at', target + ' (an update of the page there now)']);
+// CR26 fix round (M2): an improve run's final version names the page it replaces, by its full address, and says not to create a new page
+const upd = M.update && /^https?:\/\//i.test(S(M.update.url)) ? M.update : null;
+if (upd) rows.push(['Publish it at', S(upd.url) + ' (an update of the page there now)'], ['This version', S(M.update_line) || ('This is a new version of ' + S(upd.url) + '. Replace that page\'s text; do not create a new page.')]);
+else if (target) rows.push(['Publish it at', target + ' (an update of the page there now)']);
 else if (slug) rows.push(['Planned address', '/' + slug.replace(/^\/+/, '')]);
 const header = '<header class="final">'
   + '<p class="kicker">Final version</p>'

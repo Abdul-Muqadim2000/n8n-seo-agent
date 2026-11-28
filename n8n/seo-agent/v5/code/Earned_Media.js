@@ -64,9 +64,20 @@ for (const p of plans) {
     // the AI visibility run named it among the businesses AI recommends instead, and the Link Builder refused it). The Link Builder's
     // exemption is for a SERP-only rival (a publisher that outranks you), which this set does not hold. A site that sells your category
     // by its own title or address (RV.providerOf: "ERPNext Implementation Partner", "Odoo Implementation") is a competitor here too.
+    // CR26-R (section 209): the one rule of who may be pitched (CMP.pitchTarget): a competitor's own list of your category, a business AI names as
+    // one like yours, a regulator's rulebook, the platform you build on or a software maker is never a place to ask for a mention
+    const pt = CMP.pitchTarget({ host: e.host, url: e.url, title, ctx: roleCtx, named: [...rivals] });
     const sells = rivalOf(e.host) ? '' : (OK.isGov(e.host) ? '' : RV.providerOf({ domain: e.host, title, url: e.url, topics: p.topics || [], services: p.services || [] }));
-    const rival = rivalOf(e.host) || !!sells;
-    if (rival) { const [t2, a2] = ACTION.competitor(business, e.host); return { ...e, kind: 'competitor', rival: true, rival_why: sells ? 'it sells what you sell: ' + sells : 'a business AI recommends instead of you', title, mentions_us, competitors_named: named, contact_email, contact_url, fetch_status, action: a2, action_type: t2, value: Math.round(10 * e.citations * (1 + e.engines.length / 2) * 0.3) / 10 }; }
+    const ptRival = pt.code === 'competitor' || pt.code === 'competitor_list';
+    const rival = rivalOf(e.host) || !!sells || ptRival;
+    if (!rival && (pt.code === 'authority' || pt.code === 'your_platform' || pt.code === 'software')) {
+      const a3 = pt.code === 'authority' ? 'An official page AI trusts here (' + e.host + '): cite it on your page for this question; a rulebook or a law lists nobody'
+        : 'A page of ' + e.host + ' (' + pt.why + ') is cited here: cite it on your page for this question';
+      // a regulator page keeps its kind's step type, so the gates below still say why nothing is drafted (government site / handed to the Link Builder)
+      if (pt.code === 'authority') return { ...e, kind: 'official', title, mentions_us, competitors_named: named, contact_email, contact_url, fetch_status, action: a3, action_type: (ACTION[e.kind] || ACTION.article)(business, e.host)[0], value, no_pitch: pt.why };
+      return { ...e, kind: 'maker', title, mentions_us, competitors_named: named, contact_email, contact_url, fetch_status, action: a3, action_type: 'content', value: Math.round(10 * e.citations * (1 + e.engines.length / 2) * 0.3) / 10, no_pitch: pt.why };
+    }
+    if (rival) { const [t2, a2] = ACTION.competitor(business, e.host); return { ...e, kind: 'competitor', rival: true, rival_why: sells ? 'it sells what you sell: ' + sells : ptRival && !rivalOf(e.host) ? pt.why : 'a business AI recommends instead of you', title, mentions_us, competitors_named: named, contact_email, contact_url, fetch_status, action: a2, action_type: t2, value: Math.round(10 * e.citations * (1 + e.engines.length / 2) * 0.3) / 10 }; }
     return { ...e, title, mentions_us, competitors_named: named, contact_email, contact_url, fetch_status, action, action_type: type, value };
   }).sort((a, b) => b.value - a.value);
   // prospects (type ai_source, one row per site + domain): the exact page, what it names, the action; drafts for the 3 most valuable new ones
@@ -99,7 +110,7 @@ for (const p of plans) {
         || (!OK.accredited(p.accreditation) && OK.accreditedList(e.title + ' ' + e.url) ? 'a list of accredited / approved providers: you get on it by applying with the accreditation, and the facts on file do not say you hold one' : ''));
     if (blocked) row.note = String(blocked).slice(0, 300);
     if (kept.superseded && !blocked) row.note = (DRAFTS.reason + '; ' + row.note).slice(0, 300);   // P34-1: the owner is told the old pitch was withdrawn, not shown it again
-    if (!won && !blocked && !kept.outreach_body && outreachKind && !['won', 'declined', 'contacted'].includes(String(old.status || '')) && jobs.length < 3)
+    if (!won && !blocked && !e.no_pitch && !kept.outreach_body && outreachKind && !['won', 'declined', 'contacted'].includes(String(old.status || '')) && jobs.length < 3)
       jobs.push({ n: jobs.length + 1, prospect_domain: e.host, kind: e.kind, action_type: e.action_type, url: e.url, title: e.title, question: e.questions[0] || '', competitors_named: e.competitors_named, engines: e.engines });
     if (blocked) e.no_draft = String(blocked).slice(0, 160);
   }

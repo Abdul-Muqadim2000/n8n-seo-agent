@@ -32,7 +32,7 @@ from ladder_common import (DT_TYPE, DT_VERSION, dt_create_params, dt_insert_para
                            dt_upsert_params_keys, dt_update_params, dt_delete_where_params, read_v5,
                            MONITORS_TABLE, CACHE_TABLE, CACHE_COLS, SITES_TABLE, QUERY_TABLE, LADDER_TABLE, AI_VIS_TABLE, AI_ANSWERS_TABLE, PAGES_TABLE, LOG_TABLE, METRICS_TABLE,
                            KI_RUNS_TABLE, KI_RUNS_COLS, KI_COMP_TABLE, KI_COMP_COLS, KI_KW_TABLE, KI_KW_COLS, KI_GAPS_TABLE, KI_GAPS_COLS,
-                           RUN_LEDGER_TABLE, RUN_LEDGER_COLS, monitor_ledger_js, LEDGER_EST, ledger_mainline, freeze_ids)
+                           RUN_LEDGER_TABLE, RUN_LEDGER_COLS, monitor_ledger_js, LEDGER_EST, ledger_mainline, freeze_ids, INDEX_PAGES_TABLE)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 V5 = os.path.join(HERE, 'v5'); OUT = os.path.join(HERE, 'workflows'); CODE = os.path.join(HERE, 'harness', 'code_v4')
@@ -79,6 +79,7 @@ KIT_SRC = {
     'KWI': read_v5('code/_kw_inputs.js').rstrip('\n'),         # optional for KI (KWI.shapeOf: page shapes), inlined so every node types pages alike
     'SM': read_v5('code/_site_model.js').rstrip('\n'),
     'LRU': read_v5('code/_ladder_rules.js').rstrip('\n'),   # KI-ONEURL: the ladder rules (one search, one page; copies) for the page action
+    'SP': read_v5('code/_site_pages.js').rstrip('\n'),     # CR26 fix round (section 210, M4): SP.settle in Research Result only (one settle rule)
     'COUNTRIES': "// ---- countries: copied from the main workflow's Normalize Input by build_ki.py (DataForSEO location code = 2000 + ISO numeric) ----" + _COUNTRIES.group(0),
     'KIW': read_v5('code/_ki_io.js').rstrip('\n').replace('__KI_QUOTE__', json.dumps(QUOTE, sort_keys=True)).replace('__KI_COLS__', json.dumps(KI_COLS)),
 }
@@ -89,7 +90,7 @@ assert '__KI_' not in KIT_SRC['KIW'], 'a placeholder is left in _ki_io.js'
 # 17.5 MB and production's n8n refused the PUT (413 Payload Too Large, limit 16 MiB). Whole-line // comments carry no code, so they are
 # dropped from the INLINED copies here (the kit files keep them), by the one rule in kit_inline.py that gate_lint / state_lint also know.
 import kit_inline
-for _k in ('FIT', 'CMP', 'KWI', 'RT', 'SC', 'SU', 'KI'):
+for _k in ('FIT', 'CMP', 'KWI', 'RT', 'SC', 'SU', 'KI', 'SP'):   # CR26 fix round: SP too (Research Result)
     _code = kit_inline.code_lines(KIT_SRC[_k])
     if _code:
         KIT_SRC[_k] = _code
@@ -97,7 +98,7 @@ for _k in ('FIT', 'CMP', 'KWI', 'RT', 'SC', 'SU', 'KI'):
 KI_KIT = '_ki.js'
 BASE_KITS = ['FIT', 'CMP', 'KWI', 'RT', 'SC', 'SU', 'KI', 'KIW']
 def kits_for(names):
-    order = ['COUNTRIES', 'FIT', 'CMP', 'KWI', 'SM', 'LRU', 'RT', 'SC', 'SU', 'KI', 'KIW']
+    order = ['COUNTRIES', 'FIT', 'CMP', 'KWI', 'SM', 'LRU', 'SP', 'RT', 'SC', 'SU', 'KI', 'KIW']
     return '\n'.join(KIT_SRC[k] for k in order if k in names)
 RAW = {}   # file -> the node's own code (before the kits), for the name check below
 def src(f, kits=(), sub=None):
@@ -172,7 +173,9 @@ LOADS = [('Load KI Cache', dt_get_all_where_params(CACHE_TABLE, [('kind', 'eq', 
          ('Load Pages (KI)', dt_get_all_where_params(PAGES_TABLE, [('site_id', 'eq', G('site_id'))])),
          # FX-L H4: the content runs the keyword check advised against (AVOID); FX-L M2: the property's own 28-day impressions total
          ('Load Content Log (KI)', dt_get_all_where_params(LOG_TABLE, [('domain', 'eq', G('domain'))])),
-         ('Load Site Metrics (KI)', dt_get_all_where_params(METRICS_TABLE, [('site_id', 'eq', G('site_id'))]))]
+         ('Load Site Metrics (KI)', dt_get_all_where_params(METRICS_TABLE, [('site_id', 'eq', G('site_id'))])),
+         # CR26 fix round (section 210, REVIEW_ENGINE M4 / L4): Index coverage's rows of this site, so SP.settle waits for Google's crawl here too
+         ('Load Index Pages (KI)', dt_get_all_where_params(INDEX_PAGES_TABLE, [('site_id', 'eq', G('site_id'))]))]
 for i, (nm, params) in enumerate(LOADS):
     node(nm, DT_TYPE, DT_VERSION, params, at(11 + i, 1), **LOAD)
 code('KI Plan', src('KI_Plan.js'), at(19, 1), executeOnce=True)
@@ -299,7 +302,7 @@ for _r in range(1, QUEUE_ROUNDS + 1):
 gated_step('Research SERP Fallback', 'Any Research SERPs Live?', 'Run Research SERPs Live', 'Research SERP Picture', 10, 46 + 2 + 4 * QUEUE_ROUNDS, batch=10, interval=100)
 GATED.append(('Run Research SERPs Live', 'keyword results pages the queue did not return (read live)', 'request'))
 code('Research Traffic Requests', src('KI_Research_Traffic_Requests.js'), at(50, 6), executeOnce=True)
-code('Research Result', src('KI_Research_Result.js', ['SM', 'LRU']), at(54, 6), executeOnce=True)
+code('Research Result', src('KI_Research_Result.js', ['SM', 'LRU', 'SP']), at(54, 6), executeOnce=True)
 # KI-JUDGE (2026-11-12, docs/keyword-intel-2026-11-08/fixes/JUDGE.md): Claude Opus 5.5 reads every kept search with its top results and
 # says who is searching (measured offline: 89.9% right on searches the word rules were never tuned on, 94% of the right ones kept). One
 # Messages call per 40 searches, six at a time; no node-level retry (a re-sent call is billed again): the retry plan re-sends only calls with

@@ -138,7 +138,11 @@ LOG_COLS = [('site_id', 'string'), ('domain', 'string'), ('keyword', 'string'), 
             ('existing_page_source', 'string'),
             # CR23 (2026-11-23, PLAN D4 / D5, package E2): the live page's own <title> and main heading when it was recorded published (Publish Check,
             # publish detection), so every duplicate check reads OUR page by its title the day it goes live. '' on rows from before.
-            ('published_title', 'string'), ('published_h1', 'string')]
+            ('published_title', 'string'), ('published_h1', 'string'),
+            # CR26 final round (2026-11-27, REVIEW_VERIFY N3, owner decision L9): "Keep it as a separate page" on the publish check: the page this
+            # one stands beside by the client's choice. SP.consolidation (engine + app) never pairs the two (no redirect step, now or later). ''
+            # on every other row.
+            ('kept_separate_from', 'string')]
 TRENDS_COLS = [('site_id', 'string'), ('domain', 'string'), ('keyword', 'string'), ('checked_at', 'string'), ('period_end', 'string'), ('direction', 'string'), ('change_pct', 'number'), ('peak_date', 'string'),
                ('latest', 'number'), ('average', 'number'), ('rising', 'string'), ('top', 'string')]
 CADENCE_COLS = [('site_id', 'string'), ('domain', 'string'), ('pages_per_week', 'number'), ('status', 'string'), ('updated_at', 'string'), ('request_id', 'string')]

@@ -64,8 +64,9 @@ export interface RecRule {
   kpi?: true;
   /** a fact makes it urgent (someone waits for an answer, a written page is not live): it may stay High on a rule-only score */
   urgent?: true;
-  /** what one card is about: a page (`page:`), an AI question (`aiq:`), a linking site (`link:`), a search (`kw:`), or the item itself */
-  issue: 'page' | 'question' | 'link' | 'search' | 'self';
+  /** what one card is about: a page (`page:`), an AI question (`aiq:`), a linking site (`link:`), a search (`kw:`), or the item itself;
+   *  `host`: the website the item names (CR26-R: "Get featured on rixdigi.com" is about rixdigi.com, keyed `link:<host>` like a lost link from it) */
+  issue: 'page' | 'question' | 'link' | 'search' | 'self' | 'host';
   /** the source's name for "Also reported by" */
   source: string;
 }
@@ -121,6 +122,15 @@ export const REC_RULES: readonly RecRule[] = [
   { prefix: 'engine:site_tracker', why: 'The weekly site report found this in your Search Console and rank data.', how: { text: 'Use the button on the card.', guide: 'improve-ranking-page' }, check: C.search, issue: 'search', source: 'the weekly site report' },
   { prefix: 'engine:rank_tracker', why: 'The rank check found the next step for this keyword ladder.', how: { text: 'Use the button on the card.', guide: 'your-weekly-cycle' }, check: C.rank, issue: 'search', source: 'the weekly rank check' },
   { prefix: 'engine:ai_visibility', why: 'AI answers this buyer question without naming you.', how: { text: 'Write or improve the page that answers it.', guide: 'ai-answer-page' }, check: C.aiTarget, issue: 'question', source: 'the AI visibility check' },
+  // CR26-R (client report 2026-11-26, I4): one rule per kind of AI visibility item. Every kind used to read "Write or improve the page that
+  // answers it" with a check that follows a page, so "Get featured on <site>" read as a content task that could never be confirmed. The
+  // places themselves pass the one host rule (CMP.pitchTarget) before they reach a card (ai-source-items.ts).
+  { prefix: 'engine:ai_visibility:pr', why: 'AI answers lean on this page, and it does not name you.', how: { text: 'Send the pitch for this site: ask to be named on the page AI reads.', guide: 'link-pitches' }, check: C.pitches, issue: 'host', source: 'the AI visibility check' },
+  { prefix: 'engine:ai_visibility:media', why: 'AI answers quote this news site for your topics.', how: { text: 'Offer its editors an expert comment, data or a client story.', guide: 'ai-rank-earned-mention' }, check: C.pitches, issue: 'host', source: 'the AI visibility check' },
+  { prefix: 'engine:ai_visibility:directory', why: 'AI assistants lean on this directory when they recommend providers.', how: { text: 'Create or complete your profile there and ask clients for reviews.', guide: 'ai-rank-directory-profile' }, check: C.link, issue: 'host', source: 'the AI visibility check' },
+  { prefix: 'engine:ai_visibility:official', why: 'AI answers cite this official list of approved providers.', how: { text: 'Apply to be listed if you hold what the list asks for.', guide: 'ai-rank-directory-profile' }, check: C.link, issue: 'self', source: 'the AI visibility check' },
+  { prefix: 'engine:ai_visibility:platform', why: 'AI answers cite posts on these platforms for your topics.', how: { text: 'Post a short answer or article there under your company name.', guide: 'ai-rank-earned-mention' }, check: null, kpi: true, issue: 'self', source: 'the AI visibility check' },
+  { prefix: 'engine:ai_visibility:entity', why: 'Some AI assistants asked about you by name do not know your business.', how: { text: 'Complete the business profile and keep your name, address and phone the same everywhere.', guide: 'business-profile' }, check: C.connection('the business profile'), issue: 'self', source: 'the AI visibility check' },
   { prefix: 'engine:', why: 'A weekly report recommended it.', how: { text: 'Use the button on the card.', guide: 'improve-ranking-page' }, check: C.search, issue: 'search', source: 'a weekly report' },
   // ---- technical ----
   { prefix: 'tech:score-drop', why: 'New issues appeared since the previous audit of the same kind.', how: { text: 'Start with the new critical and high findings.', guide: 'fix-pack' }, check: C.finding, issue: 'self', source: 'the technical audit' },
@@ -151,6 +161,13 @@ export const REC_RULES: readonly RecRule[] = [
   // ---- rankings ----
   { prefix: 'rank:next', why: 'Each written rung adds links and authority for the head keyword.', how: { text: 'The pipeline writes it with the ladder\'s links.', guide: 'your-weekly-cycle' }, check: C.ladder, issue: 'self', source: 'the keyword ladder' },
   { prefix: 'rank:drop', why: 'A keyword that was ranking dropped.', how: { text: 'Check the ranking page and what moved above it, then refresh it.', guide: 'improve-ranking-page' }, check: C.rank, issue: 'search', source: 'the weekly rank check' },
+  // CR26 (client report 2026-11-26, I2): a page we published or improved is given time before anyone asks to change it again (SP.settle)
+  // CR26 final round (REVIEW_VERIFY N4): a page Google cannot use as it is is fixed first; nothing improves its text before that (O1 exception)
+  { prefix: 'pagefix:', why: 'Google cannot use this page as it is, so a new text would not help yet.', how: { text: 'Fix the page on your website first: the card says what we saw. The Indexing page shows when Google reads it again.', guide: 'index-coverage' }, check: C.index, urgent: true, issue: 'page', source: 'our weekly checks' },
+  { prefix: 'engine:rank_tracker:fix_rung', why: 'Google cannot use a page of this ladder as it is, so a new text would not help yet.', how: { text: 'Fix the page on your website first: the card says what we saw.', guide: 'index-coverage' }, check: C.index, urgent: true, issue: 'page', source: 'the weekly rank check' },
+  { prefix: 'engine:rank_tracker:fix_top_page', why: 'Google cannot use a page of this ladder as it is, so a new text would not help yet.', how: { text: 'Fix the page on your website first: the card says what we saw.', guide: 'index-coverage' }, check: C.index, urgent: true, issue: 'page', source: 'the weekly rank check' },
+  { prefix: 'engine:site_tracker:fix_page', why: 'Google cannot use this page as it is, so a new text would not help yet.', how: { text: 'Fix the page on your website first: the card says what we saw.', guide: 'index-coverage' }, check: C.index, urgent: true, issue: 'page', source: 'the weekly site report' },
+  { prefix: 'settle:', why: 'Google needs time to read a page again after it changed.', how: { text: 'Nothing to change before the date on the card. Links to it from your related pages help Google find it sooner.', guide: 'index-add-internal-links' }, check: C.rank, issue: 'page', source: 'our weekly checks' },
   // ---- keyword intelligence ----
   { prefix: 'ki:competitors', why: 'The keyword research compares you with the competitors you choose.', how: { text: 'Choose your competitors.', guide: 'ki-choose-competitors' }, check: C.connection('your chosen competitors'), absentMeansDone: 'Your competitors are chosen.', issue: 'self', source: 'keyword research' },
   { prefix: 'ki:quick-wins', why: 'You already show near the top of Google for these searches.', how: { text: 'Read the quick wins in your keyword research.', guide: 'ki-read-keyword-research' }, check: C.search, issue: 'self', source: 'keyword research' },
@@ -200,6 +217,10 @@ export function issueKeyOf(rec: Pick<Recommendation, 'id' | 'action' | 'evidence
     }
     case 'link':
       return `link:${tail(2).toLowerCase().replace(/^www\./, '')}`;
+    case 'host': {
+      const h = recHostOf(rec.id);
+      return h ? `link:${h}` : rec.id;
+    }
     case 'search': {
       const q = rec.id.startsWith('engine:') ? tail(3) : tail(2);
       return q ? `kw:${normSearch(q)}` : rec.id;
@@ -207,6 +228,13 @@ export function issueKeyOf(rec: Pick<Recommendation, 'id' | 'action' | 'evidence
     default:
       return rec.id;
   }
+}
+
+/** CR26-R: the website an item names (the last address in its id: "engine:ai_visibility:pr:get featured on rixdigi.com" -> rixdigi.com). */
+export function recHostOf(id: string): string {
+  const last = String(id ?? '').toLowerCase().trim().split(/[\s:,]+/).pop() ?? '';
+  const h = last.replace(/^www\./, '');
+  return /^[a-z0-9.-]+$/.test(h) && h.includes('.') && !h.startsWith('.') && !h.endsWith('.') ? h : '';
 }
 
 /** The family's source name, for "Also reported by". */

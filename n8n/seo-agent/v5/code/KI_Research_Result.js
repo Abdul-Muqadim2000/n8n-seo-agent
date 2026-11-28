@@ -96,6 +96,10 @@ for (const r of rows) { const x = byKey[r.kw_key] || {}; r.cluster_id = x.cluste
 const clusters = {};
 for (const r of rows) (clusters[r.cluster_id] = clusters[r.cluster_id] || []).push(r);
 const heads = [];
+// CR26 fix round (M4): ONE settle reading per page, with the run's content log, ladder rows and Index coverage's rows (one read each, this site only)
+const settleMemoK = new Map(); const logsK = all('Load Content Log (KI)').filter(r => r && r.keyword); const ladK = all('Load Ladders (KI)').filter(r => r && r.keyword);
+const idxK = all('Load Index Pages (KI)').filter(r => r && r.url);
+const settleK = (u) => { const k = LRU.urlKey(u); if (!settleMemoK.has(k)) { let st = null; try { st = SP.settle(u, { logs: logsK, ladders: ladK, index_rows: idxK, now }); } catch (e) { st = null; } settleMemoK.set(k, st || { settling: false }); } return settleMemoK.get(k); };
 // KI-ONEURL: the clusters take their pages in score order, so the strongest search keeps a page and a weaker one with other words gets its own
 const headOf = (mem) => mem.find(r => r.is_head) || mem[0];
 const order = Object.entries(clusters).sort(([, a], [, b]) => (N(headOf(b).score_mid) || 0) - (N(headOf(a).score_mid) || 0) || headOf(a).kw_key.localeCompare(headOf(b).kw_key));
@@ -105,7 +109,11 @@ for (const [id, mem] of order) {
   if (pa.page_url && (pa.action === 'refresh' || pa.action === 'list') && !pa.shared) siteCtx.owners.push({ url: pa.page_url, keyword: head.keyword, supporting: mem.map(r => r.keyword).join(','), by: 'cluster' });
   const cannibal = (pa.cannibal || []).length ? { pages: pa.cannibal, why: pa.cannibal.length + ' of your pages get impressions for the searches of this cluster: one should be the page, the others link to it' } : null;
   for (const r of mem) { r.page_action = pa.action; r.page_url = pa.page_url || ''; r.cannibal = cannibal; r.list_hosts = pa.list_hosts || []; }
-  heads.push({ ...head, cluster_id: id, head: head.keyword, members: mem.length, page_action: pa.action, page_url: pa.page_url || null, list_hosts: pa.list_hosts || [], _gate: head.gate, _why: pa.reason });
+  // CR26 fix round (REVIEW_ENGINE L4 / M4): a refresh of a page that settles after we published or improved it is not offered yet (SP.settle,
+  // the same inputs as the Rank Tracker and the Content Cadence); the reason says until when, and the plan leaves it out
+  const stK = pa.action === 'refresh' && pa.page_url ? settleK(pa.page_url) : null; const holdK = !!stK && stK.settling;
+  heads.push({ ...head, cluster_id: id, head: head.keyword, members: mem.length, page_action: pa.action, page_url: pa.page_url || null, list_hosts: pa.list_hosts || [], _gate: head.gate,
+    _why: pa.reason + (holdK ? '; it changed recently, so Google gets time to read it' + (stK.until ? ' until ' + stK.until : '') + ' before it is improved again' : ''), _settling: holdK ? stK.until || true : false });
 }
 heads.sort((a, b) => (N(b.score_mid) || 0) - (N(a.score_mid) || 0) || (N(b.cluster_demand) || 0) - (N(a.cluster_demand) || 0) || a.head.localeCompare(b.head));
 // ---- striking distance (one definition, KI.striking) ----
@@ -127,14 +135,17 @@ const storedGaps = {}, storedByKw = {}; for (const gr of all('Load KI Gaps').fil
 const inter = c.intersection || null;
 const gapClient = { site_id: p.site_id, domain: p.domain, market: p.market, run_id: p.run_id, now, total_impressions: N(p.site_impressions), gsc_complete: false };
 const gapIn = rows.filter(r => r.gate === 'pass').map(r => ({ ...r, top10: r.gap_top10, serp_read: !!r.serp }));
-const kg = KI.gaps(gapClient, chosen, gapIn, { sample: inter && N(inter.read) != null && N(inter.total) != null ? { n: N(inter.read), m: N(inter.total) } : null }, cfg);
+const kg0 = KI.gaps(gapClient, chosen, gapIn, { sample: inter && N(inter.read) != null && N(inter.total) != null ? { n: N(inter.read), m: N(inter.total) } : null }, cfg);
+// CR26 fix round (M4): a "refresh" gap on a page that settles waits for the next run after its date (never a refresh advised or started meanwhile)
+const kg = kg0.filter(x => !(x.action === 'refresh' && x.action_target && settleK(x.action_target).settling));
+const settlingGaps = kg0.length - kg.length;
 const positionUnread = KI.gapsUnread ? KI.gapsUnread(gapClient, chosen, gapIn, cfg) : 0;
 const gapRows = kg.map(x => { const old = storedGaps[x.gap_id] || storedByKw[KI.key(x.keyword || x.action_target || '')] || {};
   return { ...x, sample_note: x.sample_note ? x.sample_note + ' searches the data provider holds for these competitors' : '', status: ['dismissed', 'started', 'done'].includes(S(old.status)) ? S(old.status) : x.status, created_at: S(old.created_at) || x.created_at }; });
 const gapsSummary = {}; for (const x of gapRows) gapsSummary[x.type] = (gapsSummary[x.type] || 0) + 1;
 // ---- the plan (KI.plan: up to 10 ranked actions; Start creates the existing pipeline item, W2) ----
 // CR17-F (section 196): the picks keep a balance between the client's services (lead services first, none over 40%, every service a place)
-const plan = KI.plan(heads.filter(h => h._gate !== 'fail').slice(0, 30).map(h => ({ ...h, keyword: h.head, score: { score: h.score, low: h.score_low, high: h.score_high, mid: h.score_mid } })), gapRows, cfg, { services: p.services || [], lead: p.lead_services || [] })
+const plan = KI.plan(heads.filter(h => h._gate !== 'fail' && !h._settling).slice(0, 30).map(h => ({ ...h, keyword: h.head, score: { score: h.score, low: h.score_low, high: h.score_high, mid: h.score_mid } })), gapRows, cfg, { services: p.services || [], lead: p.lead_services || [] })
   .map(a => { const o = { action_id: a.action_id, kind: a.kind, title: a.title, why: a.why, target: a.target, credits: N(a.credits) || 0, service: KIW.S(a.service) }; if (a.gap_id) o.gap_id = a.gap_id; if (a.cluster_id) o.cluster_id = a.cluster_id; return o; });
 // ---- rows for seo_ki_keywords (the scored ones, then the gated ones with their reason) ----
 const srcOf = (r) => (r.sources || []).map(x => ({ source: x.source, fetched_at: x.fetched_at, detail: x.detail || '' }));
@@ -159,7 +170,7 @@ const summary = { candidates: N(c.merged) || 0, scored: rows.length, gated: gate
   results_pages_missing: N(sp.missing) || 0, results_pages_bought: N(sp.live) || 0, striking: striking.length, questions: questions.length, gaps: gapRows.length, plan: plan.length,
   go: rows.filter(r => r.gate === 'pass' && r.verdict === 'go').length, months: rows.filter(r => r.gate === 'pass' && r.verdict === 'months').length, hard: rows.filter(r => r.gate === 'pass' && r.verdict === 'hard').length,
   unknown: rows.filter(r => r.gate === 'pass' && r.verdict === 'unknown').length, gated_after_read: rows.filter(r => r.gate === 'fail').length, needs_review: rows.filter(r => r.needs_review).length,
-  strength_measured: siteCtx.refdomains != null ? 1 : 0, gaps_position_unread: positionUnread };
+  strength_measured: siteCtx.refdomains != null ? 1 : 0, gaps_position_unread: positionUnread, gaps_settling: settlingGaps };
 const clustersOut = heads.slice(0, 50).map(h => ({ cluster_id: h.cluster_id, head: h.head, members: h.members, demand: N(h.cluster_demand), stage: h.stage || null, verdict: h.verdict, score: N(h.score), score_low: N(h.score_low), score_high: N(h.score_high), page_action: h.page_action, page_url: h.page_url }));
 return [{ json: { kind: 'keyword_research', status, reason, sections, summary, notes: p.notes || [], kw_rows: kwRows, gap_rows: gapRows.map(x => KIW.shape('KI_GAPS', x)), cache_rows: saveRows, serp_cache_rows: sp.serp_cache_rows || [],
   lists: { clusters: clustersOut, striking, questions, gaps_summary: gapsSummary, plan } } }];

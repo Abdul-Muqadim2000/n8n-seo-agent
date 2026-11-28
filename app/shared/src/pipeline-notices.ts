@@ -178,6 +178,32 @@ export function pipelineNotices(
       const w = pageOwnedWarning(input.keyword ?? '', input.existingPageUrl ?? '', owner);
       out.push({ id: w.id, tone: 'warning', title: w.title, body: w.body, short: w.short, confirm: w.confirm });
     }
+    // CR26 (client report 2026-11-26, I2): the page to improve was published or improved lately and Google is still given time with it
+    // (the engine's settle rule, SP.settle, computed by the server). Every card already waits; a run started by hand warns once, with the
+    // date, and starts after a tick: changing the page again now restarts Google's wait and nobody can tell what the last change did.
+    const settling = input.existingPageUrl ? (data.settlingPages ?? []).find((p) => urlKey(p.url) === urlKey(input.existingPageUrl ?? '')) : undefined;
+    // CR26 fix round (app review L1): a page that holds a new version written and not live yet has no end date (SP.settle: changed_by
+    // refresh_written, until ''): its title said "... until " with nothing after it
+    // a new version written and not live yet (CR26 fix round: it now carries its 56-day end date, so the reason decides, not an empty date)
+    if (settling && (settling.changedBy === 'refresh_written' || !settling.until)) {
+      out.push({
+        id: `settle:${urlKey(settling.url)}`,
+        tone: 'warning',
+        title: `A new version of ${shortUrl(settling.url)} is already written`,
+        body: `${settling.why} Publish that version first, or finish it if it needs your edits, so one change at a time reaches Google and you can see what each one did.`,
+        short: 'A new version is already written',
+        confirm: 'Improve it anyway',
+      });
+    } else if (settling) {
+      out.push({
+        id: `settle:${urlKey(settling.url)}`,
+        tone: 'warning',
+        title: `Give Google time with ${shortUrl(settling.url)} until ${f.day(settling.until)}`,
+        body: `${settling.why} Changing it again now starts that wait over, and nobody can tell what the last change did. If you change it anyway, the new version is measured from the day it goes live.`,
+        short: 'The page is still settling in Google',
+        confirm: 'Improve it anyway',
+      });
+    }
     if (done && !rewrite && input.existingPageUrl && done.status === 'published' && done.publishedUrl) {
       // CR23: this run improves ANOTHER page of the same search, it writes no second page; the two live pages still compete
       out.push({

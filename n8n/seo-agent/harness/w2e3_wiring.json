@@ -323,6 +323,12 @@
     "operation": "get",
     "table": "seo_cycles"
    },
+   "Load Index Pages (Growth)": {
+    "filters": null,
+    "mapping": null,
+    "operation": "get",
+    "table": "seo_index_pages"
+   },
    "Load Index Pages (Rank)": {
     "filters": {
      "conditions": [
@@ -2740,7 +2746,7 @@
      [
       {
        "index": 0,
-       "node": "AI Plan",
+       "node": "Load Link Outreach (AI)",
        "type": "main"
       }
      ]
@@ -2752,6 +2758,17 @@
       {
        "index": 0,
        "node": "Load Monitors",
+       "type": "main"
+      }
+     ]
+    ]
+   },
+   "Load Link Outreach (AI)": {
+    "main": [
+     [
+      {
+       "index": 0,
+       "node": "AI Plan",
        "type": "main"
       }
      ]
@@ -4171,6 +4188,25 @@
     "mapping": null,
     "operation": "get",
     "table": "seo_ladders"
+   },
+   "Load Link Outreach (AI)": {
+    "filters": {
+     "conditions": [
+      {
+       "condition": "={{ (((t) => String(t.site_id || '').trim() || (String(t.domain || '').trim() ? 'site_' + String(t.domain).toLowerCase().trim().replace(/^https?:\\/\\//, '').replace(/^www\\./, '').replace(/[\\/?#].*$/, '').replace(/[^a-z0-9]+/g, '-') : '%'))(Object.assign({}, $('Manual Run').first().json || {}, ($('Manual Run').first().json || {}).body || {}))) === '%' ? 'like' : 'eq' }}",
+       "keyName": "site_id",
+       "keyValue": "={{ ((t) => String(t.site_id || '').trim() || (String(t.domain || '').trim() ? 'site_' + String(t.domain).toLowerCase().trim().replace(/^https?:\\/\\//, '').replace(/^www\\./, '').replace(/[\\/?#].*$/, '').replace(/[^a-z0-9]+/g, '-') : '%'))(Object.assign({}, $('Manual Run').first().json || {}, ($('Manual Run').first().json || {}).body || {})) }}"
+      },
+      {
+       "condition": "eq",
+       "keyName": "status",
+       "keyValue": "not_fit"
+      }
+     ]
+    },
+    "mapping": null,
+    "operation": "get",
+    "table": "seo_link_outreach"
    },
    "Load Link Prospects": {
     "filters": {

@@ -2383,6 +2383,15 @@ export interface IndexingForRecs {
   quality: { url: string; title: string; impressions28d: number }[];
   /** FIX_CONTRACT `ask_google`: pages where a manual "Request indexing" in Search Console is the right next step (at most 5) */
   askGoogle: { url: string; title: string }[];
+  /** CR26 (section 207, contract C1): Google's facts per page for the settle rule (SP.settle: indexed, last crawl, impressions, internal links in,
+   *  the client's own improvement); absent from older servers = the 28-day floor alone */
+  settle?: {
+    url: string; state: string; last_crawl: string; impressions_28d: number | null; linked_n: number | null; linked_by: string; improved_at: string;
+    /** CR26 final round (REVIEW_VERIFY N1): every other field SP.settle reads, so the app and the engine answer alike for one page: where the
+     *  client's improvement went live ('' = this address), our last read of the page (after the change only: a 4xx/5xx, noindex or robots.txt
+     *  block = needs a fix, never "give Google time"), Index coverage's action (leave_out = kept out on purpose) and the page's title (copy test) */
+    improved_to?: string; fetch_at?: string; http_status?: number | null; noindex?: string; robots_ok?: string; action?: string; title?: string;
+  }[];
 }
 
 // ---------------------------------------------------------------- the sitemap step (X5, A14)

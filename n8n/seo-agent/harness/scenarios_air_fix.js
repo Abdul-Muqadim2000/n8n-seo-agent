@@ -138,9 +138,10 @@ module.exports = async (ctx) => {
     check('a page read with no visible date: "no visible update date", never "90+ days"', /no visible update date/.test(t(1).reason) && !/90\+/.test(t(1).reason) && t(1).status === 'queued', JSON.stringify(t(1)));
     check('a page whose date is 200 days old: "not updated in 90+ days" with that date', /not updated in 90\+ days \(last date /.test(t(2).reason) && t(2).status === 'queued', JSON.stringify(t(2)));
     check('the content log\'s publish date counts: the same page published again 10 days ago is not "90+ days"', !/90\+/.test(t(3).reason), JSON.stringify(t(3)));
-    // the Content Cadence: a page the agent published in the last 60 days is left to settle like a page it refreshed
+    // the Content Cadence: a page the agent published recently is left to settle like a page it refreshed (CR26 section 207: the one settle rule,
+    // SP.settle by address, replaced the cadence's own 60-day window; CR26S covers its behaviour)
     const cad = fs.readFileSync(path.join(CODE, 'Cadence_Plan.js'), 'utf8');
-    check('the Content Cadence counts a page published in the last 60 days as recently touched (no AI refresh of it)', /F-38 \(AIR P3/.test(cad) && /l\.published_url && l\.published_at && \(at - new Date\(l\.published_at\)\) < 60 \* 864e5\) refreshedRecently\.add/.test(cad));
+    check('the Content Cadence counts a page published recently as settling (no AI refresh of it)', /F-38 \(AIR P3\) \/ CR26/.test(cad) && /refreshedRecently = \{ has: \(u\) => settleHold\(/.test(cad));
   });
 
   // ===================================================================================================================================

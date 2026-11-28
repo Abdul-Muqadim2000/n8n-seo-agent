@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { PenSquare } from 'lucide-react';
-import { aiFormPageType, aiTargetInput, contentReadiness, pageNewInsteadId, readinessPage, separatePageWarning, urlOnHost, type QueueItem, type Site } from '@seo/shared';
+import { aiFormPageType, aiTargetInput, contentReadiness, pageNewInsteadId, readinessPage, separatePageWarning, UPDATE_STEP, urlOnHost, type QueueItem, type Site } from '@seo/shared';
 import { PRICES } from '@/lib/prices';
 import { formatCredits } from '@/lib/credits';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { useOrgCtx, useSiteCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
 import { useSiteData, useStartRun } from '@/lib/queries';
 import { asPageType } from './common';
+import { RungTip } from '@/components/site/PageUpdate';
 
 /** A page to write now: a blog-queue topic or a planned page of a keyword ladder. */
 export interface WriteNowItem {
@@ -181,14 +182,18 @@ export function WriteNowDialog({ item, onClose, note }: { item: WriteNowItem; on
           <div className="flex gap-2">
             <dt className="w-28 shrink-0 text-ink-3">Keyword ladder</dt>
             <dd className="min-w-0 text-ink">
-              {item.ladder.head} · {item.ladder.rung >= 4 ? 'main page' : `rung ${item.ladder.rung}`} (linked to the ladder's other pages)
+              {item.ladder.head} · {item.ladder.rung >= 4 ? 'main page' : `rung ${item.ladder.rung}`}
+              {item.ladder.rung < 4 && <RungTip className="-my-1 ml-0.5" />} (linked to the ladder's other pages)
             </dd>
           </div>
         )}
         {existing && (
           <div className="flex gap-2">
-            <dt className="w-28 shrink-0 text-ink-3">Improves</dt>
-            <dd className="min-w-0 break-all text-ink">{existing}</dd>
+            <dt className="w-28 shrink-0 text-ink-3">New version of</dt>
+            <dd className="min-w-0 break-all text-ink">
+              {existing}
+              <span className="block break-normal text-xs text-ink-3">{UPDATE_STEP}</span>
+            </dd>
           </div>
         )}
       </dl>

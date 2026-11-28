@@ -520,7 +520,7 @@ export function AiPulseReport({ report }: { report: ReportDetail }) {
 }
 
 
-const EARNED_KIND: Record<string, string> = { list: '"Best of" list', article: 'Article', news: 'News', review: 'Review site', forum: 'Forum thread', video: 'Video', social: 'Social post', official: 'Official list', encyclopedia: 'Encyclopedia', competitor: 'Competitor page' };
+const EARNED_KIND: Record<string, string> = { list: '"Best of" list', article: 'Article', news: 'News', review: 'Review site', forum: 'Forum thread', video: 'Video', social: 'Social post', official: 'Official list', encyclopedia: 'Encyclopedia', competitor: 'Competitor page', maker: 'Platform maker page' };
 
 /** v4.12 (AI_GROWTH_SPEC.md): the weekly AI growth loop, done for you, what to do next, earned media, key pages, questions to win. */
 export function AiGrowthReport({ report }: { report: ReportDetail }) {

@@ -86,11 +86,22 @@ const DT = MODEL ? DUP.targets(d.keyword, SM.pages(MODEL), { skip: [...readKeys,
 // client reports 2026-11-16 (INV1 F2 / F3): the blanket exemption of AI pages (184B) is gone. An AI page is checked on its own question's
 // search (the run's keyword) like any page, so a page of the same market that owns that search is a duplicate (techand.ai's AI guide beside
 // the ladder's page for "crm service provider in uae"); a page of another market stays advice (devaicon's UAE question beside its Pakistan page).
-const duplicate_targets = DT.targets;
+// LR28 E (section 212, devaicon content logs 76 / 78 / 79): an improve run is held only by a page that holds the search MORE than the page it
+// improves, by the one rule the plan used (SP.searchHolder: the page Google shows most first, then indexed, then the ladder's page, the title
+// words only as a tie-break; a page another search owns is never "the same search"). A weaker page of the same search is advice (link it,
+// merge it later), a page of another search is not mentioned. A new page keeps the rule as it was.
+const HOLD_OC = (MODEL && improving) ? SP.searchHolder({ keyword: S(d.keyword), improving: (d.existing_page && d.existing_page.url) || d.existing_page_url || '', targets: DT.targets, self: [S(d.ladder_target_url)].filter(Boolean),
+  pages: SM.pages(MODEL), logs: rowsOC('Load Drafts (Run)'), ladders: rowsOC('Load Ladders (Run)'), settings: rowsOC('Load Ladder Settings (Run)'), market: marketOC, source: aiOC ? 'ai' : '' }) : null;   // review L4: the plan's own source value
+// review M1: when the page improved is not a candidate (home, a redirected or gone address, a copy, another search's page) the old rule holds
+const aboveOC = HOLD_OC && HOLD_OC.improving_candidate ? new Set(HOLD_OC.above.map(c => keyOf(c.url))) : null;
+const duplicate_targets = aboveOC ? DT.targets.filter(t => aboveOC.has(keyOf(t.url))) : DT.targets;
 // CR23 (build section 203, PLAN D6): the Publish Check and Page Finalize workflows have no Site Model, so this rule saw no page and said
 // "0 pages for the same search" as if it had looked. Without a page list it now says it did not check, and why (never a silent 0).
 const sameSearchChecked = !!MODEL;
 const duplicate_advice = (DT.other_market || []).map(x => ({ ...x, why: 'other_market' }));
+// LR28 E: the weaker pages of the same search beside the page this run improves (never a hold)
+const weakerOC = HOLD_OC && HOLD_OC.improving_candidate ? DT.targets.filter(t => HOLD_OC.below.some(c => keyOf(c.url) === keyOf(t.url))).map(t => { const c = HOLD_OC.below.find(z => keyOf(z.url) === keyOf(t.url)) || {}; return { ...t, why: 'weaker_same_search', impressions: c.impressions || 0, indexed: !!c.indexed }; }) : [];
+duplicate_advice.push(...weakerOC);
 
 const worst = measured.filter(m => m.kind !== 'improved')[0] || null;
 const failing = worst && worst.overlap_pct > THRESHOLD ? worst : null;
@@ -140,7 +151,8 @@ if (duplicate_targets.length) {
     + '. Improve that page instead of publishing a second one, or make clear in the brief how this page is different (its text could not be compared: it was not read in this run)');
 }
 
-for (const x of duplicate_advice.slice(0, 2)) warnings.push('Your website also has ' + x.url + ', aimed at searches in ' + (x.places || []).join(', ') + '. This page is for another market, so it is not the same search: link the two pages to each other');
+for (const x of weakerOC.slice(0, 2)) warnings.push('Your website also has ' + x.url + ' for this search. It does no better in Google for this search than the page this text improves, so that page stays the one for this search: link ' + x.url + ' from it, or merge it into it later if it adds nothing');
+for (const x of duplicate_advice.filter(z => z.why === 'other_market').slice(0, 2)) warnings.push('Your website also has ' + x.url + ', aimed at searches in ' + (x.places || []).join(', ') + '. This page is for another market, so it is not the same search: link the two pages to each other');
 qa.originality = originality;
 qa.warnings = warnings;
 // CT-FIX (review item 14): the next step said "Then publish it." beside the warning that the site already has a page for this search.

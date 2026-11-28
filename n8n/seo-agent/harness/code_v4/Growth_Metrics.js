@@ -549,7 +549,16 @@ const GONE = (() => {
   // leave the gone addresses out of a list (pick reads the address from an entry); returns { kept, dropped }
   const drop = (list, set, pick) => { const kept = [], dropped = []; const get = pick || ((x) => (x && typeof x === 'object') ? (x.url || x.page || x.u) : x);
     for (const x of (Array.isArray(list) ? list : [])) (set && set.has(keyOf(get(x))) ? dropped : kept).push(x); return { kept, dropped }; };
-  return { isGone, keyOf, pathOf, plan, finding, action, files, drop, totals, TITLE, TITLE_UNSEEN, FIX };
+  // LR28-A (build section 214; production 2026-11-27, techand.ai): the page inventory held one address twice (a bare-host row of 2026-10-22 that
+  // said 404 and was never read again, and the www row the weekly read keeps current, 200). A reader that takes "any row says 404" called a live
+  // page gone. latest(rows) keeps ONE row per address (keyOf): the newest reading (status_at) with a status wins, a row with no status never
+  // overrides one that has one. Every reader of raw seo_pages rows that asks "is it gone" reads through it.
+  const latest = (rows) => { const m = new Map();
+    for (const r of (Array.isArray(rows) ? rows : [])) { if (!r || !S(r.url)) continue; const k = keyOf(r.url); const o = m.get(k);
+      const st = n0(r.http_status), ost = o ? n0(o.http_status) : 0;
+      if (!o || (st && !ost) || (st && ost && S(r.status_at) > S(o.status_at))) m.set(k, r); }
+    return [...m.values()]; };
+  return { isGone, keyOf, pathOf, plan, finding, action, files, drop, totals, latest, TITLE, TITLE_UNSEEN, FIX };
 })();
 const plans = $('Growth Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 const all = (n) => { try { return $(n).all().map(i => i.json); } catch (e) { return []; } };
@@ -678,14 +687,18 @@ for (const p of plans) {
     else if (c.status === 'handed_over') actions.push({ priority: 2, type: 'correction', action: 'Approve the Link Builder\'s correction pitch for "' + c.claim.slice(0, 80) + '"', why: c.note });
   }
   // B9-5: a page AI used to cite and has stopped citing — measured from our own stored weekly checks, and the best refresh there is
-  for (const kp of (p.key_pages || []).filter(k => k.decay).slice(0, 2)) actions.push({ priority: 2, type: 'decay', action: 'Refresh ' + kp.url + ' — AI has stopped citing it',
+  // CR26 fix round (REVIEW_ENGINE M3): never for a page that settles after we published or improved it (Growth Plan's SP.settle reading, the same
+  // inputs as every other path); it is said once as a wait with its date instead
+  for (const kp of (p.key_pages || []).filter(k => k.decay && k.settle).slice(0, 2)) actions.push({ priority: 4, type: 'settling', url: kp.url,
+    action: 'Give Google time with ' + kp.url + (kp.settle.until ? ' until ' + kp.settle.until : '') + ': it changed recently, so it is not refreshed again yet.', why: kp.settle.why });
+  for (const kp of (p.key_pages || []).filter(k => k.decay && !k.settle).slice(0, 2)) actions.push({ priority: 2, type: 'decay', action: 'Refresh ' + kp.url + ': AI has stopped citing it',
     why: 'It was cited in ' + kp.decay.cited_in + ' of the last ' + kp.decay.runs + ' weekly AI checks and in neither of the last two (last cited ' + (kp.decay.last_cited || 'earlier') + '). Update it with new facts and show the new date.', url: kp.url });
   for (const e of earned.filter(e => e.draft || e.action_type === 'reply').slice(0, 3)) actions.push({ priority: 1, type: 'earned', action: e.action, why: 'AI cited "' + (e.title || e.url) + '" ' + e.citations + 'x (' + e.engines.join(', ') + ') for "' + (e.questions[0] || '') + '"' + (e.competitors_named.length ? '; it names ' + e.competitors_named.join(', ') + ' and not you' : '') + (e.draft ? '. A draft is ready.' : ''), url: e.url, draft: e.draft });
   if (!verified) actions.push({ priority: 2, type: 'indexnow', action: 'Put one file on the website: ' + indexnow.key_url, why: 'The file contains just ' + p.indexnow_key + '. Then every new or updated page is notified the same day to the IndexNow engines — Bing (which Microsoft Copilot answers from), Yandex, Naver, Seznam, Yep and Amazon; Google does not take part, and a notification is not an indexing.', key: p.indexnow_key, key_url: indexnow.key_url });
   if (BING && !inAccount) actions.push({ priority: 2, type: 'bing', action: 'Add ' + p.site_host + ' to Bing Webmaster Tools', why: 'Import it from Google Search Console (one click) in the account the agent reads: new pages are then submitted to Bing every week and Bing\'s crawl of each key page is checked.' });
   for (const t of queued.filter(t => !(t.kind === 'refresh' && gone_pages.some(g => keyOf(g.from_url) === keyOf(t.page_url)))).slice(0, 2)) actions.push({ priority: 2, type: t.kind === 'refresh' ? 'refresh' : 'content', action: (t.kind === 'refresh' ? 'Refresh ' + t.page_url + ' to answer "' : 'Write an answer page for "') + t.question + '"', why: t.reason + (p.ai_pages_month > 0 ? '. Queued: the Monday content run writes it (' + p.ai_pages_month + ' AI pages a month).' : '. AI pages are off for this site: write it from the AI visibility page.'), target_id: t.target_id,
     api_body: { mode: 'keyword', keyword: t.keyword, country: p.country, domain: p.domain, page_type: t.page_type || 'Guide', existing_page_url: t.kind === 'refresh' ? t.page_url : '', receive: ['Keyword Report', 'Page Content'], ai_target: { question: t.question, kind: t.kind, fanout: t.fanout.split(' | ').filter(Boolean), sources: JSON.parse(t.sources_json || '[]'), competitors: t.competitors.split(', ').filter(Boolean), target_id: t.target_id } } });
-  for (const r of pages.filter(r => ['cited', 'target', 'ladder', 'content'].includes(r.kind) && r.score != null && r.checks.some(c => (c.key === 'fresh' || c.key === 'answer_first') && c.ok !== true)).slice(0, 3)) actions.push({ priority: 3, type: 'page', action: 'Improve ' + r.url + ' (AI-readiness ' + r.score + '/100)', why: r.issues.slice(0, 2).join(' ') });
+  for (const r of pages.filter(r => !(keyInfo.get(keyOf(r.url)) || {}).settle && ['cited', 'target', 'ladder', 'content'].includes(r.kind) && r.score != null && r.checks.some(c => (c.key === 'fresh' || c.key === 'answer_first') && c.ok !== true)).slice(0, 3)) actions.push({ priority: 3, type: 'page', action: 'Improve ' + r.url + ' (AI-readiness ' + r.score + '/100)', why: r.issues.slice(0, 2).join(' ') });
   if (entity && !entity.found) actions.push({ priority: 3, type: 'entity', action: 'Become a recognised entity', why: 'No Wikidata item has ' + p.domain + ' as its official website. Wikidata accepts organisations with independent sources (press, registries): once covered, create the item with the website (P856), the founding date and the location — knowledge graphs feed AI answers.' });
   for (const w of newlyWon) alerts.push({ level: 'good', text: 'You are now named on ' + w.source_url + ', a page AI cites for your topic.' });
   // B9-4: a win carries the evidence it was called on, and a win that has gone is said out loud instead of standing for ever

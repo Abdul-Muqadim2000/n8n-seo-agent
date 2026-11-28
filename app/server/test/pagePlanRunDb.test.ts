@@ -112,7 +112,12 @@ beforeEach(() => {
 
 describe('createRunWithMeta carries the page plan (run 14918 replayed)', () => {
   it('the 11-16 "Write now" body leaves with the page it improves, and the run row is the plan\'s', async () => {
-    const { run } = await runs.createRunWithMeta(await access(), input(WRITE_NOW), ACK);
+    // CR26 final round (REVIEW_VERIFY N6): the settle rule now reads the consolidation on every path, as the Rank Tracker does: the guide merged
+    // into this page (published 2026-11-12) is a change of it, so until 2026-12-10 the start also asks the settle acknowledgement; this case is
+    // about the page plan, so every warning is answered
+    const others = await warningIds(input(WRITE_NOW), [PROFILE_ACK]);
+    st.starts.length = 0;   // a start with nothing left to acknowledge (after the settle date) already ran: count this case's own start only
+    const { run } = await runs.createRunWithMeta(await access(), input(WRITE_NOW), { acknowledge: [PROFILE_ACK, ...others] });
     expect(st.starts).toHaveLength(1);
     expect(st.starts[0].existing_page_url).toBe(`${T}/dynamics-365-crm-uae`);
     expect(st.starts[0].ladder_target_url).toBe(`${T}/dynamics-365-crm-uae`);

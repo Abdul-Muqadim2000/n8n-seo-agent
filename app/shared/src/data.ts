@@ -740,7 +740,8 @@ export interface AiData {
     /** CR17-F: the software makers and platforms AI names (software_json, or an older row's names of that role): never competitors, never in
      *  the share of voice */
     softwareNamed: { domain: string; name: string; answers: number; role: 'software' | 'your_platform' }[];
-    sources: { domain: string; citations: number; engines: string[]; topics: string[]; kind: string }[];
+    /** CR26-R: `urls` the pages AI cited on the site (title + address; absent on rows before v4.12), read by the one host rule (ai-source-items.ts) */
+    sources: { domain: string; citations: number; engines: string[]; topics: string[]; kind: string; urls?: { u: string; t: string }[] }[];
     pages: { url: string; citations: number; engines: string[] }[];
     gaps: { prompt: string; competitors: string[]; sources: string[]; volume: number | null; stage: string; cluster: string; fanout: string[];
       /** client report 2026-11-16 (issue 1): the question's id and own search, its topic, kind, the stored target's status and page (a newer engine; absent before) */
@@ -1126,6 +1127,15 @@ export interface AlertsData {
   checkinDue: boolean;
 }
 
+/** CR26 fix round (review M6): the switches the sidebar's "Off" marks read (GET .../data/switches -> { monitors }); indexWatch is absent
+ *  when the engine has not stored it (on). */
+export interface NavSwitches {
+  aiVisibility: boolean;
+  backlinks: boolean;
+  linkBuilder: boolean;
+  indexWatch?: boolean;
+}
+
 export interface SiteSettingsData {
   tracking: TrackingConnection;
   /** CR17-F: `competitors` is THE competitor list (Site settings + the Competitors page choices - not a competitor), the same list the
@@ -1353,6 +1363,9 @@ export interface PipelineData {
   /** CR23 D9 (ADDENDUM 1): the website's pages that belong to a search (a ladder row's page, our published page), so the form warns before
    *  a page is rewritten for another search; absent from an older server */
   ownedPages?: import('./page-plan').OwnedPage[];
+  /** CR26 (client report 2026-11-26, I2): the pages we published or improved that Google is still given time with (SP.settle, by address),
+   *  so a manual "improve this page" run warns before it changes one again; absent from an older server */
+  settlingPages?: { url: string; until: string; since: string; why: string; /** SP.settle changed_by: 'refresh_written' = a new version written and not live yet */ changedBy?: string }[];
   /** keyword ladders with the pages still to write */
   ladders: {
     id: string;

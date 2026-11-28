@@ -275,9 +275,16 @@ describe('direction of a pair: devaicon.com (CR23 D1, D12)', () => {
   it("the copy is redirected to rung 52's live page, never the live page into the copy", () => {
     const ps = searchDuplicatesOf({ logs, ladders, pages, market: 'AE' });
     expect(ps.map((p) => [path(p.from), path(p.to)])).toEqual([['/services/ai-app-development-companies-2', '/services/ai-app-development-companies']]);
-    // K1 (CR23 fix round): the copy goes into its original, which takes the improved text the copy holds
-    expect(ps[0]).toMatchObject({ why: 'copy', improved: true });
-    expect(twoPagesLines(`${D}/services/ai-app-development-companies`, ps)[0]).toContain('holds its improved text');
+    // K1 (CR23 fix round): the copy goes into its original
+    // CR26 U1 (INV_B #6): the -2 holds text written for "ai app development", not for the original's own search: the pair carries other_text /
+    // keep_search (not "improved"), and (U2, PLAN O3) the original keeps its own title; only the sections that fit its search move, then the
+    // copy is redirected (was "holds its improved text. Put that text on this page")
+    expect(ps[0]).toMatchObject({ why: 'copy', otherText: 'ai app development', keepSearch: 'ai app development companies' });
+    expect(ps[0].improved).toBeUndefined();
+    const line = twoPagesLines(`${D}/services/ai-app-development-companies`, ps)[0];
+    expect(line).not.toContain('holds its improved text');
+    expect(line).toContain('Keep this page and its own title for "ai app development companies"');
+    expect(line).toContain('text written for "ai app development"');
     expect(ps.some((p) => /ai-automation/.test(p.from))).toBe(false);
   });
 
@@ -293,9 +300,12 @@ describe('"I published it": what the page improves and where it was planned (PLA
     expect(ladderRowOf(log, [...LADDERS.slice(0, 4), row50Then])).toBe(row50Then);
     const a = draftAddressesOf(log, row50Then);
     expect(a).toEqual({ improvesUrl: `${H}/dynamics-365-crm-uae`, plannedUrl: '', plannedSlug: 'dynamics-365-crm-uae' });
-    const w = publishAddressWarning({ typed: `${H}/crm-service-provider-uae`, ...a, ladder: true });
-    expect(w).toMatchObject({ kind: 'improves', title: 'This page was written to improve /dynamics-365-crm-uae' });
-    expect(w!.text).toContain('redirect /dynamics-365-crm-uae to the new address with a permanent (301) redirect');
+    // CR26 (PLAN O4): another address than the page it is a new version of needs one of two explicit choices (was a note saying "redirect
+    // /dynamics-365-crm-uae to the new address", the direction CR23's consolidation forbids for a copy)
+    const w = publishAddressWarning({ typed: `${H}/crm-service-provider-uae`, ...a, ladder: true, keyword: 'crm service provider' });
+    expect(w).toMatchObject({ kind: 'improves', title: 'This page is a new version of /dynamics-365-crm-uae' });
+    expect(w!.choices?.putOn.url).toBe(`${H}/dynamics-365-crm-uae`);
+    expect(w!.choices?.separate.label).toBe('Keep it as a separate page');
     expect(w!.text).not.toMatch(/[—–‘’“”…]|\.\.\./);
     expect(publishAddressWarning({ typed: 'https://techand.ai/dynamics-365-crm-uae/', ...a })).toBeNull();
     // row 50 as it is today (published elsewhere) still names the page it was meant to improve

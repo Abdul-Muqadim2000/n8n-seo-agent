@@ -1567,7 +1567,8 @@ export async function aiData(org: OrgRow, site: SiteRow, opts: { answers?: boole
       // CR17-F: the businesses AI names instead of you, and apart the software makers / platforms it names (never competitors)
       ...aiNamedOf(last, compCtx),
       // W2-E1: sources_json is {v: 2, types, domains, n, list} now (`list` = the old array); older rows hold the array
-      sources: aiLegacySourcesList(last.sources_json).map((x) => ({ domain: s(x.domain), citations: n(x.citations), engines: arr<string>(x.engines).map(String), topics: arr<string>(x.topics).map(String), kind: s(x.kind) })),
+      sources: aiLegacySourcesList(last.sources_json).map((x) => ({ domain: s(x.domain), citations: n(x.citations), engines: arr<string>(x.engines).map(String), topics: arr<string>(x.topics).map(String), kind: s(x.kind),
+        ...((u) => (u.length ? { urls: u } : {}))(arr<Record<string, unknown>>(x.urls).map((u) => ({ u: s(u.u), t: s(u.t) })).filter((u) => u.u).slice(0, 3)) })),   // CR26-R: the cited pages, for the one host rule (absent when none)
       pages: arr(safeJson(last.pages_json, [])).map((x) => ({ url: s(x.url), citations: n(x.citations), engines: arr<string>(x.engines).map(String) })),
       // client report 2026-11-16 (issue 1): a newer engine adds the question's id, its own search, the topic, its kind and the stored target's
       // status and page (CONTRACT_ISSUE1.md §1); each is left out when the row has none

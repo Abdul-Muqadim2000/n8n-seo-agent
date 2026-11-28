@@ -5,7 +5,7 @@ import { isUuid, orgAccess, requireVerified, siteAccess } from '../auth/access';
 import { config } from '../config';
 import { sha256 } from '../lib/crypto';
 import { badRequest, HttpError, notFound, parse } from '../lib/errors';
-import { authenticateKey, createKey, listKeys, revokeKey } from '../services/apiKeys';
+import { authenticateKey, createKey, creatorStanding, listKeys, revokeKey } from '../services/apiKeys';
 import { actorOf, modesV1, startRunV1 } from '../services/apiRuns';
 import { createEndpoint, deleteEndpoint, listEndpoints, listWebhookDeliveries, testEndpoint } from '../services/webhooks';
 import { connectedTrackers, createIssue, listIssues } from '../services/issueTrackers';
@@ -46,6 +46,12 @@ export async function v1Ctx(req: FastifyRequest): Promise<V1Ctx> {
     const token = bearerKey(h);
     const a = token ? await authenticateKey(token) : null;
     if (!a) throw new HttpError(401, 'This API key is not valid: it is unknown, revoked or expired', 'api_key_invalid');
+    // LR28-B (M1): a key reads as its creator too, so it stops when the creator left the company, was suspended or switched off
+    const standing = await creatorStanding(a.org.id, a.key.createdBy ?? null);
+    if (standing === 'suspended')
+      throw new HttpError(403, 'The person who created this API key is suspended, so the key does not work. Revoke it and create a new one.', 'key_owner_suspended');
+    if (standing !== 'active')
+      throw new HttpError(403, `The person who created this API key is no longer an active member of ${a.org.name}, so the key does not work any more. Revoke it and create a new one.`, 'key_owner_gone');
     return { org: a.org, auth: 'api_key', key: a.key, scopes: scopesOf(a.key.scopes), req };
   }
   if (!req.user) throw new HttpError(401, 'Send a company API key (Authorization: Bearer asc_...) or sign in', 'unauthorized');
