@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { AlertTriangle, CalendarDays, CheckCircle2, Circle, CircleDashed, Loader2, MinusCircle, XCircle } from 'lucide-react';
-import { WEEKDAY_NAMES, type CycleJobView, type SiteCycleView } from '@seo/shared';
+import { monthlyRunWords, sentenceCase, WEEKDAY_NAMES, type CycleJobView, type SiteCycleView } from '@seo/shared';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field, Select } from '@/components/ui/field';
@@ -69,7 +69,7 @@ export function YourWeek({ cycle: fromPage, compact }: { cycle: SiteCycleView | 
           {cycle.monthlyDay != null && (
             <div className="min-w-0 sm:col-span-2">
               <dt className="text-xs text-ink-3">Monthly checks</dt>
-              <dd className="mt-0.5 text-ink">In the first weekly run on or after day {cycle.monthlyDay} of each month (full AI check, full backlink report, technical audit)</dd>
+              <dd className="mt-0.5 text-ink">{sentenceCase(monthlyRunWords(cycle.monthlyDay))}: full AI check, full backlink report, technical audit</dd>
             </div>
           )}
         </dl>
@@ -103,8 +103,18 @@ export function YourWeek({ cycle: fromPage, compact }: { cycle: SiteCycleView | 
   );
 }
 
+/**
+ * TR28-H (L8): the state a job row shows. The engine marks the monthly audit "done" when the audit is handed to its crawler (the job's
+ * reason says "Started the audit: its report arrives under Reports when the crawl is finished"), 10 to 30 minutes before the audit
+ * itself finishes (production 2026-11-26 / 27: done 01:48, audit 02:16; done 01:38, audit 01:55). It is shown as started, never as done.
+ */
+export function jobStateOf(j: Pick<CycleJobView, 'job' | 'status'>): { label: string; icon: ReactNode; tone: string } {
+  if (j.job === 'audit' && j.status === 'done') return { label: 'Started', icon: <CircleDashed className="size-3.5" aria-hidden />, tone: 'text-accent-text' };
+  return JOB_STATE[j.status] ?? { label: j.status, icon: <CircleDashed className="size-3.5" aria-hidden />, tone: 'text-ink-3' };
+}
+
 function JobRow({ j, n }: { j: CycleJobView; n: number }) {
-  const s = JOB_STATE[j.status] ?? { label: j.status, icon: <CircleDashed className="size-3.5" aria-hidden />, tone: 'text-ink-3' };
+  const s = jobStateOf(j);
   return (
     <li className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2 text-[13px]">
       <span className="pt-px text-right font-mono text-xs tabular text-ink-3">{n}</span>

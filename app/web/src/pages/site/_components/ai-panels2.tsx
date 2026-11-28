@@ -10,6 +10,9 @@ import {
   AI_SENTIMENT_EARLY,
   AI_SENTIMENT_MIN,
   AI_SOURCE_TYPE_LABEL,
+  aiLocalCardsText,
+  aiLocalName,
+  aiSovBars,
   compactNumber,
   type AiAdsLocalPanel,
   type AiDemandPanel,
@@ -43,11 +46,8 @@ const n0 = (n: number) => n.toLocaleString('en-GB');
 
 /** Share of voice against the fixed set the owner chose, with both denominators. */
 export function CompetitorsPanel({ sov, domain, ownShare }: { sov: AiSovPanel; domain: string; ownShare: number | null }) {
-  const items = [
-    ...sov.byEntity.filter((e) => e.share != null).map((e) => ({ label: e.name, value: e.share!, sub: `${e.n}${e.position != null ? ` · avg place ${e.position.toFixed(1)}` : ''}` })),
-    ...(ownShare != null && !sov.byEntity.some((e) => e.name === domain) ? [{ label: domain, value: ownShare, sub: '' }] : []),
-    ...(sov.othersShare != null ? [{ label: 'Every other brand', value: sov.othersShare, sub: '' }] : []),
-  ].sort((a, b) => b.value - a.value);
+  // TR28-E (H10): one shared list, the client once (the engine's own row is named "Tech&", the page knows "techand.ai")
+  const items = aiSovBars(sov, domain, ownShare);
   const d = sov.denominators;
   return (
     <Panel title="Competitors" icon={<Trophy />} description={sov.set.length ? `Share of voice against the ${sov.set.length} brands you track, the rest as one group` : 'Share of voice per brand'} info="Share of voice is your mentions among the brand mentions counted. Two bases are given: all answers, and only the answers that named any brand at all (an answer naming nobody says nothing about who leads).">
@@ -84,12 +84,12 @@ export function SourcesPanel2({ sources }: { sources: AiSourcesPanel }) {
   const cols: Column<Dom>[] = [
     { key: 'host', header: 'Domain', sortValue: (x) => x.host, cell: (x) => <span className="font-medium text-ink">{x.host}</span> },
     { key: 'type', header: 'Type', sortValue: (x) => x.type, cell: (x) => <Kind>{AI_SOURCE_TYPE_LABEL[x.type] ?? x.type}</Kind> },
-    { key: 'cited', header: 'Citations', align: 'right', sortValue: (x) => x.citedN, cell: (x) => <span className="tabular">{x.citedN}{x.share != null ? <span className="text-xs text-ink-3"> ({pct(x.share)})</span> : null}</span> },
+    { key: 'cited', header: 'Citations (share of all)', align: 'right', sortValue: (x) => x.citedN, cell: (x) => <span className="tabular">{x.citedN}{x.share != null ? <span className="text-xs text-ink-3"> ({pct(x.share)})</span> : null}</span> },
     { key: 'seen', header: 'Cited between', hideOnMobile: true, sortValue: (x) => x.lastSeen, cell: (x) => <span className="text-[13px] text-ink-2">{x.firstSeen ? `${fmtDate(x.firstSeen)} and ${fmtDate(x.lastSeen)}` : '-'}</span> },
     { key: 'half', header: 'Half-life', align: 'right', hideOnMobile: true, sortValue: (x) => x.halfLifeDays ?? -1, cell: (x) => (x.halfLifeDays != null ? <span className="tabular">{Math.round(x.halfLifeDays)} days</span> : <span className="text-xs text-ink-3">not enough history</span>) },
   ];
   return (
-    <Panel title="Where the answers' sources come from" icon={<Library />} description={`${n0(sources.n)} citations in the latest run, by type of site`} info="Half-life: how many days until half the citations a domain had are gone, from the answers stored over time. A short half-life means fresh pages win; a long one means the same reference keeps being used.">
+    <Panel title="Where the answers' sources come from" icon={<Library />} description={`${n0(sources.n)} citations in the latest run, by type of site. A share here is of all citations; "Your pages cited" above is the share of answers that link to you, over the run and the daily pulse.`} info="Half-life: how many days until half the citations a domain had are gone, from the answers stored over time. A short half-life means fresh pages win; a long one means the same reference keeps being used.">
       {segs.length > 0 && (
         <>
           <DistributionBar segments={segs} label="Citations by type of site" />
@@ -192,11 +192,12 @@ export function AdsLocalPanel({ adsLocal }: { adsLocal: AiAdsLocalPanel }) {
         {adsLocal.local && (
           <div>
             <p className="text-[13px] font-medium text-ink">Local business cards</p>
-            <p className="text-xs text-ink-3">{adsLocal.local.seenN ? `${adsLocal.local.seenN} cards in ${adsLocal.local.answersN} answers, ${adsLocal.local.ownN} of them yours` : `No local cards in ${adsLocal.local.answersN} answers`}</p>
+            {/* TR28-E (L20): answers that showed cards, never "cards"; a card title cut at 100 characters is shown by its name */}
+            <p className="text-xs text-ink-3">{aiLocalCardsText(adsLocal.local)}</p>
             <ul className="mt-1.5 space-y-0.5 text-[13px] text-ink-2">
               {adsLocal.local.rivals.slice(0, 8).map((r) => (
-                <li key={r.name}>
-                  {r.name} <span className="text-xs text-ink-3">({r.n})</span>
+                <li key={r.name} title={r.name}>
+                  {aiLocalName(r.name)} <span className="text-xs text-ink-3">({r.n})</span>
                 </li>
               ))}
             </ul>

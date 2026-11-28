@@ -92,6 +92,7 @@ import {
   type Finding,
   type Ladder,
   type LadderRow,
+  type LadderSettingsRow,
   type MetricsPoint,
   type MonitorsRow,
   type KiCompetitorRow,
@@ -167,11 +168,20 @@ import {
   checkinNotIndexed,
   trackedKeywordsLine,
   trackedKeywordsOf,
+  rankBoardOf,
+  rankSourcesOf,
+  trackedSearchTest,
+  searchAdviceGate,
+  closeToPageOne,
+  newQuery,
+  trendChangeOf,
   rungPagePlan,
   WRITABLE_RUNG,
   type SitePageRow,
   n8nSiteId,
+  hostSplitIsReal,
 } from '@seo/shared';
+import { aiAnswerNamesYou } from '@seo/shared';   // TR28-E (H10): one names-you rule
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { config } from '../config';
@@ -330,7 +340,7 @@ const toTrend = (r: TrendRow): TrendPoint => ({
   checkedAt: s(r.checked_at),
   periodEnd: s(r.period_end),
   direction: s(r.direction),
-  changePct: n(r.change_pct),
+  changePct: trendChangeOf({ direction: s(r.direction), changePct: nn(r.change_pct) }),   // TR28-A (M9): no "0%" for too little data
   peakDate: s(r.peak_date),
   latest: n(r.latest),
   average: n(r.average),
@@ -413,6 +423,8 @@ export async function trackerSnapshot(org: OrgRow, site: SiteRow): Promise<Track
       losers: arr(g.losers).map(toChange),
       newQueries: arr(g.new_queries).map(toChange),
       lostQueries: arr(g.lost_queries).map(toChange),
+      // TR28-A (M8): what the named queries add up to (the rest of the clicks belong to searches Search Console does not name)
+      named: o(g.anonymised).current && nn(o(o(g.anonymised).current).named_clicks) != null ? { clicks: n(o(o(g.anonymised).current).named_clicks), impressions: n(o(o(g.anonymised).current).named_impressions) } : null,
     },
     ga4: {
       connected: b(a.connected),
@@ -428,7 +440,8 @@ export async function trackerSnapshot(org: OrgRow, site: SiteRow): Promise<Track
       daily: arr(a.daily).map((d) => ({ date: s(d.date), sessions: n(d.sessions), engaged: n(d.engaged), keyEvents: n(d.key_events) })),
     },
     brief: p.brief && typeof p.brief === 'object' ? (p.brief as TrackerSnapshot['brief']) : null,
-    actions: engineActions(p.actions, 'site_tracker', latest.report.receivedAt),
+    // TR28-F H12: an older report's "host split" that names the site's own host twice is no step
+    actions: engineActions(p.actions, 'site_tracker', latest.report.receivedAt).filter((a) => a.type !== 'host_split' || hostSplitIsReal(p.host_split)),
   };
 }
 
@@ -484,6 +497,13 @@ export async function searchData(org: OrgRow, site: SiteRow): Promise<SearchData
   const latestTrends = trends.filter((t) => (seen.has(t.keyword) ? false : (seen.add(t.keyword), true))).map(toTrend);
   // the Site Tracker inserts a row per run: a re-run for the same period stores the period again, keep the newest check
   const qs = latestPer(queries, (q) => `${s(q.query).toLowerCase()}|${s(q.period_end)}`);
+  // TR28-A (H4 / M2 / L7): every query row carries the one rules (tracked keyword, close to page one, new), and each week's "close to page
+  // one" count is the count of those rows, so the Overview, the weekly chart, the query table and the Recommendations agree
+  const ladderRows = await ladderCallbacks(site);
+  const flagged = searchQueryFlags(qs.map(toQuery), site, ladderRows as LadderRow[]);
+  const closeBy = new Map<string, number>();
+  for (const q of flagged) if (q.closeToPageOne) closeBy.set(q.periodEnd, (closeBy.get(q.periodEnd) ?? 0) + 1);
+  const hasRows = new Set(flagged.map((q) => q.periodEnd));
   const ms = latestPer(metrics, (m) => s(m.period_end)).sort(byDate((m) => s(m.period_end)));
   const periods = [...new Set(qs.map((q) => s(q.period_end)))].filter(Boolean).sort().reverse();
   // the window the charts cover: the whole weekly history, or the daily series of the latest report when there is no history yet
@@ -495,7 +515,7 @@ export async function searchData(org: OrgRow, site: SiteRow): Promise<SearchData
   const curImpressions = snapshot?.gsc.current?.impressions ?? (ms.length ? n(ms[ms.length - 1]!.impressions) : null);
   const curSessions = snapshot?.ga4.organic?.sessions ?? (ms.length ? n(ms[ms.length - 1]!.sessions) : null);
   const gscOn = snapshot?.gsc.connected ?? !!ms[ms.length - 1]?.gsc_connected;
-  const conn = connection(siteRow, org, site, await ladderCallbacks(site));
+  const conn = connection(siteRow, org, site, ladderRows);
   const gscState = gscNow(snapshot, conn);
   const gaOn = snapshot?.ga4.connected ?? !!ms[ms.length - 1]?.ga4_connected;
   const ga4State = ga4Now(snapshot, conn);
@@ -532,11 +552,13 @@ export async function searchData(org: OrgRow, site: SiteRow): Promise<SearchData
       ? lineage('Did this change help?', 'gsc_history', { period: lineagePeriod(from, to), sample: lineageSample(changeTests.length, 'page changes read'), basis: 'measured', note: CHANGE_TEST_METHOD })
       : lineageUnknown('Did this change help?', 'no page of this website has a recorded publish date yet'),
   ];
+  // TR28-A (L7): the report's "New" tab lists the latest week's new queries by the one rule (the table's "New" chip counts the same rows)
+  const latestNew = flagged.filter((q) => q.periodEnd === periods[0] && q.newQuery).sort((a, b) => b.impressions - a.impressions);
   return {
     connection: conn,
-    snapshot,
-    metrics: ms.map(toMetrics),
-    queries: qs.map(toQuery),
+    snapshot: snapshot && periods[0] && snapshot.period?.current.end === periods[0] ? { ...snapshot, gsc: { ...snapshot.gsc, newQueries: latestNew.map(queryChangeOf) } } : snapshot,
+    metrics: ms.map(toMetrics).map((m) => (hasRows.has(m.periodEnd) ? { ...m, striking: closeBy.get(m.periodEnd) ?? 0 } : m)),
+    queries: flagged,
     periods,
     trends: latestTrends,
     annotations,
@@ -545,6 +567,56 @@ export async function searchData(org: OrgRow, site: SiteRow): Promise<SearchData
     lineage: lineageList,
   };
 }
+
+/**
+ * TR28-A (H4 / M2 / L7): each stored Search Console query with the one rules: `tracked` = one of the tracked keywords (ladder searches + your
+ * list, shared trackedKeywordsOf; the engine's own flag also marked every written page's keyword), `closeToPageOne` and `newQuery` = the
+ * shared rules behind the advice gate (your brand, another site's address), the gate the Recommendations use. Pure.
+ */
+export function searchQueryFlags(
+  queries: QueryPoint[],
+  site: Pick<SiteRow, 'domain' | 'keywords' | 'country'> & Partial<Pick<SiteRow, 'brandNames' | 'competitors' | 'services'>>,
+  ladders: Pick<LadderRow, 'keyword' | 'status' | 'head_keyword'>[],
+): QueryPoint[] {
+  const t = trackedKeywordsOf({ own: site.keywords, ladder: ladders.map((r) => ({ keyword: s(r.keyword), status: s(r.status) })), market: site.country ?? '' });
+  const isTracked = trackedSearchTest(t, site.country ?? '');
+  const fits = searchAdviceGate({
+    domain: site.domain,
+    brandNames: site.brandNames ?? [],
+    competitors: site.competitors ?? [],
+    services: site.services ?? [],
+    chosen: ladders.flatMap((r) => [s(r.head_keyword), s(r.keyword)]).filter(Boolean),
+  }).ok;
+  // The engine stored no previous-period figures on its tracked-keyword rows (prev_impressions always 0 there, Site_Metrics.js qrow until
+  // TR28-A): such a row reads its previous 28 days from the stored period that ended 28 days earlier (3 days either way; the weekly
+  // periods before it overlap the current one). None stored: as before, no impressions.
+  const periodsAsc = [...new Set(queries.map((q) => q.periodEnd))].filter(Boolean).sort();
+  const seen = new Map<string, number>();
+  for (const q of queries) seen.set(`${q.query.toLowerCase()}|${q.periodEnd}`, q.impressions);
+  const dayMs = (d: string) => Date.parse(`${d.slice(0, 10)}T00:00:00Z`);
+  const prevOf = (q: QueryPoint): number => {
+    if (q.prevImpressions > 0 || !q.tracked) return q.prevImpressions;
+    const want = dayMs(q.periodEnd) - 28 * 864e5;
+    const before = periodsAsc.filter((p) => Math.abs(dayMs(p) - want) <= 3 * 864e5).sort((a, b) => Math.abs(dayMs(a) - want) - Math.abs(dayMs(b) - want))[0];
+    return before ? (seen.get(`${q.query.toLowerCase()}|${before}`) ?? 0) : 0;
+  };
+  return queries.map((q) => ({ ...q, tracked: isTracked(q.query), closeToPageOne: closeToPageOne(q, fits), newQuery: newQuery({ ...q, prevImpressions: prevOf(q) }, fits) }));
+}
+
+/** A query row as the report's change lists show it. */
+const queryChangeOf = (q: QueryPoint): QueryChange => ({
+  query: q.query,
+  page: q.page,
+  clicks: q.clicks,
+  impressions: q.impressions,
+  ctr: q.ctr,
+  position: q.position,
+  prevClicks: q.prevClicks,
+  prevImpressions: q.prevImpressions,
+  prevPosition: q.prevPosition,
+  clicksDelta: q.clicks - q.prevClicks,
+  positionDelta: q.position > 0 && q.prevPosition > 0 ? Math.round((q.prevPosition - q.position) * 10) / 10 : null,
+});
 
 // ---------------- rankings ----------------
 
@@ -672,7 +744,7 @@ export function rankSeries(rows: RankHistoryRow[]): { history: RankPoint[]; late
   };
 }
 
-export async function rankingsData(site: SiteRow): Promise<RankingsData> {
+export async function rankingsData(site: SiteRow, org?: OrgRow): Promise<RankingsData> {
   const d = site.domain;
   const [ladderRows, history, profiles, rkMons, kiComps, planLogs, planPages] = await Promise.all([
     siteRows<LadderRow>('ladders', d, { max: 1000 }),
@@ -688,6 +760,9 @@ export async function rankingsData(site: SiteRow): Promise<RankingsData> {
   ]);
   const rkCtx = competitorSiteOf(site, Array.isArray(rkMons) ? rkMons[0] : undefined, kiComps);
   const planSrc = { ladders: ladderRows, logs: planLogs, pages: planPages, market: String(site.country ?? ''), domain: d };
+  // TR28-B (tester report 2026-11-28, H6 / M16): each rung's state and counted positions by the Pipeline's own rule (buildLadders); a failure
+  // to read the app's side leaves the row's own status (as before), never a broken page
+  const views = org && ladderRows.length ? await rungViewsOf(org, site, { ladders: ladderRows, history, logs: planLogs, inventory: planPages }).catch(() => null) : null;
   const improvesOf = (r: LadderRow): string => {
     if (!WRITABLE_RUNG.has(s(r.status))) return '';
     try {
@@ -717,6 +792,7 @@ export async function rankingsData(site: SiteRow): Promise<RankingsData> {
       .map((r) => {
         const hist = histBy.get(`${id}|${s(r.keyword).toLowerCase()}`) ?? [];
         const series = rankSeries(hist);
+        const v = views?.get(`${id}|${normKeyword(s(r.keyword))}`);
         return {
           serp: serpReading(hist, rkCtx),
           rung: n(r.rung),
@@ -735,6 +811,9 @@ export async function rankingsData(site: SiteRow): Promise<RankingsData> {
           bestPosition: series.best,
           lastChecked: series.lastChecked,
           history: series.history,
+          // TR28-B: the Pipeline's reading of this page: its state, and its position counted as the ladder card counts it (a check taken
+          // before the page went live stays in the chart, marked, and is never its position)
+          ...(v ? { state: v.state, ...(v.needsFix ? { needsFix: true } : {}), latestPosition: v.position, previousPosition: v.previousPosition, bestPosition: v.bestPosition, history: v.history } : {}),
         };
       });
     const first = rs[0];
@@ -746,6 +825,7 @@ export async function rankingsData(site: SiteRow): Promise<RankingsData> {
       pages: rungs.length,
       published: rungs.filter((r) => r.status === 'published' || r.pageExists).length,
       rungs,
+      ...(rungs.every((r) => r.state) ? { live: rungs.filter((r) => r.state === 'published').length } : {}),
     };
   });
   out.sort((a, c) => c.startDate.localeCompare(a.startDate));
@@ -806,7 +886,9 @@ export async function rankingsData(site: SiteRow): Promise<RankingsData> {
   // CR17-I (F8): the one count of "tracked keywords" (ladder keywords + the own list, each search once)
   const t = trackedKeywordsOf({ own: site.keywords, ladder: out.flatMap((l) => l.rungs.map((x) => ({ keyword: x.keyword, status: x.status }))), market: site.country ?? '' });
   const tracked = { total: t.total, fromLadders: t.fromLadders, fromYourList: t.fromYourList, line: trackedKeywordsLine(t) };
-  return { ladders: out, keywords, tracked, lineage: lineageList, readiness: { ready: r.ready, missingText: r.missingText, page: readinessPage(r) } };
+  // TR28-A (H4 / H14): the one board of positions every screen counts and lists from (each tracked search once, its freshest reading)
+  const board = rankBoardOf({ own: site.keywords, sources: rankSourcesOf({ ladders: out, keywords }), market: site.country ?? '' });
+  return { ladders: out, keywords, tracked, board, lineage: lineageList, readiness: { ready: r.ready, missingText: r.missingText, page: readinessPage(r) } };
 }
 
 // ---------------- content & profile ----------------
@@ -1756,7 +1838,6 @@ type AiAnswerOut = AiData['answers'][number];
 export function toAiAnswer(a: AiAnswerRow, detailFor?: string): AiAnswerOut {
   const citedRaw = a.cited as unknown;
   const citedUrl = typeof citedRaw === 'string' && /^https?:\/\//i.test(citedRaw.trim()) ? citedRaw.trim() : '';
-  const named = typeof a.named === 'string' ? a.named.trim() : '';
   const entities = arr(safeJson(s(a.entities), [])).map((e) => ({
     id: s(e.id),
     name: s(e.name),
@@ -1773,7 +1854,8 @@ export function toAiAnswer(a: AiAnswerRow, detailFor?: string): AiAnswerOut {
     topic: s(a.topic),
     engine: s(a.engine),
     answered: b(a.answered),
-    mentioned: b(a.mentioned) || (!!named && !/^(false|0|no)$/i.test(named)),
+    // TR28-E (H10): names you = the answer's text names you (the engine's `named`); a link alone is `cited`, never "named"
+    mentioned: aiAnswerNamesYou(a),
     cited: b(citedRaw) || !!citedUrl,
     rank,
     // A4: the engine joins our cited pages with a space
@@ -1947,7 +2029,7 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
           anchors: anchors
             ? {
                 kinds: Object.fromEntries(Object.entries((anchors.kinds ?? {}) as P).map(([k, v]) => [k, n(v)])),
-                top: arr(anchors.top).map((a) => ({ anchor: s(a.anchor), referringDomains: n(a.referring_domains), backlinks: n(a.backlinks), kind: s(a.kind) })),
+                top: arr(anchors.top).map((a) => ({ anchor: s(a.anchor), referringDomains: n(a.referring_domains), backlinks: n(a.backlinks), kind: s(a.kind), ...(a.farm === true ? { farm: true } : {}) })),   // TR28-G M32: the engine marks link-farm anchors
               }
             : null,
           pages: arr(safeJson(last.pages_json, [])).map((x) => ({ url: s(x.url), referringDomains: n(x.referring_domains), backlinks: n(x.backlinks), status: nn(x.status) })),
@@ -2282,4 +2364,12 @@ export async function aiRankShadowData(site: SiteRow): Promise<{ settings: AiRan
     siteRows<AiRankRunRow>('aiRankRuns', site.domain, { sortBy: 'checked_at:desc', max: 8 }).catch(() => [] as AiRankRunRow[]),
   ]);
   return { settings: aiRankSettingsOf(mons[0] as unknown as Record<string, unknown>), weeks: aiRankShadowOf(runs) };
+}
+
+/** TR28-B (H6): the ladder pages of a website as the Pipeline reads them (services/ladders.ts ladderPageViews), from the rows Rankings already
+ *  holds plus the app's own side (reports, runs, pages found live) and the ladder settings. */
+async function rungViewsOf(org: OrgRow, site: SiteRow, rows: { ladders: LadderRow[]; history: RankHistoryRow[]; logs: ContentLogRow[]; inventory: SitePageRow[] }) {
+  const L = await import('./ladders');
+  const [app, settings] = await Promise.all([L.ladderAppSources(org, site), siteRows<LadderSettingsRow>('ladderSettings', site.domain, { max: 500 }).catch(() => [] as LadderSettingsRow[])]);
+  return L.ladderPageViews({ ...rows, queries: [], settings, ...app, siteCountry: String(site.country ?? '') });
 }

@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { z } from 'zod';
 import { toast } from 'sonner';
 import { BadgeCheck, Building2, CheckCircle2, Circle, MapPin, UserRound } from 'lucide-react';
-import { COUNTRIES, PROFILE_CHECKS, profileFields, splitBrandForm, type ProfileFields, type ProfileLike, type ProfileReadiness, type Run } from '@seo/shared';
+import { COUNTRIES, PROFILE_CHECKS, profileFields, profileFieldsChecked, splitBrandForm, type ProfileFields, type ProfileLike, type ProfileReadiness, type Run } from '@seo/shared';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/feedback';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
@@ -188,7 +188,7 @@ export function ProfileForm({
   layout?: 'stacked' | 'aside';
 }) {
   const form = useForm<ProfileValues, unknown, ProfileFields>({
-    resolver: zodResolver(profileFields),
+    resolver: zodResolver(profileFieldsChecked),   // TR28-D H19: one office (city, country, phone)
     defaultValues: completeProfile(profile),
   });
   const { register, control, formState, setError } = form;

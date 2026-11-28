@@ -1751,7 +1751,8 @@ function fitGate(keyword, ctx) {
   //    (services "Peppol network", "Peppol access point certification") made "what is peppol", "peppol access point" and "peppol uae"
   //    navigational. Such a label is judged like any other topic word; a login, a job or a course search for it is still refused below.
   const ownLabels = fitOwnLabels(ctx.own_domain, toks, protect);
-  for (const l of ownLabels) if ((toks.includes(l) || squashed.includes(l)) && !decl.toks.has(l)) {
+  // TR28-K L14: also across stop words
+  for (const l of ownLabels) if ((toks.includes(l) || (squashed + ' ' + kw.replace(/[^\p{L}\p{N}]/gu, '')).includes(l)) && !decl.toks.has(l)) {
     if (has(FIT_JOBS) && !sellsWhat.jobs) return { ok: false, reason: 'job search', detail: 'people looking for work at this company (' + l + '), not buyers of what it sells' };
     return { ok: false, reason: 'own brand', detail: 'names the website itself (' + l + ')' };
   }
@@ -3295,7 +3296,7 @@ const LK = (() => {
   // Job boards and job pages: a scraped listing names the employer, nobody there adds a link (bebee "Machine Learning Engineer - DEVAICON").
   const JOB_HOST = /(^|\.)(bebee|indeed|glassdoor|rozee|naukri|naukrigulf|bayt|monster|ziprecruiter|jooble|careerjet|simplyhired|wuzzuf|gulftalent|mustakbil|jobstreet|seek|reed|totaljobs|stepstone|dice|jobrapido|adzuna|neuvoo|careerbuilder|jobsdb|laimoon|workable|recruitee|smartrecruiters|greenhouse|lever|wellfound)\.[a-z.]+$|^(jobs|careers)\.[a-z0-9-]+\.[a-z.]+$/;
   const JOB_PATH = /(^|\/)(jobs?|job-listings?|vacanc(?:y|ies)|careers?\/jobs?)(\/|$)/i;
-  const JOB_TITLE = /\b\d+\+?\s+[^|]{0,60}\bjobs?\b|\bjobs? in\b|\bhiring\b|\bvacanc(?:y|ies)\b|\bapply now\b|\|\s*bebee\b/i;
+  const JOB_TITLE = /\b\d+\+?\s+[^|]{0,60}\bjobs?\b|\bjobs?\s*(?:\||$)|\bjobs? in\b|\bhiring\b|\bvacanc(?:y|ies)\b|\bapply now\b|\|\s*bebee\b/i;
   const pathOf = (u) => String(u || '').replace(/^[a-z][a-z0-9+.-]*:\/\/[^\/?#]*/i, '').replace(/[?#].*$/, '');
   const isJobBoard = (u, title) => { const h = hostOf(u) || String(u || '').toLowerCase().replace(/^www\./, '').replace(/[\/?#].*$/, ''); if (!h) return false;
     if (JOB_HOST.test(h)) return true;
@@ -3394,7 +3395,7 @@ const LK = (() => {
     if (!a) return own.slice(0, Math.max(max, own.length));
     return own.length + NOTE_MARK.length + a.length <= max ? own + NOTE_MARK + a : own.length + NOTE_MARK.length + 20 <= max ? own + NOTE_MARK + a.slice(0, max - own.length - NOTE_MARK.length) : own;   // the person's text is never cut
   };
-  return { isJobBoard, profilePage, junkLink, wonCheck, noteWith, personNote, text, attr, hostOf, regDomain, isSuffix, refKey, sameSite, isInfra, isScraper, isAutoReport, isSearchPage, isWire, normUrl, cleanUrl, placementAt, anchorPlacements, linksTo, pageFacts, contextAt, challenge, emailsIn, verify, mention, domainKind, quality, values, anchorKind, SPAM_RE, isGambling, footPath, footprints };
+  return { isJobBoard, profilePage, junkLink, wonCheck, noteWith, personNote, text, ent, attr, hostOf, regDomain, isSuffix, refKey, sameSite, isInfra, isScraper, isAutoReport, isSearchPage, isWire, normUrl, cleanUrl, placementAt, anchorPlacements, linksTo, pageFacts, contextAt, challenge, emailsIn, verify, mention, domainKind, quality, values, anchorKind, SPAM_RE, isGambling, footPath, footprints };
 })();
 
 // ---- outreach kit (v4.13 Link Builder, LINK_BUILDER_SPEC.md; inlined after the link kit): contacts, qualification, topic fit, our page and
@@ -3606,7 +3607,7 @@ const OK = (() => {
     return out; }
   // only addresses on the prospect's own domain: a page often lists other companies' addresses (live 2026-10-11: an address on a provider's
   // own site was stored as the Ministry of Finance's contact, because the Ministry's provider list names that provider)
-  const rankContacts = (list) => [...list].filter(c => c.own).sort((a, b) => (b.own - a.own) || ({ person: 3, editorial: 2, general: 1, other: 0 }[b.kind] - { person: 3, editorial: 2, general: 1, other: 0 }[a.kind]) || (b.w - a.w)).slice(0, 3);
+  const rankContacts = (list) => uniqContacts([...list].filter(c => c.own).sort((a, b) => (b.own - a.own) || ({ person: 3, editorial: 2, general: 1, other: 0 }[b.kind] - { person: 3, editorial: 2, general: 1, other: 0 }[a.kind]) || (b.w - a.w))).slice(0, 3);   // TR28-G L22: one contact per address
   // the author's page and the contact form of a prospect page
   function authorUrl(html, base) {
     const h = String(html || ''); let u = '';
@@ -3640,7 +3641,7 @@ const OK = (() => {
   // without the brand suffixes ("Open edX Services | Devaicon" -> "Open edX Services"); url = the bare address. Never a search keyword.
   const normName = (s) => String(s || '').toLowerCase().replace(/&amp;/g, '&').replace(/[^a-z0-9&]+/g, '');
   function stripBrand(title, brand, domain) {
-    const segs = String(title || '').replace(/\s+/g, ' ').trim().split(/\s+[|–—-]\s+|\s*\|\s*/).map(x => x.trim()).filter(Boolean);
+    const segs = LK.ent(title).replace(/\s+/g, ' ').trim().split(/\s+[|–—-]\s+|\s*\|\s*/).map(x => x.trim()).filter(Boolean);
     const b = normName(brand), lab = normName(String(domain || '').replace(/^www\./, '').split('.')[0]);
     const keep = segs.filter(x => { const n = normName(x); return n && n !== b && n !== lab && n !== normName(domain); });
     return (keep[0] || '').slice(0, 90);
@@ -3689,7 +3690,7 @@ const OK = (() => {
       const hp = (pages || []).find(x => x.kind === 'home') || { url: home, title: '' };
       const hf = fit(probe, [hp.title, brand, ...(pages || []).filter(x => x.kind === 'home').map(x => x.keyword)].join(' '), df, nDocs);
       if (hf >= 0.4) return done({ url: home, reason: 'your homepage is about their topic (topic match ' + Math.round(hf * 100) + '%)', anchor: 'brand', fit: hf });
-      const topic = String(probe || '').replace(/\s+/g, ' ').trim().slice(0, 70);
+      const topic = topicPhrase(probe);   // TR28-G M34: words, never an address
       return { url: '', hold: NO_PAGE, reason: 'no page of yours covers their topic' + (topic ? ' ("' + topic + '")' : '') + ': publish one first, then this pitch can go out', anchor: '', anchor_text: '', fit: 0 };
     }
     const s = scored[0]; const why = [s.pos >= 4 && s.pos <= 15 ? 'ranks #' + s.pos + ' (close to the top)' : s.pos ? 'ranks #' + s.pos : 'not ranking yet', s.rds ? s.rds + ' linking sites' : 'no links yet', 'topic match ' + Math.round(s.f * 100) + '%'];
@@ -4016,8 +4017,40 @@ const OK = (() => {
     }
     return m;
   }
+  // ---- TR28-G (tester report 2026-11-28) -------------------------------------------------------------------------------------------
+  // M34: ONE rule for a link address read from a page or a link index. A href with a stray quote ("…/cloud-migration/%22") is the
+  // page's typo, not a dead page; a host without a dot ("http://b", "https://automatem") is no website at all.
+  const cleanHref = (u) => String(u || '').trim().replace(/(?:%22|%27|%3[cCeE]|["'<>\\])+$/, '');
+  const webUrl = (u) => { const c = cleanHref(u); return c === String(u || '').trim() && /^https?:\/\/(?:[^@\/?#\s]*@)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?::\d+)?(?=[\/?#]|$)/i.test(c); };
+  // the topic a person reads in "no page of yours covers their topic (...)": words, never an address or our own row note
+  const topicPhrase = (t) => { const w = String(t || '').replace(/https?:\/\/\S+|\bhttps?:?(?=\s|$)|\bcited for \d+ question\(s\) on \d+ engine\(s\)/gi, ' ').split(/\s+/).filter(x => x && !/[\/.:%]/.test(x));
+    const out = []; for (const x of w) { if (out.join(' ').length + x.length > 70) break; if (!out.some(y => y.toLowerCase() === x.toLowerCase())) out.push(x); } return out.length >= 2 ? out.join(' ') : ''; };
+  // M31: a brand name found in a page's text. A name of under 8 letters ("Tech&") is a common phrase ("Canada Tech& AI Innovation
+  // Conference") and counts only beside the domain or a longer name; a match whose word is mixed case inside ("Lu- deVaicon-" in an OCR
+  // scan) is not the name.
+  const letters = (n) => (String(n).toLowerCase().match(/[a-z0-9]/g) || []).length;
+  function brandIn(text, names, domain) {
+    const t = String(text || ''); const all = [...new Set([domain, ...(names || [])].map(x => String(x || '').trim()).filter(Boolean))];
+    const hit = (n) => { const re = nameRe(n); if (!re) return false; const g = new RegExp(re.source, 'gi'); let m;
+      while ((m = g.exec(t))) { const word = (m[0].match(/[A-Za-z0-9][\s\S]*[A-Za-z0-9&]|[A-Za-z0-9]/) || [''])[0]; if (!/^[a-z][a-z0-9]*[A-Z]/.test(word)) return true; if (g.lastIndex === m.index) g.lastIndex++; } return false; };
+    const strong = all.filter(n => /\.[a-z]{2,}$/i.test(n) || letters(n) >= 8).find(hit);
+    if (strong) return strong;
+    return '';
+  }
+  // L22: a quote for a first line is a sentence somebody wrote, never a run of menu items ("CBS Brochure – pdf Quick links ERP Software
+  // Dubai UAE HRMS Software Dubai …")
+  const proseQuote = (q) => { const w = String(q || '').trim().split(/\s+/); if (w.length < 8 || w.length > 70 || !/[.!?]["”')]*$/.test(String(q).trim())) return false;
+    let run = 0, caps = 0, turns = 0, pairs = 0; const T = (x) => /^[A-Z][a-z]/.test(x);
+    for (let i = 1; i < w.length; i++) { const x = w[i]; if (/^[A-Z0-9&]/.test(x)) { caps++; run++; if (run >= 4) return false; } else run = 0;
+      if (T(x) && /[a-z]$/.test(w[i - 1])) turns++; if (T(x) && i > 1 && T(w[i - 1])) pairs++; }
+    return caps / w.length < 0.45 && !(turns >= 2 && pairs >= 2); };   // menu items run together: "with ease Finance Tools Empower"
+  // M31: a resource page names itself one (a links / resources / tools / reading list page, a guide or a list)
+  const RESOURCE_RE = /\b(resources?|useful links|links|directory|tools|toolkit|reading list|further reading|bibliograph\w*|recommended|guides?|lists?|top \d+|best|vs\.?|versus|compar\w+)\b/i;
+  const isResourcePage = (title, url, text, outbound, blocked) => RESOURCE_RE.test(String(title || '') + ' ' + String(url || '')) || /\b(resource list|useful links|further reading|reading list|recommended (?:reading|resources|tools))\b/i.test(String(text || '').slice(0, 20000)) || (!blocked && Number(outbound) >= 8);
+  // L22: one contact per address (the same address read on the article, /contact and /about was three contacts)
+  const uniqContacts = (list) => { const seen = new Set(); return (list || []).filter(c => { const e = String(c && c.email || '').toLowerCase().trim(); if (!e || seen.has(e)) return false; seen.add(e); return true; }); };
   return { OFF_TOPIC, TOPIC_FLOOR, TOPIC_FLOOR_TYPES, MIN_RANK, lowAuthority, reasonCode, DOMAIN_CODES, requalify, domainVerdicts, PLATFORM_WHY, NO_PAGE, anchorText, stripBrand, isGov, words, stem, fit, contactsIn, placementVet, PLATFORM, rankContacts, authorUrl, contactForm, sellSignals, countryOf, pickTarget, kindOf,
-    badHost, isHomeUrl, homepageOnly, accreditedList, accredited, sellsSame, competitorCheck, siteOffer, rivalOf, isRoundup, LIST_TYPES, namesUs, nameRe, MIN_NAME_RUN, noPitch, gapTopic, SELLWORD };
+    badHost, isHomeUrl, homepageOnly, accreditedList, accredited, sellsSame, competitorCheck, siteOffer, rivalOf, isRoundup, LIST_TYPES, namesUs, nameRe, MIN_NAME_RUN, noPitch, gapTopic, SELLWORD, cleanHref, webUrl, topicPhrase, brandIn, proseQuote, uniqContacts, RESOURCE_RE, isResourcePage };
 })();
 
 // ---- ARD: the AI-ranking diagnosis kit (inlined by build_monitors.py through its marker, after AIRF) ----
@@ -6132,12 +6165,15 @@ const LRU = (() => {
     const yes = (v) => v === true || v === 'true';
     const pass = all.filter(r => low(r.gate) === 'pass' && low(r.verdict) !== 'gated');
     const anyHead = pass.some(r => yes(r.is_head));
-    const heads = pass.filter(r => !anyHead || yes(r.is_head));
+    // TR28 H20: a search the research answers with "get onto the lists that rank" (page_action list) is never a page to write
+    const hd = pass.filter(r => !anyHead || yes(r.is_head)); const heads = hd.filter(r => low(r.page_action) !== 'list');
+    const listed = hd.filter(r => low(r.page_action) === 'list').map(r => S(r.keyword));   // also kept out of the ladder's own research
+    const nl = listed.length; const lt = nl ? ' ' + nl + ' search' + (nl === 1 ? ' is' : 'es are') + ' answered by getting listed, so they went to Link building.' : '';
     const avoid = all.filter(r => low(r.gate_reason) === 'avoid').map(r => S(r.keyword));
     const min = Number(x.min) > 0 ? Number(x.min) : 3;
-    if (heads.length < min) return { ...off('too_few', 'Keyword intelligence holds only ' + heads.length + ' usable search' + (heads.length === 1 ? '' : 'es') + ' for ' + (mk || 'this market') + ' (at least ' + min + ' are needed), so this ladder used its own keyword research.'), run_id: cur, avoid };
-    return { used: true, reason: '', run_id: cur, rows: heads, avoid,
-      note: 'The supporting pages come from keyword intelligence: ' + heads.length + ' search groups of its last keyword research (' + cur + '), one search per group, with its verdict, page action and Search Console position.' };
+    if (heads.length < min) return { ...off('too_few', 'Keyword intelligence holds only ' + heads.length + ' usable search' + (heads.length === 1 ? '' : 'es') + ' for ' + (mk || 'this market') + ' (at least ' + min + ' are needed), so this ladder used its own keyword research.' + lt), run_id: cur, avoid, listed };
+    return { used: true, reason: '', run_id: cur, rows: heads, avoid, listed,
+      note: 'The supporting pages come from keyword intelligence: ' + heads.length + ' search groups of its last keyword research (' + cur + '), one search per group, with its verdict, page action and Search Console position.' + lt };
   };
 
   return { CFG, STAGES, COMMERCIAL, kiPool, ranksFor, urlKey, pathOf, isBlog, copyOf, wordsKey, marketKey, sameSearch, searchSame, wordsNear, serpShared, sameText, ownerOf, plannedUrl, classOf, folderOf, folderFor, folderKind, folderEvidence, rowType, folderAddress, headTarget, oneUrl,

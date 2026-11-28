@@ -36,10 +36,21 @@ import {
   type IndexSiteFixCause,
   type MonitorsRow,
   type UpdateImpactRow,
+  indexMovedAdviceOf,
+  mergedPairsOf,
+  resultsSightingsOf,
+  withResultsSightings,
+  type RankHistoryRow,
+  samePageUrl,
+  redirectPlan,
+  servedRedirectsOf,
+  withRedirectPlan,
+  type RedirectAdvice,
+  type RedirectPlan,
 } from '@seo/shared';
 import type { FastifyRequest } from 'fastify';
 import type { SiteAccess } from '../auth/access';
-import { and, desc, eq, gte } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull } from 'drizzle-orm';
 import { db, schema } from '../db';
 import type { SiteRow } from '../db/schema';
 import { HttpError, notFound } from '../lib/errors';
@@ -92,20 +103,67 @@ const improvementsFor = (d: string, market = '') =>
  * them, so they are not read one by one: their counts come from the newest run that read the website (`indexedCounts`). Two reads: every
  * page not in search (capped), and the in-search pages missing from the sitemap. Without such a run the whole table is read as before.
  */
-async function pageView(domain: string, runs: IndexRunRow[], market = ''): Promise<{ rows: IndexPageRow[]; capped: boolean; indexedCounts?: { all: number; newLane: number } }> {
+async function pageView(domain: string, runs: IndexRunRow[], market = '', site?: SiteIds): Promise<{ rows: IndexPageRow[]; capped: boolean; indexedCounts?: { all: number; newLane: number } }> {
   const good = runs.map(indexRunOf).sort((a, b) => (b.runAt > a.runAt ? 1 : -1)).find((r) => r.runAt && !r.failed && !r.reservation);
   const improved = improvementsFor(domain, market);
+  const steps = redirectStepsOf(site);
+  const seen = sightingsOf(domain);
   if (!good) {
-    const [all, imp] = await Promise.all([indexPageRows(domain), improved]);
-    return { rows: withImprovements(all, imp), capped: all.length >= INDEX_PAGES_MAX };
+    const [all, imp, st, sg] = await Promise.all([indexPageRows(domain), improved, steps, seen]);
+    return { rows: planned(withResultsSightings(withImprovements(all, imp), sg).rows, st), capped: all.length >= INDEX_PAGES_MAX };
   }
-  const [out, flagged, imp] = await Promise.all([
+  const [out, flagged, imp, st, sg] = await Promise.all([
     indexPageRows(domain, [{ columnName: 'state', condition: 'neq', value: 'indexed' }]),
     indexPageRows(domain, [{ columnName: 'state', condition: 'eq', value: 'indexed' }, { columnName: 'cause', condition: 'eq', value: 'indexed_not_in_sitemap' }], INDEXED_WITH_CAUSE_MAX),
     improved,
+    steps,
+    seen,
   ]);
-  return { rows: withImprovements([...out, ...flagged], imp), capped: out.length >= INDEX_PAGES_MAX, indexedCounts: { all: good.indexed, newLane: good.newIndexed } };
+  // TR28-F H18: a page Google's results showed lately is in search; the run's in-search count did not hold it, so it is added once
+  const shown = withResultsSightings(withImprovements([...out, ...flagged], imp), sg);
+  return { rows: planned(shown.rows, st), capped: out.length >= INDEX_PAGES_MAX, indexedCounts: { all: good.indexed + shown.found.all, newLane: good.newIndexed + shown.found.newLane } };
 }
+
+/** TR28-F H18: the website's own results on the rank checks of the last 10 days (a failed read: none). */
+const sightingsOf = (d: string) =>
+  siteRows<RankHistoryRow>('rankHistory', d, { extra: [{ columnName: 'checked_at', condition: 'gte', value: new Date(Date.now() - 10 * 864e5).toISOString() }], max: 500 })
+    .then((xs) => resultsSightingsOf(xs, d))
+    .catch(() => []);
+
+type SiteIds = { id?: string | null; orgId?: string | null };
+type RedirectSteps = { advice: RedirectAdvice[]; done: { from: string; to: string }[] };
+/**
+ * TR28-F H17: the redirect advice the website's Pipeline already gives (the merge step and the broken-page steps, as stored), and the merge
+ * pairs our daily check found done (redirects the website serves). Unread (no ids, a failed read): none, so the rows stay as the engine wrote
+ * them apart from the copy rule of `improveStateOf`.
+ */
+async function redirectStepsOf(site?: SiteIds): Promise<RedirectSteps> {
+  if (!site?.id || !site.orgId) return { advice: [], done: [] };
+  try {
+    const xs = await db
+      .select({ kind: schema.siteTasks.kind, payload: schema.siteTasks.payload, lastCheck: schema.siteTasks.lastCheck })
+      .from(schema.siteTasks)
+      .where(and(eq(schema.siteTasks.orgId, site.orgId), eq(schema.siteTasks.siteId, site.id), inArray(schema.siteTasks.kind, ['index_merge', 'redirect']), isNull(schema.siteTasks.skippedAt)))
+      .limit(50);
+    const advice: RedirectAdvice[] = [];
+    const done: { from: string; to: string }[] = [];
+    for (const x of xs) {
+      const p = (x.payload ?? {}) as Record<string, unknown>;
+      if (x.kind === 'index_merge') {
+        for (const q of Array.isArray(p.pairs) ? (p.pairs as Record<string, unknown>[]) : []) advice.push({ from: String(q?.from ?? ''), to: String(q?.to ?? ''), source: 'merge' });
+        done.push(...mergedPairsOf({ payload: p, lastCheck: x.lastCheck ?? null }));
+      } else advice.push({ from: String(p.brokenUrl ?? ''), to: String(p.redirectTo ?? ''), source: 'reclaim' });
+    }
+    return { advice, done };
+  } catch {
+    return { advice: [], done: [] };
+  }
+}
+/** TR28-F H17: the one redirect plan of the website over its index rows (`redirectPlan`, `withRedirectPlan`). */
+export function indexRedirectPlan(rows: readonly IndexPageRow[], st: RedirectSteps): RedirectPlan {
+  return redirectPlan([...st.advice, ...indexMovedAdviceOf(rows)], servedRedirectsOf({ index: rows, done: st.done }));
+}
+const planned = (rows: IndexPageRow[], st: RedirectSteps): IndexPageRow[] => withRedirectPlan(rows, indexRedirectPlan(rows, st));
 
 /** Indexing on/off and the daily checks, from the website's monitor row (empty = on, 300). */
 export async function indexSettings(domain: string): Promise<{ on: boolean; dailyCap: number }> {
@@ -183,7 +241,7 @@ export async function indexingData(site: Pick<SiteRow, 'domain'> & Partial<Pick<
   const settings = mon.settings;
   const runsP = runsOf(d);
   const [view, runs, events, impacts, asked, byApp, history, steps] = await Promise.allSettled([
-    runsP.then((r) => pageView(d, r, (site as Partial<Pick<SiteRow, 'country'>>).country ?? '')),
+    runsP.then((r) => pageView(d, r, (site as Partial<Pick<SiteRow, 'country'>>).country ?? '', site)),
     runsP,
     rows<GoogleEventRow>('googleEvents', { sortBy: 'started_at:desc', max: 12 }),
     rows<UpdateImpactRow>('updateImpact', { filters: [bySite(d)], sortBy: 'compared_at:desc', max: 3 }),
@@ -216,13 +274,13 @@ export async function indexingData(site: Pick<SiteRow, 'domain'> & Partial<Pick<
 }
 
 /** One page of a group's addresses (the same reads as the page, so they are the read cache's, not a second set). */
-export async function indexingPages(site: Pick<SiteRow, 'domain'>, q: Record<string, unknown>): Promise<IndexPagesPage> {
+export async function indexingPages(site: Pick<SiteRow, 'domain'> & Partial<Pick<SiteRow, 'id' | 'orgId'>>, q: Record<string, unknown>): Promise<IndexPagesPage> {
   const pick = (k: string, max = 40) => {
     const v = typeof q[k] === 'string' ? (q[k] as string) : '';
     return /^[a-z_]{1,40}$/.test(v) ? v.slice(0, max) : undefined;
   };
   const lane = pick('lane');
-  const view = await pageView(site.domain, await runsOf(site.domain), (site as Partial<Pick<SiteRow, 'country'>>).country ?? '');
+  const view = await pageView(site.domain, await runsOf(site.domain), (site as Partial<Pick<SiteRow, 'country'>>).country ?? '', site);
   return indexPagesPage(view.rows, {
     lane: lane === 'new' || lane === 'existing' ? lane : undefined,
     action: pick('action'),
@@ -245,20 +303,20 @@ export async function indexingHistory(site: Pick<SiteRow, 'domain'>, url: string
  * (one recommendation with "Improve this page" for the most important), and the pages to ask Google about. Small bounded reads with a
  * deadline (A15); the caller catches, and a late answer is "no index items".
  */
-export async function indexingForRecs(site: Pick<SiteRow, 'domain'>, settle?: Promise<SettleInputs>): Promise<IndexingForRecs | null> {
+export async function indexingForRecs(site: Pick<SiteRow, 'domain'> & Partial<Pick<SiteRow, 'id' | 'orgId'>>, settle?: Promise<SettleInputs>): Promise<IndexingForRecs | null> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), RECS_DEADLINE_MS);
   });
   try {
-    return await Promise.race([readForRecs(site.domain, settle), late]);
+    return await Promise.race([readForRecs(site.domain, settle, site), late]);
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function readForRecs(d: string, settleP?: Promise<SettleInputs>): Promise<IndexingForRecs | null> {
-  const [settings, runs, readOut, ask, imp, settleIn] = await Promise.all([
+async function readForRecs(d: string, settleP?: Promise<SettleInputs>, site?: SiteIds): Promise<IndexingForRecs | null> {
+  const [settings, runs, readOut0, ask, imp, settleIn, steps, sg] = await Promise.all([
     indexSettings(d),
     rows<IndexRunRow>('indexRuns', { filters: [bySite(d)], sortBy: 'run_at:desc', max: 5 }).then((xs) => mine(d, xs)),
     // 2026-11-05: every page Google read and left out (an improved one waiting for Google is `wait` in the engine, or not yet recorded)
@@ -269,13 +327,19 @@ async function readForRecs(d: string, settleP?: Promise<SettleInputs>): Promise<
     // (SP.settle). One bounded read shared with the Pipeline and the bundle (settleInputs.ts), with its own shorter deadline: late or failed =
     // no facts for this load (the 28-day floor), never a late answer here that would drop the index items
     (settleP ?? settleInputsFor(d)).catch(() => null),
+    redirectStepsOf(site),
+    sightingsOf(d),
   ]);
   const settle: NonNullable<IndexingForRecs['settle']> = settleIn?.indexRows ?? [];
   // a page the client improved that Google has not read since is waiting for Google: never "Improve this page" again, never counted as
   // a page to improve (the run's cause count still holds it)
   // (and one whose improved version went live at another address is the redirect step, `indexing:merge`, not a page to improve again)
+  // TR28-F H18: a page Google's results showed lately is in search: never "Improve this page" for being left out
+  const readOut = withResultsSightings(readOut0, sg).rows.filter((p) => String(p.state) !== 'indexed');
   const readOutNow = withImprovements(readOut, imp);
-  const handled = (p: IndexPageRow) => ['waiting', 'moved'].includes(improveStateOf(p));
+  // TR28-F H17: a page the Pipeline's redirect step keeps (another address is redirected to it) is that step's, never "Improve this page"
+  const kept = (p: IndexPageRow) => steps.advice.some((a) => a.source === 'merge' && samePageUrl(a.to, String(p.url ?? '')));
+  const handled = (p: IndexPageRow) => ['waiting', 'moved'].includes(improveStateOf(p)) || kept(p);
   const waiting = readOutNow.filter(handled).length;
   const quality = readOutNow.filter((p) => !handled(p) && !['wait', 'site_fix'].includes(String(p.action)));
   // a reservation row (a run that had not finished, or crashed) is never the latest reading
@@ -309,7 +373,7 @@ async function readForRecs(d: string, settleP?: Promise<SettleInputs>): Promise<
       .slice(0, 3)
       .map((p) => ({ url: String(p.url), title: String(p.title ?? '').slice(0, 200), impressions28d: Number(p.impressions_28d) || 0 })),
     // FIX_CONTRACT (X8): at most 5, never a page left out on purpose, never a rewrite candidate while an update rolls out
-    askGoogle: ask
+    askGoogle: withResultsSightings(ask, sg).rows
       .map(indexPageOf)
       // wave 2: a page the client asked about in the last 14 days is waiting for Google, not asked for again
       .filter((p) => p.askGoogle && p.action !== 'leave_out' && !(freeze.on && p.action === 'quality') && !askedLately(p))

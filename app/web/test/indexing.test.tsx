@@ -57,7 +57,7 @@ describe('Indexing page', () => {
     const t = text(html);
     expect(t).toContain('Google has 1 of the 4 pages that should be in Google (1 not checked yet)');   // CR17-C (F6): /old answers 404, an address, not a page that should be in Google
     expect(t).toContain('Existing pages checked: 5 of 6, about 1 day to check the rest at 300 a day');
-    for (const s of ['New pages', 'Existing pages', 'Your page tells Google to leave it out', 'What it means', 'What we do', 'What you do', 'Open the step', '/services', 'Dropped out of Google search', '/old', 'Google updates', 'August 2026 core update', 'lost ground', 'Pages checked with Google a day', '300']) expect(t).toContain(s);
+    for (const s of ['New pages', 'Existing pages', 'Your page tells Google to leave it out', 'What it means', 'What we do', 'What you do', 'Open the step', '/services', 'Dropped out of Google search', '/old', 'Google updates', 'August 2026 core update', 'were shown less in Google search', 'Pages checked with Google a day', '300']) expect(t).toContain(s);
     expect(t).toContain('Improve this page');
     expect(html).toContain('/o/org-1/sites/site-1/pipeline#site-tasks');
     // "Improve this page" opens the Write-a-page form with the page's address (the click is the approval)
@@ -145,7 +145,7 @@ describe('Indexing page, fix wave 1', () => {
     const d = buildIndexingData({ rows, runs: [run], events: [], impacts: [{ event_id: 'c0', event_title: 'August 2026 core update', compared_at: '2026-09-12', dropped: 1, pages_json: JSON.stringify([{ url: U('/lost'), segment: 'dropped', state: 'indexed', before_clicks: 10, after_clicks: 1 }]) }], settings });
     const t = text(wrap(<Indexing d={d} {...props} member />));
     expect(t).toContain('/lost');
-    expect(t).toContain('10 clicks before, 1 after');
+    expect(t).toContain('clicks 10 before, 1 after')   // TR28-F M25: impressions lead, clicks beside;
   });
 });
 

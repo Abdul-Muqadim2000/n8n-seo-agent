@@ -32,6 +32,8 @@ import {
   kiKwParams,
   kiQuestionsOf,
   kiStopNote,
+  kiVisitsText,
+  KI_VISITS_TIP,
   kiStrikingOf,
   kiMarketName,
   kiServiceLabel,
@@ -219,6 +221,8 @@ export function Keywords({ o, summary, striking: strikingRows, questionRows, pla
                   {/* review UX N2 (pass 2): one reason, in the verdict */}
                   <KiVerdict verdict={head.verdict} reason={head.verdict === 'gated' ? head.gateReason : null} size="sm" />
                   {head.stage && <Badge>{KI_STAGES[head.stage]}</Badge>}
+                  {/* TR28-K L14: a search for your own name is said as one (it has no buyer stage, and no page to write or improve) */}
+                  {head.brand && <Badge>Searches your name</Badge>}
                   <Badge>{members === 1 ? '1 search' : `${members} searches`}</Badge>
                   {head.cannibal && <Badge tone="warning">Two of your pages compete for it</Badge>}
                 </>
@@ -226,9 +230,15 @@ export function Keywords({ o, summary, striking: strikingRows, questionRows, pla
               description={
                 <span className="flex flex-col gap-1">
                   <span className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-3">
+                    {/* TR28-K H7: the search's own volume (the same number as in the table), and the topic's visits as their own figure */}
                     <span>
-                      Searches a month: <VolumeFigure r={head} demand={head.clusterDemand} />
+                      Searches a month: <VolumeFigure r={head} />
                     </span>
+                    {head.clusterDemand != null && head.clusterDemand > 0 && (
+                      <span>
+                        Visits if you rank: <VisitsFigure r={head} />
+                      </span>
+                    )}
                     <span>
                       Score: <KiScore r={head} />
                     </span>
@@ -240,7 +250,7 @@ export function Keywords({ o, summary, striking: strikingRows, questionRows, pla
                   {head.stageEvidence && <span className="text-xs text-ink-3">Why this stage: {head.stageEvidence}</span>}
                 </span>
               }
-              action={head.verdict !== 'gated' ? <KiActionButton kind={head.pageAction === 'refresh' ? 'refresh' : head.pageAction === 'list' ? 'list' : 'new_page'} keyword={head.keyword} target={head.pageUrl} /> : undefined}
+              action={head.verdict !== 'gated' && !head.brand ? <KiActionButton kind={head.pageAction === 'refresh' ? 'refresh' : head.pageAction === 'list' ? 'list' : 'new_page'} keyword={head.keyword} target={head.pageUrl} /> : undefined}
             />
           ))}
         </ul>
@@ -291,12 +301,16 @@ function pageLine(r: KiKw): string {
   return 'No page of yours yet';
 }
 
-function VolumeFigure({ r, demand }: { r: KiKw; demand?: number | null }) {
-  const v = demand ?? r.volume;
+function VolumeFigure({ r }: { r: KiKw }) {
+  const v = r.volume;
   if (v == null && r.gscImpressions != null)
     return <KiFigure value={compactNumber(r.gscImpressions)} tip="How often your website was shown in Google for this search in the last 28 days." basis={kiBasisLine('measured', '', r.fetchedAt) + ', your Search Console'} />;
   if (v == null) return <KiFigure value="not measured" tip="We found this search in two or more places, but no source measures how often it is searched. We kept it so you do not lose it." basis="found in our sources" />;
-  return <KiFigure value={compactNumber(v)} tip={demand != null ? 'About how many people a month search the searches of this topic together.' : 'About how many people a month search this in your market.'} basis={kiBasisLine(r.volumeBasis ?? 'provider_estimate', r.volumeSource || 'Google Ads', r.fetchedAt)} />;
+  return <KiFigure value={compactNumber(v)} tip="About how many people a month search this in your market." basis={kiBasisLine(r.volumeBasis ?? 'provider_estimate', r.volumeSource || 'Google Ads', r.fetchedAt)} />;
+}
+/** TR28-K H7: the topic's click demand (the engine's cluster_demand) is visits, not searches: said as such, never under "Searches a month". */
+function VisitsFigure({ r }: { r: KiKw }) {
+  return <KiFigure value={kiVisitsText(r.clusterDemand)} tip={KI_VISITS_TIP} basis="our estimate, from the searches a month of this topic" />;
 }
 
 function PlanPanel({ plan, heads }: { plan: KiPlanAction[]; heads: readonly KiKw[] }) {

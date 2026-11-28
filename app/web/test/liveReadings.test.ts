@@ -44,7 +44,7 @@ describe('the ladder\'s Search Console lines', () => {
   });
 
   it('a page\'s own figures in one line; nothing when not measured', () => {
-    expect(pageGscText({ impressions: 10, clicks: 1, position: 4.7, measuredAt: '', urls: [] })).toBe('10 times shown, 1 click, about #4.7 on average (Search Console, all searches and places, last 28 days)');
+    expect(pageGscText({ impressions: 10, clicks: 1, position: 4.7, measuredAt: '', urls: [] })).toBe('10 times shown, 1 click, average position 4.7 (Search Console, all searches and places, last 28 days)');
     expect(pageGscText({ impressions: 1, clicks: 0, position: null, measuredAt: '', urls: [] })).toBe('1 time shown, 0 clicks (Search Console, all searches and places, last 28 days)');
     expect(pageGscText(null)).toBe('');
     expect(BEFORE_PUBLISH_NOTE).not.toMatch(tell);

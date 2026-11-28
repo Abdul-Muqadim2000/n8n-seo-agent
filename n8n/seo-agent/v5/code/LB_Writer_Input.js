@@ -16,7 +16,7 @@ for (const s of sites) {
   // the owner fills in, and the draft gate holds them until then.
   const business = p.brand_known ? p.brand : '[Confirm: the business name]';
   const facts = ['Business: ' + business + ' (' + p.domain + ')' + (pr.business_type ? ', ' + pr.business_type : ''), p.topics.length ? 'Topics: ' + p.topics.join(', ') : '',
-    (p.services || []).length ? 'What it sells: ' + p.services.slice(0, 8).join(', ') : '',
+    (p.services || []).length ? 'What it sells: ' + p.services.slice(0, 30).join(', ') : '',   // TR28-D H16: the first 8 left out devaicon's Open edX services (the writer then refused every Open edX prospect)
     pr.city || pr.country_code ? 'Based in: ' + [pr.city, pr.region, pr.country_code].filter(Boolean).join(', ') : '',
     p.accreditation ? 'Accreditation on file: ' + p.accreditation : '',   // nothing on file -> the word does not appear here at all: the draft gate checks every claim against these facts, and the prompt forbids claiming one
     p.brand_known ? '' : 'The business name is not on file: write [Confirm: the business name], never the website address',

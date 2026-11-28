@@ -146,8 +146,19 @@ function BusinessTab({ admin }: { admin: boolean }) {
             readOnly={!admin}
             showSubmit
             submitting={update.isPending}
+            listsElsewhere={
+              <>
+                Competitors and brand names are set in one place, so every page uses the same list:{' '}
+                <ButtonLink variant="link" to={paths.site(org.id, site.id, 'settings/tracking')}>
+                  Tracking, Growth monitors
+                </ButtonLink>
+                .
+              </>
+            }
             onSubmit={async (v) => {
-              await update.mutateAsync(businessOnly(v));
+              // TR28-D H8: the two lists live in Growth monitors; this save never sends them (an empty list here would replace them)
+              const { competitors: _c, brandNames: _b, ...rest } = businessOnly(v);
+              await update.mutateAsync(rest);
               toast.success('Business details saved', { description: 'New pages, reports and checks use them from now on.' });
             }}
           />
@@ -495,7 +506,8 @@ function MonitorsCard({
     }
     setEnginesError(undefined);
     action.mutate(
-      { action: 'monitors', monitors, competitors },
+      // TR28-D H8: what the person saw, so only a competitor taken off this list leaves the Competitors page choices
+      { action: 'monitors', monitors, competitors, competitorsShown: initialCompetitors },
       {
         onSuccess: (r: AdminResult) => (r.ok ? toast.success('Monitor settings saved') : toast.error(r.error ?? 'The change was not applied')),
         onError: (e) => toastError(e),

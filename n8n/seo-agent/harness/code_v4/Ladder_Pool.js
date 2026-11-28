@@ -569,7 +569,8 @@ function fitGate(keyword, ctx) {
   //    (services "Peppol network", "Peppol access point certification") made "what is peppol", "peppol access point" and "peppol uae"
   //    navigational. Such a label is judged like any other topic word; a login, a job or a course search for it is still refused below.
   const ownLabels = fitOwnLabels(ctx.own_domain, toks, protect);
-  for (const l of ownLabels) if ((toks.includes(l) || squashed.includes(l)) && !decl.toks.has(l)) {
+  // TR28-K L14: also across stop words
+  for (const l of ownLabels) if ((toks.includes(l) || (squashed + ' ' + kw.replace(/[^\p{L}\p{N}]/gu, '')).includes(l)) && !decl.toks.has(l)) {
     if (has(FIT_JOBS) && !sellsWhat.jobs) return { ok: false, reason: 'job search', detail: 'people looking for work at this company (' + l + '), not buyers of what it sells' };
     return { ok: false, reason: 'own brand', detail: 'names the website itself (' + l + ')' };
   }
@@ -1278,6 +1279,9 @@ if (ki_pool.used) {
       ki_cluster: String(r.cluster_id || ''), ki_score: n0(r.score) });
     if (gp != null && gp > 0 && !rankings[kw]) rankings[kw] = { position: Math.round(gp), url: String(r.gsc_page || r.page_url || '') || null, volume: n0(r.volume) || 0, kd: n0(r.kd) }; }
 }
+// TR28 review M4 (H20): a search keyword intelligence answers by getting listed is never a ladder page, also when too few KI searches
+// were left and the ladder used its own research (devaicon's "software development agency", page_action list)
+for (const k of (Array.isArray(ki_pool.listed) ? ki_pool.listed : [])) pool.delete(String(k || '').toLowerCase().replace(/\s+/g, ' ').trim());
 // B6-9 (2026-10-15, benchmark area 6 -- FIX_PLAN §3.16): until today this node carried its OWN copy of the click-loss
 // table, with the APRIL 2025 AI Overview figure (`ctr *= 0.65`, a flat 35% loss) that B1-3 had already removed from the
 // discovery kit and B6-1 from the rank kit. Three copies of one measurement is how three answers start.

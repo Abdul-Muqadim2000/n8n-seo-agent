@@ -13,6 +13,8 @@ import {
   type ContentData,
   type ContentItem,
   type EngineAction,
+  type Ladder,
+  type LadderPageState,
   type ModeId,
   type OverviewData,
   type Priority,
@@ -47,6 +49,8 @@ import {
   type IndexingForRecs,
   searchAdviceGate,
   LRU,
+  ladderStepName,
+  ladderLeft,
   SP,
   type Settle,
   aiFormPageType,
@@ -70,6 +74,11 @@ import {
   junkLinkSite,
   type LinkStatusCounts,
   type LadderSettingsRow,
+  daysAgo,
+  plural,
+  rankBoardOf,
+  rankSourcesOf,
+  closeToPageOne,
 } from '@seo/shared';
 import type { OrgRow, SiteRow } from '../db/schema';
 import { aiData, alertsData, backlinksData, contentData, ga4Now, gscNow, previousOfType, rankingsData, searchData, settingsData, technicalData } from './data';
@@ -121,7 +130,7 @@ export async function loadBundle(org: OrgRow, site: SiteRow): Promise<SiteBundle
   const settleP = settleInputsFor(site.domain);
   const [search, rankings, content, technical, ai, backlinks, alerts, settings, rank, links, research, indexing, ki, settleIn, ladderSettings, sitePages] = await Promise.all([
     searchData(org, site),
-    rankingsData(site),
+    rankingsData(site, org),
     contentData(org, site),
     technicalData(org, site),
     aiData(org, site, { answers: false }),   // A11 (2026-10-23): the answers are the AI page's alone
@@ -183,9 +192,24 @@ export function rankNextsOf(reports: readonly { report: { receivedAt: string }; 
       url: !body?.keyword && (waiting[0]?.url || fixes[0]?.url) ? String(waiting[0]?.url || fixes[0]?.url) : null,
       receivedAt: rank.report.receivedAt,
       apiBody: body,
+      ladderId: String(rank.payload.ladder_id ?? '').trim(),
     });
   }
   return out;
+}
+
+/**
+ * TR28-B (tester report 2026-11-28, M12): does the ladder have a page to write or one on its way NOW (the Pipeline's own rule, ladderLeft over
+ * the pages as Rankings reads them)? techand.ai: the Monday rank report said "Nothing is left to write in this ladder" at 01:13; the client
+ * added a page that afternoon (written, waiting for edits) and the card stayed up beside the ladder showing that page. Unknown ladder: false.
+ */
+export function ladderNowOpen(ladders: readonly Pick<Ladder, 'ladderId' | 'rungs'>[], ladderId: string | undefined): boolean {
+  const l = ladders.find((x) => x.ladderId === ladderId);
+  if (!l) return false;
+  const asState = (st: string): LadderPageState =>
+    st === 'published' || /^live\b/.test(st) ? 'published' : st === 'merged' ? 'merged' : st === 'writing' || st === 'started' ? 'writing' : st === 'written' || st === 'not_ready' ? 'waiting' : st === 'stopped' || st === 'set_aside' || st === 'failed' ? st : 'planned';
+  const left = ladderLeft(l.rungs.map((r) => ({ state: r.state ?? asState(String(r.status ?? '').toLowerCase()), keyword: r.keyword, rung: r.rung })));
+  return !left.exhausted && (left.open.length > 0 || left.waiting.length > 0);
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -423,7 +447,8 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   }).ok;
   const period = x.search.periods[0];
   const queries = x.search.queries.filter((q) => q.periodEnd === period && fits(q.query));
-  const striking = queries.filter((q) => q.position >= 4 && q.position <= 20 && q.impressions >= 20).sort((a, b) => b.impressions - a.impressions).slice(0, 6);
+  // TR28-A (M2): the one "close to page one" rule (shared closeToPageOne: average position 4-20, 30+ impressions), the Overview's count
+  const striking = queries.filter((q) => closeToPageOne(q)).sort((a, b) => b.impressions - a.impressions).slice(0, 6);
   for (const q of striking) {
     const onPage1 = q.position <= 10;
     // F-06: with no ranking page reported, a page of ours for this search decides: live -> improve it; a draft, a written page or one being
@@ -497,7 +522,9 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   };
 
   // ---------- engine actions (weekly reports) ----------
-  const engine = [...(snap?.actions ?? []), ...(x.ai.report?.actions ?? []), ...(x.rankNexts ?? (x.rankNext ? [x.rankNext] : []))];
+  // TR28-B (M12): a "nothing is left to write" step from a report written before the ladder got a page to write is dropped (ladderNowOpen)
+  const rankSteps = (x.rankNexts ?? (x.rankNext ? [x.rankNext] : [])).filter((a) => !(a.type === 'refill' && ladderNowOpen(x.rankings.ladders, a.ladderId)));
+  const engine = [...(snap?.actions ?? []), ...(x.ai.report?.actions ?? []), ...rankSteps];
   // client report 2026-11-16 (issue 1): an AI question's page goes through the shared resolver, as on the AI visibility page (the question's
   // own search, never the panel topic; the AI target; "Improve <page>" when a page owns the search; nothing when its page exists)
   // CR17-G (Q3, wired by the integrator): the same inputs the AI visibility page decides with (the server's page list with moves followed,
@@ -578,6 +605,10 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
       continue;
     }
     const fixDraft = a.type === 'fix_draft';   // R111: the engine's action for a page whose last quality round failed
+    // TR28-B (H13 / M13): a weekly report's "fix the draft" / "publish the page" is about a page the content log knows NOW: live, it is done
+    // (techand.ai: "Fix the draft and run it again. Do not publish it as it is" stayed on a page published that afternoon); not live, the
+    // Content items below ask for exactly what is left ("Finish the draft by hand", "Publish the page"). One card, never a conflicting second
+    if ((fixDraft || a.type === 'publish') && a.keyword && ownPageFor(a.keyword)) continue;
     const cat: RecommendationCategory = a.source === 'ai_visibility' ? 'ai' : a.source === 'rank_tracker' ? 'rankings' : a.type === 'publish' || fixDraft ? 'content' : 'search';
     // never "Report the published URL" for a draft that failed its quality check, and never a fresh (paid) run of it either (E-QA,
     // 2026-10-21): the draft is finished by hand, so the button opens its report, where each bracket and what to do with it is listed
@@ -658,12 +689,12 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
       priority: /^(critical|high)$/i.test(f.severity) ? 'high' : 'medium',
       title: `Fix: ${f.title}`,
       detail: `${f.category} · ${f.severity}${f.status === 'new' ? ' · new since the last audit' : ''}. The audit report explains the fix; the fix pack has ready files where one applies.`,
-      evidence: f.impactBasis || (f.affectedCount ? `${f.affectedCount} page(s) affected` : undefined),
+      evidence: f.impactBasis || (f.affectedCount ? `${plural(f.affectedCount, 'page')} affected` : undefined),
       action: { label: 'Open technical health', page: 'technical' },
     }, f.impact != null
       ? { impact: impactFromAuditWeight(Number(f.impact)), confidence: f.impactBasis ? 'measured' : 'modelled', effort: 'session', basis: f.impactBasis || `the audit weighted this finding at ${f.impact}` }
       // G26 weighted nothing for this row (an audit written before it, or no Search Console): the severity alone is not a quantity
-      : { impact: null, confidence: 'rule', effort: 'session', basis: '', reason: `the audit could not weigh it: ${f.severity} severity on ${f.affectedCount || 'some'} page(s), with no traffic figure behind it` });
+      : { impact: null, confidence: 'rule', effort: 'session', basis: '', reason: `the audit could not weigh it: ${f.severity} severity on ${f.affectedCount ? plural(f.affectedCount, 'page') : 'some pages'}, with no traffic figure behind it` });
   // with the monthly audit on, the scheduler itself re-audits within 60 days (sooner when the sitemap changes): only past that is it a step
   // the audit runs in the monthly cycle and re-audits an unchanged site after 60 days, so the next one can land near day 90
   const staleDays = auto.audit ? 95 : 45;
@@ -714,18 +745,18 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
       basis: `authority ${l.domainRank} in the backlink index, and our own two checks of the page agree it is gone`,
     });
   for (const r of (bl.report?.reclaim ?? []).filter((r) => taskOpen(redirectTaskKey(r.brokenUrl))).slice(0, 2))
-    add({ id: `bl:reclaim:${r.brokenUrl}`, taskKey: redirectTaskKey(r.brokenUrl), guideVars: { brokenUrl: r.brokenUrl, redirectTo: r.redirectTo }, category: 'backlinks', priority: 'medium', title: `Redirect ${r.brokenUrl.replace(/^https?:\/\/[^/]+/, '') || '/'}: ${r.links} link(s) point to a broken page`, detail: `A 301 redirect to ${r.redirectTo.replace(/^https?:\/\/[^/]+/, '') || '/'} keeps the value of those links.`, evidence: r.domains.slice(0, 3).join(', '), action: { label: 'Open backlinks', page: 'backlinks' } });
+    add({ id: `bl:reclaim:${r.brokenUrl}`, taskKey: redirectTaskKey(r.brokenUrl), guideVars: { brokenUrl: r.brokenUrl, redirectTo: r.redirectTo }, category: 'backlinks', priority: 'medium', title: `Redirect ${r.brokenUrl.replace(/^https?:\/\/[^/]+/, '') || '/'}: ${plural(r.links, 'link')} ${r.links === 1 ? 'points' : 'point'} to a broken page`, detail: `A 301 redirect to ${r.redirectTo.replace(/^https?:\/\/[^/]+/, '') || '/'} keeps the value of those links.`, evidence: r.domains.slice(0, 3).join(', '), action: { label: 'Open backlinks', page: 'backlinks' } });
   if (lastBl && lastBl.spammyNew > 2)
-    add({ id: 'bl:spam', category: 'backlinks', priority: 'low', title: `${lastBl.spammyNew} new spammy link(s): nothing to do unless they keep coming`, detail: 'Google ignores most link spam on its own; disavow only after a manual action or for a paid-link pattern you did not create.', action: { label: 'Review links', page: 'backlinks' } });
+    add({ id: 'bl:spam', category: 'backlinks', priority: 'low', title: `${plural(lastBl.spammyNew, 'new spammy link')}: nothing to do unless they keep coming`, detail: 'Google ignores most link spam on its own; disavow only after a manual action or for a paid-link pattern you did not create.', action: { label: 'Review links', page: 'backlinks' } });
   const missingLists = (bl.latest?.lists ?? []).filter((l) => !l.named && l.competitors.length);
   if (missingLists.length)
-    add({ id: 'bl:lists', category: 'backlinks', priority: 'medium', title: `Get onto ${missingLists.length} "best of" list(s) that name your competitors`, detail: 'Lists and comparisons are what AI answers and searchers read first. Each has an outreach draft with the facts the editor needs.', evidence: missingLists.slice(0, 2).map((l) => `${l.domain}: ${l.competitors.join(', ')}`).join(' · '), action: { label: 'Open the pipeline', page: 'backlinks' } });
+    add({ id: 'bl:lists', category: 'backlinks', priority: 'medium', title: `Get onto ${plural(missingLists.length, '"best of" list')} that name your competitors`, detail: 'Lists and comparisons are what AI answers and searchers read first. Each has an outreach draft with the facts the editor needs.', evidence: missingLists.slice(0, 2).map((l) => `${l.domain}: ${l.competitors.join(', ')}`).join(' · '), action: { label: 'Open the pipeline', page: 'backlinks' } });
   const fresh = bl.prospects.filter((p) => p.status === 'new' && p.outreachBody).sort((a, c) => c.score - a.score);
   if (fresh.length)
-    add({ id: 'bl:outreach', category: 'backlinks', priority: 'medium', title: `Send outreach to ${fresh.length} link prospect(s)`, detail: 'Each has a ready subject and message (and a contact when one was found on their site). Start with the highest score; mark them contacted to get the follow-ups.', evidence: fresh.slice(0, 3).map((p) => p.prospectDomain).join(', '), action: { label: 'Open the pipeline', page: 'backlinks' } });
+    add({ id: 'bl:outreach', category: 'backlinks', priority: 'medium', title: `Send outreach to ${plural(fresh.length, 'link prospect')}`, detail: 'Each has a ready subject and message (and a contact when one was found on their site). Start with the highest score; mark them contacted to get the follow-ups.', evidence: fresh.slice(0, 3).map((p) => p.prospectDomain).join(', '), action: { label: 'Open the pipeline', page: 'backlinks' } });
   const followups = bl.prospects.filter((p) => p.status === 'contacted' && p.followupBody);
   if (followups.length)
-    add({ id: 'bl:followup', category: 'backlinks', priority: 'medium', title: `${followups.length} follow-up e-mail(s) are due`, detail: 'No reply and no link yet. One short follow-up roughly doubles the replies; the second is the last.', evidence: followups.slice(0, 3).map((p) => p.prospectDomain).join(', '), action: { label: 'Open the pipeline', page: 'backlinks' } });
+    add({ id: 'bl:followup', category: 'backlinks', priority: 'medium', title: `${plural(followups.length, 'follow-up e-mail')} ${followups.length === 1 ? 'is' : 'are'} due`, detail: 'No reply and no link yet. One short follow-up roughly doubles the replies; the second is the last.', evidence: followups.slice(0, 3).map((p) => p.prospectDomain).join(', '), action: { label: 'Open the pipeline', page: 'backlinks' } });
   if (lastBl && lastBl.unionDomains != null && !bl.imports.some((i) => i.source.startsWith('gsc')))
     add({ id: 'bl:gsc-import', category: 'backlinks', priority: 'low', title: "Add Google's own list of your links", detail: 'Search Console shows a sample of the links Google knows; its API cannot read them. Export "Latest links" (Links, then Export external links) and upload the CSV: the monitor checks every page and shows how much of Google\'s view each source covers.', action: { label: 'Open backlinks', page: 'backlinks' } });
 
@@ -734,13 +765,13 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   // R111: a draft whose last quality round failed is not a page to publish; it is a page to fix and run again (with the reasons)
   for (const c of x.content.items.filter((c) => c.status === 'not_ready').slice(0, 4)) {
     const reasons = String((c as typeof c & { qaReasons?: string }).qaReasons ?? '').split(';').map((r) => r.trim()).filter(Boolean);
-    add({ id: `content:fix:${c.keyword}`, category: 'content', priority: 'high', title: `Finish the draft for "${c.keyword}" by hand`, detail: `It did not pass the quality check${reasons.length ? `: ${reasons.slice(0, 3).join('; ')}` : ''}. ${DRAFT_BY_HAND}. ${NO_RERUN_NEEDED}`, evidence: c.startedAt ? `written ${Math.max(0, Math.round((now - Date.parse(c.startedAt)) / 864e5))} days ago` : undefined, action: draftAction(c.keyword) });
+    add({ id: `content:fix:${c.keyword}`, category: 'content', priority: 'high', title: `Finish the draft for "${c.keyword}" by hand`, detail: `It did not pass the quality check${reasons.length ? `: ${reasons.slice(0, 3).join('; ')}` : ''}. ${DRAFT_BY_HAND}. ${NO_RERUN_NEEDED}`, evidence: c.startedAt ? `written ${daysAgo((now - Date.parse(c.startedAt)) / 864e5)}` : undefined, action: draftAction(c.keyword) });
   }
   // W0-D (2026-10-29): a `held` row is a page that was never written (it waits for the client's OK), so it is never offered as "publish it"
   // S1-05 (prod review 2026-11-12): nor is a `started` row (a page run that is still writing, or that never finished) or a `failed` one:
   // only a page the engine wrote (`written`) is offered for publishing
   for (const c of x.content.items.filter((c) => c.status === 'written' && !c.publishedUrl && c.startedAt && now - Date.parse(c.startedAt) > 3 * 864e5).slice(0, 4))
-    add({ id: `content:publish:${c.keyword}`, category: 'content', priority: 'high', title: `Publish the page for "${c.keyword}"`, detail: 'It is written but not live; nothing can rank before it is published. Then report the URL so tracking and link suggestions start.', evidence: `written ${Math.round((now - Date.parse(c.startedAt)) / 864e5)} days ago`, action: { label: 'I published it', mode: 'published', prefill: { keyword: c.keyword } } });
+    add({ id: `content:publish:${c.keyword}`, category: 'content', priority: 'high', title: `Publish the page for "${c.keyword}"`, detail: 'It is written but not live; nothing can rank before it is published. Then report the URL so tracking and link suggestions start.', evidence: `written ${daysAgo((now - Date.parse(c.startedAt)) / 864e5)}`, action: { label: 'I published it', mode: 'published', prefill: { keyword: c.keyword } } });
   // keyword-first (SCHEDULING_KEYWORDS_PLAN.md §5.3): nothing is written without a keyword the client chose, so the first step is the keyword
   const ladderCount = x.rankings.ladders.length;
   const researchAge = x.researchAt ? (now - Date.parse(x.researchAt)) / 864e5 : null;
@@ -751,21 +782,23 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   if (tracked && ladderCount && (x.content.cadence?.pagesPerWeek ?? 0) === 0)
     add({ id: 'content:cadence', category: 'content', priority: 'low', title: 'Turn on weekly pages for your keywords', detail: 'Your keyword ladders have pages to write, but pages a week is 0, so they wait. Set how many pages a week we write for your keywords.', action: { label: 'Set pages a week', page: 'settings/tracking' } });
   // F-06: a rising search the website already has a page for: improve that page (live), or nothing new (a draft or a page not yet live)
-  for (const tr of x.search.trends.filter((t) => /ris|up/i.test(t.direction) && t.changePct >= 50 && fits(t.keyword) && !(ownPageFor(t.keyword) && !isLive(ownPageFor(t.keyword)!))).slice(0, 2)) {
+  for (const tr of x.search.trends.filter((t) => /ris|up/i.test(t.direction) && (t.changePct ?? 0) >= 50 && fits(t.keyword) && !(ownPageFor(t.keyword) && !isLive(ownPageFor(t.keyword)!))).slice(0, 2)) {
     const own = ownPageFor(tr.keyword);
     if (own && settleGate(own.publishedUrl, `improve your page for the rising search "${tr.keyword}"`) !== 'go') continue;   // CR26
     const rising = tr.rising.length ? `Rising related searches: ${tr.rising.slice(0, 3).join(', ')}.` : 'Demand is growing; a timely page can capture it.';
-    add({ id: `content:trend:${tr.keyword}`, category: 'content', priority: 'medium', title: `Rising search: "${tr.keyword}" (+${Math.round(tr.changePct)}%)`, detail: own ? `${rising} ${OWN_PAGE_NOTE}` : rising, action: own ? improveOwn(own, tr.keyword) : { label: 'Write a page', mode: 'keyword', prefill: { keyword: tr.keyword } }, ...(own ? {} : (() => { const a = ladderFor(tr.keyword); return a ? { secondary: a } : {}; })()) });
+    add({ id: `content:trend:${tr.keyword}`, category: 'content', priority: 'medium', title: `Rising search: "${tr.keyword}" (+${Math.round(tr.changePct ?? 0)}%)`, detail: own ? `${rising} ${OWN_PAGE_NOTE}` : rising, action: own ? improveOwn(own, tr.keyword) : { label: 'Write a page', mode: 'keyword', prefill: { keyword: tr.keyword } }, ...(own ? {} : (() => { const a = ladderFor(tr.keyword); return a ? { secondary: a } : {}; })()) });
   }
 
   // ---------- rankings ----------
   // CR26 (INV_B #17): a rung our content log shows published (its ladder row not updated yet, or published at a copy address) is not the next rung
   const publishedRung = (ladderId: string, kw: string) => x.content.items.some((c) => isLive(c) && (!c.ladderId || c.ladderId === ladderId) && LRU.sameSearch(c.keyword, kw, site.country ?? ''));
   for (const l of x.rankings.ladders) {
-    const next = l.rungs.find((r) => r.status === 'planned' && !publishedRung(l.ladderId, r.keyword));
-    const lastDone = [...l.rungs].reverse().find((r) => r.status !== 'planned');
+    // TR28-B (H6 / L1): the page's state as the Pipeline reads it (the row's own status when it could not be read); a main page is "Main page"
+    const stOf = (r: (typeof l.rungs)[number]) => r.state ?? r.status;
+    const next = l.rungs.find((r) => stOf(r) === 'planned' && !publishedRung(l.ladderId, r.keyword));
+    const lastDone = [...l.rungs].reverse().find((r) => stOf(r) !== 'planned');
     if (next && lastDone)
-      add({ id: `rank:next:${l.ladderId}`, category: 'rankings', priority: 'medium', title: `Next rung of "${l.headKeyword}": ${next.keyword}`, detail: `Rung ${next.rung} of the ladder (${next.pageType || 'page'}). Each published rung adds internal links and topical authority for the head term. The pipeline writes it with the ladder's links and marks it, so the weekly pages move on.`, evidence: `${l.published} of ${l.pages} pages published`, action: { label: 'Open the ladder', page: `pipeline/ladders/${l.ladderId}` } });
+      add({ id: `rank:next:${l.ladderId}`, category: 'rankings', priority: 'medium', title: `Next ${next.rung >= 4 ? 'page' : 'rung'} of "${l.headKeyword}": ${next.keyword}`, detail: `${ladderStepName(next.rung)} of the ladder (${next.pageType || 'page'}). Each published page adds internal links and topical authority for the head term. The pipeline writes it with the ladder's links and marks it, so the weekly pages move on.`, evidence: `${l.live ?? l.published} of ${l.pages} pages published`, action: { label: 'Open the ladder', page: `pipeline/ladders/${l.ladderId}` } });
   }
   for (const k of x.rankings.keywords.filter((k) => k.previousPosition && k.latestPosition != null && (k.latestPosition === 0 || k.latestPosition - k.previousPosition >= 5)).slice(0, 3)) {
     if (settleGate(k.url, `refresh the page for "${k.keyword}"`, k.latestPosition) !== 'go') continue;   // CR26: a fall right after a change waits
@@ -1039,13 +1072,6 @@ export async function overviewData(org: OrgRow, site: SiteRow): Promise<Overview
   const audits = x.technical.audits;
   const aiRuns = x.ai.runs;
   const bl = x.backlinks.snapshots;
-  const kw = x.rankings.keywords;
-  const ladderRungs = x.rankings.ladders.flatMap((l) => l.rungs);
-  const positions = [...kw.map((k) => k.latestPosition), ...ladderRungs.map((r) => r.latestPosition)].filter((p): p is number => p != null && p > 0);
-  const movers = [...kw.map((k) => ({ keyword: k.keyword, from: k.previousPosition, to: k.latestPosition })), ...ladderRungs.map((r) => ({ keyword: r.keyword, from: r.previousPosition, to: r.latestPosition }))]
-    .filter((mv) => mv.from != null && mv.to != null && mv.from !== mv.to)
-    .sort((a, b) => Math.abs((b.from ?? 0) - (b.to ?? 0)) - Math.abs((a.from ?? 0) - (a.to ?? 0)))
-    .slice(0, 6);
 
   // the weekly metrics table may be empty while weekly reports exist: fall back to the report's daily series
   const series = m.length
@@ -1079,7 +1105,7 @@ export async function overviewData(org: OrgRow, site: SiteRow): Promise<Overview
           prevKeyEvents: snap.ga4.organicPrev?.keyEvents ?? 0,
           organicShare: snap.ga4.organicShare ?? 0,
           queries: x.search.queries.filter((q) => q.periodEnd === x.search.periods[0]).length,
-          striking: x.search.queries.filter((q) => q.periodEnd === x.search.periods[0] && q.position >= 4 && q.position <= 20).length,
+          striking: x.search.queries.filter((q) => q.periodEnd === x.search.periods[0] && (q.closeToPageOne ?? closeToPageOne(q))).length,   // TR28-A (M2)
           alerts: [],
         }
       : null);
@@ -1105,20 +1131,16 @@ export async function overviewData(org: OrgRow, site: SiteRow): Promise<Overview
         ? x.backlinks.latest.timeseries.map((t) => ({ month: t.month, referringDomains: t.referringDomains, backlinks: t.backlinks }))
         : bl.map((b) => ({ month: b.checkedAt.slice(0, 7), referringDomains: b.referringDomains, backlinks: b.backlinks })),
     },
-    rankings: {
-      ladders: x.rankings.ladders.length,
-      keywords: x.rankings.tracked?.total ?? kw.length + ladderRungs.length,   // CR17-I (F8): the one tracked-keyword count
-      top3: positions.filter((p) => p <= 3).length,
-      top10: positions.filter((p) => p <= 10).length,
-      top50: positions.filter((p) => p <= 50).length,
-      movers,
-    },
+    rankings: overviewRankingsOf(x.rankings),   // TR28-A (H4 / H14 / L5): the one board of positions
     content: overviewContentCounts(x.content.items, {
       pagesPerWeek: x.content.cadence?.pagesPerWeek ?? 0,
       caseStudies: x.content.caseStudies.length,
     }),
     alerts: { open: openAlertCount(x.alerts.alerts), checkinDue: x.alerts.checkinDue },   // CR17-D: not resolved, not seen, not an Info notice
     recommendations: todo.slice(0, 6),
+    // TR28-A (H3): the Overview said "6+ recommendations" (it only knew its top 6) while Recommendations listed 27: it says the count now
+    recommendationsTotal: todo.length,
+    recommendationsHigh: todo.filter((r) => r.priority === 'high').length,
     reports,
   };
 }
@@ -1137,4 +1159,24 @@ export function cutTitle(t: string, max = 140): string {
   const cut = v.slice(0, max - 1).replace(/\s+\S*$/, '').replace(/[\s,;:.-]+$/, '');
   // a quoted question cut inside its quotes keeps its closing quote
   return (cut.match(/"/g) ?? []).length % 2 ? `${cut}"` : cut;
+}
+
+/**
+ * TR28-A (tester report 2026-11-28, H4 / H14 / L5): the Overview's rankings card from the one board of positions (shared rankBoardOf, built
+ * in rankingsData): the count is the tracked keywords, the bands count each search once with its freshest reading, and the movers are the
+ * moves of the latest weekly check only. Before, the card counted every rung and own keyword (stopped, merged and duplicates too) and listed
+ * a keyword whose last check was a month old as this week's mover.
+ */
+export function overviewRankingsOf(r: Pick<RankingsData, 'ladders' | 'keywords' | 'tracked' | 'board'>): OverviewData['rankings'] {
+  const b = r.board ?? rankBoardOf({ own: r.keywords.map((k) => k.keyword), sources: rankSourcesOf(r) });
+  return {
+    ladders: r.ladders.length,
+    keywords: b.total,
+    top3: b.top3,
+    top10: b.top10,
+    top50: b.top50,
+    out: b.buckets.out,
+    unknown: b.buckets.unknown,
+    movers: b.movers.slice(0, 6).map((m) => ({ keyword: m.keyword, from: m.previous, to: m.latest, label: m.move.label })),
+  };
 }

@@ -264,7 +264,8 @@ export function TimeSeriesChart({
   /** rankings: position 1 at the top */
   invertY?: boolean;
   yDomain?: [number | 'auto' | 'dataMin' | 'dataMax', number | 'auto' | 'dataMin' | 'dataMax'];
-  reference?: { y: number; label: string };
+  /** a horizontal line with its label (several: TR28-H L12, the rankings chart's "Top 10" and "Not in top 50" lines) */
+  reference?: { y: number; label: string } | readonly { y: number; label: string }[];
   /** a vertical marker, e.g. where the current period starts */
   referenceX?: { x: string | number; label: string };
   /** false: a missing value (failed check) breaks the line instead of bridging it */
@@ -286,7 +287,9 @@ export function TimeSeriesChart({
         <XAxis dataKey={xKey} tickFormatter={xFormat} tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: 'var(--axis)' }} tickMargin={8} minTickGap={24} />
         <YAxis tickFormatter={(v: number) => yFormat(v)} tick={AXIS_TICK} tickLine={false} axisLine={false} tickMargin={6} width={48} reversed={invertY} domain={domain} allowDecimals={false} />
         <Tooltip cursor={{ stroke: 'var(--line-strong)', strokeWidth: 1, strokeDasharray: '3 3' }} content={(p: TipProps) => <ChartTooltip {...p} series={series} xFormat={xFormat} />} />
-        {reference && <ReferenceLine y={reference.y} stroke="var(--axis)" label={{ value: reference.label, fill: 'var(--ink-3)', fontSize: 11, position: 'insideTopRight' }} />}
+        {(Array.isArray(reference) ? reference : reference ? [reference as { y: number; label: string }] : []).map((r) => (
+          <ReferenceLine key={`ref-${r.y}`} y={r.y} stroke="var(--axis)" label={{ value: r.label, fill: 'var(--ink-3)', fontSize: 11, position: 'insideTopRight' }} />
+        ))}
         {referenceX && <ReferenceLine x={referenceX.x} stroke="var(--axis)" label={{ value: referenceX.label, fill: 'var(--ink-3)', fontSize: 11, position: 'insideTopLeft' }} />}
         {marks.map((m, i) => (
           <ReferenceLine
@@ -508,7 +511,7 @@ export function ShareBars({ items, valueFormat = (v: number) => `${v.toFixed(1)}
           </span>
           <span className="text-right tabular text-ink">
             {valueFormat(it.value)}
-            {it.sub && <span className="ml-1 text-xs text-ink-3">{it.sub}</span>}
+            {it.sub && <span className="ml-1 text-xs text-ink-3">{' '}{it.sub}</span>}
           </span>
         </li>
       ))}

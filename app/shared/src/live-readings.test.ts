@@ -104,7 +104,7 @@ describe('the note beside the main keyword', () => {
 
   it('Search Console near the top while our check found nothing in the top 50: both in one sentence', () => {
     const note = rankCheckNote({ ...base, history: after, gsc: { impressions: 10, clicks: 1, position: 4.7, measuredAt: '2026-11-06', urls: [] } });
-    expect(note).toMatch(/^Search Console shows this page at about #4\.7 on average \(10 times shown, every search and place, last 28 days\), while our check of "ai automation services pakistan" did not find it in the top 50, because .+\. We check Google Pakistan/);
+    expect(note).toMatch(/^Search Console shows this page at an average position of 4\.7 \(10 times shown, every search and place, last 28 days\), while our check of "ai automation services pakistan" did not find it in the top 50, because .+\. We check Google Pakistan/);
     // a page Search Console sees far down, or one we found, gets only the how-we-check line
     expect(rankCheckNote({ ...base, history: after, gsc: { impressions: 3, clicks: 0, position: 34, measuredAt: '', urls: [] } })).toMatch(/^We check/);
     expect(rankCheckNote({ ...base, history: [{ checkedAt: '2026-11-08T19:38:00Z', position: 6 }], gsc: { impressions: 10, clicks: 1, position: 4.7, measuredAt: '', urls: [] } })).toMatch(/^We check/);

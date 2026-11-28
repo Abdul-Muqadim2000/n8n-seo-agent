@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { AlertTriangle, BadgeCheck, BarChart3, Bot, CalendarClock, CheckCircle2, CircleMinus, Coins, Eye, FileText, Gauge, Globe, Link2, ListOrdered, MessageSquareQuote, MessagesSquare, PieChart, Search, ShieldCheck, Smile, Sparkles, Users, XCircle } from 'lucide-react';
-import { AI_ENGINES, AI_RANK_EXECUTOR_TEXT, aiAlertsOf, aiRankReportOf, aiRankStatusText, questionWin, type AiRankReport, type ReportDetail } from '@seo/shared';
+import { AI_ENGINES, AI_RANK_EXECUTOR_TEXT, plural, aiAlertsOf, aiRankReportOf, aiRankStatusText, questionWin, type AiRankReport, type ReportDetail } from '@seo/shared';
 import { fmtDateTime } from '@/lib/utils';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Callout } from '@/components/ui/feedback';
@@ -513,7 +513,7 @@ export function AiPulseReport({ report }: { report: ReportDetail }) {
           </ul>
         </Block>
       )}
-      <p className="text-xs text-ink-3">The AI pulse asks your tracked questions on the mornings between weekly runs (above 50 questions, a rotating sample each morning so every question is asked a few times a week); the next weekly AI visibility report adds these answers to its figures. A message is sent only when a change is beyond normal answer-to-answer variation.</p>
+      <p className="text-xs text-ink-3">The AI pulse asks your tracked questions on the mornings between weekly runs (every question each morning; from 50 questions up, a rotating sample so every question is asked a few times a week); the next weekly AI visibility report adds these answers to its figures. A message is sent only when a change is beyond normal answer-to-answer variation.</p>
       <CreditsCard p={p} />
     </Stagger>
   );
@@ -542,7 +542,7 @@ export function AiGrowthReport({ report }: { report: ReportDetail }) {
       )}
       <ReportHero
         report={report}
-        title={dry ? 'AI growth dry run: what this week would do' : high ? `${high} high-value step(s) to get named in AI answers` : 'AI growth: done for you this week'}
+        title={dry ? 'AI growth dry run: what this week would do' : high ? `${plural(high, 'high-value step')} to get named in AI answers` : 'AI growth: done for you this week'}
         description={
           dry
             ? 'What the weekly run would send to Bing and IndexNow (nothing was sent), key pages checked for AI readiness, the pages AI cites without naming you, and the questions queued for an AI answer page.'
@@ -553,7 +553,7 @@ export function AiGrowthReport({ report }: { report: ReportDetail }) {
           <>
             <HeroStat label={dry ? 'Sent to Bing / IndexNow (dry run)' : 'Sent to Bing / IndexNow'} value={sent} hint={str(inx.verified) === 'true' || inx.verified === true ? 'IndexNow ready' : 'IndexNow waits for its key file'} />
             <HeroStat label="Key pages checked" value={pages.length} hint={num(p.avg_score) != null ? `average ${Math.round(num(p.avg_score)!)}/100` : undefined} />
-            <HeroStat label="Pages citing others" value={earned.filter((e) => e.mentions_us !== true).length} hint={`${earned.filter((e) => e.draft).length} draft(s)`} />
+            <HeroStat label="Pages citing others" value={earned.filter((e) => e.mentions_us !== true).length} hint={plural(earned.filter((e) => e.draft).length, 'draft')} />
             <HeroStat label="Questions queued" value={targets.filter((t) => str(t.status) === 'queued').length} />
           </>
         }

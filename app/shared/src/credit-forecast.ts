@@ -229,12 +229,6 @@ export function measuredForecast(input: ForecastInput): CreditForecast {
   const auto = input.entries.filter((e) => e.origin === 'autopilot' && !isOurTestEntry(e));
   const own = input.entries.filter((e) => e.origin === 'on_demand' && !isOurTestEntry(e) && Date.parse(e.at) >= t - 30 * DAY && Date.parse(e.at) <= t);
   const onDemandMonthly = r2(Math.max(0, -own.reduce((s, e) => s + e.credits, 0)));
-  // the typical written page of the company (its own pages too: the same work), for a website with no automatic page yet
-  const pageCosts = (d?: string, origin?: CreditOrigin) =>
-    outcomesOf(input.entries.filter((e) => !isOurTestEntry(e) && Date.parse(e.at) >= t - 60 * DAY && (!d || host(e.domain) === d) && (!origin || e.origin === origin)))
-      .filter((o) => o.kind === 'page' && o.credits > 0)
-      .map((o) => o.credits);
-  const companyPage = spread(pageCosts());
   const sites: SiteCreditForecast[] = input.sites.map((site) => {
     const d = host(site.domain);
     const mine = auto.filter((e) => host(e.domain) === d);
@@ -261,11 +255,10 @@ export function measuredForecast(input: ForecastInput): CreditForecast {
         const recent = outcomesOf(mine.filter((e) => Date.parse(e.at) >= t - 30 * DAY)).filter((o) => o.kind === 'page' && o.credits > 0).length;
         const pace = age >= 14 ? (recent * 30) / Math.min(30, age) : 0;
         const due = Math.max(0, Math.min(cap, Math.max(site.pagesLeft ?? Infinity, pace)));
-        // the website's own automatic pages first (what the cadence is charged), then any page of the website, then the company's
-        const autoPage = spread(pageCosts(d, 'autopilot'));
-        const sitePage = autoPage.count ? autoPage : spread(pageCosts(d));
-        const per = sitePage.count ? sitePage.median : companyPage.count ? companyPage.median : site.pagesPerWeek > 0 ? quote / (site.pagesPerWeek * WEEKS) : 0;
-        const basis: ForecastBasis = sitePage.count || companyPage.count ? 'per_run' : 'estimate';
+        // TR28-C (M11): the one typical page figure (typicalPageCredits), the price list only with no page in the company's history
+        const typical = typicalPageCredits(input.entries, d, now);
+        const per = typical ? typical.credits : site.pagesPerWeek > 0 ? quote / (site.pagesPerWeek * WEEKS) : 0;
+        const basis: ForecastBasis = typical ? 'per_run' : 'estimate';
         const why =
           site.pagesLeft == null || due >= cap
             ? `${pagesWord(r2(due))} a month (${site.pagesPerWeek} a week)`
@@ -303,6 +296,27 @@ export function measuredForecast(input: ForecastInput): CreditForecast {
   };
 }
 
+
+/**
+ * TR28-C (M11, tester report 2026-11-28): what one written page of a website typically uses, THE figure every "credits a page" forecast
+ * reads (the Credits page's forecast row, the Pipeline's monthly figures, a keyword ladder's card). The median charge of a written page in
+ * the last 60 days: the website's own automatic pages first (what the cadence is charged), then any page of the website, then the company's
+ * (its own pages are the same work); our team's test runs left out. null with no page in the history (a caller falls back to the price list).
+ * The ladder cards priced every page at the price-list quote (114 credits) while pages were charged 49 to 78 (devaicon's median 59.7).
+ */
+export function typicalPageCredits(entries: readonly UsageEntry[], domain: string, now: Date = new Date()): { credits: number; count: number } | null {
+  const t = now.getTime();
+  const d = host(domain);
+  const pageCosts = (dd?: string, origin?: CreditOrigin) =>
+    outcomesOf(entries.filter((e) => !isOurTestEntry(e) && Date.parse(e.at) >= t - 60 * DAY && (!dd || host(e.domain) === dd) && (!origin || e.origin === origin)))
+      .filter((o) => o.kind === 'page' && o.credits > 0)
+      .map((o) => o.credits);
+  for (const v of [pageCosts(d, 'autopilot'), pageCosts(d), pageCosts()]) {
+    const sp = spread(v);
+    if (sp.count) return { credits: sp.median, count: sp.count };
+  }
+  return null;
+}
 
 /**
  * One row of a website's schedules. "measured" (the row's charges over its window, a 0 included: an audit skipped because nothing changed)

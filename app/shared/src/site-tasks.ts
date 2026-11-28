@@ -32,6 +32,7 @@ import { aiExportTaskKey, aiRankAddressLabel, aiRankAddressNeed, aiRankGuideOf, 
 import { aiRankWhyPlain } from './ai-rank-client';
 import { clientText } from './client-copy';
 import { duplicateStepGuide, duplicateStepWords, SEARCH_DUPLICATE_KINDS, type SearchDuplicateKind } from './search-duplicates';
+import { planRefusal, redirectPlan, type RedirectAdvice, type RedirectPlan } from './redirect-plan';
 
 /** `index_links` (wave 2, DESIGN_WAVE2 §3.2): the one step `indexing:links`, pages that need a link from another page of the website */
 /** AIR (2026-11-06, docs/ai-ranking-2026-11-05/DESIGN.md §6.7): `ai_rank` = a step the AI-ranking plan needs from the client on their website or
@@ -147,6 +148,9 @@ export interface SiteTaskInputs {
   /** 2026-11-05 (production, devaicon.com): improvements the client confirmed at ANOTHER address than the page they update (the content
    *  log; `indexMergePairs`). Absent or null: not read (a stored step keeps its state). */
   merges?: { pairs: MergePair[] } | null;
+  /** TR28-F H17: the redirects the website answers today (Index coverage's final addresses; absent: none known). The redirect steps are
+   *  checked against them and against each other (`redirectPlan`): advice that would make a loop is never given. */
+  served?: { from: string; to: string }[] | null;
   /** AIR (2026-11-06): the AI-ranking plan of a website in `on` mode: the human steps of its newest run (the ai_growth callback's
    *  `ai_rank.steps`) and the engine's status of every action (seo_ai_rank_actions). Absent or null: the website is off or in its trial, or
    *  nothing was read: no AI-ranking step is shown (a stored one is kept, hidden, and comes back if the website is switched on again). */
@@ -294,10 +298,37 @@ function aiExportDraft(e: SiteTaskInputs['aiExport'], stored: StoredSiteTask[]):
 }
 
 /** 2026-11-05: one step for the old pages whose improved version went live at another address (`indexing:merge`). Our own fetch decides. */
-function mergeDraft(m: SiteTaskInputs['merges'], stored: StoredSiteTask | undefined): Draft | null {
-  const pairs = (m?.pairs ?? []).filter((x) => x.from && x.to).slice(0, INDEXING_MERGE_MAX_PAIRS);
+function mergeDraft(m: SiteTaskInputs['merges'], stored: StoredSiteTask | undefined, plan?: RedirectPlan): Draft | null {
+  // TR28-F H17: a pair the website's redirect plan refuses (it would loop with a redirect the site serves, or with another step) is never asked
+  // review M1 (TR28 integration): the merge step is the plan's first authority. A pair that loops only with a redirect the website serves
+  // today (a reading of /x -> /x-2, current or stale) is kept, with that redirect to remove first; a pair refused against other advice is not
+  const servedLoop = (x: { from?: unknown; to?: unknown }) => {
+    const r = plan ? planRefusal(plan, str(x.from), str(x.to)) : null;
+    return r && r.reason === 'loop' && r.served && r.against ? r.against : '';
+  };
+  const ok = (x: { from?: unknown; to?: unknown }) => !plan || !planRefusal(plan, str(x.from), str(x.to)) || !!servedLoop(x);
+  const pairs = (m?.pairs ?? [])
+    .filter((x) => x.from && x.to && ok(x))
+    .map((x) => (servedLoop(x) ? { ...x, removeFirst: servedLoop(x) } : x))
+    .slice(0, INDEXING_MERGE_MAX_PAIRS);
   if (pairs.length) return { key: INDEXING_MERGE_KEY, kind: 'index_merge', engine: null, payload: { pairs } };
-  return stored ? { key: INDEXING_MERGE_KEY, kind: 'index_merge', engine: null, payload: stored.payload } : null;
+  if (!stored) return null;
+  const kept = Array.isArray(stored.payload?.pairs) ? (stored.payload.pairs as Record<string, unknown>[]) : null;
+  return { key: INDEXING_MERGE_KEY, kind: 'index_merge', engine: null, payload: kept ? { ...stored.payload, pairs: kept.filter(ok) } : stored.payload };
+}
+
+/**
+ * TR28-F H17: the one redirect plan of the website's steps (`redirect-plan.ts`): the merge step's pairs (as read, or as stored), then the
+ * broken-page steps, against the redirects the website serves (Index coverage's readings and the merge pairs our daily check found done).
+ */
+export function siteRedirectPlan(inputs: Pick<SiteTaskInputs, 'merges' | 'reclaim' | 'served'>, stored: readonly StoredSiteTask[]): RedirectPlan {
+  const st = stored.find((x) => x.key === INDEXING_MERGE_KEY);
+  const fresh = inputs.merges?.pairs?.length ? inputs.merges.pairs : Array.isArray(st?.payload?.pairs) ? (st!.payload.pairs as Record<string, unknown>[]) : [];
+  const advice: RedirectAdvice[] = [
+    ...fresh.map((x) => ({ from: str(x.from), to: str(x.to), source: 'merge' as const })),
+    ...(inputs.reclaim?.items ?? []).map((x) => ({ from: x.brokenUrl, to: x.redirectTo, source: 'reclaim' as const })),
+  ];
+  return redirectPlan(advice, [...(inputs.served ?? []), ...mergedPairsOf(st)]);
 }
 /** One pair of the merge step. CR23 (client report 2026-11-23): `why` / `keyword` / `also` from searchDuplicatesOf (absent on a step stored
  *  before, which keeps its old words). */
@@ -305,6 +336,8 @@ export interface MergePair {
   from: string;
   to: string;
   at: string;
+  /** review M1 (TR28): the website serves `to` -> this address today; that redirect is removed first, or the two would loop */
+  removeFirst?: string;
   why?: SearchDuplicateKind;
   keyword?: string;
   also?: string[];
@@ -355,12 +388,20 @@ export const mergePairsOf = (p: Record<string, unknown>): MergePair[] =>
         ...(also.length ? { also } : {}),
         ...(x?.reverse === true ? { reverse: true } : {}),
         ...(x?.improved === true ? { improved: true } : {}),
+        ...(str(x?.removeFirst) ? { removeFirst: str(x?.removeFirst) } : {}),   // review M1: the website's reverse redirect to remove first
         ...(str(x?.otherText) ? { otherText: str(x?.otherText), keepSearch: str(x?.keepSearch) } : {}),
       };
     })
     .filter((x) => x.from && x.to && !isSiteRoot(x.from));
 
-function redirectDrafts(r: SiteTaskInputs['reclaim'], stored: StoredSiteTask[]): Draft[] {
+function redirectDrafts(r: SiteTaskInputs['reclaim'], stored: StoredSiteTask[], plan?: RedirectPlan): Draft[] {
+  // TR28-F H17: the target the plan gives (the end of a chain, the merge step's own target on a conflict; none when it would loop)
+  const target = (from: string, to: string): string => {
+    if (!plan || !to) return to;
+    const no = planRefusal(plan, from, to);
+    if (no) return no.reason === 'conflict' && no.against ? no.against : '';
+    return plan.advised.find((a) => a.source === 'reclaim' && a.from === from && (a.via ?? a.to) === to)?.to ?? to;
+  };
   const out: Draft[] = [];
   const items = [...(r?.items ?? [])].filter((x) => x.brokenUrl).sort((a, b) => b.links - a.links);
   // every page the report still lists, capped or not: a stored step whose page fell below the cap is still broken, not fixed
@@ -378,7 +419,7 @@ function redirectDrafts(r: SiteTaskInputs['reclaim'], stored: StoredSiteTask[]):
       key,
       kind: 'redirect',
       engine: { at: r!.receivedAt, ok: false, by: 'monthly', message: 'The page was still broken.' },
-      payload: { brokenUrl: it.brokenUrl, redirectTo: it.redirectTo, links: it.links, domains: it.domains.slice(0, 5) },
+      payload: { brokenUrl: it.brokenUrl, redirectTo: target(it.brokenUrl, it.redirectTo), links: it.links, domains: it.domains.slice(0, 5) },
     });
   }
   // a stored redirect task the latest report no longer lists: that report (if it came after the task) reads it as fixed
@@ -792,6 +833,14 @@ function presentCrawlers(p: Record<string, unknown>, domain: string): Pick<SiteT
   };
 }
 
+/** review M1: the pair's redirect, after the website's own reverse redirect to remove first when there is one */
+function mergeValues(pairs: { from: string; to: string; removeFirst?: string }[]): { label: string; value: string }[] {
+  return pairs.flatMap((x) => [
+    ...(x.removeFirst ? [{ label: `First remove the redirect from ${indexPath(x.to)} to`, value: x.removeFirst }] : []),
+    { label: `Redirect ${indexPath(x.from)} to`, value: x.to },
+  ]);
+}
+
 function presentMerge(p: Record<string, unknown>): Pick<SiteTask, 'title' | 'detail' | 'values' | 'guide' | 'guideVars'> {
   const pairs = mergePairsOf(p);
   const one = pairs.length === 1;
@@ -800,7 +849,7 @@ function presentMerge(p: Record<string, unknown>): Pick<SiteTask, 'title' | 'det
   if (words)
     return {
       ...words,
-      values: pairs.map((x) => ({ label: `Redirect ${indexPath(x.from)} to`, value: x.to })),
+      values: mergeValues(pairs),
       guide: duplicateStepGuide(pairs.map((x) => ({ why: x.why ?? 'improved_elsewhere' }))),
       guideVars: { brokenUrl: pairs[0]?.from ?? '', redirectTo: pairs[0]?.to ?? '' },
     };
@@ -809,7 +858,7 @@ function presentMerge(p: Record<string, unknown>): Pick<SiteTask, 'title' | 'det
     detail:
       `The improved version of ${one ? 'this page' : 'these pages'} went live at a new address, and the old address still opens the old page, so the two compete for the same search and Google may keep showing the old one. ` +
       `Redirect each old address to its improved version with a permanent (301) redirect. Or put the improved text back on the old address and remove the new one. We open ${one ? 'it' : 'them'} every day and tick this step off once ${one ? 'it is' : 'they are'} one page again.`,
-    values: pairs.map((x) => ({ label: `Redirect ${indexPath(x.from)} to`, value: x.to })),
+    values: mergeValues(pairs),
     guide: 'index-merge-improved',
     guideVars: { brokenUrl: pairs[0]?.from ?? '', redirectTo: pairs[0]?.to ?? '' },
   };
@@ -866,10 +915,12 @@ function presentRedirect(p: Record<string, unknown>): Pick<SiteTask, 'title' | '
   const links = Number(p.links) || 0;
   return {
     title: `Redirect ${pathOfUrl(broken)}`,
-    detail: `${links} link${links === 1 ? '' : 's'} from other websites point to this address, and it no longer opens. A permanent (301) redirect to ${pathOfUrl(to)} keeps what those links are worth.`,
+    detail: to
+      ? `${links} link${links === 1 ? '' : 's'} from other websites point to this address, and it no longer opens. A permanent (301) redirect to ${pathOfUrl(to)} keeps what those links are worth.`
+      : `${links} link${links === 1 ? '' : 's'} from other websites point to this address, and it no longer opens. Redirect it permanently to the page that replaced it, one step, never to a page that redirects back here.`,
     values: [
       { label: 'Old address', value: broken },
-      { label: 'Redirect it to', value: to },
+      ...(to ? [{ label: 'Redirect it to', value: to }] : []),
     ],
     guide: 'redirect-broken-page',
     guideVars: { brokenUrl: broken, redirectTo: to },
@@ -882,14 +933,15 @@ function presentRedirect(p: Record<string, unknown>): Pick<SiteTask, 'title' | '
  */
 export function deriveSiteTasks(inputs: SiteTaskInputs, stored: StoredSiteTask[]): SiteTask[] {
   const byKey = new Map(stored.map((s) => [s.key, s]));
-  const redirects = redirectDrafts(inputs.reclaim, stored);
+  const plan = siteRedirectPlan(inputs, stored);
+  const redirects = redirectDrafts(inputs.reclaim, stored, plan);
   const drafts = [
     indexnowDraft(inputs.indexnow, byKey.get('indexnow')),
     crawlerDraft(inputs.access, byKey.get('ai_crawlers')),
     ...redirects,
     ...indexingDrafts(inputs.indexing, stored, new Set(redirects.map((r) => r.key))),
     linksDraft(inputs.indexing?.links, byKey.get(INDEXING_LINKS_KEY)),
-    mergeDraft(inputs.merges, byKey.get(INDEXING_MERGE_KEY)),
+    mergeDraft(inputs.merges, byKey.get(INDEXING_MERGE_KEY), plan),
     ...aiRankDrafts(inputs.aiRank, stored),
     aiExportDraft(inputs.aiExport, stored),
   ].filter(
@@ -952,7 +1004,7 @@ export function siteTaskPayload(inputs: SiteTaskInputs, stored: StoredSiteTask[]
       d = crawlerDraft(inputs.access, byKey.get(key));
       break;
     case 'redirect':
-      d = redirectDrafts(inputs.reclaim, stored).find((x) => x.key === key) ?? null;
+      d = redirectDrafts(inputs.reclaim, stored, siteRedirectPlan(inputs, stored)).find((x) => x.key === key) ?? null;
       break;
     case 'indexing': {
       const skip = new Set(redirectDrafts(inputs.reclaim, stored).map((r) => r.key));
@@ -963,7 +1015,7 @@ export function siteTaskPayload(inputs: SiteTaskInputs, stored: StoredSiteTask[]
       d = linksDraft(inputs.indexing?.links, byKey.get(key));
       break;
     case 'index_merge':
-      d = mergeDraft(inputs.merges, byKey.get(key));
+      d = mergeDraft(inputs.merges, byKey.get(key), siteRedirectPlan(inputs, stored));
       break;
     case 'ai_rank':
       d = aiRankDrafts(inputs.aiRank, stored).find((x) => x.key === key) ?? null;

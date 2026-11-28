@@ -1,7 +1,7 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Activity, BellRing, Bot, CalendarDays, CheckCircle2, Clock, FileText, Gauge, LayoutDashboard, Lightbulb, Link2, PenSquare, TrendingUp, Workflow } from 'lucide-react';
-import { compactNumber, DRAFT_BY_HAND, foldRecFamilies, healthLabelFor, pagesInGoogleLead, technicalGrade, TECHNICAL_HEALTH_LINE, type OverviewData } from '@seo/shared';
+import { changePct, compactNumber, DRAFT_BY_HAND, foldRecFamilies, healthLabelFor, pagesInGoogleLead, technicalGrade, TECHNICAL_HEALTH_LINE, type OverviewData } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { useSiteData } from '@/lib/queries';
 import { useCycleDay } from '@/lib/cycle-day';
@@ -15,10 +15,10 @@ import { Callout, EmptyState, Skeleton } from '@/components/ui/feedback';
 import { Delta, PageHeader, scoreTone } from '@/components/ui/misc';
 import { Collapsible, CollapsePanel, CountUp, DisclosureButton, DistributionBar, DistributionLegend, HeroStat, IconTile, InfoTip, InsightItem, MetricCard, ProgressBar, ProgressSteps, ScoreRing, SEQ, Stagger, SummaryHero, type Step } from '@/components/insight';
 import { DataGate, FillHeight, MetricSwitch, MiniStat, MoreLink, Panel, PriorityBadge, RunAnalysisMenu, ToolButton, useSitePage } from './_components/kit';
-import { diff, fmtMonthShort, fmtRange, lastTwo, pct, pctChange, plural, sortByDate, timeAxisFormat } from './_components/format';
+import { diff, fmtMonthShort, fmtRange, lastTwo, pct, plural, sortByDate, timeAxisFormat } from './_components/format';
 import { liveLine } from './_components/content-status';
 import { AiDelta } from './_components/ai-compare';   // A1 (2026-10-23): a change only against a comparable run, tested
-import { plotAvgPos, PositionMove, posText } from './_components/positions';
+import { AVG_POSITION_INFO, plotAvgPos, PositionMove, posText } from './_components/positions';
 import { CATEGORY_META, RecommendationButton, sortRecommendations } from './_components/recommendations';
 import { ReportList } from './_components/reports';
 
@@ -118,7 +118,7 @@ function Overview({ d, refetching }: { d: OverviewData; refetching: boolean }) {
             <HeroStat
               label="Clicks from Google"
               value={L ? <CountUp value={L.clicks} format={compactNumber} /> : '-'}
-              delta={L ? <Delta value={pctChange(L.clicks, L.prevClicks)} /> : undefined}
+              delta={L ? <Delta value={changePct(L.clicks, L.prevClicks)} /> : undefined}
               trend={<Sparkline data={search} dataKey="clicks" />}
               hint={L ? undefined : 'Arrives with weekly tracking'}
               onClick={() => navigate(page('search'))}
@@ -126,14 +126,14 @@ function Overview({ d, refetching }: { d: OverviewData; refetching: boolean }) {
             <HeroStat
               label="Impressions"
               value={L ? <CountUp value={L.impressions} format={compactNumber} /> : '-'}
-              delta={L ? <Delta value={pctChange(L.impressions, L.prevImpressions)} /> : undefined}
+              delta={L ? <Delta value={changePct(L.impressions, L.prevImpressions)} /> : undefined}
               trend={<Sparkline data={search} dataKey="impressions" />}
-              hint={L ? `${plural(L.queries, 'search query', 'search queries')} · ${L.striking} close to page 1` : 'How often Google showed your pages'}
+              hint={L ? `${plural(L.queries, 'search query', 'search queries')} in Search Console · ${L.striking} close to page one` : 'How often Google showed your pages'}
               onClick={() => navigate(page('search'))}
             />
             <HeroStat
               label="Average position"
-              info="Across every query; a rise means you moved up"
+              info={AVG_POSITION_INFO}
               value={L && L.position > 0 ? <CountUp value={L.position} format={(v) => v.toFixed(1)} /> : '-'}
               delta={posDelta != null ? <Delta value={posDelta} suffix="" /> : undefined}
               trend={<Sparkline data={search.map((s) => ({ ...s, position: plotAvgPos(s.position) }))} dataKey="position" invert />}
@@ -142,7 +142,7 @@ function Overview({ d, refetching }: { d: OverviewData; refetching: boolean }) {
             <HeroStat
               label="Organic sessions"
               value={L && L.ga4Connected ? <CountUp value={L.sessions} format={compactNumber} /> : '-'}
-              delta={L && L.ga4Connected ? <Delta value={pctChange(L.sessions, L.prevSessions)} /> : undefined}
+              delta={L && L.ga4Connected ? <Delta value={changePct(L.sessions, L.prevSessions)} /> : undefined}
               trend={L?.ga4Connected ? <Sparkline data={search} dataKey="sessions" /> : undefined}
               hint={L ? (L.ga4Connected ? `${pct(L.organicShare, 0)} of all sessions · ${compactNumber(L.keyEvents)} key events` : d.ga4?.connected ? 'Connected: the figures arrive with the next weekly report' : 'Google Analytics is not connected') : 'From Google Analytics 4'}
               onClick={() => navigate(page('search'))}
@@ -159,9 +159,9 @@ function Overview({ d, refetching }: { d: OverviewData; refetching: boolean }) {
         <Panel
           title={OVERVIEW_NEXT_STEPS}
           icon={<Lightbulb />}
-          description={d.recommendations.length ? `${d.recommendations.length >= OVERVIEW_RECS ? `${d.recommendations.length}+ recommendations` : plural(d.recommendations.length, 'recommendation')}, most urgent first` : undefined}
+          description={d.recommendations.length ? `${recsCount(d)}, most urgent first` : undefined}
           flush
-          footer={d.recommendations.length > 0 ? <MoreLink to={page('recommendations')}>All {d.recommendations.length}{d.recommendations.length >= OVERVIEW_RECS ? '+' : ''} recommendations</MoreLink> : undefined}
+          footer={d.recommendations.length > 0 ? <MoreLink to={page('recommendations')}>{d.recommendationsTotal != null ? `All ${plural(d.recommendationsTotal, 'recommendation')}` : `All ${d.recommendations.length}${d.recommendations.length >= OVERVIEW_RECS ? '+' : ''} recommendations`}</MoreLink> : undefined}
         >
           {recs.length ? (
             <ul className="divide-y divide-line border-t border-line">
@@ -466,7 +466,9 @@ function keywordBuckets(r: OverviewData['rankings']) {
     { label: 'Top 3', value: r.top3, color: SEQ[5] },
     { label: '4-10', value: r.top10 - r.top3, color: SEQ[3] },
     { label: '11-50', value: r.top50 - r.top10, color: SEQ[1] },
-    { label: 'Not in the top 50', value: Math.max(0, r.keywords - r.top50), color: 'var(--surface-3)' },
+    // TR28-A: the board's own split (older servers: the rest of the count)
+    { label: 'Not in the top 50', value: r.out ?? Math.max(0, r.keywords - r.top50), color: 'var(--surface-3)' },
+    ...(r.unknown ? [{ label: 'No recent check', value: r.unknown, color: 'var(--surface-2)' }] : []),
   ];
 }
 
@@ -474,7 +476,7 @@ function keywordBuckets(r: OverviewData['rankings']) {
 function searchHeadline(L: OverviewData['search']['latest']): string {
   if (!L) return 'Search data arrives with weekly tracking';
   const n = compactNumber(L.clicks);
-  const ch = pctChange(L.clicks, L.prevClicks);
+  const ch = changePct(L.clicks, L.prevClicks);
   if (ch == null) return `${n} ${L.clicks === 1 ? 'click' : 'clicks'} from Google in the last 28 days`;
   // same threshold as the Delta chip under it (one decimal): "steady" only when that chip shows no change
   if (ch >= 0.05) return `Clicks from Google are up ${ch.toFixed(1)}% to ${n}`;
@@ -486,6 +488,12 @@ function searchHeadline(L: OverviewData['search']['latest']): string {
  *  Overview cannot count a family (review L3): it says "and more like this", linking to Recommendations. */
 const OVERVIEW_RECS = 6;
 
+/** TR28-A (H3): "27 recommendations" (the Recommendations page's count); an older server: "6+ recommendations" from its top 6. */
+function recsCount(d: OverviewData): string {
+  if (d.recommendationsTotal != null) return plural(d.recommendationsTotal, 'recommendation');
+  return d.recommendations.length >= OVERVIEW_RECS ? `${d.recommendations.length}+ recommendations` : plural(d.recommendations.length, 'recommendation');
+}
+
 /** CR26 fix round (review M2): the Overview's list of the top recommendations. "Needs you" stays the Pipeline's list only. */
 export const OVERVIEW_NEXT_STEPS = 'Most important next steps';
 
@@ -493,6 +501,12 @@ export const OVERVIEW_NEXT_STEPS = 'Most important next steps';
 function recsLine(d: OverviewData): string {
   const n = d.recommendations.length;
   if (!n) return 'Nothing urgent. Recommendations appear as tracking, audits and monitors report in.';
+  // TR28-A (H3): the whole To do list's figures (the Recommendations page's), not "6+" from the top 6
+  if (d.recommendationsTotal != null) {
+    const t = d.recommendationsTotal;
+    const h = d.recommendationsHigh ?? 0;
+    return `${plural(t, 'recommendation is', 'recommendations are')} open${h ? `, ${h === t ? (t === 1 ? 'high priority' : 'all high priority') : `${h} of them high priority`}` : ''}.`;
+  }
   const high = d.recommendations.filter((x) => x.priority === 'high').length;
   // the overview carries only the most urgent ones (server: OVERVIEW_RECS): at the cap there can be more
   if (n >= OVERVIEW_RECS) return `${n}+ recommendations are open${high ? `, ${high === n ? `the top ${n} all` : `${high} of the top ${n}`} high priority` : ''}.`;
@@ -667,7 +681,7 @@ function SearchTrend({ series, kind, loading, className, annotations, lineage }:
       title={
         <ChartTitle
           icon={<TrendingUp />}
-          info={last ? (kind === 'daily' ? `Daily Search Console values (${fmtRange(first.periodEnd, last.periodEnd)}); the weekly history starts with the next tracker run` : `Rolling 28-day totals, one point per weekly report (${fmtRange(first.periodEnd, last.periodEnd)})`) : 'Rolling 28-day totals from Search Console and Analytics'}
+          info={last ? (kind === 'daily' ? `Daily Search Console values (${fmtRange(first.periodEnd, last.periodEnd)}); the weekly history starts with the next tracker run` : `Rolling 28-day totals, one point per weekly report: each point is the 28 days up to its date (${fmtRange(first.periodEnd, last.periodEnd)})`) : 'Rolling 28-day totals from Search Console and Analytics'}
         >
           Search performance
         </ChartTitle>
@@ -687,7 +701,8 @@ function SearchTrend({ series, kind, loading, className, annotations, lineage }:
       footer={
         <div className="space-y-1.5">
           <AnnotationLegend annotations={annotations} data={rows} xKey="periodEnd" />
-          <LineageNote lineage={lineage?.find((l) => /^Clicks, impressions/.test(l.figure))} />
+          {/* TR28-A (M6): a weekly chart carries the weekly history's lineage (the whole span its points cover), not the latest 28 days' */}
+          <LineageNote lineage={lineage?.find((l) => (kind === 'weekly' ? /^Weekly history/ : /^Clicks, impressions/).test(l.figure))} />
           <MoreLink to={page('search')}>Daily data, queries and landing pages</MoreLink>
         </div>
       }
@@ -760,7 +775,7 @@ function MoversCard({ d }: { d: OverviewData }) {
   const { page, can } = useSitePage();
   const r = d.rankings;
   return (
-    <Panel title="Ranking movers" icon={<Activity />} description="Biggest changes since the previous weekly check" flush footer={<MoreLink to={page('rankings')}>All rankings</MoreLink>}>
+    <Panel title="Ranking movers" icon={<Activity />} description="Biggest changes at the latest weekly check" flush footer={<MoreLink to={page('rankings')}>All rankings</MoreLink>}>
       <div className="grid grid-cols-3 gap-2 px-5 pb-3">
         {(
           [

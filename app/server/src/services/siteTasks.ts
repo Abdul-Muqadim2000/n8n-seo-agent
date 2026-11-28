@@ -65,6 +65,7 @@ import {
   type SiteTaskInputs,
   type SiteTaskKind,
   type StoredSiteTask,
+  servedRedirectsOf,
 } from '@seo/shared';
 import { requireVerified, type SiteAccess } from '../auth/access';
 import { db, schema } from '../db';
@@ -74,6 +75,7 @@ import { rows as n8nRows, siteRows, updateRows, upsertRow } from '../n8n/client'
 import { audit } from './audit';
 import { fetchPublicOnce, fetchPublicText, publicHttpsHost } from './verify';
 import { checkBingAccess } from './bingCheck';
+import { indexPageRows } from './indexing';   // review M2: one read of the index rows
 
 /** what this module logs through: a request's or the app's logger, or the callback's delivery log */
 type Log = { warn: (o: object, msg: string) => void };
@@ -114,7 +116,7 @@ export function mergeReadingOf(o: { logs: readonly ContentLogRow[]; ladders: rea
 
 export async function engineReadings(org: Pick<OrgRow, 'id'>, site: Pick<SiteRow, 'id' | 'domain'> & Partial<Pick<SiteRow, 'country'>>, opts: { mergeDone?: readonly { from: string; to: string }[] } = {}): Promise<SiteTaskInputs> {
   const d = site.domain;
-  const [growth, vis, full, indexing, merges, air] = await Promise.all([
+  const [growth, vis, full, indexing, merges, air, served] = await Promise.all([
     siteRows<AiGrowthRow>('aiGrowth', d, { sortBy: 'checked_at:desc', max: 1 }).catch(() => [] as AiGrowthRow[]),
     siteRows<AiVisibilityRow>('aiVisibility', d, { sortBy: 'checked_at:desc', max: 10 }).catch(() => [] as AiVisibilityRow[]),
     db.query.reports.findFirst({
@@ -139,6 +141,11 @@ export async function engineReadings(org: Pick<OrgRow, 'id'>, site: Pick<SiteRow
       .then(([xs, ls, pages]) => mergeReadingOf({ logs: xs, ladders: ls, pages, market: site.country, done: opts.mergeDone ?? [] }))
       .catch(() => null),
     aiRankReading(org, site),
+    // TR28-F H17: the redirects the website serves (Index coverage's newest reading of each moved address): no step may loop with them.
+    // review M2 (TR28 integration): the SAME rows the Indexing page reads (indexPageRows: every row, its cap), so the two never disagree
+    indexPageRows(d)
+      .then((xs) => servedRedirectsOf({ index: xs }))
+      .catch(() => null),
   ]);
   const g = growth[0];
   const inx = g ? ((safeJson<P>(s(g.submitted_json), {}).indexnow ?? {}) as P) : {};
@@ -169,6 +176,7 @@ export async function engineReadings(org: Pick<OrgRow, 'id'>, site: Pick<SiteRow
       : null,
     indexing,
     merges,
+    served,
     aiRank: air.aiRank,
     aiExport: air.aiExport,
   };

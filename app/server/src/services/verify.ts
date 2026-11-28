@@ -2,7 +2,7 @@ import { promises as dns } from 'node:dns';
 import type { IncomingHttpHeaders } from 'node:http';
 import { request } from 'node:https';
 import { isIP } from 'node:net';
-import { cleanDomain, domainOk, VERIFICATION_META_NAME, VERIFICATION_TXT_PREFIX, type VerificationMethod } from '@seo/shared';
+import { cleanDomain, domainOk, plural, VERIFICATION_META_NAME, VERIFICATION_TXT_PREFIX, type VerificationMethod } from '@seo/shared';
 import { publicLookup } from '../lib/netGuard';
 
 // Proof that a company owns a domain before it sees the domain's data: a DNS TXT record or a meta tag on the homepage (this
@@ -121,7 +121,7 @@ export async function verifyDns(domain: string, token: string): Promise<VerifyOu
   try {
     const records = (await dns.resolveTxt(cleanDomain(domain))).map((chunks) => chunks.join(''));
     if (records.some((r) => r.trim() === expected)) return { verified: true, message: 'TXT record found' };
-    return { verified: false, message: `No TXT record "${expected}" on ${domain} yet (${records.length} TXT record(s) found). DNS changes can take a few minutes to an hour.` };
+    return { verified: false, message: `No TXT record "${expected}" on ${domain} yet (${plural(records.length, 'TXT record')} found). DNS changes can take a few minutes to an hour.` };
   } catch (err) {
     return { verified: false, message: `Could not read the DNS records of ${domain} (${(err as NodeJS.ErrnoException).code ?? String(err)}).` };
   }

@@ -203,9 +203,11 @@ module.exports = async (ctx) => {
     check('a page the client marked fine to leave out is never escalated', w({ type_override: 'utility' }) === 'off', w({ type_override: 'utility' }));
     const note = (why, o, frz) => T(() => IX.noteOf({ ...base, escalated_at: iso(now - DAY), escalate_why: why, ...(o || {}) }, { now, freeze: frz ? { freeze: true, title: 'November 2026 core update', reason: 'x' } : { freeze: false } }));
     const H3 = 'Google has not visited this page in the 3 weeks we have watched it. ';
-    check('note per first reason: asked_no_visit, weak_links (n pages), not_in_sitemap, sitemap_no_dates',
-      note('asked_no_visit') === H3 + 'Google did not come even after you asked, so it does not see the page as important yet: link it from your home page or main menu, and get a link from another website.'
-      && note('weak_links', { link_depth: 2, linked_n: 1 }) === H3 + 'Only 1 page(s) link here and your home page does not: link it from your home page or main menu.'
+    check('note per first reason: asked_no_visit (home page links it: TR28 L18; deeper: link it from the home page), weak_links (n pages, TR28 L2 plural), not_in_sitemap, sitemap_no_dates',
+      note('asked_no_visit') === H3 + 'Google did not come even after you asked, so it does not see the page as important yet. Your home page already links here: link it from related pages too, and get a link from another website.'
+      && note('asked_no_visit', { link_depth: 2 }) === H3 + 'Google did not come even after you asked, so it does not see the page as important yet: link it from your home page or main menu, and get a link from another website.'
+      && note('weak_links', { link_depth: 2, linked_n: 1 }) === H3 + 'Only 1 page links here and your home page does not: link it from your home page or main menu.'
+      && note('weak_links', { link_depth: 2, linked_n: 3 }) === H3 + 'Only 3 pages link here and your home page does not: link it from your home page or main menu.'
       && note('not_in_sitemap') === H3 + 'Add it to your sitemap.' && note('sitemap_no_dates') === H3 + 'Add the date each page last changed to your sitemap.',
       J([note('asked_no_visit'), note('weak_links', { link_depth: 2, linked_n: 1 }), note('not_in_sitemap'), note('sitemap_no_dates')]));
     check('short_page: the words, and during a Google update "... after Google\'s current update finishes." (the code stays)', note('short_page', { words: 180 }) === H3 + 'The page is short (180 words): add what a buyer needs to know.'

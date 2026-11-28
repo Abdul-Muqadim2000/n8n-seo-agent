@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Activity, AlertOctagon, ArrowRight, BellRing, Braces, Building2, CalendarClock, CheckCircle2, ClipboardCheck, Clock, ExternalLink as ExternalIcon, Eye, FileJson, Hourglass, KeyRound, Link2, ListChecks, ListOrdered, Lightbulb, MapPin, MessageSquareText, PenLine, Rocket, ScanText, Sparkles, Tags, Target, UserCheck, Users } from 'lucide-react';
-import { indexPath, publishVerifyPrefill, publishVerifyState, type ReportDetail } from '@seo/shared';
+import { indexPath, isInternalKey, keyLabel, publishVerifyPrefill, publishVerifyState, valueLabel, type ReportDetail } from '@seo/shared';
 import { useOrgCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
 import { Badge, StatusBadge } from '@/components/ui/badge';
@@ -647,16 +647,32 @@ export function ConsoleAlertReport({ report }: { report: ReportDetail }) {
 
 /** Any stage without a dedicated view: headline values plus the raw payload. */
 export function GenericReport({ report }: { report: ReportDetail }) {
-  const summary = Object.entries(report.summary ?? {}).filter(([, v]) => v !== null && v !== '');
+  // TR28-H (M1): every figure named in words (keyLabel: "needsOk" -> "Waiting for your OK") with its value in words (a date for an ISO
+  // time), and no id or key of ours
+  const summary = Object.entries(report.summary ?? {}).filter(([k, v]) => v !== null && v !== '' && !isInternalKey(k));
   const p = report.payload;
   const text = str(p.summary) || str(p.message) || str(p.error);
+  const { org } = useOrgCtx();
   return (
     <Stagger className="space-y-5">
       <ReportHero report={report} title={report.title || stageLabel(report.stage, report)} />
       {text && <Callout tone={report.status === 'rejected' ? 'critical' : 'info'}>{text}</Callout>}
+      {report.stage === 'cycle_preview' && report.siteId && (
+        <Callout
+          tone="info"
+          title="The plan, item by item, is on your Pipeline"
+          action={
+            <ButtonLink to={paths.site(org.id, report.siteId, 'pipeline')} size="sm" variant="secondary">
+              Open the Pipeline
+            </ButtonLink>
+          }
+        >
+          Coming up shows what the next weekly run writes, what waits for your OK and why anything was left out.
+        </Callout>
+      )}
       {summary.length > 0 && (
         <Block title="Summary" icon={<MessageSquareText />}>
-          <KeyValue items={summary.map(([k, v]) => ({ label: k.replace(/([A-Z])/g, ' $1').toLowerCase(), value: typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v) }))} />
+          <KeyValue items={summary.map(([k, v]) => ({ label: keyLabel(k), value: valueLabel(v) }))} />
         </Block>
       )}
       <CreditsCard p={p} />

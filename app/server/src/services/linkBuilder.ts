@@ -34,6 +34,8 @@ import {
   type ReplyClass,
   type Role,
   type SequenceStatus,
+  isAutoReportSite,
+  mailText,
 } from '@seo/shared';
 import { db, schema } from '../db';
 import type { MailboxRow, OrgRow, OutreachSequenceRow, SiteRow } from '../db/schema';
@@ -115,9 +117,9 @@ export async function mailboxView(m: MailboxRow): Promise<MailboxView> {
 }
 
 const contactsOf = (r: LinkOutreachRow): OutreachContact[] => (json<{ email?: string; kind?: string; own?: boolean; source_url?: string }[]>(r.contacts_json, []) || [])
-  .filter((c) => c && c.email).map((c) => ({ email: s(c.email).toLowerCase(), kind: (['person', 'editorial', 'general'].includes(s(c.kind)) ? c.kind : 'other') as OutreachContact['kind'], own: !!c.own, sourceUrl: s(c.source_url) }));
+  .filter((c) => c && c.email).filter(firstOf((c) => s(c.email).toLowerCase().trim())).map((c) => ({ email: s(c.email).toLowerCase(), kind: (['person', 'editorial', 'general'].includes(s(c.kind)) ? c.kind : 'other') as OutreachContact['kind'], own: !!c.own, sourceUrl: s(c.source_url) }));
 const stepsOf = (r: LinkOutreachRow): OutreachStep[] => (json<{ step?: number; wait_days?: number; subject?: string; body?: string; subject_alt?: string; variant?: string }[]>(r.sequence_json, []) || [])
-  .map((x, i) => ({ step: i, waitDays: n(x.wait_days), subject: s(x.subject), body: s(x.body), ...(x.subject_alt ? { subjectAlt: s(x.subject_alt) } : {}), ...(x.variant ? { variant: s(x.variant).toUpperCase() } : {}) })).filter((x) => x.body);
+  .map((x, i) => ({ step: i, waitDays: n(x.wait_days), subject: mailText(s(x.subject)), body: mailText(s(x.body)), ...(x.subject_alt ? { subjectAlt: mailText(s(x.subject_alt)) } : {}), ...(x.variant ? { variant: s(x.variant).toUpperCase() } : {}) })).filter((x) => x.body);
 
 export async function sequencesOf(siteId: string): Promise<OutreachSequence[]> {
   const seqs = await db.select().from(schema.outreachSequences).where(eq(schema.outreachSequences.siteId, siteId)).orderBy(desc(schema.outreachSequences.createdAt)).limit(500);
@@ -242,10 +244,10 @@ export async function linkBuildingData(org: OrgRow, site: SiteRow, role: Role): 
     .map((r) => ({ r, st: stateBy.get(`${s(r.prospect_domain).toLowerCase()}|${s(r.type)}`) }))
     .filter(({ st }) => !!st && !st.hidden && st.state in DRAFT_ORDER)
     .map(({ r, st }) => { const contacts = contactsOf(r); const ck = json<{ dead?: { url?: string; anchor?: string } }>(r.checks_json, {}) || {};
-      const a = anchorDisplay({ anchorText: s(r.anchor_text), anchorHint: s(r.anchor_hint), targetUrl: s(r.target_url) }, brand, d);
+      const a = anchorDisplay({ anchorText: mailText(s(r.anchor_text)), anchorHint: s(r.anchor_hint), targetUrl: s(r.target_url) }, brand, d);
       return { prospectDomain: s(r.prospect_domain), type: s(r.type), status: st!.state === 'left_out' ? 'not_fit' : s(r.status), prospectStatus: statusOf.get(s(r.prospect_domain) + '|' + s(r.type)) ?? 'new', score: n(r.score), fit: n(r.fit),
         fitReason: st!.state === 'left_out' && st!.reason ? st!.reason : s(r.fit_reason),
-        pageUrl: s(r.page_url), pageTitle: s(r.page_title), evidence: s(r.evidence), contacts, contactFormUrl: s(r.contact_form_url), country: s(r.country), language: s(r.language), targetUrl: s(r.target_url), targetReason: s(r.target_reason),
+        pageUrl: s(r.page_url), pageTitle: mailText(s(r.page_title)), evidence: mailText(s(r.evidence)), contacts, contactFormUrl: s(r.contact_form_url), country: s(r.country), language: s(r.language), targetUrl: s(r.target_url), targetReason: s(r.target_reason),
         anchorHint: a.kind, anchorText: a.text, steps: stepsOf(r), deadline: s(r.deadline), draftedAt: s(r.drafted_at), checkedAt: s(r.checked_at), deadLink: ck.dead?.url ? { url: s(ck.dead.url), anchor: s(ck.dead.anchor) } : null,
         consent: consentGate(s(r.country), contacts[0]?.email ?? ''), state: st!.state, reasonCode: st!.reasonCode }; })
     .sort((a, b) => (DRAFT_ORDER[a.state] ?? 9) - (DRAFT_ORDER[b.state] ?? 9) || b.score * (0.5 + b.fit) - a.score * (0.5 + a.fit))
@@ -267,7 +269,8 @@ export async function linkBuildingData(org: OrgRow, site: SiteRow, role: Role): 
     redirects: outreach.filter((r) => s(r.type) === 'redirect').map((r) => ({ from: s(r.page_url), to: s(r.target_url), reason: s(r.target_reason) })).filter(firstOf((r) => r.from)),
     // G12 (2026-10-13): the table now holds two kinds of reading, won links and page changes. They are never mixed: a page that went
     // live is not a link. Rows written before the `kind` column exist are link readings (they all had a linking site).
-    impact: impact.filter((r) => s(r.kind) !== 'page_change').map((r) => ({ refDomain: s(r.ref_domain), fromUrl: s(r.from_url), targetUrl: s(r.target_url), t0: s(r.t0), weeks: n(r.weeks), basePosition: r.base_position == null ? null : n(r.base_position), position: r.position == null ? null : n(r.position),
+    // TR28-G M35: a new link from a site checker / WHOIS page (scamadviser) is not a link anyone placed: never followed as one
+    impact: impact.filter((r) => s(r.kind) !== 'page_change' && !isAutoReportSite({ refDomain: s(r.ref_domain), kind: 'web', fromUrl: s(r.from_url), linkType: '', verify: 'found', sources: [], spamScore: 0, visits: 0 })).map((r) => ({ refDomain: s(r.ref_domain), fromUrl: s(r.from_url), targetUrl: s(r.target_url), t0: s(r.t0), weeks: n(r.weeks), basePosition: r.base_position == null ? null : n(r.base_position), position: r.position == null ? null : n(r.position),
       pageChange: r.page_change == null ? null : n(r.page_change), controlChange: r.control_change == null ? null : n(r.control_change), effect: r.effect == null ? null : n(r.effect), verdict: s(r.verdict), note: s(r.note), keyword: s(r.keyword) }))
       .sort((a, b) => b.weeks - a.weeks),
     pageChanges: impact.filter((r) => s(r.kind) === 'page_change').map((r) => ({ targetUrl: s(r.target_url), change: s(r.change) || 'published', t0: s(r.t0), weeks: n(r.weeks), basePosition: r.base_position == null ? null : n(r.base_position), position: r.position == null ? null : n(r.position),
@@ -294,7 +297,7 @@ export async function approve(org: OrgRow, site: SiteRow, userId: string | null,
   if (!row) throw notFound(`${a.prospectDomain} is not in the link-building list.`);
   const gate = consentGate(s(row.country), to);
   if (gate.needed && !a.consent) throw new HttpError(409, gate.why + ' Tick "I have their consent or we already work together" to send.', 'consent_needed');
-  const steps = a.steps.map((x, i) => ({ step: i, waitDays: Math.min(30, Math.max(i === 0 ? 0 : 2, Math.round(n(x.waitDays)))), subject: s(x.subject).trim().slice(0, 140), body: s(x.body).replace(/\r/g, '').trim().slice(0, 6000),
+  const steps = a.steps.map((x, i) => ({ step: i, waitDays: Math.min(30, Math.max(i === 0 ? 0 : 2, Math.round(n(x.waitDays)))), subject: mailText(s(x.subject)).trim().slice(0, 140), body: mailText(s(x.body)).replace(/\r/g, '').trim().slice(0, 6000),
     ...(x.subjectAlt ? { subjectAlt: s(x.subjectAlt).trim().slice(0, 140) } : {}), ...(x.variant ? { variant: s(x.variant).toUpperCase() } : {}) })).filter((x) => x.body).slice(0, 3);
   if (!steps.length || !steps[0]!.subject) throw badRequest('The first e-mail needs a subject and a text.');
   // L2: the same gate the engine ran when it drafted, on the text as it stands now (a person may have edited it in the dialog). The engine

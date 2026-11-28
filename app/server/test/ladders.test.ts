@@ -138,6 +138,13 @@ describe('ladder pages: states', () => {
 });
 
 describe('ladder cards: status, next step, priority', () => {
+  it('TR28-C (M11): a page is priced at what the website\'s pages typically use when there is history, not the 114-credit quote', () => {
+    const picks = [pick('erp dubai part 1', 'l1', 1), pick('other topic', 'x', 1), pick('erp dubai part 2', 'l1', 2)];
+    const typical = buildLadders(src({ ladders: ladder('l1', 'erp dubai', 3) }), sched({ picks }), { now: NOW, pageCredits: 59.73 }).cards[0];
+    expect(typical.monthlyCredits).toBe(Math.round((Math.round(0.015 * 4 * 4.33 * 60 * 100) / 100 + 2 * 59.73) * 100) / 100);   // 135.05, was 243.59
+    const none = buildLadders(src({ ladders: ladder('l1', 'erp dubai', 3) }), sched({ picks }), { now: NOW, pageCredits: null }).cards[0];
+    expect(none.monthlyCredits).toBe(Math.round((0.015 * 4 * 4.33 + 2 * MODES.keyword.costUsd) * 60 * 100) / 100);
+  });
   it('the next step is the Monday the cadence writes one of its pages', () => {
     const b = buildLadders(src({ ladders: ladder('l1', 'erp dubai', 3) }), sched({ picks: [pick('erp dubai part 1', 'l1', 1), pick('other topic', 'x', 1), pick('erp dubai part 2', 'l1', 2)] }), { now: NOW });
     const c = b.cards[0];
@@ -546,7 +553,7 @@ describe('a live page: readings after it went live, its own Search Console figur
 
   it('says how we check, and both readings in one sentence when Search Console shows the page near the top', () => {
     const d = build();
-    expect(d.headNote).toMatch(/^Search Console shows this page at about #10 on average \(1 time shown, every search and place, last 28 days\), while our check of "ai automation services pakistan" did not find it in the top 50/);
+    expect(d.headNote).toMatch(/^Search Console shows this page at an average position of 10 \(1 time shown, every search and place, last 28 days\), while our check of "ai automation services pakistan" did not find it in the top 50/);
     expect(d.headNote).toContain('We check Google Pakistan (google.com.pk), desktop, not signed in; last checked 8 Nov 2026.');
     expect(d.headNote).not.toMatch(/[\u2014\u2018\u2019\u201c\u201d\u2026]/);
   });
@@ -555,7 +562,8 @@ describe('a live page: readings after it went live, its own Search Console figur
     const d = build({ history: [history[0]] });
     expect(d.headPosition).toBeNull();
     // CR23-L (2026-11-23): every page live and none left out is said as such (it was "2 of 2 pages live")
-    expect(d.statusText).toBe('All 2 pages live; the main keyword is not checked yet. We check it every week; if no page moves up for 8 weeks, we say what to change.');
+    // TR28-B (H6): a check before the page went live is a check: never "not checked yet", the line says why there is no position
+    expect(d.statusText).toBe('All 2 pages live; the main keyword is not known yet: it was only checked before its page went live. We check it every week; if no page moves up for 8 weeks, we say what to change.');
     expect(d.headNote).toMatch(/^Our last check, on 30 Oct 2026, was taken before the page went live on 30 Oct 2026, so it does not count/);
   });
 });

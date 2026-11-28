@@ -195,9 +195,9 @@ export function Impact({ d }: { d: LinkBuildingData }) {
   return (
     <section id="impact" className="scroll-mt-20">
       <Panel
-        title="What your links did"
+        title="What your new links did"
         icon={<BarChart3 />}
-        description={d.impact.length ? `${d.impact.length} won ${d.impact.length === 1 ? 'link' : 'links'} followed in Search Console` : 'The position of the page each won link points to'}
+        description={d.impact.length ? `${d.impact.length} new ${d.impact.length === 1 ? 'link' : 'links'} followed in Search Console: links that appeared since we started watching, whoever placed them. A link from a pitch counts under Links won.` : 'The position of the page each new link points to'}
         info="From the day our check first found the link live, we compare the page's Search Console position with your other pages that got no new link (the control), at 6, 10 and 16 weeks. Site-wide swings and Google updates cancel out. We say &quot;likely helped&quot;, never &quot;caused&quot;: rankings have many causes."
         flush
       >
@@ -254,7 +254,7 @@ export function Impact({ d }: { d: LinkBuildingData }) {
             })}
           </ul>
         ) : (
-          <EmptyState className="border-t border-line py-8" icon={<BarChart3 className="size-5" />} title="No won links to measure yet" description="Once a link is live, we follow the position of the page it points to for 16 weeks against your other pages. The first read comes six weeks after the link went live." />
+          <EmptyState className="border-t border-line py-8" icon={<BarChart3 className="size-5" />} title="No new links to measure yet" description="Once a link is live, we follow the position of the page it points to for 16 weeks against your other pages. The first read comes six weeks after the link went live." />
         )}
       </Panel>
     </section>

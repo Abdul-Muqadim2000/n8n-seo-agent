@@ -15491,3 +15491,91 @@ def _cr26fxv_checks():
     assert all(v < 15_500_000 for v in _sz.values()), 'section 211: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
     print('CR26 final round (section 211): a pair kept as two pages is never a redirect step; a page that needs a fix gets the fix, never a rewrite (Rank Tracker, cadence, Site Tracker); the plan keeps the live page; consolidation on every settle path; the client\'s "not a fit" never ages; sizes ' + str(_sz))
 _cr26fxv_checks()
+
+# =============================================================================
+# 217. TR28-D (tester report 2026-11-28, H16): devaicon.com sells Open edX services (its site lists "Open edX Services"), yet the AI
+# visibility report said "AI states something wrong about you: Devaicon offers Open edX services -> Services listed do not include Open
+# edX", and the Link Builder's writer refused every Open edX prospect ("no Open edX service in the facts"). The site model's services are the
+# client's own list first, then the ones read on the site; devaicon's own list held five fragments of one sentence (cut before F-07), so
+# "Open edX Services" was the 21st entry and fell off the analyst's sheet (first 20) and the writer's facts (first 8). And the analyst prompt
+# called "services it does not list" wrong. Now: a service missing from the facts is unknown, never wrong; both lists carry all 30.
+# =============================================================================
+def _tr28d_checks():
+    pr = open(os.path.join(HERE0, 'v5', 'prompts', 'answer_analyst.txt'), encoding='utf-8').read()
+    assert 'services it does not list' not in pr and 'simply missing from the facts is unknown, never wrong' in pr, 'section 217: the Answer Analyst calls a service missing from the facts wrong'
+    assert 'services: SM.services(site_model).slice(0, 30), business_facts:' in _rd0('code/AI_Plan.js'), 'section 217: the analyst sheet cuts the services at 20'
+    assert "p.services.slice(0, 30).join(', ')" in _rd0('code/LB_Writer_Input.js'), 'section 217: the outreach writer sees only the first 8 services'
+    cq = code('Content QA')
+    assert "const napClash = !!(phoneIso && PA.country_code" in cq and "...(napClash ? {} : { addressCountry:" in cq, 'section 217: the LocalBusiness schema prints a country its phone contradicts'
+    _sz217 = os.path.getsize(os.path.join(HERE0, 'workflows', 'SEO_Agent_v4.json'))
+    assert _sz217 < 15_500_000, 'section 217: the main workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz217)
+    print('TR28-D (section 217): one office in the LocalBusiness schema (a phone of another country leaves the country out); a service missing from the facts is unknown, never a wrong AI claim; the analyst and the outreach writer read every service')
+_tr28d_checks()
+
+# ---- section 221 (TR28-K, tester report 2026-11-28, H7): a research run counts as topics only the groups whose main search fits the business
+# (the app's kiIsTopic). Before, counts.clusters held every group, the ones of searches stopped after their results page was read included
+# (techand.ai run 13297: 258 in the report, 166 topics on the page).
+def _tr28k_checks():
+    assert "clusters: heads.filter(h => h._gate !== 'fail').length" in _rd0('code/KI_Research_Result.js'), 'section 221: the topic count counts only groups that fit'
+    print('TR28-K (section 221): a research run counts as topics only the groups whose main search fits the business')
+_tr28k_checks()
+# 220. LINK BUILDING AND BACKLINKS (TR28-G, tester report 2026-11-28): no HTML entity reaches a pitch (H15: LK.ent exported; our page
+#      titles decoded in LB Plan, OK.stripBrand, a stored link text decoded on save, LB Draft QA decodes every drafted subject / body);
+#      one rule for a link address (M34: OK.webUrl / OK.cleanHref in LB Second Requests and LB Page Requests; OK.topicPhrase for the
+#      "no page of yours covers their topic" quote); no mention from a short phrase or an OCR scan (M31: OK.brandIn in LB Assemble and
+#      Parse Backlinks), a resource page lists other sites (OK.RESOURCE_RE + outbound domains), a "... jobs | Michael Page" page is a job
+#      listing (LK JOB_TITLE); a first-line quote is a sentence (L22: OK.proseQuote) and one contact per address (OK.uniqContacts in
+#      OK.rankContacts). Harness: scenarios_tr28_g.js (TR28G1-TR28G4).
+# =============================================================================
+def _tr28g_checks():
+    import json as _j220
+    ok_src, lk_src = _rd0('code/_outreach_kit.js'), _rd0('code/_link_kit.js')
+    assert 'personNote, text, ent, attr,' in lk_src and 'cleanHref, webUrl, topicPhrase, brandIn, proseQuote, uniqContacts, RESOURCE_RE, isResourcePage };' in ok_src, 'section 220: the kits do not export the TR28-G rules'
+    for f, needle in (('SEO_Agent_Link_Builder.json', 'OK.webUrl(href)'), ('SEO_Agent_Link_Builder.json', 'OK.proseQuote(s)'), ('SEO_Agent_Link_Builder.json', 'const clean = (t, n) => LK.ent(t)'),
+                      ('SEO_Agent_Backlink_Monitor.json', 'OK.brandIn(v.context, brandNames, p.domain)')):
+        assert needle in open(os.path.join(HERE0, 'workflows', f), encoding='utf-8').read().replace('\\"', '"'), 'section 220: ' + f + ' lacks ' + needle
+    _sz = {f: os.path.getsize(os.path.join(HERE0, 'workflows', f)) for f in ('SEO_Agent_v4.json', 'SEO_Agent_Keyword_Intelligence.json')}
+    assert all(v < 15_500_000 for v in _sz.values()), 'section 220: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
+    print('TR28-G (section 220): no HTML entity in a pitch, one link-address rule, no false mention / non-resource / jobs prospect, sentences as quotes, one contact per address')
+_tr28g_checks()
+# TR28-F (tester report 2026-11-28, agent F, build section 219; private: ~/seo-agent-secrets/tester-report-2026-11-28/F/):
+#   H17 Index coverage never asks to redirect a page into its own -2 copy: an improvement stored at a copy address (before CR23 D12) is not
+#       "moved" (IX.improveState) and the next merge drops it, so the daily note agrees with the Pipeline's merge step (copy -> original).
+#       The app passes every redirect advice through one plan per website (app/shared/src/redirect-plan.ts).
+# =============================================================================
+def _tr28f_checks():
+    kit = _rd0('code/_index_kit.js')
+    assert "if (homeAddr(x.url) || (S(x.improved_to) && copyAddr(x.improved_to, x.url))) return '';" in kit, 'section 219: IX.improveState reads an improvement stored at a copy address as "moved"'
+    assert "copyAddr(pv.improved_to, url) ? '' : S(pv.improved_to)" in kit, 'section 219: the index merge keeps an improvement stored at a copy address'
+    import json as _j219
+    d = _j219.load(open(os.path.join(HERE0, 'workflows', 'SEO_Agent_Index_Coverage.json'), encoding='utf-8'))
+    d = d[0] if isinstance(d, list) else d
+    n = sum(1 for x in d['nodes'] if 'copyAddr(x.improved_to, x.url)' in ((x.get('parameters') or {}).get('jsCode') or ''))
+    assert n >= 1, 'section 219: no Index coverage node carries the copy rule'
+    _sz = {f: os.path.getsize(os.path.join(HERE0, 'workflows', f)) for f in ('SEO_Agent_v4.json', 'SEO_Agent_Index_Coverage.json')}
+    assert all(v < 15_500_000 for v in _sz.values()), 'section 219: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
+    assert '(!want || hg !== want)' in _rd0('code/Site_Metrics.js'), 'section 219: the Site Tracker calls a working bare-to-www redirect a host split (H12)'
+    assert 'else byKey.get(c.key).more.push(r);' in _rd0('code/_page_watch.js') and 'for (const r of [e.row, ...(e.more || [])])' in _rd0('code/_page_watch.js'), 'section 219: closing a Page Watch condition leaves its older rows open (L23)'
+    print('TR28-F (section 219): Index coverage never asks to redirect a page into its -2 copy (' + str(n) + ' nodes); no host split for a working redirect; one condition closes all its alert rows; sizes ' + str(_sz))
+_tr28f_checks()
+# TR28-E (tester report 2026-11-28, agent E, build section 218; ~/seo-agent-secrets/tester-report-2026-11-28/HANDOFF_E.md):
+#   M15 the labels AI answers use ("Fixed-price", "Human-in-the-loop", "Banking", "Typical Ongoing Operating Expenses", "Common Engagement
+#       Models", "Implementation Success") are refused as names (AIE.junkName, HEADING_WORDS in _ai_entities.js); the purge
+#       fix_ai_entities_cache.py reads the same words. Harness TR28E1-TR28E2.
+# =============================================================================
+def _tr28e_checks():
+    import json as _j218
+    def _wf(f):
+        d = _j218.load(open(os.path.join(HERE0, 'workflows', f), encoding='utf-8'))
+        return d[0] if isinstance(d, list) else d
+    kit = _rd0('code/_ai_entities.js')
+    assert "'fixed time material human loop banking procurement communication" in kit, 'section 218: the TR28-E label words left HEADING_WORDS'
+    w = _wf('SEO_Agent_AI_Visibility.json')
+    pa = [n for n in w['nodes'] if n['name'] == 'Parse AI Answers']
+    assert pa and 'banking procurement communication' in pa[0]['parameters']['jsCode'], 'section 218: Parse AI Answers does not inline the TR28-E label words'
+    _sz = {f: os.path.getsize(os.path.join(HERE0, 'workflows', f)) for f in ('SEO_Agent_v4.json', 'SEO_Agent_AI_Visibility.json', 'SEO_Agent_AI_Pulse.json', 'SEO_Agent_AI_Pilot.json')}
+    assert all(v < 15_500_000 for v in _sz.values()), 'section 218: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
+    am = [n for n in w['nodes'] if n['name'] == 'AI Metrics']
+    assert am and "(it.engines.length === 1 ? ' states this' : ' state this')" in am[0]['parameters']['jsCode'], 'section 218 (TR28 L2): one engine "state this" again'
+    print('TR28-E (section 218): labels AI answers use are never competitors (HEADING_WORDS); sizes ' + str(_sz))
+_tr28e_checks()

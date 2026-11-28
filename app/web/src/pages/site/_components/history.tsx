@@ -28,10 +28,22 @@ export function historyRows(lines: readonly HistoryLine[]) {
   return [...byDay.values()].sort((a, b) => String(a.day).localeCompare(String(b.day)));
 }
 
+/** TR28-H (L12): the bottom line of a ranking chart, named on the line and in the legend (the legend named only the keywords). */
+export const NOT_IN_TOP_50 = 'Not in top 50';
+
+/** The legend of a ranking chart: one entry per keyword, and the bottom line when a point sits on it. */
+export function historyLegend(lines: readonly HistoryLine[]): Series[] {
+  const series: Series[] = lines.map((l, i) => ({ key: `k${i}`, label: l.label, color: SERIES_COLORS[(l.slot ?? i) % SERIES_COLORS.length] }));
+  const offChart = lines.some((l) => l.history.some((h) => h.position === 0));
+  return offChart ? [...series, { key: 'not-in-top-50', label: `${NOT_IN_TOP_50} (bottom line)`, color: 'var(--line-strong)' }] : series;
+}
+
 export function PositionHistoryChart({ lines, height = 260 }: { lines: readonly HistoryLine[]; height?: number }) {
   const rows = useMemo(() => historyRows(lines), [lines]);
   const series: Series[] = lines.map((l, i) => ({ key: `k${i}`, label: l.label, color: SERIES_COLORS[(l.slot ?? i) % SERIES_COLORS.length], format: posValue }));
   const hasDeep = rows.some((r) => lines.some((_, i) => typeof r[`k${i}`] === 'number' && (r[`k${i}`] as number) > 10));
+  const offChart = lines.some((l) => l.history.some((h) => h.position === 0));
+  const reference = [...(hasDeep ? [{ y: 10, label: 'Top 10' }] : []), ...(offChart ? [{ y: OFF_CHART, label: NOT_IN_TOP_50 }] : [])];
   return (
     <TimeSeriesChart
       data={rows}
@@ -41,7 +53,7 @@ export function PositionHistoryChart({ lines, height = 260 }: { lines: readonly 
       invertY
       yDomain={[1, 'dataMax']}
       yFormat={posAxis}
-      reference={hasDeep ? { y: 10, label: 'Top 10' } : undefined}
+      reference={reference}
     />
   );
 }
@@ -49,7 +61,7 @@ export function PositionHistoryChart({ lines, height = 260 }: { lines: readonly 
 /** ChartCard with the history chart and a table view of every check. */
 export function PositionHistoryCard({ title, description, lines, actions, loading, height }: { title: string; description?: string; lines: readonly HistoryLine[]; actions?: ReactNode; loading?: boolean; height?: number }) {
   const rows = useMemo(() => historyRows(lines), [lines]);
-  const series: Series[] = lines.map((l, i) => ({ key: `k${i}`, label: l.label, color: SERIES_COLORS[(l.slot ?? i) % SERIES_COLORS.length] }));
+  const series = historyLegend(lines);
   const offChart = lines.some((l) => l.history.some((h) => h.position === 0));
   return (
     <ChartCard

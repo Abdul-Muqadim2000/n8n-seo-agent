@@ -347,5 +347,25 @@ export const draftSuperseded = (row: StoredDraftRow | null | undefined): boolean
 export function prospectDraft(row: StoredDraftRow | null | undefined): { subject: string; body: string; draftedAt: string } | null {
   const r = row ?? {};
   if (!draftStr(r.outreach_body) || draftSuperseded(r)) return null;
-  return { subject: draftStr(r.outreach_subject), body: draftStr(r.outreach_body), draftedAt: draftStr(r.drafted_at) };
+  return { subject: mailText(draftStr(r.outreach_subject)), body: mailText(draftStr(r.outreach_body)), draftedAt: draftStr(r.drafted_at) };   // TR28-G H15
+}
+
+// ---- TR28-G [H15] (tester report 2026-11-28): an outreach e-mail is plain text, never HTML -------------------------------------
+// A page title read from HTML keeps its entities ("UAE Buyer&#x27;s Guide"), and the link text and the writer's input were built from it,
+// so a pitch could carry "Buyer&#x27;s" to a real person. Every text that goes into an e-mail or onto a pitch card goes through this once:
+// named, decimal and hex entities decoded in ONE pass ("&amp;#39;" stays the text "&#39;"), line breaks kept.
+const MAIL_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '-', mdash: '-', rsquo: "'", lsquo: "'", ldquo: '"', rdquo: '"',
+  hellip: '...', rarr: '->', larr: '<-', bull: '-', middot: '-', laquo: '"', raquo: '"', copy: '(c)', reg: '(R)', trade: '(TM)', euro: 'EUR', pound: 'GBP', deg: ' degrees' };
+/** an HTML entity left in text (what an e-mail must never carry) */
+export const RAW_ENTITY = /&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);/i;
+/** text for a plain-text e-mail and the pitch cards: every HTML entity decoded once; line breaks kept */
+export function mailText(t: unknown): string {
+  return String(t ?? '').replace(/&(?:#[xX]([0-9a-fA-F]+)|#(\d+)|([a-zA-Z][a-zA-Z0-9]*));/g, (m, h: string | undefined, d: string | undefined, n: string | undefined) => {
+    if (h !== undefined || d !== undefined) {
+      const cp = h !== undefined ? parseInt(h, 16) : Number(d);
+      if (cp === 160) return ' ';
+      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : m;
+    }
+    return MAIL_ENTITIES[String(n).toLowerCase()] ?? m;
+  });
 }

@@ -371,15 +371,24 @@ function CheckinTable({ rows }: { rows: Checkin[] }) {
     },
     { key: 'indexed', header: 'Indexed', align: 'right', hideOnMobile: true, sortValue: (c) => c.indexedTotal, cell: (c) => (c.indexedTotal == null ? '-' : c.indexedTotal.toLocaleString('en-US')) },
     { key: 'notes', header: 'Notes', hideOnMobile: true, cell: (c) => <span className="line-clamp-2 min-w-[12rem] max-w-[24rem] text-[13px] text-ink-2" title={c.notes}>{c.notes || '-'}</span> },
-    { key: 'submitted', header: 'Recorded', hideOnMobile: true, sortValue: (c) => c.submittedAt, cell: (c) => <span className="whitespace-nowrap text-xs text-ink-3">{fmtDate(c.submittedAt)}{c.csvKind ? ` · ${c.csvKind} export` : ''}</span> },
+    { key: 'submitted', header: 'Recorded', hideOnMobile: true, sortValue: (c) => c.submittedAt, cell: (c) => <span className="whitespace-nowrap text-xs text-ink-3">{fmtDate(c.submittedAt)}{checkinExport(c.csvKind) ? ` · ${checkinExport(c.csvKind)}` : ''}</span> },
   ];
   return <DataTable rows={rows} columns={columns} rowKey={(c, i) => `${c.month}|${i}`} initialSort={{ key: 'month', dir: 'desc' }} dense pageSize={12} />;
+}
+
+/**
+ * TR28-H (M1): the check-in's Pages export in words. The engine stores `none` when nothing was uploaded (Parse_Checkin.js), which read
+ * "· none export" and "from the none export of the Pages report"; `chart` and `reasons` are the two files Search Console exports.
+ */
+export function checkinExport(kind: string | null | undefined): string {
+  const k = String(kind ?? '').trim().toLowerCase();
+  return k === 'chart' ? 'chart export' : k === 'reasons' ? 'export of reasons' : '';
 }
 
 function LatestCheckin({ c }: { c: Checkin }) {
   const share = c.indexedTotal != null && c.notIndexedTotal != null && c.indexedTotal + c.notIndexedTotal > 0 ? Math.round((c.indexedTotal / (c.indexedTotal + c.notIndexedTotal)) * 100) : null;
   return (
-    <Panel icon={<CalendarCheck />} title={`Latest check-in · ${fmtMonth(c.month)}`} description={`Recorded ${fmtDate(c.submittedAt)}${c.csvKind ? ` from the ${c.csvKind} export of the Pages report` : ''}`}>
+    <Panel icon={<CalendarCheck />} title={`Latest check-in · ${fmtMonth(c.month)}`} description={`Recorded ${fmtDate(c.submittedAt)}${checkinExport(c.csvKind) ? ` from the ${checkinExport(c.csvKind)} of the Pages report` : ''}`}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
         <CheckTile icon={<ShieldAlert />} label="Manual actions" bad={c.manualAction}>
           {c.manualAction ? <StatusBadge tone="critical">Manual action</StatusBadge> : <StatusBadge tone="good">No issues detected</StatusBadge>}

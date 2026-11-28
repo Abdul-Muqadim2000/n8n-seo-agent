@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router';
 import { CalendarClock, Download, ExternalLink, FileText, Lock } from 'lucide-react';
-import type { SharedReport } from '@seo/shared';
+import { isInternalKey, keyLabel, readableDate, type SharedReport } from '@seo/shared';
 import { api, ApiRequestError, sharedFileUrl } from '@/lib/api';
 import { fmtBytes, fmtDate, fmtDateTime } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
@@ -25,14 +25,9 @@ import { StageIcon, stageLabel } from '@/components/reports/meta';
 // A headline key is written the way the app writes it everywhere else ("healthScore" -> "Technical health"), never as the stored key,
 // a client should not have to read our field names. The few keys that no rule can make readable are named outright.
 const NAMED: Record<string, string> = { qa: 'Quality check', eeatScore: 'E-E-A-T score', aiOverviews: 'AI Overviews', aiSessions: 'AI sessions', url: 'URL' };
-const label = (k: string) =>
-  NAMED[k] ??
-  k
-    .replace(/_/g, ' ')
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .toLowerCase()
-    .replace(/^./, (c) => c.toUpperCase());
-const value = (v: string | number | boolean | null) => (v === true ? 'yes' : v === false ? 'no' : v === null || v === '' ? '-' : typeof v === 'number' ? v.toLocaleString('en-GB') : String(v));
+// TR28-H (M1): the one key rule of the app (keyLabel, @seo/shared format.ts), an ISO time as a date, and no id or key of ours
+const label = (k: string) => NAMED[k] ?? keyLabel(k);
+const value = (v: string | number | boolean | null) => (v === true ? 'yes' : v === false ? 'no' : v === null || v === '' ? '-' : typeof v === 'number' ? v.toLocaleString('en-GB') : readableDate(String(v)));
 
 export default function SharedReportPage() {
   const { token = '' } = useParams();
@@ -104,13 +99,13 @@ export default function SharedReportPage() {
               else of {brandName || 'the company'}'s data is shown, and nothing here can be changed.
             </Callout>
 
-            {Object.keys(report.summary ?? {}).length > 0 && (
+            {Object.keys(report.summary ?? {}).some((k) => !isInternalKey(k)) && (
               <section aria-labelledby="share-summary">
                 <h2 id="share-summary" className="mb-2 text-[13px] font-medium text-ink-3">
                   Headline figures
                 </h2>
                 <dl className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-xl border border-line bg-surface-1 p-4 sm:grid-cols-2">
-                  {Object.entries(report.summary).map(([k, v]) => (
+                  {Object.entries(report.summary).filter(([k]) => !isInternalKey(k)).map(([k, v]) => (
                     <div key={k} className="flex items-baseline justify-between gap-3 border-b border-line/60 pb-1.5 last:border-0">
                       <dt className="text-[13px] text-ink-2">{label(k)}</dt>
                       <dd className="text-[13px] font-semibold tabular text-ink">{value(v)}</dd>

@@ -38,5 +38,5 @@ export function foldMinor<T extends Pick<Finding, 'severity' | 'title' | 'impact
 /** The line the app and the reports use to say what was folded, with the count. */
 export function minorFoldNote(folded: number): string {
   if (!folded) return '';
-  return `${folded} minor ${folded === 1 ? 'item is' : 'items are'} folded into one line: true, and the lowest impact of this audit (a cosmetic tag, a title a character too long, the link count of a navigation page). Nothing is left out of the score or of the stored findings.`;
+  return `${folded} minor ${folded === 1 ? 'item is' : 'items are'} folded into one line. ${folded === 1 ? 'It is a real finding' : 'They are real findings'}, and the lowest impact of this audit (a cosmetic tag, a title a character too long, the link count of a navigation page). Nothing is left out of the score or of the stored findings.`;
 }

@@ -1,4 +1,6 @@
 import type { ProfileReadiness } from './data';
+import { fitPlaces } from './fit-gate';
+import { countryOf } from './markets';
 
 // E-E-A-T profile readiness: one list of checks used by the server (dashboards, recommendations) and the profile form (live checklist).
 
@@ -58,4 +60,63 @@ export const PROFILE_CHECKS: { label: string; why: string; done: (p: ProfileLike
 export function profileReadiness(p: ProfileLike | null | undefined): ProfileReadiness {
   const results = PROFILE_CHECKS.map((c) => ({ c, ok: !!p && c.done(p) }));
   return { score: Math.round((results.filter((r) => r.ok).length / results.length) * 100), missing: results.filter((r) => !r.ok).map((r) => r.c.label) };
+}
+
+// ---------------- TR28-D H19: one address, one place ----------------
+// Tester report 2026-11-28 (devaicon.com): the business profile held the city Sharjah, the country Pakistan and a UAE phone number (+971),
+// and every page's LocalBusiness / PostalAddress schema printed "Sharjah, PK". A business with two offices is fine; one address that mixes
+// them is not: the city, the region, the country and the phone of the profile must be one office. The city and region are read with the
+// engine's own gazetteer (fit-gate FIT_PLACES, the table every market check reads); the phone by its international calling code.
+
+/** International calling codes of the countries the product serves (and the Gulf markets the gazetteer knows). */
+const DIAL: Record<string, string> = {
+  US: '1', CA: '1', GB: '44', AU: '61', NZ: '64', IE: '353', PK: '92', IN: '91', AE: '971', SA: '966', SG: '65', ZA: '27', DE: '49', FR: '33',
+  ES: '34', IT: '39', NL: '31', BR: '55', MX: '52', QA: '974', OM: '968', BH: '973', KW: '965', EG: '20', JO: '962', LB: '961',
+};
+
+/** The countries (ISO-2) a phone number's calling code stands for ([] when it is written without +/00 or the code is unknown). */
+export function phoneCountries(phone: string | null | undefined): string[] {
+  const m = /^\s*(?:\+|00)\s*([\d\s().-]+)/.exec(String(phone ?? ''));
+  if (!m) return [];
+  const digits = m[1]!.replace(/\D/g, '');
+  for (let n = 3; n >= 1; n--) {
+    const code = digits.slice(0, n);
+    const isos = Object.keys(DIAL).filter((k) => DIAL[k] === code);
+    if (isos.length) return isos;
+  }
+  return [];
+}
+
+/** The countries a city or region name stands for ([] when the gazetteer does not know it, or it names a region like "GCC"). */
+export function placeCountries(name: string | null | undefined): string[] {
+  const t = String(name ?? '').trim();
+  if (!t) return [];
+  const places = fitPlaces(t).filter((p) => !p.region);
+  return [...new Set(places.flatMap((p) => p.iso))];
+}
+
+export interface ProfileLocationProblem {
+  path: ['address', 'city'] | ['address', 'region'] | ['phone'];
+  message: string;
+}
+
+const nameOfIso = (iso: string): string => countryOf(iso)?.name ?? ({ QA: 'Qatar', OM: 'Oman', BH: 'Bahrain', KW: 'Kuwait', EG: 'Egypt', JO: 'Jordan', LB: 'Lebanon' } as Record<string, string>)[iso] ?? iso;
+
+/**
+ * Where a profile's address and phone point to different countries. The address country decides when it is set; else the city's country.
+ * Unknown places and local numbers (no +/00) are never judged.
+ */
+export function profileLocationProblems(p: { address?: { city?: string; region?: string; country?: string } | null; phone?: string | null } | null | undefined): ProfileLocationProblem[] {
+  const a = p?.address ?? {};
+  const out: ProfileLocationProblem[] = [];
+  const cityIsos = placeCountries(a.city);
+  const regionIsos = placeCountries(a.region);
+  const set = countryOf(a.country)?.iso ?? '';
+  const home = set || (cityIsos.length === 1 ? cityIsos[0]! : '');
+  const one = 'The business profile is one office: use the city, country and phone of the same place (a second office goes in the areas you serve).';
+  if (set && cityIsos.length && !cityIsos.includes(set)) out.push({ path: ['address', 'city'], message: `${a.city!.trim()} is in ${nameOfIso(cityIsos[0]!)}, not ${nameOfIso(set)}. ${one}` });
+  if (home && regionIsos.length && !regionIsos.includes(home)) out.push({ path: ['address', 'region'], message: `${a.region!.trim()} is in ${nameOfIso(regionIsos[0]!)}, not ${nameOfIso(home)}. ${one}` });
+  const phoneIsos = phoneCountries(p?.phone);
+  if (home && phoneIsos.length && !phoneIsos.includes(home)) out.push({ path: ['phone'], message: `This is a ${nameOfIso(phoneIsos[0]!)} number, and the address is in ${nameOfIso(home)}. ${one}` });
+  return out;
 }

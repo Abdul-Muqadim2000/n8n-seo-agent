@@ -56,6 +56,8 @@ export default function ReportPage() {
               </>
             )}
             <span>received {fmtDateTime(r.receivedAt)}</span>
+            {/* TR28-A (L24): a report keeps the figures of the day it was made; the website's pages show today's, so they can differ */}
+            {r.siteId && <span className="text-ink-3">· figures as of that day; the website's pages show today's</span>}
             {r.scheduled && (
               <Badge icon={<CalendarClock className="size-3" aria-hidden />} tone="accent">
                 scheduled

@@ -15,6 +15,7 @@ import {
   kiMarketName,
   kiOutOfCredits,
   kiPartialNote,
+  kiStaleNote,
   kiRecentRun,
   kiScoreText,
   kiStopNote,
@@ -119,6 +120,14 @@ export function KiRunNotes({ o, kind }: { o: KiOverview | undefined; kind: KiRun
         }
       >
         {stop.text}
+      </Callout>,
+    );
+  // TR28-E (M17): an old reading says its date and that only a run updates it (the monthly refresh is not built)
+  const stale = kiStaleNote(run, fmtDate);
+  if (stale)
+    notes.push(
+      <Callout key="o" tone="info" title="These results are not recent">
+        {stale}
       </Callout>,
     );
   const partial = kiPartialNote(run);

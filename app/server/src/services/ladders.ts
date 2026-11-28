@@ -7,6 +7,7 @@ import {
   formatCredits,
   isWon,
   keywordTokens,
+  lastCheck,
   LADDER_SITE_ROW,
   ladderOverlaps,
   ladderStatus,
@@ -395,7 +396,7 @@ export function ladderMarketInfo(country: string, siteCountry: string, head: str
 }
 
 
-export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { now?: number; gate?: boolean } = {}): LadderBuild {
+export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { now?: number; gate?: boolean; pageCredits?: number | null } = {}): LadderBuild {
   const now = opts.now ?? Date.now();
   const gate = opts.gate ?? MAIN_PAGE_GATE;
   const automation = siteAutomation(src.settings);
@@ -695,6 +696,8 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
       siteWaiting: pileup?.now ? pileup.waiting : 0,
       maxWaiting: pileup?.now ? pileup.max : 0,
       now,
+      // TR28-B (H6): the main keyword's newest check of any kind, so "not checked yet" is said only when it never was
+      headLast: lastCheck((pages.find((p) => norm(p.keyword) === norm(b.head)) ?? pages.find((p) => p.rung === 4))?.history ?? b.headChart),
     });
     const count = (st: LadderPageState) => pages.filter((p) => p.state === st).length;
     const counts = { total: pages.length, published: count('published'), waiting: count('waiting'), writing: count('writing'), planned: count('planned') + count('gated'), ...((k) => (k ? { leftOut: k } : {}))(count('stopped') + count('set_aside') + count('failed')) };
@@ -719,11 +722,14 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
     const approve = plan ? plan.awaitingApproval.find((a) => a.ladder?.id === b.id) : undefined;
     // R111: a draft that failed its quality check waits too, but the next step for it is a fix, never "publish"
     const fixes = pages.filter((p) => p.state === 'waiting' && draftQa(logsBy.get(norm(p.keyword)) ?? []).needsFix).length;
-    const next = nextStep(status, b.mode, pages, mine, sched, counts.waiting, { approve, nextPage: plan?.nextOf.get(b.id), planned: !!plan, fixes });
+    // TR28-H (L9): an archived ladder is shown as paused, but it can never be resumed: its next step says so, never "until you resume it"
+    const next = s(b.settings?.status).toLowerCase() === 'archived' ? ARCHIVED_NEXT : nextStep(status, b.mode, pages, mine, sched, counts.waiting, { approve, nextPage: plan?.nextOf.get(b.id), planned: !!plan, fixes });
     const kwCount = new Set([b.head, ...pages.map((p) => p.keyword)].map(norm)).size;
     const monthWrites = mine.filter((m) => Date.parse(m.at!) <= now + 28 * 864e5).length;
     // credits (app/docs/CREDITS.md): the month's rank checks and pages at the platform's credit rate
-    const monthlyCredits = creditsOfUsd(LADDER_COSTS.rankCheckEach * kwCount * MONITOR_COSTS.weeksPerMonth + monthWrites * MONITOR_COSTS.blogPostEach);
+    // TR28-C (M11): a page at what this website's pages typically use (billing.ts siteCreditForecast), the price list only without history
+    const pageCredits = opts.pageCredits != null && opts.pageCredits > 0 ? opts.pageCredits : creditsOfUsd(MONITOR_COSTS.blogPostEach);
+    const monthlyCredits = Math.round((creditsOfUsd(LADDER_COSTS.rankCheckEach * kwCount * MONITOR_COSTS.weeksPerMonth) + monthWrites * pageCredits) * 100) / 100;
     const mainRow = b.rows.find((r) => n(r.rung) === 4) ?? b.rows[b.rows.length - 1];
 
     const card: LadderCard = {
@@ -847,6 +853,9 @@ function waitingForYou(publish: number, fix: number): string {
   const parts = [publish ? `publish ${plural(publish, 'page')}` : '', fix ? `finish ${plural(fix, 'page')} that failed the quality check by hand (each bracket ${fix === 1 ? 'its' : 'their'} report lists)` : ''].filter(Boolean);
   return `Waiting for you: ${parts.join(', and ')}`;
 }
+
+/** TR28-H (L9): the next step of an archived ladder (its status line says the same in full: shared ladders.ts ladderState). */
+export const ARCHIVED_NEXT: LadderCard['next'] = { kind: 'none', text: 'Archived: no new pages are written; its live pages keep their weekly rank check', at: null };
 
 function nextStep(
   status: LadderStatus,
@@ -1188,4 +1197,18 @@ export async function ladderReports(org: OrgRow, site: SiteRow, ladderId: string
     .limit(60);
   const fm = await filesFor(rows.map((r) => r.id));
   return rows.map((r) => toReport(r, fm.get(r.id) ?? [], site.domain));
+}
+
+/**
+ * TR28-B (tester report 2026-11-28, H6 / M16): every ladder page as the Pipeline reads it (its state, its counted positions, whether its draft
+ * needs a fix), for a screen that reads the ladder rows itself. Rankings read the raw row status: a merged, stopped or failed rung showed as
+ * "Planned" with "Write page" (a paid page for a search another page already holds), a ladder counted 3 of 4 live where the Pipeline counted
+ * 4 of 4, and a main keyword checked only before its page went live showed that check's position. One rule now: buildLadders. Keyed
+ * `${ladderId}|${keyword, normalised}`. Pure.
+ */
+export function ladderPageViews(src: LadderSources, now = Date.now()): Map<string, LadderPage> {
+  const b = buildLadders(src, { dated: [], cadenceRuns: [], rankNextAt: null }, { now });
+  const out = new Map<string, LadderPage>();
+  for (const [id, d] of b.details) for (const p of d.pages) out.set(`${id}|${norm(p.keyword)}`, p);
+  return out;
 }

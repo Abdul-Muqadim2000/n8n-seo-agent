@@ -281,3 +281,7 @@ export function junkLinkSite(o: { domain?: string | null; url?: string | null; t
   if (lt === 'profile') return 'a profile';
   return '';
 }
+
+/** TR28-G [M29]: the link prospects still open (found, or a pitch before its first e-mail), the one count on Backlinks, Link building and
+ *  Pipeline (the Backlinks page left out the approved pitches the Pipeline counted) */
+export const openProspectCount = (c: LinkStatusCounts): number => c.found + c.inQueue;

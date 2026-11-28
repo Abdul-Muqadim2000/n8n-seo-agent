@@ -55,9 +55,13 @@ export interface QueryPoint {
   prevImpressions: number;
   prevPosition: number;
   page: string;
+  /** TR28-A (H4): one of the tracked keywords (shared trackedKeywordsOf: ladder searches + your list), the Overview's and Rankings' list */
   tracked: boolean;
   /** live Google position (0 = not in the top 50, -1 = check failed / not checked) */
   serpPosition: number;
+  /** TR28-A (M2 / L7): the one rules (shared search-advice.ts closeToPageOne / newQuery), set by the server; absent from older servers */
+  closeToPageOne?: boolean;
+  newQuery?: boolean;
 }
 
 export interface TrendPoint {
@@ -65,7 +69,8 @@ export interface TrendPoint {
   checkedAt: string;
   periodEnd: string;
   direction: string;
-  changePct: number;
+  /** TR28-A (M9): null when Google Trends had too little data to compare ('sparse' / 'unknown': the engine stores 0 then, never a change) */
+  changePct: number | null;
   peakDate: string;
   latest: number;
   average: number;
@@ -122,6 +127,8 @@ export interface EngineAction {
   receivedAt: string;
   /** API body of the run that carries the action out (snake_case, as n8n takes it) */
   apiBody: Record<string, unknown> | null;
+  /** TR28-B (M12): the ladder a rank tracker step is about ('' / absent for other reports) */
+  ladderId?: string;
 }
 
 /** The latest weekly Site Tracker report (richer than the stored metrics: daily series, channels, landing pages). */
@@ -141,6 +148,8 @@ export interface TrackerSnapshot {
     losers: QueryChange[];
     newQueries: QueryChange[];
     lostQueries: QueryChange[];
+    /** TR28-A (M8): the clicks and impressions of the queries Search Console names (it withholds rare searches); absent from older reports */
+    named?: { clicks: number; impressions: number } | null;
   };
   ga4: {
     connected: boolean;
@@ -251,6 +260,11 @@ export interface LadderRung {
   history: RankPoint[];
   /** G6: the results page of the latest check (features, competitors, share of voice, the mobile reading); absent before G6 */
   serp?: SerpReading | null;
+  /** TR28-B (H6): the page's state as the Pipeline reads it (buildLadders: the content log, the reports, the runs, pages found live), so
+   *  Rankings and the Pipeline say the same; absent when it could not be read (then `status`, the ladder row's own word, is shown) */
+  state?: LadderPageState;
+  /** TR28-B: written, but its draft did not pass the quality check */
+  needsFix?: boolean;
 }
 
 export interface Ladder {
@@ -261,6 +275,8 @@ export interface Ladder {
   pages: number;
   published: number;
   rungs: LadderRung[];
+  /** TR28-B (H6): pages live, counted as the Pipeline's ladder card counts them (absent when the states could not be read) */
+  live?: number;
 }
 
 export interface TrackedKeyword {
@@ -284,6 +300,9 @@ export interface RankingsData {
   /** CR17-I (F8): the searches checked on Google every week, by the one definition (shared/src/tracked-keywords.ts): ladder keywords +
    *  your own list, each once. The Overview's "of N keywords tracked" and Settings read this count. Absent from older servers. */
   tracked?: { total: number; fromLadders: number; fromYourList: number; line: string };
+  /** TR28-A (H4 / H14): the one board of positions (shared/src/tracked-keywords.ts rankBoardOf): its rows are the tracked keywords, each
+   *  search once with its freshest reading; the Overview, the Rankings page and the Pipeline count and list from it. Absent from older servers. */
+  board?: import('./tracked-keywords').RankBoard;
   /** G29: where the positions and the share of voice come from */
   lineage: Lineage[];
   /** P1 / B6 (2026-10-21): no page is written on its own before the author profile and the business facts are on file (readiness.ts);
@@ -1054,7 +1073,7 @@ export interface BacklinksData {
     timeseries: { month: string; backlinks: number; referringDomains: number; rank: number }[];
     /** v4.10 (null before) */
     coverage: BacklinkCoverage | null;
-    anchors: { kinds: Record<string, number>; top: { anchor: string; referringDomains: number; backlinks: number; kind: string }[] } | null;
+    anchors: { kinds: Record<string, number>; top: { anchor: string; referringDomains: number; backlinks: number; kind: string; farm?: boolean }[] } | null;
     pages: { url: string; referringDomains: number; backlinks: number; status: number | null }[];
     wins: { refDomain: string; url: string; why: string; seo: number; linkType: string }[];
     relChanged: { refDomain: string; url: string; rel: string; was: string }[];
@@ -1254,10 +1273,25 @@ export interface OverviewData {
   health: { latest: AuditPoint | null; series: { auditedAt: string; healthScore: number }[] };
   ai: { latest: AiRun | null; series: { checkedAt: string; mentionRate: number | null; citationRate: number; shareOfVoice: number | null }[] };
   backlinks: { latest: BacklinkSnapshot | null; series: { month: string; referringDomains: number; backlinks: number }[] };
-  rankings: { ladders: number; keywords: number; top3: number; top10: number; top50: number; movers: { keyword: string; from: number | null; to: number | null }[] };
+  rankings: {
+    ladders: number;
+    keywords: number;
+    top3: number;
+    top10: number;
+    top50: number;
+    /** TR28-A: the rest of the board (not in the top 50; never checked or no recent check). Absent from older servers. */
+    out?: number;
+    unknown?: number;
+    /** TR28-A (H14 / L5): moves of the latest weekly check only, with the one movement label ("entered the top 10") */
+    movers: { keyword: string; from: number | null; to: number | null; label?: string }[];
+  };
   content: { started: number; published: number; pendingPublish: number; /** R111: written drafts that failed the quality check (not counted in pendingPublish) */ needsFix?: number; pagesPerWeek: number; caseStudies: number };
   alerts: { open: number; checkinDue: boolean };
   recommendations: Recommendation[];
+  /** TR28-A (H3): the whole To do list's count and its High ones (the Recommendations page's figures); the list above is its top 6.
+   *  Absent from older servers. */
+  recommendationsTotal?: number;
+  recommendationsHigh?: number;
   reports: Report[];
 }
 

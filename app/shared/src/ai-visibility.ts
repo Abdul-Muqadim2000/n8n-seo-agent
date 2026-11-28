@@ -2,8 +2,8 @@
 // BENCH_AREA8_ai_visibility.md rows B8-6 and B8-7). The engine (n8n v5/code/_ai_stats.js) judges every rate with a 95% Wilson range and
 // refuses a rate under a floor; these are the same formulas and the same floors, so the app never prints a figure more precise than the
 // engine measured it, and the settings page can say what each panel size and cadence buys BEFORE the owner pays for it.
-import { AI_DEFAULT_ENGINES, AI_PROMPTS_MAX, AI_PULSE_ENGINES, aiPulseQuestions, type AiEngine } from './constants';
-import { aiPulsePerWeek } from './ai-panel';
+import { AI_DEFAULT_ENGINES, AI_ENGINES, AI_PROMPTS_MAX, AI_PULSE_ENGINES, aiPulseQuestions, type AiEngine } from './constants';
+import { AI_PANEL_LIMITS, aiPulsePerWeek } from './ai-panel';
 
 /** under this many answers a headline rate is a straw poll (engine: MIN_RATE_SAMPLES) */
 export const AI_MIN_RATE_SAMPLES = 12;
@@ -165,4 +165,49 @@ export function aiPrecisionTable(o: {
     }
   }
   return { basis: rate.basis, why: rate.why, rate, pulseAvailable, rows };
+}
+
+// ---------------- TR28-E (tester report 2026-11-28): one definition per AI figure ----------------
+// The figures every AI screen prints, defined once (HANDOFF_E.md section 2):
+//  * names you: an answer whose TEXT names your business (the engine's `named`, its F08 rule). A link to your page without your name is
+//    "cites you", never "names you". A row stored before the engine wrote `named` falls back to its `mentioned`.
+//  * the rates (named in, cited in) count the buyer questions only: the brand question ("what do you know about X?") measures whether an
+//    assistant knows you and is never in a rate, as in the engine's headline.
+//  * engines: the website's engines (its settings, else the defaults); Claude is asked on the monthly full run, the rest every week.
+
+/** Whether one stored answer names the business (its text, not only a link): the engine's `named` when the row has it, else `mentioned`. */
+export function aiAnswerNamesYou(row: { mentioned?: unknown; named?: unknown }): boolean {
+  const n = row.named;
+  if (typeof n === 'boolean') return n;
+  if (typeof n === 'number') return n > 0;
+  if (typeof n === 'string' && n.trim()) return !/^(false|0|no)$/i.test(n.trim());
+  return row.mentioned === true || row.mentioned === 'true' || row.mentioned === 1;
+}
+/** The brand question (recognition only): never in a named or cited rate. */
+export const aiIsBrandQuestion = (a: { kind?: string | null }): boolean => String(a.kind ?? '').trim().toLowerCase() === 'brand';
+
+const engineName = (e: string): string => AI_ENGINES.find((x) => x.value === e)?.label.replace(/ \(.*\)$/, '') ?? e;
+const andList = (xs: readonly string[]): string => (xs.length <= 1 ? xs[0] ?? '' : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+/**
+ * TR28-E (M27, L9): THE engine count and list of a website, so no screen says "6 engines" and names five. `engines` = the website's own
+ * setting (monitors.aiEngines), else the defaults. Claude is asked on the monthly full run, every other engine every week.
+ */
+export function aiEnginesSummary(engines?: readonly string[] | null): { count: number; weekly: string[]; monthly: string[]; text: string } {
+  const list = [...new Set((engines && engines.length ? engines : AI_DEFAULT_ENGINES).map(String))];
+  const weekly = list.filter((e) => !(AI_MONTHLY_ENGINES as readonly string[]).includes(e)).map(engineName);
+  const monthly = list.filter((e) => (AI_MONTHLY_ENGINES as readonly string[]).includes(e)).map(engineName);
+  const text = `${list.length} ${list.length === 1 ? 'engine' : 'engines'}: ${andList(weekly)}${weekly.length ? ' every week' : ''}${monthly.length ? `${weekly.length ? ', ' : ''}${andList(monthly)} once a month` : ''}`;
+  return { count: list.length, weekly, monthly, text };
+}
+/** TR28-E (M27): the buyer questions a panel asks (switched on, not the brand question, which is asked once a month). */
+export const aiPanelQuestions = (prompts: readonly { status?: string; kind?: string }[]): number => prompts.filter((p) => p.status !== 'off' && !aiIsBrandQuestion(p)).length;
+/**
+ * TR28-E (M27): how the daily pulse asks a panel of `questions` buyer questions, in words: every question each morning up to 49, a rotating
+ * sample above that (the engine's automatic rule, AI_PANEL_LIMITS.full_pulse_max_panel). Never "above 50 questions" for a 10-question panel.
+ */
+export function aiPulseCadenceText(questions: number): string {
+  if (!(questions > 0)) return 'your questions most mornings';
+  return questions < AI_PANEL_LIMITS.full_pulse_max_panel
+    ? `all ${questions} of your questions most mornings`
+    : `a rotating sample of your ${questions} questions most mornings, so each one is asked a few times a week`;
 }

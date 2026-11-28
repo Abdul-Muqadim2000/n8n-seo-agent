@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Activity, BarChart3, ClipboardCheck, Eye, Flame, Layers, LineChart, MousePointerClick, Rocket, ScanSearch, Search, Target, TrendingUp, Users } from 'lucide-react';
-import { clicksHeadline, DRAFT_BY_HAND, formatPosition, pctChange, type ReportDetail } from '@seo/shared';
+import { changePct, clicksHeadline, daysAgo, DRAFT_BY_HAND, formatPosition, hostSplitIsReal, trendChangeOf, type ReportDetail } from '@seo/shared';
 import { useOrgCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
 import { fmtDate } from '@/lib/utils';
@@ -53,7 +53,7 @@ export function SiteTrackerReport({ report }: { report: ReportDetail }) {
       <ReportHero
         report={report}
         eyebrow={str(period.start) ? `${fmtDate(str(period.start))} to ${fmtDate(str(period.end))}` : undefined}
-        title={gsc.connected === false ? 'Search Console is not connected' : clicksHeadline(num(cur.clicks), num(deltas.clicks_pct), p.significance)}
+        title={gsc.connected === false ? 'Search Console is not connected' : clicksHeadline(num(cur.clicks), changePct(num(cur.clicks), num(prev.clicks)) ?? num(deltas.clicks_pct), p.significance)}
         description={[
           actions.length ? `${actions.length} recommended ${actions.length === 1 ? 'action' : 'actions'}` : 'No new actions this week',
           found ? `${found} written ${found === 1 ? 'page' : 'pages'} found live` : '',
@@ -77,14 +77,14 @@ export function SiteTrackerReport({ report }: { report: ReportDetail }) {
               <HeroStat
                 label="Clicks"
                 value={num(cur.clicks) != null ? <CountUp value={num(cur.clicks)!} format={(v) => n(Math.round(v))} /> : '-'}
-                delta={<Delta value={num(deltas.clicks_pct)} digits={0} label="vs previous 28 days" />}
+                delta={<Delta value={changePct(num(cur.clicks), num(prev.clicks)) ?? num(deltas.clicks_pct)} label="vs previous 28 days" />}
                 trend={<Sparkline data={last28} dataKey="clicks" />}
               />
-              <HeroStat label="Impressions" value={num(cur.impressions) != null ? <CountUp value={num(cur.impressions)!} format={(v) => n(Math.round(v))} /> : '-'} delta={<Delta value={num(deltas.impressions_pct)} digits={0} label="vs previous 28 days" />} trend={<Sparkline data={last28} dataKey="impressions" />} />
+              <HeroStat label="Impressions" value={num(cur.impressions) != null ? <CountUp value={num(cur.impressions)!} format={(v) => n(Math.round(v))} /> : '-'} delta={<Delta value={changePct(num(cur.impressions), num(prev.impressions)) ?? num(deltas.impressions_pct)} label="vs previous 28 days" />} trend={<Sparkline data={last28} dataKey="impressions" />} />
               <HeroStat label="Click-through rate" value={pctRatio(cur.ctr, 2)} delta={<Delta value={num(deltas.ctr_pts)} suffix=" pts" digits={2} label="vs previous" />} />
               <HeroStat
                 label="Average position"
-                info="Across every query; a rise means you moved up"
+                info="Search Console average over every query: a lower number is better. The change counts places: + means you moved up."
                 value={num(cur.position)?.toFixed(1) ?? '-'}
                 delta={<Delta value={positionGain} suffix="" digits={1} label={positionGain != null && positionGain >= 0 ? 'places up' : 'places'} />}
                 trend={<Sparkline data={last28} dataKey="position" invert />}
@@ -94,7 +94,8 @@ export function SiteTrackerReport({ report }: { report: ReportDetail }) {
         }
       />
       {has(brief) && <BriefCard brief={brief} />}
-      <AlertList alerts={objs(p.alerts)} />
+      {/* TR28-F H12: an older report's "host split" that names the site's own host twice is not shown */}
+      <AlertList alerts={objs(p.alerts).filter((a) => a.stat !== 'host_split' || hostSplitIsReal(p.host_split))} />
 
       {gsc.connected === false && (
         <Callout tone="warning" title="Search Console is not connected">
@@ -114,9 +115,9 @@ export function SiteTrackerReport({ report }: { report: ReportDetail }) {
 
       {ga4.connected !== false && has(oCur) && (
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <MetricCard icon={<Users />} label="Organic sessions (GA4)" value={num(oCur.sessions) != null ? <CountUp value={num(oCur.sessions)!} format={(v) => n(Math.round(v))} /> : '-'} delta={<Delta value={pctChange(num(oCur.sessions), num(oPrev.sessions))} digits={0} />} deltaLabel="vs previous" sparkline={<Sparkline data={gaDaily.slice(-28)} dataKey="sessions" />} />
-          <MetricCard icon={<Activity />} label="Engaged organic sessions" value={n(oCur.engaged)} delta={<Delta value={pctChange(num(oCur.engaged), num(oPrev.engaged))} digits={0} />} deltaLabel="vs previous" />
-          <MetricCard icon={<Flame />} label="Key events from search" value={n(oCur.key_events)} delta={<Delta value={pctChange(num(oCur.key_events), num(oPrev.key_events))} digits={0} />} deltaLabel="vs previous" />
+          <MetricCard icon={<Users />} label="Organic sessions (GA4)" value={num(oCur.sessions) != null ? <CountUp value={num(oCur.sessions)!} format={(v) => n(Math.round(v))} /> : '-'} delta={<Delta value={changePct(num(oCur.sessions), num(oPrev.sessions))} />} deltaLabel="vs previous" sparkline={<Sparkline data={gaDaily.slice(-28)} dataKey="sessions" />} />
+          <MetricCard icon={<Activity />} label="Engaged organic sessions" value={n(oCur.engaged)} delta={<Delta value={changePct(num(oCur.engaged), num(oPrev.engaged))} />} deltaLabel="vs previous" />
+          <MetricCard icon={<Flame />} label="Key events from search" value={n(oCur.key_events)} delta={<Delta value={changePct(num(oCur.key_events), num(oPrev.key_events))} />} deltaLabel="vs previous" />
           <MetricCard icon={<BarChart3 />} label="Organic share of sessions" value={pct(ga4.organic_share, 0)} meta={`${n(obj(obj(ga4.total).cur).sessions)} sessions in total`} />
         </div>
       )}
@@ -181,7 +182,7 @@ export function SiteTrackerReport({ report }: { report: ReportDetail }) {
                   icon={<Rocket />}
                   title={str(x.keyword)}
                   // E-QA (2026-10-21): a draft is finished by hand (each bracket its report lists), never run again
-                  description={fix ? `did not pass the quality check${why ? `: ${why}` : ''}. ${DRAFT_BY_HAND}` : `written ${num(x.days) ?? 0} days ago`}
+                  description={fix ? `did not pass the quality check${why ? `: ${why}` : ''}. ${DRAFT_BY_HAND}` : `written ${daysAgo(num(x.days) ?? 0)}`}
                   action={
                     can('member') &&
                     (fix ? (
@@ -595,10 +596,11 @@ function Trends({ rows }: { rows: P[] }) {
               </>
             }
             action={
-              str(t.direction) || num(t.change_pct) != null ? (
+              str(t.direction) || trendChangeOf({ direction: str(t.direction), changePct: num(t.change_pct) }) != null ? (
                 <span className="flex items-center gap-2">
                   {str(t.direction) && <Badge tone={str(t.direction) === 'rising' ? 'good' : str(t.direction) === 'falling' ? 'warning' : 'neutral'}>{str(t.direction)}</Badge>}
-                  {num(t.change_pct) != null && <Delta value={num(t.change_pct)} digits={0} />}
+                  {/* TR28-A (M9): 'sparse' / 'unknown' store 0: too little data, never a 0% change */}
+                  {trendChangeOf({ direction: str(t.direction), changePct: num(t.change_pct) }) != null && <Delta value={trendChangeOf({ direction: str(t.direction), changePct: num(t.change_pct) })} digits={0} />}
                 </span>
               ) : undefined
             }

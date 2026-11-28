@@ -319,6 +319,11 @@ export type ImproveState = '' | 'moved' | 'waiting' | 'read';
 export function improveStateOf(r: { url?: unknown; state?: unknown; cause?: unknown; improved_at?: unknown; improved_to?: unknown; last_crawl?: unknown; http_status?: unknown; final_url?: unknown; fetch_at?: unknown }): ImproveState {
   // CR23 fix round (ADDENDUM 3 K0): the home page is never "moved" into another address (an improvement of it published elsewhere is a page of its own)
   if (isSiteRoot(String(r.url ?? ''))) return '';
+  // TR28-F H17 (devaicon.com 2026-11-28, index row of /services/ai-app-development-companies): an improvement stored as live at a COPY address of
+  // this page (/x-2, /x-copy) is never "redirect this page there" (the merge step redirects the copy here instead; following both is a loop).
+  // indexImprovementsOf already drops such a content-log row (CR23 D12); this is the same rule for a row the engine stored before that fix.
+  const copyTo = String(r.improved_to ?? '').trim();
+  if (copyTo && LRU.copyOf(copyTo, [String(r.url ?? '').trim()])) return '';
   if (String(r.state ?? '') === 'indexed') {
     const to0 = String(r.improved_to ?? '').trim();
     // REVIEW_APP L6: a stored status with no fetch time is not a reading (techand index row 59: a stale 404 while the page answers 200)
@@ -909,6 +914,16 @@ function improvedNote(imp: ImproveState, at: string, crawl: string, to: string, 
   return `Google read your improved version on ${crawl.slice(0, 10)} and still left it out for now. ${note}`.trim();
 }
 
+/** TR28-F H17: the engine's "moved" note ("went live at X ... Redirect this address to X"). */
+const STALE_MOVED_NOTE = /went live at .*Redirect this address to /i;
+function staleMovedNote(r: Partial<IndexPageRow>, c: IndexCause | 'other'): string {
+  const to = s(r.improved_to).trim();
+  const own = c !== 'other' && c !== 'indexed' ? INDEX_CAUSE_INFO[c].meaning : '';
+  if (to && LRU.copyOf(to, [s(r.url).trim()]))
+    return `Keep this address. ${indexPath(to)} is a copy of this page, and the step on your Pipeline asks you to redirect ${indexPath(to)} here. Do not redirect this page to it: the two redirects would send visitors and Google in a circle. ${own}`.trim();
+  return own;
+}
+
 export function indexPageOf(r: Partial<IndexPageRow>): IndexPage {
   const cause = s(r.cause);
   const state = s(r.state);
@@ -924,7 +939,10 @@ export function indexPageOf(r: Partial<IndexPageRow>): IndexPage {
   const utility = isUtilityPage(s(r.url));
   // wave 2 (DESIGN_WAVE2 §2.4): the engine files policy and utility pages under `leave_out` (low_value); the app keeps the engine's action
   // (its counts are the page's), and only never offers "Improve this page", "ask Google" or a link from such a page
-  const raw = displayAction(s(r.action), c, st);
+  // TR28-F H17: an engine row written while it still read an improvement at a copy address as "moved" keeps that note and `site_fix` until
+  // its next run; the app reads the row by today's rule (improveStateOf), so the stale redirect advice is never shown
+  const staleMoved = improveStateOf(r) !== 'moved' && STALE_MOVED_NOTE.test(s(r.note));
+  const raw = displayAction(staleMoved && s(r.action) === 'site_fix' && isCause(c) ? INDEX_CAUSE_INFO[c].action : s(r.action), c, st);
   const linked = linkedByOf(r.linked_by);
   const action = fixFailedAt && raw === 'wait' && isCause(c) && INDEX_CAUSE_INFO[c].action === 'site_fix' ? 'site_fix' : raw;
   // 2026-11-05 (improveStateOf, the engine's rule): an improved version Google has not read yet waits for Google; once Google read it, the
@@ -992,7 +1010,7 @@ export function indexPageOf(r: Partial<IndexPageRow>): IndexPage {
     mergeInto: s(r.merge_into),
     // wave 2 review W9: the engine's 14-day "asked Google" note replaced the whole note, whatever the action; a page that now needs the client
     // (a fix on the website, a link...) never reads "nothing more to do on your side"
-    note: (pageNote || improvedNote(imp, improvedAt, s(r.last_crawl), s(r.improved_to), (INDEX_ACTIONS_NEED_YOU.has(shown) ? s(r.note).replace(NOTHING_MORE_TO_DO, '').trim() : s(r.note)))).slice(0, 500),
+    note: (pageNote || (staleMoved ? staleMovedNote(r, c) : '') || improvedNote(imp, improvedAt, s(r.last_crawl), s(r.improved_to), (INDEX_ACTIONS_NEED_YOU.has(shown) ? s(r.note).replace(NOTHING_MORE_TO_DO, '').trim() : s(r.note)))).slice(0, 500),
     publishedAt: s(r.published_at),
     inspectedAt: s(r.inspect_at),
     fetchedAt: s(r.fetch_at),
@@ -1760,7 +1778,10 @@ export function indexEscalationSteps(p: Pick<IndexPage, 'escalateWhy' | 'linkedN
       case 'not_asked':
         return { code, text: 'Ask Google to read it in Search Console, then press I asked Google here.', guide: 'index-request-indexing', improve: false };
       case 'asked_no_visit':
-        return { code, text: 'Google did not come even after you asked, so it does not see the page as important yet: link it from your home page or main menu, and get a link from another website.', guide: 'index-add-internal-links', improve: false };
+        // TR28-F L18: never "link it from your home page" for a page the home page already links
+        return p.linkDepth === 1 || p.linkedBy.some(isSiteRoot)
+          ? { code, text: 'Google did not come even after you asked, so it does not see the page as important yet. Your home page already links here: link it from related pages too, and get a link from another website.', guide: 'index-add-internal-links', improve: false }
+          : { code, text: 'Google did not come even after you asked, so it does not see the page as important yet: link it from your home page or main menu, and get a link from another website.', guide: 'index-add-internal-links', improve: false };
       case 'weak_links': {
         // review M1: the same three wordings as the engine's note (a page the home page links is never called weakly linked by the engine)
         const k = Math.max(p.linkedN, p.linkedBy.length);
@@ -2573,7 +2594,11 @@ export function indexResolvedPages(history: readonly Partial<IndexHistoryRow>[],
     byUrl.set(url, xs);
   }
   const out: IndexResolved[] = [];
+  const known = [...byUrl.keys()];
   for (const [url, xs] of byUrl) {
+    // TR28-F L19 (techand.ai /dynamics-365-crm-uae-2, in Google since 19 Nov): a "-2" / "-copy" of another page going into Google is a copy
+    // competing with its page (the merge step redirects it), never a win
+    if (LRU.copyOf(url, known)) continue;
     xs.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
     const last = xs[xs.length - 1];
     if (last.state !== 'indexed') continue;
@@ -2714,4 +2739,92 @@ export function indexingIssueItems(d: Pick<IndexingData, 'reasons'> | readonly I
     }
   }
   return out;
+}
+
+/**
+ * TR28-F M24 (both sites): what our own visit of an address found, in words. The engine stores the status AFTER following redirects
+ * (`http_status`) and where they ended (`final_url`), so a redirected address read as "answered 200": it is worded as the redirect it is.
+ * '' when we have not visited it.
+ */
+export function indexVisitLine(p: Pick<IndexPage, 'url' | 'httpStatus' | 'finalUrl' | 'noindex'>): string {
+  if (!p.httpStatus) return '';
+  const moved = !!p.finalUrl && !samePageUrl(p.finalUrl, p.url);
+  const head = moved ? `redirects to ${p.finalUrl}, which answered ${p.httpStatus}` : `answered ${p.httpStatus}`;
+  return `${head}${p.noindex ? `, noindex in the ${p.noindex === 'header' ? 'server answer' : 'page'}` : ''}`;
+}
+
+/**
+ * TR28-F M25 (techand.ai): one line per page of a Google update's "lost ground" list. The engine sorts pages by their IMPRESSIONS (a fall of
+ * 20%+ that is unlikely to be chance, IX.impactCompare); the list showed only clicks, so a page with more clicks after the update read as a
+ * page that gained. The line leads with the measure that decided, clicks after it.
+ */
+export function updateImpactLine(r: Pick<UpdateImpactPage, 'path' | 'beforeImpressions' | 'afterImpressions' | 'beforeClicks' | 'afterClicks'>): string {
+  const f = (x: number) => x.toLocaleString('en-US');
+  return `${r.path}: shown ${f(r.beforeImpressions)} times before, ${f(r.afterImpressions)} after (clicks ${f(r.beforeClicks)} before, ${f(r.afterClicks)} after)`;
+}
+
+/** TR28-F H18: one sighting of the website's page in Google's live results (the weekly rank check's results page). */
+export interface ResultsSighting {
+  /** the page's address when the results page gave it ('' when only the host was given) */
+  url: string;
+  /** the title Google showed */
+  title: string;
+  host: string;
+  position: number;
+  keyword: string;
+  at: string;
+}
+/** The website's own results on the rank checks' stored results pages (`seo_rank_history.snapshot_json.top`), newest first. Pure. */
+export function resultsSightingsOf(rows: readonly { keyword?: unknown; checked_at?: unknown; snapshot_json?: unknown }[], domain: string): ResultsSighting[] {
+  const bare = (h: string) => h.toLowerCase().replace(/^www\./, '');
+  const site = bare(s(domain).replace(/^https?:\/\//i, '').replace(/[/?#].*$/, ''));
+  const out: ResultsSighting[] = [];
+  for (const r of rows) {
+    const snap = json<{ top?: unknown }>(r.snapshot_json, {});
+    for (const t of Array.isArray(snap?.top) ? (snap.top as P[]) : []) {
+      const u = s(t?.u).trim();
+      const host = (u.match(/^https?:\/\/([^/?#]+)/i) || [])[1] ?? '';
+      if (!host || bare(host) !== site || !(n(t?.p) > 0)) continue;
+      out.push({ url: isSiteRoot(u) ? '' : u, title: s(t?.t).trim(), host, position: n(t?.p), keyword: s(r.keyword), at: s(r.checked_at) });
+    }
+  }
+  return out.sort((a, b) => (b.at > a.at ? 1 : -1));
+}
+
+const RESULTS_SIGHTING_DAYS = 10;
+/**
+ * TR28-F H18 / M26 (devaicon.com 2026-11-27): Google's URL Inspection called /services/ai-app-development-companies "Crawled - currently not
+ * indexed" (Google last read it on 18 Nov) while Google's own results page showed it at #10 for "ai app development companies" the same
+ * morning. A page Google shows in its results IS in search: a row Google's inspection leaves out becomes "in Google search" (evidence
+ * `results`) when the rank check saw it in the last 10 days, after Google's last read of it. The page is named by its address, or, when the
+ * results page gave only the host (Google's redirect links), by its exact title, matching one page of the website only. Rows are copied only
+ * when they change; `found` counts them per lane (the page's counts add them).
+ */
+export function withResultsSightings<R extends Partial<IndexPageRow>>(rows: readonly R[], sightings: readonly ResultsSighting[], now = Date.now()): { rows: R[]; found: { all: number; newLane: number } } {
+  const norm = (t: string) => t.toLowerCase().replace(/\s+/g, ' ').trim();
+  const recent = sightings.filter((x) => now - Date.parse(x.at) <= RESULTS_SIGHTING_DAYS * 864e5);
+  const titles = new Map<string, number>();
+  for (const r of rows) if (s(r.title).trim()) titles.set(norm(s(r.title)), (titles.get(norm(s(r.title))) ?? 0) + 1);
+  const found = { all: 0, newLane: 0 };
+  const out = rows.map((r) => {
+    if (s(r.state) !== 'not_indexed' && s(r.state) !== 'excluded') return r;
+    if (INDEX_NOT_A_PAGE_CAUSES.has(s(r.cause)) || s(r.final_url).trim()) return r;
+    const t = norm(s(r.title));
+    const seen = recent.find((x) => (x.url ? samePageUrl(x.url, s(r.url)) : !!t && norm(x.title) === t && titles.get(t) === 1) && x.at >= s(r.last_crawl));
+    if (!seen) return r;
+    found.all += 1;
+    if (s(r.lane) === 'new') found.newLane += 1;
+    const day = seen.at.slice(0, 10);
+    return {
+      ...r,
+      state: 'indexed',
+      cause: '',
+      action: 'none',
+      evidence: 'results',
+      dropped_at: '',
+      ask_google: false,
+      note: `Google showed this page at #${seen.position} for "${seen.keyword}" on ${day}, so it is in Google search. Google's own inspection${s(r.inspect_at) ? ` of ${s(r.inspect_at).slice(0, 10)}` : ''} still said "${s(r.coverage) || 'not indexed'}"; that reading can lag behind its results. We read it again on the next check.`,
+    };
+  });
+  return { rows: out, found };
 }

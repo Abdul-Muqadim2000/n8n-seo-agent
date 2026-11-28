@@ -5,7 +5,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { BadgeCheck, Briefcase, CalendarClock, CheckCircle2, Clock, ExternalLink as ExternalIcon, FileText, Flame, Inbox, LayoutGrid, PenSquare, Rows3, Send, Target, TrendingDown, TrendingUp, Trophy, Undo2, UserRound, Wrench, XCircle } from 'lucide-react';
-import { cmsKindLabel, DRAFT_BY_HAND, generatedRowView, gradeDisplay, realJobTitle, titleCase, type CaseStudy, type CmsItemView, type ContentData, type ContentItem, type ContentLiveCheck, type Report } from '@seo/shared';
+import { cmsKindLabel, DRAFT_BY_HAND, generatedRowView, realJobTitle, titleCase, type CaseStudy, type CmsItemView, type ContentData, type ContentItem, type ContentLiveCheck, type Report } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { TwoPagesNote } from '@/components/site/TwoPages';
 import { RungTip, UpdateNote } from '@/components/site/PageUpdate';
@@ -849,7 +849,10 @@ function CaseStudies({ items }: { items: CaseStudy[] }) {
   );
 }
 
-function GeneratedTable({ reports, orgId }: { reports: Report[]; orgId: string }) {
+/** Said in the Downloads cell of a report stored without files. */
+export const NO_DOWNLOADS = 'No downloads for this version: open it to read the page';
+
+export function GeneratedTable({ reports, orgId }: { reports: Report[]; orgId: string }) {
   const s = (v: unknown) => (typeof v === 'string' ? v : '');
   const columns: Column<Report>[] = [
     {
@@ -880,15 +883,17 @@ function GeneratedTable({ reports, orgId }: { reports: Report[]; orgId: string }
       align: 'right',
       sortValue: (r) => generatedRowView(r).score,
       cell: (r) => {
+        // TR28-K M20: each cell names its measure (opportunity of the search, or grade of a final version's text)
         const v = generatedRowView(r);
-        if (v.scoreKind === 'grade') return v.score != null ? <span title="The grade of this final version">grade {gradeDisplay(v.score)}</span> : '-';
-        return v.score ?? '-';
+        return v.scoreText ? <span className="whitespace-nowrap" title={v.scoreTitle}>{v.scoreText}</span> : '-';
       },
     },
     { key: 'page', header: 'Page type', hideOnMobile: true, sortValue: (r) => s(r.summary.page), cell: (r) => (s(r.summary.page) ? <Kind className="h-auto max-w-[18rem] whitespace-normal py-0.5 leading-snug">{s(r.summary.page)}</Kind> : '-') },
     { key: 'kind', header: 'Contains', hideOnMobile: true, cell: (r) => <span className="text-[13px] text-ink-2">{r.summary.hasPage ? 'Report + page' : 'Keyword report'}</span> },
-    { key: 'receivedAt', header: 'Delivered', sortValue: (r) => r.receivedAt, cell: (r) => <span className="text-[13px] text-ink-3" title={fmtDate(r.receivedAt)}>{fmtAgo(r.receivedAt)}</span> },
-    { key: 'files', header: 'Downloads', cell: (r) => <FileLinks orgId={orgId} files={r.files} /> },
+    // TR28-H (L15): one date format in the page's tables ("Started" and "Published" are dates; "Delivered" was "3 days ago")
+    { key: 'receivedAt', header: 'Delivered', sortValue: (r) => r.receivedAt, cell: (r) => <span className="whitespace-nowrap text-[13px] text-ink-2" title={fmtAgo(r.receivedAt)}>{fmtDate(r.receivedAt)}</span> },
+    // TR28-H (L15): three final versions of 28-30 Oct 2026 were stored before final versions carried their files: say so, never an empty cell
+    { key: 'files', header: 'Downloads', cell: (r) => (r.files.length ? <FileLinks orgId={orgId} files={r.files} /> : <span className="text-xs text-ink-3">{NO_DOWNLOADS}</span>) },
   ];
   return (
     <DataTable

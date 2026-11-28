@@ -3,7 +3,7 @@ import { PRICES } from '@/lib/prices';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ArrowUpDown, AtSign, BarChart3, BellRing, Bot, CalendarRange, CheckCircle2, Clock, Download, ExternalLink as ExternalIcon, FileText, FileUp, Globe, Link2, ListOrdered, Mail, Network, Plug, Quote, Send, ShieldAlert, Sparkles, Swords, Target, TriangleAlert, Trophy, Unlink, Wrench } from 'lucide-react';
-import { LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, bingSourceText, checkNote, clientText, compactNumber, linkBreakdown, linkCounts, linkKindOf, sourcesFromLedger, spamScoreReading, titleCase, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type ProspectStatus } from '@seo/shared';
+import { LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, anchorShares, backlinkFigures, bingSourceText, checkNote, clientText, compactNumber, linkBreakdown, linkCounts, linkKindOf, onlyHereText, openProspectCount, spamScoreReading, titleCase, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type ProspectStatus } from '@seo/shared';
 import { useMutation } from '@tanstack/react-query';
 import { GuideButton } from '@/components/guide';
 import { api, fileUrl, toastError } from '@/lib/api';
@@ -117,22 +117,24 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
   const prevUnion = unionSnaps.length > 1 ? unionSnaps[unionSnaps.length - 2]!.unionDomains : null;
   const sparkUnion = (union != null ? unionSnaps.map((s) => ({ v: s.unionDomains })) : dfsSnaps.map((s) => ({ v: s.referringDomains })));
   const live = d.refs.filter((x) => x.status !== 'lost' && x.kind === 'web');
+  // TR28-G M29 M30: one set of figures (shared backlinkFigures), the same the Pipeline row shows
+  const fig = useMemo(() => backlinkFigures(d.refs, (d.latest?.new ?? []).map((x) => x.fromDomain)), [d.refs, d.latest?.new]);
   // N45 (client report 2026-11-11): what each referring site is. Automatic report pages and link farms are listed, never counted as links
   const breakdown = useMemo(() => linkBreakdown(d.refs.filter((x) => x.kind === 'web')), [d.refs]);
   const ignoredShown = d.refs.length > 0 && breakdown.ignored > 0;
   const bestCount = live.filter((x) => x.seoValue >= 50 && linkCounts(x)).length;
   const drShown = d.refs.some((x) => x.dr != null);
   // presentation only: counts of what the tabs and the pipeline below already list
-  const referring = union ?? D?.referringDomains ?? 0;
-  const lostRefs = d.refs.filter((x) => x.status === 'lost' && linkCounts(x)).length;
-  const atRiskRefs = d.refs.filter((x) => x.status === 'at_risk' && linkCounts(x)).length;
+  const referring = d.refs.length ? fig.sites : (union ?? D?.referringDomains ?? 0);
+  const lostRefs = fig.lost;
+  const atRiskRefs = fig.atRisk;
   const droppedJunk = d.refs.filter((x) => (x.status === 'lost' || x.status === 'at_risk') && !linkCounts(x)).length;
   const spamRead = D ? spamScoreReading(D.spamScore, d.refs.length ? breakdown : null) : null;
   // CR17-E (F9): the one link status (shared link-status.ts): a site the Link Builder left out, a pitch already sent or a site that already
   // links to you is not "to contact"
   const lc = d.linkCounts;
-  const openProspects = lc ? lc.found + lc.noPage + lc.needsContact + lc.toWrite + lc.needsEdit + lc.toReview : d.prospects.filter((p) => statusOf(p) === 'new').length;
-  const perSource = d.latest?.coverage?.perSource ?? {};
+  const openProspects = lc ? openProspectCount(lc) : d.prospects.filter((p) => statusOf(p) === 'new').length;
+  const perSource = d.refs.length ? fig.sources.perSource : (d.latest?.coverage?.perSource ?? {});
 
   return (
     <Stagger className="space-y-6">
@@ -155,7 +157,7 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
               ? `${compactNumber(breakdown.counted)} referring ${breakdown.counted === 1 ? 'site' : 'sites'} that count, plus ${compactNumber(breakdown.ignored)} automatic or spam ${breakdown.ignored === 1 ? 'page' : 'pages'} Google ignores`
               : `${compactNumber(referring)} referring ${referring === 1 ? 'site' : 'sites'}: ${compactNumber(L.newLinks)} new, ${compactNumber(L.lostLinks)} lost since the last check`
           }
-          description={union != null ? `Merged from every source we can read, each important link checked on its page. DataForSEO alone sees ${D ? compactNumber(D.referringDomains) : '-'}${D && D !== L ? ` (check of ${fmtDate(D.checkedAt)})` : ''}.` : `${compactNumber(D?.referringDomainsNofollow ?? 0)} of them nofollow only.`}
+          description={union != null ? `Merged from every source we can read, each important link checked on its page. DataForSEO's own count of referring domains: ${D ? compactNumber(D.referringDomains) : '-'}${D && D !== L ? ` (check of ${fmtDate(D.checkedAt)})` : ''}, from its index alone.` : `${compactNumber(D?.referringDomainsNofollow ?? 0)} of them nofollow only.`}
           actions={
             Object.keys(perSource).length > 0 ? (
               <>
@@ -175,9 +177,9 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
               <HeroStat
                 label="Referring sites"
                 value={<CountUp value={referring} format={compactNumber} />}
-                delta={<Delta value={union != null ? diff(union, prevUnion) : diff(D?.referringDomains, DP?.referringDomains)} suffix="" digits={0} />}
+                delta={d.refs.length ? undefined : <Delta value={union != null ? diff(union, prevUnion) : diff(D?.referringDomains, DP?.referringDomains)} suffix="" digits={0} />}
                 trend={<Sparkline data={sparkUnion} dataKey="v" />}
-                hint={ignoredShown ? `${compactNumber(breakdown.counted)} count, ${compactNumber(breakdown.ignored)} ignored by Google · DataForSEO today: ${D ? compactNumber(D.referringDomains) : '-'}` : union != null ? `all sources · DataForSEO: ${D ? compactNumber(D.referringDomains) : '-'}${D && D !== L ? ` (check of ${fmtDate(D.checkedAt)})` : ''}` : `${compactNumber(D?.referringDomainsNofollow ?? 0)} nofollow only`}
+                hint={ignoredShown ? `that count · ${compactNumber(fig.ignored)} automatic or spam pages left out · DataForSEO's own count: ${D ? compactNumber(D.referringDomains) : '-'}` : union != null ? `all sources · DataForSEO: ${D ? compactNumber(D.referringDomains) : '-'}${D && D !== L ? ` (check of ${fmtDate(D.checkedAt)})` : ''}` : `${compactNumber(D?.referringDomainsNofollow ?? 0)} nofollow only`}
               />
               <HeroStat label="Best links" info="SEO value 50+ (authority, relevance, placement, follow, checked live)" value={d.refs.length ? <CountUp value={bestCount} /> : L.bestLinks != null ? <CountUp value={L.bestLinks} /> : '-'} hint="SEO value 50+, automatic pages and link farms left out" />
               <HeroStat label="Checked on the page" value={L.verifiedLive != null ? <CountUp value={L.verifiedLive} /> : '-'} hint={L.atRisk ? `${L.atRisk} missed once and will be checked again on the next weekly run` : 'links our crawler found where they should be'} />
@@ -218,7 +220,7 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
             value={<CountUp value={lostRefs} />}
             meta={[atRiskRefs ? `${atRiskRefs} more missed once and will be checked again on the next weekly run` : lostRefs ? 'each checked twice on its page and gone' : 'every link checked twice is still there', droppedJunk ? `${compactNumber(droppedJunk)} automatic or spam pages that dropped out are not counted` : ''].filter(Boolean).join(' · ')}
           />
-          <MetricCard label="New links" icon={<Sparkles />} value={<CountUp value={d.latest?.new.length ?? 0} />} meta={L.newLinks > (d.latest?.new.length ?? 0) ? `listed in the New tab · ${compactNumber(L.newLinks)} new in all since the previous check` : 'since the previous check'} />
+          <MetricCard label="New links" icon={<Sparkles />} value={<CountUp value={d.refs.length ? fig.newSites : (d.latest?.new.length ?? 0)} />} meta={[d.refs.length ? 'referring sites that count, since the previous check' : 'since the previous check', fig.newIgnored ? `${fig.newIgnored} automatic or spam ${fig.newIgnored === 1 ? 'page' : 'pages'} left out` : '', L.newLinks > (d.latest?.new.length ?? 0) ? `DataForSEO counts ${compactNumber(L.newLinks)} new links (its index, every link on every page)` : ''].filter(Boolean).join(' · ')} />
           <MetricCard label="Prospects to contact" icon={<Send />} info="Scored by value × likelihood; drafted outreach e-mails are in the pipeline below" value={<CountUp value={openProspects} />} meta={`${plural(d.prospects.length, 'prospect')} in the outreach pipeline`} />
         </div>
       )}
@@ -332,7 +334,7 @@ function Coverage({ d }: { d: BacklinksData }) {
   const st = c?.status ?? null;
   // N45: a light weekly check reads only the new links, so its own per-source counts said "DataForSEO finds 0%" beside a ledger of 1,288
   // sites it built. The bars count every source that has reported each site in the ledger.
-  const ledger = useMemo(() => (d.refs.length ? sourcesFromLedger(d.refs) : null), [d.refs]);
+  const ledger = useMemo(() => (d.refs.length ? backlinkFigures(d.refs).sources : null), [d.refs]);   // TR28-G M30: over the sites that count, as the hero
   const bingCheck = useMutation({
     mutationFn: () => api<BingCheck>(`/api/orgs/${org.id}/sites/${site.id}/backlinks/bing/check`, { method: 'POST', body: {} }),
     onError: (e) => toastError(e),
@@ -344,7 +346,7 @@ function Coverage({ d }: { d: BacklinksData }) {
   const only = ledger?.onlyIn ?? c?.onlyIn ?? {};
   const rows = ['dfs', 'bing', 'gsc', 'ga4', 'cc', 'wiki', 'hn', 'news', 'web', 'import']
     .filter((k) => (per[k] ?? 0) > 0 || ['dfs', 'bing', 'gsc', 'ga4', 'cc'].includes(k))
-    .map((k) => ({ label: sourceLabel(k), value: per[k] ?? 0, sub: only[k] ? `${only[k]} only here` : undefined }));
+    .map((k) => ({ label: sourceLabel(k), value: per[k] ?? 0, sub: onlyHereText(only[k]) }));
   const union = ledger?.union ?? c?.union ?? 0;
   const dfsShare = ledger?.dfsShare ?? c?.dfsShare ?? 0;
   const gSample = ledger?.googleSample ?? c?.gscSample ?? 0;
@@ -371,7 +373,7 @@ function Coverage({ d }: { d: BacklinksData }) {
         }
       />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3 xl:items-start">
-        <Panel title="Referring sites by source" icon={<BarChart3 />} description={c || ledger ? `${union} ${union === 1 ? 'site' : 'sites'} in all, counted by every source that has reported each one · DataForSEO has reported ${dfsShare}%` : 'Fills after the next full check'} className="xl:col-span-2">
+        <Panel title="Referring sites by source" icon={<BarChart3 />} description={c || ledger ? `${union} referring ${union === 1 ? 'site' : 'sites'} that count, by every source that has reported each one (automatic report pages and link farms left out) · DataForSEO has reported ${dfsShare}% of them` : 'Fills after the next full check'} className="xl:col-span-2">
           {c || ledger ? <ShareBars items={rows} valueFormat={(v: number) => String(v)} /> : <p className="text-[13px] text-ink-3">Run a backlink check to merge the sources.</p>}
           {gSample > 0 && (
             <p className="mt-4 text-[13px] text-ink-2">
@@ -630,21 +632,24 @@ function LostTable({ rows }: { rows: BacklinkRef[] }) {
 // ---------------- anchors and pages ----------------
 const ANCHOR_LABEL: Record<string, string> = { brand: 'Your name', url: 'Web address', generic: 'Generic ("here")', money: 'Keyword', image_or_empty: 'Image / empty' };
 function AnchorsPanel({ anchors }: { anchors: NonNullable<BacklinksData['latest']>['anchors'] }) {
-  const kinds = anchors?.kinds ?? {};
-  const total = Object.values(kinds).reduce((a, b) => a + b, 0);
-  const money = total ? (kinds.money ?? 0) / total : 0;
+  // TR28-G M32: the shares are of the sites in the list below (by referring site), link-farm anchors marked and left out of them
+  const a = anchorShares(anchors?.top ?? []);
+  const money = a.sites ? (a.shares.find((x) => x.kind === 'money')?.sites ?? 0) / a.sites : 0;
   return (
-    <Panel title="Anchor texts" icon={<Quote />} description="How sites link to you: natural profiles are mostly your name and web address">
-      {total ? <ShareBars items={Object.entries(kinds).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: ANCHOR_LABEL[k] ?? k, value: (100 * v) / total }))} /> : <p className="text-[13px] text-ink-3">Fills after the next full check.</p>}
-      {money > 0.3 && total >= 10 && <Callout tone="warning" className="mt-3">Over 30% of linking sites use keyword anchors. Ask new links to use your name or the page title.</Callout>}
+    <Panel title="Anchor texts" icon={<Quote />} description={a.sites ? `How the ${a.sites} ${a.sites === 1 ? 'site' : 'sites'} in this list link to you: natural profiles are mostly your name and web address` : 'How sites link to you: natural profiles are mostly your name and web address'}>
+      {a.sites ? <ShareBars items={a.shares.map((x) => ({ label: ANCHOR_LABEL[x.kind] ?? x.kind, value: x.pct }))} /> : <p className="text-[13px] text-ink-3">{a.farmSites ? 'Every anchor in this list comes from link farms.' : 'Fills after the next full check.'}</p>}
+      {money > 0.3 && a.sites >= 10 && <Callout tone="warning" className="mt-3">Over 30% of linking sites use keyword anchors. Ask new links to use your name or the page title.</Callout>}
       {(anchors?.top.length ?? 0) > 0 && (
         <ul className="mt-4 space-y-1 text-[13px]">
-          {anchors!.top.slice(0, 6).map((a) => (
-            <li key={a.anchor} className="flex justify-between gap-3">
-              <span className="truncate text-ink-2" title={a.anchor}>
-                {a.anchor || '(empty)'}
+          {anchors!.top.slice(0, 6).map((x, i) => (
+            <li key={`${x.anchor}|${i}`} className="flex justify-between gap-3">
+              <span className="truncate text-ink-2" title={x.anchor}>
+                {x.anchor || '(empty)'}
               </span>
-              <span className="tabular text-ink-3">{a.referringDomains} sites</span>
+              <span className="flex shrink-0 items-center gap-2 tabular text-ink-3">
+                {x.farm && <Badge>Link farm, not counted</Badge>}
+                {x.referringDomains} {x.referringDomains === 1 ? 'site' : 'sites'}
+              </span>
             </li>
           ))}
         </ul>

@@ -100,10 +100,8 @@ export function hostOf(url: string | null | undefined): string {
 
 export const isUrl = (s: string | null | undefined): s is string => !!s && /^https?:\/\//i.test(s);
 
-/** A plural noun: plural(3, 'page') -> "3 pages". */
-export function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
-}
+/** A plural noun: plural(3, 'page') -> "3 pages". TR28-H (L2): the one rule, from `@seo/shared` (format.ts). */
+export { plural } from '@seo/shared';
 
 export function uniq<T>(xs: readonly T[]): T[] {
   return [...new Set(xs)];

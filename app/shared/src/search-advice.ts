@@ -148,3 +148,41 @@ export function searchAdviceGate(site: SearchAdviceSite): { ok: (query: string) 
     },
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------------
+// TR28-A (tester report 2026-11-28, M2 / L7): what "close to page one" and a "new" query mean, once, for every screen.
+//
+// Before, "close to page one" was four rules: the weekly report's count (positions 4-20, 30+ impressions, not the brand: techand.ai 13,
+// devaicon.com 0), the query table's chip (positions 4-20, any impressions: 16 and 38), the Recommendations (4-20, 20+ impressions) and the
+// Rankings page (live positions 11-20). A "new" query was the report's list (20+ impressions, not the brand, at most 10: 10 and 7) or the
+// table's chip (any impressions: 11 and 99). The rules below are the weekly report's own (Parse_GSC.js), so the e-mail, the Overview, the
+// query table, the weekly chart and the Recommendations count the same queries; the advice gate (own brand, another site's address) stands
+// in for the engine's brand test.
+
+/** Close to page one: Google shows your page at an average position of 4 to 20 over the 28 days, at least 30 times (Search Console). */
+export const CLOSE_TO_PAGE_ONE = { from: 4, to: 20, minImpressions: 30 } as const;
+/** A new query: no impressions in the 28 days before, at least 20 now. */
+export const NEW_QUERY_MIN_IMPRESSIONS = 20;
+
+type QueryNumbers = { query: string; position: number; impressions: number; prevImpressions?: number };
+
+/** The one "close to page one" rule; `fits`: the advice gate (searchAdviceGate(...).ok), absent = every query passes. */
+export function closeToPageOne(q: QueryNumbers, fits: (query: string) => boolean = () => true): boolean {
+  return q.position >= CLOSE_TO_PAGE_ONE.from && q.position <= CLOSE_TO_PAGE_ONE.to && q.impressions >= CLOSE_TO_PAGE_ONE.minImpressions && fits(q.query);
+}
+
+/** The one "new query" rule (same gate). */
+export function newQuery(q: QueryNumbers, fits: (query: string) => boolean = () => true): boolean {
+  return !(Number(q.prevImpressions) > 0) && q.impressions >= NEW_QUERY_MIN_IMPRESSIONS && fits(q.query);
+}
+
+/** The plain words every screen uses next to the count. */
+export const CLOSE_TO_PAGE_ONE_TEXT = 'average position 4 to 20 in Search Console, shown at least 30 times in 28 days, not your brand';
+
+/** TR28-A (M9): a Google Trends change is a change only when Trends had enough data to compare; 'sparse' / 'unknown' rows store 0. */
+export function trendChangeOf(t: { direction?: string | null; changePct?: number | null }): number | null {
+  const d = String(t.direction ?? '').trim().toLowerCase();
+  if (!d || d === 'sparse' || d === 'unknown') return null;
+  const v = Number(t.changePct);
+  return t.changePct == null || !Number.isFinite(v) ? null : v;
+}

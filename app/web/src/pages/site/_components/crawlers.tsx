@@ -260,15 +260,18 @@ export function CrawlerSetup({ d, orgId, siteId, domain, admin, member, onUpload
           </div>
         </Panel>
         <Panel icon={<ShieldCheck />} title="How crawlers are proved" description="The vendors' own address lists, refreshed daily">
+          {/* TR28-F L25: the label counted the crawler lists and the list also showed Cloudflare's own two (17 under "15 published lists") */}
           <Collapsible label={`${d.setup.ranges.filter((r) => !r.id.startsWith('cloudflare')).length} published lists`}>
             <ul className="divide-y divide-line text-[13px]">
-              {d.setup.ranges.map((r) => (
+              {d.setup.ranges.filter((r) => !r.id.startsWith('cloudflare')).map((r) => (
                 <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-1.5">
                   <a href={r.url} target="_blank" rel="noreferrer noopener" className="text-accent-text underline-offset-2 hover:underline">
                     {r.label}
                   </a>
                   <span className="tabular text-ink-3">
-                    {n(r.prefixes)} ranges · {r.creationTime ? `published ${String(r.creationTime).slice(0, 10)}` : 'no date'}
+                    {/* TR28-F L25: the vendor's own date can be old (Bing's file says 2024); our daily refresh date says the list is current */}
+                    {n(r.prefixes)} ranges · {r.creationTime ? `dated ${String(r.creationTime).slice(0, 10)} by its publisher` : 'no date'}
+                    {r.fetchedAt ? ` · checked ${String(r.fetchedAt).slice(0, 10)}` : ''}
                     {r.error ? ` · last refresh failed: ${r.error}` : ''}
                   </span>
                 </li>
