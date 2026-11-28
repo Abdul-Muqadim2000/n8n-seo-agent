@@ -10,6 +10,8 @@
 //   LR28L5  LP: deterministic; two unrelated pages with nothing closer never get the same list; the contact page once, as the call to action
 //   LR28L6  wiring: the kit in Collect Site URLs, Parse Brief, Content QA (main + Page Finalize), the prompt explains the ordered list
 //   LR28L7  "I published a page": the pages to link FROM are chosen per page (production: one article on 17 of 18 devaicon pages)
+//   LR28L8  a redirect to the twin host (bare vs www) is the same page, kept at the canonical address; a redirect from the canonical host is a move
+//   LR28L9  a moved page offers the page it moved to; the brief's and the text's links to the old address are re-pointed
 module.exports = async (ctx) => {
   const { H, run, mock, guard, reset, begin } = ctx;
   const fs = require('fs'); const path = require('path'); const zlib = require('zlib');
@@ -65,8 +67,8 @@ module.exports = async (ctx) => {
     const b = await ladderRun('p2'); const L = ctxPaths(b); const ex = new Map((b.link_excluded || []).map(e => [e.path, e.why]));
     const bad = ['/services/ai-app-development-companies', '/services/ai-app-development-companies-2', '/engagement-models', '/capabilities/consulting-transformation', '/industries/old-bfsi', '/security', '/privacy', '/cookies', '/careers', '/careers/ai-ml-engineer'].filter(p => L.includes(p));
     check('none of them is offered (the 301 /engagement-models was linked from 7 production pages, /security from 18 of 20)', bad.length === 0, J(bad));
-    check('and the list says why: self, copy, redirects, gone, no_topic', ex.get('/services/ai-app-development-companies') === 'self' && ex.get('/services/ai-app-development-companies-2') === 'copy'
-      && ex.get('/engagement-models') === 'redirects' && ex.get('/industries/old-bfsi') === 'gone' && ex.get('/security') === 'no_topic', J([...ex]));
+    check('and the list says why: self, copy, moved, gone, no_topic', ex.get('/services/ai-app-development-companies') === 'self' && ex.get('/services/ai-app-development-companies-2') === 'copy'
+      && ex.get('/engagement-models') === 'moved' && ex.get('/industries/old-bfsi') === 'gone' && ex.get('/security') === 'no_topic', J([...ex]));
     check('the contact page stays, once, as the call to action', L.filter(p => p === '/contact-us').length === 1 && (b.internal_link_candidates.find(c => c.path === '/contact-us') || {}).role === 'call_to_action', J(L));
     check('the ladder\'s live pages are still offered (top page and the real sibling), the copy page is not', L.includes('/services/agentic-ai-development-in-uae') && L.includes('/services/ai-development-companies') && !L.includes('/services/ai-app-development-companies-2'), J(L.slice(0, 6)));
   });
@@ -167,5 +169,46 @@ module.exports = async (ctx) => {
     check('never the page itself, the "-2" copy, the 301 address, the home page or a page with no topic (security, contact)', bad.length === 0, J(bad));
     check('the two sibling pages are not sent to the same pages (beyond the ladder\'s own pages, Jaccard <= 0.5)', na.length >= 1 && nb.length >= 1 && jac(na, nb) <= 0.5, J({ na, nb }));
     check('every page proposed shares the page\'s topic (related), the ladder\'s live pages first', (a.link_from || []).every(x => x.related) && (b.link_from || []).every(x => x.related) && (b.link_from || [])[0] && b.link_from[0].ladder === true && (b.link_from || []).filter(x => x.ladder).every(x => ladderPaths.has(String(x.page).replace(W, ''))), J(b.link_from));
+  });
+
+  await guard('LR28L8 twin host vs real move', async () => {
+    const SN = 'LR28L8 (techand, live 2026-11-28) a redirect to the same page on the twin host is kept at the canonical address; a redirect from the canonical host is a move to the page it went to'; begin(SN); const check = mkCheck(SN);
+    const TD = 'erpworks-demo.com', TW = 'https://www.' + TD;
+    const TP = [[TW + '/', 'ERP Works', '', 200], [TW + '/business-central-implementation-uae', 'Business Central ERP Solutions in UAE', 'Business Central Implementation in UAE', 200],
+      [TW + '/dynamics-365-project-operations-uae', 'Dynamics 365 Project Operations Implementation UAE', 'Dynamics 365 Project Operations in UAE', 200],
+      [TW + '/dynamics-365-business-central-uae', 'Business Central Implementation UAE', 'Business Central Implementation in UAE', 308],
+      ['https://' + TD + '/dynamics-365-crm-uae', 'Dynamics 365 CRM UAE', '', 308],
+      [TW + '/dynamics-365-finance-and-operations-uae', 'Dynamics 365 Finance and Operations UAE', '', 200], [TW + '/nav-gp-migration-to-business-central-uae', 'NAV/GP Migration to Business Central UAE', '', 200],
+      [TW + '/business-central-post-go-live-support-uae', 'Business Central Support UAE', '', 200], [TW + '/insights/dynamics-erp-cost-uae', 'Dynamics ERP Cost UAE', '', 200], [TW + '/contact-us', 'Contact', '', 200]]
+      .map(([url, title, h1, st]) => ({ url, title, h1, source: 'sitemap', http_status: st }));
+    reset();
+    const c0 = { domain: TD, country: 'United Arab Emirates', page_type: 'Service Page', keyword: 'business central partner uae' };
+    mock('Own Coverage (Run)', [{ json: c0 }]); mock('Prepare Keyword Run', [{ json: c0 }]);
+    mock('Site Model', [{ json: { site_model: { domain: TD, canonical_host: 'www.' + TD, pages: TP } } }]);
+    const o = (await run('Collect Site URLs', [{ json: { sitemap_xml: '<?xml version="1.0"?><urlset>' + TP.map(p => '<url><loc>' + p.url + '</loc></url>').join('') + '</urlset>', statusCode: 200 } }]))[0].json;
+    const urls = (o.internal_link_candidates || []).map(c => c.url); const ex = new Map((o.link_excluded || []).map(e => [e.path, e]));
+    check('the bare-host address that 308s to its www twin is the same page: offered, at the canonical www address (not dropped as a redirect)', urls.includes(TW + '/dynamics-365-crm-uae') && !ex.has('/dynamics-365-crm-uae'), J({ urls, ex: [...ex.values()] }));
+    const m = ex.get('/dynamics-365-business-central-uae') || {};
+    check('the www address that 308s to another path is a move: not offered, and it names the page it moved to (Business Central implementation, not Project Operations)', !urls.includes(TW + '/dynamics-365-business-central-uae') && m.why === 'moved' && m.moved_to === TW + '/business-central-implementation-uae', J(m));
+    check('the page it moved to is offered', urls.includes(TW + '/business-central-implementation-uae'), J(urls));
+  });
+
+  await guard('LR28L9 a moved page offers where it went', async () => {
+    const SN = 'LR28L9 (devaicon /engagement-models 301 -> /services/engagement-models, linked from 7 production pages) the page it moved to is offered and a link to the old address is re-pointed'; begin(SN); const check = mkCheck(SN);
+    const b = await ladderRun('p1'); const e = (b.link_excluded || []).find(x => x.path === '/engagement-models') || {};
+    check('the old address is a move to /services/engagement-models (same title), and that page is in the list', e.why === 'moved' && e.moved_to === W + '/services/engagement-models' && ctxPaths(b).includes('/services/engagement-models'), J(e));
+    const lp = async (fn, args) => (await run('LP Kit', [{ json: { fn, args } }], { code: '_link_pick' }))[0].json.r;
+    const f = await lp('filter', [[{ url: W + '/engagement-models', anchor: 'our engagement models' }, { url: W + '/industries/old-bfsi', anchor: 'banking' }], { excluded: b.link_excluded, own: [] }]);
+    check('the brief\'s link to the old address is re-pointed to the page it moved to (kept, not dropped); a gone page is still dropped', f.links.length === 1 && f.links[0].url === W + '/services/engagement-models' && f.dropped.length === 1 && f.dropped[0].why === 'gone', J(f));
+    // Content QA re-points a link in the text (the techand fixture domain)
+    const FX = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures_eqa_42.json.gz'))).toString());
+    const T = 'https://www.techand.ai', old = T + '/dynamics-365-business-central-uae', to = T + '/business-central-implementation-uae';
+    const draft = FX.draft_round2.replace(/\n## [^\n]*\n/, (mm) => '\n\nSee [Business Central in the UAE](' + old + ').\n' + mm);
+    mock('Parse Brief', [{ json: { ...clone(FX.parse_brief), site_urls: [...(FX.parse_brief.site_urls || []), old, to], coverage_target: { ...clone(FX.parse_brief.coverage_target || {}), subtopics: [] },
+      link_excluded: [{ url: old, path: '/dynamics-365-business-central-uae', why: 'moved', moved_to: to }] } }]);
+    mock('Analyze Competitor Pages', [{ json: { competitors: clone(FX.analyze_competitors) } }]);
+    mock('Site Model', [{ json: { site_model: { ...(FX.parse_brief.site_model || {}), domain: 'techand.ai', canonical_host: 'www.techand.ai' } } }]);
+    const md = String(((await run('Content QA', [{ json: { output: draft, critique: null } }], { runIndex: 1 }))[0].json || {}).output || '');
+    check('Content QA points the link at the page it moved to', md.includes('[Business Central in the UAE](' + to + ')') && !md.includes('](' + old + ')'), J({ old: md.includes(old), to: md.includes(to) }));
   });
 };

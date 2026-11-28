@@ -14438,7 +14438,7 @@ const candidates = pages
 const metaLP = new Map(((SITE_MODEL && Array.isArray(SITE_MODEL.pages)) ? SITE_MODEL.pages : []).map(p => [LP.pathOf(p && p.url), p || {}]));
 const ownLP = [ctx.existing_page_url, ctx.ladder_target_url].filter(Boolean);   // the page this run writes over (named, or the ladder's address); a sitemap guess (existing_page.source 'sitemap') is not proof it is this page
 const sibsLP = [...(ctx.ladder_links || []), ...(ctx.planned_link_targets || [])].map(l => l && (l.keyword || l.about)).filter(Boolean);
-const LPK = LP.pick({ keyword: ctx.keyword, own: ownLP, siblings: sibsLP, max: 40,
+const LPK = LP.pick({ keyword: ctx.keyword, own: ownLP, siblings: sibsLP, max: 40, canonical_host: (SITE_MODEL && SITE_MODEL.canonical_host) || '',
   pages: pages.map(p => { const m = metaLP.get(LP.pathOf(p.url)) || {}; return { url: p.url, title: m.title || m.h1 || '', http_status: m.http_status || 0 }; }) });
 const blockedLP = new Set(LP.blocked(LPK.excluded));
 const candidates = LPK.candidates;
@@ -14466,14 +14466,18 @@ patch('Content QA', "if (prev.existing_page && prev.existing_page.url) allowed.a
       "if (prev.existing_page && prev.existing_page.url) allowed.add(normUrl(prev.existing_page.url));\n"
       "// LR28-L (section 213): a page never links itself, a copy, an address that redirects or a gone page (LP.blocked of what Collect Site URLs left out);\n"
       "// the page the client kept (W07-B, below) is still linked once\n"
-      "if (typeof LP !== 'undefined') { const blkQA = new Set(LP.blocked(prev.link_excluded)); for (const u of [...allowed]) if (blkQA.has(LP.pathOf(u))) allowed.delete(u); }\n")
+      "if (typeof LP !== 'undefined') { const blkQA = new Set(LP.blocked(prev.link_excluded)); for (const u of [...allowed]) if (blkQA.has(LP.pathOf(u))) allowed.delete(u); }\n"
+      "// a link to a page that moved points at the page it moved to (devaicon /engagement-models -> /services/engagement-models)\n"
+      "const movesQA = new Map(typeof LP !== 'undefined' ? LP.moves(prev.link_excluded).map(m => [m.path, m.to]) : []);\n")
+patch('Content QA', "  const internal = !!domain && (host === domain || host.endsWith('.' + domain));\n  if (internal || isRelative) {",
+      "  const internal = !!domain && (host === domain || host.endsWith('.' + domain));\n  if (internal && movesQA.has(LP.pathOf(u))) u = movesQA.get(LP.pathOf(u));   // LR28-L: a moved page's link goes to where it moved\n  if (internal || isRelative) {")
 for _n213 in ('Collect Site URLs', 'Parse Brief', 'Content QA'):
     assert 'const LP = (() => {' not in code(_n213), 'section 213: ' + _n213 + ' already carries an LP kit'
     setcode(_n213, LP_SRC213 + '\n' + code(_n213))
     assert code(_n213).count('const LP = (() => {') == 1, 'section 213: LP kit missing or doubled in ' + _n213
 assert 'const candidates = LPK.candidates;' in code('Collect Site URLs') and 'link_excluded: LPK.excluded' in code('Collect Site URLs'), 'section 213: Collect Site URLs does not rank links with LP'
 assert code('Parse Brief').index('// 4b2. LR28-L') < code('Parse Brief').index('// 4c. W07-B'), 'section 213: Parse Brief filters links after the kept page is offered'
-assert "{ excluded: exLB, candidates: prev.internal_link_candidates || [], own: ownLB, max: 6 }" in code('Parse Brief') and 'blkQA.has(LP.pathOf(u))' in code('Content QA'), 'section 213: Parse Brief / Content QA miss the link rule'
+assert "{ excluded: exLB, candidates: prev.internal_link_candidates || [], own: ownLB, max: 6 }" in code('Parse Brief') and 'blkQA.has(LP.pathOf(u))' in code('Content QA') and 'if (internal && movesQA.has(LP.pathOf(u)))' in code('Content QA'), 'section 213: Parse Brief / Content QA miss the link rule'
 assert 'shared_with' in _rd0('prompts/strategy_brief.txt'), 'section 213: the Strategy Brief prompt does not explain the ordered link list'
 # the "I published a page" check's "Add a link to the new page from" (production: /insights/autonomous-ai-customer-service on 17 of 18 devaicon
 # pages, 8 page pairs with the very same list, the page itself twice on techand, a "-2" copy, 301 / 308 / 404 addresses): the pages to link

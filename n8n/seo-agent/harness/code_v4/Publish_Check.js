@@ -21,12 +21,19 @@ const LP = (() => {
   const UTILITY = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:privacy(?:-policy)?|terms(?:-[a-z-]+)?|cookies?(?:-policy)?|legal|security|careers?|jobs|login|log-in|signin|sign-in|signup|register|cart|checkout|account|search|feed|sitemap|imprint|disclaimer|accessibility|thank-you)(?:\/|$)|\/(?:tag|tags|author|category)\/|\/wp-/i;
   const CTA = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:contact(?:-us)?|get-in-touch|book(?:-a-call|-a-demo)?|request-a-quote|quote)$/i;
   const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h; };
-  const statusWhy = (n) => { n = Number(n) || 0; return n === 404 || n === 410 ? 'gone' : n >= 300 && n < 400 ? 'redirects' : ''; };
+  // LR28-L follow-up: a 3xx is a MOVE only when it goes to another page. An address on the site's twin host (bare vs www) that redirects is
+  // the same page (techand.ai/x 308 -> www.techand.ai/x): kept, linked at the canonical address. A redirect from the canonical host itself
+  // goes elsewhere (live 2026-11-28: www.techand.ai/dynamics-365-business-central-uae 308 -> /business-central-implementation-uae; devaicon
+  // /engagement-models 301 -> /services/engagement-models, /industries/bfsi -> /services/industries-bfsi): the page it moved to is offered
+  // instead. seo_pages stores only the status, so the target is the stored location / final_url when a caller has one, else the live page
+  // of the site that carries most of the old page's address and title words (at least 60%); none found: not offered.
+  const rawPath = (u) => S(u).replace(/^https?:\/\/[^\/?#]+/i, '').replace(/[?#].*$/, '').replace(/\/+$/, '') || '/';
   /**
    * pick({ keyword, own: [url], siblings: [keyword], pages: [{ url, title?, h1?, http_status? }], home, max?, shared_cap? })
    *  -> { candidates: [{ url, path, page_title?, relevance, shared_with? , role? }], excluded: [{ url, path, why }] }
    * own = this page's addresses (the page it improves, the ladder's planned address, where it was published); the keyword's own slug and
-   * any "-N" copy of an own address count as own too. why: self | copy | redirects | gone | no_topic | closer_to_sibling.
+   * any "-N" copy of an own address count as own too. why: self | copy | moved (with moved_to) | gone | no_topic | closer_to_sibling.
+   * canonical_host (the site model's) gives the address a page that only redirects to its own twin host is linked at.
    */
   const pick = (o) => {
     const x = o || {}; const kw = S(x.keyword); const max = Number(x.max) || CFG.max; const cap = x.shared_cap == null ? CFG.shared_cap : Number(x.shared_cap);
@@ -36,14 +43,39 @@ const LP = (() => {
     const homeP = '/';
     const seen = new Set(); const docs = []; const excluded = [];
     const allP = new Set((x.pages || []).map(p => pathOf(p && p.url)));
-    for (const p of x.pages || []) {
-      const url = S(p && p.url); if (!/^https?:\/\//i.test(url)) continue; const path = pathOf(url);
+    const hostOfU = (u) => ((S(u).match(/^https?:\/\/([^\/?#]+)/i) || [])[1] || '').toLowerCase();
+    const canon = S(x.canonical_host).toLowerCase().replace(/^https?:\/\//, '').replace(/[\/?#].*$/, '') || (() => {   // else the host most pages use
+      const c = new Map(); for (const p of x.pages || []) { const h = hostOfU(p && p.url); if (h) c.set(h, (c.get(h) || 0) + 1); } return [...c].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(e => e[0])[0] || ''; })();
+    const isLive = (p) => { const n = Number((p || {}).http_status) || 0; return !(n >= 300 && n < 500); };
+    const brandless = (t) => S(t).split(/\s+[|\u2013\u2014-]\s+/)[0];
+    const liveT = (x.pages || []).filter(p => p && /^https?:\/\//i.test(S(p.url)) && isLive(p) && pathOf(p.url) !== '/').map(p => ({ url: S(p.url), path: pathOf(p.url), t: new Set([...toks(pathOf(p.url)), ...toks(brandless(p.title)), ...toks(p.h1)]) }));
+    const dfL = new Map(); for (const c of liveT) for (const t of c.t) dfL.set(t, (dfL.get(t) || 0) + 1);
+    const wL = (t) => Math.log((liveT.length + 1) / ((dfL.get(t) || 0) + 1)) + 1;   // a word most pages carry ("dynamics", "uae") decides little
+    // the old page's title words count most (70%), its address words the rest; words weighted by rarity across the live pages
+    const shareW = (want, set) => { const all = want.reduce((a, t) => a + wL(t), 0); return all ? want.filter(t => set.has(t)).reduce((a, t) => a + wL(t), 0) / all : 0; };
+    const movedTarget = (p, path) => { const tT = toks(brandless(p.title)), pT = toks(path); if (!tT.length && !pT.length) return '';
+      let best = null; for (const c of liveT) { if (c.path === path) continue; const sc = tT.length ? 0.7 * shareW(tT, c.t) + 0.3 * shareW(pT, c.t) : shareW(pT, c.t);
+        if (!best || sc > best.sc + 1e-9 || (Math.abs(sc - best.sc) <= 1e-9 && c.path.length < best.path.length)) best = { ...c, sc }; }
+      return best && best.sc >= 0.6 ? best.url : ''; };
+    const queue = [...(x.pages || [])];
+    for (let qi = 0; qi < queue.length; qi++) { const p = queue[qi];
+      let url = S(p && p.url); if (!/^https?:\/\//i.test(url)) continue; const path = pathOf(url);
       if (seen.has(path) || path === homeP) continue; seen.add(path);
       const out = (why) => excluded.push({ url, path, why });
       if (ownP.has(path)) { out('self'); continue; }
       if (ownBase.has(baseSeg(path))) { out(/-\d+$/.test(lastSeg(path)) ? 'copy' : 'self'); continue; }   // the keyword's own slug, or an own address in another folder / with a -2
       if (/-\d+$/.test(path) && allP.has(path.replace(/-\d+$/, ''))) { out('copy'); continue; }   // a "-2" copy of another page of the site
-      const st = statusWhy(p.http_status); if (st) { out(st); continue; }
+      const n = Number(p.http_status) || 0;
+      if (n === 404 || n === 410) { out('gone'); continue; }
+      if (n >= 300 && n < 400) {
+        const loc = S(p.location || p.final_url || p.moved_to); const locAbs = loc ? (/^https?:\/\//i.test(loc) ? loc : 'https://' + hostOfU(url) + (loc.startsWith('/') ? '' : '/') + loc) : '';
+        const twin = locAbs ? pathOf(locAbs) === path : !!canon && hostOfU(url) !== canon && hostOfU(url).replace(/^www\./, '') === canon.replace(/^www\./, '');
+        if (!twin) { const to = locAbs || movedTarget(p, path);
+          excluded.push({ url, path, why: 'moved', ...(to ? { moved_to: to } : {}) });
+          if (to && !allP.has(pathOf(to))) { allP.add(pathOf(to)); queue.push({ url: to, title: p.title, h1: p.h1, http_status: 200 }); }
+          continue; }
+        url = canon ? 'https://' + canon + rawPath(url) : url;   // the same page on its twin host: kept, at the canonical address
+      }
       if (UTILITY.test(path)) { out('no_topic'); continue; }
       const title = S(p.title || p.h1).split(/\s+[|\u2013\u2014-]\s+/)[0];
       docs.push({ url, path, title, t: new Set([...toks(path), ...toks(title)]), cta: CTA.test(path) });
@@ -79,13 +111,15 @@ const LP = (() => {
    * twice is dropped, and at most CFG.shared_cap picks may be pages closer to a sibling page's search.
    */
   const filter = (links, o) => {
-    const x = o || {}; const ex = new Map((x.excluded || []).map(e => [pathOf(e.url || e.path), e.why]));
+    const x = o || {}; const mv = new Map((x.excluded || []).filter(e => e && e.why === 'moved' && e.moved_to).map(e => [pathOf(e.url || e.path), S(e.moved_to)]));
+    const ex = new Map((x.excluded || []).filter(e => e && !(e.why === 'moved' && e.moved_to)).map(e => [pathOf(e.url || e.path), e.why]));
     const ownP = new Set((x.own || []).map(pathOf).filter(p => p && p !== '/'));
     const sharedP = new Set((x.candidates || []).filter(c => c && c.shared_with).map(c => pathOf(c.url)));
     const cap = x.shared_cap == null ? CFG.shared_cap : Number(x.shared_cap);
     const out = [], dropped = [], seenP = new Set(), seenA = new Set(); let nShared = 0;
-    for (const l of Array.isArray(links) ? links : []) {
-      if (!l || !S(l.url)) continue; const p = pathOf(l.url); const a = S(l.anchor).toLowerCase();
+    for (let l of Array.isArray(links) ? links : []) {
+      if (!l || !S(l.url)) continue; if (mv.has(pathOf(l.url))) l = { ...l, url: mv.get(pathOf(l.url)) };   // a moved page: link the page it moved to
+      const p = pathOf(l.url); const a = S(l.anchor).toLowerCase();
       const why = ownP.has(p) ? 'self' : ex.get(p) || (seenP.has(p) ? 'same_target_twice' : a && seenA.has(a) ? 'same_anchor_twice' : sharedP.has(p) && nShared >= cap ? 'closer_to_sibling' : '');
       if (why) { dropped.push({ url: S(l.url), why }); continue; }
       if (sharedP.has(p)) nShared++;
@@ -95,8 +129,10 @@ const LP = (() => {
     return { links: out, dropped };
   };
   // the addresses a link may never point at in this page's text (Content QA): the page itself, its copies, redirects and gone pages
-  const blocked = (excluded) => (excluded || []).filter(e => e && /^(self|copy|redirects|gone)$/.test(e.why)).map(e => e.path || pathOf(e.url));
-  return { CFG, pick, filter, blocked, pathOf, toks };
+  const blocked = (excluded) => (excluded || []).filter(e => e && /^(self|copy|moved|redirects|gone)$/.test(e.why)).map(e => e.path || pathOf(e.url));
+  // the moved addresses and where they went (Content QA re-points a link to the old address)
+  const moves = (excluded) => (excluded || []).filter(e => e && e.why === 'moved' && e.moved_to).map(e => ({ path: e.path || pathOf(e.url), to: S(e.moved_to) }));
+  return { CFG, pick, filter, blocked, moves, pathOf, toks };
 })();
 // "I published a page": verifies the live page (HTTP status, noindex, title, meta description, H1, canonical, JSON-LD, length, keyword use,
 // images; v4.4: author byline + Person schema and date for articles, TOC and cluster links for hubs, LocalBusiness + visible phone, VideoObject + transcript),
