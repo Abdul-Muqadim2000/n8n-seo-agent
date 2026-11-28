@@ -719,7 +719,8 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
     const approve = plan ? plan.awaitingApproval.find((a) => a.ladder?.id === b.id) : undefined;
     // R111: a draft that failed its quality check waits too, but the next step for it is a fix, never "publish"
     const fixes = pages.filter((p) => p.state === 'waiting' && draftQa(logsBy.get(norm(p.keyword)) ?? []).needsFix).length;
-    const next = nextStep(status, b.mode, pages, mine, sched, counts.waiting, { approve, nextPage: plan?.nextOf.get(b.id), planned: !!plan, fixes });
+    // TR28-H (L9): an archived ladder is shown as paused, but it can never be resumed: its next step says so, never "until you resume it"
+    const next = s(b.settings?.status).toLowerCase() === 'archived' ? ARCHIVED_NEXT : nextStep(status, b.mode, pages, mine, sched, counts.waiting, { approve, nextPage: plan?.nextOf.get(b.id), planned: !!plan, fixes });
     const kwCount = new Set([b.head, ...pages.map((p) => p.keyword)].map(norm)).size;
     const monthWrites = mine.filter((m) => Date.parse(m.at!) <= now + 28 * 864e5).length;
     // credits (app/docs/CREDITS.md): the month's rank checks and pages at the platform's credit rate
@@ -847,6 +848,9 @@ function waitingForYou(publish: number, fix: number): string {
   const parts = [publish ? `publish ${plural(publish, 'page')}` : '', fix ? `finish ${plural(fix, 'page')} that failed the quality check by hand (each bracket ${fix === 1 ? 'its' : 'their'} report lists)` : ''].filter(Boolean);
   return `Waiting for you: ${parts.join(', and ')}`;
 }
+
+/** TR28-H (L9): the next step of an archived ladder (its status line says the same in full: shared ladders.ts ladderState). */
+export const ARCHIVED_NEXT: LadderCard['next'] = { kind: 'none', text: 'Archived: no new pages are written; its live pages keep their weekly rank check', at: null };
 
 function nextStep(
   status: LadderStatus,
