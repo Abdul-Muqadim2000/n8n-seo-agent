@@ -13,6 +13,8 @@
 //   LR28E4  the real node Own Coverage (Run): an AI refresh AI ranking pointed at the HOME page improves the page that holds the search
 //   LR28E5  Content Log Row records the page actually improved (search_page) and its own slug
 //   LR28E7  content log 76 (anonymised techand.ai): improving a page with 838 impressions is not held against one with 559 (plan == hold)
+//   LR28E9-12 review 2026-11-28 (H1 t5, H2 t3 / t4, M1 t1): a named / ladder page is kept; impressions for THIS search only; old rule when
+//           the page improved is not a candidate
 //   LR28E8  content log 78: our guide written for ANOTHER search ("crm service provider in uae") is never a holder for "dynamics crm partner in uae"
 //   LR28E6  Page Finalize: when the client chooses "use this text as the new version of <the page the check found>", the final version updates
 //           THAT page (address, slug, update line), not the page the run was first sent to (before: two addresses)
@@ -50,7 +52,7 @@ module.exports = async (ctx) => {
     reset(); const SN = 'LR28E1 (content log 79) one holder rule: the folder page Google shows (22 impressions, indexed) stays the page improved; its child (0) is advice'; begin(SN); const check = mkCheck(SN);
     const pa = SP.pageAction(base({ existing_page_url: HUB }));
     check('the page improved stays the folder page /capabilities/open-edx-services (the page Google shows for this topic)', pa.action === 'improve' && pa.existing_url === HUB && pa.source === 'named' && !pa.search_page, J(pa));
-    check('the decision carries the holder rule: kept = the folder page, the child is a weaker page of the same search', pa.search_holder && pa.search_holder.keep === HUB && pa.search_holder.below.includes(DEV) && /Google shows it most: 22 impressions in 28 days, 0 for \/capabilities\/open-edx-services\/open-edx-development/.test(pa.search_holder.keep_why), J(pa.search_holder));
+    check('the decision carries the holder rule: kept = the folder page, the child is a weaker page of the same search', pa.search_holder && pa.search_holder.keep === HUB && pa.search_holder.below.includes(DEV) && /it is the page this run improves, and no other page of yours does better for this search/.test(pa.search_holder.keep_why), J(pa.search_holder));
     check('no redirect is asked between the folder page and its child (another page, not a copy)', !pa.moved && !(pa.consolidate || []).some(c => [c.from, c.to].includes(DEV)), J(pa.consolidate));
   });
 
@@ -68,18 +70,21 @@ module.exports = async (ctx) => {
 
   await guard('LR28E3 controls', async () => {
     reset(); const SN = 'LR28E3 controls: a child Google shows more takes the improvement; a ladder page keeps its search; a 404 child is never a holder; the app copy is unchanged'; begin(SN); const check = mkCheck(SN);
-    const more = SP.pageAction(base({ existing_page_url: HUB, pages: PAGES.map(p => p.url === DEV ? { ...p, impressions: 140 } : p) }));
-    check('a child page Google shows more (140 vs 22 impressions) is the page improved, at its own address, with the reason', more.existing_url === DEV && more.source === 'search_page' && more.search_page && more.search_page.from === HUB
-      && /\/capabilities\/open-edx-services\/open-edx-development is your page for this search \(Google shows it most: 140 impressions in 28 days, 22 for \/capabilities\/open-edx-services\)/.test(more.why) && !/[—–…]/.test(more.why), J(more));
+    const DEVQ = PAGES.map(p => p.url === DEV ? { ...p, queries: [{ query: KW, impressions: 140, clicks: 2, position: 18 }] } : p);
+    const more = SP.pageAction(base({ existing_page_url: HUB, pages: DEVQ, automatic: true }));
+    check('an automatic run: a child page Google shows more FOR THIS SEARCH (140 vs 0) is the page improved, at its own address, with the reason', more.existing_url === DEV && more.source === 'search_page' && more.search_page && more.search_page.from === HUB
+      && /\/capabilities\/open-edx-services\/open-edx-development is your page for this search \(Google shows it for this search: 140 impressions in 28 days, 0 for \/capabilities\/open-edx-services\)/.test(more.why) && !/[—–…]/.test(more.why), J(more));
+    const named = SP.pageAction(base({ existing_page_url: HUB, pages: DEVQ, automatic: false }));
+    check('review H2: the same data with a page a person named: the named page is kept (the decision never changes under the client)', named.existing_url === HUB && named.source === 'named' && !named.search_page, J(named));
     const own = SP.pageAction(base({ keyword: 'open edx services', existing_page_url: HUB }));
     check('"open edx services" (the folder page\'s own search) improves the folder page', own.existing_url === HUB && own.source === 'named', J(own));
-    const app = KA.SP ? KA.SP.pageAction(base({ existing_page_url: HUB, pages: PAGES.map(p => p.url === DEV ? { ...p, impressions: 140 } : p) })) : null;
+    const app = KA.SP ? KA.SP.pageAction(base({ existing_page_url: HUB, pages: DEVQ, automatic: true })) : null;
     check('the app\'s copy (no DUP kit in scope) decides as before: the named page', app && app.existing_url === HUB && app.source === 'named', J(app));
     const twin = PAGES.concat([{ site_id: 'site_lmsco', url: D + '/services/open-edx-customization-services', title: 'Open edX Customization Services | Lmsco', h1: 'Open edX Customization Services', impressions: 0, http_status: 200, status_at: '2026-11-26T10:45:31.907Z', source: 'sitemap' }]);
     const ladT = [{ ladder_id: 'lad_y', keyword: KW, rung: 2, page_no: 1, status: 'published', target_url: D + '/services/open-edx-customization-services', page_exists: true, country: 'United Arab Emirates' }];
     const keepL = SP.pageAction(base({ pages: twin, ladders: ladT, ladder_id: 'lad_y', ladder_rung: 2, ladder_target_url: D + '/services/open-edx-customization-services', source: '' }));
     check('a ladder page whose own address holds the search keeps it (the child with the same words and no impressions never takes it)', keepL.existing_url === D + '/services/open-edx-customization-services' && keepL.source === 'ladder', J(keepL));
-    const gone = SP.pageAction(base({ existing_page_url: HUB, pages: PAGES.map(p => p.url === DEV ? { ...p, impressions: 140, http_status: 404, status_at: new Date(Date.now() - 864e5).toISOString() } : p) }));
+    const gone = SP.pageAction(base({ existing_page_url: HUB, automatic: true, pages: DEVQ.map(p => p.url === DEV ? { ...p, http_status: 404, status_at: new Date(Date.now() - 864e5).toISOString() } : p) }));
     check('a child page that answers 404 is never the page improved (the folder page stays)', gone.existing_url === HUB, J(gone));
   });
 
@@ -184,5 +189,57 @@ module.exports = async (ctx) => {
     check('the holder rule: the guide belongs to "crm service provider in uae", another search: no hold (before: Not ready, same search)', r.hold.length === 0 && r.sh.other_search.some(x => x.url === GUIDE_CRM && x.search === 'crm service provider in uae'), J(r));
     const pa = SP.pageAction(eBase({ keyword: KW78, existing_page_url: CRM, logs, ladders, ladder_id: 'lad_z', ladder_rung: 3, ladder_target_url: CRM, source: '' }));
     check('the plan improves the CRM service page, never our guide of the other search (1,291 impressions or not)', pa.existing_url === CRM && !pa.search_page, J(pa));
+  });
+  // ---- independent review 2026-11-28 (REVIEW.md H1 / H2 / M1; probes t1, t3, t4, t5): the decision never changes under the client ----
+  const X = 'https://www.x.example', NOW = new Date().toISOString();
+  const xp = (u, t, q) => ({ url: X + u, title: t, http_status: 200, status_at: NOW, ...(q ? { queries: q } : {}) });
+  const xBase = (o) => ({ market: 'AE', home: X, domain: 'x.example', logs: [], ladders: [], settings: [], ...(o || {}) });
+  const xHold = (kw, improved, pages, o) => { const dt = DUP.targets(kw, pages, { skip: [improved], self: [(o && o.self) || ''], self_aware: true, market: 'AE' });
+    const sh = SP.searchHolder({ keyword: kw, improving: improved, targets: dt.targets, self: [(o && o.self) || ''].filter(Boolean), pages, logs: (o && o.logs) || [], ladders: (o && o.ladders) || [], market: 'AE' });
+    return { dt: dt.targets.map(t => t.url), sh, hold: sh.improving_candidate ? sh.above.map(c => c.url) : dt.targets.map(t => t.url) }; };
+
+  await guard('LR28E9 review t5', async () => {
+    reset(); const SN = 'LR28E9 (review H1, t5) no impressions anywhere: the page the client named keeps the improvement; its own title match counts'; begin(SN); const check = mkCheck(SN);
+    const pages = [xp('/', 'Home'), xp('/crm-implementation-uae', 'CRM Implementation UAE'), xp('/blog/crm-implementation-uae-checklist', 'CRM Implementation UAE checklist for 2026')];
+    for (const automatic of [false, true]) { const pa = SP.pageAction(xBase({ keyword: 'crm implementation uae', existing_page_url: X + '/crm-implementation-uae', pages, automatic }));
+      check('automatic ' + automatic + ': the named page /crm-implementation-uae is improved (before: the blog checklist was rewritten)', pa.existing_url === X + '/crm-implementation-uae' && !pa.search_page, J(pa)); }
+    const h = xHold('crm implementation uae', X + '/crm-implementation-uae', pages);
+    check('the last check does not hold it (the blog post is a weaker page of the search: advice)', h.hold.length === 0 && h.sh.below.some(c => c.url === X + '/blog/crm-implementation-uae-checklist'), J(h));
+  });
+
+  await guard('LR28E10 review t3', async () => {
+    reset(); const SN = 'LR28E10 (review H2, t3) impressions count for THIS search only: a guide with 300 impressions for "what is crm" never takes the page for "crm implementation uae"'; begin(SN); const check = mkCheck(SN);
+    const pages = [xp('/', 'Home'), xp('/services/crm-implementation', 'CRM Implementation Services UAE', [{ query: 'crm implementation uae', impressions: 5 }]), xp('/insights/crm-implementation-uae-guide', 'CRM Implementation in UAE: a guide', [{ query: 'what is crm', impressions: 300 }])];
+    for (const automatic of [false, true]) { const pa = SP.pageAction(xBase({ keyword: 'crm implementation uae', existing_page_url: X + '/services/crm-implementation', pages, automatic }));
+      check('automatic ' + automatic + ': the service page stays the page improved (before: the guide, "Google shows it most")', pa.existing_url === X + '/services/crm-implementation' && !pa.search_page, J(pa)); }
+    const h = xHold('crm implementation uae', X + '/services/crm-implementation', pages);
+    check('the last check does not hold it: the guide gets no impressions for this search', h.hold.length === 0, J(h));
+  });
+
+  await guard('LR28E11 review t4', async () => {
+    reset(); const SN = 'LR28E11 (review H2, t4) the ladder\'s own published rung page keeps its improvement; the ladder target never moves to the client\'s page'; begin(SN); const check = mkCheck(SN);
+    const T = X + '/erp-implementation-uae';
+    const pages = [xp('/', 'Home'), xp('/erp-implementation-uae', 'ERP Implementation in UAE'), xp('/services/erp-implementation', 'ERP Implementation Services UAE | X', [{ query: 'erp implementation', impressions: 40 }])];
+    const ladders = [{ ladder_id: 'L1', keyword: 'erp implementation uae', rung: 2, page_no: 2, target_url: T, status: 'published', page_exists: true, head_keyword: 'erp uae', country: 'AE' },
+      { ladder_id: 'L1', keyword: 'erp uae', rung: 4, page_no: 1, target_url: X + '/erp-uae', status: 'planned', head_keyword: 'erp uae', country: 'AE' }];
+    const logs = [{ keyword: 'erp implementation uae', status: 'published', published_url: T, published_at: '2026-11-20T00:00:00Z', ladder_id: 'L1', request_id: 'r1' }];
+    const pa = SP.pageAction(xBase({ keyword: 'erp implementation uae', ladder_id: 'L1', ladder_rung: 2, ladder_target_url: T, pages, logs, ladders, automatic: true }));
+    check('the rung page /erp-implementation-uae is improved, never the client\'s service page (before: /services/erp-implementation, target moved)', pa.existing_url === T && pa.url === T && !pa.search_page, J(pa));
+  });
+
+  await guard('LR28E12 review t1', async () => {
+    reset(); const SN = 'LR28E12 (review M1, t1) the page improved is not a candidate (home page, a redirected /ai): the last check keeps its old rule, never drops every duplicate'; begin(SN); const check = mkCheck(SN);
+    const KW1 = 'open edx customization services';
+    const pages = [xp('/', 'X home Open edX services'), xp('/open-edx-customization-services', 'Open edX Customization Services'), xp('/ai', 'AI services')];
+    const hHome = xHold(KW1, X + '/', pages);
+    check('improving the home page: the full-title page still holds (before: no hold, no advice)', hHome.sh.improving_candidate === false && hHome.hold.includes(X + '/open-edx-customization-services'), J(hHome));
+    const p2 = pages.map(p => p.url === X + '/ai' ? { ...p, http_status: 301, status_at: NOW } : p);
+    const hAi = xHold(KW1, X + '/ai', p2);
+    check('improving a redirected /ai: the full-title page still holds', hAi.sh.improving_candidate === false && hAi.hold.includes(X + '/open-edx-customization-services'), J(hAi));
+    const draft = '# Open edX Customization Services\n\n' + Array.from({ length: 40 }, (_, i) => 'We build custom themes and plugins for learning platform number ' + i + ' with care and tests.').join('\n\n');
+    const oc = (await run('Originality Check', [{ json: { keyword: KW1, domain: 'x.example', country: 'United Arab Emirates', existing_page_url: X + '/', existing_page: { url: X + '/', source: 'provided' }, output: draft,
+      content_qa: { warnings: [] }, site_model: { domain: 'x.example', home: X, pages: clone(pages) } } }]))[0].json;
+    const O = (oc.content_qa || {}).originality || {};
+    check('the real node Originality Check: the home-page run is held on the full-title page (the old rule)', (O.duplicate_targets || []).some(t => t.url === X + '/open-edx-customization-services'), J(O.duplicate_targets));
   });
 };

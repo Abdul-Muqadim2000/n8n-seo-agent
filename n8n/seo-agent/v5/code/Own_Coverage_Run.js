@@ -33,7 +33,9 @@ const homePA = SM.siteUrl(model || { domain: item.domain || '' }, '/').replace(/
 const page_action = kw ? { ...SP.pageAction({ keyword: kw, market: S0(item.country), home: homePA, domain: item.domain || '', ladder_id: item.ladder_id, ladder_rung: item.ladder_rung,
   ladder_target_url: item.ladder_target_url, existing_page_url: item.existing_page_url, pages: model ? SM.pages(model) : [], logs: logRows || [], ladders: ladRows || [], settings: setRows || [], choice: item.page_choice,
   // CR23 fix round (REVIEW_ENGINE H2 / H3): an AI question run may improve the page of the search it asks about (SP.mayRefresh's question rule); any other run only its own search's page
-  source: item.ai_target && typeof item.ai_target === 'object' ? 'ai' : '' }),
+  source: item.ai_target && typeof item.ai_target === 'object' ? 'ai' : '',
+  // LR28 E review H2: only a fully automatic run may move to a page that is stronger for this search (a page a person named is kept)
+  automatic: /^(cadence|ladder|tracker|casestudy|audit):/.test(S0(item.client_ip).toLowerCase()) }),
   read: { ladders: ladRows !== null, logs: logRows !== null, pages: !!model }, applied: false } : null;
 const takePA = !!page_action && writesPA;
 const pageFields = !takePA ? {} : (() => { const o = {}; page_action.applied = true;
