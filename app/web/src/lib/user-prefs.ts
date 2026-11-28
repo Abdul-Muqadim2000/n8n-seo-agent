@@ -38,7 +38,9 @@ export function writePref<T>(userId: string | null | undefined, key: string, val
 export function useUserPref<T>(key: string, fallback: T): [T, (v: T | undefined) => void, string | null] {
   const me = useMe();
   const userId = me.data?.user.id ?? null;
-  const [value, setValue] = useState<T>(fallback);
+  // read synchronously on the first client render (the signed-in app has /api/me cached by then), so a dismissed panel never
+  // flashes open and nothing shifts; a server render has no window and uses the fallback
+  const [value, setValue] = useState<T>(() => readPref(userId, key, fallback));
   useEffect(() => {
     setValue(readPref(userId, key, fallback));
     const k = prefKey(userId, key);
