@@ -308,7 +308,7 @@ const planned = list.slice(0, CONFIG.max_sites_per_run).map(s => {
     // G10 (2026-10-11 system review): the Answer Analyst can only call a claim wrong against facts on file, so the site model's
     // services, business facts and accreditation status travel with the profile (SITE_MODEL_SPEC.md; with no sheet the analyst
     // reports "not checked", never "no wrong claims")
-    services: SM.services(site_model).slice(0, 20), business_facts: SM.facts(site_model).business_facts, accreditation: SM.facts(site_model).accreditation,
+    services: SM.services(site_model).slice(0, 30), business_facts: SM.facts(site_model).business_facts, accreditation: SM.facts(site_model).accreditation,
     brand_names, competitors, configured_competitors: s.settings.competitors, ...(s.settings.not_competitors ? { not_competitors: s.settings.not_competitors } : {}), aliases, topics, engines: s.settings.engines, prompts_max: s.settings.prompts_max, pulse: s.settings.pulse,
     prompts: stop ? [] : prompts, full_due, run_kind: runKind, monthly_engines: MONTHLY.filter(e => s.settings.engines.includes(e)), carried,
     // W2-E3: the owner's coverage options (the run's last part asks the fan-out check, the persona test and the demand trend with them)
