@@ -13,6 +13,7 @@ import { Menu, MenuItem } from '@/components/ui/overlay';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonClass } from '@/components/ui/button';
 import { Callout, EmptyState, ErrorState } from '@/components/ui/feedback';
+import { ShowAllList } from '@/components/ui/show-all';
 import { PageHeader } from '@/components/ui/misc';
 import { formatCredits } from '@/lib/credits';
 import {
@@ -251,30 +252,39 @@ export function Competitors({ o, data, gaps, keywords, keywordsLoading, onDrawer
 
       {s.formats.length > 0 && (
         <Panel icon={<Target />} title="Websites that win these searches but are not companies like you" description="Platforms, software makers and news sites" info="They rank for your services, but they do not sell what you sell. We do not count them as competitors; they show which kinds of pages Google likes for these searches.">
-          <div className="flex flex-wrap gap-2">
-            {s.formats.map((f) => (
+          <ShowAllList
+            items={s.formats}
+            limit={8}
+            noun="websites"
+            className="flex flex-wrap gap-2"
+            render={(f) => (
               <Badge key={f.domain}>
                 {f.domain} · {KI_CLASSES[f.cls]}
               </Badge>
-            ))}
-          </div>
+            )}
+          />
         </Panel>
       )}
 
       {s.dismissed.length > 0 && (
         <Panel icon={<Ban />} title="Not competitors" description="You said these are not competitors. They stay off your list, even after the next run." flush>
-          <ul className="divide-y divide-line">
-            {s.dismissed.map((d) => (
-              <li key={d.domain} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
+          <ShowAllList
+            items={s.dismissed}
+            limit={5}
+            noun="websites"
+            className="divide-y divide-line"
+            toggleClassName="mx-5 mb-3"
+            render={(d) => (
+              <div key={d.domain} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
                 <span className="font-medium text-ink">{d.domain}</span>
                 {member && (
                   <Button variant="ghost" size="sm" className={TAP} icon={<Undo2 className="size-4" />} onClick={() => change(d, 'watch')}>
                     Put back on the watchlist
                   </Button>
                 )}
-              </li>
-            ))}
-          </ul>
+              </div>
+            )}
+          />
         </Panel>
       )}
 
