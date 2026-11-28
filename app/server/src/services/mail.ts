@@ -2,7 +2,7 @@ import { resolve4, resolveMx, resolveTxt } from 'node:dns/promises';
 import { ImapFlow } from 'imapflow';
 import { simpleParser, type AddressObject } from 'mailparser';
 import nodemailer from 'nodemailer';
-import { emailDomain, footerLines, isAutoReply, isBounce, realJobTitle, replySubject, type DnsCheck } from '@seo/shared';
+import { emailDomain, footerLines, isAutoReply, isBounce, mailText, realJobTitle, replySubject, type DnsCheck } from '@seo/shared';
 import { config } from '../config';
 import type { MailboxRow } from '../db/schema';
 import { randomToken } from '../lib/crypto';
@@ -112,13 +112,13 @@ export interface ComposedMail { from: string; to: string; subject: string; text:
 export function compose(m: MailboxRow, o: { sequenceId: string; step: number; to: string; subject: string; body: string; firstSubject: string; country: string; foundOn: string; previousIds: string[]; manual?: boolean }): ComposedMail {
   const first = o.step === 0 && !o.manual;
   const lines = footerLines({ name: m.signatureName || m.fromName, title: realJobTitle(m.signatureTitle), company: m.company, postalAddress: m.postalAddress }, { firstEmail: first, country: o.country, foundOn: o.foundOn });
-  const body = o.body.replace(/\r/g, '').trim();
+  const body = mailText(o.body).replace(/\r/g, '').trim();   // TR28-G H15: the last boundary before a real person: no HTML entity goes out
   const text = (o.manual ? body : body + '\n' + lines.join('\n')).replace(/\n{3,}/g, '\n\n');
   const prev = o.previousIds.filter(Boolean);
   return {
     from: m.fromName ? `"${m.fromName.replace(/"/g, '')}" <${m.fromEmail}>` : m.fromEmail,
     to: o.to,
-    subject: first ? o.subject.trim() : replySubject(o.firstSubject || o.subject),
+    subject: mailText(first ? o.subject.trim() : replySubject(o.firstSubject || o.subject)),
     text,
     messageId: newMessageId(o.sequenceId, o.manual ? 'r' : o.step, m.fromEmail),
     ...(prev.length ? { inReplyTo: prev[prev.length - 1], references: prev.slice(-10) } : {}),
