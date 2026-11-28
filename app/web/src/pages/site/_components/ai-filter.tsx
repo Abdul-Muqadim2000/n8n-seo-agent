@@ -15,6 +15,7 @@ import { engineLabel, sortEngines } from './ai';
 import { useSitePage } from './kit';
 import { pct } from './format';
 import { RangeTrendChart } from './ai-trends';
+import { RateWithMethod } from '@/components/insight/verdict';
 
 /** The page's filter, read from and written to the URL (?engine=&cluster=&persona=&market=&stage=&from=&to=). */
 export function useAiFilter(): [AiFilter, (patch: Partial<AiFilter>) => void, () => void] {
@@ -139,7 +140,8 @@ export function ScopePanel({ scope, engineNames }: { scope: AiScope; engineNames
   if (!dims.length) return null;
   const s = scope.summary;
   const label = dims.map((k) => `${AI_FILTER_LABEL[k]}: ${optionLabel(k, scope.filter[k], engineNames)}`).join(' · ');
-  const rate = (r: number | null, ci: [number, number] | null) => (s && s.enough && r != null ? `${pct(r)}${ci ? ` (95% range ${pct(ci[0], 0)} to ${pct(ci[1], 0)})` : ''}` : 'too few answers');
+  // UX-4: the rate reads plainly; its 95% range sits in the info tip next to it (simplify off: inline, as before)
+  const rate = (r: number | null, ci: [number, number] | null) => (s && s.enough && r != null ? <RateWithMethod rate={pct(r)} inline={ci ? ` (95% range ${pct(ci[0], 0)} to ${pct(ci[1], 0)})` : ''} method={ci ? `95% range ${pct(ci[0], 0)} to ${pct(ci[1], 0)}: where the true rate most likely lies.` : undefined} /> : 'too few answers');
   return (
     <Card className="p-4" aria-live="polite">
       <p className="text-xs font-medium uppercase tracking-wide text-ink-3">Filtered view</p>

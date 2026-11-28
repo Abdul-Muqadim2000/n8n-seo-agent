@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { renderToString } from 'react-dom/server';
+import type { ReactNode } from 'react';
+import { TooltipProvider } from '@/components/ui/overlay';
 import { aiCompareInterim, type AiCompare } from '@seo/shared';
 import { AiDelta, aiHeadline, compareNote } from '@/pages/site/_components/ai-compare';
 import { addedMessage } from '@/pages/site/_components/ai-panel';
 import { pulseAskedLabel } from '@/pages/site/AiVisibilityPage';
 import { reportVerdict } from '@/components/reports/ai';
+
+const tip = (n: ReactNode) => <TooltipProvider>{n}</TooltipProvider>;
 
 // F3 (2026-10-23, n8n/seo-agent/docs/ai-visibility-2026-10-23/APP_AUDIT.md): the web halves of A1 A3 A7 A14.
 
@@ -19,11 +23,16 @@ describe('A1: the headline and the arrows', () => {
   });
   it('a comparable, tested change is drawn; a change within noise is greyed and says so', () => {
     const real = aiCompareInterim(side(30, '2026-10-19T07:00:00Z'), side(20, '2026-10-12T07:00:00Z'));
-    expect(aiHeadline(30, real)).toBe("You're named in 30% of AI answers, up 10.0 pts");
+    // UX-4 (2026-11-28): the verdict is its own short sentence
+    expect(aiHeadline(30, real)).toBe("You're named in 30% of AI answers. Up 10.0 pts.");
     const noise = aiCompareInterim(side(21, '2026-10-19T07:00:00Z'), side(20, '2026-10-12T07:00:00Z'));
-    expect(aiHeadline(21, noise)).toBe("You're named in 21% of AI answers, no real change");
-    expect(renderToString(<AiDelta compare={noise} metric="named_rate" />)).toContain('within noise');
-    expect(renderToString(<AiDelta compare={real} metric="share_of_voice" />)).toContain('not tested');
+    expect(aiHeadline(21, noise)).toBe("You're named in 21% of AI answers. No real change.");
+    // UX-4: a change within noise reads "No real change" in grey; the measured figure and the test's words sit in the method tip
+    const noiseHtml = renderToString(tip(<AiDelta compare={noise} metric="named_rate" />));
+    expect(noiseHtml).toContain('No real change');
+    expect(noiseHtml).toContain('aria-label="How we measured this"');
+    expect(noiseHtml).not.toContain('good-text');
+    expect(renderToString(tip(<AiDelta compare={real} metric="share_of_voice" />))).toContain('not tested');
   });
 });
 
