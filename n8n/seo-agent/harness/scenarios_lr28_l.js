@@ -12,6 +12,9 @@
 //   LR28L7  "I published a page": the pages to link FROM are chosen per page (production: one article on 17 of 18 devaicon pages)
 //   LR28L8  a redirect to the twin host (bare vs www) is the same page, kept at the canonical address; a redirect from the canonical host is a move
 //   LR28L9  a moved page offers the page it moved to; the brief's and the text's links to the old address are re-pointed
+//   LR28L10 review M2: one row per address (newest reading wins, titles kept), old 3xx / 404 readings not trusted, publish check included
+//   LR28L11 review L1: the shared copy rule (LRU.copyOf)
+//   LR28L12 review L2: only the exact legal / account pages and job posts are no-topic, never a page about this search
 module.exports = async (ctx) => {
   const { H, run, mock, guard, reset, begin } = ctx;
   const fs = require('fs'); const path = require('path'); const zlib = require('zlib');
@@ -20,7 +23,8 @@ module.exports = async (ctx) => {
   const J = (x) => JSON.stringify(x);
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const DOM = 'aiworks-demo.com', W = 'https://' + DOM;
-  const P = (p, title, st) => ({ url: W + p, path: p, title: title || '', http_status: st == null ? 200 : st });
+  const FRESH = new Date(Date.now() - 864e5).toISOString();   // a status read yesterday (LP trusts a 3xx / 404 for 14 days, review M2)
+  const P = (p, title, st) => ({ url: W + p, path: p, title: title || '', http_status: st == null ? 200 : st, status_at: FRESH });
   const PAGES = [P('/', 'AI Works'), P('/whatwedo', 'What we do'), P('/capabilities/intelligent-systems-data', 'Intelligent Systems and Data'),
     P('/capabilities/application-software-development', 'Application and Software Development'), P('/services/engagement-models', 'Engagement Models'),
     P('/engagement-models', '', 301), P('/capabilities/consulting-transformation', '', 301), P('/industries/old-bfsi', '', 404),
@@ -35,7 +39,7 @@ module.exports = async (ctx) => {
     P('/services/software-development-in-dubai', 'Software Development in Dubai'), P('/services/machine-learning-development', 'Machine Learning Development Services'),
     P('/capabilities/open-edx-services/open-edx-development', 'Open edX Development')];
   const XML = '<?xml version="1.0"?><urlset>' + PAGES.map(p => '<url><loc>' + p.url + '</loc></url>').join('') + '</urlset>';
-  const SM = { site_model: { domain: DOM, canonical_host: DOM, pages: PAGES.map(p => ({ url: p.url, title: p.title, h1: '', source: 'sitemap', http_status: p.http_status })) } };
+  const SM = { site_model: { domain: DOM, canonical_host: DOM, pages: PAGES.map(p => ({ url: p.url, title: p.title, h1: '', source: 'sitemap', http_status: p.http_status, status_at: p.status_at })) } };
   const LAD = { top: { kw: 'agentic ai development in uae', url: W + '/services/agentic-ai-development-in-uae' }, p1: { kw: 'ai development companies', url: W + '/services/ai-development-companies' },
     p2: { kw: 'ai app development companies', url: W + '/services/ai-app-development-companies' }, p3: { kw: 'ai app development', url: W + '/services/ai-app-development-companies-2' } };
   const linksFor = (me) => Object.entries(LAD).filter(([k]) => k !== me).map(([k, v]) => ({ url: v.url, path: v.url.replace(W, ''), role: k === 'top' ? 'top' : 'sibling', keyword: v.kw, planned: false }));
@@ -121,7 +125,7 @@ module.exports = async (ctx) => {
   await guard('LR28L5 deterministic and per page', async () => {
     const SN = 'LR28L5 LP.pick: deterministic, per page, one call to action'; begin(SN); const check = mkCheck(SN);
     const lp = async (fn, args) => (await run('LP Kit', [{ json: { fn, args } }], { code: '_link_pick' }))[0].json.r;
-    const pages = PAGES.map(p => ({ url: p.url, title: p.title, http_status: p.http_status }));
+    const pages = PAGES.map(p => ({ url: p.url, title: p.title, http_status: p.http_status, status_at: p.status_at }));
     const a1 = await lp('pick', [{ keyword: 'strategic consulting transformation', pages }]), a2 = await lp('pick', [{ keyword: 'strategic consulting transformation', pages }]);
     check('the same input gives the same list', J(a1) === J(a2), '');
     const x = (await lp('pick', [{ keyword: 'retail loyalty programme', pages }])).candidates.slice(0, 6).map(c => c.path);
@@ -147,7 +151,7 @@ module.exports = async (ctx) => {
   await guard('LR28L7 publish check: pages to link from', async () => {
     const SN = 'LR28L7 (devaicon "I published a page", faea793b / 5dac080c pattern) the pages to link FROM are chosen for each page: related, shared out, never self / copy / redirect / no topic'; begin(SN); const check = mkCheck(SN);
     const html = (t) => ({ statusCode: 200, statusMessage: 'OK', headers: { 'content-type': 'text/html; charset=utf-8' }, data: '<!doctype html><html><head><title>' + t + '</title><meta name="description" content="A plain description of this page for the reader, long enough to count as one."><link rel="canonical" href="#"></head><body><main><article><h1>' + t + '</h1><p>' + Array.from({ length: 300 }, () => 'context').join(' ') + '.</p></article></main></body></html>' });
-    const inv = PAGES.map(p => ({ site_id: 'site_aiworks-demo-com', url: p.url, title: p.title, h1: '', source: 'sitemap', http_status: p.http_status }));
+    const inv = PAGES.map(p => ({ site_id: 'site_aiworks-demo-com', url: p.url, title: p.title, h1: '', source: 'sitemap', http_status: p.http_status, status_at: p.status_at }));
     // Search Console: the generic article and the home page carry the impressions (production: the customer-service article on 17 of 18 pages)
     const qh = [['/insights/autonomous-ai-customer-service', 400], ['/', 300], ['/engagement-models', 120], ['/security', 90], ['/capabilities/open-edx-services/open-edx-development', 60]]
       .map(([p, n]) => ({ domain: DOM, page: W + p, query: 'q ' + p, impressions: n, clicks: 0, period_end: '2026-11-20' }));
@@ -180,7 +184,7 @@ module.exports = async (ctx) => {
       ['https://' + TD + '/dynamics-365-crm-uae', 'Dynamics 365 CRM UAE', '', 308],
       [TW + '/dynamics-365-finance-and-operations-uae', 'Dynamics 365 Finance and Operations UAE', '', 200], [TW + '/nav-gp-migration-to-business-central-uae', 'NAV/GP Migration to Business Central UAE', '', 200],
       [TW + '/business-central-post-go-live-support-uae', 'Business Central Support UAE', '', 200], [TW + '/insights/dynamics-erp-cost-uae', 'Dynamics ERP Cost UAE', '', 200], [TW + '/contact-us', 'Contact', '', 200]]
-      .map(([url, title, h1, st]) => ({ url, title, h1, source: 'sitemap', http_status: st }));
+      .map(([url, title, h1, st]) => ({ url, title, h1, source: 'sitemap', http_status: st, status_at: FRESH }));
     reset();
     const c0 = { domain: TD, country: 'United Arab Emirates', page_type: 'Service Page', keyword: 'business central partner uae' };
     mock('Own Coverage (Run)', [{ json: c0 }]); mock('Prepare Keyword Run', [{ json: c0 }]);
@@ -210,5 +214,58 @@ module.exports = async (ctx) => {
     mock('Site Model', [{ json: { site_model: { ...(FX.parse_brief.site_model || {}), domain: 'techand.ai', canonical_host: 'www.techand.ai' } } }]);
     const md = String(((await run('Content QA', [{ json: { output: draft, critique: null } }], { runIndex: 1 }))[0].json || {}).output || '');
     check('Content QA points the link at the page it moved to', md.includes('[Business Central in the UAE](' + to + ')') && !md.includes('](' + old + ')'), J({ old: md.includes(old), to: md.includes(to) }));
+  });
+
+  await guard('LR28L10 one row per address, newest reading', async () => {
+    const SN = 'LR28L10 (review M2, techand inventory) a stale bare-host 404 row of 10-22 never hides the live www page; titles kept; old 3xx / 404 readings not trusted'; begin(SN); const check = mkCheck(SN);
+    const TD = 'erpworks-demo.com', TW = 'https://www.' + TD, B0 = 'https://' + TD;
+    const NOW = new Date().toISOString(), OLD = '2026-10-22T17:00:21.156Z', REC = new Date(Date.now() - 2 * 864e5).toISOString();
+    // file order of production: the stale bare-host row (404, no title) BEFORE the live www row (200, titled)
+    const inv = [{ url: B0 + '/ai-copilot-advisory-uae', title: '', http_status: 404, status_at: OLD }, { url: TW + '/ai-copilot-advisory-uae', title: 'Microsoft Copilot Advisory UAE | ERP Works', http_status: 200, status_at: REC },
+      { url: B0 + '/d365-finance-operations-implementation-rollout-uae', title: '', http_status: 404, status_at: OLD }, { url: TW + '/d365-finance-operations-implementation-rollout-uae', title: 'D365 Finance and Operations Rollout UAE', http_status: 200, status_at: REC },
+      { url: B0 + '/copilot-studio-uae', title: '', http_status: 0, status_at: '' }, { url: TW + '/copilot-studio-uae', title: 'Copilot Studio Services UAE', http_status: 200, status_at: REC },
+      { url: TW + '/old-copilot-offer', title: 'Copilot Offer', http_status: 404, status_at: '2026-10-01T00:00:00.000Z' },
+      { url: TW + '/dynamics-365-crm-uae', title: 'Dynamics 365 CRM UAE', http_status: 200, status_at: REC }, { url: TW + '/contact-us', title: 'Contact', http_status: 200, status_at: REC }]
+      .map(p => ({ site_id: 'site_erpworks-demo-com', source: 'sitemap', h1: '', ...p }));
+    const lp = async (fn, args) => (await run('LP Kit', [{ json: { fn, args } }], { code: '_link_pick' }))[0].json.r;
+    const r = await lp('pick', [{ keyword: 'microsoft copilot consulting uae', own: [TW + '/some-new-page'], pages: inv, now: NOW }]);
+    const cp = r.candidates.map(c => c.path); const ex = new Map(r.excluded.map(e => [e.path, e.why]));
+    check('the live copilot and D365 rollout pages are offered, never "gone"', cp.includes('/ai-copilot-advisory-uae') && cp.includes('/d365-finance-operations-implementation-rollout-uae') && !ex.has('/ai-copilot-advisory-uae'), J({ cp, ex: [...ex] }));
+    const c1 = r.candidates.find(c => c.path === '/copilot-studio-uae') || {};
+    check('a title from the other row of the same address is kept (the first row had none)', c1.page_title === 'Copilot Studio Services UAE' && r.candidates[0].path === '/ai-copilot-advisory-uae', J({ c1, first: r.candidates[0] }));
+    check('a 404 read 8 weeks ago and never again is not trusted (unknown, offered); a fresh 404 still is gone', cp.includes('/old-copilot-offer')
+      && (await lp('pick', [{ keyword: 'copilot offer', pages: [{ ...inv[6], status_at: REC }, inv[1]], now: NOW }])).excluded.some(e => e.path === '/old-copilot-offer' && e.why === 'gone'), J(cp));
+    // the same through the publish check (it read the raw inventory rows)
+    reset();
+    await run('Normalize Input', { body: { mode: 'published', domain: TD, keyword: 'microsoft copilot consulting uae', url: TW + '/microsoft-copilot-consulting-uae', content_request_id: 'r-cp', callback_url: 'https://hooks.example.com/x', request_id: 'pub-lr28l-cp' } });
+    mock('Load Content Log (Published)', [{ json: { domain: TD, keyword: 'microsoft copilot consulting uae', status: 'written', request_id: 'r-cp' } }]);
+    mock('Load Ladders (Published)', [{ json: {} }]); mock('Load Query History (Published)', [{ json: {} }]);
+    mock('Load Pages (Published)', inv.map(json => ({ json })));
+    await run('Updated Address Plan', [{ json: {} }]);
+    mock('Fetch Published Page', { statusCode: 200, statusMessage: 'OK', headers: { 'content-type': 'text/html' }, data: '<html><head><title>Microsoft Copilot Consulting UAE</title></head><body><h1>Microsoft Copilot Consulting UAE</h1><p>' + Array.from({ length: 300 }, () => 'context').join(' ') + '</p></body></html>' });
+    const pc = (await run('Publish Check', [{ json: {} }]))[0].json;
+    const lf = (pc.link_from || []).map(x => String(x.page).replace(/^https?:\/\/[^\/]+/, ''));
+    check('"Add a link to the new page from" offers the live copilot page at its www address', lf[0] === '/ai-copilot-advisory-uae' && (pc.link_from[0].page || '').startsWith(TW), J(pc.link_from));
+  });
+
+  await guard('LR28L11 shared copy rule', async () => {
+    const SN = 'LR28L11 (review L1) copies are found with the shared rule (LRU.copyOf): one digit / copy / old, titles checked; /dynamics-365 and /top-10 are not copies'; begin(SN); const check = mkCheck(SN);
+    const lp = async (fn, args) => (await run('LP Kit', [{ json: { fn, args } }], { code: '_link_pick' }))[0].json.r;
+    const pg = [['/dynamics', 'Dynamics ERP'], ['/dynamics-365', 'Dynamics 365 Services'], ['/top', 'Top picks'], ['/top-10', 'Top 10 ERP tools'], ['/crm-uae', 'CRM UAE'], ['/crm-uae-2', 'CRM UAE Services'],
+      ['/step', 'Our method'], ['/step-2', 'Pricing plans'], ['/blog/dynamics-2', 'Dynamics news']].map(([p, t]) => ({ url: W + p, title: t, http_status: 200, status_at: FRESH }));
+    const r = await lp('pick', [{ keyword: 'erp tools', own: [W + '/services/dynamics-365'], pages: pg }]); const ex = new Map(r.excluded.map(e => [e.path, e.why])); const cp = r.candidates.map(c => c.path);
+    check('/dynamics-365, /top-10 and /step-2 (another title) are pages, not copies; /crm-uae-2 (the same title) is a copy', cp.includes('/dynamics-365') === false && ex.get('/dynamics-365') === 'self' && cp.includes('/top-10') && cp.includes('/step-2') && ex.get('/crm-uae-2') === 'copy', J({ cp, ex: [...ex] }));
+    check('an own page /services/dynamics-365 makes neither /dynamics nor /blog/dynamics-2 "self"', cp.includes('/dynamics') && cp.includes('/blog/dynamics-2'), J({ cp, ex: [...ex] }));
+  });
+
+  await guard('LR28L12 no-topic pages only the exact ones', async () => {
+    const SN = 'LR28L12 (review L2) a security or law firm keeps its /security/... and /legal/... service pages; the exact legal pages stay out unless the search is about them'; begin(SN); const check = mkCheck(SN);
+    const lp = async (fn, args) => (await run('LP Kit', [{ json: { fn, args } }], { code: '_link_pick' }))[0].json.r;
+    const pg = ['/security', '/security/penetration-testing', '/legal', '/legal/contract-review', '/privacy', '/careers/analyst', '/account/settings', '/services/audit'].map(p => ({ url: W + p, title: '', http_status: 200, status_at: FRESH }));
+    const a = await lp('pick', [{ keyword: 'compliance audit services', pages: pg }]); const ca = a.candidates.map(c => c.path); const exa = new Map(a.excluded.map(e => [e.path, e.why]));
+    check('service pages under /security/ and /legal/ are offered; /security, /legal, /privacy and job posts are not', ca.includes('/security/penetration-testing') && ca.includes('/legal/contract-review') && ca.includes('/account/settings')
+      && ['/security', '/legal', '/privacy', '/careers/analyst'].every(p => exa.get(p) === 'no_topic'), J({ ca, ex: [...exa] }));
+    const b = await lp('pick', [{ keyword: 'cyber security consulting', pages: pg }]);
+    check('a page about security may link /security', b.candidates.some(c => c.path === '/security'), J(b.candidates.map(c => c.path)));
   });
 };

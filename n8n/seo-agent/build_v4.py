@@ -14439,7 +14439,7 @@ const metaLP = new Map(((SITE_MODEL && Array.isArray(SITE_MODEL.pages)) ? SITE_M
 const ownLP = [ctx.existing_page_url, ctx.ladder_target_url].filter(Boolean);   // the page this run writes over (named, or the ladder's address); a sitemap guess (existing_page.source 'sitemap') is not proof it is this page
 const sibsLP = [...(ctx.ladder_links || []), ...(ctx.planned_link_targets || [])].map(l => l && (l.keyword || l.about)).filter(Boolean);
 const LPK = LP.pick({ keyword: ctx.keyword, own: ownLP, siblings: sibsLP, max: 40, canonical_host: (SITE_MODEL && SITE_MODEL.canonical_host) || '',
-  pages: pages.map(p => { const m = metaLP.get(LP.pathOf(p.url)) || {}; return { url: p.url, title: m.title || m.h1 || '', http_status: m.http_status || 0 }; }) });
+  pages: pages.map(p => { const m = metaLP.get(LP.pathOf(p.url)) || {}; return { url: p.url, title: m.title || m.h1 || '', h1: m.h1 || '', http_status: m.http_status || 0, status_at: m.status_at || '' }; }) });
 const blockedLP = new Set(LP.blocked(LPK.excluded));
 const candidates = LPK.candidates;
 """)
@@ -14475,6 +14475,9 @@ for _n213 in ('Collect Site URLs', 'Parse Brief', 'Content QA'):
     assert 'const LP = (() => {' not in code(_n213), 'section 213: ' + _n213 + ' already carries an LP kit'
     setcode(_n213, LP_SRC213 + '\n' + code(_n213))
     assert code(_n213).count('const LP = (() => {') == 1, 'section 213: LP kit missing or doubled in ' + _n213
+# review L1 (LR28): LP.pick finds copies with the shared rule LRU.copyOf; Collect Site URLs is the one LP.pick node without the rules kit
+if 'const LRU = (() => {' not in code('Collect Site URLs'):
+    setcode('Collect Site URLs', _rd0('code/_ladder_rules.js').rstrip('\n') + '\n' + code('Collect Site URLs'))
 assert 'const candidates = LPK.candidates;' in code('Collect Site URLs') and 'link_excluded: LPK.excluded' in code('Collect Site URLs'), 'section 213: Collect Site URLs does not rank links with LP'
 assert code('Parse Brief').index('// 4b2. LR28-L') < code('Parse Brief').index('// 4c. W07-B'), 'section 213: Parse Brief filters links after the kept page is offered'
 assert "{ excluded: exLB, candidates: prev.internal_link_candidates || [], own: ownLB, max: 6 }" in code('Parse Brief') and 'blkQA.has(LP.pathOf(u))' in code('Content QA') and 'if (internal && movesQA.has(LP.pathOf(u)))' in code('Content QA'), 'section 213: Parse Brief / Content QA miss the link rule'
@@ -14489,7 +14492,7 @@ if (ladder) for (const l of ladders.filter(l => normD(l.domain) === domain && l.
 // Before, every page got the pages with the most impressions (devaicon: the same customer-service article on 17 of 18 pages).
 const ladderSibsPC = ladder ? ladders.filter(l => normD(l.domain) === domain && l.ladder_id === ladder.ladder_id && l.keyword !== ladder.keyword) : [];
 const imprPC = new Map([...pageScore.values()].map(s => [LP.pathOf(s.page), s.impressions]));
-const pagesPC = [...rowsOf('Load Pages (Published)').filter(p => p && p.url && (!p.site_id || p.site_id === site_id)).map(p => ({ url: String(p.url), title: String(p.title || p.h1 || ''), http_status: Number(p.http_status) || 0 })),
+const pagesPC = [...rowsOf('Load Pages (Published)').filter(p => p && p.url && (!p.site_id || p.site_id === site_id)).map(p => ({ url: String(p.url), title: String(p.title || p.h1 || ''), h1: String(p.h1 || ''), http_status: Number(p.http_status) || 0, status_at: String(p.status_at || '') })),   // LP merges rows per address (newest reading wins, review M2)
   ...[...pageScore.values()].map(s => ({ url: s.page, title: '' })), ...ladderSibsPC.filter(l => l.target_url).map(l => ({ url: l.target_url, title: '' }))];   // LP keeps the first row of an address (the inventory's, with its title and status)
 const LPF = LP.pick({ keyword: kw, own: [url, (log && log.existing_page_url) || ''], siblings: ladderSibsPC.map(l => l.keyword), pages: pagesPC, max: 40 });
 const blockedPC = new Set(LP.blocked(LPF.excluded));
@@ -14501,7 +14504,16 @@ if (ladder) for (const l of ladderSibsPC.filter(l => l.target_url && (l.status =
 assert 'const LP = (() => {' not in code('Publish Check'), 'section 213: Publish Check already carries an LP kit'
 setcode('Publish Check', LP_SRC213 + '\n' + code('Publish Check'))
 assert code('Publish Check').count('const LP = (() => {') == 1 and 'const LPF = LP.pick({ keyword: kw,' in code('Publish Check'), 'section 213: Publish Check does not choose the pages to link from with LP'
-open(os.path.join(OUT_CODE, '_link_pick.js'), 'w').write("// harness shim (written by build_v4.py section 213): the LP kit, { fn, args } -> { r }\n" + LP_SRC213
+# Publish Check inlines the rules kit after its link suggestions: a `const LRU` read before its line throws (temporal dead zone), so the
+# (pure, self-contained) kit moves to the top of the node, before LP
+_lru213 = _rd0('code/_ladder_rules.js').rstrip('\n')
+if code('Publish Check').index('const LRU = (() => {') > code('Publish Check').index('LP.pick({ keyword: kw'):
+    assert code('Publish Check').count(_lru213) == 1, 'section 213: Publish Check does not carry the rules kit verbatim'
+    setcode('Publish Check', _lru213 + '\n' + code('Publish Check').replace(_lru213, '', 1))
+for _n213 in ('Collect Site URLs', 'Publish Check'):
+    assert code(_n213).index('const LRU = (() => {') < code(_n213).index('LP.pick('), 'section 213: ' + _n213 + ' reads LRU before it is defined'
+    assert 'LP.pick(' in code(_n213) and code(_n213).count('const LRU = (() => {') == 1, 'section 213 (review L1): ' + _n213 + ' calls LP.pick without the shared copy rule (LRU)'
+open(os.path.join(OUT_CODE, '_link_pick.js'), 'w').write("// harness shim (written by build_v4.py section 213): the LP kit with the ladder rules kit (LRU.copyOf), { fn, args } -> { r }\n" + _rd0('code/_ladder_rules.js').rstrip('\n') + '\n' + LP_SRC213
     + "\nreturn $input.all().map(i => { const j = i.json || {}; return { json: { r: LP[j.fn].apply(null, j.args || []) } }; });\n")
 log('Every page suggests its own internal links (LR28-L, section 213): one kit v5/code/_link_pick.js (LP) ranks the site\'s pages for the page being written (address and title words, rare words weigh more), leaves out the page itself, its copies, redirected or gone pages and pages with no topic, shares pages out across a ladder\'s pages (at most 2 of a sibling\'s kept), keeps one contact page; Collect Site URLs, Parse Brief and Content QA apply it; the Strategy Brief prompt reads the ordered list')
 # LR28 E (2026-11-28, build section 212; devaicon.com Issues-4 #4, content log 79, exec 19162): ONE page decision for an improve run, made
