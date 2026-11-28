@@ -308,6 +308,10 @@ describe('enforcement', () => {
     const pat = new Client(app);
     await pat.post('/api/auth/signup', { acceptTerms: true, name: 'Pat', email: 'pat@enforce.test', password: PW, inviteToken: inv.body.inviteUrl.split('/invite/')[1] });
     expect((await pat.get('/api/me')).body.user.email).toBe('pat@enforce.test');
+    // LR28-B (H1): the invitation link does not confirm the address (the inviter holds it too); Pat confirms it by our own mail. An
+    // unconfirmed account's password is dropped at its first SSO sign-in (services/sso.ts), so the break-glass check below needs it.
+    expect((await pat.get('/api/me')).body.user.emailVerified).toBe(false);
+    await db.update(schema.users).set({ emailVerifiedAt: new Date() }).where(eq(schema.users.email, 'pat@enforce.test'));
     // an admin cannot enforce
     expect((await pat.patch(`/api/orgs/${co.org.id}/sso/connection`, { enforced: true })).status).toBe(403);
     const r = await co.owner.patch(`/api/orgs/${co.org.id}/sso/connection`, { enforced: true });
