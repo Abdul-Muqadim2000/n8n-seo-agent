@@ -7,7 +7,6 @@ import type { z } from 'zod';
 import { ChevronDown, ChevronRight, Video } from 'lucide-react';
 import { HOLD_COST_USD, HOLD_RULE, PAGE_TYPES, RUN_SCHEMAS, pipelineNotices, urlOnDomain } from '@seo/shared';
 import { useSiteData } from '@/lib/queries';
-import { quoteLabel } from '@/lib/credits';
 import { useOrgCtx } from '@/lib/context';
 import { Checkbox, ChoiceCard } from '@/components/ui/field';
 import { IconTile } from '@/components/insight';
@@ -16,6 +15,7 @@ import { estimateCost, estimateEta } from '../estimate';
 import { CountryField, DeliveryCard, EmailCopyField, errMsg, FormCard, GoalField, PageTypeField, setPristine, siteDefaults, SiteField, ToneField, ToolShell, useRunSubmit, useSiteChange, useSyncSiteParam } from '../kit';
 import { KeywordStatsCheck } from '../KeywordStatsCheck';
 import { OPTION_BOX, TextAreaField, TextField, withChecks, withPrefill, type ToolFormProps } from '../form-utils';
+import { quoteCost } from '@/lib/credit-format';
 
 const isVideoUrl = (u: string) => /youtube\.com|youtu\.be|vimeo\.com/i.test(u);
 
@@ -145,7 +145,7 @@ export function KeywordForm({ initialSiteId, prefill }: ToolFormProps) {
       pending={pending}
       error={error}
       submitLabel={v.receiveContent ? 'Write the page' : 'Get the keyword report'}
-      priceNote={v.receiveContent && !v.holdAck ? `If our check holds the keyword for your OK, only the check is used: about ${quoteLabel(HOLD_COST_USD)}.` : undefined}
+      priceNote={v.receiveContent && !v.holdAck ? `If our check holds the keyword for your OK, only the check is used: ${quoteCost(HOLD_COST_USD, { approx: true })}.` : undefined}
       values={v}
       onUsePlan={(plan) => {
         form.setValue('existingPageUrl', plan.existingPageUrl, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });

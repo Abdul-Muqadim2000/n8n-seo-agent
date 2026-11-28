@@ -34,7 +34,7 @@ export function ReviewLine({ review, orgId, live }: { review: PageReviewSummary;
         <span className="basis-full text-ink-2" data-testid="recheck-line">
           {RECHECK_LINE}{' '}
           <Link to={paths.report(orgId, review.reportId) + '#final-version'} className="font-medium text-accent-text hover:underline transition-colors duration-150 ease-brand">
-            Make it again for free
+            Make the final version again (free)
           </Link>
         </span>
       )}

@@ -365,7 +365,7 @@ describe('a final version graded with our older checks', () => {
   it('the Content card says it with a link to make it again', () => {
     const html = render(<ReviewLine review={{ reportId: 'rep-1', stage: 'not_ready', label: '', questions: 0, answered: 0, grade: 59, recheck: true }} orgId="org-test" />);
     expect(text(html)).toContain(`${REASON}. It is free this time.`);
-    expect(text(html)).toContain('Make it again for free');
+    expect(text(html)).toContain('Make the final version again (free)');
     expect(html).toContain('#final-version');
     expect(text(render(<ReviewLine review={{ reportId: 'rep-1', stage: 'not_ready', label: '', questions: 0, answered: 0, grade: 59 }} orgId="org-test" />))).not.toContain('Our checks improved');
   });

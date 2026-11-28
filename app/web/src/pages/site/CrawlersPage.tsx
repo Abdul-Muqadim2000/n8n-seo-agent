@@ -20,6 +20,8 @@ import { ActionCard, CountUp, HeroLink, HeroNextStep, HeroStat, InfoTip, Insight
 import { StatusBadge, type Tone } from '@/components/ui/badge';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Callout } from '@/components/ui/feedback';
+import { Collapsible } from '@/components/insight/disclosure';
+import { simplifyOn } from '@/lib/flags';
 import { PageHeader } from '@/components/ui/misc';
 import { Menu, MenuItem } from '@/components/ui/overlay';
 import { Segmented } from '@/components/ui/tabs';
@@ -188,14 +190,9 @@ export function Crawlers({ d, orgId, siteId, domain, admin, member, loading, onU
 function NoLogsYet({ d, orgId, siteId, domain, admin, member, onUpload }: { d: CrawlerData; orgId: string; siteId: string; domain: string; admin: boolean; member: boolean; onUpload: () => void }) {
   const vars = { domain, logEndpoint: d.setup.endpoint, logHeader: d.setup.header };
   const reading = d.ingests.some((i) => i.status === 'queued' || i.status === 'processing');
-  return (
-    <Stagger className="space-y-6">
-      <SummaryHero
-        tone="blue"
-        eyebrow={<HeroEyebrow tag="Server logs">Not connected yet</HeroEyebrow>}
-        title={reading ? 'Your log is being read' : 'See what Google and the AI crawlers really fetch'}
-        description="Search Console shows what Google decided; your access log shows what its crawler and every AI crawler actually asked for, and which of them were impostors. Send one log to start."
-      />
+  const simple = simplifyOn();
+  const details = (
+    <>
       <div className="grid gap-3 md:grid-cols-3">
         <ActionCard icon={<Upload />} title="Upload an access log" description="Apache, Nginx, IIS, CloudFront or JSON lines. Plain or gzip." action={member ? <Button size="sm" onClick={onUpload}>Upload a log</Button> : undefined} meta={<GuideButton id="crawler-logs-upload" vars={{ domain }} label="Where is my log?" />} />
         <ActionCard icon={<ScanSearch />} title="Cloudflare Logpush" description="Every request, minutes after it happens. Cloudflare Enterprise." meta={<GuideButton id="crawler-logs-cloudflare" vars={vars} />} />
@@ -207,6 +204,35 @@ function NoLogsYet({ d, orgId, siteId, domain, admin, member, onUpload }: { d: C
         </Panel>
       )}
       <CrawlerSetup d={d} orgId={orgId} siteId={siteId} domain={domain} admin={admin} member={member} onUpload={onUpload} />
+    </>
+  );
+  return (
+    <Stagger className="space-y-6">
+      <SummaryHero
+        tone="blue"
+        eyebrow={<HeroEyebrow tag="Server logs">Not connected yet</HeroEyebrow>}
+        title={reading ? 'Your log is being read' : 'See what Google and the AI crawlers really fetch'}
+        description={simple ? 'Upload one server log to see what Google and the AI crawlers really fetch on your website.' : "Search Console shows what Google decided; your access log shows what its crawler and every AI crawler actually asked for, and which of them were impostors. Send one log to start."}
+        actions={
+          simple ? (
+            <>
+              {member && (
+                <Button icon={<Upload className="size-4" />} onClick={onUpload}>
+                  Upload a log
+                </Button>
+              )}
+              <GuideButton id="crawler-logs-upload" vars={{ domain }} label="How to get a log" />
+            </>
+          ) : undefined
+        }
+      />
+      {simple ? (
+        <Collapsible label="More ways to connect, and details" openLabel="Hide the details" contentClassName="pt-4">
+          <div className="space-y-6">{details}</div>
+        </Collapsible>
+      ) : (
+        details
+      )}
     </Stagger>
   );
 }

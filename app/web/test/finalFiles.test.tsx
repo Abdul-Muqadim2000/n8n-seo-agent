@@ -1,9 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReportFile } from '@seo/shared';
 import { renderReport, report, text } from './renderReport';
 
 // W0-G (2026-10-29, page-quality PLAN Fix 7): the final version of a page shows its own downloads as cards, as the first draft does: the
 // page as Word, PDF, HTML and Markdown, its meta.json and the images; a PDF card only when the engine rendered one. Anonymised fixture.
+
+// UX-2 (2026-11-28): with the `simplify` switch on the cards become one Download menu; off, the cards render as before (both are checked)
+const flags = vi.hoisted(() => ({ simplify: false }));
+vi.mock('@/lib/flags', async (orig) => ({ ...(await orig<typeof import('@/lib/flags')>()), simplifyOn: () => flags.simplify }));
 
 vi.mock('@/components/reports/article', async (orig) => ({ ...(await orig<typeof import('@/components/reports/article')>()), ArticleViewer: () => null }));
 
@@ -33,6 +37,9 @@ const final = {
 };
 
 describe('the final version\'s downloads', () => {
+  beforeEach(() => {
+    flags.simplify = false;
+  });
   it('lists the Word file, the PDF, the HTML, the Markdown, the meta.json and the images as download cards', () => {
     const t = text(renderReport(report('content', final, { files: FILES, status: 'completed' })));
     expect(t).toContain('Downloads');
@@ -44,5 +51,19 @@ describe('the final version\'s downloads', () => {
     const t = text(renderReport(report('content', final, { files: FILES.filter((x) => x.kind !== 'pdf'), status: 'completed' })));
     expect(t).toContain('ms-365-erp-uae-final.doc');
     expect(t).not.toContain('.pdf');
+  });
+  it('with the simplify switch on: one Download menu naming the formats, no PDF named when there is none', () => {
+    flags.simplify = true;
+    const html = renderReport(report('content', final, { files: FILES, status: 'completed' }));
+    const section = html.match(/<section[^>]*data-testid="report-downloads"[\s\S]*?<\/section>/)?.[0] ?? '';
+    expect(section).toContain('aria-haspopup="menu"');
+    expect(section).toContain('aria-label="Download the report (7 files)"');
+    expect(text(section)).toMatch(/\bPDF\b/);
+    expect(text(section)).toMatch(/\bWord\b/);
+    expect(text(section)).toContain('Markdown');
+    const noPdf = renderReport(report('content', final, { files: FILES.filter((x) => x.kind !== 'pdf'), status: 'completed' }));
+    const s2 = noPdf.match(/<section[^>]*data-testid="report-downloads"[\s\S]*?<\/section>/)?.[0] ?? '';
+    expect(text(s2)).not.toMatch(/\bPDF\b/);
+    expect(noPdf).not.toContain('.pdf');
   });
 });

@@ -4,6 +4,8 @@ import type { ReportFile } from '@seo/shared';
 import { fileUrl } from '@/lib/api';
 import { useOrgCtx } from '@/lib/context';
 import { cn, fmtBytes } from '@/lib/utils';
+import { simplifyOn } from '@/lib/flags';
+import { DownloadMenu, fileDownloadItems } from '@/components/ui/download-menu';
 
 const KIND_ICON: Record<ReportFile['kind'], (c: string) => ReactNode> = {
   pdf: (c) => <FileText className={c} aria-hidden />,
@@ -75,8 +77,12 @@ export function FileButton({ file, compact, label }: { file: ReportFile; compact
 
 /** Every file of a report as chips; `named` shows the file name instead of the kind. */
 export function FileChips({ files, compact, named, max }: { files: ReportFile[]; compact?: boolean; named?: boolean; max?: number }) {
+  const { org } = useOrgCtx();
   const list = sortFiles(uniqueFiles(files));
   if (!list.length) return null;
+  // UX-2 (2026-11-28): one Download menu (every file, the same links) instead of a chip per format
+  if (simplifyOn())
+    return <DownloadMenu items={fileDownloadItems(org.id, list, { inline: (f) => f.kind === 'pdf', label: (f) => (named ? f.fileName : fileKindLabel(f.kind)) })} className={compact ? 'h-7 px-2 text-xs' : undefined} />;
   const shown = max ? list.slice(0, max) : list;
   return (
     <div className="flex flex-wrap items-center gap-1.5">

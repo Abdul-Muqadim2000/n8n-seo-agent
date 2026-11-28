@@ -1,0 +1,62 @@
+diff --git a/app/web/src/components/site/MonitorSettingsFields.tsx b/app/web/src/components/site/MonitorSettingsFields.tsx
+index 9a887620..5b4b63bb 100644
+--- a/app/web/src/components/site/MonitorSettingsFields.tsx
++++ b/app/web/src/components/site/MonitorSettingsFields.tsx
+@@ -1,7 +1,7 @@
+ import { useEngineCal } from '@/lib/engine-cal';
+ import { useCycleDay } from '@/lib/cycle-day';
+ import { PRICES } from '@/lib/prices';
+-import { creditsLabel, formatCredits, toCredits } from '@/lib/credits';
++import { formatCredits, toCredits } from '@/lib/credits';
+ import { useId, type ReactNode } from 'react';
+ import { Bot, CheckCircle2, FileSearch, Gauge, Link2, Send, Wallet } from 'lucide-react';
+ import {
+@@ -33,6 +33,7 @@ import { Segmented, SwitchRow } from '@/components/ui/tabs';
+ import { TagInput } from '@/components/ui/tag-input';
+ import { cn } from '@/lib/utils';
+ import { IconTile } from '@/components/ui/icon-tile';
++import { forecastCost } from '@/lib/credit-format';
+ 
+ // The growth monitors of a website (seo_monitors): AI visibility, backlink monitor and the monthly technical audit, with a live
+ // monthly estimate in credits (credits (app/docs/CREDITS.md): the schedules' rows of shared autopilotRows, priced with the company's rate).
+@@ -236,7 +237,7 @@ export function MonitorSettingsFields({
+               </div>
+               <Checkbox
+                 label="Daily AI pulse"
+-                description={`Asks your questions on ${AI_PULSE_ENGINES.filter((e) => value.aiEngines.includes(e)).map((e) => AI_ENGINES.find((x) => x.value === e)!.label).join(', ') || 'the fast engines'} each day except ${day.name ?? 'the day of your weekly run'} (about ${creditsLabel(estimateAiVisibilityCost({ prompts: value.aiPromptsMax, engines: value.aiEngines, pulse: true, pulseMode: value.aiPulseMode, pulsePerWeek: value.aiPulsePerWeek }).pulse)} a month). Up to 50 questions it asks every one every morning; a bigger panel is asked as a rotating sample that covers every topic and buyer role each morning. AI answers change between asks: daily answers give steadier numbers and a same-day alert when something really changes.`}
++                description={`Asks your questions on ${AI_PULSE_ENGINES.filter((e) => value.aiEngines.includes(e)).map((e) => AI_ENGINES.find((x) => x.value === e)!.label).join(', ') || 'the fast engines'} each day except ${day.name ?? 'the day of your weekly run'} (${forecastCost(estimateAiVisibilityCost({ prompts: value.aiPromptsMax, engines: value.aiEngines, pulse: true, pulseMode: value.aiPulseMode, pulsePerWeek: value.aiPulsePerWeek }).pulse, { approx: true, per: 'month' })}). Up to 50 questions it asks every one every morning; a bigger panel is asked as a rotating sample that covers every topic and buyer role each morning. AI answers change between asks: daily answers give steadier numbers and a same-day alert when something really changes.`}
+                 checked={value.aiPulse}
+                 disabled={disabled || !AI_PULSE_ENGINES.some((e) => value.aiEngines.includes(e))}
+                 onChange={(e) => set({ aiPulse: e.target.checked })}
+@@ -446,10 +447,10 @@ function AiPanelCost({ value }: { value: MonitorSettings }) {
+   const est = c.prices.filter((p) => /estimate/.test(p.basis));
+   return (
+     <div className="rounded-lg border border-line bg-surface-2/50 p-3 text-[13px] leading-snug text-ink-2" aria-live="polite">
+-      <p className="font-medium text-ink">This panel: about {creditsLabel(c.month.total)} a month</p>
++      <p className="font-medium text-ink">This panel: {forecastCost(c.month.total, { approx: true, per: 'month' })}</p>
+       <ul className="mt-1 space-y-0.5">
+-        <li>Weekly run: {c.requests.weekly.toLocaleString('en-GB')} answers, {creditsLabel(c.run.weekly.usd)}{c.executions > 1 ? ` (asked in ${c.executions} parts)` : ''}; the month&apos;s full run (Claude, the brand question, the market-wide index) {creditsLabel(c.run.full.usd)}</li>
+-        <li>{c.perWeek ? `Daily pulse: ${c.pulseQuestionsDay} questions a morning${c.perWeek < 6 ? `, each asked ${c.perWeek}× a week` : ''}, ${creditsLabel(c.pulseDay.usd)} a morning` : 'Daily pulse: off'}</li>
++        <li>Weekly run: {c.requests.weekly.toLocaleString('en-GB')} answers, {forecastCost(c.run.weekly.usd, { approx: true })}{c.executions > 1 ? ` (asked in ${c.executions} parts)` : ''}; the month&apos;s full run (Claude, the brand question, the market-wide index) {forecastCost(c.run.full.usd, { approx: true })}</li>
++        <li>{c.perWeek ? `Daily pulse: ${c.pulseQuestionsDay} questions a morning${c.perWeek < 6 ? `, each asked ${c.perWeek}× a week` : ''}, ${forecastCost(c.pulseDay.usd, { approx: true, per: 'morning' })}` : 'Daily pulse: off'}</li>
+         <li>Precision at 95%: ±{c.halfWidth.headline} points on the headline, ±{c.halfWidth.cluster} on a 12-question topic</li>
+       </ul>
+       {c.pulseCapped && <p className="mt-1 text-xs text-ink-3">{c.pulseWhy}.</p>}
+@@ -470,7 +471,7 @@ function AiMoreOptions({ value, set, disabled }: { value: MonitorSettings; set:
+   const delta = (patch: Partial<MonitorSettings>) => {
+     const a = aiPanelCostWith(value).month.total, b = aiPanelCostWith({ ...value, ...patch }).month.total;
+     const d = b - a;
+-    return Math.abs(d) < 0.005 ? '' : ` (${d > 0 ? '+' : '-'}${creditsLabel(Math.abs(d))} a month)`;
++    return Math.abs(d) < 0.005 ? '' : ` (${d > 0 ? '+' : '-'}${forecastCost(Math.abs(d), { per: 'month' })})`;
+   };
+   return (
+     <details className="group rounded-lg border border-line p-3 [&_summary::-webkit-details-marker]:hidden">
+@@ -589,7 +590,7 @@ export function MonitoringCost({ monitors, blogsPerWeek, plan, className }: { mo
+                     </span>
+                   )}
+                 </td>
+-                <td className={cn('whitespace-nowrap py-2 text-right tabular', r.on ? 'text-ink' : 'text-ink-3')}>{r.on ? creditsLabel(r.usd) : 'Off'}</td>
++                <td className={cn('whitespace-nowrap py-2 text-right tabular', r.on ? 'text-ink' : 'text-ink-3')}>{r.on ? forecastCost(r.usd) : 'Off'}</td>
+               </tr>
+             ))}
+           </tbody>
