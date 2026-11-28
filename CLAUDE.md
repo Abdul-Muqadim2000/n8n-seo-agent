@@ -67,7 +67,18 @@ Enterprise SEO automation built as n8n workflows: keyword research, keyword verd
 - `.env` values contain spaces: do not `source` it in a shell; read it with `env_settings.load_env()` (Python). `build_docs.py --pdf` renders the guide through Gotenberg from inside the n8n container (without `--pdf` it writes only the HTML).
 - Spend: `ai_budget_usd` / `ai_budget_period` in *Normalize Input* CONFIG is an estimate-based guard ($6 per day since 2026-10-02, set in `build_v4.py`); the Anthropic Console workspace limit is the real cap. Run reports for people outside the build: `python3 run_report.py --exec <ladder id> --exec <page id>` → styled HTML in `docs/run-reports/` (stages, outputs, page preview, delivered documents, cost; reads n8n through the API). DataForSEO balance was $32.6 on 2026-10-01.
 
-## Status (2026-11-28, launch readiness (CR26 + LR28) - engine + API DEPLOYED, web PR #76 - latest)
+## Status (2026-11-28 evening, tester report TR28 - engine + API + web DEPLOYED - latest)
+Read **`TESTER_REPORT_TRIAGE.md`** (repo root). Pre-launch tester report on techand + devaicon: 84 items (H1-H20, M1-M38, L1-L26) checked on
+prod first: 58 bugs, 13 partly, 9 wording, 3 already fixed, 1 not a bug; open with a plan: M14, L4, L20 axes. Nine cluster agents
+(A metrics, B planner, C credits, D settings/facts, E AI visibility, F indexing/redirects, G links, K keyword research, H wording) + an
+independent review (no High; M1-M4 fixed). H17 (devaicon loop advice) was the launch blocker: one redirect plan per site
+(`app/shared/src/redirect-plan.ts`). Merged as PR #77, then PR #78 (UX review) by the owner; deployed ~16:25-17:10 UTC: backup *T162528Z,
+prod == old main before / == build after (0), API 0e4db670 (rollback alaventra-app:rollback-1be0e6bc), repairs f / e / g applied. Harness
+21455 / 0; app (main 0e4db670) shared 2050, server 2457, web 592. Main workflow 15.39 MB vs the 15.5 MB guard. Owner: refunds in the admin
+panel (techand 6.27 + LR28 148.60, devaicon LR28 124.89; goodwill 121.79 / 48.48), devaicon ladder rows 56 / 57, KI + competitors re-runs,
+client notes, repair_d after the client confirms; UX review's 8 deferred patches (its notes) still to apply.
+
+## Status (2026-11-28, launch readiness (CR26 + LR28) - engine + API DEPLOYED, web PR #76 - previous)
 Read **`LAUNCH_READINESS.md`** (repo root). CR26 (devaicon Issues-3: update stays the page, settle period, calmer UI, pitch targets) and LR28
 (Open edX: one page decision SP.searchHolder, internal links per page `_link_pick.js`, true running state, AI ranking skips retired
 questions, security fixes) deployed 2026-11-28 ~07:50 UTC: backup *T074103Z, prod == main before / == build after (0), column
