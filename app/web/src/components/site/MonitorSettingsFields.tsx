@@ -416,7 +416,7 @@ export function MonitorSettingsFields({
           <Field
             label="Brand names"
             optional
-            hint="How AI answers and mentions recognise you. A short name shared with other companies can produce false matches, so list your full brand names."
+            hint="How AI answers and mentions recognise you. Empty: we look for your business name and your website address. A short name shared with other companies can produce false matches, so list your full brand names."
             labelAction={<GuideButton id="brand-names" variant="link" label="How should I write these?" />}
           >
             {(p) => (

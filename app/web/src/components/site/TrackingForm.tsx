@@ -61,7 +61,7 @@ export function TrackingForm({
   site: Site;
   defaults?: TrackFormOutput;
   formId?: string;
-  /** `basics`: country, keywords, GA4 and competitors only (blog posts and monitors are kept as they are) */
+  /** `basics`: country, keywords and GA4 only (competitors, blog posts and monitors are kept as they are) */
   sections?: 'full' | 'basics';
   showCountry?: boolean;
   readOnly?: boolean;
@@ -162,6 +162,9 @@ export function TrackingForm({
           {(p) => <Input {...p} inputMode="numeric" placeholder="123456789" {...register('ga4PropertyId')} />}
         </Field>
 
+        {/* TR28-D H8: on Site settings (`basics`) the competitors are edited once, in Growth monitors (THE one list, Competitors page choices
+            included); this form keeps the website's typed list as it is, so a save neither shows "0 competitors" nor changes them */}
+        {sections === 'full' && (
         <Controller
           control={control}
           name="competitors"
@@ -189,6 +192,7 @@ export function TrackingForm({
             </Field>
           )}
         />
+        )}
 
         {sections === 'full' && (
           <>

@@ -656,6 +656,8 @@ export const adminActionSchema = z.discriminatedUnion('action', [
     monitors: patchOf(monitorSettingsSchema),
     // CR17-F: up to 5, the one competitor list's limit (KI_MAX_COMPETITORS): Site settings shows that list, the Competitors page choices included
     competitors: z.array(domainField).max(5, 'Up to 5 competitors').optional(),
+    /** TR28-D H8: the competitor list the person saw before editing (only a domain removed from it leaves the Competitors page choices) */
+    competitorsShown: z.array(z.string().trim().max(255)).max(1000).optional(),
     /** AIR (2026-11-06): the AI-ranking settings, sent only when the person changed one (never with an ordinary monitors save) */
     aiRank: aiRankSettingsSchema.optional(),
   }),
