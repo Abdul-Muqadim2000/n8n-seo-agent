@@ -4,7 +4,9 @@ import { AI_ENGINES, AI_RANK_EXECUTOR_TEXT, plural, aiAlertsOf, aiRankReportOf, 
 import { fmtDateTime } from '@/lib/utils';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Callout } from '@/components/ui/feedback';
-import { Delta, ExternalLink } from '@/components/ui/misc';
+import { ExternalLink } from '@/components/ui/misc';
+import { ChangeVerdict } from '@/components/insight/verdict';
+import { simplifyOn } from '@/lib/flags';
 import { CountUp, HeroStat, InsightItem, MetricCard, Stagger } from '@/components/insight';
 import { DataTable, type Column } from '@/components/ui/table';
 import { ShareBars } from '@/components/charts';
@@ -67,8 +69,9 @@ export const reportVerdict = (t: unknown, fallback?: unknown): ReportVerdict => 
   const sig = t && typeof t === 'object' ? (t as Record<string, unknown>).significant : fallback;
   return sig === true ? 'real' : sig === false ? 'noise' : 'untested';
 };
+// UX-4: a plain verdict ("Up 2.0 pts vs last check", grey "No real change"); the test's words in the method tip. Simplify off: as before.
 const ptsDelta = (v: unknown, verdict: ReportVerdict = 'untested') =>
-  num(v) == null ? undefined : <Delta value={num(v)} suffix=" pts" digits={1} neutral={verdict !== 'real'} label={verdict === 'real' ? 'vs last check, a real change' : verdict === 'noise' ? 'vs last check, within noise' : 'vs last check, not tested'} />;
+  num(v) == null ? undefined : <ChangeVerdict value={num(v)} suffix=" pts" digits={1} test={verdict} label="vs last check" legacyLabel={verdict === 'real' ? 'vs last check, a real change' : verdict === 'noise' ? 'vs last check, within noise' : 'vs last check, not tested'} method={verdict === 'real' ? 'A test called this change real at 95%.' : undefined} />;
 const pctCount = (v: unknown) => (num(v) != null ? <CountUp value={num(v)!} format={(x) => pct(x)} /> : '-');
 
 export function AiVisibilityReport({ report }: { report: ReportDetail }) {
@@ -91,7 +94,7 @@ export function AiVisibilityReport({ report }: { report: ReportDetail }) {
 
   const sourceCols: Column<P>[] = [
     { key: 'domain', header: 'Source', sortValue: (r) => str(r.domain), cell: (r) => <span className="font-medium text-ink">{str(r.domain)}</span> },
-    { key: 'kind', header: 'Type', sortValue: (r) => str(r.kind), cell: (r) => <Badge tone={str(r.kind) === 'official' ? 'accent' : 'neutral'}>{str(r.kind) || 'site'}</Badge> },
+    { key: 'kind', header: 'Type', sortValue: (r) => str(r.kind), cell: (r) => <Badge tone="neutral">{str(r.kind) || 'site'}</Badge> }, // UX-28: a source's type is not a status: neutral
     { key: 'citations', header: 'Citations', align: 'right', sortValue: (r) => num(r.citations), cell: (r) => n(r.citations) },
     { key: 'engines', header: 'Cited by', cell: (r) => <span className="text-[13px] text-ink-2">{strs(r.engines).join(', ')}</span>, hideOnMobile: true },
     { key: 'topics', header: 'For', cell: (r) => <span className="text-[13px] text-ink-3">{strs(r.topics).slice(0, 3).join(' · ')}</span>, hideOnMobile: true },
@@ -109,6 +112,8 @@ export function AiVisibilityReport({ report }: { report: ReportDetail }) {
     arr<number>(m.mention_ci).length === 2
       ? `95% range ${pct(arr<number>(m.mention_ci)[0], 0)} to ${pct(arr<number>(m.mention_ci)[1], 0)} · ${num(m.samples) ?? num(m.answered) ?? 0} answers${delta.significant === true ? ' · real change' : delta.significant === false ? ' · change within noise' : ''}${failed}`
       : `${num(m.mentioned) ?? 0} of ${num(m.answered) ?? 0} answers${failed}`;
+  // UX-4: the card reads plainly ("4 of 90 answers"); the range, the answers counted and the test sit in its info tip
+  const mentionPlain = simplifyOn() && arr<number>(m.mention_ci).length === 2;
 
   return (
     <Stagger className="space-y-5">
@@ -125,7 +130,7 @@ export function AiVisibilityReport({ report }: { report: ReportDetail }) {
         }
         stats={
           <>
-            <HeroStat label="Named in AI answers" value={pctCount(m.mention_rate)} delta={ptsDelta(delta.mention_rate, reportVerdict(tests.mention_rate, delta.significant))} hint={mentionHint} />
+            <HeroStat label="Named in AI answers" value={pctCount(m.mention_rate)} delta={ptsDelta(delta.mention_rate, reportVerdict(tests.mention_rate, delta.significant))} hint={mentionPlain ? `${num(m.mentioned) ?? 0} of ${num(m.answered) ?? 0} answers${failed}` : mentionHint} info={mentionPlain ? mentionHint : undefined} />
             <HeroStat label="Cited with a link" value={pctCount(m.citation_rate)} delta={ptsDelta(delta.citation_rate, reportVerdict(tests.citation_rate))} hint={`${num(m.cited) ?? 0} answers link to your site`} />
             <HeroStat label="Share of voice" value={pctCount(m.share_of_voice)} delta={ptsDelta(delta.share_of_voice, reportVerdict(tests.share_of_voice))} hint="Your mentions among all brands named" />
             <HeroStat

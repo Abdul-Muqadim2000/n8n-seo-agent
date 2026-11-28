@@ -746,7 +746,7 @@ function SerpPanel({ serp }: { serp: SerpReading | null }) {
                 <li key={c.domain} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-2 py-1 text-[13px] text-ink-2">
                   <span className="tabular text-ink-3">#{c.position}</span>
                   {c.domain}
-                  {other ? <Badge tone="neutral">{COMPETITOR_ROLE_LABELS[c.role!]}</Badge> : c.tracked && <Badge tone="accent">competitor</Badge>}
+                  {other ? <Badge tone="neutral">{COMPETITOR_ROLE_LABELS[c.role!]}</Badge> : c.tracked && <Badge tone="neutral">competitor</Badge>}
                   {!other && member && c.domain.includes('.') && <NotCompetitorButton domain={c.domain} />}
                 </li>
               );

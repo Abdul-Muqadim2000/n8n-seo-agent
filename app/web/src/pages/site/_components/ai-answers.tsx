@@ -18,6 +18,7 @@ import { Chips, FilterChips, Kind, useSitePage } from './kit';
 import { pct, urlPath } from './format';
 import { engineLabel, sortEngines } from './ai';
 import { RangeTrendChart } from './ai-trends';
+import { RateWithMethod } from '@/components/insight/verdict';
 
 type Answer = AiData['answers'][number];
 
@@ -103,8 +104,9 @@ export function AnswersBrowser({ filter, engineNames, embedded }: { filter: AiFi
         Run of {fmtDate(d.checkedAt!)} · {s.answered} answers to buyer questions in this view (the brand question and the daily pulse are not counted here), {s.questions} {s.questions === 1 ? 'question' : 'questions'}:{' '}
         {s.enough && s.namedRate != null ? (
           <>
-            named in <span className="font-medium text-ink">{pct(s.namedRate)}</span>
-            {s.namedCi ? ` (95% range ${pct(s.namedCi[0], 0)} to ${pct(s.namedCi[1], 0)})` : ''}, cited in <span className="font-medium text-ink">{pct(s.citedRate)}</span>
+            named in{' '}
+            <RateWithMethod rate={<span className="font-medium text-ink">{pct(s.namedRate)}</span>} inline={s.namedCi ? ` (95% range ${pct(s.namedCi[0], 0)} to ${pct(s.namedCi[1], 0)})` : ''} method={s.namedCi ? `95% range ${pct(s.namedCi[0], 0)} to ${pct(s.namedCi[1], 0)}: where the true rate most likely lies.` : undefined} />
+            , cited in <span className="font-medium text-ink">{pct(s.citedRate)}</span>
           </>
         ) : (
           'too few answers for a rate'

@@ -13,6 +13,7 @@ import { ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Callout, EmptyState } from '@/components/ui/feedback';
 import { Delta, Meter, PageHeader } from '@/components/ui/misc';
+import { ChangeVerdict, PositionChange } from '@/components/insight/verdict';
 import { CountUp, HeroLink, HeroStat, IconTile, MetricCard, ScoreRing, Stagger, SummaryHero } from '@/components/insight';
 import { Tab, TabList, TabPanel, Tabs } from '@/components/ui/tabs';
 import { DataTable, type Column } from '@/components/ui/table';
@@ -178,14 +179,14 @@ function SearchBody({ d, refetching }: { d: SearchData; refetching: boolean }) {
             <HeroStat
               label="Clicks"
               value={cur ? <CountUp value={cur.clicks} format={compactNumber} /> : '-'}
-              delta={<Delta value={changePct(cur?.clicks, prev?.clicks) ?? S?.gsc.deltas.clicksPct} />}
+              delta={<ChangeVerdict value={changePct(cur?.clicks, prev?.clicks) ?? S?.gsc.deltas.clicksPct} />}
               trend={<Sparkline data={gDaily} dataKey="clicks" />}
               hint={prev ? `Previously ${compactNumber(prev.clicks)}` : undefined}
             />
             <HeroStat
               label="Impressions"
               value={cur ? <CountUp value={cur.impressions} format={compactNumber} /> : '-'}
-              delta={<Delta value={changePct(cur?.impressions, prev?.impressions) ?? S?.gsc.deltas.impressionsPct} />}
+              delta={<ChangeVerdict value={changePct(cur?.impressions, prev?.impressions) ?? S?.gsc.deltas.impressionsPct} />}
               trend={<Sparkline data={gDaily} dataKey="impressions" />}
               hint={prev ? `Previously ${compactNumber(prev.impressions)}` : undefined}
             />
@@ -193,14 +194,14 @@ function SearchBody({ d, refetching }: { d: SearchData; refetching: boolean }) {
               label="Click-through rate"
               info="Share of impressions that became a click"
               value={cur ? <CountUp value={cur.ctr} format={(v) => ratioPct(v, 2)} /> : '-'}
-              delta={<Delta value={S?.gsc.deltas.ctrPts ?? (cur && prev ? (cur.ctr - prev.ctr) * 100 : null)} suffix=" pts" digits={2} />}
+              delta={<ChangeVerdict value={S?.gsc.deltas.ctrPts ?? (cur && prev ? (cur.ctr - prev.ctr) * 100 : null)} suffix=" pts" digits={2} />}
               hint={prev ? `from ${ratioPct(prev.ctr, 2)}` : 'Share of impressions that became a click'}
             />
             <HeroStat
               label="Average position"
               info={AVG_POSITION_INFO}
               value={cur && cur.position > 0 ? <CountUp value={cur.position} format={(v) => v.toFixed(1)} /> : '-'}
-              delta={<Delta value={posDelta} suffix="" />}
+              delta={<PositionChange placesUp={posDelta} />}
               trend={<Sparkline data={gDaily} dataKey="position" invert />}
               hint={prev && prev.position > 0 ? `Previously ${prev.position.toFixed(1)} · a lower number is better` : 'A lower number is better'}
             />
@@ -227,7 +228,7 @@ function SearchBody({ d, refetching }: { d: SearchData; refetching: boolean }) {
               label="Organic sessions"
               icon={<Users />}
               value={<CountUp value={org1.sessions} format={compactNumber} />}
-              delta={<Delta value={changePct(org1.sessions, org0?.sessions)} />}
+              delta={<ChangeVerdict value={changePct(org1.sessions, org0?.sessions)} />}
               sparkline={<Sparkline data={aDaily} dataKey="sessions" />}
               meta={org0 ? `Previously ${compactNumber(org0.sessions)}` : undefined}
             />
@@ -235,7 +236,7 @@ function SearchBody({ d, refetching }: { d: SearchData; refetching: boolean }) {
               label="Engaged sessions"
               icon={<MousePointerClick />}
               value={<CountUp value={org1.engaged} format={compactNumber} />}
-              delta={<Delta value={changePct(org1.engaged, org0?.engaged)} />}
+              delta={<ChangeVerdict value={changePct(org1.engaged, org0?.engaged)} />}
               sparkline={<Sparkline data={aDaily} dataKey="engaged" />}
               meta={`${org1.sessions ? `${pct((org1.engaged / org1.sessions) * 100, 0)} engagement rate` : 'No sessions'}${org0 ? ` · previously ${compactNumber(org0.engaged)}` : ''}`}
             />
@@ -244,7 +245,7 @@ function SearchBody({ d, refetching }: { d: SearchData; refetching: boolean }) {
               icon={<Target />}
               info="Conversions from organic visits"
               value={<CountUp value={org1.keyEvents} format={compactNumber} />}
-              delta={<Delta value={changePct(org1.keyEvents, org0?.keyEvents)} />}
+              delta={<ChangeVerdict value={changePct(org1.keyEvents, org0?.keyEvents)} />}
               sparkline={<Sparkline data={aDaily} dataKey="keyEvents" />}
               meta={`Conversions from organic visits${org0 ? ` · previously ${compactNumber(org0.keyEvents)}` : ''}`}
             />
