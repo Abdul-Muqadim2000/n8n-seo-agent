@@ -557,7 +557,7 @@
      "node": "Answer Analyst",
      "ref": "$('Any Analyst Jobs?').item.json",
      "streaming": true,
-     "template_chars": 3230,
+     "template_chars": 3379,
      "think_model": "seen"
     },
     {

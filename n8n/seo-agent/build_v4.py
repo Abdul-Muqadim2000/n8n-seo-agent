@@ -15491,3 +15491,23 @@ def _cr26fxv_checks():
     assert all(v < 15_500_000 for v in _sz.values()), 'section 211: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
     print('CR26 final round (section 211): a pair kept as two pages is never a redirect step; a page that needs a fix gets the fix, never a rewrite (Rank Tracker, cadence, Site Tracker); the plan keeps the live page; consolidation on every settle path; the client\'s "not a fit" never ages; sizes ' + str(_sz))
 _cr26fxv_checks()
+
+# =============================================================================
+# 217. TR28-D (tester report 2026-11-28, H16): devaicon.com sells Open edX services (its site lists "Open edX Services"), yet the AI
+# visibility report said "AI states something wrong about you: Devaicon offers Open edX services -> Services listed do not include Open
+# edX", and the Link Builder's writer refused every Open edX prospect ("no Open edX service in the facts"). The site model's services are the
+# client's own list first, then the ones read on the site; devaicon's own list held five fragments of one sentence (cut before F-07), so
+# "Open edX Services" was the 21st entry and fell off the analyst's sheet (first 20) and the writer's facts (first 8). And the analyst prompt
+# called "services it does not list" wrong. Now: a service missing from the facts is unknown, never wrong; both lists carry all 30.
+# =============================================================================
+def _tr28d_checks():
+    pr = open(os.path.join(HERE0, 'v5', 'prompts', 'answer_analyst.txt'), encoding='utf-8').read()
+    assert 'services it does not list' not in pr and 'simply missing from the facts is unknown, never wrong' in pr, 'section 217: the Answer Analyst calls a service missing from the facts wrong'
+    assert 'services: SM.services(site_model).slice(0, 30), business_facts:' in _rd0('code/AI_Plan.js'), 'section 217: the analyst sheet cuts the services at 20'
+    assert "p.services.slice(0, 30).join(', ')" in _rd0('code/LB_Writer_Input.js'), 'section 217: the outreach writer sees only the first 8 services'
+    cq = code('Content QA')
+    assert "const napClash = !!(phoneIso && PA.country_code" in cq and "...(napClash ? {} : { addressCountry:" in cq, 'section 217: the LocalBusiness schema prints a country its phone contradicts'
+    _sz217 = os.path.getsize(os.path.join(HERE0, 'workflows', 'SEO_Agent_v4.json'))
+    assert _sz217 < 15_500_000, 'section 217: the main workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz217)
+    print('TR28-D (section 217): one office in the LocalBusiness schema (a phone of another country leaves the country out); a service missing from the facts is unknown, never a wrong AI claim; the analyst and the outreach writer read every service')
+_tr28d_checks()

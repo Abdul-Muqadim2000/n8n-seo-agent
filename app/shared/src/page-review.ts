@@ -272,8 +272,9 @@ export function questionsOf(payload: P | null | undefined): ClientQuestion[] {
         slot: SLOTS.includes(s(q.slot)) ? s(q.slot) : '',
         anchor: anchorOf(q.anchor),
         answer_type: source === 'claim' ? 'choice' : 'text',
-        prefill: plainWords(s(q.prefill)),
-        prefill_source: plainWords(s(q.prefill_source)),
+        // TR28-D M37: a heading, a button or a menu line of the website is never offered as an answer (it was stored as a confirmed fact)
+        prefill: pageChromeLike(s(q.prefill)) ? '' : plainWords(s(q.prefill)),
+        prefill_source: pageChromeLike(s(q.prefill)) ? '' : plainWords(s(q.prefill_source)),
         use_for_future_pages: q.use_for_future_pages !== false,
       };
     })
@@ -386,7 +387,10 @@ export function factsForEngine(facts: FactAnswers | null | undefined): { busines
   const f = facts ?? {};
   const keys = Object.keys(f).filter((k) => /^[\p{L}\p{N}_.&-]{1,80}$/u.test(k)).sort();
   const kv: Record<string, string> = {};
+  // TR28-D H11: an answer a newer answer to the same question replaced is no longer a fact (devaicon kept "18+ years" beside "5 years")
+  const replaced = supersededFactKeys(f);
   for (const k of keys) {
+    if (replaced.has(k)) continue;
     const t = plainWords(f[k]!.text);
     if (t && (f[k]!.decision === 'yes' || f[k]!.decision === 'edit' || f[k]!.decision === 'answer')) kv[k] = t.slice(0, ANSWER_TEXT_MAX);
   }
@@ -394,7 +398,60 @@ export function factsForEngine(facts: FactAnswers | null | undefined): { busines
 }
 
 /** A question whose fact the website already has: answered from the business details, never asked again. */
-export const storedFactFor = (q: Pick<ClientQuestion, 'fact_key'>, facts: FactAnswers | null | undefined): FactAnswer | null => (facts ?? {})[q.fact_key] ?? null;
+export const storedFactFor = (q: Pick<ClientQuestion, 'fact_key'> & Partial<Pick<ClientQuestion, 'question'>>, facts: FactAnswers | null | undefined): FactAnswer | null => {
+  const f = facts ?? {};
+  if (f[q.fact_key]) return f[q.fact_key]!;
+  // TR28-D H11: the same question asked again under another category or in other words (the newest answer to it)
+  const id = factIdentity(q.fact_key, q.question ?? '');
+  let best: FactAnswer | null = null;
+  for (const [k, a] of Object.entries(f)) if (sameIdentity(id, factIdentity(k, a.question)) && (!best || a.at > best.at)) best = a;
+  return best;
+};
+
+// ---------------- TR28-D H11 / M37 (tester report 2026-11-28): one question, one answer ----------------
+// devaicon.com was asked "Your facts list both '5 years, 100+ projects' and '18+ years of delivery, 550+ projects'..." six times in four weeks,
+// each time under a new key (the engine's key is the question's category plus its first words: "proof.facts_list_both_years_delivery_projects",
+// "credential.site_shows_both_years_projects_years", "detail.site_shows_both_years_projects_years", ...), and every answer was kept: the first
+// ("18+ years") beside the later ones ("5 years"). A question is the same one when its words after the category are the same, or when it asks
+// to choose between the same figures. A stored answer answers it; the newest answer replaces the older ones.
+
+/** What makes two questions the same: the key's words without the category, and the figures a "which one" question names. */
+export interface FactIdentity {
+  topic: string;
+  figures: string;
+}
+export function factIdentity(key: string, question: string): FactIdentity {
+  const k = s(key);
+  const q = plainWords(s(question));
+  const choose = /\bboth\b|\bbut\b.{0,80}\bsays?\b|\bwhich (?:one|figure|number)/i.test(q);
+  const nums = [...new Set((q.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(',', '.')))].sort();
+  return { topic: k.includes('.') ? k.slice(k.indexOf('.') + 1) : k, figures: choose && nums.length >= 2 ? nums.join('|') : '' };
+}
+// a topic of two words or more (the engine's fallback keys "detail.q1" and "x.item" say nothing about the question)
+const realTopic = (t: string) => t.length >= 8 && t.includes('_');
+const sameIdentity = (a: FactIdentity, b: FactIdentity) => (realTopic(a.topic) && a.topic === b.topic) || (!!a.figures && a.figures === b.figures);
+
+/** The stored answers a newer answer to the same question replaced (kept on file for the record, never sent as facts). */
+export function supersededFactKeys(facts: FactAnswers | null | undefined): Set<string> {
+  const rows = Object.entries(facts ?? {}).map(([k, a]) => ({ k, a, id: factIdentity(k, a.question) }));
+  const out = new Set<string>();
+  // only an answer that says something (a wording, or "remove it") replaces an older one; "Leave it general" never drops a fact
+  const replaces = (a: FactAnswer) => a.decision !== 'general';
+  for (const r of rows) if (rows.some((o) => o.k !== r.k && replaces(o.a) && sameIdentity(r.id, o.id) && (o.a.at > r.a.at || (o.a.at === r.a.at && o.k > r.k)))) out.add(r.k);
+  return out;
+}
+
+/** A line of the website that is not an answer: a heading, a button or menu label, reading-time chrome, a question or an address alone. */
+export function pageChromeLike(t: string): boolean {
+  const x = plainWords(s(t)).replace(/\s+/g, ' ').trim();
+  if (!x) return false;
+  if (/\?["')]*$/.test(x)) return true;
+  if (/\b\d+\s*min(?:ute)?s?\.?\s*read\b|\bread more\b|\blearn more\b|all rights reserved|\u00a9|privacy policy|terms of (?:use|service)/i.test(x)) return true;
+  const words = x.split(' ').length;
+  if (/^(?:book|contact|get in touch|get started|start (?:a|your)|request|schedule|call us|talk to|learn|discover|explore|download|sign up|subscribe|plan your|keep your|view|find out)\b/i.test(x) && words <= 14) return true;
+  if (/\d/.test(x)) return false;   // "18+ years of delivery, 550+ projects" is a fact, short as it is
+  return words <= 8 && !/[.!]["')]*$/.test(x) && !/\b(?:is|are|was|were|be|been|has|have|had|do|does|did|can|could|will|would|should|may|must|we|they|our team)\b|\b\w{3,}ed\b/i.test(x);
+}
 
 /** Customer words for a stored fact's decision (Website settings > Business details). */
 export const FACT_DECISION_LABEL: Record<FactAnswer['decision'], string> = {

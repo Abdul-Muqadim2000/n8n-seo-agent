@@ -405,7 +405,10 @@ export async function settingsDeclaredPart(site: SiteRow, kept: readonly string[
   return kept.filter((d) => { const h = hostOf(d); return !!h && (declaredBefore.has(h) || !chosenThere.has(h)); });
 }
 
-export async function syncSettingsCompetitors(site: SiteRow, kept: readonly string[]): Promise<{ watched: string[]; chosen: string[] }> {
+// TR28-D H8 (tester report 2026-11-28): `shown` is the list the person saw before editing. Only a chosen domain that was SHOWN and is not
+// kept is demoted to watch: a save from a page whose read of the chosen ones failed (it showed the typed part alone) or from an older page
+// that does not send `shown` demotes nothing (one save used to demote every Competitors page choice).
+export async function syncSettingsCompetitors(site: SiteRow, kept: readonly string[], shown?: readonly string[]): Promise<{ watched: string[]; chosen: string[] }> {
   const own = sameDomain(site.domain.toLowerCase());
   const [kiRows, mons] = await Promise.all([
     siteRows<KiCompetitorRow>('kiCompetitors', site.domain, { max: KI_READ_MAX.competitors, fresh: true }).then((x) => (Array.isArray(x) ? x.filter(own) : [])).catch(() => [] as KiCompetitorRow[]),
@@ -416,7 +419,8 @@ export async function syncSettingsCompetitors(site: SiteRow, kept: readonly stri
   const one = competitorList({ domain: site.domain, declared: splitList(mons[0]?.competitors), kiRows: kiRows.map((r) => ({ compDomain: hostOf(r.comp_domain), status: String(r.status ?? ''), statusBy: String(r.status_by ?? ''), market: String(r.market ?? ''), updatedAt: String(r.updated_at ?? '') })), notCompetitors: splitList(mons[0]?.not_competitors), max: 1000 });
   const chosenKi = one.chosen;
   const off = new Set(one.removed.map(hostOf));
-  const watched = chosenKi.filter((d) => d && !keep.has(d));
+  const seen = new Set((shown ?? []).map(hostOf));
+  const watched = chosenKi.filter((d) => d && !keep.has(d) && seen.has(d));
   const chosen = [...keep].filter((d) => d && off.has(d));
   const marketOf = (d: string) => String(kiRows.find((r) => hostOf(r.comp_domain) === d && String(r.market ?? ''))?.market ?? '');
   const out = { watched: [] as string[], chosen: [] as string[] };

@@ -65,6 +65,7 @@ export function SiteBusinessForm({
   submitting,
   onSubmit,
   renderError,
+  listsElsewhere,
 }: {
   mode: 'create' | 'edit';
   /** the website being edited (edit mode) */
@@ -83,10 +84,13 @@ export function SiteBusinessForm({
   onSubmit: (values: SiteFormOutput) => Promise<unknown>;
   /** custom rendering of a non-field error (e.g. 409 on create); return null to fall back to the default */
   renderError?: (e: unknown, values: SiteFormValues) => ReactNode | null;
+  /** TR28-D H8 (Site settings): competitors and brand names are edited elsewhere (Tracking, Growth monitors: THE one list); this note replaces
+   *  the two fields, the form keeps them empty and the caller leaves them out of the save */
+  listsElsewhere?: ReactNode;
 }) {
   const form = useForm<SiteFormValues, unknown, SiteFormOutput>({
     resolver: mode === 'create' ? zodResolver(createSiteSchema) : zodResolver(editSchema),
-    defaultValues: defaultsFor(site, defaultDomain),
+    defaultValues: listsElsewhere ? { ...defaultsFor(site, defaultDomain), competitors: [], brandNames: [] } : defaultsFor(site, defaultDomain),
   });
   const { register, control, formState, setError } = form;
   const errors = formState.errors;
@@ -160,7 +164,7 @@ export function SiteBusinessForm({
             <div className="space-y-1.5">
             <Field
               label="What do you sell?"
-              hint="Your main services or products. Press Enter after each one; a comma stays part of the name. We only suggest keywords and write pages that fit what you sell."
+              hint="Your main services or products. Press Enter after each one. A comma stays part of the name, except in a pasted list of short names such as &quot;ERP, CRM, payroll&quot;. We only suggest keywords and write pages that fit what you sell."
               error={errorText(fieldState.error)}
             >
               {(p) => (
@@ -263,6 +267,10 @@ export function SiteBusinessForm({
               )}
             </Field>
 
+            {listsElsewhere ? (
+              <div className="rounded-xl border border-line bg-surface-2 px-4 py-3 text-[13px] leading-relaxed text-ink-2">{listsElsewhere}</div>
+            ) : (
+              <>
             <Controller
               control={control}
               name="competitors"
@@ -319,6 +327,8 @@ export function SiteBusinessForm({
                 </Field>
               )}
             />
+              </>
+            )}
           </div>
         )}
       </fieldset>
