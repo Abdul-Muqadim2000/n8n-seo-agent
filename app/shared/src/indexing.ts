@@ -319,6 +319,11 @@ export type ImproveState = '' | 'moved' | 'waiting' | 'read';
 export function improveStateOf(r: { url?: unknown; state?: unknown; cause?: unknown; improved_at?: unknown; improved_to?: unknown; last_crawl?: unknown; http_status?: unknown; final_url?: unknown; fetch_at?: unknown }): ImproveState {
   // CR23 fix round (ADDENDUM 3 K0): the home page is never "moved" into another address (an improvement of it published elsewhere is a page of its own)
   if (isSiteRoot(String(r.url ?? ''))) return '';
+  // TR28-F H17 (devaicon.com 2026-11-28, index row of /services/ai-app-development-companies): an improvement stored as live at a COPY address of
+  // this page (/x-2, /x-copy) is never "redirect this page there" (the merge step redirects the copy here instead; following both is a loop).
+  // indexImprovementsOf already drops such a content-log row (CR23 D12); this is the same rule for a row the engine stored before that fix.
+  const copyTo = String(r.improved_to ?? '').trim();
+  if (copyTo && LRU.copyOf(copyTo, [String(r.url ?? '').trim()])) return '';
   if (String(r.state ?? '') === 'indexed') {
     const to0 = String(r.improved_to ?? '').trim();
     // REVIEW_APP L6: a stored status with no fetch time is not a reading (techand index row 59: a stale 404 while the page answers 200)
@@ -909,6 +914,16 @@ function improvedNote(imp: ImproveState, at: string, crawl: string, to: string, 
   return `Google read your improved version on ${crawl.slice(0, 10)} and still left it out for now. ${note}`.trim();
 }
 
+/** TR28-F H17: the engine's "moved" note ("went live at X ... Redirect this address to X"). */
+const STALE_MOVED_NOTE = /went live at .*Redirect this address to /i;
+function staleMovedNote(r: Partial<IndexPageRow>, c: IndexCause | 'other'): string {
+  const to = s(r.improved_to).trim();
+  const own = c !== 'other' && c !== 'indexed' ? INDEX_CAUSE_INFO[c].meaning : '';
+  if (to && LRU.copyOf(to, [s(r.url).trim()]))
+    return `Keep this address. ${indexPath(to)} is a copy of this page, and the step on your Pipeline asks you to redirect ${indexPath(to)} here. Do not redirect this page to it: the two redirects would send visitors and Google in a circle. ${own}`.trim();
+  return own;
+}
+
 export function indexPageOf(r: Partial<IndexPageRow>): IndexPage {
   const cause = s(r.cause);
   const state = s(r.state);
@@ -924,7 +939,10 @@ export function indexPageOf(r: Partial<IndexPageRow>): IndexPage {
   const utility = isUtilityPage(s(r.url));
   // wave 2 (DESIGN_WAVE2 §2.4): the engine files policy and utility pages under `leave_out` (low_value); the app keeps the engine's action
   // (its counts are the page's), and only never offers "Improve this page", "ask Google" or a link from such a page
-  const raw = displayAction(s(r.action), c, st);
+  // TR28-F H17: an engine row written while it still read an improvement at a copy address as "moved" keeps that note and `site_fix` until
+  // its next run; the app reads the row by today's rule (improveStateOf), so the stale redirect advice is never shown
+  const staleMoved = improveStateOf(r) !== 'moved' && STALE_MOVED_NOTE.test(s(r.note));
+  const raw = displayAction(staleMoved && s(r.action) === 'site_fix' && isCause(c) ? INDEX_CAUSE_INFO[c].action : s(r.action), c, st);
   const linked = linkedByOf(r.linked_by);
   const action = fixFailedAt && raw === 'wait' && isCause(c) && INDEX_CAUSE_INFO[c].action === 'site_fix' ? 'site_fix' : raw;
   // 2026-11-05 (improveStateOf, the engine's rule): an improved version Google has not read yet waits for Google; once Google read it, the
@@ -992,7 +1010,7 @@ export function indexPageOf(r: Partial<IndexPageRow>): IndexPage {
     mergeInto: s(r.merge_into),
     // wave 2 review W9: the engine's 14-day "asked Google" note replaced the whole note, whatever the action; a page that now needs the client
     // (a fix on the website, a link...) never reads "nothing more to do on your side"
-    note: (pageNote || improvedNote(imp, improvedAt, s(r.last_crawl), s(r.improved_to), (INDEX_ACTIONS_NEED_YOU.has(shown) ? s(r.note).replace(NOTHING_MORE_TO_DO, '').trim() : s(r.note)))).slice(0, 500),
+    note: (pageNote || (staleMoved ? staleMovedNote(r, c) : '') || improvedNote(imp, improvedAt, s(r.last_crawl), s(r.improved_to), (INDEX_ACTIONS_NEED_YOU.has(shown) ? s(r.note).replace(NOTHING_MORE_TO_DO, '').trim() : s(r.note)))).slice(0, 500),
     publishedAt: s(r.published_at),
     inspectedAt: s(r.inspect_at),
     fetchedAt: s(r.fetch_at),
@@ -2715,3 +2733,4 @@ export function indexingIssueItems(d: Pick<IndexingData, 'reasons'> | readonly I
   }
   return out;
 }
+

@@ -15491,3 +15491,23 @@ def _cr26fxv_checks():
     assert all(v < 15_500_000 for v in _sz.values()), 'section 211: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
     print('CR26 final round (section 211): a pair kept as two pages is never a redirect step; a page that needs a fix gets the fix, never a rewrite (Rank Tracker, cadence, Site Tracker); the plan keeps the live page; consolidation on every settle path; the client\'s "not a fit" never ages; sizes ' + str(_sz))
 _cr26fxv_checks()
+
+# =============================================================================
+# TR28-F (tester report 2026-11-28, agent F, build section 219; private: ~/seo-agent-secrets/tester-report-2026-11-28/F/):
+#   H17 Index coverage never asks to redirect a page into its own -2 copy: an improvement stored at a copy address (before CR23 D12) is not
+#       "moved" (IX.improveState) and the next merge drops it, so the daily note agrees with the Pipeline's merge step (copy -> original).
+#       The app passes every redirect advice through one plan per website (app/shared/src/redirect-plan.ts).
+# =============================================================================
+def _tr28f_checks():
+    kit = _rd0('code/_index_kit.js')
+    assert "if (homeAddr(x.url) || (S(x.improved_to) && copyAddr(x.improved_to, x.url))) return '';" in kit, 'section 219: IX.improveState reads an improvement stored at a copy address as "moved"'
+    assert "copyAddr(pv.improved_to, url) ? '' : S(pv.improved_to)" in kit, 'section 219: the index merge keeps an improvement stored at a copy address'
+    import json as _j219
+    d = _j219.load(open(os.path.join(HERE0, 'workflows', 'SEO_Agent_Index_Coverage.json'), encoding='utf-8'))
+    d = d[0] if isinstance(d, list) else d
+    n = sum(1 for x in d['nodes'] if 'copyAddr(x.improved_to, x.url)' in ((x.get('parameters') or {}).get('jsCode') or ''))
+    assert n >= 1, 'section 219: no Index coverage node carries the copy rule'
+    _sz = {f: os.path.getsize(os.path.join(HERE0, 'workflows', f)) for f in ('SEO_Agent_v4.json', 'SEO_Agent_Index_Coverage.json')}
+    assert all(v < 15_500_000 for v in _sz.values()), 'section 219: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
+    print('TR28-F (section 219): Index coverage never asks to redirect a page into its -2 copy (' + str(n) + ' nodes); sizes ' + str(_sz))
+_tr28f_checks()
