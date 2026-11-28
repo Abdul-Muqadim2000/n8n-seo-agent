@@ -76,6 +76,9 @@ import {
   type LadderSettingsRow,
   daysAgo,
   plural,
+  rankBoardOf,
+  rankSourcesOf,
+  closeToPageOne,
 } from '@seo/shared';
 import type { OrgRow, SiteRow } from '../db/schema';
 import { aiData, alertsData, backlinksData, contentData, ga4Now, gscNow, previousOfType, rankingsData, searchData, settingsData, technicalData } from './data';
@@ -444,7 +447,8 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   }).ok;
   const period = x.search.periods[0];
   const queries = x.search.queries.filter((q) => q.periodEnd === period && fits(q.query));
-  const striking = queries.filter((q) => q.position >= 4 && q.position <= 20 && q.impressions >= 20).sort((a, b) => b.impressions - a.impressions).slice(0, 6);
+  // TR28-A (M2): the one "close to page one" rule (shared closeToPageOne: average position 4-20, 30+ impressions), the Overview's count
+  const striking = queries.filter((q) => closeToPageOne(q)).sort((a, b) => b.impressions - a.impressions).slice(0, 6);
   for (const q of striking) {
     const onPage1 = q.position <= 10;
     // F-06: with no ranking page reported, a page of ours for this search decides: live -> improve it; a draft, a written page or one being
@@ -778,11 +782,11 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   if (tracked && ladderCount && (x.content.cadence?.pagesPerWeek ?? 0) === 0)
     add({ id: 'content:cadence', category: 'content', priority: 'low', title: 'Turn on weekly pages for your keywords', detail: 'Your keyword ladders have pages to write, but pages a week is 0, so they wait. Set how many pages a week we write for your keywords.', action: { label: 'Set pages a week', page: 'settings/tracking' } });
   // F-06: a rising search the website already has a page for: improve that page (live), or nothing new (a draft or a page not yet live)
-  for (const tr of x.search.trends.filter((t) => /ris|up/i.test(t.direction) && t.changePct >= 50 && fits(t.keyword) && !(ownPageFor(t.keyword) && !isLive(ownPageFor(t.keyword)!))).slice(0, 2)) {
+  for (const tr of x.search.trends.filter((t) => /ris|up/i.test(t.direction) && (t.changePct ?? 0) >= 50 && fits(t.keyword) && !(ownPageFor(t.keyword) && !isLive(ownPageFor(t.keyword)!))).slice(0, 2)) {
     const own = ownPageFor(tr.keyword);
     if (own && settleGate(own.publishedUrl, `improve your page for the rising search "${tr.keyword}"`) !== 'go') continue;   // CR26
     const rising = tr.rising.length ? `Rising related searches: ${tr.rising.slice(0, 3).join(', ')}.` : 'Demand is growing; a timely page can capture it.';
-    add({ id: `content:trend:${tr.keyword}`, category: 'content', priority: 'medium', title: `Rising search: "${tr.keyword}" (+${Math.round(tr.changePct)}%)`, detail: own ? `${rising} ${OWN_PAGE_NOTE}` : rising, action: own ? improveOwn(own, tr.keyword) : { label: 'Write a page', mode: 'keyword', prefill: { keyword: tr.keyword } }, ...(own ? {} : (() => { const a = ladderFor(tr.keyword); return a ? { secondary: a } : {}; })()) });
+    add({ id: `content:trend:${tr.keyword}`, category: 'content', priority: 'medium', title: `Rising search: "${tr.keyword}" (+${Math.round(tr.changePct ?? 0)}%)`, detail: own ? `${rising} ${OWN_PAGE_NOTE}` : rising, action: own ? improveOwn(own, tr.keyword) : { label: 'Write a page', mode: 'keyword', prefill: { keyword: tr.keyword } }, ...(own ? {} : (() => { const a = ladderFor(tr.keyword); return a ? { secondary: a } : {}; })()) });
   }
 
   // ---------- rankings ----------
@@ -1068,13 +1072,6 @@ export async function overviewData(org: OrgRow, site: SiteRow): Promise<Overview
   const audits = x.technical.audits;
   const aiRuns = x.ai.runs;
   const bl = x.backlinks.snapshots;
-  const kw = x.rankings.keywords;
-  const ladderRungs = x.rankings.ladders.flatMap((l) => l.rungs);
-  const positions = [...kw.map((k) => k.latestPosition), ...ladderRungs.map((r) => r.latestPosition)].filter((p): p is number => p != null && p > 0);
-  const movers = [...kw.map((k) => ({ keyword: k.keyword, from: k.previousPosition, to: k.latestPosition })), ...ladderRungs.map((r) => ({ keyword: r.keyword, from: r.previousPosition, to: r.latestPosition }))]
-    .filter((mv) => mv.from != null && mv.to != null && mv.from !== mv.to)
-    .sort((a, b) => Math.abs((b.from ?? 0) - (b.to ?? 0)) - Math.abs((a.from ?? 0) - (a.to ?? 0)))
-    .slice(0, 6);
 
   // the weekly metrics table may be empty while weekly reports exist: fall back to the report's daily series
   const series = m.length
@@ -1108,7 +1105,7 @@ export async function overviewData(org: OrgRow, site: SiteRow): Promise<Overview
           prevKeyEvents: snap.ga4.organicPrev?.keyEvents ?? 0,
           organicShare: snap.ga4.organicShare ?? 0,
           queries: x.search.queries.filter((q) => q.periodEnd === x.search.periods[0]).length,
-          striking: x.search.queries.filter((q) => q.periodEnd === x.search.periods[0] && q.position >= 4 && q.position <= 20).length,
+          striking: x.search.queries.filter((q) => q.periodEnd === x.search.periods[0] && (q.closeToPageOne ?? closeToPageOne(q))).length,   // TR28-A (M2)
           alerts: [],
         }
       : null);
@@ -1134,20 +1131,16 @@ export async function overviewData(org: OrgRow, site: SiteRow): Promise<Overview
         ? x.backlinks.latest.timeseries.map((t) => ({ month: t.month, referringDomains: t.referringDomains, backlinks: t.backlinks }))
         : bl.map((b) => ({ month: b.checkedAt.slice(0, 7), referringDomains: b.referringDomains, backlinks: b.backlinks })),
     },
-    rankings: {
-      ladders: x.rankings.ladders.length,
-      keywords: x.rankings.tracked?.total ?? kw.length + ladderRungs.length,   // CR17-I (F8): the one tracked-keyword count
-      top3: positions.filter((p) => p <= 3).length,
-      top10: positions.filter((p) => p <= 10).length,
-      top50: positions.filter((p) => p <= 50).length,
-      movers,
-    },
+    rankings: overviewRankingsOf(x.rankings),   // TR28-A (H4 / H14 / L5): the one board of positions
     content: overviewContentCounts(x.content.items, {
       pagesPerWeek: x.content.cadence?.pagesPerWeek ?? 0,
       caseStudies: x.content.caseStudies.length,
     }),
     alerts: { open: openAlertCount(x.alerts.alerts), checkinDue: x.alerts.checkinDue },   // CR17-D: not resolved, not seen, not an Info notice
     recommendations: todo.slice(0, 6),
+    // TR28-A (H3): the Overview said "6+ recommendations" (it only knew its top 6) while Recommendations listed 27: it says the count now
+    recommendationsTotal: todo.length,
+    recommendationsHigh: todo.filter((r) => r.priority === 'high').length,
     reports,
   };
 }
@@ -1166,4 +1159,24 @@ export function cutTitle(t: string, max = 140): string {
   const cut = v.slice(0, max - 1).replace(/\s+\S*$/, '').replace(/[\s,;:.-]+$/, '');
   // a quoted question cut inside its quotes keeps its closing quote
   return (cut.match(/"/g) ?? []).length % 2 ? `${cut}"` : cut;
+}
+
+/**
+ * TR28-A (tester report 2026-11-28, H4 / H14 / L5): the Overview's rankings card from the one board of positions (shared rankBoardOf, built
+ * in rankingsData): the count is the tracked keywords, the bands count each search once with its freshest reading, and the movers are the
+ * moves of the latest weekly check only. Before, the card counted every rung and own keyword (stopped, merged and duplicates too) and listed
+ * a keyword whose last check was a month old as this week's mover.
+ */
+export function overviewRankingsOf(r: Pick<RankingsData, 'ladders' | 'keywords' | 'tracked' | 'board'>): OverviewData['rankings'] {
+  const b = r.board ?? rankBoardOf({ own: r.keywords.map((k) => k.keyword), sources: rankSourcesOf(r) });
+  return {
+    ladders: r.ladders.length,
+    keywords: b.total,
+    top3: b.top3,
+    top10: b.top10,
+    top50: b.top50,
+    out: b.buckets.out,
+    unknown: b.buckets.unknown,
+    movers: b.movers.slice(0, 6).map((m) => ({ keyword: m.keyword, from: m.previous, to: m.latest, label: m.move.label })),
+  };
 }

@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ArrowUpDown, BarChart3, CalendarRange, CheckCircle2, FileText, FlaskConical, Lightbulb, LineChart, Minus, MousePointerClick, PieChart, Search, Sparkles, Target, TrendingDown, TrendingUp, TriangleAlert, Users } from 'lucide-react';
-import { CHANGE_TEST_METHOD, CHANGE_VERDICT_TONES, compactNumber, ga4ConnectionState, gscConnectionState, titleCase, type Lineage, type MetricsPoint, type SearchData, type TrendPoint } from '@seo/shared';
+import { CHANGE_TEST_METHOD, CHANGE_VERDICT_TONES, changePct, compactNumber, ga4ConnectionState, gscConnectionState, titleCase, type Lineage, type MetricsPoint, type SearchData, type TrendPoint } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { useSiteData } from '@/lib/queries';
 import { useCycleDay } from '@/lib/cycle-day';
@@ -18,8 +18,8 @@ import { Tab, TabList, TabPanel, Tabs } from '@/components/ui/tabs';
 import { DataTable, type Column } from '@/components/ui/table';
 import { EngineActionList } from './_components/actions';
 import { DataGate, MetricSwitch, Panel, RunAnalysisMenu, SectionHeading, ToolButton, useSitePage } from './_components/kit';
-import { diff, fmtRange, pct, pctChange, ratioPct, sortByDate, urlPath } from './_components/format';
-import { plotAvgPos } from './_components/positions';
+import { diff, fmtRange, pct, ratioPct, sortByDate, urlPath } from './_components/format';
+import { AVG_POSITION_INFO, plotAvgPos } from './_components/positions';
 import { QueryChangeTable, QueryExplorer } from './_components/QueryExplorer';
 import { ChartTitle, DashSkeleton, HeroChip, HeroEyebrow } from './_components/visuals';
 
@@ -142,7 +142,7 @@ function SearchBody({ d, refetching }: { d: SearchData; refetching: boolean }) {
             {period?.previous ? `, compared with ${fmtRange(period.previous.start, period.previous.end)}` : ''}
           </HeroEyebrow>
         }
-        title={clicksHeadline(cur, S?.gsc.deltas.clicksPct ?? pctChange(cur?.clicks, prev?.clicks))}
+        title={clicksHeadline(cur, changePct(cur?.clicks, prev?.clicks) ?? S?.gsc.deltas.clicksPct)}
         description={S?.brief?.headline || 'Clicks and impressions from Google Search, last 28 days against the 28 days before.'}
         actions={
           <>
@@ -178,14 +178,14 @@ function SearchBody({ d, refetching }: { d: SearchData; refetching: boolean }) {
             <HeroStat
               label="Clicks"
               value={cur ? <CountUp value={cur.clicks} format={compactNumber} /> : '-'}
-              delta={<Delta value={S?.gsc.deltas.clicksPct ?? pctChange(cur?.clicks, prev?.clicks)} />}
+              delta={<Delta value={changePct(cur?.clicks, prev?.clicks) ?? S?.gsc.deltas.clicksPct} />}
               trend={<Sparkline data={gDaily} dataKey="clicks" />}
               hint={prev ? `Previously ${compactNumber(prev.clicks)}` : undefined}
             />
             <HeroStat
               label="Impressions"
               value={cur ? <CountUp value={cur.impressions} format={compactNumber} /> : '-'}
-              delta={<Delta value={S?.gsc.deltas.impressionsPct ?? pctChange(cur?.impressions, prev?.impressions)} />}
+              delta={<Delta value={changePct(cur?.impressions, prev?.impressions) ?? S?.gsc.deltas.impressionsPct} />}
               trend={<Sparkline data={gDaily} dataKey="impressions" />}
               hint={prev ? `Previously ${compactNumber(prev.impressions)}` : undefined}
             />
@@ -198,11 +198,11 @@ function SearchBody({ d, refetching }: { d: SearchData; refetching: boolean }) {
             />
             <HeroStat
               label="Average position"
-              info="A rise means you moved up"
+              info={AVG_POSITION_INFO}
               value={cur && cur.position > 0 ? <CountUp value={cur.position} format={(v) => v.toFixed(1)} /> : '-'}
               delta={<Delta value={posDelta} suffix="" />}
               trend={<Sparkline data={gDaily} dataKey="position" invert />}
-              hint={prev && prev.position > 0 ? `Previously ${prev.position.toFixed(1)} · a rise means you moved up` : 'A rise means you moved up'}
+              hint={prev && prev.position > 0 ? `Previously ${prev.position.toFixed(1)} · a lower number is better` : 'A lower number is better'}
             />
           </>
         }
@@ -215,14 +215,19 @@ function SearchBody({ d, refetching }: { d: SearchData; refetching: boolean }) {
       )}
 
       <section>
-        <SectionHeading icon={<BarChart3 />} title="Google Analytics 4: organic search" description="Visits that came from organic search, same 28 days" />
+        <SectionHeading
+          icon={<BarChart3 />}
+          title="Google Analytics 4: organic search"
+          description="Visits from every search engine (Google, Bing and others), same 28 days"
+          info="Google Analytics counts visits from all search engines; Search Console counts clicks from Google only. A visit can also start without a click Search Console records, so sessions and clicks never match."
+        />
         {gaOn && org1 ? (
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <MetricCard
               label="Organic sessions"
               icon={<Users />}
               value={<CountUp value={org1.sessions} format={compactNumber} />}
-              delta={<Delta value={pctChange(org1.sessions, org0?.sessions)} />}
+              delta={<Delta value={changePct(org1.sessions, org0?.sessions)} />}
               sparkline={<Sparkline data={aDaily} dataKey="sessions" />}
               meta={org0 ? `Previously ${compactNumber(org0.sessions)}` : undefined}
             />
@@ -230,7 +235,7 @@ function SearchBody({ d, refetching }: { d: SearchData; refetching: boolean }) {
               label="Engaged sessions"
               icon={<MousePointerClick />}
               value={<CountUp value={org1.engaged} format={compactNumber} />}
-              delta={<Delta value={pctChange(org1.engaged, org0?.engaged)} />}
+              delta={<Delta value={changePct(org1.engaged, org0?.engaged)} />}
               sparkline={<Sparkline data={aDaily} dataKey="engaged" />}
               meta={`${org1.sessions ? `${pct((org1.engaged / org1.sessions) * 100, 0)} engagement rate` : 'No sessions'}${org0 ? ` · previously ${compactNumber(org0.engaged)}` : ''}`}
             />
@@ -239,7 +244,7 @@ function SearchBody({ d, refetching }: { d: SearchData; refetching: boolean }) {
               icon={<Target />}
               info="Conversions from organic visits"
               value={<CountUp value={org1.keyEvents} format={compactNumber} />}
-              delta={<Delta value={pctChange(org1.keyEvents, org0?.keyEvents)} />}
+              delta={<Delta value={changePct(org1.keyEvents, org0?.keyEvents)} />}
               sparkline={<Sparkline data={aDaily} dataKey="keyEvents" />}
               meta={`Conversions from organic visits${org0 ? ` · previously ${compactNumber(org0.keyEvents)}` : ''}`}
             />
@@ -306,11 +311,15 @@ function SearchBody({ d, refetching }: { d: SearchData; refetching: boolean }) {
         <SectionHeading
           icon={<Search />}
           title="Queries"
-          description="Every query Search Console reported in a weekly report, with its live Google position for tracked keywords"
+          description={
+            S?.gsc.named && cur && cur.clicks > S.gsc.named.clicks
+              ? `Every query Search Console reported in a weekly report. The named queries add up to ${compactNumber(S.gsc.named.clicks)} of the ${compactNumber(cur.clicks)} clicks: Search Console does not name rare searches, their clicks count only in the total.`
+              : 'Every query Search Console reported in a weekly report, with its live Google position for tracked keywords'
+          }
           info="Avg. position is Search Console's average over 28 days; Live is this week's live Google check for keywords you track."
         />
         <Card className="p-4">
-          {d.queries.length ? <QueryExplorer queries={d.queries} periods={d.periods} /> : <EmptyState className="py-8" icon={<Search className="size-5" />} title="No query data yet" description="Queries arrive with the first weekly report once Search Console is connected." />}
+          {d.queries.length ? <QueryExplorer queries={d.queries} periods={d.periods} named={Object.fromEntries(metrics.map((m) => [m.periodEnd, m.queries]))} /> : <EmptyState className="py-8" icon={<Search className="size-5" />} title="No query data yet" description="Queries arrive with the first weekly report once Search Console is connected." />}
         </Card>
       </section>
 
@@ -431,8 +440,9 @@ function clicksHeadline(cur: Totals | null, ch: number | null | undefined): stri
   if (!cur) return 'Search data arrives with weekly tracking';
   const n = compactNumber(cur.clicks);
   if (ch == null || !Number.isFinite(ch)) return `${n} ${cur.clicks === 1 ? 'click' : 'clicks'} from Google in the last 28 days`;
-  if (ch >= 0.5) return `Clicks from Google are up ${Math.round(ch)}% to ${n}`;
-  if (ch <= -0.5) return `Clicks from Google are down ${Math.abs(Math.round(ch))}% to ${n}`;
+  // TR28-A (L6): the Overview's words and rounding (one decimal), so one change reads the same on both pages
+  if (ch >= 0.05) return `Clicks from Google are up ${ch.toFixed(1)}% to ${n}`;
+  if (ch <= -0.05) return `Clicks from Google are down ${Math.abs(ch).toFixed(1)}% to ${n}`;
   return `Clicks from Google are steady at ${n}`;
 }
 
@@ -573,6 +583,7 @@ function TrendsSection({ trends }: { trends: TrendPoint[] }) {
                   <div>
                     <div className="text-xs text-ink-3">Change</div>
                     <div className="font-display text-xl font-semibold text-ink">{t.changePct != null && Number.isFinite(t.changePct) ? `${t.changePct > 0 ? '+' : ''}${Math.round(t.changePct)}%` : '-'}</div>
+                    {(t.changePct == null || !Number.isFinite(t.changePct)) && <div className="text-xs text-ink-3">too little data to compare</div>}
                   </div>
                   <div>
                     <div className="text-xs text-ink-3">Interest now / avg.</div>
@@ -634,7 +645,7 @@ const W_OPTIONS: { value: WMetric; label: string; series: Series }[] = [
   { value: 'impressions', label: 'Impressions', series: { key: 'impressions', label: 'Impressions' } },
   { value: 'position', label: 'Position', series: { key: 'position', label: 'Average position', format: (v) => v.toFixed(1) } },
   { value: 'sessions', label: 'Sessions', series: { key: 'sessions', label: 'Organic sessions' } },
-  { value: 'striking', label: 'Striking', series: { key: 'striking', label: 'Queries at positions 4-20' } },
+  { value: 'striking', label: 'Close to page one', series: { key: 'striking', label: 'Queries close to page one' } },
 ];
 
 function WeeklyHistory({ metrics, loading, annotations, lineage: l }: { metrics: MetricsPoint[]; loading: boolean; annotations?: SearchData['annotations']; lineage?: Lineage }) {
@@ -658,7 +669,7 @@ function WeeklyHistory({ metrics, loading, annotations, lineage: l }: { metrics:
           { key: 'position', label: 'Pos.', align: 'right', format: (v) => (v == null ? '-' : Number(v).toFixed(1)) },
           { key: 'sessions', label: 'Sessions', align: 'right' },
           { key: 'queries', label: 'Queries', align: 'right' },
-          { key: 'striking', label: 'Striking', align: 'right' },
+          { key: 'striking', label: 'Close to page one', align: 'right' },
         ],
         rows: [...rows].reverse(),
       }}

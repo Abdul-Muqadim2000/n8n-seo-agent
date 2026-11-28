@@ -1,7 +1,7 @@
 // Google positions: 1 is best. Stored values follow the rank tracker: 0 = not in the top 50, -1 = the check failed (check
 // again), null = never checked. Charts plot "not in the top 50" on a floor line below 50 instead of at 0.
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
-import { formatPosition } from '@seo/shared';
+import { formatPosition, rankMoveOf, type RankMove } from '@seo/shared';
 import { cn } from '@/lib/utils';
 import { useSurface } from '@/components/insight';
 
@@ -36,7 +36,7 @@ export const BUCKETS: { key: Bucket; label: string }[] = [
   { key: 'top20', label: '11-20' },
   { key: 'top50', label: '21-50' },
   { key: 'out', label: 'Not in top 50' },
-  { key: 'unknown', label: 'Not checked yet' },
+  { key: 'unknown', label: 'No recent check' },
 ];
 
 export function bucketOf(p: number | null | undefined): Bucket {
@@ -49,20 +49,10 @@ export function bucketOf(p: number | null | undefined): Bucket {
   return 'out';
 }
 
-export type Move = { kind: 'up' | 'down' | 'same' | 'entered' | 'dropped' | 'unknown'; places: number };
+export type Move = RankMove;
 
-export function moveOf(prev: number | null | undefined, cur: number | null | undefined): Move {
-  const p = prev != null && prev >= 0 ? prev : null;
-  const c = cur != null && cur >= 0 ? cur : null;
-  if (c == null) return { kind: 'unknown', places: 0 };
-  if (p == null) return { kind: c > 0 ? 'entered' : 'unknown', places: 0 };
-  if (p === 0 && c === 0) return { kind: 'same', places: 0 };
-  if (p === 0) return { kind: 'entered', places: 0 };
-  if (c === 0) return { kind: 'dropped', places: 0 };
-  const d = p - c;
-  if (Math.abs(d) < 0.05) return { kind: 'same', places: 0 };
-  return { kind: d > 0 ? 'up' : 'down', places: Math.abs(d) };
-}
+/** TR28-A (L5): the one movement rule (shared rankMoveOf): "entered the top 10" names the band reached, never always "the top 50". */
+export const moveOf = rankMoveOf;
 
 /** Movement between two checks: arrow + text, green when the page moved up (never colour alone). */
 export function PositionMove({ prev, cur, digits = 0, className, showFirst }: { prev: number | null | undefined; cur: number | null | undefined; digits?: number; className?: string; showFirst?: boolean }) {
@@ -95,14 +85,14 @@ export function PositionMove({ prev, cur, digits = 0, className, showFirst }: { 
       ) : (
         <span className={cn(base, goodCls)}>
           <ArrowUpRight className="size-3.5" aria-hidden />
-          entered top 50
+          {m.label}
         </span>
       );
     case 'dropped':
       return (
         <span className={cn(base, badCls)}>
           <ArrowDownRight className="size-3.5" aria-hidden />
-          left top 50
+          {m.label}
         </span>
       );
     case 'same':
@@ -145,3 +135,6 @@ export function PositionPill({ p, text, avg, className }: { p: number | null | u
 
 /** Sorting key for positions: unranked and unknown sink to the bottom. */
 export const posSort = (p: number | null | undefined): number => (p == null || p < 0 ? 999 : p === 0 ? 500 : p);
+
+/** TR28-A (M7): the average position's tip. The number falls as you move up; the change beside it counts places (+ = up, - = down). */
+export const AVG_POSITION_INFO = 'Search Console average over every query: a lower number is better. The change beside it counts places: + means you moved up, - means you moved down.';

@@ -64,9 +64,39 @@ interface Kw {
   history: RankPoint[];
   /** G6: the results page of the latest check, the features it showed, who is above us, the share of voice, the mobile reading */
   serp?: SerpReading | null;
+  /** TR28-A (H14): the newest reading is from the latest weekly check (only these count as moves); absent from older servers */
+  thisCycle?: boolean;
 }
 
+/**
+ * TR28-A (H4 / H14): the rows are the one board's (server rankBoardOf): the tracked keywords, each search once with its freshest reading,
+ * the same list the Overview and the Pipeline count. The history and the results page come from the rung or the own keyword the reading
+ * belongs to. Older servers send no board: every rung and own keyword, as before.
+ */
 function collect(d: RankingsData): Kw[] {
+  if (d.board) {
+    const rungOf = (ladderId: string | undefined, keyword: string) => d.ladders.find((l) => l.ladderId === ladderId)?.rungs.find((r) => r.keyword === keyword);
+    return d.board.rows.map((b): Kw => {
+      const l = b.ladderId ? d.ladders.find((x) => x.ladderId === b.ladderId) : undefined;
+      const r = l ? rungOf(b.ladderId, b.keyword) ?? l.rungs.find((x) => x.keyword.toLowerCase() === b.keyword.toLowerCase()) : undefined;
+      const own = r ? undefined : d.keywords.find((k) => k.keyword.toLowerCase() === b.keyword.toLowerCase());
+      return {
+        id: r && l ? `l:${l.ladderId}:${r.keyword}` : `s:${b.keyword}`,
+        keyword: b.keyword,
+        source: r ? 'ladder' : 'site',
+        ladder: l?.headKeyword,
+        rung: r?.rung,
+        url: r?.targetUrl ?? own?.url ?? '',
+        latest: b.latest,
+        prev: b.previous,
+        best: r?.bestPosition ?? own?.bestPosition ?? null,
+        lastChecked: b.lastChecked,
+        history: r?.history ?? own?.history ?? [],
+        serp: r?.serp ?? own?.serp ?? null,
+        thisCycle: b.thisCycle,
+      };
+    });
+  }
   const out = new Map<string, Kw>();
   for (const l of d.ladders)
     for (const r of l.rungs)
@@ -92,6 +122,9 @@ function collect(d: RankingsData): Kw[] {
   }
   return [...out.values()];
 }
+
+/** The board row a stored keyword is read under (a ladder rung and an own keyword of one search share one row). */
+const boardRowOf = (d: RankingsData, keyword: string) => d.board?.rows.find((r) => r.readAs.includes(keyword.trim().toLowerCase()));
 
 function Rankings({ d, refetching }: { d: RankingsData; refetching: boolean }) {
   const { can, tool, page } = useSitePage();
@@ -122,15 +155,22 @@ function Rankings({ d, refetching }: { d: RankingsData; refetching: boolean }) {
 
   const counts: Record<Bucket, number> = { top3: 0, top10: 0, top20: 0, top50: 0, out: 0, unknown: 0 };
   for (const k of all) counts[bucketOf(k.latest)]++;
-  const moves = all.map((k) => moveOf(k.prev, k.latest).kind);
+  // TR28-A (H14): a move is a change at the latest weekly check (a keyword last read a month ago is no move this week)
+  const moves = all.filter((k) => k.thisCycle !== false).map((k) => moveOf(k.prev, k.latest).kind);
   const up = moves.filter((m) => m === 'up' || m === 'entered').length;
   const down = moves.filter((m) => m === 'down' || m === 'dropped').length;
   const lastCheck = sortByDate(all.filter((k) => k.lastChecked), (k) => k.lastChecked, 'desc')[0]?.lastChecked ?? null;
 
+  // TR28-A (H4 / H14): a keyword of your list that is also a ladder search shows that search's one reading (the freshest), not its own old one
+  const ownRows = d.keywords.map((k) => {
+    const b = boardRowOf(d, k.keyword);
+    return b && (b.latestAt ?? '') > (k.lastChecked ?? '') ? { ...k, latestPosition: b.latest, previousPosition: b.previous, lastChecked: b.lastChecked } : k;
+  });
   const top10 = counts.top3 + counts.top10;
   const top50 = top10 + counts.top20 + counts.top50;
   const ladderPages = d.ladders.reduce((a, l) => a + l.rungs.length, 0);
   const movers = all
+    .filter((k) => k.thisCycle !== false)
     .map((k) => ({ k, m: moveOf(k.prev, k.latest) }))
     // a keyword checked for the first time is no move (moveOf calls it "entered"): only real changes since the previous check
     .filter(({ k, m }) => m.kind === 'up' || m.kind === 'down' || m.kind === 'dropped' || (m.kind === 'entered' && k.prev != null && k.prev >= 0))
@@ -147,9 +187,13 @@ function Rankings({ d, refetching }: { d: RankingsData; refetching: boolean }) {
         aside={<NextRung ladders={d.ladders} readiness={d.readiness} />}
         stats={
           <>
-            <HeroStat label="Keywords checked weekly" value={<CountUp value={all.length} />} hint={`${plural(ladderPages, 'ladder page')} · ${plural(d.keywords.length, 'site keyword')}${lastCheck ? ` · last check ${fmtAgo(lastCheck)}` : ''}`} />
+            <HeroStat
+              label="Keywords checked weekly"
+              value={<CountUp value={all.length} />}
+              hint={`${d.board ? `${d.board.fromLadders} from your keyword ladders · ${d.board.fromYourList} from your list` : `${plural(ladderPages, 'ladder page')} · ${plural(d.keywords.length, 'site keyword')}`}${lastCheck ? ` · last check ${fmtAgo(lastCheck)}` : ''}`}
+            />
             <HeroStat label="In the top 10" value={<CountUp value={top10} />} hint={`${counts.top3} in the top 3 (page 1 of Google)`} />
-            <HeroStat label="In the top 50" value={<CountUp value={top50} />} hint={`${counts.top20} at 11-20, close to page 1`} />
+            <HeroStat label="In the top 50" value={<CountUp value={top50} />} hint={`${counts.top20} at 11-20 (page two of Google)`} />
             <HeroStat
               label="Movement since the last check"
               value={
@@ -244,7 +288,7 @@ function Rankings({ d, refetching }: { d: RankingsData; refetching: boolean }) {
         />
         <Card className="p-4">
           {d.keywords.length ? (
-            <KeywordTable rows={d.keywords} onOpen={(k) => setDialog(all.find((x) => x.keyword === k.keyword) ?? null)} />
+            <KeywordTable rows={ownRows} onOpen={(k) => setDialog(all.find((x) => x.keyword === k.keyword) ?? all.find((x) => boardRowOf(d, k.keyword)?.keyword === x.keyword) ?? null)} />
           ) : (
             <EmptyState className="py-8" title="No site keywords tracked" description="Add up to 20 keywords to weekly tracking to see their live Google position next to Search Console data." action={can('admin') ? <ButtonLink to={page('settings/tracking')} size="sm">Add keywords</ButtonLink> : undefined} />
           )}

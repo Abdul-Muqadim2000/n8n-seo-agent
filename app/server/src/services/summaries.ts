@@ -1,4 +1,4 @@
-import { indexingReportFailed, STAGE_LABELS } from '@seo/shared';
+import { changePct, indexingReportFailed, STAGE_LABELS } from '@seo/shared';
 
 // Headline values per callback stage for lists and run cards (field names from the live callbacks of 2026-10-01/02).
 
@@ -99,7 +99,8 @@ export function summarize(stage: string, p: P): Summary {
       // R113: a clicks change the report's own significance test calls not real is not a figure to print beside the count
       const ct = obj(obj(p.significance).clicks);
       if (ct.real === false) put('clicksChange', 'within normal variation');
-      else put('clicksPct', num(obj(g.deltas).clicks_pct));
+      // TR28-A (L6): the one percent change (from the two totals, one decimal), the pages' figure, not the engine's whole number
+      else put('clicksPct', changePct(num(t.clicks), num(obj(obj(g.totals).prev).clicks)) ?? num(obj(g.deltas).clicks_pct));
       put('sessions', num(obj(obj(obj(p.ga4).organic).cur).sessions));
       put('actions', len(p.actions));
       put('subject', str(p.subject));
