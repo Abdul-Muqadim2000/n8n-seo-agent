@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { toast } from 'sonner';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, ChevronRight, KeyRound, Lock, LogIn, LogOut, Mail, Plus, ShieldCheck, Trash2, UserRound } from 'lucide-react';
+import { Building2, ChevronRight, KeyRound, LayoutList, Lock, LogIn, LogOut, Mail, Plus, ShieldCheck, Trash2, UserRound } from 'lucide-react';
 import { changePasswordSchema, updateMeSchema, type AccountDeletionPlan, type Me } from '@seo/shared';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -20,6 +20,8 @@ import { api, ApiRequestError, errorMessage, toastError } from '@/lib/api';
 import { paths } from '@/lib/paths';
 import { qk, useLogout, useMe, usePost, useProviders, useUpdateMe } from '@/lib/queries';
 import { fmtDate } from '@/lib/utils';
+import { useAdvancedNav } from '@/lib/nav-advanced';
+import { SwitchRow } from '@/components/ui/tabs';
 import { StandaloneShell } from './_components/StandaloneShell';
 import { RoleChip, SettingsCard } from './_components/SettingsCard';
 import { TwoStepSection } from './_components/TwoStepSection';
@@ -38,6 +40,7 @@ export default function AccountPage() {
         <PasswordSection me={me.data} />
         <SessionsSection />
         <CompaniesSection me={me.data} />
+        <MenuSection />
         <SignOutSection />
         <DeleteAccountSection me={me.data} />
       </Stagger>
@@ -262,6 +265,24 @@ function CompaniesSection({ me }: { me: Me }) {
         <ButtonLink to={paths.onboarding()} variant="secondary" size="sm" className="mt-3" icon={<Plus className="size-4" />}>
           New company
         </ButtonLink>
+      </div>
+    </SettingsCard>
+  );
+}
+
+/** UX-5: the person's "Show advanced pages" switch (only while the `advancedNav` flag is on; kept in this browser). */
+export function MenuSection() {
+  const { enabled, advanced, setAdvanced } = useAdvancedNav();
+  if (!enabled) return null;
+  return (
+    <SettingsCard icon={<LayoutList />} title="Menu" description="How much of the app your sidebar shows.">
+      <div className="px-5 pb-2">
+        <SwitchRow
+          title="Show advanced pages"
+          description="Put Indexing, Crawlers, Runs and Reports in the main menu instead of the Advanced group."
+          checked={advanced}
+          onCheckedChange={setAdvanced}
+        />
       </div>
     </SettingsCard>
   );
