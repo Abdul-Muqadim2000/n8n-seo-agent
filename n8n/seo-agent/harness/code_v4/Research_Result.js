@@ -4609,7 +4609,7 @@ const kwRows = [...rows, ...gatedRows].map(kwRow);
 const missing = sections.filter(s => s.state === 'missing');
 const status = !rows.length && missing.length ? 'failed' : (missing.length || sections.some(s => s.state === 'partial') ? 'partial' : 'ok');
 const reason = status === 'failed' ? 'no candidate search could be read (' + missing.map(s => s.key).join(', ') + ' could not be read); nothing was guessed, and this is not "no demand"' : '';
-const summary = { candidates: N(c.merged) || 0, scored: rows.length, gated: gatedRows.length, dropped_below_top_n: N(c.dropped) || 0, clusters: heads.length, results_pages_read: N(sp.read) || 0,
+const summary = { candidates: N(c.merged) || 0, scored: rows.length, gated: gatedRows.length, dropped_below_top_n: N(c.dropped) || 0, clusters: heads.filter(h => h._gate !== 'fail').length, results_pages_read: N(sp.read) || 0,
   results_pages_missing: N(sp.missing) || 0, results_pages_bought: N(sp.live) || 0, striking: striking.length, questions: questions.length, gaps: gapRows.length, plan: plan.length,
   go: rows.filter(r => r.gate === 'pass' && r.verdict === 'go').length, months: rows.filter(r => r.gate === 'pass' && r.verdict === 'months').length, hard: rows.filter(r => r.gate === 'pass' && r.verdict === 'hard').length,
   unknown: rows.filter(r => r.gate === 'pass' && r.verdict === 'unknown').length, gated_after_read: rows.filter(r => r.gate === 'fail').length, needs_review: rows.filter(r => r.needs_review).length,

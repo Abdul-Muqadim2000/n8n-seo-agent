@@ -19847,5 +19847,6 @@ await require('./scenarios_cr26_fxv')({ H, run, mock, store, guard, reset, begin
 await require('./scenarios_lr28_a')({ H, run, mock, store, guard, reset, begin });   // LR28A1-LR28A3 (launch readiness 2026-11-28, agent A, section 214): no AI question parked on the home page, a written question keeps its live page, one page reading per address
 await require('./scenarios_lr28_l')({ H, run, mock, store, guard, reset, begin });   // LR28L1..LR28L6 (launch readiness 2026-11-28, agent L, section 213): every page suggests its own internal links (LP): per page, sibling share-out, never self / copy / redirect / gone / no topic
 await require('./scenarios_lr28_e')({ H, run, mock, store, guard, reset, begin });   // LR28E1..6 (launch readiness 2026-11-28, devaicon Issues-4 #4, agent E, section 212): one page decision before writing, by the last check's rule (a folder page named for a child page's search improves the child), the content log records it, the final version follows the client's "new version of" choice
+await require('./scenarios_tr28_k')({ H, run, mock, store, guard, reset, begin });   // TR28K1 (tester report 2026-11-28, H7, section 221): a research run counts as topics only the groups whose main search fits
 H.report();
 })();

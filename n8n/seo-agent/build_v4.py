@@ -15491,3 +15491,12 @@ def _cr26fxv_checks():
     assert all(v < 15_500_000 for v in _sz.values()), 'section 211: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
     print('CR26 final round (section 211): a pair kept as two pages is never a redirect step; a page that needs a fix gets the fix, never a rewrite (Rank Tracker, cadence, Site Tracker); the plan keeps the live page; consolidation on every settle path; the client\'s "not a fit" never ages; sizes ' + str(_sz))
 _cr26fxv_checks()
+
+
+# ---- section 221 (TR28-K, tester report 2026-11-28, H7): a research run counts as topics only the groups whose main search fits the business
+# (the app's kiIsTopic). Before, counts.clusters held every group, the ones of searches stopped after their results page was read included
+# (techand.ai run 13297: 258 in the report, 166 topics on the page).
+def _tr28k_checks():
+    assert "clusters: heads.filter(h => h._gate !== 'fail').length" in _rd0('code/KI_Research_Result.js'), 'section 221: the topic count counts only groups that fit'
+    print('TR28-K (section 221): a research run counts as topics only the groups whose main search fits the business')
+_tr28k_checks()
