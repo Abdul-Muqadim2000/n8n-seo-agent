@@ -26,8 +26,11 @@ export function PagesInGoogleCard({ p, loading, onClick }: { p: PagesInGoogle | 
       meta={
         p ? (
           <span className="flex flex-wrap items-center gap-1.5">
-            {p.existing.shouldBe > 0 && <StatusBadge tone={tone === 'blue' ? 'neutral' : tone}>{`${p.existing.pct}% of existing pages`}</StatusBadge>}
+            {/* TR28-F H5: the badge is the share of the figure shown ("51 of 53" = 96%), never of another set of pages; the existing pages'
+                own share (which sets the colour) is named as such when new pages are still waiting */}
+            {p.pct != null && <StatusBadge tone={tone === 'blue' ? 'neutral' : tone}>{`${p.pct}%`}</StatusBadge>}
             {p.newPages.waiting > 0 && <span>{`${p.newPages.waiting} new waiting for Google`}</span>}
+            {p.newPages.waiting > 0 && p.existing.shouldBe > 0 && <span>{`existing pages ${p.existing.inGoogle} of ${p.existing.shouldBe}`}</span>}
             {p.checkedAt && <span>{fmtDate(p.checkedAt)}</span>}
           </span>
         ) : loading ? (
