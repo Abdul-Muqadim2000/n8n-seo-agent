@@ -175,7 +175,8 @@ describe('this website already has a page for the same search (D2)', () => {
   it('the review names the page and offers the update run; a reason is saved once, sent with the next final version and can be taken back', async () => {
     const s = await setup();
     const v0 = view(await s.u.c.get(s.base));
-    expect(v0.duplicate).toEqual({ pages: [{ url: BC, title: 'Business Central ERP Solutions in UAE' }], decision: null, rewrite: { keyword: 'ms 365 erp', pageType: 'Service Page', country: 'United Arab Emirates' } });
+    // improves (LR28-E): the page this text was written for; null here, the run wrote a new page
+    expect(v0.duplicate).toEqual({ pages: [{ url: BC, title: 'Business Central ERP Solutions in UAE' }], decision: null, improves: null, rewrite: { keyword: 'ms 365 erp', pageType: 'Service Page', country: 'United Arab Emirates' } });
     expect(v0.finalize.needed).toBe(false);
     // too short, refused with the reason in plain words
     const bad = await s.u.c.put(`${s.base}/decision`, { choice: 'differs', reason: 'it is different' });
