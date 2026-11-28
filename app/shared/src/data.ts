@@ -55,9 +55,13 @@ export interface QueryPoint {
   prevImpressions: number;
   prevPosition: number;
   page: string;
+  /** TR28-A (H4): one of the tracked keywords (shared trackedKeywordsOf: ladder searches + your list), the Overview's and Rankings' list */
   tracked: boolean;
   /** live Google position (0 = not in the top 50, -1 = check failed / not checked) */
   serpPosition: number;
+  /** TR28-A (M2 / L7): the one rules (shared search-advice.ts closeToPageOne / newQuery), set by the server; absent from older servers */
+  closeToPageOne?: boolean;
+  newQuery?: boolean;
 }
 
 export interface TrendPoint {
@@ -65,7 +69,8 @@ export interface TrendPoint {
   checkedAt: string;
   periodEnd: string;
   direction: string;
-  changePct: number;
+  /** TR28-A (M9): null when Google Trends had too little data to compare ('sparse' / 'unknown': the engine stores 0 then, never a change) */
+  changePct: number | null;
   peakDate: string;
   latest: number;
   average: number;
@@ -141,6 +146,8 @@ export interface TrackerSnapshot {
     losers: QueryChange[];
     newQueries: QueryChange[];
     lostQueries: QueryChange[];
+    /** TR28-A (M8): the clicks and impressions of the queries Search Console names (it withholds rare searches); absent from older reports */
+    named?: { clicks: number; impressions: number } | null;
   };
   ga4: {
     connected: boolean;
@@ -284,6 +291,9 @@ export interface RankingsData {
   /** CR17-I (F8): the searches checked on Google every week, by the one definition (shared/src/tracked-keywords.ts): ladder keywords +
    *  your own list, each once. The Overview's "of N keywords tracked" and Settings read this count. Absent from older servers. */
   tracked?: { total: number; fromLadders: number; fromYourList: number; line: string };
+  /** TR28-A (H4 / H14): the one board of positions (shared/src/tracked-keywords.ts rankBoardOf): its rows are the tracked keywords, each
+   *  search once with its freshest reading; the Overview, the Rankings page and the Pipeline count and list from it. Absent from older servers. */
+  board?: import('./tracked-keywords').RankBoard;
   /** G29: where the positions and the share of voice come from */
   lineage: Lineage[];
   /** P1 / B6 (2026-10-21): no page is written on its own before the author profile and the business facts are on file (readiness.ts);
@@ -1254,10 +1264,25 @@ export interface OverviewData {
   health: { latest: AuditPoint | null; series: { auditedAt: string; healthScore: number }[] };
   ai: { latest: AiRun | null; series: { checkedAt: string; mentionRate: number | null; citationRate: number; shareOfVoice: number | null }[] };
   backlinks: { latest: BacklinkSnapshot | null; series: { month: string; referringDomains: number; backlinks: number }[] };
-  rankings: { ladders: number; keywords: number; top3: number; top10: number; top50: number; movers: { keyword: string; from: number | null; to: number | null }[] };
+  rankings: {
+    ladders: number;
+    keywords: number;
+    top3: number;
+    top10: number;
+    top50: number;
+    /** TR28-A: the rest of the board (not in the top 50; never checked or no recent check). Absent from older servers. */
+    out?: number;
+    unknown?: number;
+    /** TR28-A (H14 / L5): moves of the latest weekly check only, with the one movement label ("entered the top 10") */
+    movers: { keyword: string; from: number | null; to: number | null; label?: string }[];
+  };
   content: { started: number; published: number; pendingPublish: number; /** R111: written drafts that failed the quality check (not counted in pendingPublish) */ needsFix?: number; pagesPerWeek: number; caseStudies: number };
   alerts: { open: number; checkinDue: boolean };
   recommendations: Recommendation[];
+  /** TR28-A (H3): the whole To do list's count and its High ones (the Recommendations page's figures); the list above is its top 6.
+   *  Absent from older servers. */
+  recommendationsTotal?: number;
+  recommendationsHigh?: number;
   reports: Report[];
 }
 

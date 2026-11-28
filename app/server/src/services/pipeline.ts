@@ -84,7 +84,7 @@ import { CADENCE, simulateCadence, type CadenceWeek } from './cadence';
 import { profileNeedsYou } from './readiness';
 import { aiPanelNeedsYou } from '@seo/shared';
 import { buildLadders, draftQa, failedPageRow, failedPageRequests, noPageRow, ladderAppSources, ladderNeedsYou, ladderReports, sortNeedsYou, type LadderBuild, type LadderSchedule, type SiteRun, type WaitingPage } from './ladders';
-import { loadBundle, recommendQueue, type SiteBundle } from './recommendations';
+import { loadBundle, overviewRankingsOf, recommendQueue, type SiteBundle } from './recommendations';
 import { todoRecommendations } from './recommendationStates';
 import { siteTasksOf } from './siteTasks';
 import { kiForRecs, kiNeedsYou } from './kiData';   // KI (2026-11-08, A1): its Needs-you items, On websites only
@@ -1001,7 +1001,8 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
   const ladderPages = x.rankings.ladders.reduce((t, l) => t + l.pages, 0);
   const ladderPublished = x.rankings.ladders.reduce((t, l) => t + l.published, 0);
   const strategy = recentReports.find((r) => r.stage === 'keyword_strategy');
-  const positions = [...x.rankings.keywords.map((k) => k.latestPosition), ...x.rankings.ladders.flatMap((l) => l.rungs.map((r) => r.latestPosition))].filter((p): p is number => p != null && p > 0);
+  // TR28-A (H4): the one board of positions (the Overview's and the Rankings page's): each tracked search once, its freshest reading
+  const board = overviewRankingsOf(x.rankings);
   const stages: PipelineStage[] = [
     {
       id: 'research',
@@ -1038,8 +1039,8 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       id: 'track',
       title: 'Track',
       state: active ? 'active' : 'waiting',
-      headline: positions.length ? `${positions.filter((p) => p <= 10).length} keywords in the top 10` : active ? 'Tracking every week' : 'Not tracked yet',
-      detail: `${x.rankings.keywords.length + ladderPages} keywords checked · Search Console ${gscNow(x.search.snapshot, x.settings.tracking).connected ? 'connected' : 'not connected'}`,
+      headline: board.top50 || board.out ? `${board.top10} keywords in the top 10` : active ? 'Tracking every week' : 'Not tracked yet',
+      detail: `${board.keywords} keywords checked · Search Console ${gscNow(x.search.snapshot, x.settings.tracking).connected ? 'connected' : 'not connected'}`,
       action: { label: 'Rankings', page: 'rankings' },
     },
     {
@@ -1107,7 +1108,8 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
     notChosen: week0.ladders.filter((l) => l.role === 'not_chosen').map((l) => l.id),
   };
   const month = new Date().toISOString().slice(0, 7);
-  const top10 = build.cards.reduce((t, c) => t + c.top10, 0);
+  // TR28-A (H4): the hero's "Keywords in the top 10" is the Overview's count (the one board), not a second sum over the ladder cards
+  const top10 = overviewRankingsOf(x.rankings).top10;
 
   // CR23 D9 / CR23-R2 M3: archived and deleted ladders write nothing and claim no search
   const inactiveLadders = new Set(settingsRows.filter((r) => ['archived', 'deleted'].includes(String(r.status ?? '').toLowerCase())).map((r) => String(r.ladder_id)));

@@ -291,7 +291,7 @@ export function rankCheckNote(i: {
   const how = `We check ${where}, desktop, not signed in; last checked ${dayText(last.checkedAt)}. Your own searches are personalised (your place, your history, your account), so they can show something else.`;
   const g = i.gsc;
   if (last.position === 0 && g && g.impressions > 0 && g.position != null && g.position > 0 && g.position <= 10)
-    return `Search Console shows this page at about #${oneDecimal(g.position)} on average (${g.impressions} ${g.impressions === 1 ? 'time' : 'times'} shown, every search and place, last 28 days), while our check of "${i.head}" did not find it in the top 50, because Search Console counts every search and place where Google showed the page and our check reads this one search in one place. ${how}`;
+    return `Search Console shows this page at an average position of ${oneDecimal(g.position)} (${g.impressions} ${g.impressions === 1 ? 'time' : 'times'} shown, every search and place, last 28 days), while our check of "${i.head}" did not find it in the top 50, because Search Console counts every search and place where Google showed the page and our check reads this one search in one place. ${how}`;
   return how;
 }
 

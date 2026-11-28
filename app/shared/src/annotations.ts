@@ -57,10 +57,15 @@ export function buildAnnotations(input: AnnotationInput): ChartAnnotation[] {
   const to = day(input.to);
   const out: ChartAnnotation[] = [];
 
+  const seenPublish = new Set<string>();
   for (const p of input.published ?? []) {
     const d = day(p.publishedAt);
     if (!d || !inWindow(from, to, d)) continue;
     const kw = (p.keyword ?? '').trim();
+    // TR28-A (L6): one page published once is one mark (techand.ai's "ms 365 erp" has two content-log rows for one publish on 2026-10-28)
+    const once = `${d}|${String(p.url ?? '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/+$/, '') || kw.toLowerCase()}`;
+    if (seenPublish.has(once)) continue;
+    seenPublish.add(once);
     out.push({
       kind: 'publish',
       date: d,

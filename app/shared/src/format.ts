@@ -60,3 +60,13 @@ export function safeJson<T>(s: string | null | undefined, fallback: T): T {
     return fallback;
   }
 }
+
+/**
+ * TR28-A (tester report 2026-11-28, L6): THE percent change every screen, report and alert shows: computed from the two totals (never the
+ * engine's whole-number delta, which made one change read +139.8% on the Overview and +140.0% on Search & traffic) and rounded once, to one
+ * decimal. Null when there is no base to compare with.
+ */
+export function changePct(current: number | null | undefined, previous: number | null | undefined): number | null {
+  const v = pctChange(current, previous);
+  return v == null ? null : Math.round(v * 10) / 10;
+}

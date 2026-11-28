@@ -194,7 +194,7 @@ export type QueueBand = 'blocking' | 'ranked' | 'unranked';
 
 export const BAND_NOTE: Record<QueueBand, string> = {
   blocking: 'Do these first: until they are done, nothing below can be measured on your own data.',
-  ranked: 'Ranked by what it is worth: impact x confidence / effort.',
+  ranked: 'High priority first, then ranked by what it is worth: impact x confidence / effort.',
   unranked: 'Worth doing, but we have no measured quantity to rank them by yet.',
 };
 
@@ -210,11 +210,27 @@ const BAND_RANK: Record<QueueBand, number> = { blocking: 0, ranked: 1, unranked:
  * The one order the whole app and every report must use: blocking first, then by value, then the unranked tail. Ties fall back to
  * the item's own id so the list does not reshuffle between loads.
  */
-export function queueOrder<T extends { id: string; score?: RecommendationScore }>(items: readonly T[]): T[] {
+/**
+ * TR28-A (tester report 2026-11-28, H3): the band an item is ORDERED in. An item whose badge is High while nothing measured ranks it (a
+ * written page that failed its check, an old page competing with its new one: urgent by a fact) was in the unranked tail, under every
+ * Medium and Low, so the Overview's "most urgent first" top 6 left out both High items of the AI services website. It now sits in the ranked
+ * band right after the ranked High items: no High is ever below a Medium or a Low.
+ */
+export function orderBandOf(item: { score?: RecommendationScore; priority?: string }): QueueBand {
+  const b = bandOf(item.score);
+  return b === 'unranked' && item.priority === 'high' ? 'ranked' : b;
+}
+const highFirst = (x: { priority?: string }) => (x.priority === 'high' ? 0 : 1);
+
+export function queueOrder<T extends { id: string; score?: RecommendationScore; priority?: string }>(items: readonly T[]): T[] {
   return [...items].sort((a, b) => {
-    const ba = BAND_RANK[bandOf(a.score)];
-    const bb = BAND_RANK[bandOf(b.score)];
+    const ba = BAND_RANK[orderBandOf(a)];
+    const bb = BAND_RANK[orderBandOf(b)];
     if (ba !== bb) return ba - bb;
+    // TR28-A (H3): within a band, the High badges first (a capped Medium never sits above a High), then by value
+    const ha = highFirst(a);
+    const hb = highFirst(b);
+    if (ha !== hb) return ha - hb;
     const va = a.score && a.score.ranked ? a.score.value : -1;
     const vb = b.score && b.score.ranked ? b.score.value : -1;
     if (va !== vb) return vb - va;
@@ -227,11 +243,11 @@ export function queueOrder<T extends { id: string; score?: RecommendationScore }
 }
 
 /** The queue split into its bands, in order, with the empty ones dropped. */
-export function queueBands<T extends { id: string; score?: RecommendationScore }>(items: readonly T[]): { band: QueueBand; note: string; items: T[] }[] {
+export function queueBands<T extends { id: string; score?: RecommendationScore; priority?: string }>(items: readonly T[]): { band: QueueBand; note: string; items: T[] }[] {
   const ordered = queueOrder(items);
   const out: { band: QueueBand; note: string; items: T[] }[] = [];
   for (const band of ['blocking', 'ranked', 'unranked'] as QueueBand[]) {
-    const got = ordered.filter((i) => bandOf(i.score) === band);
+    const got = ordered.filter((i) => orderBandOf(i) === band);
     if (got.length) out.push({ band, note: BAND_NOTE[band], items: got });
   }
   return out;
