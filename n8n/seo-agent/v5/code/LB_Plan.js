@@ -110,8 +110,8 @@ return list.slice(0, CONFIG.max_sites_per_run).map(s => {
   const pages = [];
   // R93: a page's title is its own title — the inventory's <title> / H1, else the menu text the site model read — never a search query.
   // A page whose title is not on record gets none (the writer then offers the brand as link text); the query stays its `keyword`.
-  const invTitle = new Map(invRows.filter(r => r.site_id === s.site_id || normD(r.url) === s.domain).map(r => [pathKey(r.url), String(r.title || r.h1 || '').trim()]));
-  for (const n of (site_model.nav_pages || [])) { const k = pathKey(SM.siteUrl(site_model, n.path || '/')); if (n.title && !invTitle.get(k)) invTitle.set(k, String(n.title)); }
+  const invTitle = new Map(invRows.filter(r => r.site_id === s.site_id || normD(r.url) === s.domain).map(r => [pathKey(r.url), LK.text(r.title || r.h1 || '')]));   // TR28-G H15: decoded (a stored <title> carries Buyer&#x27;s)
+  for (const n of (site_model.nav_pages || [])) { const k = pathKey(SM.siteUrl(site_model, n.path || '/')); if (n.title && !invTitle.get(k)) invTitle.set(k, LK.text(n.title)); }
   const realTitle = (u) => invTitle.get(pathKey(ourUrl(u))) || '';
   // CR17-E (195): what each address of ours answers (the Site Tracker's status, then Index coverage's read: its final address after
   // redirects and noindex). A redirect is followed to the page it lands on (or, when only "it redirects" is known, to the page of ours with

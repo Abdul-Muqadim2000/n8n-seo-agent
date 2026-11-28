@@ -74,7 +74,7 @@ for (const p of plans) {
   // 3. pages linking to a competitor's dead page (DataForSEO, monthly)
   let nBr = 0;
   dreqs.forEach((r, i) => { if (r.site_id !== p.site_id || (r.kind || 'broken') !== 'broken') return; const res = (((dresps[i] || {}).tasks || [])[0] || {}).result || []; const items = (res[0] || {}).items || [];
-    for (const it of items) { const d = LK.refKey(it.domain_from); if (nBr >= 10 || skipD(d) || known.has(d + '|broken') || out.some(o => o.json.prospect_domain === d)) continue; nBr++;
+    for (const it of items) { const d = LK.refKey(it.domain_from); if (nBr >= 10 || skipD(d) || known.has(d + '|broken') || out.some(o => o.json.prospect_domain === d) || !OK.webUrl(it.url_to)) continue; nBr++;   // TR28-G M34: a typo'd href (…/%22) is no dead page
       add('prospect', it.url_from, { prospect_domain: d, type: 'broken', dead_url: it.url_to || '', dead_anchor: String(it.anchor || '').slice(0, 120), competitor: r.competitor, rank: Number(it.domain_from_rank) || 0 }); } });
   // 4. listings evidence (monthly)
   if (p.due.listings) {

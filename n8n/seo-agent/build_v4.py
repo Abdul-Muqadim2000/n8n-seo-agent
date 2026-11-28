@@ -15491,3 +15491,24 @@ def _cr26fxv_checks():
     assert all(v < 15_500_000 for v in _sz.values()), 'section 211: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
     print('CR26 final round (section 211): a pair kept as two pages is never a redirect step; a page that needs a fix gets the fix, never a rewrite (Rank Tracker, cadence, Site Tracker); the plan keeps the live page; consolidation on every settle path; the client\'s "not a fit" never ages; sizes ' + str(_sz))
 _cr26fxv_checks()
+
+# =============================================================================
+# 220. LINK BUILDING AND BACKLINKS (TR28-G, tester report 2026-11-28): no HTML entity reaches a pitch (H15: LK.ent exported; our page
+#      titles decoded in LB Plan, OK.stripBrand, a stored link text decoded on save, LB Draft QA decodes every drafted subject / body);
+#      one rule for a link address (M34: OK.webUrl / OK.cleanHref in LB Second Requests and LB Page Requests; OK.topicPhrase for the
+#      "no page of yours covers their topic" quote); no mention from a short phrase or an OCR scan (M31: OK.brandIn in LB Assemble and
+#      Parse Backlinks), a resource page lists other sites (OK.RESOURCE_RE + outbound domains), a "... jobs | Michael Page" page is a job
+#      listing (LK JOB_TITLE); a first-line quote is a sentence (L22: OK.proseQuote) and one contact per address (OK.uniqContacts in
+#      OK.rankContacts). Harness: scenarios_tr28_g.js (TR28G1-TR28G4).
+# =============================================================================
+def _tr28g_checks():
+    import json as _j220
+    ok_src, lk_src = _rd0('code/_outreach_kit.js'), _rd0('code/_link_kit.js')
+    assert 'personNote, text, ent, attr,' in lk_src and 'cleanHref, webUrl, topicPhrase, brandIn, proseQuote, uniqContacts, RESOURCE_RE, isResourcePage };' in ok_src, 'section 220: the kits do not export the TR28-G rules'
+    for f, needle in (('SEO_Agent_Link_Builder.json', 'OK.webUrl(href)'), ('SEO_Agent_Link_Builder.json', 'OK.proseQuote(s)'), ('SEO_Agent_Link_Builder.json', 'const clean = (t, n) => LK.ent(t)'),
+                      ('SEO_Agent_Backlink_Monitor.json', 'OK.brandIn(v.context, brandNames, p.domain)')):
+        assert needle in open(os.path.join(HERE0, 'workflows', f), encoding='utf-8').read().replace('\\"', '"'), 'section 220: ' + f + ' lacks ' + needle
+    _sz = {f: os.path.getsize(os.path.join(HERE0, 'workflows', f)) for f in ('SEO_Agent_v4.json', 'SEO_Agent_Keyword_Intelligence.json')}
+    assert all(v < 15_500_000 for v in _sz.values()), 'section 220: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
+    print('TR28-G (section 220): no HTML entity in a pitch, one link-address rule, no false mention / non-resource / jobs prospect, sentences as quotes, one contact per address')
+_tr28g_checks()
