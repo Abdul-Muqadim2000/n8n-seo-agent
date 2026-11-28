@@ -96,7 +96,7 @@ describe.skipIf(!DB)('crawler logs against Postgres', () => {
       await sql`insert into sessions (id, user_id, expires_at) values (${sha256(token)}, ${uid}, now() + interval '1 day')`;
     }
     apiKey = 'asc_' + 'A'.repeat(43);
-    await sql`insert into api_keys (org_id, name, prefix, token_hash, scopes) values (${ids.orgA}, 'test', ${apiKey.slice(0, 12)}, ${sha256(apiKey)}, ${JSON.stringify(['read'])}::jsonb)`;
+    await sql`insert into api_keys (org_id, name, prefix, token_hash, scopes, created_by) values (${ids.orgA}, 'test', ${apiKey.slice(0, 12)}, ${sha256(apiKey)}, ${JSON.stringify(['read'])}::jsonb, ${ids.owner})`;
     inventory.length = 0;
     inventory.push(
       { site_id: 'site_techand-example', url: 'https://www.techand.example/services/ai-consulting/', title: 'AI consulting', h1: '', source: 'sitemap', lastmod: '', queries_json: '[]', updated_at: '', clicks: 50, impressions: 900 } as SitePageRow,

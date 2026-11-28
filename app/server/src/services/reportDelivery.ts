@@ -22,6 +22,7 @@ import {
 } from '@seo/shared';
 import { config } from '../config';
 import { db, schema } from '../db';
+import { outbound, safeError } from '../lib/netGuard';
 import type { OrgRow, ReportDeliveryRow, ReportRow } from '../db/schema';
 import { badRequest } from '../lib/errors';
 import { seal, secretsReady, unseal } from '../lib/secretBox';
@@ -184,7 +185,10 @@ export interface SendOutcome {
   error: string;
 }
 
-async function sendWebhook(org: OrgRow, s: DeliverySettings, payload: DeliveryPayload): Promise<SendOutcome> {
+/** LR28-B: through the server's one SSRF guard (lib/netGuard.ts `outbound`): the address connected to must be public (checked at
+ *  connect time, so DNS rebinding cannot reach the VM's own network), and a redirect is an answer, never followed. Before, a raw
+ *  `fetch` checked only the typed address when it was saved and followed redirects (a 307 keeps the POST and its body). */
+export async function sendWebhook(org: Pick<OrgRow, 'deliveryWebhookSecret'>, s: DeliverySettings, payload: DeliveryPayload): Promise<SendOutcome> {
   const host = (s.webhook.url.match(/^https?:\/\/([^/]+)/i) ?? ['', s.webhook.url])[1]!;
   const body = JSON.stringify(deliveryWebhookBody(payload));
   const timestamp = String(Date.now());
@@ -192,11 +196,11 @@ async function sendWebhook(org: OrgRow, s: DeliverySettings, payload: DeliveryPa
   const headers: Record<string, string> = { 'content-type': 'application/json', [DELIVERY.timestampHeader]: timestamp };
   if (secret) headers[DELIVERY.signatureHeader] = signBody(secret, timestamp, body);
   try {
-    const res = await fetch(s.webhook.url, { method: 'POST', headers, body, signal: AbortSignal.timeout(20_000) });
-    if (!res.ok) return { channel: 'webhook', ok: false, target: host, error: `The webhook answered ${res.status}` };
+    const res = await outbound({ url: s.webhook.url, method: 'POST', headers, body, timeoutMs: 20_000, maxBytes: 64 * 1024 });
+    if (res.status < 200 || res.status > 299) return { channel: 'webhook', ok: false, target: host, error: `The webhook answered ${res.status}` };
     return { channel: 'webhook', ok: true, target: host, error: '' };
   } catch (err) {
-    return { channel: 'webhook', ok: false, target: host, error: String((err as Error).message || err).slice(0, 200) };
+    return { channel: 'webhook', ok: false, target: host, error: safeError(err).slice(0, 200) };
   }
 }
 

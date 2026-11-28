@@ -217,7 +217,9 @@ export async function loadCycleRows(site: Pick<SiteRow, 'domain'>, opts: { fresh
 
 /** GET .../cycle. An engine that cannot be read degrades to the app's own anchor (the view says `known: false`). */
 export async function loadSiteCycle(site: SiteRow, role: Role, now = Date.now()): Promise<SiteCycleView> {
-  const r = await loadCycleRows(site).catch(() => ({ row: null, jobs: [] as CycleJobRow[] }));
+  // LR28-B (L1): the engine's rows are keyed by domain; an unverified website (another company may hold the same domain verified)
+  // reads none of them, like every other engine read of the app (requireVerified)
+  const r = site.verifiedAt ? await loadCycleRows(site).catch(() => ({ row: null, jobs: [] as CycleJobRow[] })) : { row: null, jobs: [] as CycleJobRow[] };
   return siteCycleView(site, r.row, r.jobs, now, role);
 }
 

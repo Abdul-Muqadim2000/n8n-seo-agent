@@ -98,3 +98,36 @@ describe('the body that goes over the wire', () => {
     expect(deliveryDecision({ stage: 'content', status: 'completed', payload: { qa_not_ready: true } }).deliver).toBe(false);
   });
 });
+
+describe('LR28-B: the report webhook goes through the SSRF guard', async () => {
+  const { transport } = await import('../src/lib/netGuard');
+  const { sendWebhook } = await import('../src/services/reportDelivery');
+  const payload: DeliveryPayload = { company: 'Northwind', kind: 'each', generatedAt: '2026-11-28T00:00:00Z', reports: [], held: [] };
+  const settings = (url: string) => settingsOf({ deliverySettings: { frequency: 'each', webhook: { enabled: true, url } }, deliveryWebhookSecret: '' });
+  it('posts through the guarded transport (connect-time address check), never a raw fetch', async () => {
+    const real = transport.send;
+    const calls: string[] = [];
+    transport.send = async (r) => (calls.push(`${r.method} ${r.url}`), { status: 204, headers: {}, text: '' });
+    const fetchSpy = globalThis.fetch;
+    globalThis.fetch = (async () => { throw new Error('raw fetch used'); }) as typeof fetch;
+    try {
+      const out = await sendWebhook({ deliveryWebhookSecret: '' }, settings('https://hooks.example.com/x'), payload);
+      expect(out).toMatchObject({ ok: true, channel: 'webhook' });
+      expect(calls).toEqual(['POST https://hooks.example.com/x']);
+    } finally {
+      transport.send = real;
+      globalThis.fetch = fetchSpy;
+    }
+  });
+  it('a redirect is an answer (not followed), and a refused address is a failed delivery', async () => {
+    const real = transport.send;
+    try {
+      transport.send = async () => ({ status: 307, headers: { location: 'http://169.254.169.254/' }, text: '' });
+      expect(await sendWebhook({ deliveryWebhookSecret: '' }, settings('https://hooks.example.com/x'), payload)).toMatchObject({ ok: false, error: 'The webhook answered 307' });
+    } finally {
+      transport.send = real;
+    }
+    const refused = await sendWebhook({ deliveryWebhookSecret: '' }, { ...settings('https://hooks.example.com/x'), webhook: { enabled: true, url: 'https://10.0.0.5/x', hasSecret: false } }, payload);
+    expect(refused.ok).toBe(false);
+  });
+});

@@ -27,6 +27,8 @@ export async function meRoutes(app: FastifyInstance) {
   app.post('/api/me/password', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
     const user = requireUser(req);
     const body = parse(changePasswordSchema, req.body);
+    // LR28-B (L4): a first password (a Google / SSO account) adds a permanent way in: it needs a fresh sign-in, as other security changes do
+    if (!user.passwordHash) await requireRecentAuth(req);
     if (user.passwordHash && !(await verifyPassword(user.passwordHash, body.currentPassword)))
       throw badRequest('Your current password is not correct.', { currentPassword: 'Not correct' });
     await db.update(schema.users).set({ passwordHash: await hashPassword(body.newPassword) }).where(eq(schema.users.id, user.id));
