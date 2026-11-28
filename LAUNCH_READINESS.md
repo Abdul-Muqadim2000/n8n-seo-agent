@@ -232,7 +232,7 @@ All of these were fixed and verified by the reviewer's re-run of its own probes.
 | Check | Result |
 |---|---|
 | Engine build (`build_v4.py`) | exit 0, all section asserts pass (212-214 included); main workflow 15,373,581 B, KI 14.26 MB |
-| Engine harness, full | **21375 passed, 1 failed** at 01:34 UTC. The failure is S51 P34-5, the documented 00:00-03:00 UTC time-of-day check that fails on every build (baseline 23:18 UTC before any change: 21223 / 0). Clean re-run after 03:00 UTC: see the line below |
+| Engine harness, full | **21376 passed, 0 failed** at 03:06 UTC on a5f53687 (baseline before any change: 21223 / 0). An earlier run at 01:34 UTC had 1 failure, S51 P34-5, the documented 00:00-03:00 UTC time-of-day check; it passes outside that window |
 | Typecheck (shared, server, web) | 0 errors |
 | App tests | shared 1935 / 1935, web 506 / 506, server 2424 passed + 46 skipped (suites that need a real Postgres) |
 | Web build | exit 0 |
