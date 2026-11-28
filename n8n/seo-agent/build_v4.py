@@ -15558,3 +15558,24 @@ def _tr28f_checks():
     assert 'else byKey.get(c.key).more.push(r);' in _rd0('code/_page_watch.js') and 'for (const r of [e.row, ...(e.more || [])])' in _rd0('code/_page_watch.js'), 'section 219: closing a Page Watch condition leaves its older rows open (L23)'
     print('TR28-F (section 219): Index coverage never asks to redirect a page into its -2 copy (' + str(n) + ' nodes); no host split for a working redirect; one condition closes all its alert rows; sizes ' + str(_sz))
 _tr28f_checks()
+# TR28-E (tester report 2026-11-28, agent E, build section 218; ~/seo-agent-secrets/tester-report-2026-11-28/HANDOFF_E.md):
+#   M15 the labels AI answers use ("Fixed-price", "Human-in-the-loop", "Banking", "Typical Ongoing Operating Expenses", "Common Engagement
+#       Models", "Implementation Success") are refused as names (AIE.junkName, HEADING_WORDS in _ai_entities.js); the purge
+#       fix_ai_entities_cache.py reads the same words. Harness TR28E1-TR28E2.
+# =============================================================================
+def _tr28e_checks():
+    import json as _j218
+    def _wf(f):
+        d = _j218.load(open(os.path.join(HERE0, 'workflows', f), encoding='utf-8'))
+        return d[0] if isinstance(d, list) else d
+    kit = _rd0('code/_ai_entities.js')
+    assert "'fixed time material human loop banking procurement communication" in kit, 'section 218: the TR28-E label words left HEADING_WORDS'
+    w = _wf('SEO_Agent_AI_Visibility.json')
+    pa = [n for n in w['nodes'] if n['name'] == 'Parse AI Answers']
+    assert pa and 'banking procurement communication' in pa[0]['parameters']['jsCode'], 'section 218: Parse AI Answers does not inline the TR28-E label words'
+    _sz = {f: os.path.getsize(os.path.join(HERE0, 'workflows', f)) for f in ('SEO_Agent_v4.json', 'SEO_Agent_AI_Visibility.json', 'SEO_Agent_AI_Pulse.json', 'SEO_Agent_AI_Pilot.json')}
+    assert all(v < 15_500_000 for v in _sz.values()), 'section 218: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
+    am = [n for n in w['nodes'] if n['name'] == 'AI Metrics']
+    assert am and "(it.engines.length === 1 ? ' states this' : ' state this')" in am[0]['parameters']['jsCode'], 'section 218 (TR28 L2): one engine "state this" again'
+    print('TR28-E (section 218): labels AI answers use are never competitors (HEADING_WORDS); sizes ' + str(_sz))
+_tr28e_checks()

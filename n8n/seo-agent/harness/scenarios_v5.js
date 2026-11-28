@@ -19853,5 +19853,6 @@ await require('./scenarios_tr28_k')({ H, run, mock, store, guard, reset, begin }
 await require('./scenarios_tr28_a')({ H, run, mock, store, guard, reset, begin });   // TR28A1 (tester report 2026-11-28, agent A): tracked query rows keep the previous 28 days' impressions (no false "new" query)
 await require('./scenarios_tr28_g')({ H, run, mock, store, guard, reset, begin });   // TR28G1-TR28G4 (tester report 2026-11-28, agent G, section 220): no HTML entity in a pitch, one link-address rule, no false mention / non-resource / jobs prospect, sentences as quotes, one contact per address
 await require('./scenarios_tr28_f')({ H, run, mock, store, guard, reset, begin });   // TR28F1.. (tester report 2026-11-28, agent F, section 219): redirect advice never loops (an improvement stored at a -2 copy is no "redirect this page there")
+await require('./scenarios_tr28_e')({ H, run, mock, store, guard, reset, begin });   // TR28E1-TR28E2 (tester report 2026-11-28, agent E, M15, section 218): labels AI answers use (engagement models, budget lines, governance terms) are never competitors; real businesses kept
 H.report();
 })();

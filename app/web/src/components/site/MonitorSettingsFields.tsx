@@ -264,7 +264,7 @@ export function MonitorSettingsFields({
                   <Field label="Pulse sampling">
                     {(p) => (
                       <Select {...p} value={value.aiPulseMode} onChange={(e) => set({ aiPulseMode: e.target.value as MonitorSettings['aiPulseMode'] })}>
-                        <option value="auto">Automatic (rotating sample above 50 questions)</option>
+                        <option value="auto">Automatic (every question each morning; a rotating sample from 50 questions up)</option>
                         <option value="sample">Rotating sample</option>
                         <option value="full">Every question every morning (as far as one morning allows)</option>
                       </Select>

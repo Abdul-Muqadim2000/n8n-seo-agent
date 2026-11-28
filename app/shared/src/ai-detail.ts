@@ -205,7 +205,7 @@ export interface AiSovPanel {
   set: string[];
   othersShare: number | null;
   /** `position`: the brand's average place in the answers that name it (when the engine sends it) */
-  byEntity: { id: string; name: string; share: number | null; n: number; position: number | null }[];
+  byEntity: { id: string; name: string; share: number | null; n: number; position: number | null; /** TR28-E: the client's own entity (the engine's `self`) */ self?: boolean }[];
   denominators: { allAnswers: number | null; answersNamingAnyBrand: number | null };
   namedOfBrandedRate: number | null;
 }
@@ -216,7 +216,7 @@ export function parseAiSov(v: unknown): AiSovPanel | null {
   return {
     set: list(x.set).map(str).filter(Boolean),
     othersShare: num(x.others_share),
-    byEntity: list(x.by_entity).map((o0) => { const o = rec(o0); return { id: str(o.id), name: str(o.name) || str(o.id), share: num(o.share), n: int0(o.n), position: num(o.avg_position ?? o.position) }; }).filter((e) => e.id || e.name),
+    byEntity: list(x.by_entity).map((o0) => { const o = rec(o0); return { id: str(o.id), name: str(o.name) || str(o.id), share: num(o.share), n: int0(o.n), position: num(o.avg_position ?? o.position), ...(bool(o.self) ? { self: true } : {}) }; }).filter((e) => e.id || e.name),
     denominators: { allAnswers: num(d.all_answers), answersNamingAnyBrand: num(d.answers_naming_any_brand) },
     namedOfBrandedRate: num(x.named_of_branded_rate),
   };
@@ -473,9 +473,52 @@ export function aiEngineRatesOf(enginesJson: unknown): AiEngineRate[] {
 }
 
 /** One brand's share of voice in one run: from sov_json (a fixed set) when the row has it, else competitors_json (every brand named). */
-export interface AiSovPoint { id: string; name: string; share: number | null; n: number }
+export interface AiSovPoint { id: string; name: string; share: number | null; n: number; /** TR28-E: the client's own entity */ self?: boolean }
 export function aiSovOf(sovJson: unknown, competitorsJson: unknown): { basis: 'set' | 'all'; brands: AiSovPoint[] } {
   const s = parseAiSov(sovJson);
-  if (s && s.byEntity.length) return { basis: 'set', brands: s.byEntity.map((e) => ({ id: e.id || e.name, name: e.name, share: e.share, n: e.n })) };
+  if (s && s.byEntity.length) return { basis: 'set', brands: s.byEntity.map((e) => ({ id: e.id || e.name, name: e.name, share: e.share, n: e.n, ...(e.self ? { self: true } : {}) })) };
   return { basis: 'all', brands: list(aiJson(competitorsJson)).map((c0) => { const c = rec(c0); return { id: str(c.domain), name: str(c.domain), share: num(c.share), n: int0(c.mentions) }; }).filter((b) => b.id) };
+}
+
+// ---------------- TR28-E (tester report 2026-11-28, H10): one share-of-voice bar list ----------------
+
+/** One bar of the share-of-voice chart: the brand, its share in percent, the answers naming it; `you` marks the client's own row. */
+export interface AiSovBar { label: string; value: number; sub: string; you: boolean }
+/** The client's own brand in a share-of-voice list: the engine's `self` mark, or its id or name is the website's domain (older rows). */
+export function aiIsSelfBrand(b: { id?: string; name?: string; self?: boolean }, domain: string): boolean {
+  const host = (x: string | undefined) => String(x ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+  const d = host(domain);
+  return !!b.self || (!!d && (host(b.id) === d || host(b.name) === d));
+}
+/**
+ * The share-of-voice bars of a run's fixed set: every brand of the set once, the client once (labelled with its domain, from the set's own
+ * row when the engine sent one, else the run's figure), and every other brand as one group. The engine's shares of one run add up to 100%
+ * (set + others); the client is never added twice (the engine names it "Tech&", the page knew it as "techand.ai": 101% before TR28-E).
+ */
+export function aiSovBars(sov: AiSovPanel, domain: string, ownShare: number | null): AiSovBar[] {
+  const self = sov.byEntity.find((e) => aiIsSelfBrand(e, domain));
+  const bars: AiSovBar[] = sov.byEntity
+    .filter((e) => e !== self && e.share != null)
+    .map((e) => ({ label: e.name, value: e.share!, sub: `${e.n}${e.position != null ? ` · avg place ${e.position.toFixed(1)}` : ''}`, you: false }));
+  const own = self?.share ?? ownShare;
+  if (own != null) bars.push({ label: domain, value: own, sub: self ? `${self.n}${self.position != null ? ` · avg place ${self.position.toFixed(1)}` : ''}` : '', you: true });
+  if (sov.othersShare != null) bars.push({ label: 'Every other brand', value: sov.othersShare, sub: '', you: false });
+  return bars.sort((a, b) => b.value - a.value);
+}
+/** The other brands of a share-of-voice list (the client left out, however the engine spelled it): the trend lines, the alert rules. */
+export const aiSovRivals = <T extends { id?: string; name?: string; self?: boolean }>(brands: readonly T[], domain: string): T[] => brands.filter((b) => !aiIsSelfBrand(b, domain));
+/**
+ * TR28-E (L20): a local card's business name as people read it. The engine keeps the card's title, cut at 100 characters ("Business
+ * Experts MEA LLC - Microsoft Dynamics Partner in UAE | Microsoft Business Solution Partner i"): the name is the part before the first
+ * " - ", " | ", a spaced long dash or ": " when that part is a name of its own (3+ characters); the full title stays for the tooltip.
+ */
+export function aiLocalName(title: string): string {
+  const t = String(title ?? '').replace(/\s+/g, ' ').trim();
+  const m = t.match(/^(.{3,}?)(?:\s+[-|–—]\s+|:\s+)/);
+  return m ? m[1].trim() : t;
+}
+/** TR28-E (L20): the local-card line in words: answers that showed cards (never "cards"), and how many of those showed you. */
+export function aiLocalCardsText(l: NonNullable<AiAdsLocalPanel['local']>): string {
+  if (!l.seenN) return `No local business cards in ${l.answersN} ${l.answersN === 1 ? 'answer' : 'answers'}`;
+  return `Local business cards in ${l.seenN} of ${l.answersN} answers; you were on ${l.ownN ? `${l.ownN} of them` : 'none of them'}. The businesses on those cards:`;
 }

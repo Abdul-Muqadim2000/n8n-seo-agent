@@ -513,7 +513,7 @@ export function AiPulseReport({ report }: { report: ReportDetail }) {
           </ul>
         </Block>
       )}
-      <p className="text-xs text-ink-3">The AI pulse asks your tracked questions on the mornings between weekly runs (above 50 questions, a rotating sample each morning so every question is asked a few times a week); the next weekly AI visibility report adds these answers to its figures. A message is sent only when a change is beyond normal answer-to-answer variation.</p>
+      <p className="text-xs text-ink-3">The AI pulse asks your tracked questions on the mornings between weekly runs (every question each morning; from 50 questions up, a rotating sample so every question is asked a few times a week); the next weekly AI visibility report adds these answers to its figures. A message is sent only when a change is beyond normal answer-to-answer variation.</p>
       <CreditsCard p={p} />
     </Stagger>
   );
