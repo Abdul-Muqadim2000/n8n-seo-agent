@@ -2606,7 +2606,8 @@ SP.searchHolder = (o) => {
   const seen = new Set(); const imK = key(x.improving);
   const add = (url, title, plain, weighted) => { const k = key(url); if (!k || seen.has(k)) return; seen.add(k);
     if (isHome(url) || SP.liveOf(url, ctx).live === false || SP.copyOf(url, pages)) return;
-    if (k !== imK) { const mr = SP.mayRefresh(url, kw, { ...own, market: S(x.market) }); if (!mr.ok && ['other_search', 'other_market'].includes(mr.how)) { out.other_search.push({ url: S(url), search: mr.owner ? S(mr.owner.search) : '' }); return; } }
+    // a page another search owns is not a page of this search, the page this run was sent to included (the plan then refuses it anyway: techand log 71)
+    { const mr = SP.mayRefresh(url, kw, { ...own, market: S(x.market) }); if (!mr.ok && ['other_search', 'other_market'].includes(mr.how)) { out.other_search.push({ url: S(url), search: mr.owner ? S(mr.owner.search) : '' }); return; } }
     out.candidates.push({ url: S(url), title: S(title), impressions: imp(url), indexed: idx(url) === 1, planned: planned.has(k), plain: Number(plain) || 0, weighted: Number(weighted) || 0, improving: k === imK }); };
   if (S(x.improving)) add(x.improving, '', 0, 0);
   for (const t of arr(x.targets)) add(t.url, t.title, t.keyword_words_shared_pct, t.weighted_pct);
