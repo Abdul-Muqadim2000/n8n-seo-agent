@@ -1,0 +1,2164 @@
+{
+"now": "2026-11-28T08:00:00.000Z",
+"rate": 60,
+"sites": [
+{
+"domain": "site-d.example",
+"autopilotLevel": 2,
+"blogsPerWeek": 2,
+"since": "2026-10-23T11:38:39.311Z",
+"monitors": {
+"ai_visibility": true,
+"ai_engines": "chatgpt, perplexity, gemini, claude, ai_overview, ai_mode",
+"ai_prompts_max": 10,
+"backlinks": true,
+"audit_monthly": true,
+"audit_pages": 200,
+"audit_js": false,
+"ai_pulse": true,
+"ai_growth": true,
+"ai_pages_month": 2,
+"link_builder": true,
+"ai_pulse_mode": "",
+"ai_pulse_per_week": null,
+"ai_claude_weekly": false,
+"ai_pulse_engines": "",
+"ai_persona_context": false,
+"ai_fanout_check": null,
+"ai_demand_market": false,
+"ai_pulse_scope": "focus",
+"ki_mode": "on",
+"ki_refresh": null,
+"domain": "site-d.example"
+},
+"ladders": [
+{
+"ladder_id": "74d35ce9e8ee",
+"keyword": "k1",
+"status": "published",
+"chosen_by": "client_typed",
+"domain": "site-d.example"
+},
+{
+"ladder_id": "74d35ce9e8ee",
+"keyword": "k2",
+"status": "published",
+"chosen_by": "client_typed",
+"domain": "site-d.example"
+},
+{
+"ladder_id": "a2d69d3dc0f6",
+"keyword": "k3",
+"status": "published",
+"chosen_by": "client_typed",
+"domain": "site-d.example"
+},
+{
+"ladder_id": "a2d69d3dc0f6",
+"keyword": "k4",
+"status": "published",
+"chosen_by": "client_typed",
+"domain": "site-d.example"
+},
+{
+"ladder_id": "a2d69d3dc0f6",
+"keyword": "k5",
+"status": "merged",
+"chosen_by": "client_typed",
+"domain": "site-d.example"
+},
+{
+"ladder_id": "a2d69d3dc0f6",
+"keyword": "k6",
+"status": "published",
+"chosen_by": "client_typed",
+"domain": "site-d.example"
+},
+{
+"ladder_id": "207b192820c1",
+"keyword": "k7",
+"status": "planned",
+"chosen_by": "client_picked",
+"domain": "site-d.example"
+},
+{
+"ladder_id": "207b192820c1",
+"keyword": "k8",
+"status": "planned",
+"chosen_by": "client_picked",
+"domain": "site-d.example"
+},
+{
+"ladder_id": "207b192820c1",
+"keyword": "k9",
+"status": "planned",
+"chosen_by": "client_picked",
+"domain": "site-d.example"
+},
+{
+"ladder_id": "207b192820c1",
+"keyword": "k10",
+"status": "published",
+"chosen_by": "client_picked",
+"domain": "site-d.example"
+}
+],
+"settings": [
+{
+"ladder_id": "74d35ce9e8ee",
+"mode": "auto",
+"status": "archived",
+"chosen_by": "client_typed",
+"autopilot_level": null,
+"max_active": null,
+"max_waiting": null,
+"opportunities": "",
+"domain": "site-d.example"
+},
+{
+"ladder_id": "a2d69d3dc0f6",
+"mode": "auto",
+"status": "active",
+"chosen_by": "client_typed",
+"autopilot_level": null,
+"max_active": null,
+"max_waiting": null,
+"opportunities": "",
+"domain": "site-d.example"
+},
+{
+"ladder_id": "207b192820c1",
+"mode": "auto",
+"status": "active",
+"chosen_by": "client_picked",
+"autopilot_level": null,
+"max_active": null,
+"max_waiting": null,
+"opportunities": "",
+"domain": "site-d.example"
+}
+],
+"entries": [
+{
+"at": "2026-10-23T11:18:08Z",
+"credits": -3.56,
+"origin": "on_demand",
+"mode": "keyword_check",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": null,
+"id": "36e666fed4a8"
+},
+{
+"at": "2026-10-23T11:41:17Z",
+"credits": -3.56,
+"origin": "on_demand",
+"mode": "keyword_check",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": null,
+"id": "11c7103add79"
+},
+{
+"at": "2026-10-23T11:53:12Z",
+"credits": -1.64,
+"origin": "on_demand",
+"mode": "keyword_check",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": null,
+"id": "54bc3ebb9e12"
+},
+{
+"at": "2026-10-25T19:55:46Z",
+"credits": -26.72,
+"origin": "autopilot",
+"mode": "backlinks",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "71c09fc744fd",
+"id": "1c27ffc40a82"
+},
+{
+"at": "2026-10-25T19:59:14Z",
+"credits": -1.73,
+"origin": "autopilot",
+"mode": "site_tracker",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "74f4cb3d528a",
+"id": "3c1ea7f1447e"
+},
+{
+"at": "2026-10-25T20:15:03Z",
+"credits": -0.83,
+"origin": "autopilot",
+"mode": "link_builder",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "af91eb860c85",
+"id": "b039b7cdfb4c"
+},
+{
+"at": "2026-10-26T07:43:47Z",
+"credits": -3.56,
+"origin": "on_demand",
+"mode": "keyword_check",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": null,
+"id": "bab6d1de0e77"
+},
+{
+"at": "2026-10-26T07:42:13Z",
+"credits": -2.12,
+"origin": "on_demand",
+"mode": "keyword_check",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": null,
+"id": "3e1ede2d69ff"
+},
+{
+"at": "2026-10-26T12:18:41Z",
+"credits": -1.27,
+"origin": "on_demand",
+"mode": "audit",
+"domain": "site-d.example",
+"runId": "9203b84ee371",
+"engineRunId": "9a4422c533aa",
+"id": "2a59b91e6577"
+},
+{
+"at": "2026-10-26T14:40:34Z",
+"credits": -3.56,
+"origin": "on_demand",
+"mode": "keyword_check",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": null,
+"id": "30ff7d7d81c2"
+},
+{
+"at": "2026-10-26T14:37:35Z",
+"credits": -3.08,
+"origin": "on_demand",
+"mode": "keyword_check",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": null,
+"id": "92992a5e3574"
+},
+{
+"at": "2026-10-26T14:37:55Z",
+"credits": -3.08,
+"origin": "on_demand",
+"mode": "keyword_check",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": null,
+"id": "29271ebd4630"
+},
+{
+"at": "2026-10-26T14:40:11Z",
+"credits": -2.12,
+"origin": "on_demand",
+"mode": "keyword_check",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": null,
+"id": "537ebab8c0c6"
+},
+{
+"at": "2026-10-26T14:48:34Z",
+"credits": -19.93,
+"origin": "on_demand",
+"mode": "ladder",
+"domain": "site-d.example",
+"runId": "866ce7911a57",
+"engineRunId": "4428b1e69284",
+"id": "cf7d2260cd75"
+},
+{
+"at": "2026-10-26T15:06:44Z",
+"credits": -52.22,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": "866ce7911a57",
+"engineRunId": "c93fa7d87ccc",
+"id": "b9aca0b953c1"
+},
+{
+"at": "2026-10-27T10:30:48Z",
+"credits": -20.14,
+"origin": "autopilot",
+"mode": "ai_visibility",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "d5aff100962e",
+"id": "72fe087af396"
+},
+{
+"at": "2026-10-28T10:33:59Z",
+"credits": -1.16,
+"origin": "on_demand",
+"mode": "audit",
+"domain": "site-d.example",
+"runId": "4a2073125384",
+"engineRunId": "6e3321a7265d",
+"id": "2a5e23128cdb"
+},
+{
+"at": "2026-10-30T01:13:31Z",
+"credits": -2.76,
+"origin": "autopilot",
+"mode": "rank_tracker",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "7e3af3681e29",
+"id": "26f557985017"
+},
+{
+"at": "2026-10-30T01:06:16Z",
+"credits": -31.94,
+"origin": "autopilot",
+"mode": "ai_visibility",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "493cba98108f",
+"id": "a462eb16bff5"
+},
+{
+"at": "2026-10-30T01:18:49Z",
+"credits": -1.31,
+"origin": "autopilot",
+"mode": "site_tracker",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "49246fceeab4",
+"id": "1ee2af4d0f1e"
+},
+{
+"at": "2026-10-30T01:34:01Z",
+"credits": -1.39,
+"origin": "autopilot",
+"mode": "link_builder",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "fc077d171c31",
+"id": "f09e7b958772"
+},
+{
+"at": "2026-10-30T01:46:46Z",
+"credits": -75.34,
+"origin": "autopilot",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "4b7f042c50de",
+"id": "44ab01502bbc"
+},
+{
+"at": "2026-10-30T02:35:13Z",
+"credits": -4.57,
+"origin": "autopilot",
+"mode": "page_finalize",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "bdb4c519f1fc",
+"id": "e9ea1d07afea"
+},
+{
+"at": "2026-10-30T02:35:12Z",
+"credits": -3.57,
+"origin": "on_demand",
+"mode": "finalize",
+"domain": "site-d.example",
+"runId": "a77294324d15",
+"engineRunId": null,
+"id": "eaca9a408074"
+},
+{
+"at": "2026-10-30T09:32:54Z",
+"credits": -5.85,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": "b61da1770a55",
+"engineRunId": "1af4e37a1d4e",
+"id": "ab600f87f1a2"
+},
+{
+"at": "2026-11-02T10:07:38Z",
+"credits": -60.7,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": "a732c4dc81cc",
+"engineRunId": "f2578b9be185",
+"id": "28d72327dd8f"
+},
+{
+"at": "2026-11-02T10:23:25Z",
+"credits": -0.94,
+"origin": "autopilot",
+"mode": "page_finalize",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "cd792e4663ed",
+"id": "1ce6bd9def49"
+},
+{
+"at": "2026-11-02T10:23:24Z",
+"credits": -0.73,
+"origin": "on_demand",
+"mode": "finalize",
+"domain": "site-d.example",
+"runId": "2708500a213b",
+"engineRunId": null,
+"id": "4793a8fcd46b"
+},
+{
+"at": "2026-11-02T11:55:08Z",
+"credits": -56.0,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": "ee24694aada8",
+"engineRunId": "a4e3f485e002",
+"id": "2753adac9fab"
+},
+{
+"at": "2026-11-02T12:32:53Z",
+"credits": -0.73,
+"origin": "autopilot",
+"mode": "page_finalize",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "1b074d8af03e",
+"id": "c16ad554f44f"
+},
+{
+"at": "2026-11-02T12:32:53Z",
+"credits": -0.53,
+"origin": "on_demand",
+"mode": "finalize",
+"domain": "site-d.example",
+"runId": "8c8bd81a240b",
+"engineRunId": null,
+"id": "432b2891bd6e"
+},
+{
+"at": "2026-11-02T17:28:19Z",
+"credits": -63.42,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": "585c46157e20",
+"engineRunId": "d20a0c9bc799",
+"id": "1e461c8a43c4"
+},
+{
+"at": "2026-11-03T07:58:46Z",
+"credits": -0.67,
+"origin": "autopilot",
+"mode": "page_finalize",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "848ddcb9ba38",
+"id": "686ddd50c800"
+},
+{
+"at": "2026-11-03T07:58:46Z",
+"credits": -0.47,
+"origin": "on_demand",
+"mode": "finalize",
+"domain": "site-d.example",
+"runId": "6e6b4dd1e10e",
+"engineRunId": null,
+"id": "a79f0d8e9ddd"
+},
+{
+"at": "2026-11-03T11:36:44Z",
+"credits": -70.55,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": "286e76ac4efc",
+"engineRunId": "ebcdc9db2b49",
+"id": "b3b2cdb481ad"
+},
+{
+"at": "2026-11-04T10:18:25Z",
+"credits": -25.72,
+"origin": "on_demand",
+"mode": "discover",
+"domain": "site-d.example",
+"runId": "e27249b993a4",
+"engineRunId": "c93affb83def",
+"id": "597d5f9089ce"
+},
+{
+"at": "2026-11-04T14:39:36Z",
+"credits": -3.08,
+"origin": "on_demand",
+"mode": "keyword_check",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": null,
+"id": "4630a99df8e3"
+},
+{
+"at": "2026-11-04T15:10:45Z",
+"credits": -22.97,
+"origin": "on_demand",
+"mode": "ladder",
+"domain": "site-d.example",
+"runId": "724e7d696025",
+"engineRunId": "0a1084098bb9",
+"id": "43045e8131ab"
+},
+{
+"at": "2026-11-04T15:37:28Z",
+"credits": -76.02,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": "724e7d696025",
+"engineRunId": "e3cd9eb9134a",
+"id": "d59c9a0535e4"
+},
+{
+"at": "2026-11-05T08:09:47Z",
+"credits": -0.73,
+"origin": "autopilot",
+"mode": "page_finalize",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "adbbafe142db",
+"id": "9f96e61f0b8f"
+},
+{
+"at": "2026-11-05T08:09:46Z",
+"credits": -0.51,
+"origin": "on_demand",
+"mode": "finalize",
+"domain": "site-d.example",
+"runId": "db1bbc4a368e",
+"engineRunId": null,
+"id": "de085d1924e5"
+},
+{
+"at": "2026-11-05T11:31:53Z",
+"credits": -5.04,
+"origin": "autopilot",
+"mode": "ai_pulse",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "660b6cfab68f",
+"id": "73cedadbf96f"
+},
+{
+"at": "2026-11-05T13:01:41Z",
+"credits": -62.34,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": "40dfd5f6cda6",
+"engineRunId": "032fd0add35a",
+"id": "5a8fad2243e5"
+},
+{
+"at": "2026-11-06T01:06:02Z",
+"credits": -31.33,
+"origin": "autopilot",
+"mode": "ai_visibility",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "c63a8f331348",
+"id": "607a9239c97f"
+},
+{
+"at": "2026-11-06T01:08:40Z",
+"credits": -5.78,
+"origin": "autopilot",
+"mode": "backlinks",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "6f3dbc192f9f",
+"id": "d0a4833f1899"
+},
+{
+"at": "2026-11-06T01:13:57Z",
+"credits": -5.52,
+"origin": "autopilot",
+"mode": "rank_tracker",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "e11577185bbf",
+"id": "569e92350ef4"
+},
+{
+"at": "2026-11-06T01:19:06Z",
+"credits": -2.27,
+"origin": "autopilot",
+"mode": "site_tracker",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "7c08b6ec2310",
+"id": "f60e9e045b52"
+},
+{
+"at": "2026-11-06T01:33:39Z",
+"credits": -0.76,
+"origin": "autopilot",
+"mode": "link_builder",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "997276e4d5d6",
+"id": "a1a9302d911e"
+},
+{
+"at": "2026-11-06T01:46:41Z",
+"credits": -53.38,
+"origin": "autopilot",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "bc6372f19f4f",
+"id": "66cbea514f0b"
+},
+{
+"at": "2026-11-06T14:05:12Z",
+"credits": -14.46,
+"origin": "autopilot",
+"mode": "ai_growth",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "a2dda0f72bce",
+"id": "0c17cf5ecbd2"
+},
+{
+"at": "2026-11-08T19:25:46Z",
+"credits": -5.17,
+"origin": "on_demand",
+"mode": "competitors",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "9ac8757e717c",
+"id": "cd1f09118fde"
+},
+{
+"at": "2026-11-08T19:38:57Z",
+"credits": -3.6,
+"origin": "autopilot",
+"mode": "rank_tracker",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "8d5ae23dc51c",
+"id": "36a62ad079ab"
+},
+{
+"at": "2026-11-08T19:48:51Z",
+"credits": -22.96,
+"origin": "on_demand",
+"mode": "keyword_research",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "8d4d9b19729f",
+"id": "2503cb8dc366"
+},
+{
+"at": "2026-11-08T19:45:40Z",
+"credits": -6.31,
+"origin": "on_demand",
+"mode": "competitors",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "8fec937ac145",
+"id": "170af0093e7e"
+},
+{
+"at": "2026-11-10T06:35:25Z",
+"credits": -6.43,
+"origin": "on_demand",
+"mode": "competitors",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "74f778b831a6",
+"id": "d99776aec8f5"
+},
+{
+"at": "2026-11-10T07:10:46Z",
+"credits": -26.0,
+"origin": "on_demand",
+"mode": "keyword_research",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "bd68c77eb2dd",
+"id": "63e9d9d40091"
+},
+{
+"at": "2026-11-10T09:00:17Z",
+"credits": -72.43,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": "3f3277639866",
+"engineRunId": "88728480d015",
+"id": "a658ab1d765f"
+},
+{
+"at": "2026-11-10T09:07:23Z",
+"credits": -0.88,
+"origin": "autopilot",
+"mode": "page_finalize",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "156647f412e2",
+"id": "bf10fad903ea"
+},
+{
+"at": "2026-11-10T09:07:23Z",
+"credits": -0.61,
+"origin": "on_demand",
+"mode": "finalize",
+"domain": "site-d.example",
+"runId": "f2b3118d13d8",
+"engineRunId": null,
+"id": "4a8178645676"
+},
+{
+"at": "2026-11-10T15:26:33Z",
+"credits": -61.88,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": "53096377d922",
+"engineRunId": "0e0a50e6ad57",
+"id": "701e6cb3949f"
+},
+{
+"at": "2026-11-10T23:18:49Z",
+"credits": -12.23,
+"origin": "on_demand",
+"mode": "keyword_research",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "1a6308d3b6fc",
+"id": "c5faeb1022c8"
+},
+{
+"at": "2026-11-11T16:06:39Z",
+"credits": -0.8,
+"origin": "autopilot",
+"mode": "page_finalize",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "c6df52b81840",
+"id": "ca3a56e1a333"
+},
+{
+"at": "2026-11-12T10:00:46Z",
+"credits": -0.86,
+"origin": "autopilot",
+"mode": "page_finalize",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "c3249ea611d5",
+"id": "1fc78394f764"
+},
+{
+"at": "2026-11-12T11:31:37Z",
+"credits": -5.04,
+"origin": "autopilot",
+"mode": "ai_pulse",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "879caca8ba16",
+"id": "475a014b2338"
+},
+{
+"at": "2026-11-12T13:50:42Z",
+"credits": -39.37,
+"origin": "on_demand",
+"mode": "keyword_research",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "55b3da5327e6",
+"id": "83c2548d06f5"
+},
+{
+"at": "2026-11-13T01:05:49Z",
+"credits": -19.21,
+"origin": "autopilot",
+"mode": "ai_visibility",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "7650d67bf927",
+"id": "846a7bd109d0"
+},
+{
+"at": "2026-11-13T01:09:48Z",
+"credits": -5.77,
+"origin": "autopilot",
+"mode": "backlinks",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "a596c2563b1a",
+"id": "a9e082e8f82a"
+},
+{
+"at": "2026-11-13T01:13:45Z",
+"credits": -5.76,
+"origin": "autopilot",
+"mode": "rank_tracker",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "00f76378ed80",
+"id": "4d7456a7e84e"
+},
+{
+"at": "2026-11-13T01:19:06Z",
+"credits": -1.71,
+"origin": "autopilot",
+"mode": "site_tracker",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "31a13b8606d0",
+"id": "2169e4ce7810"
+},
+{
+"at": "2026-11-13T01:25:09Z",
+"credits": -2.4,
+"origin": "autopilot",
+"mode": "ai_growth",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "c3512f1955cf",
+"id": "96d05e55e467"
+},
+{
+"at": "2026-11-13T01:39:29Z",
+"credits": -1.05,
+"origin": "autopilot",
+"mode": "link_builder",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "236284ab95eb",
+"id": "d85ec529c7b1"
+},
+{
+"at": "2026-11-13T02:08:52Z",
+"credits": -55.18,
+"origin": "autopilot",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "1830fd2df2e0",
+"id": "b0d05e9fe490"
+},
+{
+"at": "2026-11-13T02:10:48Z",
+"credits": -52.94,
+"origin": "autopilot",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "137131e30a70",
+"id": "65ed586285e1"
+},
+{
+"at": "2026-11-13T09:04:54Z",
+"credits": -0.67,
+"origin": "on_demand",
+"mode": "page_finalize",
+"domain": "site-d.example",
+"runId": "8e3a1bca6670",
+"engineRunId": "6452f5da521b",
+"id": "761d74416278"
+},
+{
+"at": "2026-11-16T09:45:20Z",
+"credits": -53.86,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": "8146ec08ccf0",
+"engineRunId": "1335d77522e9",
+"id": "03202d38a974"
+},
+{
+"at": "2026-11-17T06:40:51Z",
+"credits": -1.64,
+"origin": "on_demand",
+"mode": "keyword_check",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": null,
+"id": "bb47ed3ac43d"
+},
+{
+"at": "2026-11-18T12:11:14Z",
+"credits": -58.75,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": "b1f7927a2a50",
+"engineRunId": "dfcb8de9d250",
+"id": "82a4c104caf7"
+},
+{
+"at": "2026-11-19T11:31:49Z",
+"credits": -5.04,
+"origin": "autopilot",
+"mode": "ai_pulse",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "b5e5632f7a53",
+"id": "4895f11b3c29"
+},
+{
+"at": "2026-11-20T01:06:14Z",
+"credits": -18.67,
+"origin": "autopilot",
+"mode": "ai_visibility",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "458a52aa4cec",
+"id": "e61351eb64d4"
+},
+{
+"at": "2026-11-20T01:08:51Z",
+"credits": -5.78,
+"origin": "autopilot",
+"mode": "backlinks",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "c97d96303d35",
+"id": "1cdb9c2ec4d4"
+},
+{
+"at": "2026-11-20T01:14:09Z",
+"credits": -4.68,
+"origin": "autopilot",
+"mode": "rank_tracker",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "9c4a81c565b2",
+"id": "f72818c66c2d"
+},
+{
+"at": "2026-11-20T01:21:22Z",
+"credits": -1.88,
+"origin": "autopilot",
+"mode": "site_tracker",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "7a6bf94e95be",
+"id": "d47fcd17b658"
+},
+{
+"at": "2026-11-20T01:25:38Z",
+"credits": -2.16,
+"origin": "autopilot",
+"mode": "ai_growth",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "3b2211b1d8e5",
+"id": "5fa864db92c5"
+},
+{
+"at": "2026-11-20T01:37:12Z",
+"credits": -5.24,
+"origin": "autopilot",
+"mode": "link_builder",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "8691997df517",
+"id": "6ffe120e6ffc"
+},
+{
+"at": "2026-11-20T01:55:29Z",
+"credits": -74.87,
+"origin": "autopilot",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "1f6b42fecb1e",
+"id": "2d0847814ff5"
+},
+{
+"at": "2026-11-22T08:42:30Z",
+"credits": -0.76,
+"origin": "on_demand",
+"mode": "page_finalize",
+"domain": "site-d.example",
+"runId": "c5eeec85a40c",
+"engineRunId": "dae254459687",
+"id": "f46573b0d7e5"
+},
+{
+"at": "2026-11-24T14:36:30Z",
+"credits": -67.8,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": "f0cf8bc2fc1c",
+"engineRunId": "792eb1b10785",
+"id": "a1028d75dc49"
+},
+{
+"at": "2026-11-25T08:34:52Z",
+"credits": -1.0,
+"origin": "on_demand",
+"mode": "page_finalize",
+"domain": "site-d.example",
+"runId": "403fbb56e589",
+"engineRunId": "05b74acd130f",
+"id": "7e447ca45286"
+},
+{
+"at": "2026-11-26T11:31:43Z",
+"credits": -6.48,
+"origin": "autopilot",
+"mode": "ai_pulse",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "586a38f2609b",
+"id": "721c25517af9"
+},
+{
+"at": "2026-11-26T16:38:31Z",
+"credits": -32.71,
+"origin": "on_demand",
+"mode": "discover",
+"domain": "site-d.example",
+"runId": "483c230973b2",
+"engineRunId": "4b070c374b13",
+"id": "6a862508037c"
+},
+{
+"at": "2026-11-27T01:06:11Z",
+"credits": -66.26,
+"origin": "autopilot",
+"mode": "ai_visibility",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "0aa609fc2091",
+"id": "169937114d24"
+},
+{
+"at": "2026-11-27T01:10:19Z",
+"credits": -25.4,
+"origin": "autopilot",
+"mode": "backlinks",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "c67ddc1eee78",
+"id": "67c5ecf5fd58"
+},
+{
+"at": "2026-11-27T01:14:04Z",
+"credits": -5.76,
+"origin": "autopilot",
+"mode": "rank_tracker",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "f7e2a41904b1",
+"id": "10a677692ea2"
+},
+{
+"at": "2026-11-27T01:19:34Z",
+"credits": -2.72,
+"origin": "autopilot",
+"mode": "site_tracker",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "6cc7e6bd21be",
+"id": "1480eefbd55a"
+},
+{
+"at": "2026-11-27T01:25:21Z",
+"credits": -2.4,
+"origin": "autopilot",
+"mode": "ai_growth",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "6b65137b3aa9",
+"id": "8ca236e2a887"
+},
+{
+"at": "2026-11-27T01:37:05Z",
+"credits": -1.07,
+"origin": "autopilot",
+"mode": "link_builder",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "3f4412c99445",
+"id": "0db8eb06aa22"
+},
+{
+"at": "2026-11-27T01:58:57Z",
+"credits": -2.05,
+"origin": "autopilot",
+"mode": "audit",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "0d52947dbb58",
+"id": "a462576f73a1"
+},
+{
+"at": "2026-11-27T02:05:29Z",
+"credits": -48.48,
+"origin": "autopilot",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": "c63bc529f26c",
+"id": "34e1a09cad03"
+},
+{
+"at": "2026-11-27T09:19:37Z",
+"credits": -2.0,
+"origin": "on_demand",
+"mode": "keyword_check",
+"domain": "site-d.example",
+"runId": null,
+"engineRunId": null,
+"id": "99cf184ebf7f"
+},
+{
+"at": "2026-11-27T10:53:46Z",
+"credits": -21.75,
+"origin": "on_demand",
+"mode": "ladder",
+"domain": "site-d.example",
+"runId": "0e12dfd4b782",
+"engineRunId": "970d4c843a37",
+"id": "66db32616428"
+},
+{
+"at": "2026-11-27T11:22:36Z",
+"credits": -51.48,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-d.example",
+"runId": "0e12dfd4b782",
+"engineRunId": "3d59d1b176d3",
+"id": "92c2ebfabf8c"
+},
+{
+"at": "2026-11-27T11:27:36Z",
+"credits": -0.64,
+"origin": "on_demand",
+"mode": "page_finalize",
+"domain": "site-d.example",
+"runId": "237a48a45a46",
+"engineRunId": "74ef81ab6b9f",
+"id": "b24abe016c76"
+}
+]
+},
+{
+"domain": "site-t.example",
+"autopilotLevel": 2,
+"blogsPerWeek": 2,
+"since": "2026-10-22T16:56:53.421Z",
+"monitors": {
+"ai_visibility": true,
+"ai_engines": "chatgpt, perplexity, gemini, claude, ai_overview, ai_mode",
+"ai_prompts_max": 12,
+"backlinks": true,
+"audit_monthly": true,
+"audit_pages": 200,
+"audit_js": false,
+"ai_pulse": true,
+"ai_growth": true,
+"ai_pages_month": 2,
+"link_builder": true,
+"ai_pulse_mode": "",
+"ai_pulse_per_week": null,
+"ai_claude_weekly": false,
+"ai_pulse_engines": "",
+"ai_persona_context": false,
+"ai_fanout_check": null,
+"ai_demand_market": false,
+"ai_pulse_scope": "",
+"ki_mode": "on",
+"ki_refresh": null,
+"domain": "site-t.example"
+},
+"ladders": [
+{
+"ladder_id": "326acd221482",
+"keyword": "k1",
+"status": "published",
+"chosen_by": "client_picked",
+"domain": "site-t.example"
+},
+{
+"ladder_id": "326acd221482",
+"keyword": "k2",
+"status": "published",
+"chosen_by": "client_picked",
+"domain": "site-t.example"
+},
+{
+"ladder_id": "326acd221482",
+"keyword": "k3",
+"status": "merged",
+"chosen_by": "client_picked",
+"domain": "site-t.example"
+},
+{
+"ladder_id": "326acd221482",
+"keyword": "k4",
+"status": "published",
+"chosen_by": "client_picked",
+"domain": "site-t.example"
+},
+{
+"ladder_id": "5d90aa288885",
+"keyword": "k5",
+"status": "published",
+"chosen_by": "client_typed",
+"domain": "site-t.example"
+},
+{
+"ladder_id": "5d90aa288885",
+"keyword": "k6",
+"status": "stopped",
+"chosen_by": "client_typed",
+"domain": "site-t.example"
+},
+{
+"ladder_id": "5d90aa288885",
+"keyword": "k7",
+"status": "set_aside",
+"chosen_by": "client_typed",
+"domain": "site-t.example"
+},
+{
+"ladder_id": "5d90aa288885",
+"keyword": "k8",
+"status": "set_aside",
+"chosen_by": "client_typed",
+"domain": "site-t.example"
+},
+{
+"ladder_id": "5d90aa288885",
+"keyword": "k9",
+"status": "published",
+"chosen_by": "client_typed",
+"domain": "site-t.example"
+},
+{
+"ladder_id": "5d90aa288885",
+"keyword": "k10",
+"status": "not_ready",
+"chosen_by": "client_typed",
+"domain": "site-t.example"
+}
+],
+"settings": [
+{
+"ladder_id": "_site",
+"mode": "auto",
+"status": "",
+"chosen_by": "",
+"autopilot_level": 2,
+"max_active": 2,
+"max_waiting": 3,
+"opportunities": "auto",
+"domain": "site-t.example"
+},
+{
+"ladder_id": "326acd221482",
+"mode": "auto",
+"status": "active",
+"chosen_by": "client_picked",
+"autopilot_level": null,
+"max_active": null,
+"max_waiting": null,
+"opportunities": "",
+"domain": "site-t.example"
+},
+{
+"ladder_id": "5d90aa288885",
+"mode": "auto",
+"status": "active",
+"chosen_by": "client_typed",
+"autopilot_level": null,
+"max_active": null,
+"max_waiting": null,
+"opportunities": "",
+"domain": "site-t.example"
+}
+],
+"entries": [
+{
+"at": "2026-10-22T16:51:58Z",
+"credits": -2.12,
+"origin": "on_demand",
+"mode": "keyword_check",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": null,
+"id": "1f5c82dc0c7c"
+},
+{
+"at": "2026-10-22T17:04:26Z",
+"credits": -30.94,
+"origin": "on_demand",
+"mode": "ladder",
+"domain": "site-t.example",
+"runId": "e000d1252bd5",
+"engineRunId": "c0ad3f418888",
+"id": "1a9201245a3a"
+},
+{
+"at": "2026-10-22T17:22:35Z",
+"credits": -49.06,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": "e000d1252bd5",
+"engineRunId": "f8018b2929a6",
+"id": "71fa565186d1"
+},
+{
+"at": "2026-10-25T19:54:04Z",
+"credits": -18.53,
+"origin": "autopilot",
+"mode": "backlinks",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "1549b7a645a5",
+"id": "f4a3124a4a43"
+},
+{
+"at": "2026-10-25T20:04:11Z",
+"credits": -3.09,
+"origin": "autopilot",
+"mode": "site_tracker",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "440ecd8fcf03",
+"id": "1ce80fe71d0c"
+},
+{
+"at": "2026-10-25T19:58:25Z",
+"credits": -3.96,
+"origin": "autopilot",
+"mode": "rank_tracker",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "32f8c4d5019c",
+"id": "b5dfa84266e3"
+},
+{
+"at": "2026-10-25T20:20:00Z",
+"credits": -1.61,
+"origin": "autopilot",
+"mode": "link_builder",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "f42bcf629e05",
+"id": "d327f7bc859d"
+},
+{
+"at": "2026-10-25T20:30:56Z",
+"credits": -51.95,
+"origin": "autopilot",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "db8d6f0a0d29",
+"id": "ef5c2c482023"
+},
+{
+"at": "2026-10-25T20:32:24Z",
+"credits": -1.94,
+"origin": "autopilot",
+"mode": "audit",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "a3c70ae425b8",
+"id": "6ac17c34c2f1"
+},
+{
+"at": "2026-10-26T10:32:50Z",
+"credits": -7.92,
+"origin": "autopilot",
+"mode": "ai_pulse",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "be5b6cf5bf63",
+"id": "2255c6efa470"
+},
+{
+"at": "2026-10-26T10:30:56Z",
+"credits": -20.58,
+"origin": "autopilot",
+"mode": "ai_visibility",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "5112dd3c2cd8",
+"id": "5ef056d3f016"
+},
+{
+"at": "2026-10-26T15:30:00Z",
+"credits": -28.19,
+"origin": "on_demand",
+"mode": "ladder",
+"domain": "site-t.example",
+"runId": "ad912954a95b",
+"engineRunId": "9230c6c427f5",
+"id": "aa5795eb1485"
+},
+{
+"at": "2026-10-26T15:46:06Z",
+"credits": -63.31,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": "ad912954a95b",
+"engineRunId": "d8badf990691",
+"id": "68c769fabc26"
+},
+{
+"at": "2026-10-26T16:54:31Z",
+"credits": -1.89,
+"origin": "on_demand",
+"mode": "audit",
+"domain": "site-t.example",
+"runId": "c517bac6574b",
+"engineRunId": "829b5274cb35",
+"id": "1e3a0ed42968"
+},
+{
+"at": "2026-10-28T10:20:07Z",
+"credits": -54.12,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": "292894303123",
+"engineRunId": "f6999db34d43",
+"id": "3f3be8c05ca8"
+},
+{
+"at": "2026-10-28T10:33:38Z",
+"credits": -7.92,
+"origin": "autopilot",
+"mode": "ai_pulse",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "a81ed76a9f9b",
+"id": "fa3828c774ed"
+},
+{
+"at": "2026-10-28T11:05:21Z",
+"credits": -2.65,
+"origin": "autopilot",
+"mode": "page_finalize",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "a01cd854983c",
+"id": "50122b7905fa"
+},
+{
+"at": "2026-10-28T11:05:21Z",
+"credits": -1.94,
+"origin": "on_demand",
+"mode": "finalize",
+"domain": "site-t.example",
+"runId": "a82c705a3ddf",
+"engineRunId": null,
+"id": "ce3fd39eb951"
+},
+{
+"at": "2026-10-29T01:13:22Z",
+"credits": -2.64,
+"origin": "autopilot",
+"mode": "rank_tracker",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "b008eb1853ef",
+"id": "b3b38072a3d1"
+},
+{
+"at": "2026-10-29T01:06:10Z",
+"credits": -34.95,
+"origin": "autopilot",
+"mode": "ai_visibility",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "2cb90d1f97f2",
+"id": "ae2c3c31a842"
+},
+{
+"at": "2026-10-29T01:19:31Z",
+"credits": -2.56,
+"origin": "autopilot",
+"mode": "site_tracker",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "40d995ccf0df",
+"id": "00a880065b27"
+},
+{
+"at": "2026-10-29T01:33:38Z",
+"credits": -0.82,
+"origin": "autopilot",
+"mode": "link_builder",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "7d8e6d5c0c92",
+"id": "6b1142760f57"
+},
+{
+"at": "2026-10-29T01:55:45Z",
+"credits": -78.34,
+"origin": "autopilot",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "b7059dd9dc25",
+"id": "a5cf41b5f149"
+},
+{
+"at": "2026-10-29T01:51:16Z",
+"credits": -68.75,
+"origin": "autopilot",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "b6c812578a0f",
+"id": "2917470e9da5"
+},
+{
+"at": "2026-10-29T12:30:12Z",
+"credits": -2.17,
+"origin": "autopilot",
+"mode": "page_finalize",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "1f2d2527f118",
+"id": "2690fb3bb9dd"
+},
+{
+"at": "2026-10-29T12:30:11Z",
+"credits": -1.54,
+"origin": "on_demand",
+"mode": "finalize",
+"domain": "site-t.example",
+"runId": "517cc496d22d",
+"engineRunId": null,
+"id": "22ea5574d790"
+},
+{
+"at": "2026-10-30T10:31:11Z",
+"credits": -7.92,
+"origin": "autopilot",
+"mode": "ai_pulse",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "67c6cd34603e",
+"id": "15aee03f5bd8"
+},
+{
+"at": "2026-11-03T08:58:32Z",
+"credits": -1.64,
+"origin": "on_demand",
+"mode": "keyword_check",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": null,
+"id": "ba3ef99739c2"
+},
+{
+"at": "2026-11-03T09:14:11Z",
+"credits": -30.26,
+"origin": "on_demand",
+"mode": "ladder",
+"domain": "site-t.example",
+"runId": "d30e3b89346d",
+"engineRunId": "0ec28b83efcc",
+"id": "504033f6e6ad"
+},
+{
+"at": "2026-11-03T09:35:05Z",
+"credits": -69.14,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": "d30e3b89346d",
+"engineRunId": "52bce8cf07c3",
+"id": "5b1ee79dfebd"
+},
+{
+"at": "2026-11-04T12:49:34Z",
+"credits": -0.83,
+"origin": "autopilot",
+"mode": "page_finalize",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "90752ca503eb",
+"id": "6cd206e0f3bc"
+},
+{
+"at": "2026-11-04T12:49:34Z",
+"credits": -0.56,
+"origin": "on_demand",
+"mode": "finalize",
+"domain": "site-t.example",
+"runId": "1d3042d7099c",
+"engineRunId": null,
+"id": "0deb324c0f65"
+},
+{
+"at": "2026-11-05T01:06:00Z",
+"credits": -33.89,
+"origin": "autopilot",
+"mode": "ai_visibility",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "69a08fe3e52b",
+"id": "8f9c9e4f9055"
+},
+{
+"at": "2026-11-05T01:13:35Z",
+"credits": -8.76,
+"origin": "autopilot",
+"mode": "rank_tracker",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "46851586085b",
+"id": "bd6850f6f2d1"
+},
+{
+"at": "2026-11-05T01:24:00Z",
+"credits": -3.19,
+"origin": "autopilot",
+"mode": "site_tracker",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "d8adfbef3e5d",
+"id": "bb0dfcf5fb1f"
+},
+{
+"at": "2026-11-06T11:32:22Z",
+"credits": -8.4,
+"origin": "autopilot",
+"mode": "ai_pulse",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "e6b5fa64b763",
+"id": "76838e4a1b9b"
+},
+{
+"at": "2026-11-06T14:05:34Z",
+"credits": -14.22,
+"origin": "autopilot",
+"mode": "ai_growth",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "19702b571d16",
+"id": "a25fd7d3fb03"
+},
+{
+"at": "2026-11-08T19:25:05Z",
+"credits": -5.29,
+"origin": "on_demand",
+"mode": "competitors",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "528248cb7497",
+"id": "7a5ce7d0574a"
+},
+{
+"at": "2026-11-08T19:38:41Z",
+"credits": -6.0,
+"origin": "autopilot",
+"mode": "rank_tracker",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "6e7468649c1c",
+"id": "5bfc8ca21004"
+},
+{
+"at": "2026-11-08T19:49:00Z",
+"credits": -25.43,
+"origin": "on_demand",
+"mode": "keyword_research",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "c9a4afa0a570",
+"id": "0daf4506e0ba"
+},
+{
+"at": "2026-11-08T19:45:48Z",
+"credits": -6.16,
+"origin": "on_demand",
+"mode": "competitors",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "263c16eb8f39",
+"id": "087f7a70d3f4"
+},
+{
+"at": "2026-11-10T06:35:43Z",
+"credits": -6.41,
+"origin": "on_demand",
+"mode": "competitors",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "2b170f26b036",
+"id": "3dc99288ce91"
+},
+{
+"at": "2026-11-10T07:11:06Z",
+"credits": -26.6,
+"origin": "on_demand",
+"mode": "keyword_research",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "c07a7699a26d",
+"id": "2b41facc38f4"
+},
+{
+"at": "2026-11-10T15:11:02Z",
+"credits": -6.77,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": "dd3ae2fc0dd9",
+"engineRunId": "1a3a05eed98f",
+"id": "7a98d1e5c5ff"
+},
+{
+"at": "2026-11-10T15:34:49Z",
+"credits": -6.27,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": "edd81209999e",
+"engineRunId": "0609ac461487",
+"id": "0c343529eaef"
+},
+{
+"at": "2026-11-10T23:18:41Z",
+"credits": -21.86,
+"origin": "on_demand",
+"mode": "keyword_research",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "7b387699e2b9",
+"id": "f95368268d5d"
+},
+{
+"at": "2026-11-12T01:06:46Z",
+"credits": -23.29,
+"origin": "autopilot",
+"mode": "ai_visibility",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "2f8dcd357072",
+"id": "24ef06baf1b3"
+},
+{
+"at": "2026-11-12T01:08:41Z",
+"credits": -5.79,
+"origin": "autopilot",
+"mode": "backlinks",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "f09bfe5bb753",
+"id": "11d0d085eb11"
+},
+{
+"at": "2026-11-12T01:13:24Z",
+"credits": -6.48,
+"origin": "autopilot",
+"mode": "rank_tracker",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "4bb301c9f7b2",
+"id": "07e7e1afc24f"
+},
+{
+"at": "2026-11-12T01:19:58Z",
+"credits": -2.77,
+"origin": "autopilot",
+"mode": "site_tracker",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "0142369a8825",
+"id": "8ecd8c0e53c0"
+},
+{
+"at": "2026-11-12T01:24:59Z",
+"credits": -2.28,
+"origin": "autopilot",
+"mode": "ai_growth",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "fa22d83da953",
+"id": "92a8ee0e2d8c"
+},
+{
+"at": "2026-11-12T02:30:05Z",
+"credits": -0.57,
+"origin": "autopilot",
+"mode": "link_builder",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "aad61cd80f7b",
+"id": "f2b3875760ea"
+},
+{
+"at": "2026-11-12T10:20:27Z",
+"credits": -67.48,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": "59ae1443ad06",
+"engineRunId": "72fdde953500",
+"id": "ebce549f7d3f"
+},
+{
+"at": "2026-11-12T10:36:11Z",
+"credits": -1.92,
+"origin": "autopilot",
+"mode": "page_finalize",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "9389cff035b1",
+"id": "7b3797da538c"
+},
+{
+"at": "2026-11-12T10:36:11Z",
+"credits": -1.4,
+"origin": "on_demand",
+"mode": "finalize",
+"domain": "site-t.example",
+"runId": "bb3dc451f387",
+"engineRunId": null,
+"id": "e4612b66c739"
+},
+{
+"at": "2026-11-12T13:50:51Z",
+"credits": -51.41,
+"origin": "on_demand",
+"mode": "keyword_research",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "499101a0a930",
+"id": "cf908f2e49e1"
+},
+{
+"at": "2026-11-13T11:31:37Z",
+"credits": -7.92,
+"origin": "autopilot",
+"mode": "ai_pulse",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "d0319e15166d",
+"id": "a41478955b24"
+},
+{
+"at": "2026-11-13T13:40:57Z",
+"credits": -2.12,
+"origin": "on_demand",
+"mode": "keyword_check",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": null,
+"id": "da6e3f8116f2"
+},
+{
+"at": "2026-11-16T12:47:51Z",
+"credits": -75.84,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": "f5e49eba342d",
+"engineRunId": "12123c7f727a",
+"id": "699221f2ada3"
+},
+{
+"at": "2026-11-18T09:32:29Z",
+"credits": -0.69,
+"origin": "on_demand",
+"mode": "page_finalize",
+"domain": "site-t.example",
+"runId": "f5f5f290d193",
+"engineRunId": "bab0230e0c43",
+"id": "512a55f4046f"
+},
+{
+"at": "2026-11-18T11:37:00Z",
+"credits": -55.49,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": "5cfa2b9cbfa1",
+"engineRunId": "27e87e3e637a",
+"id": "f12f53e9a9d6"
+},
+{
+"at": "2026-11-19T01:05:51Z",
+"credits": -22.23,
+"origin": "autopilot",
+"mode": "ai_visibility",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "629d46ce1993",
+"id": "4a8413a3f647"
+},
+{
+"at": "2026-11-19T01:08:42Z",
+"credits": -5.78,
+"origin": "autopilot",
+"mode": "backlinks",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "548e1d8d0922",
+"id": "7bb367db4c5f"
+},
+{
+"at": "2026-11-19T01:13:35Z",
+"credits": -6.96,
+"origin": "autopilot",
+"mode": "rank_tracker",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "f7f59c89ee99",
+"id": "1568097e6c0e"
+},
+{
+"at": "2026-11-19T01:20:33Z",
+"credits": -4.22,
+"origin": "autopilot",
+"mode": "site_tracker",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "49ef86c95140",
+"id": "b502a025bcac"
+},
+{
+"at": "2026-11-19T01:25:39Z",
+"credits": -2.16,
+"origin": "autopilot",
+"mode": "ai_growth",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "59d1d284ced4",
+"id": "1c779930fb51"
+},
+{
+"at": "2026-11-19T01:43:23Z",
+"credits": -0.76,
+"origin": "autopilot",
+"mode": "link_builder",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "b4924b1146dd",
+"id": "dd31322af2b7"
+},
+{
+"at": "2026-11-19T02:16:20Z",
+"credits": -60.43,
+"origin": "autopilot",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "703be00b67bd",
+"id": "7962a7ceac64"
+},
+{
+"at": "2026-11-19T02:21:55Z",
+"credits": -66.79,
+"origin": "autopilot",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "09c2bab21a00",
+"id": "6c2a488d79b2"
+},
+{
+"at": "2026-11-19T10:11:42Z",
+"credits": -1.23,
+"origin": "on_demand",
+"mode": "page_finalize",
+"domain": "site-t.example",
+"runId": "059604a36b69",
+"engineRunId": "8cea0d73f856",
+"id": "711aa7dda739"
+},
+{
+"at": "2026-11-19T10:12:34Z",
+"credits": -0.93,
+"origin": "on_demand",
+"mode": "page_finalize",
+"domain": "site-t.example",
+"runId": "19dfc406f9b9",
+"engineRunId": "8f1d4b2f2d76",
+"id": "c13947fdac7b"
+},
+{
+"at": "2026-11-20T11:31:25Z",
+"credits": -7.92,
+"origin": "autopilot",
+"mode": "ai_pulse",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "092ede6b6094",
+"id": "98b683558328"
+},
+{
+"at": "2026-11-25T13:43:19Z",
+"credits": -54.72,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": "6310e11d9a96",
+"engineRunId": "598e017cf9bf",
+"id": "6022c26dac46"
+},
+{
+"at": "2026-11-26T01:06:11Z",
+"credits": -74.83,
+"origin": "autopilot",
+"mode": "ai_visibility",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "f252c556b3d9",
+"id": "1852ef6d9fbb"
+},
+{
+"at": "2026-11-26T01:08:55Z",
+"credits": -23.66,
+"origin": "autopilot",
+"mode": "backlinks",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "d667cd6a8e94",
+"id": "dcb2795e4508"
+},
+{
+"at": "2026-11-26T01:13:41Z",
+"credits": -6.72,
+"origin": "autopilot",
+"mode": "rank_tracker",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "5b1367311d89",
+"id": "99bf6fe67f02"
+},
+{
+"at": "2026-11-26T01:20:20Z",
+"credits": -3.77,
+"origin": "autopilot",
+"mode": "site_tracker",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "fb086360e05d",
+"id": "fceef64e4083"
+},
+{
+"at": "2026-11-26T01:25:57Z",
+"credits": -2.28,
+"origin": "autopilot",
+"mode": "ai_growth",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "0d0051c7ceb8",
+"id": "8171e1c428fd"
+},
+{
+"at": "2026-11-26T01:44:35Z",
+"credits": -6.98,
+"origin": "autopilot",
+"mode": "link_builder",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "e248af8bc7c9",
+"id": "a5e94991d3a1"
+},
+{
+"at": "2026-11-26T02:22:17Z",
+"credits": -2.4,
+"origin": "autopilot",
+"mode": "audit",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "d1969eb22b18",
+"id": "ffee7df366bb"
+},
+{
+"at": "2026-11-26T02:34:14Z",
+"credits": -53.22,
+"origin": "autopilot",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "fee5b27c49b5",
+"id": "07981bf17c1f"
+},
+{
+"at": "2026-11-26T02:34:38Z",
+"credits": -54.84,
+"origin": "autopilot",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "9ad48bd1357d",
+"id": "fa1bfb938bb8"
+},
+{
+"at": "2026-11-26T14:40:35Z",
+"credits": -66.95,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": "d549be9b4aae",
+"engineRunId": "69bb05bbc4ba",
+"id": "4f5eae1f9129"
+},
+{
+"at": "2026-11-26T16:01:01Z",
+"credits": -1.15,
+"origin": "on_demand",
+"mode": "page_finalize",
+"domain": "site-t.example",
+"runId": "df2ab5b8c929",
+"engineRunId": "bd08b8732000",
+"id": "a5e178a1509f"
+},
+{
+"at": "2026-11-27T11:31:17Z",
+"credits": -7.92,
+"origin": "autopilot",
+"mode": "ai_pulse",
+"domain": "site-t.example",
+"runId": null,
+"engineRunId": "609bbf40ba2f",
+"id": "0a9a9c0cddf4"
+},
+{
+"at": "2026-11-28T08:32:43Z",
+"credits": -56.69,
+"origin": "on_demand",
+"mode": "keyword",
+"domain": "site-t.example",
+"runId": "750edfdbbf74",
+"engineRunId": "124fa7950cd6",
+"id": "5064508b6630"
+}
+]
+}
+]
+}

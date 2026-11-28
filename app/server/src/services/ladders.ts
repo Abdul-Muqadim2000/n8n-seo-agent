@@ -395,7 +395,7 @@ export function ladderMarketInfo(country: string, siteCountry: string, head: str
 }
 
 
-export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { now?: number; gate?: boolean } = {}): LadderBuild {
+export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { now?: number; gate?: boolean; pageCredits?: number | null } = {}): LadderBuild {
   const now = opts.now ?? Date.now();
   const gate = opts.gate ?? MAIN_PAGE_GATE;
   const automation = siteAutomation(src.settings);
@@ -723,7 +723,9 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
     const kwCount = new Set([b.head, ...pages.map((p) => p.keyword)].map(norm)).size;
     const monthWrites = mine.filter((m) => Date.parse(m.at!) <= now + 28 * 864e5).length;
     // credits (app/docs/CREDITS.md): the month's rank checks and pages at the platform's credit rate
-    const monthlyCredits = creditsOfUsd(LADDER_COSTS.rankCheckEach * kwCount * MONITOR_COSTS.weeksPerMonth + monthWrites * MONITOR_COSTS.blogPostEach);
+    // TR28-C (M11): a page at what this website's pages typically use (billing.ts siteCreditForecast), the price list only without history
+    const pageCredits = opts.pageCredits != null && opts.pageCredits > 0 ? opts.pageCredits : creditsOfUsd(MONITOR_COSTS.blogPostEach);
+    const monthlyCredits = Math.round((creditsOfUsd(LADDER_COSTS.rankCheckEach * kwCount * MONITOR_COSTS.weeksPerMonth) + monthWrites * pageCredits) * 100) / 100;
     const mainRow = b.rows.find((r) => n(r.rung) === 4) ?? b.rows[b.rows.length - 1];
 
     const card: LadderCard = {
