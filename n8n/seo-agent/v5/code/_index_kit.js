@@ -1880,7 +1880,8 @@ const IX = (() => {
     const first = S(r.escalate_why).split(',').map(S).filter(Boolean)[0] || '';
     const n = n0(r.linked_n), dp = n0(r.link_depth);
     const step = first === 'not_asked' ? (yes(r.ask_google) ? 'Ask Google to read it in Search Console (it is on your list today).' : 'Ask Google to read it in Search Console (it comes onto your daily list as the pages before it are done).')
-      : first === 'asked_no_visit' ? 'Google did not come even after you asked, so it does not see the page as important yet: link it from your home page or main menu, and get a link from another website.'
+      : first === 'asked_no_visit' ? (dp === 1 ? 'Google did not come even after you asked, so it does not see the page as important yet. Your home page already links here: link it from related pages too, and get a link from another website.'
+        : 'Google did not come even after you asked, so it does not see the page as important yet: link it from your home page or main menu, and get a link from another website.')
       : first === 'weak_links' ? (dp === 1 ? 'Only your home page links here: also link it from related pages.'
         : n === 0 ? 'No page of your website links here that we could find: link it from your home page or main menu.'
         : 'Only ' + n + ' page(s) link here and your home page does not: link it from your home page or main menu.')

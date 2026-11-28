@@ -850,7 +850,8 @@ const PW = (() => {
     const site_id = S(x.site_id), domain = S(x.domain);
     const openRows = (x.open || []).filter(r => r && isOpenRow(r) && S(r.source || 'page_watch') === 'page_watch');
     const byKey = new Map();
-    for (const r of openRows) { const c = conditionOf(r); if (!c || c.site_id !== site_id) continue; if (!byKey.has(c.key)) byKey.set(c.key, { row: r, c }); }
+    // TR28-F L23 (techand.ai, alert of 2026-11-03): rows written before section 194 can hold one condition twice; closing it closes them all
+    for (const r of openRows) { const c = conditionOf(r); if (!c || c.site_id !== site_id) continue; if (!byKey.has(c.key)) byKey.set(c.key, { row: r, c, more: [] }); else byKey.get(c.key).more.push(r); }
     const pageByHash = new Map((x.pages || []).filter(p => p && p.ok !== false && S(p.url)).map(p => [hash(ukey(p.url)), p]));
     const movedByHash = new Map((x.moved || []).filter(m => m && S(m.from)).map(m => [hash(ukey(m.from)), m]));
     const rows = []; const out = { rows, resolved: 0, updated: 0, opened: 0 };
@@ -864,7 +865,7 @@ const PW = (() => {
     const FRESH = { ack_by: '', ack_at: '' };
     const done = new Set();
     const resolve = (k, sentence) => { const e = byKey.get(k); if (!e || done.has(k)) return; done.add(k);
-      rows.push({ ...base(e.row), condition_key: k, status: 'resolved', resolved_at: nowIso, resolution: S(sentence).slice(0, 500), last_seen_at: S(e.row.last_seen_at) || S(e.row.received_at) || nowIso });
+      for (const r of [e.row, ...(e.more || [])]) rows.push({ ...base(r), condition_key: k, status: 'resolved', resolved_at: nowIso, resolution: S(sentence).slice(0, 500), last_seen_at: S(r.last_seen_at) || S(r.received_at) || nowIso });
       out.resolved += 1; };
     const subjectOf = (c, page) => (S(c.label).charAt(0).toUpperCase() + S(c.label).slice(1) + ': ' + (S(page).replace(/^https?:\/\//, '') || domain)).slice(0, 200);
     const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };

@@ -15509,5 +15509,7 @@ def _tr28f_checks():
     assert n >= 1, 'section 219: no Index coverage node carries the copy rule'
     _sz = {f: os.path.getsize(os.path.join(HERE0, 'workflows', f)) for f in ('SEO_Agent_v4.json', 'SEO_Agent_Index_Coverage.json')}
     assert all(v < 15_500_000 for v in _sz.values()), 'section 219: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
-    print('TR28-F (section 219): Index coverage never asks to redirect a page into its -2 copy (' + str(n) + ' nodes); sizes ' + str(_sz))
+    assert '(!want || hg !== want)' in _rd0('code/Site_Metrics.js'), 'section 219: the Site Tracker calls a working bare-to-www redirect a host split (H12)'
+    assert 'else byKey.get(c.key).more.push(r);' in _rd0('code/_page_watch.js') and 'for (const r of [e.row, ...(e.more || [])])' in _rd0('code/_page_watch.js'), 'section 219: closing a Page Watch condition leaves its older rows open (L23)'
+    print('TR28-F (section 219): Index coverage never asks to redirect a page into its -2 copy (' + str(n) + ' nodes); no host split for a working redirect; one condition closes all its alert rows; sizes ' + str(_sz))
 _tr28f_checks()

@@ -171,6 +171,7 @@ import {
   WRITABLE_RUNG,
   type SitePageRow,
   n8nSiteId,
+  hostSplitIsReal,
 } from '@seo/shared';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
@@ -428,7 +429,8 @@ export async function trackerSnapshot(org: OrgRow, site: SiteRow): Promise<Track
       daily: arr(a.daily).map((d) => ({ date: s(d.date), sessions: n(d.sessions), engaged: n(d.engaged), keyEvents: n(d.key_events) })),
     },
     brief: p.brief && typeof p.brief === 'object' ? (p.brief as TrackerSnapshot['brief']) : null,
-    actions: engineActions(p.actions, 'site_tracker', latest.report.receivedAt),
+    // TR28-F H12: an older report's "host split" that names the site's own host twice is no step
+    actions: engineActions(p.actions, 'site_tracker', latest.report.receivedAt).filter((a) => a.type !== 'host_split' || hostSplitIsReal(p.host_split)),
   };
 }
 

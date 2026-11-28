@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Activity, BarChart3, ClipboardCheck, Eye, Flame, Layers, LineChart, MousePointerClick, Rocket, ScanSearch, Search, Target, TrendingUp, Users } from 'lucide-react';
-import { clicksHeadline, DRAFT_BY_HAND, formatPosition, pctChange, type ReportDetail } from '@seo/shared';
+import { clicksHeadline, DRAFT_BY_HAND, formatPosition, hostSplitIsReal, pctChange, type ReportDetail } from '@seo/shared';
 import { useOrgCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
 import { fmtDate } from '@/lib/utils';
@@ -94,7 +94,8 @@ export function SiteTrackerReport({ report }: { report: ReportDetail }) {
         }
       />
       {has(brief) && <BriefCard brief={brief} />}
-      <AlertList alerts={objs(p.alerts)} />
+      {/* TR28-F H12: an older report's "host split" that names the site's own host twice is not shown */}
+      <AlertList alerts={objs(p.alerts).filter((a) => a.stat !== 'host_split' || hostSplitIsReal(p.host_split))} />
 
       {gsc.connected === false && (
         <Callout tone="warning" title="Search Console is not connected">

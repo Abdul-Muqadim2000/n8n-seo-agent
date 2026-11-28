@@ -109,3 +109,17 @@ export function pagesInGoogleLead(p: PagesInGoogle | null, technicalScore: numbe
 export const GOOGLE_ALL_ADDRESSES_LABEL = 'Google\'s count of every address it knows';
 export const GOOGLE_ALL_ADDRESSES_LINE =
   'Google\'s own count from the Search Console Pages report you uploaded: every address it knows for your website, old, redirected and duplicate addresses included. It is a different list from Pages in Google, which counts only the pages that should be in Google.';
+
+/**
+ * TR28-F H12 (techand.ai, site tracker reports 2026-11-05 .. 11-26): a "host split" is real only when Google's chosen host differs from the
+ * host the website names as its own. Reports written before build section 219 also called a working bare-to-www redirect a split ("Make
+ * Google use https://www.techand.ai ... in place of one on https://www.techand.ai"); their alert and action are never shown. Pure.
+ */
+export function hostSplitIsReal(hs: unknown): boolean {
+  if (!hs || typeof hs !== 'object') return false;
+  const h = hs as { google_home?: unknown; site_home?: unknown; google_host?: unknown; site_host?: unknown };
+  const host = (v: unknown) => String(v ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/?#].*$/, '');
+  const g = host(h.google_home) || host(h.google_host);
+  const site = host(h.site_home) || host(h.site_host);
+  return !!g && !!site && g !== site;
+}
