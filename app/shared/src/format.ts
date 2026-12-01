@@ -148,7 +148,10 @@ export function readableDate(v: string): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
-/** A stored value in words: yes / no, a date for an ISO timestamp, a list joined, "-" for nothing. */
+/** A stored code such as "client_picked" or "site_audit": lower-case words joined by underscores, nothing else. */
+const SNAKE_TOKEN = /^[a-z0-9]+(?:_[a-z0-9]+)+$/;
+
+/** A stored value in words: yes / no, a date for an ISO timestamp, a list joined, a stored code in words, "-" for nothing. */
 export function valueLabel(v: unknown): string {
   if (v == null || v === '') return '-';
   if (v === true) return 'Yes';
@@ -156,7 +159,99 @@ export function valueLabel(v: unknown): string {
   if (typeof v === 'number') return Number.isFinite(v) ? v.toLocaleString('en-US') : '-';
   if (Array.isArray(v)) return v.map((x) => valueLabel(x)).join(', ') || '-';
   if (typeof v === 'object') return '-';
-  return readableDate(String(v));
+  const t = String(v);
+  // LT TR-H1 (launch test 2026-12-01): "Chosen by client_picked" on a run page; a stored code is never printed as it is
+  if (SNAKE_TOKEN.test(t.trim())) return keyLabel(t.trim());
+  return readableDate(t);
+}
+
+/**
+ * LT TR-H1 (launch test 2026-12-01): the client's words for the stored codes of a form field. A run page printed "Chosen by client_picked"
+ * and "Ladder mode auto"; every screen that shows what was asked reads its values here.
+ */
+export const INPUT_VALUE_LABELS: Record<string, Record<string, string>> = {
+  chosenBy: { client_typed: 'You', client_picked: 'You, from our suggestions', system_announced: 'The autopilot (you did not stop it)' },
+  ladderMode: { auto: 'Automatically', manual: 'After your OK on each page' },
+  pagesHeld: { profile: 'Your author profile and business facts', manual: 'Your OK' },
+  reportType: { site_audit: 'Technical audit', full: 'Full SEO report' },
+};
+
+/** The warnings a person ticked "... anyway" on (pipeline notices), by the first part of their id. */
+const ACK_WORDS: [RegExp, string][] = [
+  [/^pileup:/, 'pages waiting to be published'],
+  [/^written:/, 'a page already written for this search'],
+  [/^ai-written:/, 'an AI answer page already written'],
+  [/^page\.new_instead:/, 'a new page instead of improving the live one'],
+  [/^page\.owned:/, 'a page you already have for this search'],
+];
+
+/** The warnings a person went ahead despite, in words ("Pages waiting to be published"), else their count ("2 warnings"). */
+export function acknowledgedLabel(v: unknown): string {
+  const ids = (Array.isArray(v) ? v : []).map((x) => String(x ?? ''));
+  if (!ids.length) return '-';
+  const words = [...new Set(ids.map((id) => ACK_WORDS.find(([re]) => re.test(id))?.[1]).filter((w): w is string => !!w))];
+  return words.length ? sentenceCase(words.join(', ')) : plural(ids.length, 'warning');
+}
+
+/** One form field's value in words: the field's own codes first, then the general rule (valueLabel). */
+export function inputValueLabel(key: string, v: unknown): string {
+  if (key === 'acknowledged') return acknowledgedLabel(v);
+  if (key === 'ladderPrefs' && v && typeof v === 'object' && !Array.isArray(v)) {
+    const o = v as Record<string, unknown>;
+    const mode = typeof o.mode === 'string' ? (INPUT_VALUE_LABELS.ladderMode[o.mode] ?? keyLabel(o.mode)) : '';
+    const parts = [mode ? `pages written ${mode.toLowerCase()}` : '', o.first === true ? 'first in your order' : ''].filter(Boolean);
+    return parts.length ? sentenceCase(parts.join(', ')) : '-';
+  }
+  const map = INPUT_VALUE_LABELS[key];
+  if (map && typeof v === 'string' && map[v]) return map[v];
+  if (v && typeof v === 'object' && !Array.isArray(v)) {
+    // an object of settings: its words and figures, and the names of the switches that are on ("AI pulse, AI growth")
+    const parts = Object.entries(v as Record<string, unknown>).flatMap(([k, x]) =>
+      typeof x === 'string' && x.trim() ? [valueLabel(x)] : typeof x === 'number' ? [valueLabel(x)] : x === true && !isInternalKey(k) ? [keyLabel(k)] : [],
+    );
+    return parts.join(', ') || '-';
+  }
+  return valueLabel(v);
+}
+
+/**
+ * LT TR-H2 (launch test 2026-12-01): the engine writes "about 1 page(s) today" and "cited for 2 question(s) on 1 engine(s)". Each "word(s)"
+ * takes the number of the count before it (within four words): "1 page", "2 questions", "1 engine"; with no count, the plural.
+ */
+export function fixPlurals(text: string): string {
+  const t = String(text ?? '');
+  if (!t.includes('(s)')) return t;
+  return t.replace(/\b([A-Za-z][A-Za-z-]*)\(s\)/g, (_m, word: string, at: number) => {
+    const before = t.slice(Math.max(0, at - 80), at).trim().split(/\s+/).slice(-4).reverse();
+    const num = before.map((w) => (/^\d[\d,]*$/.test(w) ? Number(w.replace(/,/g, '')) : null)).find((x) => x != null);
+    return num === 1 ? word : `${word}s`;
+  });
+}
+
+/** Calendar day (YYYY-MM-DD) of a moment in an IANA time zone; the runtime's own zone when none (or an unknown one) is given. */
+function calendarDay(t: number, timeZone?: string): string {
+  if (timeZone) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
+    } catch {
+      /* an unknown zone: the runtime's own */
+    }
+  }
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * LT TR-H2 (launch test 2026-12-01): whole calendar days from `when` to `now` in the viewer's (or the website's) time zone, never counted in
+ * 24-hour blocks: a draft of 28 Nov seen on 29 Nov in Asia/Karachi is "yesterday", even 17 hours later. 0 for a missing or future time.
+ */
+export function calendarDaysSince(when: string | number | Date | null | undefined, now: number = Date.now(), timeZone?: string): number {
+  if (when == null || when === '') return 0;
+  const t = when instanceof Date ? when.getTime() : typeof when === 'number' ? when : Date.parse(String(when));
+  if (!Number.isFinite(t) || t > now) return 0;
+  const a = Date.parse(`${calendarDay(t, timeZone)}T00:00:00Z`);
+  const b = Date.parse(`${calendarDay(now, timeZone)}T00:00:00Z`);
+  return Math.max(0, Math.round((b - a) / 864e5));
 }
 
 /** Local calendar day number (days since 1970 in the local zone of the Date getters). */

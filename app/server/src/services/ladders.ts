@@ -1,6 +1,6 @@
 import {
   NO_RERUN_NEEDED,
-  daysSince,
+  calendarDaysSince,
   estimateRunCost,
   DEFAULT_AUTOPILOT_LEVEL,
   DEFAULT_PLATFORM_SETTINGS,
@@ -396,8 +396,10 @@ export function ladderMarketInfo(country: string, siteCountry: string, head: str
 }
 
 
-export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { now?: number; gate?: boolean; pageCredits?: number | null } = {}): LadderBuild {
+export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { now?: number; gate?: boolean; pageCredits?: number | null; timeZone?: string } = {}): LadderBuild {
   const now = opts.now ?? Date.now();
+  // LT TR-H2 (launch test 2026-12-01): a draft's age in calendar days of the website's time zone ("written today" for a 28 Nov draft on 29 Nov in Asia/Karachi)
+  const writtenDays = (iso: string | null | undefined) => calendarDaysSince(iso, now, opts.timeZone || undefined);
   const gate = opts.gate ?? MAIN_PAGE_GATE;
   const automation = siteAutomation(src.settings);
   const settingsOf = new Map(src.settings.filter((r) => r.ladder_id && r.ladder_id !== SITE_ROW).map((r) => [r.ladder_id, r]));
@@ -582,13 +584,13 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
       if (p.state === 'waiting' && !seenWaiting.has(norm(p.keyword))) {
         seenWaiting.add(norm(p.keyword));
         const qa = draftQa(logsBy.get(norm(p.keyword)) ?? []);
-        waiting.push({ keyword: p.keyword, ladderId: b.id, head: b.head, writtenAt: p.writtenAt, days: daysSince(p.writtenAt, now), ...(qa.needsFix ? { needsFix: true, reasons: qa.reasons } : {}) });
+        waiting.push({ keyword: p.keyword, ladderId: b.id, head: b.head, writtenAt: p.writtenAt, days: writtenDays(p.writtenAt), ...(qa.needsFix ? { needsFix: true, reasons: qa.reasons } : {}) });
       }
   for (const [k, logs] of logsBy) {
     if (!k || ladderKw.has(k) || logs.some((l) => l.published_url || l.status === 'published') || (src.detected ?? []).some((d) => norm(d.keyword) === k)) continue;
     const st = logState(logs, reportsBy.get(k) ?? [], runsBy.get(k) ?? [], now);
     if (st?.state === 'waiting' && now - Date.parse(st.writtenAt ?? '') < 180 * 864e5)
-      waiting.push({ keyword: s(logs[0].keyword), ladderId: null, head: '', writtenAt: st.writtenAt, days: daysSince(st.writtenAt, now), ...((qa) => (qa.needsFix ? { needsFix: true, reasons: qa.reasons } : {}))(draftQa(logs)) });
+      waiting.push({ keyword: s(logs[0].keyword), ladderId: null, head: '', writtenAt: st.writtenAt, days: writtenDays(st.writtenAt), ...((qa) => (qa.needsFix ? { needsFix: true, reasons: qa.reasons } : {}))(draftQa(logs)) });
   }
   waiting.sort((a, b) => b.days - a.days);
 
@@ -972,7 +974,7 @@ export function ladderNeedsYou(b: LadderBuild, cs: { creditValueUsd: number; mar
       severity: oldest.days >= 7 ? 'warning' : 'info',
       title: g.id ? `Publish ${plural(g.list.length, 'page')} of ${q(oldest.head)}` : `Publish ${plural(g.list.length, 'written page')}`,
       detail:
-        g.list.map((w) => `${q(w.keyword)} (${w.days ? `waiting ${plural(w.days, 'day')}` : 'written today'})`).join(', ') +
+        g.list.map((w) => `${q(w.keyword)} (${w.days > 1 ? `waiting ${plural(w.days, 'day')}` : w.days === 1 ? 'written yesterday' : 'written today'})`).join(', ') +
         '. Put each page on your website, then report its address so tracking starts.',
       action: { label: 'I published it', mode: 'published', prefill: { keyword: oldest.keyword } },
       ...(g.id ? { ladderId: g.id } : {}),

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BarChart3, Building2, CheckCircle2, Eye, FileCode, FileWarning, FolderTree, GitCompare, Layers, Link as LinkIcon, ListChecks, ListOrdered, MapPinned, MousePointerClick, Network, Package, Search, Sparkles, TriangleAlert } from 'lucide-react';
-import { urlOnDomain, type ReportDetail } from '@seo/shared';
+import { fixPlurals, urlOnDomain, type ReportDetail } from '@seo/shared';
 import { useOrgCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
 import { fmtDate } from '@/lib/utils';
@@ -256,7 +256,7 @@ function InternalLinks({ links }: { links: P[] }) {
     { key: 'from_url', header: 'On this page', sortValue: (r) => str(r.from_url), cell: (r) => <ExternalLink href={str(r.from_url)}>{shortUrl(str(r.from_url))}</ExternalLink> },
     { key: 'anchor', header: 'Add a link with the text', cell: (r) => <span className="text-ink">"{str(r.anchor)}"</span> },
     { key: 'to_url', header: 'Pointing to', sortValue: (r) => str(r.to_url), cell: (r) => <ExternalLink href={str(r.to_url)}>{shortUrl(str(r.to_url))}</ExternalLink> },
-    { key: 'reason', header: 'Why', cell: (r) => <span className="text-[13px] text-ink-3">{str(r.reason)}</span>, hideOnMobile: true },
+    { key: 'reason', header: 'Why', cell: (r) => <span className="text-[13px] text-ink-3">{fixPlurals(str(r.reason))}</span>, hideOnMobile: true },
   ];
   return (
     <Block title="Internal links to add" description="Pages that deserve more links from your own site (also in internal-links.csv)" icon={<LinkIcon />}>
@@ -353,7 +353,7 @@ function SearchConsole({ sc }: { sc: P }) {
             {notIndexed.map((x, i) => (
               <li key={i} className="flex flex-wrap items-baseline justify-between gap-2">
                 <ExternalLink href={str(x.url)}>{shortUrl(str(x.url))}</ExternalLink>
-                <span className="text-xs text-ink-3">{str(x.reason)}</span>
+                <span className="text-xs text-ink-3">{fixPlurals(str(x.reason))}</span>
               </li>
             ))}
           </ul>
