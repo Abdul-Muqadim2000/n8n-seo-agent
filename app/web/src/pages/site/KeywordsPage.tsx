@@ -37,6 +37,7 @@ import {
   kiStrikingOf,
   kiMarketName,
   kiServiceLabel,
+  kiWhyParts,
   planOf,
   type KiGap,
   type KiKeywords,
@@ -47,6 +48,7 @@ import {
 import { formatCredits } from '@/lib/credits';
 import { useKi, useKiApproveQuestions, useKiKeywords, useReport, useReports } from '@/lib/queries';
 import { cn } from '@/lib/utils';
+import { COPY } from '@/lib/copy';
 import { InfoTip } from '@/components/insight';
 import { Panel, useSitePage } from './_components/kit';
 import { DashSkeleton, HeroEyebrow } from './_components/visuals';
@@ -313,6 +315,21 @@ function VisitsFigure({ r }: { r: KiKw }) {
   return <KiFigure value={kiVisitsText(r.clusterDemand)} tip={KI_VISITS_TIP} basis="our estimate, from the searches a month of this topic" />;
 }
 
+/** LT UX-16: a plan step's reason with its score's range in the "Likely range" tip, as on topic rows (never "score 21 (16-25)" inline). */
+function PlanWhy({ why }: { why: string }) {
+  const w = kiWhyParts(why);
+  return (
+    <p className="text-[13px] text-ink-2">
+      {w.text}
+      {w.range && (
+        <InfoTip label={COPY.ki.scoreRangeLabel} className="ml-0.5">
+          {COPY.ki.scoreRangeTip(w.range[0], w.range[1])}
+        </InfoTip>
+      )}
+    </p>
+  );
+}
+
 function PlanPanel({ plan, heads }: { plan: KiPlanAction[]; heads: readonly KiKw[] }) {
   const show = useShowAll(plan.length, 3, 10);
   return (
@@ -326,7 +343,7 @@ function PlanPanel({ plan, heads }: { plan: KiPlanAction[]; heads: readonly KiKw
                   <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-soft font-mono text-xs font-medium text-accent-text">{i + 1}</span>
                   <div className="min-w-0">
                     <p className="font-medium text-ink">{a.title}</p>
-                    <p className="text-[13px] text-ink-2">{a.why}</p>
+                    <PlanWhy why={a.why} />
                     <p className="mt-0.5 truncate text-xs text-ink-3" title={a.target || undefined}>
                       {KI_GAP_ACTION_LABELS[a.kind] ?? 'Step'}
                       {a.target ? ` · ${shortUrl(a.target)}` : ''}

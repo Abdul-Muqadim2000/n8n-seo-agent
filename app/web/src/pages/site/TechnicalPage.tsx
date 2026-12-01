@@ -149,7 +149,7 @@ function Technical({ d, refetching }: { d: TechnicalData; refetching: boolean })
         aside={
           <div className="flex items-center gap-4 md:flex-col md:gap-2">
             <ScoreRing label={label} value={sel.healthScore} display={<CountUp value={sel.healthScore} />} suffix="/100" size={112} />
-            {simplifyOn() && <InfoTip label={`About ${label.toLowerCase()}`}>{`${TECHNICAL_HEALTH_LINE} 90 and above is excellent, 75 good, 60 needs improvement, below 60 poor.`}</InfoTip>}
+            {simplifyOn() && <InfoTip side="left" label={`About ${label.toLowerCase()}`}>{`${TECHNICAL_HEALTH_LINE} 90 and above is excellent, 75 good, 60 needs improvement, below 60 poor.`}</InfoTip>}
             <span className="text-sm font-medium text-on-ink">{grade}</span>
           </div>
         }

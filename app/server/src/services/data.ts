@@ -183,7 +183,7 @@ import {
   engineAlertsOf,
   sinceReport,
 } from '@seo/shared';
-import { aiAnswerNamesYou } from '@seo/shared';   // TR28-E (H10): one names-you rule
+import { aiAnswerNamesYou, fixPlurals } from '@seo/shared';   // TR28-E (H10): one names-you rule
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { config } from '../config';
@@ -2080,7 +2080,7 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
         type: s(p.type),
         rank: n(p.rank),
         spamScore: n(p.spam_score),
-        detail: s(p.detail),
+        detail: fixPlurals(s(p.detail)),   // LT TR-H2: "cited for 2 question(s) on 1 engine(s)" (AI_Rank_Plan.js) in words
         sourceUrl: s(p.source_url),
         targetUrl: s(p.target_url),
         status: s(p.status) || 'new',
@@ -2262,7 +2262,7 @@ function toGrowth(g: AiGrowthRow | undefined, pages: AiPageRow[], targets: AiTar
     avgScore: nn(g.avg_score),
     pages: pages.filter((p) => s(p.checked_at)).sort((a, z) => (nn(a.score) ?? 101) - (nn(z.score) ?? 101)).map((p) => ({
       url: s(p.url), kind: s(p.kind), checkedAt: s(p.checked_at), status: n(p.status), score: nn(p.score),
-      checks: arr(safeJson(s(p.checks_json), [])).filter((c) => n(c.weight) > 0).map((c) => ({ key: s(c.key), ok: c.ok === 'partial' ? ('partial' as const) : b(c.ok), label: s(c.label) })),
+      checks: arr(safeJson(s(p.checks_json), [])).filter((c) => n(c.weight) > 0).map((c) => ({ key: s(c.key), ok: c.ok === 'partial' ? ('partial' as const) : b(c.ok), label: fixPlurals(s(c.label)) })),   // LT TR-H2: "0 list(s) / table(s)" (AI_Readiness.js)
       issues: s(p.issues).split(' | ').filter(Boolean), wordsRaw: n(p.words_raw), title: s(p.title), updatedOn: s(p.updated_on), bingCrawledAt: s(p.bing_crawled_at), submittedAt: s(p.submitted_at), submittedVia: s(p.submitted_via), citedBy: splitList(p.cited_by),
     })),
     targets: targets.sort((a, z) => n(z.value) - n(a.value)).map((t) => targetStat(t, logs, admin, decision)),

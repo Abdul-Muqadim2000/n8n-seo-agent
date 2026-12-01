@@ -595,6 +595,11 @@ const SECTION_WORDS: Record<string, string> = {
   plan: 'the plan',
   gsc: 'your Search Console searches',
   backlinks: 'the websites that link to your competitors',
+  // LT UX-17 (launch test 2026-12-01): the competitors run's own parts (seo_ki_runs.sections_json of kind competitors) had no words, so the
+  // Competitors page said "One part of the reading could not be read"
+  classification: 'some competitor homepages',
+  labs_overlap: 'the searches you and others both rank for',
+  sizes: 'the size of each competitor',
 };
 export const kiSectionWords = (key: string): string => SECTION_WORDS[key.toLowerCase()] ?? SECTION_WORDS[key.toLowerCase().replace(/_.*/, '')] ?? 'one part of the reading';
 
@@ -603,9 +608,18 @@ export function kiPartialWhat(run: KiRunInfo | undefined): string | null {
   if (!run) return null;
   const miss = run.sections.filter((s) => s.state === 'missing' || s.state === 'partial');
   if (!miss.length && run.status !== 'partial') return null;
-  const parts = [...new Set(miss.map((s) => kiSectionWords(s.key)))];
+  // LT UX-17: a part with no words of its own is named for the page it is on ("some of the competitor data"), never "one part of the reading"
+  const general = run.kind === 'competitors' ? 'some of the competitor data' : 'part of the reading';
+  const words = (x: KiRunInfo['sections'][number]): string => {
+    // "2 of 8 homepages could not be read" (the engine's reason) names how many
+    const m = /^(\d+) of (\d+) homepages?\b/i.exec(x.reason);
+    if (x.key.toLowerCase() === 'classification' && m) return `${m[1]} of ${m[2]} competitor homepages`;
+    const w = kiSectionWords(x.key);
+    return w === 'one part of the reading' ? general : w;
+  };
+  const parts = [...new Set(miss.map(words))];
   // review UX L8: "search volumes and your Search Console searches", "a, b and c"
-  return parts.length ? kiAnd(parts) : 'part of the reading';
+  return parts.length ? kiAnd(parts) : general;
 }
 
 /** A partial run in calm words (null when nothing is missing). */
@@ -727,6 +741,17 @@ export function kiScoreText(score: number | null, low: number | null, high: numb
   if (score == null) return '-';
   const s = Math.round(score);
   return low != null && high != null && Math.round(low) !== Math.round(high) ? `${s}, likely ${Math.round(low)} to ${Math.round(high)}` : String(s);
+}
+
+/**
+ * LT UX-16 (launch test 2026-12-01): a plan step's reason as the engine writes it ends "score 21 (16-25)". The row shows the main number and
+ * the range goes to the "Likely range" tip, as on topic rows: { text: "... score 21.", range: [16, 25] }.
+ */
+export function kiWhyParts(why: string): { text: string; range: [number, number] | null } {
+  const t = String(why ?? '');
+  const m = /(\bscore \d+)\s*\((\d+)\s*-\s*(\d+)\)/i.exec(t);
+  if (!m) return { text: t, range: null };
+  return { text: t.slice(0, m.index) + m[1] + t.slice(m.index + m[0].length), range: [Number(m[2]), Number(m[3])] };
 }
 
 /** The likely range of a score as [low, high], or null when there is none to show (same rounding as kiScoreText). */

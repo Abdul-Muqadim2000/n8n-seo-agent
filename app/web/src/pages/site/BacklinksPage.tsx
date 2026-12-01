@@ -3,7 +3,7 @@ import { PRICES } from '@/lib/prices';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ArrowUpDown, AtSign, BarChart3, BellRing, Bot, CalendarRange, CheckCircle2, Clock, Download, ExternalLink as ExternalIcon, FileText, FileUp, Globe, Link2, ListOrdered, Mail, Network, Plug, Quote, Send, ShieldAlert, Sparkles, Swords, Target, TriangleAlert, Trophy, Unlink, Wrench } from 'lucide-react';
-import { LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, anchorShares, backlinkFigures, bingSourceText, farmAlertText, newLinksThatCount, checkNote, clientText, compactNumber, linkBreakdown, linkCounts, linkKindOf, onlyHereText, openProspectCount, spamScoreReading, titleCase, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type ProspectStatus } from '@seo/shared';
+import { fixPlurals, LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, anchorShares, backlinkFigures, bingSourceText, farmAlertText, newLinksThatCount, checkNote, clientText, compactNumber, linkBreakdown, linkCounts, linkKindOf, onlyHereText, openProspectCount, spamScoreReading, titleCase, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type ProspectStatus } from '@seo/shared';
 import { useMutation } from '@tanstack/react-query';
 import { GuideButton } from '@/components/guide';
 import { api, fileUrl, toastError } from '@/lib/api';
@@ -144,7 +144,7 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
           <ul className="divide-y divide-line border-t border-line">
             {d.report.alerts.map((a, i) => (
               // LT-G2: the engine's link-farm line counts its own rows; here it reads the page's own figure (the headline's "automatic or spam pages")
-              <InsightItem key={i} tone={SEV_TONE[severityTone(a.level)]} meta={<StatusBadge tone={severityTone(a.level)}>{titleCase(a.level)}</StatusBadge>} title={farmAlertText(a.text, d.refs.length ? fig.ignored : undefined)} />
+              <InsightItem key={i} tone={SEV_TONE[severityTone(a.level)]} meta={<StatusBadge tone={severityTone(a.level)}>{titleCase(a.level)}</StatusBadge>} title={fixPlurals(farmAlertText(a.text, d.refs.length ? fig.ignored : undefined))} />
             ))}
           </ul>
         </Panel>
@@ -1037,7 +1037,7 @@ function ProspectCard({ p, onOpen }: { p: Prospect; onOpen: () => void }) {
           </div>
         </div>
       </div>
-      {p.detail && <p className="mt-2.5 text-[13px] leading-relaxed text-ink-2">{p.detail}</p>}
+      {p.detail && <p className="mt-2.5 text-[13px] leading-relaxed text-ink-2">{fixPlurals(p.detail)}</p>}
       {p.contactEmail && <p className="mt-2 text-xs text-ink-3">Contact: {p.contactEmail}</p>}
       {st === 'contacted' && p.followupBody && <p className="mt-2 text-xs font-medium text-warning-text">Follow-up {p.followupStep} is drafted</p>}
       {/* CR17-H (F1): an older note named a lever code ("AI ranking placement (L08)"): the client-copy guard rewrites it */}
@@ -1104,7 +1104,7 @@ function ProspectDialog({ p, onClose }: { p: Prospect; onClose: () => void }) {
       <KeyValue
         className="mb-4"
         items={[
-          ...(p.detail ? [{ label: 'Why', value: p.detail }] : []),
+          ...(p.detail ? [{ label: 'Why', value: fixPlurals(p.detail) }] : []),
           ...(p.sourceUrl ? [{ label: 'Their page', value: <ExternalLink href={p.sourceUrl}>{p.sourceUrl}</ExternalLink> }] : []),
           ...(p.targetUrl ? [{ label: 'Your page', value: <ExternalLink href={p.targetUrl}>{urlPath(p.targetUrl)}</ExternalLink> }] : []),
           ...(p.contactEmail ? [{ label: 'Contact', value: <span>{p.contactEmail}{p.contactUrl && <ExternalLink href={p.contactUrl} className="ml-2 text-xs">found here</ExternalLink>}</span> }] : []),
