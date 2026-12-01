@@ -138,3 +138,74 @@ export function firstCycleChecksUsd(rows: AutopilotRow[]): number {
 export function autopilotMonthlyUsd(m: Monitors, blogsPerWeek: number, plan: AutopilotPlan = {}): number {
   return Math.round(autopilotRows(m, blogsPerWeek, plan).reduce((t, r) => t + r.usd, 0) * 10000) / 10000;
 }
+
+// ---------------- LT TR-C1 (launch test 2026-12-01): the settings card shows the Credits page's forecast ----------------
+// devaicon's Pipeline and Credits pages said about 644 credits a month (the measured forecast, credit-forecast.ts) while Website settings,
+// Tracking & monitors priced every row at the price list and, before the Pipeline's data arrived, without the keyword ladders: 1,398
+// credits with "Rank checks: Off" beside three ladders. The settings card now starts from the measured figure; only a row the person is
+// changing on the form is priced from the price list, as the difference it makes.
+
+/** The website's measured forecast as the Pipeline reports it: the month's credits and the credits of each schedule row. */
+export interface MeasuredForecast {
+  monthly: number;
+  rows: Partial<Record<AutopilotRowId, number>>;
+}
+
+/** The Pipeline's automations and the forecast rows they are priced in (server services/pipeline.ts `rowCredits`). */
+export const AUTOMATION_ROW: Readonly<Record<string, AutopilotRowId>> = {
+  ai_visibility: 'ai_visibility',
+  ai_pulse: 'ai_pulse',
+  ai_growth: 'ai_growth',
+  link_builder: 'link_builder',
+  backlinks: 'backlinks',
+  rank_tracker: 'rank_tracker',
+  site_tracker: 'site_report',
+  content_cadence: 'blog_posts',
+  audit: 'audit',
+};
+
+/**
+ * The measured forecast of a website from its Pipeline data (null while no schedule is on: a paused website has no pace to measure).
+ * The month is the Pipeline's own header figure, the same as the Credits page's line for the website.
+ */
+export function measuredForecastOf(d: { monthlyCredits?: number | null; automations?: readonly { id: string; state: string; monthlyCredits?: number | null }[] } | null | undefined): MeasuredForecast | null {
+  const autos = d?.automations ?? [];
+  if (!autos.some((a) => a.state === 'on') || d?.monthlyCredits == null || !Number.isFinite(d.monthlyCredits)) return null;
+  const rows: Partial<Record<AutopilotRowId, number>> = {};
+  for (const a of autos) {
+    const id = AUTOMATION_ROW[a.id];
+    if (id && a.monthlyCredits != null && Number.isFinite(a.monthlyCredits)) rows[id] = a.monthlyCredits;
+  }
+  return { monthly: d.monthlyCredits, rows };
+}
+
+export interface ForecastedRow extends AutopilotRow {
+  /** credits a month shown for the row (0 when off) */
+  credits: number;
+  /** the person changed this row on the form: priced from the price list, not measured */
+  changed: boolean;
+}
+
+/**
+ * The rows and the month's credits a settings screen shows. With a measured forecast: unchanged rows keep their measured credits and the
+ * total is the measured month plus what the changed rows add or remove; without one: every row from the price list.
+ * `credits` turns a provider cost into credits (the company's rate).
+ */
+export function forecastWithChanges(rows: readonly AutopilotRow[], savedRows: readonly AutopilotRow[], measured: MeasuredForecast | null, credits: (usd: number) => number): { total: number; measured: boolean; rows: ForecastedRow[] } {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  if (!measured) {
+    const out = rows.map((r) => ({ ...r, credits: r.on ? credits(r.usd) : 0, changed: false }));
+    return { total: credits(rows.reduce((t, r) => t + (r.on ? r.usd : 0), 0)), measured: false, rows: out };
+  }
+  let delta = 0;
+  const out = rows.map((r) => {
+    const s = savedRows.find((x) => x.id === r.id);
+    const before = s?.on ? (measured.rows[r.id] ?? credits(s.usd)) : 0;
+    const changed = !s || s.on !== r.on || Math.abs(s.usd - r.usd) > 1e-6;
+    if (!changed) return { ...r, credits: before, changed };
+    const now = r.on ? credits(r.usd) : 0;
+    delta += now - before;
+    return { ...r, credits: now, changed };
+  });
+  return { total: r2(Math.max(0, measured.monthly + delta)), measured: true, rows: out };
+}

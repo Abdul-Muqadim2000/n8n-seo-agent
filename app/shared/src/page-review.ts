@@ -448,14 +448,25 @@ export function supersededFactKeys(facts: FactAnswers | null | undefined): Set<s
   return out;
 }
 
+/**
+ * A button, menu or reading-time line of a website ("Start a Project", "Read more", "5 min read"): never an answer. LT TR-D2: the Business
+ * details list flags a stored answer like this for the person to check (one was saved before M37 stopped offering them).
+ */
+export function buttonTextLike(t: string): boolean {
+  const x = plainWords(s(t)).replace(/\s+/g, ' ').trim();
+  if (!x) return false;
+  if (/\b\d+\s*min(?:ute)?s?\.?\s*read\b|\bread more\b|\blearn more\b|all rights reserved|\u00a9|privacy policy|terms of (?:use|service)/i.test(x)) return true;
+  const words = x.split(' ').length;
+  return /^(?:book|contact|get in touch|get started|start (?:a|your)|request|schedule|call us|talk to|learn|discover|explore|download|sign up|subscribe|plan your|keep your|view|find out)\b/i.test(x) && words <= 14;
+}
+
 /** A line of the website that is not an answer: a heading, a button or menu label, reading-time chrome, a question or an address alone. */
 export function pageChromeLike(t: string): boolean {
   const x = plainWords(s(t)).replace(/\s+/g, ' ').trim();
   if (!x) return false;
   if (/\?["')]*$/.test(x)) return true;
-  if (/\b\d+\s*min(?:ute)?s?\.?\s*read\b|\bread more\b|\blearn more\b|all rights reserved|\u00a9|privacy policy|terms of (?:use|service)/i.test(x)) return true;
+  if (buttonTextLike(x)) return true;
   const words = x.split(' ').length;
-  if (/^(?:book|contact|get in touch|get started|start (?:a|your)|request|schedule|call us|talk to|learn|discover|explore|download|sign up|subscribe|plan your|keep your|view|find out)\b/i.test(x) && words <= 14) return true;
   if (/\d/.test(x)) return false;   // "18+ years of delivery, 550+ projects" is a fact, short as it is
   return words <= 8 && !/[.!]["')]*$/.test(x) && !/\b(?:is|are|was|were|be|been|has|have|had|do|does|did|can|could|will|would|should|may|must|we|they|our team)\b|\b\w{3,}ed\b/i.test(x);
 }

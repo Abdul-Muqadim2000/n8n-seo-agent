@@ -280,7 +280,14 @@ export function kiCompetitorsHeadline(rows: readonly KiComp[], ownShare: number 
   const main = (s.chosen.length ? s.chosen : s.others).slice(0, 3).map((r) => r.domain);
   if (!main.length) return 'We found no company that keeps showing up next to you for your services yet.';
   const names = main.length === 1 ? main[0] : `${main.slice(0, -1).join(', ')} and ${main.at(-1)}`;
-  const lead = s.chosen.length ? `You follow ${main.length === 1 ? 'one main competitor' : `${main.length} main competitors`}: ${names}.` : `Your ${main.length === 1 ? 'main competitor is' : `${main.length} main competitors are`} ${names}.`;
+  // LT TR-D1: the number followed is every chosen competitor (the settings list and this page's "You follow"), the names the closest three
+  const n = s.chosen.length;
+  const follow = n === 1 ? 'one competitor' : `${n} competitors`;
+  const lead = n
+    ? n > main.length
+      ? `You follow ${follow}; the ${main.length} closest are ${names}.`
+      : `You follow ${follow}: ${names}.`
+    : `Your ${main.length === 1 ? 'main competitor is' : `${main.length} main competitors are`} ${names}.`;
   return ownShare == null ? lead : `${lead} You show up for ${pctText(ownShare)} of the searches for your services.`;
 }
 

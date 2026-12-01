@@ -19,11 +19,14 @@ import { CountUp, HeroLink, HeroNextStep, HeroStat, IconTile, Stagger, SummaryHe
 import { CATEGORY_ICON, ModeGlyph } from '@/components/reports/meta';
 import { quoteCost } from '@/lib/credit-format';
 
-/** Typical price per mode in credits, as a range where the options change it. Every figure comes from the shared cost table (R99). */
+/**
+ * Typical price per mode in credits, one figure per card (LT UX-8, lib/credit-format.ts wording): "about N credits" for a quote, "from N
+ * credits" where the options only add to the smallest run. Every figure comes from the shared cost table (R99).
+ */
 const COST_TEXT: Partial<Record<ModeId, () => string>> = {
-  keyword: () => `${PRICES.report()} report · ${PRICES.page()} with the page`,
+  keyword: () => `about ${PRICES.page()}`,
   discover: () => `from ${PRICES.research()}`,
-  audit: () => `${PRICES.auditTechnical()} · full report ${PRICES.auditFull()}`,
+  audit: () => `from ${PRICES.auditTechnical()}`,
   ladder: () => `from ${PRICES.ladderStart()} (plan + 1 page)`,
   track: () => 'setup is free; the weekly monitors show their credits in your tracking settings',
 };
