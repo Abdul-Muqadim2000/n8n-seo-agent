@@ -261,7 +261,7 @@ describe('the Competitors page', () => {
   it('answers first, then the set with class chips and reasons, choose / watch / not a competitor, gaps, lists, AI share, CSV', () => {
     const html = wrap(<Competitors o={overview()} data={data} gaps={GAPS} keywords={kiKeywordsOf({ rows: KWS }).rows} ai={ai} />);
     const t = text(html);
-    expect(t).toContain('You follow one main competitor: northpeak-erp.com.');
+    expect(t).toContain('You follow one competitor: northpeak-erp.com.');
     // Watch / Move to watchlist / Not a competitor sit in each row's "More" menu (review UX M6, pass 2)
     expect(html).toContain('More actions for bluefin-consulting.ae');
     for (const s of ['Direct competitor', 'Close competitor', 'In the first 10 Google results for 9 of 14', 'Choose', 'More', 'Watchlist', 'Lists and directories to join', 'clutch.co', 'Gaps against your competitors', 'Competitors rank, you are missing', 'about 114 credits', 'Write this page', 'How to get listed', 'Who AI answers name', 'Not competitors', 'lookalike.example', 'Real competitors found', 'How much they compete with you', 'Website settings'])
