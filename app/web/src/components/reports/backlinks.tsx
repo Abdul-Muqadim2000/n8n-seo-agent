@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { format, isValid, parseISO } from 'date-fns';
 import { Award, Handshake, Layers, Link2, LinkIcon, ListChecks, Mail, MessageSquareText, Radar, Recycle, ShieldAlert, Sparkles, TrendingUp, Unlink } from 'lucide-react';
-import type { ReportDetail } from '@seo/shared';
+import { farmAlertText, type ReportDetail } from '@seo/shared';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Callout } from '@/components/ui/feedback';
 import { CopyButton, ExternalLink } from '@/components/ui/misc';
@@ -83,7 +83,7 @@ export function BacklinksReport({ report }: { report: ReportDetail }) {
     { key: 'important', label: 'Important lost', rows: important, empty: 'No important link was lost (a loss counts after two checks on the page).' },
     { key: 'lost', label: 'Lost', rows: lost, empty: 'No links lost in this period.' },
     { key: 'new', label: 'New', rows: fresh, empty: 'No new links in this period.' },
-    { key: 'spammy', label: 'Spammy', rows: spammy, empty: 'No spammy links found.' },
+    { key: 'spammy', label: 'New spam', rows: spammy, empty: 'No new spam links in this check.' },   // LT-G2: the check's new spam links, not the farms set aside
   ];
 
   const gapCols: Column<P>[] = [
@@ -155,7 +155,7 @@ export function BacklinksReport({ report }: { report: ReportDetail }) {
           </>
         }
       />
-      <AlertList alerts={objs(p.alerts)} />
+      <AlertList alerts={objs(p.alerts).map((a) => ({ ...a, text: farmAlertText(str(a.text)) }))} />   {/* LT-G2: the farm line names what it counts */}
       {s.available === false && <Callout tone="warning">Backlink data was not available: {str(s.error) || 'the data provider did not answer'}.</Callout>}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">

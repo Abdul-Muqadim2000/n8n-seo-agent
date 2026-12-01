@@ -3,7 +3,7 @@ import { PRICES } from '@/lib/prices';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ArrowUpDown, AtSign, BarChart3, BellRing, Bot, CalendarRange, CheckCircle2, Clock, Download, ExternalLink as ExternalIcon, FileText, FileUp, Globe, Link2, ListOrdered, Mail, Network, Plug, Quote, Send, ShieldAlert, Sparkles, Swords, Target, TriangleAlert, Trophy, Unlink, Wrench } from 'lucide-react';
-import { LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, anchorShares, backlinkFigures, bingSourceText, checkNote, clientText, compactNumber, linkBreakdown, linkCounts, linkKindOf, onlyHereText, openProspectCount, spamScoreReading, titleCase, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type ProspectStatus } from '@seo/shared';
+import { LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, anchorShares, backlinkFigures, bingSourceText, farmAlertText, newLinksThatCount, checkNote, clientText, compactNumber, linkBreakdown, linkCounts, linkKindOf, onlyHereText, openProspectCount, spamScoreReading, titleCase, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type ProspectStatus } from '@seo/shared';
 import { useMutation } from '@tanstack/react-query';
 import { GuideButton } from '@/components/guide';
 import { api, fileUrl, toastError } from '@/lib/api';
@@ -143,7 +143,8 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
         <Panel title="Alerts from the latest check" icon={<BellRing />} iconTone="warning" flush>
           <ul className="divide-y divide-line border-t border-line">
             {d.report.alerts.map((a, i) => (
-              <InsightItem key={i} tone={SEV_TONE[severityTone(a.level)]} meta={<StatusBadge tone={severityTone(a.level)}>{titleCase(a.level)}</StatusBadge>} title={a.text} />
+              // LT-G2: the engine's link-farm line counts its own rows; here it reads the page's own figure (the headline's "automatic or spam pages")
+              <InsightItem key={i} tone={SEV_TONE[severityTone(a.level)]} meta={<StatusBadge tone={severityTone(a.level)}>{titleCase(a.level)}</StatusBadge>} title={farmAlertText(a.text, d.refs.length ? fig.ignored : undefined)} />
             ))}
           </ul>
         </Panel>
@@ -468,7 +469,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
 }
 
 // ---------------- the link tables ----------------
-function LinkTabs({ d, live }: { d: BacklinksData; live: BacklinkRef[] }) {
+export function LinkTabs({ d, live }: { d: BacklinksData; live: BacklinkRef[] }) {
   // N45: automatic report pages and link farms are never Best, Lost or at risk: nothing was won there and nothing can be lost
   const lost = d.refs.filter((x) => x.status === 'lost' && linkCounts(x)).sort((a, b) => b.lostAt.localeCompare(a.lostAt));
   const atRisk = d.refs.filter((x) => x.status === 'at_risk' && linkCounts(x));
@@ -479,13 +480,17 @@ function LinkTabs({ d, live }: { d: BacklinksData; live: BacklinkRef[] }) {
   const srcCounts = countBy(live.flatMap((x) => x.sources), (s) => s);
   const kindCounts = countBy(live, (x) => linkKindOf(x));
   const all = live.filter((x) => (src === 'all' || x.sources.includes(src)) && (kind === 'all' || linkKindOf(x) === kind));
+  // LT-G2: the tabs count what the tiles count. Lost = checked twice and gone (the links missed once are named inside the tab, as on the
+  // tile); New = one row per new referring site that counts (shared newLinksThatCount, the tile's rule); the spam tab is the check's NEW spam
+  // links, so it says so (the link farms set aside are counted in the headline and the kinds panel)
+  const fresh = newLinksThatCount(d.refs, d.latest?.new ?? []);
   const tabs = [
     { key: 'best', label: 'Best', count: best.length },
     { key: 'all', label: 'All', count: live.length },
-    { key: 'lost', label: 'Lost', count: lost.length + atRisk.length },
-    { key: 'new', label: 'New', count: d.latest?.new.length ?? 0 },
+    { key: 'lost', label: 'Lost', count: lost.length },
+    { key: 'new', label: 'New', count: fresh.counted.length },
     { key: 'visits', label: 'Send visits', count: sending.length },
-    { key: 'spammy', label: 'Spammy', count: d.report?.spammy.length ?? 0 },
+    { key: 'spammy', label: 'New spam', count: d.report?.spammy.length ?? 0 },
   ];
   if (!d.refs.length)
     return (
@@ -537,7 +542,8 @@ function LinkTabs({ d, live }: { d: BacklinksData; live: BacklinkRef[] }) {
         <LostTable rows={lost} />
       </TabPanel>
       <TabPanel value="new">
-        <LinkTable rows={d.latest?.new ?? []} empty="No new links since the previous check." />
+        <LinkTable rows={fresh.counted} empty="No new links since the previous check." />
+        {fresh.ignored.length > 0 && <p className="mt-2 text-xs text-ink-3">{plural(fresh.ignored.length, 'automatic or spam page')} also linked to you for the first time; not counted.</p>}
       </TabPanel>
       <TabPanel value="visits">
         <RefTable rows={sending} empty="No link sent a visit in GA4 over the past year (or GA4 is not connected)." sortKey="visits" />

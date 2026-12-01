@@ -229,19 +229,50 @@ export function backlinkFigures(refs: readonly (RefLike & { status?: string })[]
   const web = refs.filter((r) => r.kind === 'web');
   const open = web.filter((r) => r.status !== 'lost');
   const counted = open.filter(linkCounts);
-  const countsBy = new Map<string, boolean>();
-  for (const r of web) { const h = hostOf(r.refDomain); countsBy.set(h, (countsBy.get(h) ?? false) || linkCounts(r)); }
-  const newHosts = [...new Set(newFrom.map(hostOf).filter(Boolean))];
-  const newSites = newHosts.filter((h) => countsBy.get(h) !== false).length;
+  const fresh = newLinksThatCount(refs, newFrom.map((fromDomain) => ({ fromDomain })));   // LT-G2: the same rule as the New tab
   return {
     sites: counted.length,
     ignored: open.length - counted.length,
     lost: web.filter((r) => r.status === 'lost' && linkCounts(r)).length,
     atRisk: counted.filter((r) => r.status === 'at_risk').length,
-    newSites,
-    newIgnored: newHosts.length - newSites,
+    newSites: fresh.counted.length,
+    newIgnored: fresh.ignored.length,
     sources: sourcesFromLedger(counted),
   };
+}
+
+// ---- LT-G2 (launch test 2026-12-01): the New tab and the New links tile are one list ------------------------------------------------
+// devaicon.com: the tile read 3 new (referring sites that count) while the tab listed the check's 4 new links, one of them an automatic
+// report page. One rule now: one row per new referring site; a site counts unless every ledger row of it is an automatic page or a farm
+// (a site the ledger does not know yet counts).
+export function newLinksThatCount<T extends { fromDomain: string }>(refs: readonly (RefLike & { status?: string })[], links: readonly T[]): { counted: T[]; ignored: T[] } {
+  const countsBy = new Map<string, boolean>();
+  for (const r of refs) if (r.kind === 'web') { const h = hostOf(r.refDomain); countsBy.set(h, (countsBy.get(h) ?? false) || linkCounts(r)); }
+  const seen = new Set<string>();
+  const counted: T[] = [];
+  const ignored: T[] = [];
+  for (const l of links) {
+    const h = hostOf(l.fromDomain);
+    if (!h || seen.has(h)) continue;
+    seen.add(h);
+    (countsBy.get(h) === false ? ignored : counted).push(l);
+  }
+  return { counted, ignored };
+}
+
+// ---- LT-G2: the engine's link-farm alert names its own population ------------------------------------------------------------------
+// The weekly check writes "534 link(s) from link farms / PBN pages set aside ..." (n8n Parse_Backlinks.js): 534 ledger rows the engine
+// labelled farms (referring sites, lost ones included), beside a Spammy tab that lists only the check's new spam links (1) and a page
+// headline that counts 1,308 automatic or spam pages. The line now says what it counts: on the Backlinks page the page's own figure
+// (`ignoredSites`, backlinkFigures().ignored), in the report the engine's figure named as referring sites. Any other text is returned as is.
+const FARM_ALERT = /^\s*([\d,]+) link\(s\) from link farms \/ PBN pages set aside\b/i;
+export function farmAlertText(text: string, ignoredSites?: number): string {
+  const m = FARM_ALERT.exec(text);
+  if (!m) return text;
+  if (ignoredSites != null && ignoredSites > 0)
+    return `${ignoredSites.toLocaleString('en-US')} automatic or spam ${ignoredSites === 1 ? 'page links' : 'pages link'} to you; they are set aside and not counted, as Google ignores them.`;
+  const n = Number(m[1]!.replace(/,/g, ''));
+  return `${n.toLocaleString('en-US')} referring ${n === 1 ? 'site' : 'sites'} labelled link farms ${n === 1 ? 'is' : 'are'} set aside and not counted, as Google ignores them.`;
 }
 
 /** One source's bar: its count and, when some sites came from it alone, "(n only here)" as its own phrase (L21: "2626 only here"). */
