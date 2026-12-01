@@ -17,6 +17,8 @@ import { Collapsible, CollapsePanel, CountUp, DisclosureButton, DistributionBar,
 import { DataGate, FillHeight, MetricSwitch, MiniStat, MoreLink, Panel, PriorityBadge, RunAnalysisMenu, ToolButton, useSitePage } from './_components/kit';
 import { diff, fmtMonthShort, fmtRange, lastTwo, pct, plural, sortByDate, timeAxisFormat } from './_components/format';
 import { liveLine } from './_components/content-status';
+// LT UX-1 (launch test 2026-12-01): the search tiles say their change in words, as the Search and traffic page does (same values, digits)
+import { ChangeVerdict, PositionChange } from '@/components/insight/verdict';
 import { AiDelta } from './_components/ai-compare';   // A1 (2026-10-23): a change only against a comparable run, tested
 import { AVG_POSITION_INFO, plotAvgPos, PositionMove, posText } from './_components/positions';
 import { CATEGORY_META, RecommendationButton, sortRecommendations } from './_components/recommendations';
@@ -118,7 +120,7 @@ function Overview({ d, refetching }: { d: OverviewData; refetching: boolean }) {
             <HeroStat
               label="Clicks from Google"
               value={L ? <CountUp value={L.clicks} format={compactNumber} /> : '-'}
-              delta={L ? <Delta value={changePct(L.clicks, L.prevClicks)} /> : undefined}
+              delta={L ? <ChangeVerdict value={changePct(L.clicks, L.prevClicks)} /> : undefined}
               trend={<Sparkline data={search} dataKey="clicks" />}
               hint={L ? undefined : 'Arrives with weekly tracking'}
               onClick={() => navigate(page('search'))}
@@ -126,7 +128,7 @@ function Overview({ d, refetching }: { d: OverviewData; refetching: boolean }) {
             <HeroStat
               label="Impressions"
               value={L ? <CountUp value={L.impressions} format={compactNumber} /> : '-'}
-              delta={L ? <Delta value={changePct(L.impressions, L.prevImpressions)} /> : undefined}
+              delta={L ? <ChangeVerdict value={changePct(L.impressions, L.prevImpressions)} /> : undefined}
               trend={<Sparkline data={search} dataKey="impressions" />}
               hint={L ? `${plural(L.queries, 'search query', 'search queries')} in Search Console · ${L.striking} close to page one` : 'How often Google showed your pages'}
               onClick={() => navigate(page('search'))}
@@ -135,14 +137,14 @@ function Overview({ d, refetching }: { d: OverviewData; refetching: boolean }) {
               label="Average position"
               info={AVG_POSITION_INFO}
               value={L && L.position > 0 ? <CountUp value={L.position} format={(v) => v.toFixed(1)} /> : '-'}
-              delta={posDelta != null ? <Delta value={posDelta} suffix="" /> : undefined}
+              delta={posDelta != null ? <PositionChange placesUp={posDelta} /> : undefined}
               trend={<Sparkline data={search.map((s) => ({ ...s, position: plotAvgPos(s.position) }))} dataKey="position" invert />}
               onClick={() => navigate(page('search'))}
             />
             <HeroStat
               label="Organic sessions"
               value={L && L.ga4Connected ? <CountUp value={L.sessions} format={compactNumber} /> : '-'}
-              delta={L && L.ga4Connected ? <Delta value={changePct(L.sessions, L.prevSessions)} /> : undefined}
+              delta={L && L.ga4Connected ? <ChangeVerdict value={changePct(L.sessions, L.prevSessions)} /> : undefined}
               trend={L?.ga4Connected ? <Sparkline data={search} dataKey="sessions" /> : undefined}
               hint={L ? (L.ga4Connected ? `${pct(L.organicShare, 0)} of all sessions · ${compactNumber(L.keyEvents)} key events` : d.ga4?.connected ? 'Connected: the figures arrive with the next weekly report' : 'Google Analytics is not connected') : 'From Google Analytics 4'}
               onClick={() => navigate(page('search'))}
