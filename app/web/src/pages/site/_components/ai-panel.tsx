@@ -8,7 +8,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ArrowDownRight, ArrowUpRight, FileUp, Layers, Pencil, Pin, PinOff, Plus, Power, Sparkles, Tag, Trash2, Users } from 'lucide-react';
-import { AI_PANEL_LIMITS, AI_SEGMENT_MIN, aiAskedSet, aiPanelOverflow, compactNumber, estimateAiPanelCost, parseAiPanelCsvWithKeyword, titleCase, type AiData, type AiPanelCsvResult, type AiPanelInfo, type AiSegment, type AiSegments } from '@seo/shared';
+import { AI_PANEL_LIMITS, AI_SEGMENT_MIN, aiAskedSet, aiIsBrandQuestion, aiPanelOverflow, compactNumber, estimateAiPanelCost, parseAiPanelCsvWithKeyword, plural, titleCase, type AiData, type AiPanelCsvResult, type AiPanelInfo, type AiSegment, type AiSegments } from '@seo/shared';
 import { creditsLabel } from '@/lib/credits';
 import { GuideButton } from '@/components/guide';
 import { toastError } from '@/lib/api';
@@ -321,7 +321,10 @@ export function PanelManager({ prompts, results, suggestions, setting, engines: 
           ]}
         />
         <p className="text-xs text-ink-3">
-          {askedCount} of {size} questions asked each week
+          {/* LT-E2 (M27): the buyer questions in the same count as the page's header and the Pipeline; the brand question said apart */}
+          {tracked.some((p) => isAsked(p) && aiIsBrandQuestion(p))
+            ? `${plural(askedCount - 1, 'buyer question')} asked each week and the brand question once a month, ${askedCount} of your panel size of ${size}`
+            : `${askedCount} of ${size} questions asked each week`}
           {over.length > 0 && ` · ${over.length} not asked (over your panel size)`}
           {isAdmin && askedCount < size && !over.length && ' (the next weekly run writes the rest)'}
           {isAdmin && <> · <ButtonLink to={page('settings/tracking')} variant="link" size="sm">Change the panel size</ButtonLink></>}
