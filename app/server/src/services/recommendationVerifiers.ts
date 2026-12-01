@@ -16,10 +16,9 @@ import {
   aiQuestionAction,
   aiQuestionInputsOf,
   indexDayText,
-  indexMovedAway,
   indexPageOf,
+  indexPageStatusOf,
   indexPath,
-  indexReasonOf,
   indexValidationOf,
   normKeyword,
   pageKey,
@@ -38,16 +37,14 @@ const day = (iso: string) => {
 // ------------------------------------------------------------------------------------------------ index (package C)
 
 /** done for this card: in Google, moved to another address of the site, or left out on purpose (nothing to do) */
+// CR1201-IX: the one page rule (indexPageStatusOf), the same answer as the card and the Indexing page's "pages from your recommendation"
 const indexDone = (p: IndexPage): 'indexed' | 'moved' | 'left_out' | '' => {
-  if (p.state === 'indexed') return 'indexed';
-  const r = indexReasonOf(p);
-  if (r === 'moved' || (indexMovedAway(p) && p.finalUrl)) return 'moved';
-  if (r === 'left_out') return 'left_out';
-  return '';
+  const st = indexPageStatusOf(p);
+  return st === 'in_google' ? 'indexed' : st === 'moved' || st === 'left_out' ? st : '';
 };
 const doneLine = (p: IndexPage): string => {
   const d = indexDone(p);
-  if (d === 'moved') return `${indexPath(p.url)} now redirects to ${indexPath(p.finalUrl)}`;
+  if (d === 'moved') return `${indexPath(p.url)} now redirects to ${p.finalUrl ? indexPath(p.finalUrl) : 'another address'}`;
   if (d === 'left_out') return `${indexPath(p.url)} is left out on purpose`;
   return `${indexPath(p.url)} is in Google${p.indexedSince ? ` since ${indexDayText(p.indexedSince)}` : ''}`;
 };

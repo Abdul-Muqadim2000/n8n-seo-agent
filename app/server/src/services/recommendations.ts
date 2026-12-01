@@ -84,6 +84,8 @@ import type { OrgRow, SiteRow } from '../db/schema';
 import { aiData, alertsData, backlinksData, contentData, ga4Now, gscNow, previousOfType, rankingsData, searchData, settingsData, technicalData } from './data';
 import { latestRankReports, latestReport, reportsList } from './runs';
 import { indexingForRecs } from './indexing';
+// CR1201-IX: the one page rule of the "not in Google yet" card (its own import line, so the shared list above stays as it is)
+import { indexPageVerdicts, indexPagesLink, indexStillOut, type IndexPageRow } from '@seo/shared';
 import { settleConsolidation, settleInputsFor, settlePages } from './settleInputs';
 import { siteRows } from '../n8n/client';
 import { kiForRecs, kiRecommendations, type KiForRecs } from './kiData';
@@ -897,23 +899,36 @@ const notIndexedCard: NotIndexedCard = (members, ix) => notIndexedCardImpl(membe
 function defaultNotIndexedCard(members: readonly Recommendation[], ix: IndexingForRecs): Recommendation | null {
   const seen = new Map<string, string>();
   for (const m of members) for (const u of memberPages(m, ix)) if (pageKey(u) && !seen.has(pageKey(u))) seen.set(pageKey(u), u);
-  const pages = [...seen.values()];
-  const ask = ix.askGoogle.length;
+  // CR1201-IX (client report 2026-12-01, devaicon.com): the pages the members name, through the ONE page rule on Index coverage's newest reading
+  // (indexPageVerdicts): a page that is in Google now, an old address that redirects, a page left out on purpose or one the check does not know
+  // is never listed; each listed page carries Google's reason. Without the reading (a failed read), only what the other reads show done is
+  // dropped and the pages keep their plain line.
+  const read = !!ix.pages;
+  const complete = read && !!ix.pagesComplete;
+  const known: Partial<IndexPageRow>[] = ix.pages ?? (ix.settle ?? []).map((r) => ({ url: r.url, state: r.state, action: r.action ?? '', improved_to: r.improved_to ?? '' }) as Partial<IndexPageRow>);
+  const verdicts = indexPageVerdicts(known, [...seen.values()], { complete });
+  const out = verdicts.filter((v) => (read ? indexStillOut(v, complete) : v.status !== 'in_google' && v.status !== 'left_out'));
+  if (!out.length) return null;
+  const pages = out.map((v) => v.url);
+  const askSet = new Set(pages.map(pageKey));
+  const ask = ix.askGoogle.filter((p) => askSet.has(pageKey(p.url))).length;
   const sources = [...new Set(members.map((m) => recSourceOf(m.id)))];
+  const line = (v: (typeof out)[number]) => (read && v.known ? v.line : v.path);
+  const n = pages.length;
   return {
     id: 'ix:not_indexed',
     category: 'technical',
     priority: 'medium',
-    title: pages.length === 1 ? 'A page of yours is not in Google yet' : 'Some of your pages are not in Google yet',
+    title: n === 1 ? 'A page of yours is not in Google yet' : `${n} of your pages are not in Google yet`,
     detail: [
       'The daily index check reads Google\'s own view of each page and the Indexing page gives each one its next step.',
       'A new page Google has not visited needs a link from a page that is already in Google, and time: rewriting it does not help a page Google has not read.',
-      'A page Google read and left out is improved at its own address. A page you moved to a new address needs nothing more than its permanent redirect.',
+      'A page Google read and left out is improved at its own address.',
       ask ? `For ${ask === 1 ? 'one page' : `${ask} pages`}, asking Google to read ${ask === 1 ? 'it' : 'them'} again in Search Console is the right next step.` : '',
     ].filter(Boolean).join(' '),
-    ...(pages.length ? { evidence: pages.slice(0, 5).map((u) => indexPath(u)).join(' · ') + (pages.length > 5 ? ` and ${pages.length - 5} more` : '') } : {}),
-    action: { label: 'See the pages', page: 'indexing' },
-    ...(ask ? { guideVars: { pageUrl: ix.askGoogle[0].url } } : {}),
+    evidence: out.slice(0, 5).map(line).join(' · ') + (n > 5 ? ` and ${n - 5} more` : ''),
+    action: { label: 'See the pages', page: indexPagesLink(pages) },
+    ...(ask ? { guideVars: { pageUrl: ix.askGoogle.find((p) => askSet.has(pageKey(p.url)))!.url } } : {}),
     subjects: pages,
     alsoFrom: sources.filter((s) => s !== 'Index coverage'),
     score: scoreOf(ruleScoreFor('ix:not_indexed')!),

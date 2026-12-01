@@ -2773,9 +2773,12 @@ export const INDEX_PAGE_STATUS_LABEL: Record<IndexPageStatus, string> = {
 
 /** The status of one page from its newest Index coverage reading (null / undefined: no reading). */
 export function indexPageStatusOf(p: Pick<IndexPage, 'state' | 'action' | 'cause' | 'url' | 'finalUrl'> | null | undefined): IndexPageStatus {
-  if (!p || p.state === 'unknown' || p.state === 'error') return 'not_checked';
-  if (p.state === 'indexed') return 'in_google';
+  if (!p) return 'not_checked';
+  // our own newest fetch ended on another page: an old address, whatever Google's older reading (the same order as the weekly report's
+  // "since this report" test of Search & traffic: the redirect first, then Google's inspection)
   if (indexMovedAway(p)) return 'moved';
+  if (p.state === 'unknown' || p.state === 'error') return 'not_checked';
+  if (p.state === 'indexed') return 'in_google';
   if (p.action === 'leave_out') return 'left_out';
   return 'not_in_google';
 }

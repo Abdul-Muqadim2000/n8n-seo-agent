@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { requireVerified, siteAccess } from '../auth/access';
 import { notFound } from '../lib/errors';
-import { indexingData, indexingHistory, indexingPages, markAskedGoogle, markPageType } from '../services/indexing';
+import { indexPagesOfParam } from '@seo/shared';
+import { indexingData, indexingHistory, indexingLookup, indexingPages, markAskedGoogle, markPageType } from '../services/indexing';
 
 /**
  * Index coverage (2026-10-29, app/API.md "Index coverage"): the Indexing page's reads. Everybody in the company sees them (viewer and up,
@@ -59,6 +60,19 @@ export async function indexingRoutes(app: FastifyInstance) {
     const a = await siteAccess(req, p.orgId, p.siteId, 'member');
     requireVerified(a.site);
     return markPageType(a, req, req.body);
+  });
+
+  // CR1201-IX (client report 2026-12-01): the pages a recommendation names, each with the one rule's answer: ?pages=/a,/b (at most 25 paths of
+  // this website; anything else is ignored). The Indexing page's "pages from your recommendation" panel.
+  app.get('/api/orgs/:orgId/sites/:siteId/data/indexing/lookup', { config: perUser(120) }, async (req) => {
+    const a = await guard(req);
+    const pages = indexPagesOfParam(String((req.query as { pages?: unknown }).pages ?? ''));
+    try {
+      return { status: 'ok' as const, ...(await indexingLookup(a.site, pages)) };
+    } catch (err) {
+      req.log.warn({ err: String((err as Error)?.message ?? err).slice(0, 200) }, 'index coverage lookup not read');
+      return { status: 'unreadable' as const, items: [], checkedAt: '' };
+    }
   });
 
   // what happened to one page over time: ?url=<an address on this website>
