@@ -224,9 +224,9 @@ describe('who sees the KI pages and tools', () => {
 describe('the KI guides behind the asks (A1 ids)', () => {
   it('Needs you and recommendations open the KI guides', () => {
     expect(guideForNeedsYou({ id: 'ki:competitors', kind: 'ki', severity: 'info' } as never)).toBe('ki-choose-competitors');
-    expect(guideForNeedsYou({ id: 'ki:quick-wins', kind: 'ki', severity: 'info' } as never)).toBe('ki-read-keyword-research');
+    expect(guideForNeedsYou({ id: 'ki:quick-wins', kind: 'ki', severity: 'info' } as never)).toBe('improve-ranking-page');
     expect(guideForRecommendation('ki:competitors')).toBe('ki-choose-competitors');
-    expect(guideForRecommendation('ki:quick-wins')).toBe('ki-read-keyword-research');
+    expect(guideForRecommendation('ki:quick-wins')).toBe('improve-ranking-page');
   });
 });
 
