@@ -559,6 +559,7 @@ export async function searchData(org: OrgRow, site: SiteRow): Promise<SearchData
     snapshot: snapshot && periods[0] && snapshot.period?.current.end === periods[0] ? { ...snapshot, gsc: { ...snapshot.gsc, newQueries: latestNew.map(queryChangeOf) } } : snapshot,
     metrics: ms.map(toMetrics).map((m) => (hasRows.has(m.periodEnd) ? { ...m, striking: closeBy.get(m.periodEnd) ?? 0 } : m)),
     queries: flagged,
+    tracked: trackedTotalsOf(site, ladderRows as LadderRow[]),
     periods,
     trends: latestTrends,
     annotations,
@@ -600,7 +601,30 @@ export function searchQueryFlags(
     const before = periodsAsc.filter((p) => Math.abs(dayMs(p) - want) <= 3 * 864e5).sort((a, b) => Math.abs(dayMs(a) - want) - Math.abs(dayMs(b) - want))[0];
     return before ? (seen.get(`${q.query.toLowerCase()}|${before}`) ?? 0) : 0;
   };
-  return queries.map((q) => ({ ...q, tracked: isTracked(q.query), closeToPageOne: closeToPageOne(q, fits), newQuery: newQuery({ ...q, prevImpressions: prevOf(q) }, fits) }));
+  // LT-A2 (launch test 2026-12-01): a tracked keyword is ONE row of a period: the query written as the keyword, else the spelling of the
+  // same search Google showed most. Before, every spelling was a tracked row ("ai development company", "... in uae", "... uae" for
+  // "ai development companies"), so the table's "Tracked" chip read 11 beside the Overview's 9 tracked keywords.
+  const rep = new Map<string, QueryPoint>();
+  for (const q of queries) {
+    if (!isTracked(q.query)) continue;
+    const kw = t.keywords.find((k) => k.keyword.toLowerCase() === q.query.trim().toLowerCase()) ?? t.keywords.find((k) => trackedSearchTest({ keywords: [k] }, site.country ?? '')(q.query));
+    if (!kw) continue;
+    const key = `${kw.keyword.toLowerCase()}|${q.periodEnd}`;
+    const cur = rep.get(key);
+    const exact = (x: QueryPoint) => x.query.trim().toLowerCase() === kw.keyword.toLowerCase();
+    if (!cur || (exact(q) && !exact(cur)) || (exact(q) === exact(cur) && q.impressions > cur.impressions)) rep.set(key, q);
+  }
+  const chosen = new Set(rep.values());
+  return queries.map((q) => ({ ...q, tracked: chosen.has(q), closeToPageOne: closeToPageOne(q, fits), newQuery: newQuery({ ...q, prevImpressions: prevOf(q) }, fits) }));
+}
+
+/** LT-A2: the one tracked-keyword count of a website (shared trackedKeywordsOf, as rankingsData counts it), for Search and traffic. */
+export function trackedTotalsOf(
+  site: Pick<SiteRow, 'keywords' | 'country'>,
+  ladders: Pick<LadderRow, 'keyword' | 'status'>[],
+): { total: number; fromLadders: number; fromYourList: number } {
+  const t = trackedKeywordsOf({ own: site.keywords, ladder: ladders.map((r) => ({ keyword: s(r.keyword), status: s(r.status) })), market: site.country ?? '' });
+  return { total: t.total, fromLadders: t.fromLadders, fromYourList: t.fromYourList };
 }
 
 /** A query row as the report's change lists show it. */

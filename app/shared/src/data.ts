@@ -55,7 +55,8 @@ export interface QueryPoint {
   prevImpressions: number;
   prevPosition: number;
   page: string;
-  /** TR28-A (H4): one of the tracked keywords (shared trackedKeywordsOf: ladder searches + your list), the Overview's and Rankings' list */
+  /** TR28-A (H4): one of the tracked keywords (shared trackedKeywordsOf: ladder searches + your list), the Overview's and Rankings' list;
+   *  LT-A2: one row per tracked keyword and period (the keyword's own spelling, else the spelling of that search with most impressions) */
   tracked: boolean;
   /** live Google position (0 = not in the top 50, -1 = check failed / not checked) */
   serpPosition: number;
@@ -174,6 +175,9 @@ export interface SearchData {
   snapshot: TrackerSnapshot | null;
   metrics: MetricsPoint[];
   queries: QueryPoint[];
+  /** LT-A2 (launch test 2026-12-01): the one tracked-keyword count (shared trackedKeywordsOf), the Overview's and Rankings' figure; the
+   *  query table says how many of them Search Console showed. Absent from older servers. */
+  tracked?: { total: number; fromLadders: number; fromYourList: number };
   periods: string[];
   trends: TrendPoint[];
   /** G12: what to mark on the charts, pages published, audit fixes, Google updates, data breaks (oldest first) */

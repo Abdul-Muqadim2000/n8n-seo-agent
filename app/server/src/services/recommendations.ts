@@ -79,6 +79,7 @@ import {
   rankBoardOf,
   rankSourcesOf,
   closeToPageOne,
+  closeToPageOneCount,
 } from '@seo/shared';
 import type { OrgRow, SiteRow } from '../db/schema';
 import { aiData, alertsData, backlinksData, contentData, ga4Now, gscNow, previousOfType, rankingsData, searchData, settingsData, technicalData } from './data';
@@ -806,7 +807,8 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   }
 
   // ---------- keyword intelligence (On websites only: kiForRecs is null for Off and Trial) ----------
-  for (const { rec, score } of kiRecommendations(x.ki)) add(rec, score);
+  // LT-A4: its quick-wins card states the Overview's "close to page one" count (shared closeToPageOneCount), not the research table's
+  for (const { rec, score } of kiRecommendations(x.ki, closeToPageOneCount(x.search))) add(rec, score);
 
   // One queue: blocking setup first, then by impact x confidence / effort, then the items nothing measured yet (`queue.ts`).
   return rankQueue(out, x);
@@ -1105,7 +1107,7 @@ export async function overviewData(org: OrgRow, site: SiteRow): Promise<Overview
           prevKeyEvents: snap.ga4.organicPrev?.keyEvents ?? 0,
           organicShare: snap.ga4.organicShare ?? 0,
           queries: x.search.queries.filter((q) => q.periodEnd === x.search.periods[0]).length,
-          striking: x.search.queries.filter((q) => q.periodEnd === x.search.periods[0] && (q.closeToPageOne ?? closeToPageOne(q))).length,   // TR28-A (M2)
+          striking: closeToPageOneCount(x.search),   // TR28-A (M2), LT-A4: the one count the Recommendations card states too
           alerts: [],
         }
       : null);
