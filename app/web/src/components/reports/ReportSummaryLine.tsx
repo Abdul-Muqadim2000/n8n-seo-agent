@@ -132,7 +132,8 @@ export function ReportSummaryLine({ report, className }: { report: Report; class
       break;
     case 'link_builder':
       parts.push(
-        nm(s, 'drafted') != null && `${nm(s, 'drafted')} pitch${nm(s, 'drafted') === 1 ? '' : 'es'} to approve`,
+        // LT-G4 (TR28 M33): the run's own new pitches; pitches from earlier weeks still waiting are on the Link building page
+        nm(s, 'drafted') != null && `${nm(s, 'drafted')} new pitch${nm(s, 'drafted') === 1 ? '' : 'es'} this run`,
         nm(s, 'press') ? plural(nm(s, 'press')!, 'journalist request') : null,
         nm(s, 'listingsMissing') ? `${plural(nm(s, 'listingsMissing')!, 'listing')} to add` : null,
         nm(s, 'redirects') ? plural(nm(s, 'redirects')!, 'redirect') : null,
