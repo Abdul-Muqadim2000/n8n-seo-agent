@@ -320,7 +320,7 @@ function SearchBody({ d, refetching }: { d: SearchData; refetching: boolean }) {
           info="Avg. position is Search Console's average over 28 days; Live is this week's live Google check for keywords you track."
         />
         <Card className="p-4">
-          {d.queries.length ? <QueryExplorer queries={d.queries} periods={d.periods} named={Object.fromEntries(metrics.map((m) => [m.periodEnd, m.queries]))} /> : <EmptyState className="py-8" icon={<Search className="size-5" />} title="No query data yet" description="Queries arrive with the first weekly report once Search Console is connected." />}
+          {d.queries.length ? <QueryExplorer queries={d.queries} periods={d.periods} named={Object.fromEntries(metrics.map((m) => [m.periodEnd, m.queries]))} trackedTotal={d.tracked?.total} /> : <EmptyState className="py-8" icon={<Search className="size-5" />} title="No query data yet" description="Queries arrive with the first weekly report once Search Console is connected." />}
         </Card>
       </section>
 
