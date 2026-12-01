@@ -22,7 +22,7 @@ import {
   Trophy,
   Signpost,
 } from 'lucide-react';
-import { CHANGE_TEST_METHOD, CHANGE_VERDICT_TONES, compactNumber, ladderStepName, type LadderDetail, type LadderPage, type LadderTimelineEvent } from '@seo/shared';
+import { CHANGE_TEST_METHOD, CHANGE_VERDICT_TONES, compactNumber, ladderStepName, noPositionReason, type LadderDetail, type LadderPage, type LadderTimelineEvent } from '@seo/shared';
 import { formatCredits } from '@/lib/credits';
 import { AnnotationLegend, ChartCard, LineageNote, Sparkline, TimeSeriesChart } from '@/components/charts';
 import { Badge } from '@/components/ui/badge';
@@ -104,6 +104,8 @@ function Ladder({ ladder: l, back }: { ladder: LadderDetail; back: ReactNode }) 
   const admin = can('admin');
   const [writing, setWriting] = useState<WriteNowItem | null>(null);
   const series = sparkRows(l.headSeries);
+  // LT-TR-B1: never "Not checked yet" for a main keyword that was checked: the shared reason (its note below says why)
+  const headWhy = l.headPosition == null ? noPositionReason(((l.pages ?? []).find((p) => p.keyword.toLowerCase() === l.head.toLowerCase()) ?? (l.pages ?? []).find((p) => p.rung >= 4))?.history) : null;
   const liveHint = [l.counts.waiting ? `${l.counts.waiting} waiting for you to publish` : '', l.counts.writing ? `${l.counts.writing} being written` : '', l.counts.planned ? `${l.counts.planned} planned` : '', l.counts.leftOut ? `${l.counts.leftOut} left out` : ''].filter(Boolean).join(' · ');
   const meta = [
     l.country,
@@ -186,7 +188,7 @@ function Ladder({ ladder: l, back }: { ladder: LadderDetail; back: ReactNode }) 
             <>
               <HeroStat
                 label="Main keyword on Google"
-                value={l.headPosition != null && l.headPosition > 0 ? positionWords(l.headPosition) : <span className="block text-lg leading-snug">{positionWords(l.headPosition)}</span>}
+                value={l.headPosition != null && l.headPosition > 0 ? positionWords(l.headPosition) : <span className="block text-lg leading-snug">{headWhy && headWhy.kind !== 'never' ? 'Not known yet' : positionWords(l.headPosition)}</span>}
                 delta={
                   l.headChange != null && Number.isFinite(l.headChange) ? (
                     <span className="inline-flex rounded-md bg-surface px-1.5 py-0.5">

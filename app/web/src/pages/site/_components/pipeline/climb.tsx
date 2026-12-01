@@ -1,7 +1,7 @@
 // Keyword-ladder page: "the climb" (rungs side by side, the main page last) and the panel of one page with its actions.
 import { Fragment, useMemo, useState } from 'react';
 import { ArrowDown, ArrowRight, ExternalLink as ExternalIcon, FileText, Flag, Inbox, Mountain, PenSquare, Play } from 'lucide-react';
-import { compactNumber, DRAFT_BY_HAND, googleReadingLine, googleResultLines, googleSearchLink, NO_RERUN_NEEDED, type LadderDetail, type LadderPage } from '@seo/shared';
+import { compactNumber, DRAFT_BY_HAND, googleReadingLine, googleResultLines, googleSearchLink, NO_RERUN_NEEDED, noPositionReason, type LadderDetail, type LadderPage } from '@seo/shared';
 import { ButtonLink, Button } from '@/components/ui/button';
 import { ExternalLink, KeyValue, Meter } from '@/components/ui/misc';
 import { IconTile } from '@/components/insight';
@@ -39,7 +39,11 @@ const STAGE_WORDS: Record<string, string> = {
 function pageLine(p: LadderPage, onDay: string): string {
   switch (p.state) {
     case 'published':
-      if (p.position == null) return `First Google check ${onDay}`;
+      if (p.position == null) {
+        // LT-TR-B1: a page checked already says why it has no position (the shared rule), never "First Google check" again
+        const why = noPositionReason(p.history);
+        return why && why.kind !== 'never' ? `Google position ${why.words}` : `First Google check ${onDay}`;
+      }
       return p.position > 0 ? `Google position ${positionWords(p.position).replace('#', '')}` : positionWords(p.position);
     case 'waiting': {
       const d = daysSince(p.writtenAt);
