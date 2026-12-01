@@ -7,7 +7,7 @@ import { countryOf } from './markets';
 export interface ProfileLike {
   author?: { name?: string; jobTitle?: string; bio?: string; credentials?: string; url?: string; sameAs?: readonly string[] };
   businessName?: string;
-  address?: { street?: string; city?: string };
+  address?: { street?: string; city?: string; region?: string; country?: string };
   phone?: string;
   openingHours?: string;
   logoUrl?: string;
@@ -57,8 +57,24 @@ export const PROFILE_CHECKS: { label: string; why: string; done: (p: ProfileLike
   { label: 'Logo', why: 'Organization schema', done: (p) => has(p.logoUrl) },
 ];
 
+/**
+ * LT TR-D3 (launch test 2026-12-01): a profile saved before the one-office rule (devaicon: Sharjah, Pakistan, a +971 phone) read 100%
+ * ready. While the stored address and phone point to different countries, one more check is listed and missing, so the profile is not
+ * "complete" (the same rule the save refuses, `profileLocationProblems`). A profile that agrees with itself keeps the eleven checks.
+ */
+export const PROFILE_ONE_OFFICE_CHECK: { label: string; why: string; done: (p: ProfileLike) => boolean } = {
+  label: 'City, country and phone of one office',
+  why: 'local pages and schema print this address',
+  done: (p) => profileLocationProblems(p).length === 0,
+};
+
+/** The checks a profile is measured on: the eleven trust signals, plus the one-office check while the address contradicts itself. */
+export function profileChecksFor(p: ProfileLike | null | undefined): { label: string; why: string; done: (p: ProfileLike) => boolean }[] {
+  return p && !PROFILE_ONE_OFFICE_CHECK.done(p) ? [...PROFILE_CHECKS, PROFILE_ONE_OFFICE_CHECK] : PROFILE_CHECKS;
+}
+
 export function profileReadiness(p: ProfileLike | null | undefined): ProfileReadiness {
-  const results = PROFILE_CHECKS.map((c) => ({ c, ok: !!p && c.done(p) }));
+  const results = profileChecksFor(p).map((c) => ({ c, ok: !!p && c.done(p) }));
   return { score: Math.round((results.filter((r) => r.ok).length / results.length) * 100), missing: results.filter((r) => !r.ok).map((r) => r.c.label) };
 }
 
