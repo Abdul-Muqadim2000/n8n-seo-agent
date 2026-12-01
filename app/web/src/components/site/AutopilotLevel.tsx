@@ -3,13 +3,13 @@
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { AlertTriangle, Bot, Hand, PenSquare } from 'lucide-react';
-import { AUTOPILOT_LEVELS, autopilotMonthlyUsd, DEFAULT_AUTOPILOT_LEVEL, REJECT_LIMIT, REJECT_WINDOW, type AutopilotLevel, type MonitorSettings } from '@seo/shared';
+import { AUTOPILOT_LEVELS, autopilotRows, DEFAULT_AUTOPILOT_LEVEL, forecastWithChanges, REJECT_LIMIT, REJECT_WINDOW, type AutopilotLevel, type MeasuredForecast, type MonitorSettings } from '@seo/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/feedback';
 import { ChoiceCard } from '@/components/ui/field';
 import { toastError } from '@/lib/api';
-import { creditsLabel } from '@/lib/credits';
+import { formatCredits, toCredits } from '@/lib/credits';
 import { fmtDate } from '@/lib/utils';
 import { useUpdateAutomation } from '@/lib/queries';
 import { completeMonitors } from './MonitorSettingsFields';
@@ -24,6 +24,8 @@ export function LevelChoices({
   pagesPerWeek,
   writing,
   ranking = false,
+  measured = null,
+  current,
   disabled,
   labelledBy,
 }: {
@@ -35,10 +37,16 @@ export function LevelChoices({
   writing: boolean;
   /** the website has a keyword ladder (its weekly rank check is in the forecast, as on the Credits page) */
   ranking?: boolean;
+  /** LT TR-C1: the website's measured forecast (the Pipeline's and Credits page's month) and the level it was measured at */
+  measured?: MeasuredForecast | null;
+  current?: AutopilotLevel;
   disabled?: boolean;
   labelledBy?: string;
 }) {
   const m = completeMonitors(monitors ?? {});
+  // the saved level reads the measured month; another level adds or removes only what it changes, priced from the price list
+  const monthOf = (level: AutopilotLevel) =>
+    forecastWithChanges(autopilotRows(m, pagesPerWeek, { level, writing, ranking }), autopilotRows(m, pagesPerWeek, { level: current ?? level, writing, ranking }), current ? measured : null, toCredits).total;
   return (
     <div role="radiogroup" aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : 'How much should we do on our own?'} className="grid gap-2">
       {AUTOPILOT_LEVELS.map((l) => (
@@ -53,7 +61,7 @@ export function LevelChoices({
           description={
             <>
               {l.summary}
-              <span className="mt-1 block text-ink-3">About {creditsLabel(autopilotMonthlyUsd(m, pagesPerWeek, { level: l.level, writing, ranking }))} a month with your current settings.</span>
+              <span className="mt-1 block text-ink-3">About {formatCredits(monthOf(l.level))} a month with your current settings.</span>
             </>
           }
         />
@@ -72,6 +80,7 @@ export function AutopilotLevelPicker({
   pagesPerWeek,
   writing,
   ranking = false,
+  measured = null,
   admin,
   onSaved,
 }: {
@@ -84,6 +93,8 @@ export function AutopilotLevelPicker({
   pagesPerWeek: number;
   writing: boolean;
   ranking?: boolean;
+  /** LT TR-C1: the website's measured forecast (shared measuredForecastOf of the Pipeline's data) */
+  measured?: MeasuredForecast | null;
   admin: boolean;
   onSaved?: () => void;
 }) {
@@ -124,7 +135,7 @@ export function AutopilotLevelPicker({
           </span>
         </Callout>
       )}
-      <LevelChoices value={value} onChange={setValue} monitors={monitors} pagesPerWeek={pagesPerWeek} writing={writing} ranking={ranking} disabled={!admin} />
+      <LevelChoices value={value} onChange={setValue} monitors={monitors} pagesPerWeek={pagesPerWeek} writing={writing} ranking={ranking} measured={measured} current={level} disabled={!admin} />
       {admin && (
         <div className="flex justify-end">
           <Button size="sm" loading={save.isPending} disabled={value === level} onClick={() => submit()}>
