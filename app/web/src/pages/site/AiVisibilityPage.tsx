@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, BadgeCheck, CheckCircle2, OctagonAlert, Bot, LineChart as LineChartIcon, ExternalLink as ExternalIcon, FileText, Gauge, Globe, Grid3x3, Library, Lightbulb, ListChecks, MessageCircleQuestion, MessagesSquare, ScanSearch, ShieldAlert, ShieldCheck, Sparkles, Trophy } from 'lucide-react';
-import { AI_ENGINE_VALUES, type AiQuestionInputs, type EngineAction, aiCiMethodLabel, aiEnginesSummary, aiPanelQuestions, aiPulseCadenceText, aiFilterQuery, aiInRange, aiTrendRows, aiWindowLabel, compactNumber, estimateAiVisibilityCost, titleCase, type AiData, type AiDay, type AiEngine, type AiEngineStat, type AiFilter, type AiRun } from '@seo/shared';
+import { AI_ENGINE_VALUES, type AiQuestionInputs, type EngineAction, aiCiMethodLabel, aiEnginesSummary, aiPanelQuestions, aiPulseCadenceText, aiRunQuestions, aiFilterQuery, aiInRange, aiTrendRows, aiWindowLabel, compactNumber, estimateAiVisibilityCost, titleCase, type AiData, type AiDay, type AiEngine, type AiEngineStat, type AiFilter, type AiRun } from '@seo/shared';
 import { formatCredits, quoteLabel } from '@/lib/credits';
 import { AiPrecisionTable } from '@/components/site/AiPrecision';
 import { useSiteData } from '@/lib/queries';
@@ -31,7 +31,7 @@ import { AiRankSection, AiRankShadowPanel } from './_components/ai-rank';
 import { useOrgCtx } from '@/lib/context';
 import { Chips, DataGate, FillHeight, MetricSwitch, Kind, Panel, SectionHeading, ToolButton, YesNo, useSitePage } from './_components/kit';
 import { lastTwo, pct, sortByDate, timeAxisFormat, urlPath } from './_components/format';
-import { AiDelta, aiHeadline, aiNamedHint, compareNote } from './_components/ai-compare';
+import { AiDelta, aiHeadline, aiNamedHint, aiRateMethod, compareNote } from './_components/ai-compare';
 import { simplifyOn } from '@/lib/flags';
 import { ChartTitle, DashSkeleton, FigureTile, HeroEyebrow, RankedBars } from './_components/visuals';
 
@@ -43,7 +43,7 @@ export default function AiVisibilityPage() {
   const q = useSiteData(org.id, site.id, 'ai', aiFilterQuery(filter));
   // TR28-E (M27): the engines and the panel size from the website's own data (one count everywhere), never "above 50 questions" for 10
   const engines = aiEnginesSummary(q.data?.latest?.engines.map((e) => e.key));
-  const panelN = q.data ? aiPanelQuestions(q.data.prompts) : 0;
+  const panelN = q.data ? aiPanelQuestions(q.data.prompts, q.data.promptsMax) : 0;   // LT-E2: the questions asked, cut at the panel size (never the retired ones)
   return (
     <div>
       <PageHeader
@@ -119,7 +119,7 @@ function AiBody({ d, refetching, filter, setFilter, clearFilter }: { d: AiData; 
   const runNote = L ? (P ? `Run of ${fmtDate(L.checkedAt)}, rates counted over ${period}. ${compareNote(cmp, fmtDate) ?? ''} AI answers vary between asks: read a change against the 95% range.` : `First run, ${fmtDate(L.checkedAt)}: changes appear from the next comparable run.`) : null;
   // UX-4: the hero says the run and, when there is no comparison, why; the method (95% range, the test) stays in the info tips
   const runPlain = L && P && simplifyOn() ? `Run of ${fmtDate(L.checkedAt)}, rates counted over ${period}.${cmp && !cmp.comparable ? ` ${cmp.reason}` : ''}` : runNote;
-  const namedHint = L ? aiNamedHint(L, period) : null;
+  const namedHint = L ? aiNamedHint(L, period, d.panel?.size) : null;
   const engines = d.latest?.engines ?? [];
   const askedBrand = engines.filter((e) => e.knowsBrand != null);
   const knownBrand = askedBrand.filter((e) => e.knowsBrand).length;
@@ -156,7 +156,7 @@ function AiBody({ d, refetching, filter, setFilter, clearFilter }: { d: AiData; 
         tone="blue"
         eyebrow={
           <HeroEyebrow tag="AI answers">
-            {L ? `Run of ${fmtDate(L.checkedAt)} · ${compactNumber(L.answers)} answers to ${d.panel?.size || L.prompts} buyer questions${cmp?.comparable && cmp.previousAt ? ` · change vs ${fmtDate(cmp.previousAt)}` : P ? ' · not compared with the previous run' : ''}` : d.report ? `Weekly AI visibility report · ${fmtAgo(d.report.receivedAt)}` : undefined}
+            {L ? `Run of ${fmtDate(L.checkedAt)} · ${compactNumber(L.answers)} answers to ${aiRunQuestions(L, d.panel?.size).text}${cmp?.comparable && cmp.previousAt ? ` · change vs ${fmtDate(cmp.previousAt)}` : P ? ' · not compared with the previous run' : ''}` : d.report ? `Weekly AI visibility report · ${fmtAgo(d.report.receivedAt)}` : undefined}
           </HeroEyebrow>
         }
         title={aiHeadline(L?.mentionRate ?? null, cmp, reportCurrent ? brief?.headline : undefined)}
@@ -169,22 +169,22 @@ function AiBody({ d, refetching, filter, setFilter, clearFilter }: { d: AiData; 
                 label="Named in answers"
                 info={simplifyOn() && namedHint?.method ? <>{runNote} {namedHint.method}.</> : runNote}
                 value={L.mentionRate == null ? <span className="text-base">Not measured</span> : <CountUp value={L.mentionRate} format={(v) => pct(v)} />}
-                delta={<AiDelta compare={cmp} metric="named_rate" />}
+                delta={<AiDelta compare={cmp} metric="named_rate" method={namedHint?.method} />}
                 trend={<Sparkline data={runs.map((r) => ({ v: r.mentionRate }))} dataKey="v" />}
-                hint={simplifyOn() && namedHint ? namedHint.hint : L.ciNamed ? `95% range ${pct(L.ciNamed[0], 0)} to ${pct(L.ciNamed[1], 0)} · ${compactNumber(L.samples)} answers, ${period}` : L.mentionLo != null && L.mentionHi != null ? `95% range ${pct(L.mentionLo, 0)} to ${pct(L.mentionHi, 0)} · ${compactNumber(L.samples)} answers, ${period}` : `of ${compactNumber(L.answers)} answers to ${L.prompts} questions`}
+                hint={simplifyOn() && namedHint ? namedHint.hint : L.ciNamed ? `95% range ${pct(L.ciNamed[0], 0)} to ${pct(L.ciNamed[1], 0)} · ${compactNumber(L.samples)} answers, ${period}` : L.mentionLo != null && L.mentionHi != null ? `95% range ${pct(L.mentionLo, 0)} to ${pct(L.mentionHi, 0)} · ${compactNumber(L.samples)} answers, ${period}` : `of ${compactNumber(L.answers)} answers to ${aiRunQuestions(L, d.panel?.size).text}`}
               />
               <HeroStat
                 label="Share of voice"
                 info="Your mentions among all brands named"
                 value={L.shareOfVoice == null ? <span className="text-base">Not measured</span> : <CountUp value={L.shareOfVoice} format={(v) => pct(v)} />}
-                delta={<AiDelta compare={cmp} metric="share_of_voice" />}
+                delta={<AiDelta compare={cmp} metric="share_of_voice" method={aiRateMethod(null, L.samples || L.answers, period)} />}
                 trend={<Sparkline data={runs.map((r) => ({ v: r.shareOfVoice }))} dataKey="v" />}
                 hint={L.indexSov != null ? `Market-wide (every AI answer): ${pct(L.indexSov)}` : 'Your mentions among all brands named'}
               />
               <HeroStat
                 label="Your pages cited"
                 value={<CountUp value={L.citationRate} format={(v) => pct(v)} />}
-                delta={<AiDelta compare={cmp} metric="cited_rate" />}
+                delta={<AiDelta compare={cmp} metric="cited_rate" method={aiRateMethod(L.ciCited, L.samples || L.answers, period)} />}
                 trend={<Sparkline data={runs.map((r) => ({ v: r.citationRate }))} dataKey="v" />}
                 hint={`Answers that link to a page of yours, of ${compactNumber(L.samples || L.answers)} answers, ${period} · AI Overview shown for ${pct(L.aioPresence, 0)} of your searches`}
               />
@@ -214,7 +214,7 @@ function AiBody({ d, refetching, filter, setFilter, clearFilter }: { d: AiData; 
             icon={<Gauge />}
             visual={L.visibilityScore != null ? <ScoreRing label="AI visibility score" value={L.visibilityScore} tone="accent" display={<CountUp value={L.visibilityScore} format={(v) => v.toFixed(0)} />} suffix="/100" size={68} /> : undefined}
             value="-"
-            delta={<AiDelta compare={cmp} metric="visibility_score" suffix="" />}
+            delta={<AiDelta compare={cmp} metric="visibility_score" suffix="" method={aiRateMethod(null, L.samples || L.answers, period)} />}
             sparkline={runs.some((r) => r.visibilityScore != null) ? <Sparkline data={runs.filter((r) => r.visibilityScore != null).map((r) => ({ v: r.visibilityScore }))} dataKey="v" /> : undefined}
             meta="Whether you are named, how high and whether you are linked, weighted by how often each question is asked"
           />
@@ -562,7 +562,7 @@ function MeasuredPrecision({ run, engines }: { run: AiRun; engines: AiEngineStat
   const asked = engines.filter((e) => !e.carried && e.asked > 0);
   const keys = asked.map((e) => e.key).filter((k): k is AiEngine => AI_ENGINE_VALUES.includes(k as AiEngine));
   const pulseSamples = engines.reduce((s, e) => s + (e.pulseSamples || 0), 0);
-  const questions = Math.max(1, run.prompts - (run.runKind === 'full' ? 1 : 0));   // the brand question is asked on the month's full run
+  const questions = Math.max(1, aiRunQuestions(run).buyer);   // the brand question is asked on the month's full run (LT-E2: and on demand)
   return (
     <AiPrecisionTable
       className="mt-3"

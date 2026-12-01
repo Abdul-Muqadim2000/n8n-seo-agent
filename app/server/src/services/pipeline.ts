@@ -62,7 +62,7 @@ import {
   healthLabelFor,
   technicalGrade,
 } from '@seo/shared';
-import { aiEnginesSummary } from '@seo/shared';   // TR28-E (M27 / L9): the one engine count
+import { aiEnginesSummary, aiPanelQuestions } from '@seo/shared';   // TR28-E (M27 / L9): the one engine count
 import { config } from '../config';
 import { db } from '../db';
 import { creditUsage, monthStartUtc, siteAutopilotRows, siteCreditForecast } from './billing';
@@ -825,8 +825,9 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
   const aiReport = reportOf(['ai_visibility']);
   // the pulse asks the stored panel without the brand question (asked monthly); before the first run: the setting minus that question
   const panelMax = m?.aiPromptsMax ?? AI_PROMPTS_DEFAULT;
-  const storedPanel = x.ai.prompts.filter((p) => p.status !== 'off' && p.kind !== 'brand').length;
-  const pulseQuestions = storedPanel ? Math.min(storedPanel, panelMax) : aiPulseQuestions(panelMax);
+  // LT-E2 (M27): the one count (shared aiPanelQuestions): retired / proposed / refused questions are not asked, and the size includes the brand question
+  const storedPanel = aiPanelQuestions(x.ai.prompts);
+  const pulseQuestions = storedPanel ? aiPanelQuestions(x.ai.prompts, panelMax) : aiPulseQuestions(panelMax);
   // A7 (2026-10-23): above 50 questions each morning asks a rotating sample of the panel (each question N mornings a week), not all of it
   const pulsePlan = estimateAiPanelCost({ panel: panelMax, engines: m?.aiEngines, pulse: true, pulseMode: m?.aiPulseMode === 'auto' ? '' : m?.aiPulseMode, pulsePerWeek: m?.aiPulsePerWeek || null });
   const pulseSampled = pulsePlan.perWeek > 0 && pulsePlan.perWeek < 6;

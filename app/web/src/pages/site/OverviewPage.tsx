@@ -1,7 +1,7 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Activity, BellRing, Bot, CalendarDays, CheckCircle2, Clock, FileText, Gauge, LayoutDashboard, Lightbulb, Link2, PenSquare, TrendingUp, Workflow } from 'lucide-react';
-import { changePct, compactNumber, DRAFT_BY_HAND, foldRecFamilies, healthLabelFor, pagesInGoogleLead, technicalGrade, TECHNICAL_HEALTH_LINE, type OverviewData } from '@seo/shared';
+import { aiWindowLabel, changePct, compactNumber, DRAFT_BY_HAND, foldRecFamilies, healthLabelFor, pagesInGoogleLead, technicalGrade, TECHNICAL_HEALTH_LINE, type OverviewData } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { useSiteData } from '@/lib/queries';
 import { useCycleDay } from '@/lib/cycle-day';
@@ -17,7 +17,7 @@ import { Collapsible, CollapsePanel, CountUp, DisclosureButton, DistributionBar,
 import { DataGate, FillHeight, MetricSwitch, MiniStat, MoreLink, Panel, PriorityBadge, RunAnalysisMenu, ToolButton, useSitePage } from './_components/kit';
 import { diff, fmtMonthShort, fmtRange, lastTwo, pct, plural, sortByDate, timeAxisFormat } from './_components/format';
 import { liveLine } from './_components/content-status';
-import { AiDelta } from './_components/ai-compare';   // A1 (2026-10-23): a change only against a comparable run, tested
+import { AiDelta, aiNamedHint } from './_components/ai-compare';   // A1 (2026-10-23): a change only against a comparable run, tested
 import { AVG_POSITION_INFO, plotAvgPos, PositionMove, posText } from './_components/positions';
 import { CATEGORY_META, RecommendationButton, sortRecommendations } from './_components/recommendations';
 import { ReportList } from './_components/reports';
@@ -220,7 +220,7 @@ function Overview({ d, refetching }: { d: OverviewData; refetching: boolean }) {
           icon={<Bot />}
           visual={A && A.mentionRate != null ? <ScoreRing label="Named in AI answers" value={A.mentionRate} tone="accent" display={<CountUp value={A.mentionRate} format={(v) => pct(v)} />} valueText={pct(A.mentionRate)} size={68} /> : undefined}
           value={A && A.mentionRate == null ? 'Not measured' : '-'}
-          delta={A ? <AiDelta compare={A.compare} metric="named_rate" /> : undefined}
+          delta={A ? <AiDelta compare={A.compare} metric="named_rate" method={aiNamedHint(A, aiWindowLabel(A.compare)).method} /> : undefined}
           deltaLabel={A?.compare?.comparable ? 'vs last comparable check' : undefined}
           sparkline={<Sparkline data={ai} dataKey="mentionRate" />}
           meta={A ? `Share of voice ${A.shareOfVoice == null ? 'not measured' : pct(A.shareOfVoice)} · cited in ${pct(A.citationRate)}` : 'ChatGPT, Perplexity, Gemini, Claude and Google AI'}

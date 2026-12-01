@@ -107,7 +107,7 @@ describe('AI visibility: the verdict leads, the 95% range is one step away', () 
     const noise = aiCompareInterim(side(4.4, '2026-10-19T07:00:00Z'), side(4, '2026-10-12T07:00:00Z'));
     expect(aiHeadline(4.4, noise)).toBe("You're named in 4.4% of AI answers. No real change.");
     const h = aiNamedHint({ ciNamed: [1.3, 13.4], mentionLo: null, mentionHi: null, samples: 400, answers: 400, prompts: 50 }, 'this run');
-    expect(h.hint).toBe('of 400 answers to 50 questions');
+    expect(h.hint).toBe('of 400 answers to 50 buyer questions');
     expect(h.hint).not.toContain('95%');
     expect(h.method).toBe('95% range 1% to 13% · 400 answers, this run');
   });

@@ -213,7 +213,7 @@ export function MonitorSettingsFields({
                   <p className="mt-1.5 text-[13px] text-ink-3">Claude is asked once a month to keep the weekly run cheap.</p>
                 )}
               </fieldset>
-              <Field label="Questions tracked" hint="Up to 500. More questions give a fuller picture of your market; new ones are written per buyer role and market from real AI searches, Google's &quot;People also ask&quot;, your Search Console queries and your competitors' topics." className="max-w-xs">
+              <Field label="Questions tracked" hint="Up to 500, counting one question about your own brand that is asked once a month; the rest are buyer questions asked every week. New ones are written per buyer role and market from real AI searches, Google's &quot;People also ask&quot;, your Search Console queries and your competitors' topics." className="max-w-xs">
                 {(p) => (
                   <Select {...p} value={value.aiPromptsMax} disabled={disabled} onChange={(e) => set({ aiPromptsMax: Number(e.target.value) })}>
                     {[...new Set([...PROMPT_OPTIONS, value.aiPromptsMax])].sort((x, y) => x - y).filter((n) => n <= AI_PROMPTS_MAX).map((n) => (
