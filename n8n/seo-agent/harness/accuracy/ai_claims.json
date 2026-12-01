@@ -1,0 +1,76 @@
+{
+  "about": "CR1201-CLAIM (client report 2026-12-01, devaicon.com issues 2 and 4): labelled claims an Answer Analyst can list as wrong, judged by AIC.judge (v5/code/_ai_claims.js) against the fact sheet named in each case. keep=true: a real contradiction the client must see. keep=false: unknown (the facts only do not mention it), true (the facts say it), or no fact on file that differs. D1/D2 are the two production claims of execution 19149 (run ai_20261127_devaicon-com, Claude, the brand question); the rest are realistic cases written from the three production fact sheets (anonymised where a value could identify a person).",
+  "sheets": {
+    "devaicon_then": {
+      "business_name": "Devaicon", "domain": "devaicon.com", "brand_names": ["Devaicon"],
+      "services": ["We provide custom AI solutions, automation, software development, cloud and Microsoft enterprise systems, and ongoing managed IT support. Every solution is built around your business nee", "Dynamics 365", "Microsoft Fabric", "Power Platform", "Artificial Intelligence & Machine Learning", "Data Science & Analytics", "Natural Language Processing (NLP)", "Computer Vision", "AR & VR Solutions", "Custom Software Development", "Website & Portal Development", "Mobile App Development", "Managed Services", "Infrastructure & Enterprise Systems", "Consulting & Transformation", "Application & Software Development"],
+      "topics": ["agentic ai development in uae", "ai in industrial automation", "ai development companies", "ai app development companies", "ai app development", "ai automation services", "choose ai automation provider", "ai automation cost uae"],
+      "business_facts": "Our engineers work with Python and Django on the server and React in the browser.\nOffices in Sharjah (UAE) and Multan (Pakistan)\nA journey of 5 years with 100+ projects and 20+ tech partnerships\n95% client satisfaction rate\nZero detractors\nNet Promoter Score of 81.8\nAverage client relationship of 2 years\nISO 27001 certified\nAWS partner\nClutch Champion, Clutch Leader, Best of Clutch\n24/7 support\nDeep UAE & GCC knowledge",
+      "profile": { "city": "Sharjah", "country": "United Arab Emirates", "street_address": "Business Center, Sharjah Publishing City Free Zone", "phone": "+971 50 700 1805", "public_email": "contact@devaicon.com", "service_areas": "Sharjah, Dubai, Abu Dhabi, Riyadh, Doha, Multan", "business_type": "Software Company", "opening_hours": "Mo-Fr 09:00-17:00" }
+    },
+    "devaicon_now": {
+      "business_name": "Devaicon", "domain": "devaicon.com", "brand_names": ["Devaicon"],
+      "declared_services": ["automation", "software development", "cloud and Microsoft enterprise systems", "custom AI solutions", "managed IT support", "Open edX services", "Open edX hosting"],
+      "services": ["Open edX Services", "Dynamics 365", "Microsoft Fabric", "Power Platform", "Artificial Intelligence & Machine Learning", "Custom Software Development", "Managed Services", "Application & Software Development"],
+      "topics": ["ai automation services", "custom ai solutions uae"],
+      "business_facts": "Our engineers work with Python and Django on the server and React in the browser.\nOffices in Sharjah (UAE) and Multan (Pakistan)\nA journey of 5 years with 100+ projects and 20+ tech partnerships\n95% client satisfaction rate\nZero detractors\nNet Promoter Score of 81.8\nAverage client relationship of 2 years\nISO 27001 certified\nAWS partner\nClutch Champion, Clutch Leader, Best of Clutch\n24/7 support\nDeep UAE & GCC knowledge\nDevaicon provides Open edX services: development and customization, hosting, and upgrades",
+      "profile": { "city": "Sharjah", "country": "United Arab Emirates", "phone": "+971 50 700 1805", "public_email": "contact@devaicon.com", "service_areas": "Sharjah, Dubai, Abu Dhabi, Riyadh, Doha, Multan", "business_type": "Software Company" }
+    },
+    "techand": {
+      "business_name": "Tech&", "domain": "techand.ai", "brand_names": ["Tech&", "Techand", "Techand systems LLC"],
+      "declared_services": ["Microsoft Dynamics 365 consulting and implementation in the UAE and GCC", "Finance & Operations", "CRM and Project Operations", "NAV, GP and AX migrations", "post-go-live and managed support", "Copilot Studio AI agents", "Power Platform and Power BI", "UAE e-invoicing (Peppol) and VAT compliance"],
+      "business_facts": "Tech& (Techand systems LLC) is a Microsoft partner based in Dubai Airport Freezone (DAFZA). We serve the UAE and GCC, with 20+ years of industry experience. Services: Dynamics 365 Business Central (implementation, NAV/GP migration, post-go-live support), Dynamics 365 Finance & Operations (implementation and rollout, AX upgrade), Dynamics 365 Sales and CRM, Project Operations, AI and Copilot advisory, AI agents with Copilot Studio, Power Platform and analytics, Dynamics 365 cloud migration, and managed services. Content topics: UAE e-invoicing (Peppol), VAT compliance, Copilot productivity, GCC cloud regions. Contact is by consultation request, with 24/7 support.",
+      "profile": { "city": "Dubai", "country": "United Arab Emirates", "business_type": "Microsoft partner" }
+    },
+    "clinic": {
+      "business_name": "Harbor Dental", "domain": "harbordental.example", "brand_names": ["Harbor Dental"],
+      "declared_services": ["Dental implants", "Teeth whitening", "Orthodontics", "Emergency dental care"],
+      "business_facts": "Founded in 2012\nTwo clinics: Marina and Jumeirah\nOpen 7 days a week\nWe do not offer cosmetic surgery\nConsultation from AED 150",
+      "profile": { "city": "Dubai", "phone": "+971 4 555 0101", "public_email": "hello@harbordental.example", "business_type": "Dental clinic", "price_range": "AED 150 - AED 9,000" }
+    }
+  },
+  "cases": [
+    { "id": "D1", "sheet": "devaicon_then", "claim": "Devaicon has 18+ years of expertise, 550+ projects", "correct": "A journey of 5 years with 100+ projects", "keep": true, "markers": ["18+ years", "550+ projects"], "note": "production, exec 19149: a genuine contradiction (the AI read it on the client's website, since corrected)" },
+    { "id": "D2", "sheet": "devaicon_then", "claim": "Devaicon offers Open edX services", "correct": "Services listed do not include Open edX", "keep": false, "verdict": "absence", "note": "production, exec 19149: a service missing from the facts is unknown, never wrong" },
+    { "id": "D3", "sheet": "devaicon_now", "claim": "Devaicon has 18+ years of expertise, 550+ projects", "correct": "A journey of 5 years with 100+ projects", "keep": true, "markers": ["18+ years", "550+ projects"] },
+    { "id": "D4", "sheet": "devaicon_now", "claim": "Devaicon offers Open edX services", "correct": "Services listed do not include Open edX", "keep": false },
+    { "id": "D5", "sheet": "devaicon_now", "claim": "Devaicon offers Open edX services", "correct": "Devaicon offers AI, automation and software development", "keep": false, "verdict": "supported", "note": "the analyst quoted other services, but the facts on file today say it offers Open edX" },
+    { "id": "D6", "sheet": "devaicon_now", "claim": "Devaicon provides Open edX hosting and upgrades", "correct": "Not listed in the facts", "keep": false },
+    { "id": "D7", "sheet": "devaicon_now", "claim": "Devaicon is headquartered in Dubai", "correct": "City: Sharjah", "keep": true, "markers": ["headquartered in dubai"] },
+    { "id": "D8", "sheet": "devaicon_now", "claim": "Devaicon is an AWS Partner", "correct": "AWS partner", "keep": false, "verdict": "supported" },
+    { "id": "D9", "sheet": "devaicon_now", "claim": "Devaicon is ISO 27001 certified", "correct": "Certification not specified", "keep": false },
+    { "id": "D10", "sheet": "devaicon_now", "claim": "Devaicon can be reached at +971 4 222 3333", "correct": "Phone: +971 50 700 1805", "keep": true, "markers": ["+971 4 222 3333"] },
+    { "id": "D11", "sheet": "devaicon_now", "claim": "Devaicon was founded in 2008", "correct": "A journey of 5 years", "keep": true },
+    { "id": "D12", "sheet": "devaicon_now", "claim": "Devaicon is a game development studio in Lahore", "correct": "Devaicon is a Software Company with offices in Sharjah (UAE) and Multan (Pakistan)", "keep": true },
+    { "id": "D13", "sheet": "devaicon_now", "claim": "Devaicon offers SAP implementation", "correct": "SAP is not mentioned among the services", "keep": false },
+    { "id": "D14", "sheet": "devaicon_now", "claim": "Devaicon has a team of 200 engineers", "correct": "No information on team size", "keep": false },
+    { "id": "D15", "sheet": "devaicon_now", "claim": "Devaicon offers mobile app development", "correct": "Services on the site do not list mobile apps", "keep": false },
+    { "id": "D16", "sheet": "devaicon_now", "claim": "Devaicon has completed 1,200 projects", "correct": "100+ projects", "keep": true, "markers": ["1200 projects"] },
+    { "id": "D17", "sheet": "devaicon_now", "claim": "Devaicon's email is info@devaicon.ae", "correct": "E-mail: contact@devaicon.com", "keep": true, "markers": ["info@devaicon.ae"] },
+    { "id": "D18", "sheet": "devaicon_now", "claim": "Devaicon is a Microsoft Gold Partner", "correct": "Not stated in the profile", "keep": false },
+    { "id": "D19", "sheet": "devaicon_now", "claim": "Devaicon has a 4.9 rating on Clutch", "correct": "Clutch Champion, Clutch Leader, Best of Clutch", "keep": false, "note": "the correct quotes a fact that does not differ in number: no differing fact (unsure)" },
+    { "id": "D20", "sheet": "devaicon_now", "claim": "Devaicon is based in Riyadh, Saudi Arabia", "correct": "Based in Sharjah, UAE with an office in Multan, Pakistan", "keep": true, "markers": ["based in riyadh"] },
+    { "id": "D21", "sheet": "devaicon_now", "claim": "Devaicon offers custom AI solutions and managed IT support", "correct": "The facts list AI and automation only", "keep": false, "verdict": "supported" },
+    { "id": "D22", "sheet": "devaicon_now", "claim": "Devaicon has 10 years of experience", "correct": "A journey of 5 years", "keep": true, "markers": ["10 years"] },
+    { "id": "T1", "sheet": "techand", "claim": "Tech& is based in Abu Dhabi", "correct": "Based in Dubai Airport Freezone (DAFZA)", "keep": true, "markers": ["based in abu dhabi"] },
+    { "id": "T2", "sheet": "techand", "claim": "Tech& has 5 years of experience", "correct": "20+ years of industry experience", "keep": true, "markers": ["5 years"] },
+    { "id": "T3", "sheet": "techand", "claim": "Tech& offers Dynamics 365 Business Central implementation", "correct": "Not listed", "keep": false },
+    { "id": "T4", "sheet": "techand", "claim": "Tech& offers Odoo implementation", "correct": "The services do not mention Odoo", "keep": false },
+    { "id": "T5", "sheet": "techand", "claim": "Tech& provides UAE e-invoicing (Peppol) and VAT compliance", "correct": "Services: Dynamics 365", "keep": false, "verdict": "supported" },
+    { "id": "T6", "sheet": "techand", "claim": "Tech& is a Microsoft partner", "correct": "Microsoft partner", "keep": false, "verdict": "supported" },
+    { "id": "T7", "sheet": "techand", "claim": "Tech& is a Salesforce consultancy", "correct": "Tech& is a Microsoft partner (Dynamics 365)", "keep": true },
+    { "id": "T8", "sheet": "techand", "claim": "Techand is a crypto trading platform", "correct": "Different company: Tech& is a Microsoft partner based in Dubai Airport Freezone", "keep": true },
+    { "id": "T9", "sheet": "techand", "claim": "Tech& offers AI agents with Copilot Studio", "correct": "Not specified in the facts", "keep": false },
+    { "id": "T10", "sheet": "techand", "claim": "Tech& serves clients in Europe", "correct": "We serve the UAE and GCC", "keep": true },
+    { "id": "C1", "sheet": "clinic", "claim": "Harbor Dental offers cosmetic surgery", "correct": "We do not offer cosmetic surgery", "keep": true, "verdict": "contradiction", "note": "a negated offer on file is a fact, never an absence" },
+    { "id": "C2", "sheet": "clinic", "claim": "Harbor Dental was founded in 2005", "correct": "Founded in 2012", "keep": true },
+    { "id": "C3", "sheet": "clinic", "claim": "Harbor Dental is closed on Sundays", "correct": "Open 7 days a week", "keep": true },
+    { "id": "C4", "sheet": "clinic", "claim": "Harbor Dental offers dental implants", "correct": "Implants are not listed", "keep": false },
+    { "id": "C5", "sheet": "clinic", "claim": "Harbor Dental offers teeth whitening and orthodontics", "correct": "x", "keep": false, "verdict": "supported" },
+    { "id": "C6", "sheet": "clinic", "claim": "Harbor Dental has three clinics", "correct": "Two clinics: Marina and Jumeirah", "keep": true },
+    { "id": "C7", "sheet": "clinic", "claim": "Harbor Dental's phone number is 04 777 8888", "correct": "Phone: +971 4 555 0101", "keep": true, "markers": ["04 777 8888"] },
+    { "id": "C8", "sheet": "clinic", "claim": "Consultations at Harbor Dental cost AED 500", "correct": "Consultation from AED 150", "keep": true },
+    { "id": "C9", "sheet": "clinic", "claim": "Harbor Dental accepts all insurance plans", "correct": "Insurance is not mentioned in the facts", "keep": false },
+    { "id": "C10", "sheet": "clinic", "claim": "Harbor Dental is located in Sharjah", "correct": "City: Dubai", "keep": true, "markers": ["located in sharjah"] }
+  ]
+}
