@@ -23,7 +23,7 @@ Object.assign(__row, { ai_claude_weekly: __b('ai_claude_weekly'), ai_pulse_engin
   ai_fanout_check: pick('ai_fanout_check', '') === '' ? null : Math.min(200, Math.max(0, Number(pick('ai_fanout_check', 0)) || 0)), ai_demand_market: __b('ai_demand_market') });
 // AI-FOCUS (2026-10-27): a NEW site's pulse asks the focus; a stored site keeps what it had ('' = the whole panel) unless the caller gives it
 Object.assign(__row, { ai_pulse_scope: ['focus', 'all'].includes(String(pick('ai_pulse_scope', '')).toLowerCase()) ? String(pick('ai_pulse_scope', '')).toLowerCase() : (old.site_id ? '' : 'focus'),
-  ai_focus_mode: String(pick('ai_focus_mode', '')).toLowerCase() === 'off' ? 'off' : '' });
+  ai_focus_mode: String(pick('ai_focus_mode', '')).toLowerCase() === 'off' ? 'off' : '', ai_focus_pick: String(old.ai_focus_pick || '') });   // CR1201-COV: set through Site Admin only; carried as stored
 // Index coverage (2026-10-29): the daily index watch and its cap are set through Site Admin `monitors` only; "Track my site" carries them as stored
 // (the upsert writes every column it is given, so a column left out here would be emptied by every save)
 Object.assign(__row, { index_watch: (old.index_watch === '' || old.index_watch == null) ? null : !(old.index_watch === false || old.index_watch === 'false'),

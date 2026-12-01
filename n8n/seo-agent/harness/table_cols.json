@@ -242,7 +242,8 @@
   "ai_rank_brave",
   "ki_mode",
   "ki_refresh",
-  "ki_max_competitors"
+  "ki_max_competitors",
+  "ai_focus_pick"
  ],
  "AI_VIS": [
   "site_id",

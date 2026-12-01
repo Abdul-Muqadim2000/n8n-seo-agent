@@ -1871,6 +1871,10 @@
               {
                 "name": "ki_max_competitors",
                 "type": "number"
+              },
+              {
+                "name": "ai_focus_pick",
+                "type": "string"
               }
             ]
           },

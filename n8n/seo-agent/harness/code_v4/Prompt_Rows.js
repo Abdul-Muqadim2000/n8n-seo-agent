@@ -1290,10 +1290,18 @@ const FITR = {
 //              Additions land the week a ladder starts (the page needs a "before"); retirements wait for the month's full run and 28 days out of
 //              focus, except on a panel that has no trend yet (provisional: fewer than 4 measured weeks) and the questions of a deleted ladder;
 //   matched    the change computed only on the questions asked in both weeks (a panel that moved still has a trend), per-topic overlap.
+//   pick       CR1201-COV (client report 2026-12-01, devaicon.com: "the To-do says most topics are not covered, and the page it opens says nothing about
+//              which question to replace or rewrite"): the owner's own choice of topics (seo_monitors.ai_focus_pick, JSON { pick, skip } of topic
+//              ids): a picked topic comes first in the fit order and takes room at once from other topics' automatic questions (never the brand
+//              question, the owner's own or pinned ones, or one AI ranking holds); a topic with 2+ of the owner's own questions counts as picked; a
+//              skipped topic is one the owner chose not to measure (no question written for it, never asked about again). A topic is covered when
+//              it holds 2+ questions after the week's plan (not when the quota names it), and `raise_to` is the panel size the plan itself shows
+//              would cover every topic not covered (it was N + 2 a topic, which left devaicon.com 2 topics short at the 22 it proposed).
+//              `instead` lists, for one topic not covered, the measured topics whose automatic questions could make room, with the plan each gives.
 // Sandbox rules (n8n 2.x Code node, memory note 2026-10-25): no URL constructor, no structured clone, no property definitions or prototype changes.
 const AIF = (() => {
   const CFG = { core_share: 0.3, min_per_topic: 2, watch_max: 1, watch_total: 2, grace_days: 28, paused_days: 56, page_days: 180, watch_days: 28, merge: 0.5,
-    provisional_weeks: 4, new_days: 8, seen_refresh_days: 6, core_topics_max: 2 };
+    provisional_weeks: 4, new_days: 8, seen_refresh_days: 6, core_topics_max: 2, pick_max: 20, skip_max: 40 };
   const W = { ladder: 3, page: 2, service: 1, keyword: 1, watch: 0.5, maintain: 1, paused: 1 };
   const S = (v) => String(v == null ? '' : v).trim();
   const low = (v) => S(v).toLowerCase().replace(/\s+/g, ' ');
@@ -1327,6 +1335,15 @@ const AIF = (() => {
     const need = T.length <= 2 ? T.length : Math.ceil(T.length * 2 / 3); return hit >= need ? hit / T.length : 0; };
   /** the topic phrase in the website's market: other markets' place words taken out ("ai automation solutions gcc" for Pakistan -> "ai automation solutions") */
   const inMarket = (phrase, iso) => { const x = low(phrase); if (!iso || !G.market) return x; const m = G.market(x, iso); return m.ok ? x : (low(m.without) || x); };
+  /** CR1201-COV: the owner's choice of topics (seo_monitors.ai_focus_pick): JSON { pick, skip } of topic ids, or a plain list of picked ids */
+  const pickOf = (v) => { let x = v; if (typeof x === 'string' || x == null) { const s0 = S(x); x = null; if (s0 && (s0[0] === '{' || s0[0] === '[')) { try { x = JSON.parse(s0); } catch (e) { x = null; } } else if (s0) x = listOf(s0); }
+    if (Array.isArray(x)) x = { pick: x };
+    const ids = (a, max) => [...new Set((Array.isArray(a) ? a : []).map(S).filter(id => /^(ladder|page|service|keyword):\S/.test(id) && id.length <= 200))].slice(0, max);
+    const pick = ids(x && x.pick, CFG.pick_max); const skip = ids(x && x.skip, CFG.skip_max).filter(id => !pick.includes(id));
+    return { pick, skip }; };
+  /** a topic answers to a stored id: the same id, or (a page / service / keyword id) a phrase of the topic is the same topic as the id's label */
+  const idMatch = (z, id) => { const i = S(id); if (!z || !i) return false; if (z.id === i) return true; const k = i.indexOf(':'); const kind = i.slice(0, k), label = i.slice(k + 1);
+    if (kind === 'ladder' || !label) return false; return [z.label, ...(z.terms || [])].some(ph => sameTopic(ph, label)); };
 
   // ---- 2. the focus model ------------------------------------------------------------------------------------------------------------------
   const LIVE_LADDER = ['active', 'queued', 'writing', 'climbing', 'stuck', ''];
@@ -1392,7 +1409,11 @@ const AIF = (() => {
     // a tracked keyword that became a watch BEFORE a later ladder appeared stays a watch; one added while nothing else was active is re-judged
     if (activeOther()) for (const z of topics) if (z.source === 'keyword' && z.state === 'active' && !(n0(z.impressions) > 0) && topics.some(y => y !== z && y.state === 'active' && y.source !== 'keyword')) {
       z.state = 'watch'; z.weight = W.watch; z.why = 'a keyword you track with no keyword ladder, no page and no Search Console impressions in 28 days: kept as a weekly watch'; }
-    return { topics, out, iso };
+    // CR1201-COV: the owner's pick (a picked service or watched keyword is measured like an active topic) and the topics the owner chose not to measure
+    const P = pickOf(x.pick);
+    for (const z of topics) { if (P.pick.some(id => idMatch(z, id))) { z.picked = true; if (z.state === 'core' || z.state === 'watch') { z.state = 'active'; z.weight = Math.max(n0(z.weight), W.keyword); z.why += ' (you chose to measure it)'; } }
+      else if (P.skip.some(id => idMatch(z, id))) z.skipped = true; }
+    return { topics, out, iso, pick: P };
   };
 
   // ---- 3. which topic a stored question measures --------------------------------------------------------------------------------------------
@@ -1407,8 +1428,10 @@ const AIF = (() => {
   // ---- 4. quotas ------------------------------------------------------------------------------------------------------------------------------
   /** N = the panel size (brand included). have: Map(topic id -> questions it keeps now). owner: the owner's own / pinned questions that match no topic.
    *  -> { quota: Map(id -> n), measured: [ids], not_measured: [{ id, label, need }], core_n, raise_to } */
-  const quotas = (N, topics, have, ownerFree) => {
+  const quotas = (N, topics, have, ownerFree, chosen) => {
     const H = have || new Map(); const hv = (id) => n0(H.get(id));
+    // CR1201-COV: the owner's picks first (in the order chosen), a topic the owner chose not to measure never takes room
+    const CH = chosen instanceof Set ? [...chosen] : Array.isArray(chosen) ? chosen.map(S) : []; const ch = (z) => { const i = CH.indexOf(z.id); return i < 0 ? 1e6 : i; };
     let slots = Math.max(0, Math.round(n0(N)) - 1 - n0(ownerFree));
     const quota = new Map(); const measured = []; const not_measured = [];
     const T = (st) => (topics || []).filter(z => z.state === st);
@@ -1418,7 +1441,7 @@ const AIF = (() => {
     for (const z of T('paused')) { const k = Math.min(hv(z.id), slots); quota.set(z.id, k); slots -= k; if (k) measured.push(z.id); }
     for (const z of T('maintain')) { const k = Math.min(CFG.min_per_topic, hv(z.id), slots); quota.set(z.id, k); slots -= k; if (k) measured.push(z.id); }
     const cap = Math.max(1, Math.floor((Math.round(n0(N)) - 1) / 2) - measured.length);
-    const act = T('active').slice().sort((a, b) => hv(b.id) - hv(a.id) || (a.priority || 99) - (b.priority || 99) || S(b.started_at).localeCompare(S(a.started_at)));
+    const act = T('active').filter(z => !z.skipped || ch(z) < 1e6).sort((a, b) => ch(a) - ch(b) || hv(b.id) - hv(a.id) || (a.priority || 99) - (b.priority || 99) || S(b.started_at).localeCompare(S(a.started_at)));
     const core = T('core');
     // the stable core: at least 30% of the panel with the brand question (2 when the panel is 8 or more), in at most two service topics;
     // with nothing active (the setup day) the services are the whole panel
@@ -1442,7 +1465,7 @@ const AIF = (() => {
       for (const r of got.slice().sort((a, b) => b.f - a.f || (b.z.weight || 1) - (a.z.weight || 1))) { if (under <= 0) break; r.n++; under--; }
       while (under > 0) { got[0].n++; under--; }
       for (const r of got) { quota.set(r.z.id, r.n); measured.push(r.z.id); slots -= r.n; } }
-    for (const z of act) if (!quota.has(z.id)) { quota.set(z.id, 0); not_measured.push({ id: z.id, label: z.label, need: CFG.min_per_topic }); }
+    for (const z of T('active')) if (!quota.has(z.id)) { quota.set(z.id, 0); if (!z.skipped) not_measured.push({ id: z.id, label: z.label, need: CFG.min_per_topic }); }
     const raise_to = not_measured.length ? Math.round(n0(N)) + CFG.min_per_topic * not_measured.length : 0;
     return { quota, measured, not_measured, core_n: coreN, raise_to };
   };
@@ -1452,7 +1475,7 @@ const AIF = (() => {
    *  weeks (measured weekly rows on file), own_market ('PK-en'), markets (the markets the owner set), ladder_ids (the ladders that still exist) }
    *  -> { keep, retire: [{ prompt_id, reason, topic }], write: [{ topic_id, label, state, source, count, terms, reason }], updates: [{ prompt_id, focus_topic,
    *  focus_source, focus_state, focus_seen_at }], owner_off_focus, market_drift, not_measured, raise_to, provisional, events, summary } */
-  const reconcile = (o) => {
+  const plan = (o) => {
     const x = o || {}; const now = S(x.now) || new Date().toISOString(); const N = Math.round(n0(x.N)) || 10;
     const topics = ((x.focus || {}).topics || []);
     const provisional = n0(x.weeks) < CFG.provisional_weeks;
@@ -1467,7 +1490,7 @@ const AIF = (() => {
     // future, written only by AIR on a site where it is on) is never retired by these rules: its trend is what AIR measures progress on. With no
     // core_until on any row (every site today) nothing below changes.
     const held = (p) => { const c = t(p && p.core_until); return c > 0 && c > t(now); };
-    const of = new Map(); const have = new Map(); let ownerFree = 0; const keptAuto = new Map();
+    const of = new Map(); const have = new Map(); let ownerFree = 0; const keptAuto = new Map(); const ownHave = new Map();
     // focus_seen_at: while a question is in focus, when it was last seen in focus (refreshed weekly); once it is out, when it was first found out
     // of focus (a question stored before this rule starts its 28 days the first time it is judged, so a release retires nothing by itself)
     const stamp = (p, z) => { const fresh = z && z.state !== 'out'; const seen = fresh ? (daysBetween(S(p.focus_seen_at), now) >= CFG.seen_refresh_days || !S(p.focus_seen_at) ? now : S(p.focus_seen_at)) : (S(p.focus_state) === 'out' && S(p.focus_seen_at) ? S(p.focus_seen_at) : now);
@@ -1478,7 +1501,7 @@ const AIF = (() => {
     const autoQ = qs.filter(p => !ownerQ(p)); const allElsewhere = autoQ.length > 0 && autoQ.every(p => !mkOk(p));
     for (const p of qs) {
       const z = topicOf(p, topics); of.set(S(p.prompt_id), z);
-      if (ownerQ(p)) { if (z && z.state !== 'out') have.set(z.id, n0(have.get(z.id)) + 1); else { ownerFree++; if (topics.length) owner_off_focus.push({ prompt_id: S(p.prompt_id), prompt: S(p.prompt), why: 'it asks about something none of your keyword ladders, pages or services cover' }); }
+      if (ownerQ(p)) { if (z && z.state !== 'out') { have.set(z.id, n0(have.get(z.id)) + 1); ownHave.set(z.id, n0(ownHave.get(z.id)) + 1); } else { ownerFree++; if (topics.length) owner_off_focus.push({ prompt_id: S(p.prompt_id), prompt: S(p.prompt), why: 'it asks about something none of your keyword ladders, pages or services cover' }); }
         stamp(p, z); continue; }
       // an automatic question
       const fs = S(p.focus_source); const lid = fs.indexOf('ladder:') === 0 ? fs.slice(7) : '';
@@ -1498,7 +1521,10 @@ const AIF = (() => {
       if (!wrongMarket) { have.set(z.id, n0(have.get(z.id)) + 1); const l = keptAuto.get(z.id) || []; l.push(p); keptAuto.set(z.id, l); }
       stamp(p, z);
     }
-    const Q = quotas(N, topics, have, ownerFree);
+    // CR1201-COV: the topics the owner chose (picked, in the order picked, then a topic holding 2+ of the owner's own questions)
+    const chosenIds = [...topics.filter(z => z.picked && z.state === 'active').map(z => z.id), ...topics.filter(z => !z.picked && z.state === 'active' && n0(ownHave.get(z.id)) >= CFG.min_per_topic).map(z => z.id)];
+    const chosen = new Set(chosenIds);
+    const Q = quotas(N, topics, have, ownerFree, chosenIds);
     // over-quota questions: a watch keeps one, a won ladder two (extras retire on the full run, or now while the panel has no trend)
     const freeNow = () => N - Math.max(1, brand.length) - qs.length + retire.length;   // the brand question's place is kept (written with the first job when missing)
     for (const z of topics) { const l = (keptAuto.get(z.id) || []).slice().sort((a, b) => S(a.created_at).localeCompare(S(b.created_at)));
@@ -1509,23 +1535,25 @@ const AIF = (() => {
     // what each measured topic still needs; a topic the client chose that has NO question yet (a new ladder) takes room from over-quota topics at once
     const write = []; let free = Math.max(0, freeNow());
     const need = (z) => Math.max(0, n0(Q.quota.get(z.id)) - n0(have.get(z.id)));
-    const order = topics.filter(z => Q.measured.includes(z.id) && ['active', 'core', 'maintain'].includes(z.state)).sort((a, b) => (n0(have.get(a.id)) - n0(have.get(b.id))) || (b.weight || 1) - (a.weight || 1));
+    const order = topics.filter(z => Q.measured.includes(z.id) && ['active', 'core', 'maintain'].includes(z.state)).sort((a, b) => ((chosen.has(a.id) ? 0 : 1) - (chosen.has(b.id) ? 0 : 1)) || (n0(have.get(a.id)) - n0(have.get(b.id))) || (b.weight || 1) - (a.weight || 1));
     for (const z of order) {
       let k = need(z); if (!k) continue;
       // a NEW ladder (started in the last 8 days: the week it starts, under its 2 questions) may take room from over-quota questions at once: its page needs a
       // "before"; an older topic waits for free room (the month's retirements), so a settled panel never churns
       const fresh = z.state === 'active' && z.source !== 'service' && !!z.started_at && daysBetween(z.started_at, now) <= CFG.new_days && n0(have.get(z.id)) < CFG.min_per_topic;
       const isNew = fresh || !n0(have.get(z.id));
+      // CR1201-COV: a topic the owner chose takes room the same way, at once (on any weekly run)
+      const picked = chosen.has(z.id) && n0(have.get(z.id)) < CFG.min_per_topic;
       let take = Math.min(k, free); free -= take;
-      if (take < k && fresh) {   // swap: over-quota automatic questions of other topics make room (largest surplus first, newest question first)
+      if (take < k && (fresh || picked)) {   // swap: over-quota automatic questions of other topics make room (largest surplus first, newest question first)
         let short = Math.min(k, CFG.min_per_topic) - take;
-        while (short > 0) { const donor = topics.filter(y => y !== z && n0(have.get(y.id)) > n0(Q.quota.get(y.id)) && (keptAuto.get(y.id) || []).some(p => !held(p) && !retire.some(r => r.prompt_id === S(p.prompt_id))))
-            .sort((a, b) => (n0(have.get(b.id)) - n0(Q.quota.get(b.id))) - (n0(have.get(a.id)) - n0(Q.quota.get(a.id))))[0];
+        while (short > 0) { const donor = topics.filter(y => y !== z && !chosen.has(y.id) && n0(have.get(y.id)) > n0(Q.quota.get(y.id)) && (keptAuto.get(y.id) || []).some(p => !held(p) && !retire.some(r => r.prompt_id === S(p.prompt_id))))
+            .sort((a, b) => ((n0(have.get(b.id)) - n0(Q.quota.get(b.id))) - (n0(have.get(a.id)) - n0(Q.quota.get(a.id)))) || (a.weight || 1) - (b.weight || 1))[0];
           if (!donor) break; const p = (keptAuto.get(donor.id) || []).filter(q => !held(q) && !retire.some(r => r.prompt_id === S(q.prompt_id))).sort((a, b) => S(b.created_at).localeCompare(S(a.created_at)))[0];
-          retire.push({ prompt_id: S(p.prompt_id), prompt: S(p.prompt), reason: 'made room for "' + z.label + '" inside your panel size', topic: donor.label, swap: true });
+          retire.push({ prompt_id: S(p.prompt_id), prompt: S(p.prompt), reason: picked ? 'made room for "' + z.label + '", a topic you chose to measure' : 'made room for "' + z.label + '" inside your panel size', topic: donor.label, swap: true });
           have.set(donor.id, n0(have.get(donor.id)) - 1); take++; short--; } }
       if (take > 0) { write.push({ topic_id: z.id, label: z.label, state: z.state, source: z.source === 'ladder' ? 'ladder:' + (z.refs[0] || '') : z.source, count: take, terms: z.terms.slice(0, 8),
-        chosen_by: z.chosen_by || '', reason: isNew ? 'new: ' + z.why : 'below its share: ' + z.why, fresh }); have.set(z.id, n0(have.get(z.id)) + take); }
+        chosen_by: z.chosen_by || '', reason: isNew ? 'new: ' + z.why : 'below its share: ' + z.why, fresh, chosen: picked }); have.set(z.id, n0(have.get(z.id)) + take); }
     }
     // room the quotas did not use (a topic over its share keeps its questions): the panel the client pays for is filled, by weight
     const fillers = order.filter(z => z.state === 'active' || z.state === 'core');
@@ -1533,19 +1561,57 @@ const AIF = (() => {
       if (!w) { w = { topic_id: z.id, label: z.label, state: z.state, source: z.source === 'ladder' ? 'ladder:' + (z.refs[0] || '') : z.source, count: 0, terms: z.terms.slice(0, 8), chosen_by: z.chosen_by || '', reason: 'free room in your panel: ' + z.why, fresh: false }; write.push(w); }
       w.count++; free--; have.set(z.id, n0(have.get(z.id)) + 1); }
     // as before the focus rule: a settled panel is topped up only when 2 or more questions are missing (not every week for one)
-    if (!retire.length && !write.some(w => w.fresh) && write.reduce((t, w) => t + w.count, 0) < 2) write.length = 0;
+    if (!retire.length && !write.some(w => w.fresh || w.chosen) && write.reduce((t, w) => t + w.count, 0) < 2) write.length = 0;
     const kept = qs.filter(p => !retire.some(r => r.prompt_id === S(p.prompt_id)));
     const events = [];
     const byTopic = (list) => { const m = new Map(); for (const r of list) { const k = S(r.topic || r.label) || 'other'; m.set(k, n0(m.get(k)) + n0(r.count || 1)); } return [...m.entries()].map(([topic, n]) => ({ topic, n })); };
     const added = byTopic(write.map(w => ({ topic: w.label, count: w.count }))), gone = byTopic(retire);
-    if (added.length || gone.length) events.push({ at: now, added, retired: gone, reason: provisional ? 'your AI questions now follow your keywords (the panel had no trend yet)' : x.full ? 'the month\'s review of your AI questions' : 'a new keyword ladder was added to your AI questions' });
+    if (added.length || gone.length) events.push({ at: now, added, retired: gone, reason: provisional ? 'your AI questions now follow your keywords (the panel had no trend yet)' : write.some(w => w.chosen) ? 'you chose which topics your AI questions measure' : x.full ? 'the month\'s review of your AI questions' : 'a new keyword ladder was added to your AI questions' });
     const summary = (() => { const a = write.reduce((s, w) => s + w.count, 0); const parts = [];
       if (a) parts.push(a + ' question' + (a === 1 ? '' : 's') + ' added for ' + [...new Set(write.map(w => '"' + w.label + '"'))].join(', '));
       if (retire.length) parts.push(retire.length + ' retired (' + [...new Set(retire.map(r => r.reason))].slice(0, 2).join('; ') + '; their history is kept)');
       return parts.length ? 'Your AI questions now follow your keywords: ' + parts.join(', ') + '. Trends restart for the topics that changed.' : ''; })();
-    return { keep: kept.map(p => S(p.prompt_id)), retire, write, updates, owner_off_focus, market_drift, not_measured: Q.not_measured, raise_to: Q.raise_to, quota: [...Q.quota.entries()].map(([id, n]) => ({ id, n, have: n0(have.get(id)) })),
-      provisional, events, summary, topic_of: [...of.entries()].map(([id, z]) => ({ prompt_id: id, topic: z ? z.label : '', state: z ? z.state : 'out' })) };
+    // CR1201-COV: a topic is covered when it holds 2+ questions after this plan (kept, the owner's own and the new ones); the To-do names the
+    // active topics that are not, except the ones the owner chose not to measure (left_out)
+    const uncovered = topics.filter(z => z.state === 'active' && n0(have.get(z.id)) < CFG.min_per_topic);
+    const nm = (z) => ({ id: z.id, label: z.label, need: CFG.min_per_topic - n0(have.get(z.id)) });
+    return { keep: kept.map(p => S(p.prompt_id)), retire, write, updates, owner_off_focus, market_drift, not_measured: uncovered.filter(z => !z.skipped).map(nm), left_out: uncovered.filter(z => z.skipped).map(nm), raise_to: 0,
+      quota: [...Q.quota.entries()].map(([id, n]) => ({ id, n, have: n0(have.get(id)) })), chosen: chosenIds,
+      provisional, events, summary, topic_of: [...of.entries()].map(([id, z]) => ({ prompt_id: id, topic: z ? z.label : '', topic_id: z ? z.id : '', state: z ? z.state : 'out' })) };
   };
+  /** the week's plan, and the smallest panel whose own plan covers every topic not covered now (searched, at most 500; N + 2 a topic when none does) */
+  const reconcile = (o) => { const r = plan(o); if (!r.not_measured.length) return r; const N = Math.round(n0((o || {}).N)) || 10; const want = r.not_measured.map(z => z.id);
+    for (let n = N + 1; n <= Math.min(500, N + CFG.min_per_topic * want.length * 4 + 20); n++) { const s2 = plan({ ...o, N: n }); if (!want.some(id => s2.not_measured.some(z => z.id === id))) { r.raise_to = n; return r; } }
+    r.raise_to = Math.min(500, N + CFG.min_per_topic * want.length); return r; };
+  /** CR1201-COV: for one topic not covered, the measured topics whose automatic questions could make room ("measure X instead of Y"): each with the
+   *  questions it gives up (verbatim; held_until when AI ranking holds one, so the owner sees what ends), the plan that follows (the owner retires
+   *  them, X is picked, Y is left out), how many new questions X gets and whether X is then covered. Never the brand question, the owner's own or
+   *  pinned questions, a topic the owner chose, or a topic with no automatic question. Best first: X covered, nothing held, the lowest weight,
+   *  the largest surplus over its share, the fewest questions given up. */
+  const instead = (o, topicId) => {
+    const x = o || {}; const focus = x.focus || {}; const topics = focus.topics || []; const X = topics.find(z => z.id === topicId); if (!X) return [];
+    const base = reconcile(x); const now = S(x.now) || new Date().toISOString();
+    const live = (x.stored || []).filter(p => p && S(p.prompt) && !['off', 'refused', 'retired', 'proposed'].includes(low(p.status || 'active')) && S(p.kind) !== 'brand');
+    const tid = new Map(base.topic_of.map(t => [t.prompt_id, t.topic_id]));
+    const quota = new Map(base.quota.map(q => [q.id, q]));
+    const out = [];
+    for (const Y of topics) { if (Y === X || base.chosen.includes(Y.id) || !['active', 'core', 'maintain', 'paused', 'watch'].includes(Y.state)) continue;
+      const qs = live.filter(p => tid.get(S(p.prompt_id)) === Y.id); const autoQ = qs.filter(p => !ownerQ(p)); if (!autoQ.length) continue;
+      const give = new Set(autoQ.map(p => S(p.prompt_id)));
+      const stored2 = (x.stored || []).map(p => (p && give.has(S(p.prompt_id)) ? { ...p, status: 'retired' } : p));
+      const pick2 = { pick: [...((focus.pick || {}).pick || []).filter(id => id !== Y.id), X.id], skip: [...new Set([...((focus.pick || {}).skip || []).filter(id => id !== X.id), Y.id])] };
+      const topics2 = topics.map(z => z.id === X.id ? { ...z, picked: true, skipped: false, state: z.state === 'core' || z.state === 'watch' ? 'active' : z.state } : z.id === Y.id ? { ...z, picked: false, skipped: true } : z);
+      const r2 = plan({ ...x, stored: stored2, focus: { ...focus, topics: topics2, pick: pick2 } });
+      const q = quota.get(Y.id) || { n: 0, have: qs.length };
+      const heldQ = autoQ.filter(p => { const c = t(p.core_until); return c > 0 && c > t(now); });
+      out.push({ donor: { id: Y.id, label: Y.label, source: Y.source, state: Y.state, why: Y.why, weight: n0(Y.weight) },
+        give: autoQ.map(p => ({ prompt_id: S(p.prompt_id), prompt: S(p.prompt), held_until: heldQ.includes(p) ? S(p.core_until).slice(0, 10) : '' })),
+        keeps: qs.length - autoQ.length, write: r2.write.filter(w => w.topic_id === X.id).reduce((s0, w) => s0 + w.count, 0),
+        others: r2.write.filter(w => w.topic_id !== X.id).map(w => ({ topic_id: w.topic_id, label: w.label, count: w.count })),
+        also_retire: r2.retire.filter(r => !give.has(S(r.prompt_id))).map(r => ({ prompt_id: S(r.prompt_id), prompt: S(r.prompt), reason: r.reason })),
+        covered: !r2.not_measured.some(z => z.id === X.id) && !r2.left_out.some(z => z.id === X.id), pick: pick2,
+        held: heldQ.length, surplus: Math.max(0, n0(q.have) - n0(q.n)) }); }
+    return out.sort((a, b) => (Number(b.covered) - Number(a.covered)) || (Number(a.held > 0) - Number(b.held > 0)) || (a.donor.weight - b.donor.weight) || (b.surplus - a.surplus) || (a.give.length - b.give.length) || a.donor.label.localeCompare(b.donor.label)); };
 
   // ---- 6. the pulse asks the focus ------------------------------------------------------------------------------------------------------------
   /** pulse scope: 'focus' asks the questions of active topics and the pinned ones (a row the weekly run has not stamped yet is asked);
@@ -1578,7 +1644,7 @@ const AIF = (() => {
   /** a written question that names a place outside its market: the place words, or [] (the M7 rule, applied to what the writer wrote) */
   const placesOutside = (text, iso) => { if (!G.market || !S(iso)) return []; const m = G.market(text, iso); return m.ok ? [] : m.outside; };
 
-  return { CFG, W, words, stem, sameTopic, carries, inMarket, focusOf, topicOf, quotas, reconcile, scopeOf, pulseKeeps, matched, topicOverlap, citiesOf, placesOutside, ownerQ };
+  return { CFG, W, words, stem, sameTopic, carries, inMarket, focusOf, topicOf, quotas, reconcile, scopeOf, pulseKeeps, matched, topicOverlap, citiesOf, placesOutside, ownerQ, pickOf, idMatch, instead };
 })();
 // ---- AI entities (F1a, 2026-10-23; docs/ai-visibility-2026-10-23/ENGINE_AUDIT.md E3 E4 E5 E8 E10 E16, PROD_STATE.md section 5) ----
 // WHO an AI answer names, as ONE entity per business, and in which ROLE. Inlined by build_monitors.py (the AI_ENTITIES placeholder) into

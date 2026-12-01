@@ -134,7 +134,7 @@
           { "label": "accounting software uk", "state": "active" }, { "label": "payroll outsourcing london", "state": "active" }, { "label": "vat returns service", "state": "active" },
           { "label": "bookkeeping for startups", "state": "active" }, { "label": "cloud cfo services", "state": "active" }
         ],
-        "not_measured": ["cloud cfo services"], "raise_to": 12, "write": { "bookkeeping for startups": 2 }, "swap": 2
+        "not_measured": ["cloud cfo services"], "raise_to": 11, "raise_to_note": "CR1201-COV (2026-12-01): the smallest panel whose own plan covers the topic (AIF.reconcile searched), not N + 2 a topic: at 11 the free question and the new-ladder swap give cloud cfo services its 2 (was 12)", "write": { "bookkeeping for startups": 2 }, "swap": 2
       }
     }
   ],

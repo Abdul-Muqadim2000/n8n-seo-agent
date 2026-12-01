@@ -41,12 +41,23 @@ export interface AiFocusTopic {
   chosen_by: string;
   why: string;
   priority?: number;
+  /** CR1201-COV: the owner chose to measure it (seo_monitors.ai_focus_pick) */
+  picked?: boolean;
+  /** CR1201-COV: the owner chose not to measure it */
+  skipped?: boolean;
+}
+
+/** CR1201-COV: the owner's choice of topics (seo_monitors.ai_focus_pick) */
+export interface AiFocusPick {
+  pick: string[];
+  skip: string[];
 }
 
 export interface AiFocus {
   topics: AiFocusTopic[];
   out: { label: string; reason: string; source: string }[];
   iso: string;
+  pick?: AiFocusPick;
 }
 
 export interface AiFocusInput {
@@ -59,6 +70,8 @@ export interface AiFocusInput {
   iso?: string;
   now?: string;
   out?: (keyword: string) => string | null;
+  /** CR1201-COV: the stored ai_focus_pick (JSON or a list), or the parsed choice */
+  pick?: string | AiFocusPick | readonly string[] | null;
 }
 
 export interface AiFocusQuestion {
@@ -77,22 +90,53 @@ export interface AiFocusQuestion {
   focus_source?: string;
   focus_state?: string;
   focus_seen_at?: string;
+  core_until?: string | null;
 }
 
 export interface AiFocusReconcile {
   keep: string[];
   retire: { prompt_id: string; prompt: string; reason: string; topic: string; swap?: boolean }[];
-  write: { topic_id: string; label: string; state: AiFocusState; source: string; count: number; terms: string[]; chosen_by: string; reason: string }[];
+  write: { topic_id: string; label: string; state: AiFocusState; source: string; count: number; terms: string[]; chosen_by: string; reason: string; fresh?: boolean; chosen?: boolean }[];
   updates: { prompt_id: string; focus_topic: string; focus_source: string; focus_state: string; focus_seen_at: string }[];
   owner_off_focus: { prompt_id: string; prompt: string; why: string }[];
   market_drift: { prompt_id: string; prompt: string; market: string }[];
   not_measured: { id: string; label: string; need: number }[];
+  /** CR1201-COV: topics not covered that the owner chose not to measure */
+  left_out: { id: string; label: string; need: number }[];
+  /** CR1201-COV: the topics the owner chose (picked, then 2+ of the owner's own questions), in that order */
+  chosen: string[];
   raise_to: number;
   quota: { id: string; n: number; have: number }[];
   provisional: boolean;
   events: { at: string; added: { topic: string; n: number }[]; retired: { topic: string; n: number }[]; reason: string }[];
   summary: string;
-  topic_of: { prompt_id: string; topic: string; state: string }[];
+  topic_of: { prompt_id: string; topic: string; topic_id: string; state: string }[];
+}
+
+/** CR1201-COV: one way to make room for a topic not covered ("measure X instead of Y") */
+export interface AiFocusInstead {
+  donor: { id: string; label: string; source: AiFocusTopic['source']; state: AiFocusState; why: string; weight: number };
+  give: { prompt_id: string; prompt: string; held_until: string }[];
+  keeps: number;
+  write: number;
+  others: { topic_id: string; label: string; count: number }[];
+  also_retire: { prompt_id: string; prompt: string; reason: string }[];
+  covered: boolean;
+  pick: AiFocusPick;
+  held: number;
+  surplus: number;
+}
+
+export interface AiFocusReconcileInput {
+  stored: readonly AiFocusQuestion[];
+  focus: AiFocus;
+  N: number;
+  now?: string;
+  full?: boolean;
+  weeks?: number;
+  own_market?: string;
+  markets?: readonly string[];
+  ladder_ids?: readonly string[];
 }
 
 export declare const AIF: {
@@ -102,7 +146,10 @@ export declare const AIF: {
   inMarket(phrase: string, iso: string): string;
   focusOf(o: AiFocusInput): AiFocus;
   topicOf(p: AiFocusQuestion, topics: readonly AiFocusTopic[]): AiFocusTopic | null;
-  reconcile(o: { stored: readonly AiFocusQuestion[]; focus: AiFocus; N: number; now?: string; full?: boolean; weeks?: number; own_market?: string; markets?: readonly string[]; ladder_ids?: readonly string[] }): AiFocusReconcile;
+  reconcile(o: AiFocusReconcileInput): AiFocusReconcile;
+  pickOf(v: unknown): AiFocusPick;
+  idMatch(z: AiFocusTopic, id: string): boolean;
+  instead(o: AiFocusReconcileInput, topicId: string): AiFocusInstead[];
   scopeOf(v: unknown): 'focus' | 'all';
   pulseKeeps(p: AiFocusQuestion, scope: unknown): boolean;
   citiesOf(iso: string): string[];
