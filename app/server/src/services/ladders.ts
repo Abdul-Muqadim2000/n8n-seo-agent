@@ -698,6 +698,8 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
       now,
       // TR28-B (H6): the main keyword's newest check of any kind, so "not checked yet" is said only when it never was
       headLast: lastCheck((pages.find((p) => norm(p.keyword) === norm(b.head)) ?? pages.find((p) => p.rung === 4))?.history ?? b.headChart),
+      // LT-TR-B1: the whole history decides why there is no position (noPositionReason), the same rule Rankings and the ladder page read
+      headChecks: (pages.find((p) => norm(p.keyword) === norm(b.head)) ?? pages.find((p) => p.rung === 4))?.history ?? null,
     });
     const count = (st: LadderPageState) => pages.filter((p) => p.state === st).length;
     const counts = { total: pages.length, published: count('published'), waiting: count('waiting'), writing: count('writing'), planned: count('planned') + count('gated'), ...((k) => (k ? { leftOut: k } : {}))(count('stopped') + count('set_aside') + count('failed')) };
@@ -758,7 +760,8 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
         head: b.head,
         country: market?.country ?? '',
         iso: market?.iso ?? '',
-        history: b.headChart,
+        // LT-TR-B1: every check of the main page (an unreadable one too), so the note says why there is no position as the status does
+        history: headPage?.history ?? b.headChart,
         publishedAt: headPage?.state === 'published' ? headPage.publishedAt : null,
         gsc: headPage?.state === 'published' ? (headPage.gsc ?? null) : null,
       }),
