@@ -180,6 +180,8 @@ import {
   type SitePageRow,
   n8nSiteId,
   hostSplitIsReal,
+  engineAlertsOf,
+  sinceReport,
 } from '@seo/shared';
 import { aiAnswerNamesYou } from '@seo/shared';   // TR28-E (H10): one names-you rule
 import { and, desc, eq, sql } from 'drizzle-orm';
@@ -554,10 +556,13 @@ export async function searchData(org: OrgRow, site: SiteRow): Promise<SearchData
   ];
   // TR28-A (L7): the report's "New" tab lists the latest week's new queries by the one rule (the table's "New" chip counts the same rows)
   const latestNew = flagged.filter((q) => q.periodEnd === periods[0] && q.newQuery).sort((a, b) => b.impressions - a.impressions);
+  // LT-TR-F2 / F1: the latest report's alerts and steps read against the newest reading of the page each names (report-since.ts)
+  const since = await reportSince(site.domain, ms[ms.length - 1], snapshot);
+  const snap = since.actions && snapshot ? { ...snapshot, actions: since.actions } : snapshot;
   return {
     connection: conn,
-    snapshot: snapshot && periods[0] && snapshot.period?.current.end === periods[0] ? { ...snapshot, gsc: { ...snapshot.gsc, newQueries: latestNew.map(queryChangeOf) } } : snapshot,
-    metrics: ms.map(toMetrics).map((m) => (hasRows.has(m.periodEnd) ? { ...m, striking: closeBy.get(m.periodEnd) ?? 0 } : m)),
+    snapshot: snap && periods[0] && snap.period?.current.end === periods[0] ? { ...snap, gsc: { ...snap.gsc, newQueries: latestNew.map(queryChangeOf) } } : snap,
+    metrics: ms.map(toMetrics).map((m) => (hasRows.has(m.periodEnd) ? { ...m, striking: closeBy.get(m.periodEnd) ?? 0 } : m)).map((m, i, all) => (i === all.length - 1 && since.alertItems ? { ...m, alertItems: since.alertItems } : m)),
     queries: flagged,
     periods,
     trends: latestTrends,
@@ -2372,4 +2377,22 @@ async function rungViewsOf(org: OrgRow, site: SiteRow, rows: { ladders: LadderRo
   const L = await import('./ladders');
   const [app, settings] = await Promise.all([L.ladderAppSources(org, site), siteRows<LadderSettingsRow>('ladderSettings', site.domain, { max: 500 }).catch(() => [] as LadderSettingsRow[])]);
   return L.ladderPageViews({ ...rows, queries: [], settings, ...app, siteCountry: String(site.country ?? '') });
+}
+
+/**
+ * LT-TR-F2 / F1 (launch test 2026-12-01, devaicon.com): the latest weekly report's alerts (one per line) and its steps, each with what a newer
+ * reading of the page it names says since (sinceReport: the page is in Google now, the address redirects now). Index coverage is read only
+ * when a line names an address; a failed read leaves every line as it was.
+ */
+export async function reportSince(domain: string, latest: SiteMetricsRow | undefined, snapshot: TrackerSnapshot | null): Promise<{ alertItems?: { text: string; since: string }[]; actions?: EngineAction[] }> {
+  const alerts = latest ? engineAlertsOf(s(latest.alerts)).items : [];
+  const acts = snapshot?.actions ?? [];
+  const names = (t: string) => /https?:\/\//i.test(t);
+  if (!alerts.some(names) && !acts.some((a) => names(`${a.action} ${a.url ?? ''}`))) return latest ? { alertItems: alerts.map((text) => ({ text, since: '' })) } : {};
+  const pages = await import('./indexing').then((m) => m.indexPagesNow(domain)).catch(() => []);
+  const at = latest ? s(latest.checked_at) : '';
+  return {
+    ...(latest ? { alertItems: alerts.map((text) => ({ text, since: sinceReport(text, at, pages) })) } : {}),
+    ...(snapshot ? { actions: acts.map((a) => ((x) => (x ? { ...a, since: x } : a))(sinceReport(`${a.action} ${a.url ?? ''}`, a.receivedAt, pages))) } : {}),
+  };
 }

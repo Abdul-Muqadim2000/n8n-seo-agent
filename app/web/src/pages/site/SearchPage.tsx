@@ -96,7 +96,10 @@ function SearchBody({ d, refetching }: { d: SearchData; refetching: boolean }) {
   const aDaily = S?.ga4.daily ?? [];
   const period = S?.period ?? (M ? { current: { start: M.periodStart, end: M.periodEnd }, previous: null } : null);
   const posDelta = cur && prev && cur.position > 0 && prev.position > 0 ? prev.position - cur.position : null;
-  const alerts = M?.alerts ?? [];
+  // LT-TR-F2: the latest report's alerts one per line, each with what a newer reading of its page says since (absent from an older API: as before)
+  const alertItems = M?.alertItems ?? (M?.alerts ?? []).map((text) => ({ text, since: '' }));
+  const alerts = alertItems.filter((a) => !a.since);
+  const settled = alertItems.filter((a) => a.since);
 
   return (
     <Stagger className="space-y-6">
@@ -125,13 +128,22 @@ function SearchBody({ d, refetching }: { d: SearchData; refetching: boolean }) {
         </Callout>
       ))}
       {alerts.length > 0 && (
-        <Callout tone="warning" title="This week's alerts">
+        <Callout tone="warning" title={M?.checkedAt ? `Alerts from the weekly report of ${fmtDate(M.checkedAt)}` : "This week's alerts"}>
           <ul className="list-disc space-y-0.5 pl-4">
             {alerts.map((a) => (
-              <li key={a}>{a}</li>
+              <li key={a.text}>{a.text}</li>
             ))}
           </ul>
+          {settled.length > 0 && (
+            <p className="mt-2 text-xs text-ink-3">
+              {/* LT-TR-F2: an alert a newer reading settles is never shown as an alert for today */}
+              {settled.map((a) => a.since).join(' ')}
+            </p>
+          )}
         </Callout>
+      )}
+      {alerts.length === 0 && settled.length > 0 && (
+        <p className="text-xs text-ink-3">{`The weekly report of ${M?.checkedAt ? fmtDate(M.checkedAt) : 'this week'} had ${settled.length === 1 ? 'one alert' : `${settled.length} alerts`} that newer readings settle: ${settled.map((a) => a.since).join(' ')}`}</p>
       )}
 
       {/* Search Console: how clicks moved over the last 28 days, the connections and the latest weekly report */}
@@ -366,7 +378,11 @@ function SearchBody({ d, refetching }: { d: SearchData; refetching: boolean }) {
 
       {S && S.actions.length > 0 && (
         <Panel title="What the engine recommends" description={`From the weekly report of ${fmtDate(S.receivedAt)}`} flush icon={<Lightbulb />}>
-          <EngineActionList actions={S.actions} />
+          <EngineActionList actions={S.actions.filter((a) => !a.since)} />
+          {S.actions.some((a) => a.since) && (
+            // LT-TR-F1: a step of this report a newer reading settles (the page is in Google now, the address redirects now) is left out
+            <p className="border-t border-line px-4 py-3 text-xs text-ink-3">{`Left out: ${S.actions.filter((a) => a.since).map((a) => a.since).join(' ')}`}</p>
+          )}
         </Panel>
       )}
 

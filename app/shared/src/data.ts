@@ -42,6 +42,9 @@ export interface MetricsPoint {
   queries: number;
   striking: number;
   alerts: string[];
+  /** LT-TR-F2 (latest week only): the report's alerts one per line (the engine's " | " list; a last one cut by its 500-character store left
+   *  out), each with what a newer reading of its page says since the report ('' = still stands). Absent: read `alerts`. */
+  alertItems?: { text: string; since: string }[];
 }
 
 export interface QueryPoint {
@@ -127,6 +130,9 @@ export interface EngineAction {
   receivedAt: string;
   /** API body of the run that carries the action out (snake_case, as n8n takes it) */
   apiBody: Record<string, unknown> | null;
+  /** LT-TR-F1: what a newer reading of the page this step names says since its report (the page is in Google now, the address redirects
+   *  now): the step is settled, never a step for today (Search & traffic only; absent elsewhere) */
+  since?: string;
   /** TR28-B (M12): the ladder a rank tracker step is about ('' / absent for other reports) */
   ladderId?: string;
 }
