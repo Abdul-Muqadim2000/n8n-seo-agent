@@ -192,5 +192,10 @@ const AIC = (() => {
     return new Date(first + add * 864e5).toISOString().slice(0, 10);
   }
 
-  return { split, sheet, judge, isAbsence, supported: (claim, s) => supported(claim, asSheet(s)), markers, pageText, found, key, nextAsk };
+  /** The sheet of an AI Plan item (the engine's own fields: the site model's services, the client's declared services, the business facts,
+   *  the profile, the accreditation). */
+  const planSheet = (p) => { const x = p || {}; return sheet({ business_name: x.business_name, domain: x.domain, brand_names: x.brand_names, services: x.services, declared_services: x.declared_services,
+    topics: x.topics, business_facts: x.business_facts, profile: x.profile, accreditation: x.accreditation, type: x.business_type, country: x.country }); };
+
+  return { split, sheet, planSheet, judge, isAbsence, supported: (claim, s) => supported(claim, asSheet(s)), markers, pageText, found, key, nextAsk };
 })();

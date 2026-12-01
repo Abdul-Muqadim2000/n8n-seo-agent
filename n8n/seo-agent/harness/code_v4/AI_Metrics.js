@@ -3866,6 +3866,207 @@ const AAD = (() => {
 
   return { TEXT_CAP, SOURCE_TYPES, TYPE_WORDS, hostOf, normH, regD, clean, textOf, answerFields, analysed, markAnalysed, fromStored, sourceType, aggregate, sellsProducts, reportHtml, tb };
 })();
+// ---- CR1201-CLAIM (client report 2026-12-01, devaicon.com issues 2 and 4): ONE judge of a claim an AI answer makes about the client (AIC) ----
+// The Answer Analyst (Claude) lists claims about the business that "contradict the facts". Production 2026-11-27 (execution 19149): it called
+// "Devaicon offers Open edX services" wrong because "Services listed do not include Open edX" (a missing fact is unknown, never wrong: its own
+// prompt says so), and nothing deterministic read its list. A claim stored once was never judged again against the facts the client keeps
+// current, and "18+ years, 550+ projects" (read by the AI on the client's own website, since corrected) had no way to end. This kit is the one
+// rule, pure (no network, no n8n globals; inlined by build_monitors.py into Apply Analysis and AI Metrics, and written for the app as
+// app/shared/src/ai-claims.generated.js):
+//   sheet     the fact sheet a claim is judged against: services (declared first), topics, the business facts line by line, the profile, page titles;
+//   judge     absence (the "correct" text only says the facts do not list it: NOT wrong), supported (the claim says the business offers / is X and
+//             X's words are one item of the sheet: NOT wrong), contradiction (a concrete fact on file differs: wrong, kept), unsure (no concrete
+//             differing fact quoted: not shown). Conservative: a claim is kept only when its "correct" quotes a fact that differs;
+//   markers   the distinctive words of a kept claim a website can carry ("18+ years", "550+ projects", a phone, "based in Dubai"), and `found`
+//             reads a page's visible text for them (the app checks the client's own pages: is the old text still there?);
+//   nextAsk   when the same engine is asked the same question again (weekly, or the monthly brand question / monthly engine).
+// Accuracy set: harness/accuracy/ai_claims.json (labelled real and realistic claims; the build and the app's parity test run it).
+const AIC = (() => {
+  const S = (v) => (v == null ? '' : String(v));
+  const ARROW = /\s*(?:→|->|=>)\s*/;
+  const lower = (s) => S(s).toLowerCase().replace(/&amp;/g, '&').replace(/&#39;|&rsquo;|&lsquo;|[‘’]/g, "'").replace(/[“”]/g, '"').replace(/ /g, ' ');
+  const STOP = new Set(('a an the and or of in on at to for with by from as is are was were be been it its this that these those our your their his her we you they '
+    + 'has have had do does did can will would should may might also than then into over about across including include includes such via per more most very '
+    + 'which who whom what when where while there here all any both each few other some only own same so too just not no nor').split(' '));
+  // words that say nothing about WHAT is offered: "Open edX services" is about "open edx"
+  const GENERIC = new Set(('service services solution solutions company companies provider providers business businesses offer offers offering offerings provide provides '
+    + 'providing deliver delivers delivering platform platforms firm agency partner partners organisation organization organisations organizations client clients customer '
+    + 'customers team teams expertise expert experts specialist specialists range full comprehensive end wide various leading trusted global industry industries based '
+    + 'professional professionals consulting consultancy support work works working help helps building build builds develop develops development offered including').split(' '));
+  const stem = (w) => (w.length > 4 && /ies$/.test(w) ? w.slice(0, -3) + 'y' : w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w);
+  const tokens = (s) => lower(s).replace(/(\d),(\d{3})/g, '$1$2').match(/[a-z0-9]+(?:\.[0-9]+)?/g) || [];
+  const brandSet = (names) => new Set((names || []).flatMap((n) => tokens(n)).filter((t) => t.length > 2));
+  const content = (s, brand) => [...new Set(tokens(s).filter((t) => (t.length > 1 || /\d/.test(t)) && !STOP.has(t) && !GENERIC.has(t) && !(brand && brand.has(t))).map(stem))];
+  const NEG_OFFER = /\b(?:do(?:es)?\s*n[o']?t|never|no\s+longer)\s+(?:offer|provide|sell|serve|deliver|work|operate|support)\b/;
+  const numsOf = (s) => (lower(s).replace(/(\d),(\d{3})/g, '$1$2').match(/\d+(?:\.\d+)?/g) || []);
+
+  /** "claim → correct" as the analyst row stores it (the arrow is the separator Apply Analysis writes). */
+  function split(text) {
+    const t = S(text);
+    const m = t.match(ARROW);
+    if (!m) return { claim: t.trim(), correct: '' };
+    return { claim: t.slice(0, m.index).trim(), correct: t.slice(m.index + m[0].length).trim() };
+  }
+
+  /**
+   * The fact sheet. `o`: business_name, brand_names, services (the site's), declared_services (what the client said it sells), topics,
+   * business_facts (free text, one fact a line), profile ({ city, region, country, street_address, phone, public_email, service_areas,
+   * business_type, price_range, opening_hours }), accreditation, titles (page titles / navigation labels), type.
+   */
+  function sheet(o) {
+    const x = o || {};
+    const P = x.profile || {};
+    const list = (v) => (Array.isArray(v) ? v : S(v).split(/\n|;|\|/)).map((y) => S(y).trim()).filter(Boolean);
+    const facts = S(x.business_facts).split(/\n+|\.\s+(?=[A-Z])/).map((y) => y.trim()).filter(Boolean);
+    const prof = ['city', 'region', 'country', 'street_address', 'phone', 'public_email', 'service_areas', 'business_type', 'price_range', 'opening_hours']
+      .map((k) => S(P[k]).trim()).filter(Boolean);
+    const items = [...list(x.declared_services), ...list(x.services), ...list(x.topics), ...facts, ...prof, ...list(x.accreditation), ...list(x.titles), S(x.type), S(x.country), S(x.business_name)]
+      .map((y) => y.slice(0, 600)).filter(Boolean);
+    const brand = brandSet([x.business_name, ...(x.brand_names || []).filter((b) => !/\./.test(S(b))), S(x.domain).split('.')[0]].filter(Boolean));
+    const bag = items.map((it) => ({ text: it, words: new Set(content(it, brand)), nums: new Set(numsOf(it)), neg: NEG_OFFER.test(lower(it)) || /\b(?:not|never|no longer)\b|n't\b/.test(lower(it)) }));
+    const all = new Set(bag.flatMap((b) => [...b.words]));
+    const allNums = new Set(bag.flatMap((b) => [...b.nums]));
+    return { items: bag, all, nums: allNums, brand, text: lower(items.join(' \n ')) };
+  }
+  const asSheet = (s) => (s && Array.isArray(s.items) && s.all ? s : sheet(s));
+
+  // the "correct" text says only that the facts do not carry it (unknown is never wrong)
+  const ABSENCE = [
+    /\b(?:do(?:es)?\s*n[o']?t|did\s*n[o']?t|is\s*n[o']?t|are\s*n[o']?t|was\s*n[o']?t|were\s*n[o']?t|not)\s+(?:explicitly\s+|specifically\s+|directly\s+|currently\s+|yet\s+)?(?:list(?:ed|s)?|include[sd]?|included|mention(?:ed|s)?|specif(?:y|ies|ied)|state[sd]?|cover(?:ed|s)?|contain(?:ed|s)?|name[sd]?|show(?:n|s)?|record(?:ed|s)?|confirm(?:ed|s)?|say|says|said|provided|given|available|known|documented|verified|referenced|reflected|part\s+of|among|on\s+file|in\s+(?:the\s+)?(?:fact|profile|list|service|record)\w*)\b/,
+    /\bno\s+(?:mention|record|information|info|data|evidence|indication|reference|confirmation)\b/,
+    /\b(?:unknown|unverified|unspecified|unconfirmed|not\s+verifiable|cannot\s+be\s+(?:verified|confirmed)|n\/a|none\s+(?:listed|on\s+file|given|stated))\b/,
+    /\b(?:absent|missing)\s+(?:from|in)\s+(?:the\s+)?(?:facts?|profile|list|fact\s+sheet|services?)\b/,
+    /^\s*(?:not\s+(?:in|on)\s+(?:the\s+)?(?:facts?|profile|fact\s+sheet|list))\s*\.?\s*$/,
+  ];
+  const isAbsence = (correct) => { const c = lower(correct); return !!c.trim() && ABSENCE.some((re) => re.test(c)); };
+  // a negated offer ("does not offer X") on file is a fact, not an absence
+
+  // the claim says the business offers / is X: X is what we look for in the sheet
+  const OFFER = /\b(?:offers?|offering|provides?|providing|delivers?|delivering|specializ(?:es|ing)\s+in|specialis(?:es|ing)\s+in|focus(?:es|ing)?\s+on|works?\s+with|builds?|develops?|sells?|supports?|helps?\s+(?:with|businesses\s+with|organi[sz]ations\s+with)|has\s+expertise\s+in|is(?:\s+an?)?(?=\s[^.]*\b(?:partner|provider|company|agency|firm|consultanc\w*|specialist|expert|reseller|integrator|developer|studio|certified|accredited)\b)|has(?:\s+an?)?(?=\s+(?:iso|certification)))\s+(.+)$/;
+  const PLACE_VERB = /\b(?:based|headquartered|located|registered|incorporated|founded|operat(?:es|ing)\s+from|offices?)\s+(?:in|at|out\s+of)\b/;
+  function supported(claim, sh) {
+    const c = lower(claim);
+    if (/\b(?:not|never|no longer)\b|n't\b/.test(c) || PLACE_VERB.test(c)) return null;
+    const m = c.match(OFFER);
+    if (!m) return null;
+    const obj = m[1].replace(/\s*\(.*?\)\s*/g, ' ');
+    const parts = obj.split(/\s*(?:,|;|\band\b|\bas well as\b|&|\/)\s*/).map((p) => p.trim()).filter(Boolean);
+    const hits = [];
+    for (const part of parts) {
+      const w = content(part, sh.brand);
+      if (!w.length) continue;
+      const n = numsOf(part);
+      const item = sh.items.find((it) => !it.neg && w.every((t) => it.words.has(t)) && n.every((d) => it.nums.has(d)));   // "we do not offer X" never supports "offers X"
+      if (!item) return null;
+      hits.push(item.text);
+    }
+    return hits.length ? hits : null;
+  }
+
+  // the "correct" text quotes a concrete fact of the sheet that differs from the claim
+  function quotesFact(correct, claim, sh) {
+    const c = S(correct);
+    if (!c.trim()) return null;
+    const w = content(c, sh.brand);
+    // a number the claim gives that nothing on file carries, against a "correct" with no number at all: unknown (a 4.9 rating vs "Clutch Champion")
+    if (!numsOf(c).length && numsOf(claim).some((d) => !sh.nums.has(d))) return null;
+    const n = numsOf(c).filter((d) => sh.nums.has(d) && !numsOf(claim).includes(d));
+    if (n.length) return 'number';
+    if (w.length && sh.items.some((it) => w.filter((t) => it.words.has(t)).length >= Math.max(1, Math.ceil(w.length / 2)))) return 'fact';
+    return null;
+  }
+
+  // ---- markers: what a website could still say ----
+  const NOUN = '(?:years?|yrs|projects?|clients?|customers?|employees?|engineers?|developers?|experts?|specialists?|countries|cities|offices?|people|staff|members?|partners?|partnerships?|certifications?|awards?|implementations?|deployments?|apps?|applications?|products?|solutions?|websites?|users?|students?|learners?|courses?|brands?|companies|businesses|industries|languages|locations?|branches?|consultants?)';
+  const NUM_NOUN = new RegExp('(\\d[\\d,]*(?:\\.\\d+)?)\\s*(\\+|plus)?\\s*((?:[a-z&-]+\\s+){0,2}?)' + NOUN + '\\b', 'g');
+  const nounStem = (w) => stem(w.replace(/^yrs$/, 'years'));
+  function markers(claim, sh0) {
+    const sh = sh0 ? asSheet(sh0) : null;
+    const c = lower(claim).replace(/(\d),(\d{3})/g, '$1$2');
+    const out = [];
+    const seen = new Set();
+    const add = (m) => { const k = m.kind + ':' + m.n + ':' + (m.noun || m.text); if (!seen.has(k)) { seen.add(k); out.push(m); } };
+    let m;
+    NUM_NOUN.lastIndex = 0;
+    while ((m = NUM_NOUN.exec(c))) {
+      const n = m[1].replace(/,/g, '');
+      const nounWord = (m[0].match(new RegExp(NOUN + '$')) || [''])[0];
+      const noun = nounStem(nounWord);
+      // a number the facts carry with the same noun is not what makes the claim wrong
+      if (sh && sh.items.some((it) => it.nums.has(n) && it.words.has(noun))) continue;
+      add({ kind: 'number', n, plus: !!m[2], noun, text: n + (m[2] ? '+' : '') + ' ' + nounWord });
+    }
+    for (const p of c.match(/\+?\d[\d\s().-]{7,}\d/g) || []) {
+      const d = p.replace(/\D/g, '');
+      if (d.length < 8) continue;
+      if (sh && sh.text.replace(/\D/g, '').includes(d)) continue;
+      add({ kind: 'phone', n: d, text: p.trim() });
+    }
+    for (const e of c.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || []) if (!(sh && sh.text.includes(e))) add({ kind: 'text', n: '', text: e });
+    const pv = c.match(/\b(based|headquartered|located|registered|incorporated)\s+in\s+([a-z][a-z .'-]{1,40}?)(?=[,.;]|\s+(?:and|with|since|for|serving|offering)\b|$)/);
+    if (pv && !(sh && sh.text.includes(pv[2].trim()) && sh.items.some((it) => it.text.toLowerCase().includes(pv[1]) && it.text.toLowerCase().includes(pv[2].trim())))) add({ kind: 'text', n: '', text: pv[1] + ' in ' + pv[2].trim() });
+    return out.slice(0, 6);
+  }
+
+  /**
+   * Judge one claim. `item`: { claim, correct } (or the stored "claim → correct" text). Returns { verdict, keep, reason, markers }:
+   *   absence | supported | unsure -> keep false; contradiction -> keep true (with the markers a website could still carry).
+   */
+  function judge(item, sheet0) {
+    const sh = asSheet(sheet0);
+    const it = typeof item === 'string' ? split(item) : { claim: S(item && item.claim), correct: S(item && item.correct) };
+    if (!it.claim.trim()) return { verdict: 'unsure', keep: false, reason: 'no claim', markers: [] };
+    if (isAbsence(it.correct) && !NEG_OFFER.test(lower(it.correct))) return { verdict: 'absence', keep: false, reason: 'the facts only do not mention it: unknown, not wrong', markers: [] };
+    const sup = supported(it.claim, sh);
+    if (sup) return { verdict: 'supported', keep: false, reason: 'your facts say it: ' + sup.join('; ').slice(0, 160), markers: [] };
+    const q = quotesFact(it.correct, it.claim, sh);
+    if (!q && !NEG_OFFER.test(lower(it.correct))) return { verdict: 'unsure', keep: false, reason: 'no fact on file that differs is quoted', markers: [] };
+    return { verdict: 'contradiction', keep: true, reason: 'a fact on file differs', markers: markers(it.claim, sh) };
+  }
+
+  /** The visible text of a page (scripts, styles and tags out, the usual entities decoded), lower-case, one space. */
+  function pageText(html) {
+    return lower(S(html).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>|<!--[\s\S]*?-->/gi, ' ')
+      .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&#43;|&plus;/g, '+').replace(/&#(\d+);/g, (a, d) => String.fromCharCode(Number(d)))).replace(/\s+/g, ' ').trim();
+  }
+  const esc = (s) => S(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  /** The markers a page's visible text still carries ("18+ Years of Expertise" carries "18+ years"). */
+  function found(mk, text) {
+    const t = lower(text).replace(/(\d),(\d{3})/g, '$1$2');
+    const digits = t.replace(/\D/g, '');
+    return (mk || []).filter((m) => {
+      if (m.kind === 'number') {
+        const noun = esc(m.noun).replace(/y$/, '(?:y|ies)');
+        return new RegExp('(?:^|[^\\d.])' + esc(m.n) + '\\s*(?:\\+|plus)?\\s*(?:[a-z&-]+\\s+){0,3}?' + noun + 's?\\b').test(t);
+      }
+      if (m.kind === 'phone') return digits.includes(m.n);
+      return t.includes(lower(m.text));
+    });
+  }
+
+  /** The step key of a claim (a site task): its words, stable across wordings that only differ in case and punctuation. */
+  const key = (claim) => 'ai_claim:' + tokens(split(claim).claim).filter((t) => !STOP.has(t)).join('-').slice(0, 80);
+
+  /** When the same engine is asked the same question again: a week after, or (monthly: the brand question, a monthly engine) the first run of
+   *  the next month, on the weekday of the run that asked it. ISO date (YYYY-MM-DD); '' without a date. */
+  function nextAsk(seenAt, cadence) {
+    const t = Date.parse(S(seenAt));
+    if (!Number.isFinite(t)) return '';
+    const d = new Date(t);
+    if (cadence !== 'monthly') return new Date(t + 7 * 864e5).toISOString().slice(0, 10);
+    const first = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+    const wd = new Date(first).getUTCDay();
+    const add = (d.getUTCDay() - wd + 7) % 7;
+    return new Date(first + add * 864e5).toISOString().slice(0, 10);
+  }
+
+  /** The sheet of an AI Plan item (the engine's own fields: the site model's services, the client's declared services, the business facts,
+   *  the profile, the accreditation). */
+  const planSheet = (p) => { const x = p || {}; return sheet({ business_name: x.business_name, domain: x.domain, brand_names: x.brand_names, services: x.services, declared_services: x.declared_services,
+    topics: x.topics, business_facts: x.business_facts, profile: x.profile, accreditation: x.accreditation, type: x.business_type, country: x.country }); };
+
+  return { split, sheet, planSheet, judge, isAbsence, supported: (claim, s) => supported(claim, asSheet(s)), markers, pageText, found, key, nextAsk };
+})();
 // RV-1 (2026-10-21, pre-launch run on techand.ai): the brief said "build on your existing D365 F&O pages" and the report listed them as "your
 // cited pages" while they answer 404. The page inventory says what each address answered (seo_pages.http_status, the Site Tracker): a cited
 // page that no longer answers is flagged, kept out of the brief's pages to build on, and turned into the one redirect action (_gone.js).
@@ -4311,9 +4512,38 @@ return plans.map(p => {
   const pos = sRows.filter(r => r.sentiment === 'positive').length, neg = sRows.filter(r => r.sentiment === 'negative').length;
   const sentiment_score = sRows.length ? Math.round(100 * (pos - neg) / sRows.length) : null;
   const descriptors = new Map(); ajobs.forEach((j, i) => { if (j.site_id !== p.site_id) return; const o = aouts[i] && !aouts[i].error ? parseJ(aouts[i].output) : null; for (const d of ((o && o.descriptors) || [])) { const k = String(d || '').trim().toLowerCase(); if (k && k.length <= 60) descriptors.set(k, (descriptors.get(k) || 0) + 1); } });
-  const issueMap = new Map(); for (const r of ansAll.filter(r => r.issues)) for (const it of String(r.issues).split(' | ').filter(Boolean)) { const k = it.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 80); const x = issueMap.get(k) || { text: it, engines: new Set(), questions: new Set() }; x.engines.add(ENG[r.engine] || r.engine); x.questions.add(r.prompt); issueMap.set(k, x); }
-  const prevIssues = new Set((((p.previous || {}).perception || {}).issues || []).map(x => String(x.text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 80)));
-  const issues = [...issueMap.entries()].map(([k, x]) => ({ text: x.text, engines: [...x.engines], questions: [...x.questions].slice(0, 2), new: !prevIssues.has(k) })).slice(0, 10);
+  // CR1201-CLAIM (client report 2026-12-01, devaicon.com issues 2 and 4): what AI gets wrong is built from the NEWEST answer of each question
+  // and engine, every claim judged again against the facts on file NOW (AIC.judge: unknown or true is never "wrong"), and a claim made by an
+  // answer this run did not ask again (the monthly brand question, a monthly engine) is carried until that engine answers that question
+  // again: it ends when a newer answer no longer says it, never because a weekly run did not ask. Each claim says when it was said, how
+  // often its question is asked (cadence) and when next (next_ask), the distinctive words a website could still carry (markers) and the
+  // client's own pages the answer cited (pages), so the app can check the client's website for the old text.
+  const sheetNow = AIC.planSheet(p);
+  const claimKey = (t) => AIC.split(t).claim.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 80);
+  const cadenceOf = (r) => (r.kind === 'brand' || MONTHLY.includes(r.engine)) ? 'monthly' : 'weekly';
+  const newestAns = new Map(); for (const r of ansAll) { const k = r.prompt_id + '|' + r.engine; const o = newestAns.get(k); if (!o || String(r.checked_at || '') > String(o.checked_at || '')) newestAns.set(k, r); }
+  const ownPages = (r) => { let c = []; try { c = JSON.parse(r.cited_json || '[]'); } catch (e) {} const u = (Array.isArray(c) ? c : []).filter(x => x && x.role === 'self' && x.url).map(x => String(x.url));
+    return [...new Set(u.length ? u : String(r.our_urls || '').split(/\s+/).filter(Boolean))].slice(0, 6); };
+  const issueMap = new Map(); let claimsDropped = 0;
+  for (const r of [...newestAns.values()].filter(r => r.issues)) for (const it of String(r.issues).split(' | ').filter(Boolean)) {
+    const sp = AIC.split(it); const j = AIC.judge(sp, sheetNow); if (!j.keep) { claimsDropped++; continue; }
+    const k = claimKey(it); const cad = cadenceOf(r); const at = String(r.checked_at || p.checked_at || '');
+    const x = issueMap.get(k) || { text: it, claim: sp.claim, correct: sp.correct, engines: new Set(), engine_keys: new Set(), questions: new Set(), prompt_ids: new Set(), pages: new Set(), seen_at: '', cadence: 'weekly', markers: j.markers.map(m => m.text) };
+    x.engines.add(ENG[r.engine] || r.engine); x.engine_keys.add(r.engine); x.questions.add(r.prompt); x.prompt_ids.add(r.prompt_id); for (const u of ownPages(r)) x.pages.add(u);
+    if (at > x.seen_at) x.seen_at = at; if (cad === 'monthly') x.cadence = 'monthly'; issueMap.set(k, x); }
+  const prevPer = ((p.previous || {}).perception || {});
+  const prevIssues = new Set((prevPer.issues || []).map(x => claimKey(String(x.text || ''))));
+  const asked = new Set([...newestAns.values()].filter(r => !r.error && (AAD.analysed(r) || r._analysed)).map(r => String(r.prompt) + '|' + (ENG[r.engine] || r.engine)));
+  const issuesNow = [...issueMap.entries()].map(([k, x]) => ({ text: x.text, claim: x.claim, correct: x.correct, engines: [...x.engines], engine_keys: [...x.engine_keys], questions: [...x.questions].slice(0, 2), prompt_ids: [...x.prompt_ids].slice(0, 4),
+    seen_at: x.seen_at, cadence: x.cadence, next_ask: AIC.nextAsk(x.seen_at, x.cadence), markers: x.markers, pages: [...x.pages].slice(0, 6), new: !prevIssues.has(k), carried: false }));
+  // carried: last run's claims whose question this run did not ask that engine again (and analyse), judged again against the facts now
+  const carriedIssues = (prevPer.fact_check === 'checked' || !prevPer.fact_check ? (prevPer.issues || []) : []).filter(x => x && x.text && !issueMap.has(claimKey(String(x.text))))
+    .filter(x => { const qs = Array.isArray(x.questions) ? x.questions : []; const es = Array.isArray(x.engines) ? x.engines : []; return !qs.length || !es.length || qs.some(q => es.some(e => !asked.has(String(q) + '|' + e))); })
+    .map(x => { const sp = AIC.split(String(x.text)); const j = AIC.judge(sp, sheetNow); if (!j.keep) { claimsDropped++; return null; }
+      const seen = String(x.seen_at || (p.previous || {}).checked_at || ''); const cad = x.cadence === 'monthly' || x.cadence === 'weekly' ? x.cadence : 'monthly';
+      return { text: String(x.text), claim: sp.claim, correct: sp.correct, engines: (x.engines || []).map(String), engine_keys: (x.engine_keys || []).map(String), questions: (x.questions || []).map(String).slice(0, 2), prompt_ids: (x.prompt_ids || []).map(String).slice(0, 4),
+        seen_at: seen, cadence: cad, next_ask: AIC.nextAsk(seen, cad), markers: j.markers.map(m => m.text), pages: (x.pages || []).map(String).slice(0, 6), new: false, carried: true }; }).filter(Boolean);
+  const issues = [...issuesNow, ...carriedIssues].slice(0, 10);
   // G10 (2026-10-11): what AI gets wrong is only ever "none" when there was a fact sheet to check against. With fewer than two
   // checkable facts on file (Analyst Jobs sets fact_check off) the result is "not checked" — the owner has to fill the business
   // profile first — and the same when no answer reached the analyst at all.
@@ -4321,7 +4551,7 @@ return plans.map(p => {
   const analysed = ajobs.some((j, k) => j.site_id === p.site_id && aouts[k] && !aouts[k].error);
   const fact_check = !myJobs.length || !analysed ? 'not_checked' : myJobs.every(j => j.facts_ok === false) ? 'no_facts' : 'checked';
   const perception = { analysed: sRows.length, positive: pos, neutral: sRows.length - pos - neg, negative: neg, score: sentiment_score, descriptors: [...descriptors.entries()].sort((a, b) => b[1] - a[1]).map(([d]) => d).slice(0, 10),
-    negatives: sRows.filter(r => r.sentiment === 'negative').slice(0, 4).map(r => ({ engine: ENG[r.engine] || r.engine, prompt: r.prompt, excerpt: r.excerpt })), issues,
+    negatives: sRows.filter(r => r.sentiment === 'negative').slice(0, 4).map(r => ({ engine: ENG[r.engine] || r.engine, prompt: r.prompt, excerpt: r.excerpt })), issues, claims_dropped: claimsDropped,   /* CR1201-CLAIM: how many analyst claims the judge left out (unknown, true or no differing fact), for us */
     fact_check, fact_check_note: fact_check === 'checked' ? '' : fact_check === 'no_facts' ? 'What AI says about you was not checked: nothing on file can judge what the answers claim — fill the business profile (city, address, phone, price range) and the next run checks every answer against it. Your country and the services read off your website are context, not facts to check a claim against.' : 'What AI says about you was not checked this run (no answer reached the analyst).' };
   // AI referral traffic (GA4): what the answers are worth
   let traffic = null; const tq = treq.map((q, i) => ({ q, r: tres[i] || {} })).filter(x => x.q.site_id === p.site_id);
@@ -4609,7 +4839,7 @@ return plans.map(p => {
   if (volume_lookup.note) alerts.push({ level: 'low', text: volume_lookup.note });
   for (const { c, t } of compTests) if (passes('comp:' + c.domain) && t.significant === true)
     alerts.push({ level: 'medium', text: c.domain + ' gained ' + Math.round(t.delta) + ' points of AI share of voice (now ' + c.share + '%) — ' + t.why + '; ' + holmWords(multiple_tests, 'comp:' + c.domain) + '.' });
-  for (const it of issues.filter(x => x.new).slice(0, 3)) alerts.push({ level: 'high', text: 'AI states something wrong about you (' + it.engines.join(', ') + '): ' + it.text });
+  for (const it of issues.filter(x => x.new && !x.carried).slice(0, 3)) alerts.push({ level: 'high', text: 'AI states something wrong about you (' + it.engines.join(', ') + '): ' + it.text });
   if (neg && (!prev || !like.comparable || prev.sentiment_score == null || sentiment_score < prev.sentiment_score - 20)) alerts.push({ level: 'medium', text: neg + ' AI answer(s) speak negatively about you (sentiment ' + sentiment_score + ').' });
   if (acc) for (const it of acc.issues.filter(x => x.level === 'critical' || x.level === 'high')) alerts.push({ level: 'high', text: it.text });
   if (traffic && traffic.connected && traffic.prev_sessions >= 30 && traffic.change_pct != null && traffic.change_pct <= -30) alerts.push({ level: 'medium', text: 'Visits from AI assistants fell ' + Math.abs(traffic.change_pct) + '% (' + traffic.sessions + ' in the last 28 days vs ' + traffic.prev_sessions + ').' });
@@ -4617,7 +4847,14 @@ return plans.map(p => {
   const actions = [];
   if (acc) for (const it of acc.issues.filter(x => x.level === 'critical' || x.level === 'high').slice(0, 2)) actions.push({ priority: 1, type: 'access', action: it.fix, why: it.text });
   { const ga = GONE.action(gone_cited); if (ga) actions.push({ ...ga, why: 'AI answers cite ' + gone_cited.length + ' of your old addresses that now answer ' + [...new Set(gone_cited.map(r => r.status || 404))].join(' / ') + ' (' + gone_cited.reduce((t, r) => t + (r.citations || 0), 0) + ' citations), so every reader who follows them lands on an error page. Do not build on these pages: they no longer exist.' }); }
-  for (const it of issues.slice(0, 2)) actions.push({ priority: 1, type: 'accuracy', action: 'Correct what AI says: ' + it.text.split(' → ')[0].slice(0, 120), why: (it.engines.join(', ') + (it.engines.length === 1 ? ' states this' : ' state this') + '; the fact on file is "' + (it.text.split(' → ')[1] || 'different') + '". State the right fact plainly on the About and service pages, in the Organization schema and on the profiles AI reads (Google Business Profile, LinkedIn, directories).').slice(0, 400) });
+  // CR1201-CLAIM: the action carries the claim's facts (the app re-judges it against the facts on file and checks the client's website for its
+  // markers) and says when that engine is asked that question again: a monthly question is not asked by the weekly check
+  const dayW = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toUTCString().slice(5, 16).replace(/^0/, '') : ''; };
+  for (const it of issues.slice(0, 2)) { const who = it.engines.join(', ') || 'An AI assistant'; const q = it.questions[0] || '';
+    const again = it.cadence === 'monthly' ? (it.engines.length === 1 ? it.engines[0] + ' is' : 'They are') + ' asked this question once a month' + (it.next_ask ? ', next on ' + dayW(it.next_ask) : '') + '.' : 'The weekly AI visibility check asks this question again' + (it.next_ask ? ' on ' + dayW(it.next_ask) : '') + '.';
+    actions.push({ priority: 1, type: 'accuracy', action: 'Correct what AI says: ' + it.claim.slice(0, 120),
+      why: (who + ' said this' + (it.seen_at ? ' on ' + dayW(it.seen_at) : '') + (q ? ' when asked "' + q.slice(0, 120) + '"' : '') + '; the fact on file is "' + (it.correct || 'different').slice(0, 120) + '". If your website still says it, change it there first: AI assistants read your own pages. Then state the right fact plainly on the About and service pages and on the profiles AI reads (Google Business Profile, LinkedIn, directories). ' + again).slice(0, 600),
+      claim: it.claim, correct: it.correct, engines: it.engines, question: q, seen_at: it.seen_at, cadence: it.cadence, next_ask: it.next_ask, markers: it.markers, pages: it.pages, carried: !!it.carried }); }
   // client reports 2026-11-16 (INV1 F1 / F5 / F13): the action for a lost question is the RIGHT kind, decided with what the system already knows
   // about it (AI Growth's stored target and the pages written): its page is being written or written (publish it, or nothing), AI Growth plans
   // to improve a page of the site for it (improve that page, for the question), it was set aside or kept out (no page), else a new answer page

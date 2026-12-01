@@ -10,6 +10,11 @@
 /*__AI_STATS__*/
 /*__AI_ENTITIES__*/
 /*__AI_ANSWER_DATA__*/
+// CR1201-CLAIM (client report 2026-12-01, devaicon.com issues 2 and 4): every "wrong" claim the analyst lists passes the one claim judge (AIC,
+// v5/code/_ai_claims.js) against the run's fact sheet before it is stored: a claim the facts only do not mention (unknown) or the facts say
+// is dropped; only a concrete fact on file that differs keeps it. What was dropped is counted on the answer's detail_json (claims_dropped,
+// with the verdicts), never in client text.
+/*__AI_CLAIMS__*/
 const COLS = __AI_ANSWERS_COLS__;   // W2-E1: the seo_ai_answers columns, written in by build_monitors.py (was a copy that missed every new column)
 let rows = []; try { rows = $('Parse AI Answers').all().map(i => i.json).filter(r => !r.skip && r.engine); } catch (e) {}
 let jobs = [], outs = []; try { jobs = $('Analyst Jobs').all().map(i => i.json).filter(j => !j.skip); outs = $('Answer Analyst').all().map(i => i.json || {}); } catch (e) {}
@@ -25,6 +30,8 @@ let stored = []; try { stored = $('Load AI Run Answers').all().map(i => i.json).
 const parse = (raw) => { if (raw && typeof raw === 'object') return raw; const s = String(raw || '').replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, ''); try { return JSON.parse(s); } catch (e) { const a = s.indexOf('{'), b = s.lastIndexOf('}'); try { return JSON.parse(s.slice(a, b + 1)); } catch (e2) { return null; } } };
 const normD = (x) => String(x || '').toLowerCase().trim().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, '');
 const SENT = ['positive', 'neutral', 'negative'];
+const sheets = new Map();   // CR1201-CLAIM: one fact sheet per site
+const sheetOf = (p) => { if (!sheets.has(p.site_id)) sheets.set(p.site_id, AIC.planSheet(p)); return sheets.get(p.site_id); };
 const ROLES = ['competitor', 'platform', 'source'];
 const read = new Map();
 jobs.forEach((j, i) => { const o = outs[i] && !outs[i].error ? parse(outs[i].output) : null; if (!o || !Array.isArray(o.answers)) return;
@@ -86,7 +93,13 @@ return rows.map(r => {
     out.brands = C.filter(e => e.role === 'self' || e.role === 'competitor' || e.role === 'platform').map(e => e.name).join(', ');
     out.sentiment = out.mentioned && SENT.includes(String(a.sentiment)) ? String(a.sentiment) : '';
     // G10: with no fact sheet on file nothing can contradict it — the run reports "not checked", so a claim the model volunteered anyway is dropped
-    out.issues = a.facts_ok === false ? '' : [...new Set((Array.isArray(a.wrong) ? a.wrong : []).filter(w => w && w.claim)
+    // CR1201-CLAIM: the judge decides what is wrong; the analyst only proposes
+    const wrong0 = a.facts_ok === false ? [] : (Array.isArray(a.wrong) ? a.wrong : []).filter(w => w && w.claim);
+    const judged = wrong0.map(w => ({ w, j: AIC.judge({ claim: String(w.claim), correct: String(w.correct || '') }, sheetOf(p)) }));
+    const dropped = judged.filter(x => !x.j.keep);
+    if (dropped.length) { let d = {}; try { d = JSON.parse(out.detail_json || '{}') || {}; } catch (e) { d = {}; }
+      d.claims_dropped = dropped.length; d.claims_dropped_why = dropped.map(x => x.j.verdict).slice(0, 6); out.detail_json = JSON.stringify(d); }
+    out.issues = [...new Set(judged.filter(x => x.j.keep).map(x => x.w)
       .map(w => canonClaim(r.site_id, String(w.claim).slice(0, 160) + (w.correct ? ' → ' + String(w.correct).slice(0, 120) : ''))))].join(' | ').slice(0, 600);
   }
   return { json: out };
