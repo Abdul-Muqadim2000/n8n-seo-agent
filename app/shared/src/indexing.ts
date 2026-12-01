@@ -2413,6 +2413,12 @@ export interface IndexingForRecs {
      *  block = needs a fix, never "give Google time"), Index coverage's action (leave_out = kept out on purpose) and the page's title (copy test) */
     improved_to?: string; fetch_at?: string; http_status?: number | null; noindex?: string; robots_ok?: string; action?: string; title?: string;
   }[];
+  /** CR1201-IX (client report 2026-12-01): the newest reading of the website's pages (the columns the one rule reads, `indexPageVerdicts`), so
+   *  a card never lists a page that is in Google, redirects or is left out on purpose. Absent: not read (the card then drops only the pages the
+   *  other reads show done) */
+  pages?: Partial<IndexPageRow>[];
+  /** every row of the website was read: an address with no row is not known to the check (false: the read was capped) */
+  pagesComplete?: boolean;
 }
 
 // ---------------------------------------------------------------- the sitemap step (X5, A14)
@@ -2737,6 +2743,207 @@ export function indexingIssueItems(d: Pick<IndexingData, 'reasons'> | readonly I
         priority: p.priority,
       });
     }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- CR1201-IX (client report 2026-12-01, devaicon.com issue 1): one page, one answer
+
+/**
+ * "Some of your pages are not in Google yet", then "See the pages" showed redirects and no reasons: the card listed the pages its sources named
+ * (the weekly report, the audit, ask-Google) without reading Index coverage's newest reading of each, so a page in Google since 28 Nov and an old
+ * address that now redirects were listed as missing. THE ONE RULE for "is this page in Google, and what does Google say about it", used by the
+ * recommendation card, the Indexing page's "pages from your recommendation" panel, the technical finding's live reading and the
+ * recommendation check:
+ * - `in_google`: the newest reading has it in Google search (Google's inspection, its impressions, or its results page lately).
+ * - `moved`: the address now redirects to another page (an old address). Nothing to do for the page itself; a redirect the sitemap still
+ *   lists, or one that ends on a broken page, is its step on "Steps on your website", never "not in Google".
+ * - `left_out`: left out on purpose (policy pages, pages you marked, intended blocks).
+ * - `not_in_google`: a page that should be in Google and is not, with Google's reason family (not visited / read and left out / a fault).
+ * - `not_checked`: the daily index check has no reading of it yet (or could not check it).
+ */
+export type IndexPageStatus = 'in_google' | 'moved' | 'left_out' | 'not_in_google' | 'not_checked';
+export const INDEX_PAGE_STATUS_LABEL: Record<IndexPageStatus, string> = {
+  in_google: 'In Google',
+  moved: 'Redirects',
+  left_out: 'Left out on purpose',
+  not_in_google: 'Not in Google',
+  not_checked: 'Not checked yet',
+};
+
+/** The status of one page from its newest Index coverage reading (null / undefined: no reading). */
+export function indexPageStatusOf(p: Pick<IndexPage, 'state' | 'action' | 'cause' | 'url' | 'finalUrl'> | null | undefined): IndexPageStatus {
+  if (!p || p.state === 'unknown' || p.state === 'error') return 'not_checked';
+  if (p.state === 'indexed') return 'in_google';
+  if (indexMovedAway(p)) return 'moved';
+  if (p.action === 'leave_out') return 'left_out';
+  return 'not_in_google';
+}
+
+/** One page's answer: what Google says and the one next step, in plain words. */
+export interface IndexPageVerdict {
+  /** the address as asked */
+  url: string;
+  /** indexIssueKey(url) */
+  key: string;
+  path: string;
+  status: IndexPageStatus;
+  /** the daily index check has a row for it (false: no reading found) */
+  known: boolean;
+  /** the family of a page not in Google (null otherwise) */
+  reason: IndexReason | null;
+  cause: string;
+  /** Google's reason in a few plain words ("Google has not found it yet", "In Google search", "Redirects to /x") */
+  label: string;
+  /** "<path>: <label>", the card's line for the page */
+  line: string;
+  /** what it means for the page and the one next step, whole sentences */
+  nextStep: string;
+  /** the "Show me how" guide of the next step ('' = none) */
+  guide: string;
+  /** where an old address now goes ('' = not moved) */
+  movedTo: string;
+  /** in Google since ('' = not in Google or not known) */
+  since: string;
+  /** Google's last read of the page ('' = not known), our last reading of it ('' = none) */
+  lastCrawl: string;
+  checkedAt: string;
+  /** the page as the Indexing page shows it (null: no reading) */
+  page: IndexPage | null;
+}
+
+const upFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const downFirst = (t: string) => (/^Google\b/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1));
+const pagesOf = (k: number) => `${k} page${k === 1 ? '' : 's'}`;
+
+/** What we know about how Google can find a page that it has not visited yet, as one sentence ('' = nothing known). */
+function findLine(p: IndexPage): string {
+  const link = p.linkDepth === 1 ? 'linked from your home page' : p.linkedN > 0 ? `linked from ${pagesOf(p.linkedN)} of yours` : p.linkedRead && p.linkedBy.length === 0 && p.linkedN === 0 ? 'not linked from the pages of yours we read' : '';
+  const map = p.inSitemap ? 'in your sitemap' : p.inSitemapRead ? 'not in your sitemap' : '';
+  const parts = [link, map].filter(Boolean);
+  return parts.length ? `It is ${parts.join(' and is ')}.` : '';
+}
+
+/** The next step of a page Google does not have, and its guide. */
+function notInGoogleStep(p: IndexPage, reason: IndexReason, now: number): { text: string; guide: string } {
+  const v = indexValidationOf(p, now);
+  const info = isCause(p.cause) ? INDEX_CAUSE_INFO[p.cause] : null;
+  // a page Google has not visited in the 3 weeks we watched it needs more than waiting, even after you asked Google
+  if (v.state === 'waiting' && !(reason === 'not_visited' && p.escalatedAt)) return { text: `${v.why} Nothing more to do for now.`, guide: '' };
+  if (reason === 'fault') return { text: `${info?.youDo ?? 'Fix the step shown under Steps on your website.'} The step is on Steps on your website, and we check it every day.`, guide: info?.guide ?? 'index-coverage' };
+  if (reason === 'read_left_out') {
+    const lead = v.state === 'failed' ? `${v.why} ` : '';
+    if (p.action === 'duplicate' && info) return { text: `${lead}${info.youDo}`, guide: 'index-coverage' };
+    return { text: `${lead}Improve it at its own address, or merge it with a page that covers the same thing, then ask Google to read it again.`, guide: 'index-coverage' };
+  }
+  // not visited yet: what helps Google find it, in order (a link, the sitemap, asking Google)
+  const lead = p.escalatedAt ? INDEX_ESCALATED_LEAD : 'Google has not visited this page yet.';
+  const found = findLine(p);
+  const asked = v.state === 'waiting' && p.askedGoogleAt ? ` You asked Google on ${indexDayText(p.askedGoogleAt)}, and Google has not visited it since.` : '';
+  const failed = v.state === 'failed' ? ` ${v.why}` : '';
+  const head = `${lead}${found ? ` ${found}` : ''}${asked}${failed}`;
+  if (p.linkedRead && p.linkedN === 0 && p.linkedBy.length === 0 && p.linkDepth !== 1) return { text: `${head} Link to it from a page of yours that is in Google.`, guide: 'index-add-internal-links' };
+  if (p.inSitemapRead && !p.inSitemap) return { text: `${head} Add it to your sitemap.`, guide: 'index-not-in-sitemap' };
+  if (p.escalatedAt && p.linkDepth !== 1) return { text: `${head} A link from your home page or another main page that is in Google helps Google find it sooner.`, guide: 'index-add-internal-links' };
+  if (p.askGoogle && !asked) return { text: `${head} Ask Google to read it in Search Console, then press I asked Google on this page.`, guide: 'index-request-indexing' };
+  return { text: `${head} Nothing is wrong on the page. New pages usually take a few days to a few weeks.`, guide: '' };
+}
+
+/** The answer for one address from its newest reading (`page` null: no reading; `complete`: every row of the website was read). */
+export function indexPageVerdict(url: string, page: IndexPage | null, opts: { complete?: boolean; now?: number } = {}): IndexPageVerdict {
+  const now = opts.now ?? Date.now();
+  const status = indexPageStatusOf(page);
+  const path = indexPath(url);
+  const base = { url, key: indexIssueKey(url), path, status, known: !!page, cause: page?.cause ?? '', since: '', movedTo: '', lastCrawl: page?.lastCrawl ?? '', checkedAt: page?.checkedAt ?? '', page };
+  const out = (o: { reason?: IndexReason | null; label: string; nextStep: string; guide?: string; since?: string; movedTo?: string }): IndexPageVerdict => ({
+    ...base,
+    reason: o.reason ?? null,
+    label: o.label,
+    line: `${path}: ${o.label}`,
+    nextStep: o.nextStep,
+    guide: o.guide ?? '',
+    since: o.since ?? '',
+    movedTo: o.movedTo ?? '',
+  });
+  const info = page && isCause(page.cause) ? INDEX_CAUSE_INFO[page.cause] : null;
+  if (!page) return out({ label: 'Not checked yet', nextStep: opts.complete ? 'The daily index check does not know this address yet. It reads the pages of your sitemap and the pages we wrote.' : 'We could not read its index check just now. Try again in a few minutes.' });
+  if (status === 'not_checked') return out({ label: page.state === 'error' ? 'Could not be checked' : 'Not checked yet', nextStep: 'The daily index check reads it within Google\'s daily limit. Nothing to do.' });
+  if (status === 'in_google') return out({ label: 'In Google search', since: page.indexedSince, nextStep: page.indexedSince ? `In Google since ${indexDayText(page.indexedSince)}. Nothing to do.` : 'In Google. Nothing to do.' });
+  if (status === 'moved') {
+    const to = page.finalUrl && !samePageUrl(page.finalUrl, page.url) ? page.finalUrl : '';
+    const label = to ? `Redirects to ${indexPath(to)}` : 'Redirects to another address';
+    if (page.action === 'site_fix' && info && page.cause !== 'redirect')
+      return out({ label, movedTo: to, nextStep: `This old address now redirects${to ? ` to ${indexPath(to)}` : ''}, and Google still sees a problem there: ${downFirst(info.label)}. ${info.youDo} The step is on Steps on your website.`, guide: info.guide ?? 'index-coverage' });
+    if (page.action === 'site_fix' && page.cause === 'redirect')
+      return out({ label, movedTo: to, nextStep: `This old address now redirects${to ? ` to ${indexPath(to)}` : ''}. ${INDEX_CAUSE_INFO.redirect.youDo} The step is on Steps on your website.`, guide: INDEX_CAUSE_INFO.redirect.guide ?? 'index-coverage' });
+    return out({ label, movedTo: to, nextStep: `This old address now redirects${to ? ` to ${indexPath(to)}` : ''}. Nothing to do: keep the redirect, and Google moves to the new address after its next visit.` });
+  }
+  if (status === 'left_out') {
+    const own = page.typeOverride === 'utility' ? INDEX_MARKED_UTILITY_NOTE : '';
+    const label = info && info.action === 'leave_out' ? info.label : page.utility ? 'Left out on purpose (policy or utility page)' : info ? `Left out on purpose (${downFirst(info.label)})` : 'Left out on purpose';
+    return out({ label, nextStep: `${own ? `${own} ` : ''}It does not need to be in Google. Nothing to do.` });
+  }
+  const reason = indexReasonOf(page) ?? 'fault';
+  const step = notInGoogleStep(page, reason, now);
+  return out({ reason, label: info ? info.label : INDEX_REASON_INFO[reason].label, nextStep: upFirst(step.text), guide: step.guide });
+}
+
+/**
+ * The newest reading per address (host, www., scheme, query and trailing slash aside), then the answer for each asked address, in the order
+ * asked, each once. A row with a query string never stands for its page when the page has a row of its own; between two readings of one
+ * address, the later. `complete`: the rows are every row of the website (an address with no row is then "not known", else "could not read").
+ */
+export function indexPageVerdicts(rows: readonly (IndexPage | Partial<IndexPageRow>)[], urls: readonly string[], opts: { complete?: boolean; now?: number } = {}): IndexPageVerdict[] {
+  const pages = rows.map((r) => ('path' in r && 'checkedAt' in r ? (r as IndexPage) : indexPageOf(r as Partial<IndexPageRow>))).filter((p) => p.url);
+  const best = new Map<string, IndexPage>();
+  const rank = (p: IndexPage) => `${/[?#]/.test(p.url) ? 0 : 1}|${p.checkedAt || ''}|${p.state === 'indexed' ? 1 : 0}`;
+  for (const p of pages) {
+    const k = indexIssueKey(p.url);
+    const had = best.get(k);
+    if (!had || rank(p) > rank(had)) best.set(k, p);
+  }
+  const seen = new Set<string>();
+  const out: IndexPageVerdict[] = [];
+  for (const u of urls) {
+    const k = indexIssueKey(u);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(indexPageVerdict(u, best.get(k) ?? null, opts));
+  }
+  return out;
+}
+
+/** The pages a "not in Google yet" ask still stands for: not in Google by the newest reading, or not read at all when the read was partial. */
+export const indexStillOut = (v: Pick<IndexPageVerdict, 'status' | 'known'>, complete: boolean): boolean => v.status === 'not_in_google' || (!v.known && !complete);
+
+/** The Indexing page's address for a set of pages (`indexing?pages=/a,/b#your-pages`), at most INDEX_LINK_PAGES of them. */
+export const INDEX_LINK_PAGES = 25;
+export const INDEX_LINK_ANCHOR = 'your-pages';
+export function indexPagesLink(urls: readonly string[]): string {
+  const keys = new Set<string>();
+  const xs: string[] = [];
+  for (const u of urls) {
+    const k = indexIssueKey(u);
+    if (!k || keys.has(k) || xs.length >= INDEX_LINK_PAGES) continue;
+    keys.add(k);
+    xs.push(indexPath(u));
+  }
+  return xs.length ? `indexing?pages=${xs.map(encodeURIComponent).join(',')}#${INDEX_LINK_ANCHOR}` : 'indexing';
+}
+/** The pages of that address (`?pages=` value), as paths, at most INDEX_LINK_PAGES. */
+export function indexPagesOfParam(v: string | null | undefined): string[] {
+  const out: string[] = [];
+  for (const x of s(v).split(',')) {
+    let p = x.trim();
+    try {
+      p = decodeURIComponent(p);
+    } catch {
+      continue;
+    }
+    p = p.replace(/^https?:\/\/[^/]+/i, '');
+    if (!p.startsWith('/') || p.length > 500 || /\s/.test(p) || out.includes(p)) continue;
+    out.push(p);
+    if (out.length >= INDEX_LINK_PAGES) break;
   }
   return out;
 }
