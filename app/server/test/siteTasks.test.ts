@@ -12,6 +12,7 @@ const t = vi.hoisted(() => ({
   web: {} as Record<string, { status: number; text?: string; location?: string; finalUrl?: string } | null>,
   fetched: [] as string[],
   growth: { verified: false, checkedAt: '2026-10-25T20:08:00.000Z' } as { verified: boolean; checkedAt: string } | null,
+  vis: null as null | Record<string, unknown>[],   // CR1201-CLAIM: the AI visibility rows as stored (perception_json)
   access: null as null | { checkedAt: string; bots: { bot: string; owner: string; group: 'answer' | 'training'; allowed: boolean; rule: string; blockedPaths: string[] }[] },
 }));
 vi.hoisted(() => {
@@ -32,6 +33,7 @@ vi.mock('../src/n8n/client', async (orig) => {
   const siteRows = vi.fn(async (table: string, domain: string) => {
     if (table === 'aiGrowth' && t.growth)
       return [{ domain, checked_at: t.growth.checkedAt, submitted_json: JSON.stringify({ indexnow: { key_url: `https://www.${domain}/0164d4832b1f1282c628825ad67050dd.txt`, verified: t.growth.verified } }) }];
+    if (table === 'aiVisibility' && t.vis) return t.vis.map((r) => ({ domain, ...r }));
     if (table === 'aiVisibility' && t.access)
       return [{ domain, checked_at: t.access.checkedAt, access_json: JSON.stringify({ checked_at: t.access.checkedAt, bots: t.access.bots.map((b) => ({ bot: b.bot, owner: b.owner, group: b.group, allowed: b.allowed, rule: b.rule, blocked_paths: b.blockedPaths })) }) }];
     return [];
@@ -88,6 +90,7 @@ beforeEach(() => {
   t.fetched = [];
   t.growth = { verified: false, checkedAt: '2026-10-25T20:08:00.000Z' };
   t.access = null;
+  t.vis = null;
 });
 
 /** a backlink report delivered to the app (mode 'full' looks for broken pages; the weekly light watch does not) */
@@ -352,6 +355,30 @@ describe('Needs you', () => {
     const base = { kind: 'indexnow' as const, reopened: false, doneAt: null, lastCheck: null, severity: 'info' as const, title: 'T', detail: 'D', values: [], guide: 'indexnow-key-file', guideVars: { indexNowKey: KEY }, skipped: null };
     const items = siteTaskNeedsYou([{ ...base, key: 'indexnow', state: 'todo' }, { ...base, key: 'x', state: 'done' }, { ...base, key: 'y', state: 'skipped' }]);
     expect(items).toEqual([{ id: 'task:indexnow', kind: 'site_task', severity: 'info', title: 'T', detail: 'D', action: { label: 'Open the step', page: 'pipeline' }, guideVars: { indexNowKey: KEY } }]);
+  });
+});
+
+// CR1201-CLAIM review round 2 (N-H1): a claim's ending is written on the step row, so the next week's reading (which no longer mentions the
+// claim) never reopens it. Anonymised: Nova&'s "18+ years" claim, its facts say "A journey of 5 years with 100+ projects".
+describe('a claim of an AI answer: the ending lasts', () => {
+  const Q = 'What is Nova& and what services does it offer?';
+  const issue = { text: 'Nova& has 18+ years of expertise, 550+ projects → A journey of 5 years with 100+ projects', engines: ['Claude'], questions: [Q], new: true };
+  const visRow = (checked_at: string, perception: Record<string, unknown>, run_kind = 'weekly') => ({ checked_at, run_kind, perception_json: JSON.stringify({ fact_check: 'checked', ...perception }) });
+  it('stored, ended by the engine (answered), and still ended the week after', async () => {
+    const s = await setup();
+    await db.update(schema.sites).set({ businessFacts: 'A journey of 5 years with 100+ projects and 20+ tech partnerships', brandNames: ['Nova&'] }).where(eq(schema.sites.id, s.site.id));
+    t.vis = [visRow('2026-11-27T01:03:00.000Z', { issues: [issue] }, 'full')];
+    const first = tasksOf(await s.u.c.get(s.base)).find((x) => x.kind === 'ai_claim')!;
+    expect(first.state).toBe('todo');
+    await settle();
+    t.vis = [visRow('2026-12-04T01:03:00.000Z', { issues: [], closed: [{ text: issue.text, reason: 'answered', at: '2026-12-04T01:03:00.000Z' }] }, 'full')];
+    const ended = tasksOf(await s.u.c.get(s.base)).find((x) => x.key === first.key)!;
+    expect([ended.state, ended.aiClaim?.phase, ended.detail]).toEqual(['done', 'gone', 'Claude answered this question again and no longer says it.']);
+    const row = await rowOf(s.site.id, first.key);
+    expect(row!.payload).toMatchObject({ gone: 'answered', endedAt: '2026-12-04T01:03:00.000Z' });
+    t.vis = [visRow('2026-12-11T01:03:00.000Z', { issues: [], closed: [] })];
+    const later = tasksOf(await s.u.c.get(s.base)).find((x) => x.key === first.key)!;
+    expect([later.state, later.aiClaim?.phase]).toEqual(['done', 'gone']);
   });
 });
 

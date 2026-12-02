@@ -180,7 +180,7 @@ export const AI_CLAIM_ELSEWHERE_DAYS = 14;
 
 export type AiClaimPhase = 'check' | 'on_site' | 'waiting' | 'elsewhere' | 'gone' | 'general';
 /** Why a followed claim ended (the engine's perception.closed, or the app's own judgement 'facts'): never "no longer says it" unless answered. */
-export type AiClaimEnd = 'answered' | 'retired' | 'expired' | 'facts';
+export type AiClaimEnd = 'answered' | 'retired' | 'engine_removed' | 'expired' | 'facts';
 
 /** When the engine asks again, in words ("Claude is asked this question again on 4 Dec."). */
 export function aiClaimAgain(c: Pick<AiClaim, 'engines' | 'cadence' | 'nextAsk'>, now = Date.now()): string {
@@ -221,8 +221,9 @@ export function aiClaimStatus(
 /** The words of a claim that ended, by why it ended (CR1201 review M2 / M4: only an answer says "no longer says it"). */
 export function aiClaimEndText(c: Pick<AiClaim, 'engines'>, why: AiClaimEnd): string {
   if (why === 'answered') return `${whoOf(c)} answered this question again and no longer says it.`;
-  if (why === 'retired') return 'The question that produced it is no longer asked, so we stopped following it.';
-  if (why === 'expired') return 'No answer to this question for two months, so we stopped following it.';
+  if (why === 'retired') return 'The question that produced it is no longer on your list of AI questions, so we stopped following it.';
+  if (why === 'engine_removed') return `${c.engines.length ? c.engines.join(', ') : 'The AI assistant that said it'} ${c.engines.length > 1 ? 'are' : 'is'} no longer asked, so we stopped following it.`;
+  if (why === 'expired') return 'We could not read a newer answer to this question for two months, so we stopped following it.';
   return 'Your facts on file now say it or do not cover it, so it is not counted as wrong.';
 }
 
@@ -257,13 +258,15 @@ export function aiAccuracyCard(
 /**
  * The engine's alert for a new wrong claim ("AI states something wrong about you (Claude): <claim> → <fact>"), read with the facts on file now.
  * Coordinator decision (CR1201 review round): an alert is never hidden silently. A claim the facts on file now SAY, or the facts do not cover
- * (judged absence / supported), turns into an info line that says so and quotes the claim; a claim still standing, or one the judge cannot
- * place (no fact quoted, e.g. a bare "x"), keeps its alert as stored. Returns null for "keep it as stored".
+ * (round 2: any claim the one evidence rule does not keep), turns into an info line that says so and quotes the claim; a claim still
+ * standing, or an alert with no correction to re-read (a bare "x"), keeps its alert as stored. Returns null for "keep it as stored".
  */
 export function aiClaimAlertNow(text: string, sheet: AiClaimSheet): { level: 'info'; text: string } | null {
   const m = str(text).match(/^AI states something wrong about you \([^)]*\):\s*([\s\S]+)$/);
   if (!m) return null;
-  const j = AIC.judge(m[1], sheet);
-  if (j.keep || (j.verdict !== 'absence' && j.verdict !== 'supported')) return null;
-  return { level: 'info', text: `No longer counted as wrong: AI said "${AIC.split(m[1]).claim}". ${j.verdict === 'supported' ? 'Your facts on file now say it.' : 'Your facts on file do not cover it, and something not on file is not wrong.'}` };
+  const sp = AIC.split(m[1]);
+  if (!sp.correct) return null;   // a stored alert with no correction quoted cannot be re-read: kept as stored
+  const j = AIC.judge(sp, sheet);
+  if (j.keep) return null;
+  return { level: 'info', text: `No longer counted as wrong: AI said "${sp.claim}". ${j.verdict === 'supported' ? 'Your facts on file say the same.' : 'Nothing in your facts on file says otherwise.'}` };
 }

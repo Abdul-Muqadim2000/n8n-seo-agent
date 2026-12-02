@@ -311,32 +311,47 @@ function aiExportDraft(e: SiteTaskInputs['aiExport'], stored: StoredSiteTask[]):
 }
 
 /**
- * CR1201-CLAIM: one step per kept claim whose words a website can carry ("18+ years"). Our own check of the client's pages decides done;
- * a claim ends only for a reason on record (`gone` = answered / retired / expired / facts: done, whatever the pages say). A stored step the reading
- * does not decide keeps its state. `cleanSince` (when our check first found the pages clean) is kept on the stored row by the server.
+ * CR1201-CLAIM: one step per kept claim whose words a website can carry ("18+ years"). Our own check of the client's pages decides done.
+ * A claim ends only for a reason on record (`gone` = answered / retired / engine_removed / expired / facts, with `endedAt`), and the ending is
+ * DURABLE (review round 2, N-H1): the server writes it on the step row, and a later reading that does not mention the claim never reopens it.
+ * Only a NEWER answer that says it again (its seenAt after `endedAt`) reopens the step. `cleanSince` (when our check first found the pages
+ * clean) is kept on the stored row by the server.
  */
 function aiClaimDrafts(a: SiteTaskInputs['aiClaims'], stored: StoredSiteTask[]): Draft[] {
   const mine = stored.filter((x) => x.kind === 'ai_claim');
   const out: Draft[] = [];
   const seen = new Set<string>();
+  const byOf = (p: Record<string, unknown>): SiteTaskCheckBy => (str(p.cadence) === 'monthly' ? 'monthly' : 'weekly');
+  const ended = (st: StoredSiteTask, why: AiClaimEnd, at: string): Draft => ({
+    key: st.key,
+    kind: 'ai_claim',
+    engine: { at, ok: true, by: byOf(st.payload), message: aiClaimEndText({ engines: strs(st.payload.engines) }, why) },
+    payload: { ...st.payload, gone: why, endedAt: at },
+  });
+  const endOf = (st: StoredSiteTask | undefined): AiClaimEnd | '' => (st ? (str(st.payload.gone) as AiClaimEnd | '') : '');
   for (const c of a?.claims ?? []) {
     if (!c.markers.length || seen.has(c.key)) continue;
     seen.add(c.key);
     const st = mine.find((x) => x.key === c.key);
-    out.push({ key: c.key, kind: 'ai_claim', engine: null, payload: { ...aiClaimPayload(c), ...(str(st?.payload.cleanSince) ? { cleanSince: str(st!.payload.cleanSince) } : {}) } });
+    const was = endOf(st);
+    const endedAt = str(st?.payload.endedAt);
+    // an ended claim stays ended unless this answer is newer than its ending
+    if (st && was && !(c.seenAt > endedAt)) { out.push(ended(st, was, endedAt)); continue; }
+    const again = !!(st && was);
+    out.push({
+      key: c.key,
+      kind: 'ai_claim',
+      engine: again ? { at: c.seenAt, ok: false, by: c.cadence === 'monthly' ? 'monthly' : 'weekly', message: `${c.engines.join(', ') || 'An AI assistant'} said it again.` } : null,
+      payload: { ...aiClaimPayload(c), ...(!again && str(st?.payload.cleanSince) ? { cleanSince: str(st!.payload.cleanSince) } : {}) },
+    });
   }
   for (const st of mine) {
     if (seen.has(st.key)) continue;
-    // review M2 / M4: a stored claim ends only for a reason on record: the engine's (that engine answered that question again without it, the
-    // question was retired, two months with no answer) or our own judgement of the reading's claim with the facts on file now; otherwise it
-    // keeps its state (a weekly run that did not ask, a reading we could not read)
+    const was = endOf(st);
+    if (was) { out.push(ended(st, was, str(st.payload.endedAt))); continue; }
+    // review M2 / M4: the engine's recorded reason, or our own judgement of a claim the reading still lists ('facts'); else it keeps its state
     const why: AiClaimEnd | '' = a ? (a.ended[st.key] ?? (a.listed.includes(st.key) ? 'facts' : '')) : '';
-    out.push({
-      key: st.key,
-      kind: 'ai_claim',
-      engine: why ? { at: a!.checkedAt, ok: true, by: str(st.payload.cadence) === 'monthly' ? 'monthly' : 'weekly', message: aiClaimEndText({ engines: strs(st.payload.engines) }, why) } : null,
-      payload: why ? { ...st.payload, gone: why } : st.payload,
-    });
+    out.push(why ? ended(st, why, a!.checkedAt) : { key: st.key, kind: 'ai_claim', engine: null, payload: st.payload });
   }
   return out;
 }
@@ -752,7 +767,7 @@ function doneDetail(d: Draft, domain: string): string {
     case 'ai_export':
       return "This month's AI reports are uploaded. The AI visibility page reads them beside our own checks.";
     case 'ai_claim':
-      return str(p.gone) ? aiClaimEndText({ engines: strs(p.engines) }, (str(p.gone) === 'true' ? 'answered' : str(p.gone)) as AiClaimEnd) : 'Your website no longer says it. AI answers change after the assistants read your site again.';
+      return str(p.gone) ? aiClaimEndText({ engines: strs(p.engines) }, str(p.gone) as AiClaimEnd) : 'Your website no longer says it. AI answers change after the assistants read your site again.';
     default: {
       const never: never = d.kind;
       return String(never);
@@ -1045,7 +1060,7 @@ export function deriveSiteTasks(inputs: SiteTaskInputs, stored: StoredSiteTask[]
     const reopened = !done && !!lastDone && !!decided && lastDone < decided.at && !(d.kind === 'index_links' && decided.by === 'index');
     const state: SiteTaskState = s?.skippedAt ? 'skipped' : done ? 'done' : 'todo';
     const shown = present(d, inputs.domain);
-    const claim = d.kind === 'ai_claim' ? aiClaimStatus(aiClaimOfPayload(d.key, d.payload), { state, lastCheck: decided, cleanSince: str(d.payload.cleanSince), gone: claimGone ? (str(d.payload.gone) === 'true' ? 'answered' : (str(d.payload.gone) as AiClaimEnd)) : '' }) : null;
+    const claim = d.kind === 'ai_claim' ? aiClaimStatus(aiClaimOfPayload(d.key, d.payload), { state, lastCheck: decided, cleanSince: str(d.payload.cleanSince), gone: claimGone ? (str(d.payload.gone) as AiClaimEnd) : '' }) : null;
     const searchBlocked =
       (d.kind === 'ai_crawlers' && ((d.payload.bots as { bot: string }[]) ?? []).some((b) => /^(googlebot|bingbot)$/i.test(b.bot))) ||
       // Index coverage: a step that keeps Google out of pages altogether (noindex, robots.txt, errors, a login) is important

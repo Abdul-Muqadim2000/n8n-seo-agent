@@ -210,7 +210,7 @@ export function aiClaimsReading(site: SiteFacts, row: AiVisibilityRow | undefine
   const checkedAt = s((row as unknown as P).checked_at);
   const keyOf = (t: unknown) => AIC.key(AIC.split(s(t)).claim);
   const ended: Record<string, AiClaimEnd> = {};
-  for (const c of arrOf(per.closed)) if (['answered', 'retired', 'expired', 'facts'].includes(s(c.reason))) ended[keyOf(c.text)] = s(c.reason) as AiClaimEnd;
+  for (const c of arrOf(per.closed)) if (['answered', 'retired', 'engine_removed', 'expired', 'facts'].includes(s(c.reason))) ended[keyOf(c.text)] = s(c.reason) as AiClaimEnd;
   return { checkedAt, claims: aiClaimsOf(issues, sheet, { checkedAt, domain: site.domain, businessName: (site.brandNames ?? []).find((b) => !b.includes('.')) ?? '' }), ended, listed: issues.map((x) => keyOf(x.text)) };
 }
 
@@ -396,6 +396,12 @@ async function materialize(org: OrgRow, site: SiteRow, st: TaskState, log?: Log)
       continue;
     }
     const set: Partial<typeof schema.siteTasks.$inferInsert> = {};
+    // CR1201 review round 2 (N-H1): a claim's ending is written on the row the first time it is derived (its reason, when, and the reading
+    // that ended it), so a later reading that does not mention the claim never reopens it; only a newer answer saying it again does
+    if (t.kind === 'ai_claim' && s(p.payload.gone) && s(row.payload?.gone) !== s(p.payload.gone) && t.lastCheck) {
+      await db.update(schema.siteTasks).set({ payload: p.payload, lastCheck: t.lastCheck, doneAt: whenOf(t.lastCheck.at), updatedAt: new Date() }).where(eq(schema.siteTasks.id, row.id));
+      continue;
+    }
     // CR23: a merge step keeps the pairs our check found done (the Content page's "Moved" line) beside the new reading's pairs
     const next = t.kind === 'index_merge' ? mergePayloadKeepingDone(row.payload, row.lastCheck ?? null, p.payload) : p.payload;
     if (t.state === 'todo' && !samePayload(row.payload, next)) set.payload = next;

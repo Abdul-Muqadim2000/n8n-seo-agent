@@ -110,7 +110,7 @@ describe('CR1201-CLAIM: the accuracy cards on production data (issue 4 then issu
 
   it('the AI visibility page turns the run alert of the true claim into an info line that says why, and keeps the 18+ one (production alerts of 27 Nov)', () => {
     const sheet = aiClaimSheetOf(site, null, null);
-    expect(aiClaimAlertNow('AI states something wrong about you (Claude): ClientD offers Open edX services → Services listed do not include Open edX', sheet)?.text).toBe('No longer counted as wrong: AI said "ClientD offers Open edX services". Your facts on file now say it.');
+    expect(aiClaimAlertNow('AI states something wrong about you (Claude): ClientD offers Open edX services → Services listed do not include Open edX', sheet)?.text).toBe('No longer counted as wrong: AI said "ClientD offers Open edX services". Nothing in your facts on file says otherwise.');
     expect(aiClaimAlertNow('AI states something wrong about you (Claude): ClientD has 18+ years of expertise, 550+ projects → A journey of 5 years with 100+ projects', sheet)).toBeNull();
     expect(aiClaimAlertNow('1 of 59 AI answers is missing this time.', sheet)).toBeNull();
   });
