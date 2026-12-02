@@ -167,7 +167,7 @@ const storedOf = (key: string, kind: StoredSiteTask['kind'], createdAt: string, 
 describe('the two new site task kinds (backward compatible)', () => {
   it('are appended, never renamed, and their keys name them', () => {
     expect(SITE_TASK_KINDS.slice(0, 6)).toEqual(['indexnow', 'ai_crawlers', 'redirect', 'indexing', 'index_links', 'index_merge']);
-    expect(SITE_TASK_KINDS.slice(6)).toEqual(['ai_rank', 'ai_export']);
+    expect(SITE_TASK_KINDS.slice(6, 8)).toEqual(['ai_rank', 'ai_export']);   // CR1201-CLAIM appended ai_claim after them
     expect(siteTaskKindOfKey('ai_rank:L09:u:dir.example/x')).toBe('ai_rank');
     expect(siteTaskKindOfKey('ai_export:2026-11')).toBe('ai_export');
     expect(siteTaskKindOfKey('ai_export:november')).toBeNull();

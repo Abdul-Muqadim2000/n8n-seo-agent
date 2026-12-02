@@ -598,7 +598,6 @@ export const GUIDES = [
     where: 'Your website, then your profiles',
     who: 'Whoever can edit the website and the company profiles',
     minutes: 20,
-    vars: [V.domain],
     steps: [
       {
         title: 'Find the old text on your website',
