@@ -61,11 +61,28 @@ describe('the one page rule on the newest reading (indexPageVerdicts)', () => {
     expect(all.length).toBe(66);   // the utm copy of a job page is the same page as its own row
     for (const v of all) for (const t of [v.label, v.line, v.nextStep]) expect(clientTextIssues(t), t).toEqual([]);
   });
-  it('a page with no row: not known (complete read) or not read (partial read)', () => {
+  it('review L6: a page the daily check does not track stays on a card that named it, as not checked by the daily check yet', () => {
     const [a] = indexPageVerdicts(rows, [`${D}/nowhere`], { complete: true });
-    expect(a).toMatchObject({ status: 'not_checked', known: false });
-    expect(indexStillOut(a, true)).toBe(false);
-    expect(indexStillOut(a, false)).toBe(true);
+    expect(a).toMatchObject({ status: 'not_checked', known: false, label: 'Not checked by our daily check yet', line: '/nowhere: Not checked by our daily check yet', guide: 'index-not-in-sitemap' });
+    expect(indexStillOut(a)).toBe(true);
+    const [b] = indexPageVerdicts(rows, [`${D}/nowhere`], { complete: false });
+    expect(b.nextStep).toMatch(/could not read/);
+    expect(indexStillOut(b)).toBe(true);
+    // only a reading in Google, redirecting or left out on purpose takes a page off
+    for (const st of ['in_google', 'moved', 'left_out'] as const) expect(indexStillOut({ status: st, known: true })).toBe(false);
+  });
+  it('review L2: of two readings of one address, a never-checked row never outranks a dated one in Google', () => {
+    const indexed = { url: 'https://www.client-d.example/services/x/', state: 'indexed', inspect_at: '2026-11-28T01:00:00.000Z', indexed_since: '2026-11-28T01:00:00.000Z' } as Partial<IndexPageRow>;
+    const never = { url: `${D}/services/x`, state: 'unknown', cause: '', action: 'none' } as Partial<IndexPageRow>;
+    for (const order of [[indexed, never], [never, indexed]]) {
+      const [v] = indexPageVerdicts(order, [`${D}/services/x`], { complete: true });
+      expect(v.status).toBe('in_google');
+    }
+    // the later reading wins between two dated ones, whatever the order
+    const old = { url: `${D}/services/y`, state: 'indexed', inspect_at: '2026-11-01T00:00:00.000Z' } as Partial<IndexPageRow>;
+    const newer = { url: 'https://www.client-d.example/services/y', state: 'not_indexed', cause: 'crawled_not_indexed', action: 'quality', inspect_at: '2026-11-29T00:00:00.000Z' } as Partial<IndexPageRow>;
+    expect(indexPageVerdicts([newer, old], [`${D}/services/y`], { complete: true })[0].status).toBe('not_in_google');
+    expect(indexPageVerdicts([old, newer], [`${D}/services/y`], { complete: true })[0].status).toBe('not_in_google');
   });
   it('host, www, scheme and trailing slash aside; the row without a query string stands for its page', () => {
     const [a, b] = indexPageVerdicts(rows, ['http://www.client-d.example/services/ai-app-development-companies/', `${D}/careers/ai-ml-engineer`], { complete: true });

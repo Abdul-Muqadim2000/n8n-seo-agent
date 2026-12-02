@@ -124,6 +124,15 @@ describe('the "not in Google yet" card reads the newest reading of each page (pr
     expect(recs.find((r) => r.id === 'ix:not_indexed')).toBeUndefined();
     expect(recs.filter((r) => /^engine:site_tracker:index:/.test(r.id))).toEqual([]);
   });
+  it('review L6: a member page the daily check does not track stays, as not checked by our daily check yet (never dropped)', () => {
+    const b = bundle(ixOf());
+    const snap = b.search.snapshot as unknown as { actions: Record<string, unknown>[] };
+    snap.actions.push({ ...snap.actions[0], keyword: 'brand new page', url: P('/services/brand-new-page'), action: `Request indexing for ${P('/services/brand-new-page')} in Search Console.` });
+    const c = recommend(site, b).find((r) => r.id === 'ix:not_indexed')!;
+    expect(c.subjects).toContain(P('/services/brand-new-page'));
+    expect(c.title).toBe('7 of your pages are not in Google yet');
+    expect(c.evidence).toMatch(/and 2 more$/);
+  });
   it('a read in part (capped): a page outside it keeps its line (never dropped on a guess); a page in it is decided', () => {
     const part = rows.filter((r) => !String(r.url).endsWith('/services/industries-public-sector'));
     const c = card(ixOf({ pages: part, pagesComplete: false }))!;
@@ -148,10 +157,14 @@ describe('the recommendations read (indexingForRecs) and the Indexing page looku
   it('reads the pages out of Google once (bounded, never the whole table), marks the read complete, keeps ask-Google to pages out of Google', async () => {
     t.pages.push({ site_id: 'site_client-d-example', domain: DOMAIN, url: P('/careers'), state: 'indexed', ask_google: true });
     const r = (await indexingForRecs({ domain: DOMAIN }, Promise.resolve({ logs: [], ladders: [], indexRows: [] })))!;
-    expect(r.pages?.length).toBe(rows.filter((x) => x.state !== 'indexed').length);
+    expect(r.pages?.length).toBe(rows.length + 1);
     expect(r.pagesComplete).toBe(true);
-    const read = t.reads.find((x) => x.table === 'indexPages' && x.max === ix.INDEX_RECS_PAGES_MAX)!;
-    expect(read.filters).toEqual([{ columnName: 'site_id', condition: 'eq', value: 'site_client-d-example' }, { columnName: 'state', condition: 'neq', value: 'indexed' }]);
+    // two filtered reads (out of Google, in Google), never one read of the whole table (CR26 M5)
+    const reads = t.reads.filter((x) => x.table === 'indexPages' && x.max === ix.INDEX_RECS_PAGES_MAX).map((x) => x.filters);
+    expect(reads).toEqual([
+      [{ columnName: 'site_id', condition: 'eq', value: 'site_client-d-example' }, { columnName: 'state', condition: 'neq', value: 'indexed' }],
+      [{ columnName: 'site_id', condition: 'eq', value: 'site_client-d-example' }, { columnName: 'state', condition: 'eq', value: 'indexed' }],
+    ]);
     // and the card from that read is the same as from every row: the page in Google is not among them, so it is not listed
     const c = card(ixOf({ pages: r.pages, pagesComplete: r.pagesComplete }))!;
     expect([...(c.subjects ?? [])].sort()).toEqual([...STILL_OUT].sort());
@@ -169,7 +182,7 @@ describe('the recommendations read (indexingForRecs) and the Indexing page looku
       ['/services/ai-app-development-companies', 'in_google', 'In Google search'],
       ['/services/ai-app-development-companies-2', 'moved', 'Redirects to /services/ai-app-development-companies'],
       ['/services/industries-hospitality', 'not_in_google', 'Google has not found it yet'],
-      ['/nowhere', 'not_checked', 'Not checked yet'],
+      ['/nowhere', 'not_checked', 'Not checked by our daily check yet'],
     ]);
     expect(out.items[0].nextStep).toBe('In Google since 28 Nov. Nothing to do.');
   });
