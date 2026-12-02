@@ -2,9 +2,11 @@ import {
   AI_PROMPTS_STORED_DEFAULT,
   countryOf,
   creditsFor,
+  upcomingCycles,
   estimateAiPanelCost,
   type AiFocusContext,
   type AiPromptRow,
+  type AiVisibilityRow,
   type ContentLogRow,
   type LadderRow,
   type LadderSettingsRow,
@@ -14,6 +16,7 @@ import {
 import type { SiteRow } from '../db/schema';
 import { siteRows } from '../n8n/client';
 import { settingsRow } from './admin/settings';
+import { cycleIntentOf, loadCycleRows } from './cycles';
 
 /**
  * AI-FOCUS (2026-10-27, n8n/seo-agent/docs/ai-panel-focus-2026-10-27/RESEARCH_AND_DESIGN.md §4.9): what the two AI panel warnings of the
@@ -26,13 +29,21 @@ const list = (v: unknown): string[] => String(v ?? '').split(/[\n,;]+/).map((x) 
 export async function aiFocusCtx(site: SiteRow, prompts: readonly AiPromptRow[], engine: EngineSiteRow | null): Promise<AiFocusContext | null> {
   const iso = countryOf(site.country)?.iso ?? '';
   if (!iso || !prompts.length) return null;
-  const [ladders, settings, log, mons, cs] = await Promise.all([
+  const [ladders, settings, log, mons, cs, vis, cycle] = await Promise.all([
     siteRows<LadderRow>('ladders', site.domain, { max: 2000 }).catch(() => [] as LadderRow[]),
     siteRows<LadderSettingsRow>('ladderSettings', site.domain, { max: 500 }).catch(() => [] as LadderSettingsRow[]),
     siteRows<ContentLogRow>('contentLog', site.domain, { max: 1000 }).catch(() => [] as ContentLogRow[]),
     siteRows<MonitorsRow>('monitors', site.domain, { max: 5 }).catch(() => [] as MonitorsRow[]),
     settingsRow().catch(() => null),
+    // CR1201-COV (review L4): the next weekly check's own plan: the runs on file (the engine's `weeks`) and whether it is the month's full run
+    siteRows<AiVisibilityRow>('aiVisibility', site.domain, { sortBy: 'checked_at:desc', max: 40 }).catch(() => null),
+    loadCycleRows(site).catch(() => null),
   ]);
+  const next = cycle ? (() => { const intent = cycleIntentOf(site, cycle.row); return intent ? upcomingCycles(intent, Date.now(), 2)[0] ?? null : null; })() : null;
+  const month = new Date().toISOString().slice(0, 7);
+  const isFull = (v: AiVisibilityRow) => ['full', 'on_demand'].includes(String((v as unknown as Record<string, unknown>).run_kind ?? ''));
+  // the engine's full_due: a cycle run takes the cycle's monthly flag; outside a cycle, no full run yet this UTC month
+  const full = next ? !!next.monthly : vis ? !vis.some((v) => String(v.checked_at ?? '').slice(0, 7) === month && isFull(v)) : undefined;
   const setOf = new Map(settings.map((r) => [r.ladder_id, r]));
   const by = new Map<string, { id: string; head: string; status?: string; chosenBy?: string; createdAt?: string; rungs: string[]; priority?: number }>();
   for (const r of ladders) {
@@ -59,6 +70,8 @@ export async function aiFocusCtx(site: SiteRow, prompts: readonly AiPromptRow[],
     questions: prompts.map((p) => ({ ...p, pinned: p.pinned === true || String(p.pinned) === 'true' })),
     focusMode: String((m as unknown as Record<string, unknown> | undefined)?.ai_focus_mode ?? '') === 'off' ? 'off' : 'auto',
     pick: String(m?.ai_focus_pick ?? ''),   // CR1201-COV: the owner's choice of topics
+    ...(full !== undefined ? { full } : {}),
+    ...(vis ? { weeks: vis.length } : {}),
     raisePrice: (to: number) => {
       if (!cs) return '';
       const more = estimateAiPanelCost({ panel: to, engines: engines.length ? engines : undefined }).month.total - now;

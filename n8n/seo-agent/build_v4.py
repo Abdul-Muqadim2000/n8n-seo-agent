@@ -15602,6 +15602,7 @@ def _cr1201cov_checks():
         return x[0]['parameters'].get('jsCode') or ''
     kit = _rd0('code/_ai_focus.js')
     assert 'pickOf, idMatch, instead };' in kit and 'const chosen = new Set(chosenIds);' in kit and 'const reconcile = (o) => { const r = plan(o);' in kit, 'section 223: the AIF kit lost the owner\'s pick / the covered rule'
+    assert 'const marked = new Set();' in kit and 'const room0 = (z) =>' in kit and "z.state !== 'out' && short(z)" in kit, 'section 223 (review H2 / M5): a stored id may mark a second topic, or a skipped service still takes room'
     from ladder_common import MONITORS_COLS as _mc223
     assert ('ai_focus_pick', 'string') in _mc223, 'section 223: seo_monitors.ai_focus_pick is not declared (sync_tables.py adds it on deploy)'
     av = _wf('SEO_Agent_AI_Visibility.json')

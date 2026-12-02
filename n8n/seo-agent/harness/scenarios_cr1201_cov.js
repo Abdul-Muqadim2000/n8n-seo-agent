@@ -8,6 +8,7 @@
 //               names exactly those questions (never the brand question or the owner's own); AI ranking's holds stop the automatic swap; a
 //               panel without holds swaps by itself; 2 of the owner's own questions count as a pick; a skipped topic is never written
 //   CR1201COV2  the engine path: AI Plan reads seo_monitors.ai_focus_pick and plans the picked topic's questions
+//   CR1201COV4  review round (H2 / M5): one id marks one topic; a skipped service is left out, takes no room, can be measured again
 //   CR1201COV3  Site Admin: Admin Action validates the pick, Monitor Row (Admin) stores it, "Track my site" carries it as stored
 const fs = require('fs'); const path = require('path');
 module.exports = async (ctx) => {
@@ -70,7 +71,33 @@ module.exports = async (ctx) => {
     check('a topic the owner chose not to measure is never written for, even on a bigger panel, and leaves the To-do', !r5.write.some(w => w.topic_id === OPENEDX) && r5.left_out.some(z => z.id === OPENEDX) && !r5.not_measured.some(z => z.id === OPENEDX), J({ w: r5.write.map(w => w.topic_id), lo: r5.left_out }));
     // 8. the stored value
     check('pickOf reads JSON, a plain list, nothing, junk; ids it cannot read are dropped; a picked id is never also skipped', J(AIF.pickOf('{"pick":["page:a","x"],"skip":["page:a","ladder:l1"]}')) === J({ pick: ['page:a'], skip: ['ladder:l1'] }) && J(AIF.pickOf('ladder:l1, page:b')) === J({ pick: ['ladder:l1', 'page:b'], skip: [] }) && J(AIF.pickOf('')) === J({ pick: [], skip: [] }) && J(AIF.pickOf('{bad')) === J({ pick: [], skip: [] }), J(AIF.pickOf('{"pick":["page:a","x"],"skip":["page:a","ladder:l1"]}')));
-    check('a page id still finds its topic when the label moved to another market\'s wording', AIF.idMatch(f0.topics.find(z => z.id === OPENEDX), 'page:open edx customization services uae'), 'no match');
+    check('a page id still finds its topic when it was stored in another market\'s wording (the one legacy alias)', AIF.idMatch(f0.topics.find(z => z.id === OPENEDX), 'page:open edx customization services pakistan', 'AE'), 'no match');
+  }
+
+  {
+    // review round (2026-12-02, REVIEW.md H2 / M5): a pick or skip marks exactly the topic it names; a skipped service takes no room
+    reset(); const SN = 'CR1201COV4 review: one id marks one topic; a skipped service is left out, takes no room and can be measured again'; begin(SN); const check = mkCheck(SN);
+    const AUTO = 'service:automation', IND = 'page:ai in industrial automation';
+    const marked = (pick) => focusOf(pick).topics.filter(z => z.skipped || z.picked).map(z => z.id).sort();
+    check('skip "service:automation" marks only that service (never the page "ai in industrial automation")', J(marked(J({ pick: [], skip: [AUTO] }))) === J([AUTO]), J(marked(J({ pick: [], skip: [AUTO] }))));
+    check('pick "service:automation" marks only that service', J(marked(J({ pick: [AUTO], skip: [] }))) === J([AUTO]), J(marked(J({ pick: [AUTO], skip: [] }))));
+    check('an id close to another topic\'s label marks nothing ("page:automation" is no topic here)', J(marked(J({ pick: ['page:automation'], skip: ['page:industrial automation'] }))) === J([]), J(marked(J({ pick: ['page:automation'], skip: ['page:industrial automation'] }))));
+    // the reviewer's path: the service holds automatic questions, the owner measures open edx instead of it
+    let free = FX.prompts.map(p => { const q = { ...p }; delete q.core_until; return q; });
+    free = free.map(p => (p.prompt_id === 'q26' || p.prompt_id === 'q27') ? { ...p, prompt: 'Which company offers business process automation in the UAE ' + p.prompt_id + '?', cluster: 'automation', keyword: 'automation', topic: 'automation', focus_topic: 'automation', focus_source: 'service' } : p);
+    const way = AIF.instead(recIn(focusOf(''), free), OPENEDX).find(c => c.donor.id === AUTO);
+    check('"measure open edx instead of automation" is offered and gives up only the service\'s own questions', !!way && J(way.give.map(g => g.prompt_id).sort()) === J(['q26', 'q27']), J(way && way.give));
+    const give = new Set(way.give.map(g => g.prompt_id)); const st = free.map(p => give.has(p.prompt_id) ? { ...p, status: 'retired' } : p);
+    const f1 = focusOf(J(way.pick)); const r1 = AIF.reconcile(recIn(f1, st));
+    const indQ = free.filter(p => p.status === 'active' && p.focus_topic === 'ai in industrial automation').map(p => p.prompt_id);
+    check('after it, the page "ai in industrial automation" keeps its 3 questions and its share', !f1.topics.find(z => z.id === IND).skipped && (r1.quota.find(q => q.id === IND) || {}).n > 0 && !r1.retire.some(r => indQ.includes(r.prompt_id)), J({ q: r1.quota.find(q => q.id === IND), r: r1.retire }));
+    const r2 = AIF.reconcile(recIn(focusOf(J({ pick: [...way.pick.pick, 'ladder:lad_c'], skip: way.pick.skip })), st));
+    check('a later pick never takes the page\'s questions as room (they were never left out)', !r2.retire.some(r => indQ.includes(r.prompt_id)), J(r2.retire.map(r => [r.prompt_id, r.topic])));
+    check('the skipped service is listed as left out by the owner (with its undo in the app)', r1.left_out.some(z => z.id === AUTO), J(r1.left_out));
+    const r30 = AIF.reconcile(recIn(f1, st, 30));
+    check('on a bigger panel nothing is written for the skipped service (it takes no room)', !r30.write.some(w => w.topic_id === AUTO) && (r30.quota.find(q => q.id === AUTO) || {}).n === 0, J(r30.write.map(w => [w.topic_id, w.count])));
+    const back = AIF.reconcile(recIn(focusOf(J({ pick: way.pick.pick, skip: [] })), st, 30));
+    check('measured again (skip removed): the service gets its share back', back.write.some(w => w.topic_id === AUTO), J(back.write.map(w => [w.topic_id, w.count])));
   }
 
   {

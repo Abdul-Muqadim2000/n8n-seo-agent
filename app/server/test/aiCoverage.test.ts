@@ -9,10 +9,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FX = JSON.parse(readFileSync(join(here, '../../../n8n/seo-agent/harness/fixtures_cr1201_cov.json'), 'utf8'));
-const st = vi.hoisted(() => ({ sent: [] as Record<string, unknown>[], fail: '' as string, monitors: [] as Record<string, unknown>[], prompts: [] as Record<string, unknown>[] }));
+const st = vi.hoisted(() => ({ sent: [] as Record<string, unknown>[], fail: '' as string, monitors: [] as Record<string, unknown>[], prompts: [] as Record<string, unknown>[], vis: [] as Record<string, unknown>[] }));
 
 vi.mock('../src/n8n/client', () => ({
-  siteRows: vi.fn(async (table: string) => ({ aiPrompts: st.prompts, ladders: FX.ladders, ladderSettings: FX.settings, contentLog: FX.content_log, monitors: st.monitors } as Record<string, unknown[]>)[table] ?? []),
+  siteRows: vi.fn(async (table: string) => ({ aiPrompts: st.prompts, ladders: FX.ladders, ladderSettings: FX.settings, contentLog: FX.content_log, monitors: st.monitors, aiVisibility: st.vis } as Record<string, unknown[]>)[table] ?? []),
   siteAdmin: vi.fn(async (b: Record<string, unknown>) => { st.sent.push(b); return st.fail === b.action ? { ok: false, action: String(b.action), affected: 0, error: 'down' } : { ok: true, action: String(b.action), affected: 1, error: null }; }),
   invalidateSite: vi.fn(),
 }));
@@ -26,7 +26,7 @@ const site = { id: 's1', orgId: 'o1', domain: 'example-co.com', country: 'United
 const NOW = new Date(FX.now);
 const OPENEDX = 'page:open edx customization services', ENG = 'page:engagement models';
 
-beforeEach(() => { st.sent = []; st.fail = ''; st.prompts = FX.prompts; st.monitors = [{ site_id: 'site_example-co-com', ai_prompts_max: 10, ai_engines: 'chatgpt, perplexity, gemini, claude, ai_overview, ai_mode', ai_visibility: true }]; });
+beforeEach(() => { st.vis = Array.from({ length: 8 }, (_, i) => ({ site_id: 'site_example-co-com', run_kind: i ? 'weekly' : 'full', checked_at: new Date(Date.parse(FX.now) - (i + 1) * 7 * 864e5).toISOString() })); st.sent = []; st.fail = ''; st.prompts = FX.prompts; st.monitors = [{ site_id: 'site_example-co-com', ai_prompts_max: 10, ai_engines: 'chatgpt, perplexity, gemini, claude, ai_overview, ai_mode', ai_visibility: true }]; });
 
 describe('GET .../ai/coverage (aiCoverageView)', () => {
   it('the production panel: 4 topics covered with their questions, 5 not covered each with its choices, the next weekly check', async () => {
@@ -53,6 +53,17 @@ describe('GET .../ai/coverage (aiCoverageView)', () => {
     const v = await aiCoverageView(site, NOW);
     expect(v!.covered.find((t) => t.id === OPENEDX)).toMatchObject({ chosen: true, newQuestions: 2 });
     expect(v!.leftOut.map((t) => t.id)).toEqual([ENG]);
+  });
+});
+
+describe('review L4: the preview is the next weekly run\'s own plan', () => {
+  it('aiFocusCtx reads the runs on file (weeks) and whether the next check is the month\'s full run', async () => {
+    const { aiFocusCtx } = await import('../src/services/aiFocus');
+    const c = await aiFocusCtx(site, FX.prompts, null);
+    expect(c!.weeks).toBe(8);
+    expect(typeof c!.full).toBe('boolean');
+    st.vis = [];
+    expect((await aiFocusCtx(site, FX.prompts, null))!.weeks).toBe(0);   // a new panel: no trend yet (the engine's provisional plan)
   });
 });
 
