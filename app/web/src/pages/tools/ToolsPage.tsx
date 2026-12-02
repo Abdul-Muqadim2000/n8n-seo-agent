@@ -24,7 +24,7 @@ import { quoteCost } from '@/lib/credit-format';
  * credits" where the options only add to the smallest run. Every figure comes from the shared cost table (R99).
  */
 const COST_TEXT: Partial<Record<ModeId, () => string>> = {
-  keyword: () => `about ${PRICES.page()}`,
+  keyword: () => `from ${PRICES.report()}`,
   discover: () => `from ${PRICES.research()}`,
   audit: () => `from ${PRICES.auditTechnical()}`,
   ladder: () => `from ${PRICES.ladderStart()} (plan + 1 page)`,

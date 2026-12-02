@@ -839,12 +839,14 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
   // LT-E2 (M27): the one count (shared aiPanelQuestions): retired / proposed / refused questions are not asked, and the size includes the brand question
   const storedPanel = aiPanelQuestions(x.ai.prompts);
   const pulseQuestions = storedPanel ? aiPanelQuestions(x.ai.prompts, panelMax) : aiPulseQuestions(panelMax);
+  // review (LT): the morning pulse leaves the brand question out BEFORE it cuts at the panel size (Pulse_Plan.js), so it can ask one more
+  const pulseN = storedPanel ? Math.min(storedPanel, panelMax) : pulseQuestions;
   // A7 (2026-10-23): above 50 questions each morning asks a rotating sample of the panel (each question N mornings a week), not all of it
   const pulsePlan = estimateAiPanelCost({ panel: panelMax, engines: m?.aiEngines, pulse: true, pulseMode: m?.aiPulseMode === 'auto' ? '' : m?.aiPulseMode, pulsePerWeek: m?.aiPulsePerWeek || null });
   const pulseSampled = pulsePlan.perWeek > 0 && pulsePlan.perWeek < 6;
   const pulseWords = pulseSampled
-    ? `about ${Math.min(pulseQuestions, pulsePlan.pulseQuestionsDay)} of your ${pulseQuestions} questions each morning (a rotating sample: each question ${pulsePlan.perWeek} morning${pulsePlan.perWeek === 1 ? '' : 's'} a week)`
-    : `${pulseQuestions} questions each morning`;
+    ? `about ${Math.min(pulseN, pulsePlan.pulseQuestionsDay)} of your ${pulseN} questions each morning (a rotating sample: each question ${pulsePlan.perWeek} morning${pulsePlan.perWeek === 1 ? '' : 's'} a week)`
+    : `${pulseN} questions each morning`;
   const blReport = reportOf(['backlinks']);
   const rtReport = reportOf(['rank_tracker']);
   const stReport = reportOf(['site_tracker']);

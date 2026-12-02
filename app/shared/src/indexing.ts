@@ -2823,6 +2823,7 @@ export function withResultsSightings<R extends Partial<IndexPageRow>>(rows: read
       cause: '',
       action: 'none',
       evidence: 'results',
+      sighted_at: seen.at,   // LT review: when the results showed it (report-since.ts settles a report line only on a later sighting)
       dropped_at: '',
       ask_google: false,
       note: `Google showed this page at #${seen.position} for "${seen.keyword}" on ${day}, so it is in Google search. Google's own inspection${s(r.inspect_at) ? ` of ${s(r.inspect_at).slice(0, 10)}` : ''} still said "${s(r.coverage) || 'not indexed'}"; that reading can lag behind its results. We read it again on the next check.`,

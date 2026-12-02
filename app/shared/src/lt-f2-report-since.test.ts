@@ -40,7 +40,7 @@ describe('a stored weekly report read against the newest page readings', () => {
   it('a page seen in Google\'s results after Google\'s last read (the H18 rule) counts as in Google; an inspection older than the report does not', () => {
     const old = [{ ...rows[0], state: 'not_indexed', cause: 'crawled_not_indexed', coverage: 'Crawled - currently not indexed', inspect_at: '2026-11-27T10:15:56Z' }];
     const seen = withResultsSightings(old, [{ url: `${D}/services/ai-app-development-companies`, title: '', host: 'ai-studio.example', position: 10, keyword: 'ai app development companies', at: '2026-11-27T01:14:02Z' }], Date.parse('2026-12-01T09:00:00Z')).rows;
-    expect(sinceReport(engineAlertsOf(STORED).items[0], REPORT_AT, seen)).toBe("Since this report, Google's results show /services/ai-app-development-companies, so it is in Google.");
+    expect(sinceReport(engineAlertsOf(STORED).items[0], REPORT_AT, seen)).toBe("Google's results showed /services/ai-app-development-companies on 27 Nov 2026, after Google's last read of it, so it is in Google.");   // LT review: the sighting (01:14) came before the report (01:19), so never "since this report"
     expect(sinceReport(engineAlertsOf(STORED).items[0], REPORT_AT, [{ ...rows[0], inspect_at: '2026-11-20T00:00:00Z' }])).toBe('');
   });
 

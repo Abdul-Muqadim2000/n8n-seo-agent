@@ -47,5 +47,9 @@ export function sinceReport(line: string, reportAt: string, pages: readonly Part
   const byResults = String(row.evidence ?? '') === 'results';
   const at = String(row.inspect_at ?? '');
   if (!byResults && !(at && at > String(reportAt ?? ''))) return '';
+  // review (LT): H18 (owner decision 4) keeps a page seen in Google's results after Google's last read as in Google, so the line is settled
+  // either way; only a sighting AFTER the report may say "since this report", an earlier one says its own day
+  const seenAt = String(row.sighted_at ?? '');
+  if (byResults && seenAt && !(seenAt > String(reportAt ?? ''))) return `Google's results showed ${pathOf(url)} on ${dayText(seenAt)}, after Google's last read of it, so it is in Google.`;
   return byResults ? `Since this report, Google's results show ${pathOf(url)}, so it is in Google.` : `Since this report, Google's check of ${dayText(at)} says ${pathOf(url)} is in Google.`;
 }

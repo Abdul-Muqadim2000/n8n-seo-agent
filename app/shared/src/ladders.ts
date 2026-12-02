@@ -284,16 +284,17 @@ export function rankCheckNote(i: {
   gsc?: PageSearchConsole | null;
 }): string {
   const worked = i.history.filter((h) => h.position >= 0);
-  if (!worked.length) return '';
   const counted = countedReadings(i.history);
   const last = counted[counted.length - 1] ?? null;
   const domain = GOOGLE_DOMAINS[String(i.iso || '').toUpperCase()] ?? '';
   const where = i.country ? `Google ${i.country}${domain ? ` (${domain})` : ''}` : 'Google';
   if (!last) {
     // LT-TR-B1: checks taken since the page went live that could not read Google's results are the reason, not the older pre-launch check
+    // (review: also when EVERY check was unreadable, so the note and the ladder's status always say the same thing)
     const why = noPositionReason(i.history);
     if (why?.kind === 'unreadable')
       return `Our ${why.unread.length === 1 ? 'check' : 'checks'} since the page went live (${why.unread.map((h) => dayText(h.checkedAt)).join(', ')}) could not read Google's results for this search, so there is no position yet; the next weekly check on ${where}, desktop, not signed in, tries again.`;
+    if (!worked.length) return '';
     const before = worked[worked.length - 1];
     return `Our last check, on ${dayText(before.checkedAt)}, was taken before the page went live${i.publishedAt ? ` on ${dayText(i.publishedAt)}` : ''}, so it does not count; the next weekly check on ${where}, desktop, not signed in, is the first one that does.`;
   }

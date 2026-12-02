@@ -207,7 +207,7 @@ export function inputValueLabel(key: string, v: unknown): string {
   if (v && typeof v === 'object' && !Array.isArray(v)) {
     // an object of settings: its words and figures, and the names of the switches that are on ("AI pulse, AI growth")
     const parts = Object.entries(v as Record<string, unknown>).flatMap(([k, x]) =>
-      typeof x === 'string' && x.trim() ? [valueLabel(x)] : typeof x === 'number' ? [valueLabel(x)] : x === true && !isInternalKey(k) ? [keyLabel(k)] : [],
+      typeof x === 'string' && x.trim() && !isInternalKey(k) ? [valueLabel(x)] : typeof x === 'number' ? [valueLabel(x)] : x === true && !isInternalKey(k) ? [keyLabel(k)] : [],
     );
     return parts.join(', ') || '-';
   }
@@ -223,7 +223,7 @@ export function fixPlurals(text: string): string {
   if (!t.includes('(s)')) return t;
   return t.replace(/\b([A-Za-z][A-Za-z-]*)\(s\)/g, (_m, word: string, at: number) => {
     const before = t.slice(Math.max(0, at - 80), at).trim().split(/\s+/).slice(-4).reverse();
-    const num = before.map((w) => (/^\d[\d,]*$/.test(w) ? Number(w.replace(/,/g, '')) : null)).find((x) => x != null);
+    const num = before.map((w) => w.replace(/^[^\d]+/, '').replace(/[^\d,]+$/, '')).map((w) => (/^\d[\d,]*$/.test(w) ? Number(w.replace(/,/g, '')) : null)).find((x) => x != null);
     return num === 1 ? word : `${word}s`;
   });
 }

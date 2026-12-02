@@ -130,8 +130,8 @@ function SearchBody({ d, refetching }: { d: SearchData; refetching: boolean }) {
       {alerts.length > 0 && (
         <Callout tone="warning" title={M?.checkedAt ? `Alerts from the weekly report of ${fmtDate(M.checkedAt)}` : "This week's alerts"}>
           <ul className="list-disc space-y-0.5 pl-4">
-            {alerts.map((a) => (
-              <li key={a.text}>{a.text}</li>
+            {alerts.map((a, i) => (
+              <li key={`${i}-${a.text}`}>{a.text}</li>
             ))}
           </ul>
           {settled.length > 0 && (

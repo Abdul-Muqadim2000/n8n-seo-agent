@@ -203,6 +203,13 @@ export function forecastWithChanges(rows: readonly AutopilotRow[], savedRows: re
     const before = s?.on ? (measured.rows[r.id] ?? credits(s.usd)) : 0;
     const changed = !s || s.on !== r.on || Math.abs(s.usd - r.usd) > 1e-6;
     if (!changed) return { ...r, credits: before, changed };
+    // review (LT): a row that stays on with another setting moves by the price-list DIFFERENCE from its measured figure (one more AI
+    // question adds one question's cost), never by the whole list price minus the measured one
+    if (s?.on && r.on) {
+      const moved = Math.max(0, before + credits(r.usd) - credits(s.usd));
+      delta += moved - before;
+      return { ...r, credits: moved, changed };
+    }
     const now = r.on ? credits(r.usd) : 0;
     delta += now - before;
     return { ...r, credits: now, changed };
