@@ -75,6 +75,19 @@ describe('the section', () => {
     expect(t).not.toContain('Instead of');
     expect(t).not.toContain('Do not measure this topic');
   });
+  it('review L4: a question the next check stops asking is shown under its topic, never hidden', () => {
+    const t0 = view.covered[0];
+    const v2: AiCoverageView = { ...view, covered: [{ ...t0, retiring: [{ promptId: 'x1', prompt: 'Which partner keeps our old reports running?', reason: 'a won keyword ladder keeps two questions' }] }, ...view.covered.slice(1)] };
+    const t = text(renderToString(<MemoryRouter><CoverageSection d={v2} isAdmin busy={false} onAct={() => undefined} onAddOwn={() => undefined} onRaise={() => undefined} /></MemoryRouter>));
+    expect(t).toContain('stops asking (their history is kept): - Which partner keeps our old reports running?');
+  });
+  it('review M5: a topic left out by the owner is listed with "Measure it again"', () => {
+    const t0 = view.covered[0];
+    const v2: AiCoverageView = { ...view, leftOut: [{ ...t0, id: 'service:automation', label: 'automation', kind: 'service', skipped: true, questions: [] }] };
+    const t = text(renderToString(<MemoryRouter><CoverageSection d={v2} isAdmin busy={false} onAct={() => undefined} onAddOwn={() => undefined} onRaise={() => undefined} /></MemoryRouter>));
+    expect(t).toContain('Left out by you (1)');
+    expect(t).toContain('Measure it again');
+  });
   it('the next weekly check by date, or in words when the schedule does not know it', () => {
     expect(whenText('')).toBe('the next weekly AI check');
     expect(whenText('2026-12-03T06:00:00Z')).toMatch(/^the next weekly AI check \(.+\)$/);

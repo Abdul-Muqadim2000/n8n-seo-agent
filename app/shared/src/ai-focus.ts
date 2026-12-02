@@ -46,6 +46,10 @@ export interface AiFocusContext {
   focusMode?: 'auto' | 'off';
   /** CR1201-COV: the owner's choice of topics (seo_monitors.ai_focus_pick, as stored) */
   pick?: string;
+  /** CR1201-COV (review L4): whether the next weekly AI check is the month's full run, and how many weekly runs are on file (the engine's
+   *  full_due / weeks), so the preview is that run's plan; absent = the month's review (full, a settled panel) */
+  full?: boolean;
+  weeks?: number;
   /** the price a month of `raiseTo` questions over the current panel, in the customer's words (e.g. "about 40 credits a month") */
   raisePrice?: (raiseTo: number) => string;
 }
@@ -62,7 +66,7 @@ export function aiPanelFocus(c: AiFocusContext, now = new Date().toISOString()):
     now,
     pick: c.pick ?? '',
   });
-  const rec = AIF.reconcile({ stored: c.questions, focus, N: c.panelSize, now, full: true, weeks: 99, own_market: c.ownMarket ?? '', markets: c.markets ?? [], ladder_ids: c.ladders.map((l) => l.id) });
+  const rec = AIF.reconcile({ stored: c.questions, focus, N: c.panelSize, now, full: c.full ?? true, weeks: c.weeks ?? 99, own_market: c.ownMarket ?? '', markets: c.markets ?? [], ladder_ids: c.ladders.map((l) => l.id) });
   return { focus, rec };
 }
 
@@ -206,6 +210,8 @@ export interface AiCoverageTopic {
   chosen: boolean;
   /** the owner chose not to measure it */
   skipped: boolean;
+  /** questions of this topic the next weekly AI check stops asking, and why (review L4: shown, never hidden) */
+  retiring: { promptId: string; prompt: string; reason: string }[];
 }
 /** "Measure <topic> instead of <donor>": the donor's questions that are replaced and what the next weekly check does. */
 export interface AiCoverageSwap {
@@ -222,6 +228,8 @@ export interface AiCoverageSwap {
   covered: boolean;
   /** other topics that get a question from the room left */
   alsoWrites: { label: string; count: number }[];
+  /** other questions the same plan stops asking (review H2: everything the choice changes is shown before it is made) */
+  alsoRetires: { promptId: string; prompt: string; reason: string }[];
 }
 export interface AiCoverageGap extends AiCoverageTopic {
   /** questions it still needs to show a trend */
@@ -271,17 +279,18 @@ export function aiQuestionCoverage(c: AiFocusContext, now = new Date().toISOStri
   const qsOf = (id: string) => live.filter((p) => topicOfQ.get(p.prompt_id) === id).map(qOf);
   const writes = (id: string) => rec.write.filter((w) => w.topic_id === id).reduce((t, w) => t + w.count, 0);
   const chosen = new Set(rec.chosen);
-  const topicOf = (z: AiFocusTopic): AiCoverageTopic => ({ id: z.id, label: z.label, kind: z.source, why: aiTopicWhy(z), questions: qsOf(z.id), newQuestions: writes(z.id), chosen: chosen.has(z.id), skipped: !!z.skipped });
+  const retiringOf = (id: string) => rec.retire.filter((r) => topicOfQ.get(r.prompt_id) === id).map((r) => ({ promptId: r.prompt_id, prompt: r.prompt, reason: r.reason }));
+  const topicOf = (z: AiFocusTopic): AiCoverageTopic => ({ id: z.id, label: z.label, kind: z.source, why: aiTopicWhy(z), questions: qsOf(z.id), newQuestions: writes(z.id), chosen: chosen.has(z.id), skipped: !!z.skipped, retiring: retiringOf(z.id) });
   const gapIds = new Set(rec.not_measured.map((z) => z.id));
   const leftIds = new Set(rec.left_out.map((z) => z.id));
   const covered = focus.topics.filter((z) => !gapIds.has(z.id) && !leftIds.has(z.id)).map(topicOf).filter((t) => t.questions.length + t.newQuestions >= AIF.CFG.min_per_topic);
-  const recIn = { stored: c.questions, focus, N: c.panelSize, now, full: true, weeks: 99, own_market: c.ownMarket ?? '', markets: c.markets ?? [], ladder_ids: c.ladders.map((l) => l.id) };
+  const recIn = { stored: c.questions, focus, N: c.panelSize, now, full: c.full ?? true, weeks: c.weeks ?? 99, own_market: c.ownMarket ?? '', markets: c.markets ?? [], ladder_ids: c.ladders.map((l) => l.id) };
   const gaps: AiCoverageGap[] = rec.not_measured.map((g) => {
     const z = byId.get(g.id)!;
     const instead = AIF.instead(recIn, z.id).map((s): AiCoverageSwap => ({
       donorId: s.donor.id, donorLabel: s.donor.label, donorWhy: aiTopicWhy({ ...s.donor, picked: chosen.has(s.donor.id) }),
       replace: s.give.map((q0) => ({ promptId: q0.prompt_id, prompt: q0.prompt, own: false, heldUntil: q0.held_until })), keeps: s.keeps, write: s.write, covered: s.covered,
-      alsoWrites: s.others.map((o) => ({ label: o.label, count: o.count })) }));
+      alsoWrites: s.others.map((o) => ({ label: o.label, count: o.count })), alsoRetires: s.also_retire.map((r) => ({ promptId: r.prompt_id, prompt: r.prompt, reason: r.reason })) }));
     // your own questions about it: as many as it still needs, asked before the automatic ones; the plan they give (the kit's swap may retire
     // automatic questions of other topics; the panel size then decides which automatic questions are no longer asked)
     const need = Math.max(1, g.need);

@@ -106,3 +106,35 @@ describe('the coverage section (aiQuestionCoverage)', () => {
     expect(text).not.toMatch(/ladder:|page:|service:|seo_|AIF|core_until|[—‘’“”…]/);
   });
 });
+
+describe('review round (2026-12-02, REVIEW.md H2 / M5 / L4)', () => {
+  // the service "automation" holds 2 automatic questions (the reviewer's t5 case), no AI ranking holds
+  const free = FX.prompts.map((p) => { const q0 = { ...p } as AiFocusQuestion & { core_until?: string }; delete q0.core_until; return q0; })
+    .map((p) => (p.prompt_id === 'q26' || p.prompt_id === 'q27' ? { ...p, prompt: `Which company offers business process automation in the UAE ${p.prompt_id}?`, cluster: 'automation', keyword: 'automation', topic: 'automation', focus_topic: 'automation', focus_source: 'service' } : p));
+  const AUTO = 'service:automation', IND = 'page:ai in industrial automation';
+  it('H2: "instead of automation" changes only the service; the page about industrial automation keeps its questions and is never left out', () => {
+    const cov = aiQuestionCoverage(ctxOf({ questions: free }), NOW);
+    const way = cov.gaps.find((g) => g.id === OPENEDX)!.instead.find((s) => s.donorId === AUTO)!;
+    expect(way.replace.map((q) => q.promptId).sort()).toEqual(['q26', 'q27']);
+    const next = aiCoverageNextPick(cov, { action: 'instead', topic: OPENEDX, donor: AUTO })!;
+    const after = aiQuestionCoverage(ctxOf({ pick: JSON.stringify(next.pick), questions: free.map((p) => (next.retire.includes(p.prompt_id) ? { ...p, status: 'retired' } : p)) }), NOW);
+    expect(after.covered.find((t) => t.id === IND)?.questions).toHaveLength(3);
+    expect(after.covered.find((t) => t.id === IND)?.skipped).toBe(false);
+    // M5: the service is listed as left out (with its undo) and the undo is a valid choice
+    expect(after.leftOut.map((t) => t.id)).toEqual([AUTO]);
+    expect(aiCoverageNextPick(after, { action: 'unskip', topic: AUTO })).toEqual({ pick: { pick: [OPENEDX], skip: [] }, retire: [] });
+  });
+  it('L4: the preview is the next weekly run\'s own plan (not the month\'s review) and shows the questions it stops asking', () => {
+    // a keyword ladder that reached its goal keeps 2 questions; its third retires on the month's full run only (the engine's rule)
+    const won: AiFocusContext = { panelSize: 10, iso: 'GB', ownMarket: 'GB-en', ladders: [{ id: 'lad_w', head: 'payroll outsourcing london', status: 'won', createdAt: '2026-08-01T00:00:00Z' }], services: [], keywords: [],
+      questions: [{ prompt_id: 'b', prompt: 'What is Multi?', kind: 'brand', source: 'auto', status: 'active', market: 'GB-en' }, ...[0, 1, 2].map((i) => ({ prompt_id: `w${i}`, prompt: `Who offers payroll outsourcing in London ${i}?`, kind: 'recommend', source: 'auto', status: 'active', keyword: 'payroll outsourcing london', cluster: 'payroll outsourcing london', market: 'GB-en', created_at: `2026-08-0${i + 1}T00:00:00Z` }))] };
+    const retiringOf = (c: AiFocusContext) => aiQuestionCoverage(c, NOW).covered.flatMap((t) => t.retiring.map((r) => r.promptId));
+    expect(retiringOf({ ...won, full: false, weeks: 8 })).toEqual([]);   // the next weekly check keeps asking all three
+    expect(retiringOf({ ...won, full: true, weeks: 8 })).toEqual(['w2']);   // the month's full run retires the newest one, and the page says so
+    const weekly = aiQuestionCoverage(ctxOf({ full: false, weeks: 8 }), NOW);
+    // nothing is hidden: a question the plan retires is listed under its topic as "stops asking", never dropped from the page
+    const all = (c: typeof weekly) => [...c.covered, ...c.gaps, ...c.leftOut].flatMap((t) => [...t.questions, ...t.retiring].map((q) => q.promptId));
+    const liveIds = FX.prompts.filter((p) => p.status === 'active' && p.kind !== 'brand').map((p) => p.prompt_id).sort();
+    expect([...new Set([...all(weekly), ...weekly.other.map((q) => q.promptId)])].sort()).toEqual(liveIds);
+  });
+});

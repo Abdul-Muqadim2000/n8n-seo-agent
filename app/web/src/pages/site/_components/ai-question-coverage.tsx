@@ -110,6 +110,13 @@ function SwapDetail({ gap, s, when }: { gap: AiCoverageGap; s: AiCoverageSwap; w
         {s.covered ? ', enough to show its trend' : ''}. No extra credits: your panel stays at the same size.
         {s.alsoWrites.length > 0 && ` The room left goes to ${s.alsoWrites.map((a) => `${q(a.label)} (${a.count})`).join(', ')}.`}
       </p>
+      {s.alsoRetires.length > 0 && (
+        <>
+          <p>The same check also stops asking:</p>
+          <QuestionList items={s.alsoRetires.map((r) => ({ promptId: r.promptId, prompt: r.prompt, own: false, heldUntil: '' }))} />
+        </>
+      )}
+      <p>{q(s.donorLabel)} moves to "Left out by you", where you can measure it again.</p>
       {held.length > 0 && (
         <p className="text-ink-3">
           {held.length === s.replace.length ? (s.replace.length === 1 ? 'This question is' : 'These questions are') : `${plural(held.length, 'of these questions')} ${held.length === 1 ? 'is' : 'are'}`} part of your AI ranking progress until {fmtDate(held[0].heldUntil)}. Replacing {held.length === 1 ? 'it' : 'them'} ends that measurement for {q(s.donorLabel)}.
@@ -275,6 +282,12 @@ export function CoverageSection({ d, isAdmin, busy, onAct: act, onAddOwn: addOwn
                   </div>
                   <p className="text-[13px] text-ink-3">{t.why}</p>
                   <QuestionList items={t.questions} />
+                  {t.retiring.length > 0 && (
+                    <div className="text-[13px] text-ink-3">
+                      <p>{when.charAt(0).toUpperCase() + when.slice(1)} stops asking (their history is kept):</p>
+                      <QuestionList items={t.retiring.map((r) => ({ promptId: r.promptId, prompt: r.prompt, own: false, heldUntil: '' }))} />
+                    </div>
+                  )}
                   {t.newQuestions > 0 && <p className="text-[13px] text-ink-2">{when.charAt(0).toUpperCase() + when.slice(1)} writes {plural(t.newQuestions, 'new question')} about it.</p>}
                 </li>
               ))}

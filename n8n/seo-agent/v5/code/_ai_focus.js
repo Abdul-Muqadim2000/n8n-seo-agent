@@ -66,8 +66,11 @@ const AIF = (() => {
     const pick = ids(x && x.pick, CFG.pick_max); const skip = ids(x && x.skip, CFG.skip_max).filter(id => !pick.includes(id));
     return { pick, skip }; };
   /** a topic answers to a stored id: the same id, or (a page / service / keyword id) a phrase of the topic is the same topic as the id's label */
-  const idMatch = (z, id) => { const i = S(id); if (!z || !i) return false; if (z.id === i) return true; const k = i.indexOf(':'); const kind = i.slice(0, k), label = i.slice(k + 1);
-    if (kind === 'ladder' || !label) return false; return [z.label, ...(z.terms || [])].some(ph => sameTopic(ph, label)); };
+  /** a topic answers to a stored id ONLY when it is that topic: the same id, or (one legacy alias) a page / service / keyword id whose label in
+   *  the website's market is the topic's label (a page stored as "x services pakistan" on a UAE site is "page:x services"). Never a fuzzy
+   *  match: review H2 (2026-12-02) found "service:automation" also skipping "ai in industrial automation". focusOf lets one id mark one topic. */
+  const idMatch = (z, id, iso) => { const i = S(id); if (!z || !i) return false; if (z.id === i) return true; const k = i.indexOf(':'); const kind = i.slice(0, k), label = i.slice(k + 1);
+    if (kind === 'ladder' || !label || z.id.indexOf(kind + ':') !== 0) return false; return z.id === kind + ':' + inMarket(label, iso); };
 
   // ---- 2. the focus model ------------------------------------------------------------------------------------------------------------------
   const LIVE_LADDER = ['active', 'queued', 'writing', 'climbing', 'stuck', ''];
@@ -135,8 +138,12 @@ const AIF = (() => {
       z.state = 'watch'; z.weight = W.watch; z.why = 'a keyword you track with no keyword ladder, no page and no Search Console impressions in 28 days: kept as a weekly watch'; }
     // CR1201-COV: the owner's pick (a picked service or watched keyword is measured like an active topic) and the topics the owner chose not to measure
     const P = pickOf(x.pick);
-    for (const z of topics) { if (P.pick.some(id => idMatch(z, id))) { z.picked = true; if (z.state === 'core' || z.state === 'watch') { z.state = 'active'; z.weight = Math.max(n0(z.weight), W.keyword); z.why += ' (you chose to measure it)'; } }
-      else if (P.skip.some(id => idMatch(z, id))) z.skipped = true; }
+    // one stored id marks one topic: its exact id first, else its one legacy alias (idMatch), never a second topic
+    const hit = (id) => topics.find(z => z.id === S(id)) || topics.find(z => idMatch(z, id, iso)) || null;
+    const marked = new Set();
+    for (const id of P.pick) { const z = hit(id); if (!z || marked.has(z.id)) continue; marked.add(z.id); z.picked = true;
+      if (z.state === 'core' || z.state === 'watch') { z.state = 'active'; z.weight = Math.max(n0(z.weight), W.keyword); z.why += ' (you chose to measure it)'; } }
+    for (const id of P.skip) { const z = hit(id); if (!z || marked.has(z.id)) continue; marked.add(z.id); z.skipped = true; }
     return { topics, out, iso, pick: P };
   };
 
@@ -160,13 +167,16 @@ const AIF = (() => {
     const quota = new Map(); const measured = []; const not_measured = [];
     const T = (st) => (topics || []).filter(z => z.state === st);
     // watch: keep at most one existing question each (never written new), at most two watches
-    let wl = CFG.watch_total; for (const z of T('watch')) { const k = Math.min(CFG.watch_max, hv(z.id), wl, slots); quota.set(z.id, k); wl -= k; slots -= k; }
+    // CR1201-COV (review M5): a topic the owner chose not to measure takes no room, whatever its state
+    for (const z of (topics || [])) if (z.skipped && ch(z) >= 1e6 && z.state !== 'active') quota.set(z.id, 0);
+    const room0 = (z) => !(z.skipped && ch(z) >= 1e6);
+    let wl = CFG.watch_total; for (const z of T('watch').filter(room0)) { const k = Math.min(CFG.watch_max, hv(z.id), wl, slots); quota.set(z.id, k); wl -= k; slots -= k; }
     // paused: keep what it has (weekly only, nothing new); won: 2 kept as a watch on the position
-    for (const z of T('paused')) { const k = Math.min(hv(z.id), slots); quota.set(z.id, k); slots -= k; if (k) measured.push(z.id); }
-    for (const z of T('maintain')) { const k = Math.min(CFG.min_per_topic, hv(z.id), slots); quota.set(z.id, k); slots -= k; if (k) measured.push(z.id); }
+    for (const z of T('paused').filter(room0)) { const k = Math.min(hv(z.id), slots); quota.set(z.id, k); slots -= k; if (k) measured.push(z.id); }
+    for (const z of T('maintain').filter(room0)) { const k = Math.min(CFG.min_per_topic, hv(z.id), slots); quota.set(z.id, k); slots -= k; if (k) measured.push(z.id); }
     const cap = Math.max(1, Math.floor((Math.round(n0(N)) - 1) / 2) - measured.length);
     const act = T('active').filter(z => !z.skipped || ch(z) < 1e6).sort((a, b) => ch(a) - ch(b) || hv(b.id) - hv(a.id) || (a.priority || 99) - (b.priority || 99) || S(b.started_at).localeCompare(S(a.started_at)));
-    const core = T('core');
+    const core = T('core').filter(room0);
     // the stable core: at least 30% of the panel with the brand question (2 when the panel is 8 or more), in at most two service topics;
     // with nothing active (the setup day) the services are the whole panel
     let coreN = core.length ? (act.length ? Math.max(Math.ceil(CFG.core_share * n0(N)) - 1, n0(N) >= 8 ? 2 : 1) : slots) : 0;
@@ -297,9 +307,10 @@ const AIF = (() => {
       return parts.length ? 'Your AI questions now follow your keywords: ' + parts.join(', ') + '. Trends restart for the topics that changed.' : ''; })();
     // CR1201-COV: a topic is covered when it holds 2+ questions after this plan (kept, the owner's own and the new ones); the To-do names the
     // active topics that are not, except the ones the owner chose not to measure (left_out)
-    const uncovered = topics.filter(z => z.state === 'active' && n0(have.get(z.id)) < CFG.min_per_topic);
+    const short = (z) => n0(have.get(z.id)) < CFG.min_per_topic;
     const nm = (z) => ({ id: z.id, label: z.label, need: CFG.min_per_topic - n0(have.get(z.id)) });
-    return { keep: kept.map(p => S(p.prompt_id)), retire, write, updates, owner_off_focus, market_drift, not_measured: uncovered.filter(z => !z.skipped).map(nm), left_out: uncovered.filter(z => z.skipped).map(nm), raise_to: 0,
+    // left_out: every topic the owner chose not to measure that holds fewer than 2 questions, whatever its state (review M5: a skipped service)
+    return { keep: kept.map(p => S(p.prompt_id)), retire, write, updates, owner_off_focus, market_drift, not_measured: topics.filter(z => z.state === 'active' && !z.skipped && short(z)).map(nm), left_out: topics.filter(z => z.skipped && z.state !== 'out' && short(z)).map(nm), raise_to: 0,
       quota: [...Q.quota.entries()].map(([id, n]) => ({ id, n, have: n0(have.get(id)) })), chosen: chosenIds,
       provisional, events, summary, topic_of: [...of.entries()].map(([id, z]) => ({ prompt_id: id, topic: z ? z.label : '', topic_id: z ? z.id : '', state: z ? z.state : 'out' })) };
   };
