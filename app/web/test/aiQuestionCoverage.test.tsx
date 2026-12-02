@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { AI_COVERAGE_ANCHOR, aiPanelNeedsYou, aiQuestionCoverage, consistencyWarnings, type AiFocusContext } from '@seo/shared';
-import { CoverageSection, openCoverageAnchor, whenText, type AiCoverageView } from '@/pages/site/_components/ai-question-coverage';
+import { CoverageSection, coverageView, openCoverageAnchor, whenText, type AiCoverageView } from '@/pages/site/_components/ai-question-coverage';
 import { paths } from '@/lib/paths';
 
 // CR1201-COV (client report 2026-12-01, issue 3): the Pipeline To-do "Your AI questions do not cover ..." had a "See your AI questions" button to
@@ -87,6 +87,18 @@ describe('the section', () => {
     const t = text(renderToString(<MemoryRouter><CoverageSection d={v2} isAdmin busy={false} onAct={() => undefined} onAddOwn={() => undefined} onRaise={() => undefined} /></MemoryRouter>));
     expect(t).toContain('Left out by you (1)');
     expect(t).toContain('Measure it again');
+  });
+  it('review 2 N-L8: a server that leaves the new lists out (retiring, alsoRetires, ...) still renders the section', () => {
+    const old = JSON.parse(JSON.stringify(view)) as Record<string, unknown> & { covered: Record<string, unknown>[]; gaps: Record<string, unknown>[] };
+    for (const t of old.covered) delete t.retiring;
+    for (const g of old.gaps) { delete g.retiring; for (const s of g.instead as Record<string, unknown>[]) { delete s.alsoRetires; delete s.alsoWrites; } delete g.own; }
+    delete old.leftOut; delete old.other; delete old.pick;
+    const d = coverageView(old as never)!;
+    const t = text(renderToString(<MemoryRouter><CoverageSection d={d} isAdmin busy={false} onAct={() => undefined} onAddOwn={() => undefined} onRaise={() => undefined} /></MemoryRouter>));
+    expect(t).toContain('Not covered yet (5)');
+    expect(t).toContain('Instead of "engagement models"');
+    expect(coverageView({ panelSize: 10 } as never)).toMatchObject({ covered: [], gaps: [], leftOut: [], other: [], pick: { pick: [], skip: [] }, addQuestions: null });
+    expect(coverageView(null)).toBeNull();
   });
   it('the next weekly check by date, or in words when the schedule does not know it', () => {
     expect(whenText('')).toBe('the next weekly AI check');

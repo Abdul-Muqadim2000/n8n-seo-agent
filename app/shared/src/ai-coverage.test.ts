@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { AI_COVERAGE_ANCHOR, aiCoverageNextPick, aiPanelNeedsYou, aiQuestionCoverage, type AiFocusContext, type AiFocusQuestion } from './ai-focus';
+import { AI_COVERAGE_ANCHOR, aiCoverageNextPick, aiNextCheckFull, aiPanelNeedsYou, aiQuestionCoverage, aiRunIsFull, type AiFocusContext, type AiFocusQuestion } from './ai-focus';
 import { consistencyWarnings } from './consistency';
 
 // CR1201-COV (client report 2026-12-01, issue 3): the Pipeline To-do "Your AI questions do not cover "agentic ai development in uae" and "open
@@ -136,5 +136,22 @@ describe('review round (2026-12-02, REVIEW.md H2 / M5 / L4)', () => {
     const all = (c: typeof weekly) => [...c.covered, ...c.gaps, ...c.leftOut].flatMap((t) => [...t.questions, ...t.retiring].map((q) => q.promptId));
     const liveIds = FX.prompts.filter((p) => p.status === 'active' && p.kind !== 'brand').map((p) => p.prompt_id).sort();
     expect([...new Set([...all(weekly), ...weekly.other.map((q) => q.promptId)])].sort()).toEqual(liveIds);
+  });
+});
+
+describe('review 2 (N-L7): is the next weekly check the month\'s full run? (AI Plan full_due, at the month boundary in UTC)', () => {
+  const novFull = [{ checked_at: '2026-11-02T07:10:00Z', run_kind: 'full' }, { checked_at: '2026-11-23T07:10:00Z', run_kind: 'weekly' }];
+  it('a check at 00:01 on the 1st is the new month\'s full run, even when the preview is made at 23:59 on the last day', () => {
+    expect(aiNextCheckFull({ now: '2026-11-30T23:59:00Z', nextAt: '2026-12-01T00:01:00Z', runs: novFull })).toBe(true);
+  });
+  it('a check still inside the month that had its full run is not', () => {
+    expect(aiNextCheckFull({ now: '2026-11-30T23:58:00Z', nextAt: '2026-11-30T23:59:00Z', runs: novFull })).toBe(false);
+    expect(aiNextCheckFull({ now: '2026-12-01T00:01:00Z', nextAt: '2026-12-01T00:02:00Z', runs: [...novFull, { checked_at: '2026-12-01T00:01:00Z', run_kind: 'full' }] })).toBe(false);
+  });
+  it('the cycle\'s own monthly flag wins; an older row with no run kind counts as full when it really asked Gemini or Claude', () => {
+    expect(aiNextCheckFull({ cycleMonthly: false, now: '2026-11-30T23:59:00Z', nextAt: '2026-12-01T00:01:00Z', runs: novFull })).toBe(false);
+    expect(aiRunIsFull({ run_kind: '', engines_json: JSON.stringify({ claude: { asked: 9 } }) })).toBe(true);
+    expect(aiRunIsFull({ run_kind: '', engines_json: JSON.stringify({ claude: { asked: 9, carried: true } }) })).toBe(false);
+    expect(aiNextCheckFull({ now: '2026-12-01T00:01:00Z', runs: [{ checked_at: '2026-12-01T00:00:30Z', engines_json: JSON.stringify({ gemini: { asked: 3 } }) }] })).toBe(false);
   });
 });
