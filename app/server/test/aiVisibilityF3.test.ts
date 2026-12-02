@@ -79,6 +79,8 @@ describe('A1: no delta across a changed panel', () => {
 
 describe('A4: the engine\'s separators', () => {
   it('alerts split on " | " with their level; our cited pages split on spaces', async () => {
+    // CR1201-CLAIM (review round): a wrong-claim alert is re-read with the facts on file now and never hidden. "x" quotes no fact, so it stays as
+    // stored (its separator and level are what this test pins); a claim the facts cover becomes an info line (shared ai-claims.parity.test.ts).
     st.tables.aiVisibility = [vis({ alerts: 'high: AI states something wrong about you (ChatGPT, Gemini): x | medium: wafeq.com gained 12 points' })];
     st.tables.aiAnswers = [{ run_id: 'ai_20261019_techand.ai', checked_at: '2026-10-19T07:05:00.000Z', prompt_id: 'q1', engine: 'chatgpt', answered: true, mentioned: true, cited: true, rank: 2, our_urls: 'https://techand.ai/a https://techand.ai/b' }];
     const d = await aiData(org, site);

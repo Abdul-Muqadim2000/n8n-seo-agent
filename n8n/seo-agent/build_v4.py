@@ -15595,15 +15595,15 @@ def _cr1201_claim_checks():
     import ai_claims_app
     kit = _rd0('code/_ai_claims.js')
     ai_claims_app.write_app_files(kit)
-    assert 'return { split, sheet, planSheet, judge, isAbsence,' in kit, 'section 222: the claim kit lost its exports'
+    assert 'return { split, factLines, sheet, planInput, planSheet, judge, isAbsence,' in kit, 'section 222: the claim kit lost its exports'
     d = _j222.load(open(os.path.join(HERE0, 'workflows', 'SEO_Agent_AI_Visibility.json'), encoding='utf-8'))
     d = d[0] if isinstance(d, list) else d
     code = {n['name']: ((n.get('parameters') or {}).get('jsCode') or '') for n in d['nodes']}
     for name, needle in (('Apply Analysis', 'AIC.judge({ claim: String(w.claim), correct: String(w.correct || \'\') }, sheetOf(p))'), ('AI Metrics', 'const sheetNow = AIC.planSheet(p);'),
-                         ('AI Metrics', "issues.filter(x => x.new && !x.carried)"), ('Analyst Jobs', "String(p.business_facts || '').slice(0, 2000)")):
+                         ('AI Metrics', "issues.filter(x => x.new && !x.carried)"), ('Analyst Jobs', "AIC.factLines(AIC.planInput(p))"),
+                         ('AI Metrics', "closeAs(x, 'answered')"), ('AI Metrics', 'sheet_used: { services:')):   # review round: one sheet builder, every ending recorded
         assert needle in code.get(name, ''), 'section 222: ' + name + ' lacks ' + needle
-        if name != 'Analyst Jobs':
-            assert code[name].count('const AIC = (() => {') == 1, 'section 222: ' + name + ' must inline the claim kit exactly once'
+        assert code[name].count('const AIC = (() => {') == 1, 'section 222: ' + name + ' must inline the claim kit exactly once'
     assert "declared_services: declared," in code.get('AI Plan', ''), 'section 222: AI Plan does not carry the declared services'
     main = open(os.path.join(HERE0, 'workflows', 'SEO_Agent_v4.json'), encoding='utf-8').read()
     assert 'const AIC = (() => {' not in main, 'section 222: the claim kit must not reach the main workflow (its size budget)'

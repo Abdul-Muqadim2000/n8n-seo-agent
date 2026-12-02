@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { AIC, aiAccuracyCard, aiClaimCadence, aiClaimSheet, aiClaimStatus, aiClaimsOf, type AiClaim } from './ai-claims';
+import { AIC, aiAccuracyCard, aiClaimAlertNow, aiClaimCadence, aiClaimSheet, aiClaimStatus, aiClaimsOf, type AiClaim, type AiClaimEnd } from './ai-claims';
 import { deriveSiteTasks, type SiteTaskInputs, type StoredSiteTask } from './site-tasks';
 
 // CR1201-CLAIM (client report 2026-12-01, devaicon.com issues 2 and 4): ONE judge of a claim AI makes about the client. The app's module
@@ -83,9 +83,9 @@ describe('issue 4: a true claim is never "what AI gets wrong"', () => {
 describe('issue 2: the claim follows its step on the website', () => {
   const sheet = aiClaimSheet(FACTS);
   const issue = { text: 'ClientD has 18+ years of expertise, 550+ projects → A journey of 5 years with 100+ projects', engines: ['Claude'], questions: [Q] };
-  const reading = (checkedAt: string, issues: Record<string, unknown>[], final = true): SiteTaskInputs => ({
+  const reading = (checkedAt: string, issues: Record<string, unknown>[], ended: Record<string, AiClaimEnd> = {}): SiteTaskInputs => ({
     domain: FACTS.domain, indexnow: null, access: null, reclaim: null,
-    aiClaims: { checkedAt, final, claims: aiClaimsOf(issues, sheet, { checkedAt, businessName: 'ClientD', domain: FACTS.domain }) },
+    aiClaims: { checkedAt, claims: aiClaimsOf(issues, sheet, { checkedAt, businessName: 'ClientD', domain: FACTS.domain }), ended, listed: issues.map((x) => AIC.key(AIC.split(String(x.text)).claim)) },
   });
   const key = AIC.key('ClientD has 18+ years of expertise, 550+ projects');
   const row = (over: Partial<StoredSiteTask>): StoredSiteTask => ({ key, kind: 'ai_claim', payload: {}, lastCheck: null, doneAt: null, skippedAt: null, skippedBy: null, createdAt: '2026-12-02T08:00:00.000Z', ...over });
@@ -121,16 +121,37 @@ describe('issue 2: the claim follows its step on the website', () => {
     expect(t.aiStillSays).toBe(true);
     expect(t.aiClaim?.text).toContain('Google Business Profile, LinkedIn and the business directories');
   });
-  it('a newer final reading without it: the step ends (done, not waiting), whatever our check last found', () => {
-    const tasks = deriveSiteTasks(reading('2026-12-04T01:03:00.000Z', []), [row({ lastCheck: { at: '2026-12-02T09:00:00.000Z', ok: false, by: 'daily', message: 'still there' }, payload: { claim: 'ClientD has 18+ years of expertise, 550+ projects', correct: 'A journey of 5 years with 100+ projects', engines: ['Claude'], cadence: 'monthly', markers: [{ kind: 'number', n: '18', text: '18+ years', noun: 'year' }] } })]);
+  it('Claude answered the question again without it (the engine recorded it): the step ends, saying so', () => {
+    const tasks = deriveSiteTasks(reading('2026-12-04T01:03:00.000Z', [], { [key]: 'answered' }), [row({ lastCheck: { at: '2026-12-02T09:00:00.000Z', ok: false, by: 'daily', message: 'still there' }, payload: { claim: 'ClientD has 18+ years of expertise, 550+ projects', correct: 'A journey of 5 years with 100+ projects', engines: ['Claude'], cadence: 'monthly', markers: [{ kind: 'number', n: '18', text: '18+ years', noun: 'year' }] } })]);
     const t = tasks.find((x) => x.key === key)!;
     expect(t.state).toBe('done');
     expect(t.waitingForAi).toBeUndefined();
     expect(t.aiClaim?.phase).toBe('gone');
+    expect(t.aiClaim?.text).toBe('Claude answered this question again and no longer says it.');
   });
-  it('a weekly reading of an older engine (not final) ends nothing: the stored step keeps its state', () => {
-    const tasks = deriveSiteTasks(reading('2026-12-04T01:03:00.000Z', [], false), [row({ lastCheck: { at: '2026-12-02T09:00:00.000Z', ok: false, by: 'daily', message: 'still there' }, payload: { claim: 'x', correct: 'y', markers: [{ kind: 'text', n: '', text: 'x' }] } })]);
+  it('review M2: a reading that does not list it and records no reason ends nothing (a not-checked week, an older engine): the step keeps its state', () => {
+    const tasks = deriveSiteTasks(reading('2026-12-04T01:03:00.000Z', []), [row({ lastCheck: { at: '2026-12-02T09:00:00.000Z', ok: false, by: 'daily', message: 'still there' }, payload: { claim: 'x', correct: 'y', markers: [{ kind: 'text', n: '', text: 'x' }] } })]);
     expect(tasks.find((x) => x.key === key)!.state).toBe('todo');
+  });
+  it('review M4: a claim the reading still lists but our judge drops with today\'s facts ends with that reason, never "no longer says it"', () => {
+    const edx = { text: 'ClientD offers Open edX services → Services listed do not include Open edX', engines: ['Claude'], questions: [Q] };
+    const k2 = AIC.key('ClientD offers Open edX services');
+    const tasks = deriveSiteTasks(reading('2026-12-04T01:03:00.000Z', [edx]), [row({ key: k2, payload: { claim: 'ClientD offers Open edX services', correct: 'x', engines: ['Claude'], markers: [{ kind: 'text', n: '', text: 'open edx' }] } })]);
+    const t = tasks.find((x) => x.key === k2)!;
+    expect(t.state).toBe('done');
+    expect(t.aiClaim?.text).toBe('Your facts on file now say it or do not cover it, so it is not counted as wrong.');
+  });
+  it('review M2 / M6: a retired question or two months of silence end it with that reason', () => {
+    for (const [why, text] of [['retired', 'The question that produced it is no longer asked, so we stopped following it.'], ['expired', 'No answer to this question for two months, so we stopped following it.']] as const) {
+      const tasks = deriveSiteTasks(reading('2026-12-04T01:03:00.000Z', [], { [key]: why }), [row({ payload: { claim: 'c', correct: 'd', engines: ['Claude'], markers: [{ kind: 'text', n: '', text: 'c' }] } })]);
+      expect(tasks.find((x) => x.key === key)!.aiClaim?.text).toBe(text);
+    }
+  });
+  it('alerts are never hidden silently: a standing claim keeps its alert, a claim the facts cover becomes an info line, an unplaceable one stays as stored', () => {
+    expect(aiClaimAlertNow('AI states something wrong about you (Claude): ClientD has 18+ years of expertise, 550+ projects → A journey of 5 years with 100+ projects', sheet)).toBeNull();
+    expect(aiClaimAlertNow('AI states something wrong about you (Claude): ClientD offers Open edX services → Services listed do not include Open edX', sheet)).toEqual({ level: 'info', text: 'No longer counted as wrong: AI said "ClientD offers Open edX services". Your facts on file now say it.' });
+    expect(aiClaimAlertNow('AI states something wrong about you (ChatGPT, Gemini): x', sheet)).toBeNull();
+    expect(aiClaimAlertNow('wafeq.com gained 12 points', sheet)).toBeNull();
   });
   it('the status words are plain (no em dash, curly quote or ellipsis)', () => {
     const c: AiClaim = { key, text: issue.text, claim: 'ClientD has 18+ years', correct: '5 years', engines: ['Claude'], questions: [Q], seenAt: '2026-11-27T01:03:00.000Z', cadence: 'monthly', nextAsk: '2026-12-04', markers: [{ kind: 'number', n: '18', text: '18+ years' }], pages: [] };

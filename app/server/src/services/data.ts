@@ -105,8 +105,9 @@ import {
   type ProfileReadiness,
   type ProfileRow,
   AIC,
-  aiClaimAlertKept,
-  aiClaimSheet,
+  aiClaimAlertNow,
+  aiClaimSheetOf,
+  aiClaimSheetUsed,
   aiClaimsOf,
   type ProspectRow,
   type LinkOutreachRow,
@@ -1462,13 +1463,14 @@ function toPerception(p: P | null): AiPerception | null {
     descriptors: arr<string>(p.descriptors).map(String),
     negatives: arr(p.negatives).map((x) => ({ engine: s(x.engine), prompt: s(x.prompt), excerpt: s(x.excerpt) })),
     issues: arr(p.issues).map((x) => ({ text: s(x.text), engines: arr<string>(x.engines).map(String), questions: arr<string>(x.questions).map(String), new: b(x.new) })),
+    ...(p.sheet_used ? { sheetUsed: aiClaimSheetUsed(p) as { siteServices: string[]; accreditation: string } } : {}),
   };
 }
 
 /** CR1201-CLAIM: the stored claims that are still wrong against the facts on file now, each with its step on the website (`key`). */
 function perceptionNow(p: AiPerception | null, raw: P | null, site: SiteRow, profile: ProfileRow | null, checkedAt: string): AiPerception | null {
   if (!p) return p;
-  const sheet = aiClaimSheet({ domain: site.domain, brandNames: site.brandNames, services: site.services, businessFacts: site.businessFacts, business: site.business, profile: (profile as unknown as P) ?? null });
+  const sheet = aiClaimSheetOf(site, (profile as unknown as P) ?? null, aiClaimSheetUsed(raw));
   const kept = aiClaimsOf(arr(raw?.issues), sheet, { checkedAt, domain: site.domain, businessName: site.brandNames.find((b) => !b.includes('.')) ?? '' });
   const byText = new Map(kept.map((c) => [c.text, c]));
   const issues = p.issues.flatMap((i) => {
@@ -1479,10 +1481,13 @@ function perceptionNow(p: AiPerception | null, raw: P | null, site: SiteRow, pro
 }
 
 /** CR1201-CLAIM: the run's alerts without the wrong-claim alerts the facts on file now no longer support. */
-function claimAlertsNow<R extends { alerts: string[]; alertItems: { text: string }[] }>(run: R, site: SiteRow, profile: ProfileRow | null): R {
+function claimAlertsNow<R extends { alerts: string[]; alertItems: { level: string; text: string }[] }>(run: R, site: SiteRow, profile: ProfileRow | null, used: P | null): R {
   if (!run.alerts.some((a) => a.startsWith('AI states something wrong about you'))) return run;
-  const sheet = aiClaimSheet({ domain: site.domain, brandNames: site.brandNames, services: site.services, businessFacts: site.businessFacts, business: site.business, profile: (profile as unknown as P) ?? null });
-  return { ...run, alerts: run.alerts.filter((a) => aiClaimAlertKept(a, sheet)), alertItems: run.alertItems.filter((a) => aiClaimAlertKept(a.text, sheet)) };
+  const sheet = aiClaimSheetOf(site, (profile as unknown as P) ?? null, aiClaimSheetUsed(used));
+  // never hidden: a claim the facts on file now say or do not cover becomes an info line that says so (aiClaimAlertNow)
+  const now = (a: { level: string; text: string }) => aiClaimAlertNow(a.text, sheet) ?? a;
+  const items = run.alertItems.map(now);
+  return { ...run, alerts: run.alerts.map((t) => aiClaimAlertNow(t, sheet)?.text ?? t), alertItems: items as R['alertItems'] };
 }
 
 function toIndex(x: P | null): AiIndex | null {
@@ -1717,8 +1722,8 @@ export async function aiData(org: OrgRow, site: SiteRow, opts: { answers?: boole
   // A6 (2026-10-23): the report's prose, grid and actions belong beside the latest run only when they were written for it
   const reportCurrent = !!(rp && last && reportIsFor(s(rp.run_id), report!.report.receivedAt, s(last.run_id), s(last.checked_at)));
   return {
-    // CR1201-CLAIM: a run's "AI states something wrong about you" alert for a claim the facts on file now say or do not cover is left out
-    runs: vis.map((r, i) => claimAlertsNow(sovBusinessesOnly(toAiRun(r, compared[i], credits[i]), compCtx), site, claimProfiles[0] ?? null)),
+    // CR1201-CLAIM: a run's "AI states something wrong about you" alert for a claim the facts on file now say or do not cover says so (info)
+    runs: vis.map((r, i) => claimAlertsNow(sovBusinessesOnly(toAiRun(r, compared[i], credits[i]), compCtx), site, claimProfiles[0] ?? null, safeJson<P | null>(r.perception_json, null))),
     latest,
     daily: aiDailySeries(days),
     promptsMax: monitorsNow ? monitorsNow.aiPromptsMax : null,

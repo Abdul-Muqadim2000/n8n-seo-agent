@@ -18,7 +18,9 @@ import type { SiteTask } from './site-tasks';
 export { AIC };
 export type { AiClaimJudgement, AiClaimMarker, AiClaimSheet, AiClaimVerdict } from './ai-claims.generated.js';
 
-/** The facts on file the app judges a claim with (every part optional). */
+/** The facts on file the app judges a claim with (every part optional). The same fields the engine's sheet has (AIC.planInput, review M4):
+ *  what the app holds now (declared services, business facts, profile, country) and what only the engine's reading holds (the services read
+ *  off the website, the accreditation: `perception.sheet_used`). */
 export interface AiClaimFacts {
   domain: string;
   businessName?: string;
@@ -27,12 +29,31 @@ export interface AiClaimFacts {
   services?: readonly string[];
   /** the business facts, one a line (sites.business_facts) */
   businessFacts?: string;
-  /** the business profile (seo_profiles: city, phone, public_email, ...) */
+  /** the business profile (seo_profiles row, or the app's profile form) */
   profile?: Record<string, unknown> | null;
-  /** page titles / navigation labels of the website */
+  /** the website's market country (sites.country, as the engine's seo_sites.country) */
+  country?: string;
+  /** the services the engine read off the website and its accreditation (the newest reading's perception.sheet_used) */
+  siteServices?: readonly string[];
+  accreditation?: string;
   titles?: readonly string[];
-  /** what the website says it does (sites.business) */
-  business?: string;
+}
+
+/** The one sheet of a website (review M4): its row's facts, its profile and what the newest reading's engine sheet held beyond them. Every
+ *  app path (Recommendations, the AI page, the steps on the website) builds it here. */
+export function aiClaimSheetOf(
+  site: { domain: string; brandNames?: readonly string[]; services?: readonly string[]; businessFacts?: string; country?: string },
+  profile: Record<string, unknown> | null | undefined,
+  used: Pick<AiClaimFacts, 'siteServices' | 'accreditation'> | null | undefined,
+): AiClaimSheet {
+  return aiClaimSheet({ domain: site.domain, businessName: (site.brandNames ?? []).find((b) => !b.includes('.')) ?? '', brandNames: site.brandNames ?? [], services: site.services ?? [],
+    businessFacts: site.businessFacts ?? '', country: site.country ?? '', profile: profile ?? null, siteServices: used?.siteServices ?? [], accreditation: used?.accreditation ?? '' });
+}
+
+/** The parts of the engine's sheet a stored reading carries (perception_json.sheet_used). */
+export function aiClaimSheetUsed(per: Record<string, unknown> | null | undefined): Pick<AiClaimFacts, 'siteServices' | 'accreditation'> {
+  const u = (per && typeof per.sheet_used === 'object' && per.sheet_used ? per.sheet_used : {}) as Record<string, unknown>;
+  return { siteServices: strs(u.services), accreditation: str(u.accreditation) };
 }
 
 /** The profile in the kit's words: the engine's seo_profiles row (snake_case) or the app's profile form (camelCase, address object). */
@@ -54,9 +75,13 @@ export function aiClaimSheet(f: AiClaimFacts): AiClaimSheet {
     business_name: f.businessName || str(f.profile?.business_name) || str(f.profile?.businessName),
     domain: f.domain,
     brand_names: [...(f.brandNames ?? [])],
-    declared_services: [...(f.services ?? [])],
-    business_facts: [f.businessFacts ?? '', f.business ?? ''].filter(Boolean).join('\n'),
+    business_type: str(prof?.business_type),
     profile: prof,
+    country: f.country ?? '',
+    services: [...(f.siteServices ?? [])],
+    declared_services: [...(f.services ?? [])],
+    accreditation: f.accreditation ?? '',
+    business_facts: f.businessFacts ?? '',
     titles: [...(f.titles ?? [])],
   });
 }
@@ -154,6 +179,8 @@ const ONE_DAY = 864e5;
 export const AI_CLAIM_ELSEWHERE_DAYS = 14;
 
 export type AiClaimPhase = 'check' | 'on_site' | 'waiting' | 'elsewhere' | 'gone' | 'general';
+/** Why a followed claim ended (the engine's perception.closed, or the app's own judgement 'facts'): never "no longer says it" unless answered. */
+export type AiClaimEnd = 'answered' | 'retired' | 'expired' | 'facts';
 
 /** When the engine asks again, in words ("Claude is asked this question again on 4 Dec."). */
 export function aiClaimAgain(c: Pick<AiClaim, 'engines' | 'cadence' | 'nextAsk'>, now = Date.now()): string {
@@ -170,12 +197,12 @@ export function aiClaimAgain(c: Pick<AiClaim, 'engines' | 'cadence' | 'nextAsk'>
  */
 export function aiClaimStatus(
   c: AiClaim,
-  step: { state: 'todo' | 'done' | 'skipped'; lastCheck: { at: string; ok: boolean; message: string; by: string } | null; cleanSince?: string; gone?: boolean } | null,
+  step: { state: 'todo' | 'done' | 'skipped'; lastCheck: { at: string; ok: boolean; message: string; by: string } | null; cleanSince?: string; gone?: AiClaimEnd | '' } | null,
   now = Date.now(),
 ): { phase: AiClaimPhase; text: string } {
   const again = aiClaimAgain(c, now);
   if (!step) return { phase: 'general', text: `State the right fact plainly on your About and service pages and on the profiles AI reads (Google Business Profile, LinkedIn, directories). ${again}` };
-  if (step.gone) return { phase: 'gone', text: `${whoOf(c)} no longer says it: the newest answer to this question leaves it out.` };
+  if (step.gone) return { phase: 'gone', text: aiClaimEndText(c, step.gone) };
   if (step.state !== 'done') {
     const own = step.lastCheck && !step.lastCheck.ok && (step.lastCheck.by === 'you' || step.lastCheck.by === 'daily') ? step.lastCheck : null;
     if (own) return { phase: 'on_site', text: own.message };
@@ -189,6 +216,14 @@ export function aiClaimStatus(
       text: `Your website has not said it since ${aiClaimDay(step.cleanSince!)}, but ${whoOf(c)} still said it on ${aiClaimDay(c.seenAt)}. AI assistants also read what other places say about you: correct it on your Google Business Profile, LinkedIn and the business directories that list you. ${again}`,
     };
   return { phase: 'waiting', text: `Your website no longer says it${checked ? ` (checked ${checked})` : ''}. AI answers change after the assistants read your site again. ${again}` };
+}
+
+/** The words of a claim that ended, by why it ended (CR1201 review M2 / M4: only an answer says "no longer says it"). */
+export function aiClaimEndText(c: Pick<AiClaim, 'engines'>, why: AiClaimEnd): string {
+  if (why === 'answered') return `${whoOf(c)} answered this question again and no longer says it.`;
+  if (why === 'retired') return 'The question that produced it is no longer asked, so we stopped following it.';
+  if (why === 'expired') return 'No answer to this question for two months, so we stopped following it.';
+  return 'Your facts on file now say it or do not cover it, so it is not counted as wrong.';
 }
 
 /** The step's words when our check of the client's pages finds the claim's words still there (on_site), or none of them (clean). */
@@ -210,7 +245,7 @@ export function aiAccuracyCard(
   ctx: { domain: string; businessName?: string },
   now = Date.now(),
 ): { title: string; detail: string; taskKey?: string; phase: AiClaimPhase } | null {
-  const raw = { ...aiClaimOfAction(a), ...(a.claim ?? {}) };
+  const raw = { ...aiClaimOfAction(a), ...(a.claim ?? {}) };   // review M4: `sheet` is built by the caller with aiClaimSheet (the engine's fields)
   const [c] = aiClaimsOf([raw], sheet, { checkedAt: str(a.receivedAt), domain: ctx.domain, businessName: ctx.businessName });
   if (!c) return null;
   const said = `${whoOf(c)} said "${c.claim}"${aiClaimDay(c.seenAt) ? ` on ${aiClaimDay(c.seenAt)}` : ''}${c.questions[0] ? `, asked "${c.questions[0]}"` : ''}. Your facts say "${c.correct}".`;
@@ -219,9 +254,16 @@ export function aiAccuracyCard(
   return { title: `Correct what AI says: ${c.claim}`.slice(0, 160), detail: `${said} ${st.text}`, ...(task ? { taskKey: task.key } : {}), phase: st.phase };
 }
 
-/** The engine's alert for a new wrong claim ("AI states something wrong about you (Claude): <claim> → <fact>"): false when the claim is not
- *  wrong against the facts on file now (the AI visibility page then leaves the alert out); any other alert is kept. */
-export function aiClaimAlertKept(text: string, sheet: AiClaimSheet): boolean {
+/**
+ * The engine's alert for a new wrong claim ("AI states something wrong about you (Claude): <claim> → <fact>"), read with the facts on file now.
+ * Coordinator decision (CR1201 review round): an alert is never hidden silently. A claim the facts on file now SAY, or the facts do not cover
+ * (judged absence / supported), turns into an info line that says so and quotes the claim; a claim still standing, or one the judge cannot
+ * place (no fact quoted, e.g. a bare "x"), keeps its alert as stored. Returns null for "keep it as stored".
+ */
+export function aiClaimAlertNow(text: string, sheet: AiClaimSheet): { level: 'info'; text: string } | null {
   const m = str(text).match(/^AI states something wrong about you \([^)]*\):\s*([\s\S]+)$/);
-  return !m || AIC.judge(m[1], sheet).keep;
+  if (!m) return null;
+  const j = AIC.judge(m[1], sheet);
+  if (j.keep || (j.verdict !== 'absence' && j.verdict !== 'supported')) return null;
+  return { level: 'info', text: `No longer counted as wrong: AI said "${AIC.split(m[1]).claim}". ${j.verdict === 'supported' ? 'Your facts on file now say it.' : 'Your facts on file do not cover it, and something not on file is not wrong.'}` };
 }

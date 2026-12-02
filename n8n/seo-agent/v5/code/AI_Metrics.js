@@ -406,19 +406,38 @@ return plans.map(p => {
     const x = issueMap.get(k) || { text: it, claim: sp.claim, correct: sp.correct, engines: new Set(), engine_keys: new Set(), questions: new Set(), prompt_ids: new Set(), pages: new Set(), seen_at: '', cadence: 'weekly', markers: j.markers.map(m => m.text) };
     x.engines.add(ENG[r.engine] || r.engine); x.engine_keys.add(r.engine); x.questions.add(r.prompt); x.prompt_ids.add(r.prompt_id); for (const u of ownPages(r)) x.pages.add(u);
     if (at > x.seen_at) x.seen_at = at; if (cad === 'monthly') x.cadence = 'monthly'; issueMap.set(k, x); }
+  const fact_check0 = (() => { const mj = ajobs.filter(j => j.site_id === p.site_id); const an = ajobs.some((j, k) => j.site_id === p.site_id && aouts[k] && !aouts[k].error); return !mj.length || !an ? 'not_checked' : mj.every(j => j.facts_ok === false) ? 'no_facts' : 'checked'; })();
   const prevPer = ((p.previous || {}).perception || {});
   const prevIssues = new Set((prevPer.issues || []).map(x => claimKey(String(x.text || ''))));
-  const asked = new Set([...newestAns.values()].filter(r => !r.error && (AAD.analysed(r) || r._analysed)).map(r => String(r.prompt) + '|' + (ENG[r.engine] || r.engine)));
+  // CR1201 review M6: which (question, engine) this run asked AND the analyst read, by the question's stable id (the text for older claims)
+  const askedRows = [...newestAns.values()].filter(r => !r.error && (AAD.analysed(r) || r._analysed));
+  const askedId = new Set(askedRows.map(r => String(r.prompt_id) + '|' + r.engine)), askedText = new Set(askedRows.map(r => String(r.prompt) + '|' + (ENG[r.engine] || r.engine)));
   const issuesNow = [...issueMap.entries()].map(([k, x]) => ({ text: x.text, claim: x.claim, correct: x.correct, engines: [...x.engines], engine_keys: [...x.engine_keys], questions: [...x.questions].slice(0, 2), prompt_ids: [...x.prompt_ids].slice(0, 4),
     seen_at: x.seen_at, cadence: x.cadence, next_ask: AIC.nextAsk(x.seen_at, x.cadence), markers: x.markers, pages: [...x.pages].slice(0, 6), new: !prevIssues.has(k), carried: false }));
-  // carried: last run's claims whose question this run did not ask that engine again (and analyse), judged again against the facts now
-  const carriedIssues = (prevPer.fact_check === 'checked' || !prevPer.fact_check ? (prevPer.issues || []) : []).filter(x => x && x.text && !issueMap.has(claimKey(String(x.text))))
-    .filter(x => { const qs = Array.isArray(x.questions) ? x.questions : []; const es = Array.isArray(x.engines) ? x.engines : []; return !qs.length || !es.length || qs.some(q => es.some(e => !asked.has(String(q) + '|' + e))); })
-    .map(x => { const sp = AIC.split(String(x.text)); const j = AIC.judge(sp, sheetNow); if (!j.keep) { claimsDropped++; return null; }
-      const seen = String(x.seen_at || (p.previous || {}).checked_at || ''); const cad = x.cadence === 'monthly' || x.cadence === 'weekly' ? x.cadence : 'monthly';
-      return { text: String(x.text), claim: sp.claim, correct: sp.correct, engines: (x.engines || []).map(String), engine_keys: (x.engine_keys || []).map(String), questions: (x.questions || []).map(String).slice(0, 2), prompt_ids: (x.prompt_ids || []).map(String).slice(0, 4),
-        seen_at: seen, cadence: cad, next_ask: AIC.nextAsk(seen, cad), markers: j.markers.map(m => m.text), pages: (x.pages || []).map(String).slice(0, 6), new: false, carried: true }; }).filter(Boolean);
-  const issues = [...issuesNow, ...carriedIssues].slice(0, 10);
+  // carried (review M2 / M6): last run's claims are carried whatever that run's fact check said (each is judged again with the facts now),
+  // until that engine answers that question again and the analyst reads it (ended: 'answered'), the question leaves the panel or the engine
+  // is removed ('retired'), no answer for 62 days ('expired') or the facts on file now say it or do not cover it ('facts'). Every ending is
+  // recorded (perception.closed), so the app never says "the newest answer no longer says it" for a claim nobody asked about again.
+  const claimPanelIds = new Set((p.prompts || []).map(q => String(q.prompt_id || ''))), claimPanelText = new Set((p.prompts || []).map(q => String(q.prompt || '')));
+  const claimEng = new Set(p.engines || []); const claimEngName = new Set([...claimEng].map(e => ENG[e] || e));
+  const closed = []; const nowT = Date.parse(String(p.checked_at || '')) || Date.now();
+  const closeAs = (x, reason) => { if (closed.length < 12) closed.push({ text: String(x.text), reason, at: String(p.checked_at || '') }); };
+  const carriedIssues = (prevPer.issues || []).filter(x => x && x.text && !issueMap.has(claimKey(String(x.text)))).map(x => {
+    const ids = (x.prompt_ids || []).map(String), eks = (x.engine_keys || []).map(String), qs = (x.questions || []).map(String), es = (x.engines || []).map(String);
+    const pairsId = ids.length && eks.length ? ids.flatMap(i => eks.map(e => i + '|' + e)) : [];
+    const pairsText = qs.flatMap(q => es.map(e => q + '|' + e));
+    const answered = fact_check0 === 'checked' && (pairsId.length ? pairsId.every(k => askedId.has(k)) : pairsText.length > 0 && pairsText.every(k => askedText.has(k)));
+    if (answered) { closeAs(x, 'answered'); return null; }
+    const live = (ids.length ? ids.some(i => claimPanelIds.has(i)) : qs.some(q => claimPanelText.has(q))) && (eks.length ? eks.some(e => claimEng.has(e)) : es.some(e => claimEngName.has(e)));
+    if (!live) { closeAs(x, 'retired'); return null; }
+    const seen = String(x.seen_at || (p.previous || {}).checked_at || '');
+    if (Date.parse(seen) && nowT - Date.parse(seen) > 62 * 864e5) { closeAs(x, 'expired'); return null; }
+    const sp = AIC.split(String(x.text)); const j = AIC.judge(sp, sheetNow); if (!j.keep) { claimsDropped++; closeAs(x, 'facts'); return null; }
+    const cad = x.cadence === 'monthly' || x.cadence === 'weekly' ? x.cadence : 'monthly';
+    return { text: String(x.text), claim: sp.claim, correct: sp.correct, engines: es, engine_keys: eks, questions: qs.slice(0, 2), prompt_ids: ids.slice(0, 4),
+      seen_at: seen, cadence: cad, next_ask: AIC.nextAsk(seen, cad), markers: j.markers.map(m => m.text), pages: (x.pages || []).map(String).slice(0, 6), new: false, carried: true }; }).filter(Boolean);
+  // review L3: the carried claims are never cut by the cap (a cut one would end without an answer)
+  const issues = [...issuesNow.slice(0, Math.max(5, 10 - carriedIssues.length)), ...carriedIssues.slice(0, 10)];
   // G10 (2026-10-11): what AI gets wrong is only ever "none" when there was a fact sheet to check against. With fewer than two
   // checkable facts on file (Analyst Jobs sets fact_check off) the result is "not checked" — the owner has to fill the business
   // profile first — and the same when no answer reached the analyst at all.
@@ -426,7 +445,7 @@ return plans.map(p => {
   const analysed = ajobs.some((j, k) => j.site_id === p.site_id && aouts[k] && !aouts[k].error);
   const fact_check = !myJobs.length || !analysed ? 'not_checked' : myJobs.every(j => j.facts_ok === false) ? 'no_facts' : 'checked';
   const perception = { analysed: sRows.length, positive: pos, neutral: sRows.length - pos - neg, negative: neg, score: sentiment_score, descriptors: [...descriptors.entries()].sort((a, b) => b[1] - a[1]).map(([d]) => d).slice(0, 10),
-    negatives: sRows.filter(r => r.sentiment === 'negative').slice(0, 4).map(r => ({ engine: ENG[r.engine] || r.engine, prompt: r.prompt, excerpt: r.excerpt })), issues, claims_dropped: claimsDropped,   /* CR1201-CLAIM: how many analyst claims the judge left out (unknown, true or no differing fact), for us */
+    negatives: sRows.filter(r => r.sentiment === 'negative').slice(0, 4).map(r => ({ engine: ENG[r.engine] || r.engine, prompt: r.prompt, excerpt: r.excerpt })), issues, claims_dropped: claimsDropped, closed, sheet_used: { services: (p.services || []).slice(0, 30), accreditation: p.accreditation || '' },   /* CR1201-CLAIM: how many analyst claims the judge left out (for us), the claims that ended and why, and the parts of the fact sheet the app does not hold (review M4) */
     fact_check, fact_check_note: fact_check === 'checked' ? '' : fact_check === 'no_facts' ? 'What AI says about you was not checked: nothing on file can judge what the answers claim — fill the business profile (city, address, phone, price range) and the next run checks every answer against it. Your country and the services read off your website are context, not facts to check a claim against.' : 'What AI says about you was not checked this run (no answer reached the analyst).' };
   // AI referral traffic (GA4): what the answers are worth
   let traffic = null; const tq = treq.map((q, i) => ({ q, r: tres[i] || {} })).filter(x => x.q.site_id === p.site_id);
@@ -726,7 +745,8 @@ return plans.map(p => {
   // markers) and says when that engine is asked that question again: a monthly question is not asked by the weekly check
   const dayW = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toUTCString().slice(5, 16).replace(/^0/, '') : ''; };
   for (const it of issues.slice(0, 2)) { const who = it.engines.join(', ') || 'An AI assistant'; const q = it.questions[0] || '';
-    const again = it.cadence === 'monthly' ? (it.engines.length === 1 ? it.engines[0] + ' is' : 'They are') + ' asked this question once a month' + (it.next_ask ? ', next on ' + dayW(it.next_ask) : '') + '.' : 'The weekly AI visibility check asks this question again' + (it.next_ask ? ' on ' + dayW(it.next_ask) : '') + '.';
+    const ahead = it.next_ask && String(it.next_ask) >= String(p.checked_at || new Date().toISOString()).slice(0, 10);   // review L7: never a date in the past
+    const again = it.cadence === 'monthly' ? (it.engines.length === 1 ? it.engines[0] + ' is' : 'They are') + ' asked this question once a month' + (ahead ? ', next on ' + dayW(it.next_ask) : '') + '.' : 'The weekly AI visibility check asks this question again' + (ahead ? ' on ' + dayW(it.next_ask) : '') + '.';
     actions.push({ priority: 1, type: 'accuracy', action: 'Correct what AI says: ' + it.claim.slice(0, 120),
       why: (who + ' said this' + (it.seen_at ? ' on ' + dayW(it.seen_at) : '') + (q ? ' when asked "' + q.slice(0, 120) + '"' : '') + '; the fact on file is "' + (it.correct || 'different').slice(0, 120) + '". If your website still says it, change it there first: AI assistants read your own pages. Then state the right fact plainly on the About and service pages and on the profiles AI reads (Google Business Profile, LinkedIn, directories). ' + again).slice(0, 600),
       claim: it.claim, correct: it.correct, engines: it.engines, question: q, seen_at: it.seen_at, cadence: it.cadence, next_ask: it.next_ask, markers: it.markers, pages: it.pages, carried: !!it.carried }); }

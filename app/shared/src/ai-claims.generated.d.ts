@@ -3,9 +3,10 @@
 // Change the kit and run `python3 build_v4.py`; app/shared/src/ai-claims.parity.test.ts fails while this file is stale.
 
 export type AiClaimVerdict = 'absence' | 'supported' | 'contradiction' | 'unsure';
+export type AiClaimFactLine = [label: string, value: string, kind: string];
 
 export interface AiClaimMarker {
-  kind: 'number' | 'phone' | 'text';
+  kind: 'number' | 'phone' | 'text' | 'year';
   n: string;
   plus?: boolean;
   noun?: string;
@@ -21,6 +22,7 @@ export interface AiClaimJudgement {
 
 export interface AiClaimSheetInput {
   business_name?: string;
+  business_type?: string;
   domain?: string;
   brand_names?: readonly string[];
   services?: readonly string[];
@@ -35,7 +37,8 @@ export interface AiClaimSheetInput {
 }
 
 export interface AiClaimSheet {
-  items: { text: string; words: Set<string>; nums: Set<string>; neg: boolean }[];
+  items: { text: string; kind: string; words: Set<string>; nums: Set<string>; neg: boolean }[];
+  own: string[];
   all: Set<string>;
   nums: Set<string>;
   brand: Set<string>;
@@ -44,8 +47,12 @@ export interface AiClaimSheet {
 
 export declare const AIC: {
   split(text: string): { claim: string; correct: string };
+  factLines(o: AiClaimSheetInput): AiClaimFactLine[];
   sheet(o: AiClaimSheetInput): AiClaimSheet;
+  planInput(p: Record<string, unknown>): AiClaimSheetInput;
   planSheet(p: Record<string, unknown>): AiClaimSheet;
+  placesIn(text: string): string[];
+  placeClaim(claim: string): string[] | null;
   judge(item: string | { claim: string; correct: string }, sheet: AiClaimSheet | AiClaimSheetInput): AiClaimJudgement;
   isAbsence(correct: string): boolean;
   supported(claim: string, sheet: AiClaimSheet | AiClaimSheetInput): string[] | null;
