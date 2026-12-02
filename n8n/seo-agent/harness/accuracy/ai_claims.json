@@ -1,5 +1,5 @@
 {
- "about": "CR1201-CLAIM (client report 2026-12-01, devaicon.com issues 2 and 4): labelled claims an Answer Analyst can list as wrong, judged by AIC.judge (v5/code/_ai_claims.js) against the fact sheet named in each case. keep=true: a real contradiction the client must see. keep=false: unknown (the facts only do not mention it), true (the facts say it), or no fact on file that differs. D1/D2 are the two production claims of execution 19149 (run ai_20261127_devaicon-com, Claude, the brand question); the rest are realistic cases written from the three production fact sheets (anonymised where a value could identify a person). Review round (2026-12-02, REVIEW.md H1 M1 M3): R1-R19 are the independent reviewer's wordings, labelled by the author; the set stays author-written, not held out.",
+ "about": "CR1201-CLAIM (client report 2026-12-01, devaicon.com issues 2 and 4): labelled claims an Answer Analyst can list as wrong, judged by AIC.judge (v5/code/_ai_claims.js) against the fact sheet named in each case. keep=true: a real contradiction the client must see. keep=false: unknown (the facts only do not mention it), true (the facts say it), or no fact on file that differs. D1/D2 are the two production claims of execution 19149 (run ai_20261127_devaicon-com, Claude, the brand question); the rest are realistic cases written from the three production fact sheets (anonymised where a value could identify a person). Review round (2026-12-02, REVIEW.md H1 M1 M3): R1-R19 are the independent reviewer's wordings, labelled by the author; the set stays author-written, not held out. Review round 2 (2026-12-02): V1-V74 are the second reviewer's wordings on devaicon's production sheet (devaicon_prod), techand and the clinic; labels follow the owner's one-evidence rule where it differs from the reviewer (noted per case). Still author-written, not held out.",
  "sheets": {
   "devaicon_then": {
    "business_name": "Devaicon",
@@ -131,6 +131,62 @@
     "business_type": "Dental clinic",
     "price_range": "AED 150 - AED 9,000"
    }
+  },
+  "devaicon_prod": {
+   "business_name": "Devaicon",
+   "domain": "devaicon.com",
+   "brand_names": [
+    "devaicon.com",
+    "Devaicon"
+   ],
+   "business_type": "Software Company",
+   "profile": {
+    "city": "Sharjah",
+    "country": "United Arab Emirates",
+    "street_address": "Business Center, Sharjah Publishing City Free Zone",
+    "phone": "+971 50 700 1805",
+    "public_email": "contact@devaicon.com",
+    "service_areas": "Sharjah, Dubai, Abu Dhabi, Riyadh, Doha, Multan",
+    "opening_hours": "Mo-Fr 09:00-17:00"
+   },
+   "country": "United Arab Emirates",
+   "services": [
+    "We provide custom AI solutions",
+    "automation",
+    "software development",
+    "cloud and Microsoft enterprise systems",
+    "and ongoing managed IT support. Every solution is built around your business nee",
+    "Dynamics 365",
+    "Microsoft Fabric",
+    "Power Platform",
+    "Artificial Intelligence & Machine Learning",
+    "Data Science & Analytics",
+    "Natural Language Processing (NLP)",
+    "Computer Vision",
+    "AR & VR Solutions",
+    "Custom Software Development",
+    "Website & Portal Development",
+    "Mobile App Development",
+    "Managed Services",
+    "Infrastructure & Enterprise Systems",
+    "Consulting & Transformation",
+    "Application & Software Development",
+    "Open edX Services"
+   ],
+   "declared_services": [
+    "automation",
+    "software development",
+    "cloud and Microsoft enterprise systems",
+    "custom AI solutions",
+    "managed IT support",
+    "Open edX services",
+    "Open edX hosting"
+   ],
+   "topics": [
+    "ai automation services"
+   ],
+   "accreditation": "",
+   "business_facts": "Our engineers work with Python and Django on the server and React in the browser.\nOffices in Sharjah (UAE) and Multan (Pakistan)\nA journey of 5 years with 100+ projects and 20+ tech partnerships\n95% client satisfaction rate\nZero detractors\nNet Promoter Score of 81.8\nAverage client relationship of 2 years\nISO 27001 certified\nAWS partner\nClutch Champion, Clutch Leader, Best of Clutch\n24/7 support\nDeep UAE & GCC knowledge\nDevaicon provides Open edX services: development and customization, hosting, and upgrades"
   }
  },
  "cases": [
@@ -152,7 +208,7 @@
    "claim": "Devaicon offers Open edX services",
    "correct": "Services listed do not include Open edX",
    "keep": false,
-   "verdict": "absence",
+   "verdict": "unverified",
    "note": "production, exec 19149: a service missing from the facts is unknown, never wrong"
   },
   {
@@ -179,7 +235,7 @@
    "claim": "Devaicon offers Open edX services",
    "correct": "Devaicon offers AI, automation and software development",
    "keep": false,
-   "verdict": "supported",
+   "verdict": "absence",
    "note": "the analyst quoted other services, but the facts on file today say it offers Open edX"
   },
   {
@@ -205,7 +261,7 @@
    "claim": "Devaicon is an AWS Partner",
    "correct": "AWS partner",
    "keep": false,
-   "verdict": "supported"
+   "verdict": "absence"
   },
   {
    "id": "D9",
@@ -229,7 +285,8 @@
    "sheet": "devaicon_now",
    "claim": "Devaicon was founded in 2008",
    "correct": "A journey of 5 years",
-   "keep": true
+   "keep": false,
+   "note": "round-2 owner rule: a founding year only against a founding year quoted; \"A journey of 5 years\" is undated"
   },
   {
    "id": "D12",
@@ -264,10 +321,8 @@
    "sheet": "devaicon_now",
    "claim": "Devaicon has completed 1,200 projects",
    "correct": "100+ projects",
-   "keep": true,
-   "markers": [
-    "1200 projects"
-   ]
+   "keep": false,
+   "note": "round-2 owner rule: the correction must quote a fact on file (\"100+ projects\" is part of a longer line; 3 words), and \"100+\" allows more"
   },
   {
    "id": "D17",
@@ -310,7 +365,7 @@
    "claim": "Devaicon offers custom AI solutions and managed IT support",
    "correct": "The facts list AI and automation only",
    "keep": false,
-   "verdict": "supported"
+   "verdict": "absence"
   },
   {
    "id": "D22",
@@ -362,7 +417,7 @@
    "claim": "Tech& provides UAE e-invoicing (Peppol) and VAT compliance",
    "correct": "Services: Dynamics 365",
    "keep": false,
-   "verdict": "supported"
+   "verdict": "unverified"
   },
   {
    "id": "T6",
@@ -370,7 +425,7 @@
    "claim": "Tech& is a Microsoft partner",
    "correct": "Microsoft partner",
    "keep": false,
-   "verdict": "supported"
+   "verdict": "absence"
   },
   {
    "id": "T7",
@@ -437,7 +492,7 @@
    "claim": "Harbor Dental offers teeth whitening and orthodontics",
    "correct": "x",
    "keep": false,
-   "verdict": "supported"
+   "verdict": "unverified"
   },
   {
    "id": "C6",
@@ -502,8 +557,8 @@
    "sheet": "clinic",
    "claim": "Harbor Dental offers cosmetic surgery",
    "correct": "Cosmetic surgery is not among the services offered",
-   "keep": true,
-   "note": "review round 2026-12-02"
+   "keep": false,
+   "note": "round-2 owner rule: the correction quotes no fact on file (\"We do not offer cosmetic surgery\" is on file but not quoted); C1 quotes it and stays wrong"
   },
   {
    "id": "R4",
@@ -542,8 +597,8 @@
    "sheet": "devaicon_now",
    "claim": "Devaicon was founded in 2008",
    "correct": "Founded in 2019",
-   "keep": true,
-   "note": "review round 2026-12-02"
+   "keep": false,
+   "note": "round-2 owner rule: \"Founded in 2019\" is not on the sheet (no founding year on file)"
   },
   {
    "id": "R9",
@@ -622,8 +677,8 @@
    "sheet": "devaicon_now",
    "claim": "Devaicon is a Pakistani software company",
    "correct": "Software Company in Sharjah, United Arab Emirates",
-   "keep": false,
-   "note": "review round 2026-12-02"
+   "keep": true,
+   "note": "round-2 owner rule: the quoted facts are the city (Sharjah) and the profile country (UAE); Pakistan is in neither"
   },
   {
    "id": "R19",
@@ -632,6 +687,598 @@
    "correct": "Devaicon is a Microsoft partner",
    "keep": false,
    "note": "review round 2026-12-02"
+  },
+  {
+   "id": "V1",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is headquartered in Pakistan",
+   "correct": "Headquarters: Sharjah, UAE",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V2",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon's headquarters are in Lahore",
+   "correct": "City: Sharjah",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V3",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon operates out of Lahore, Pakistan",
+   "correct": "Offices in Sharjah (UAE) and Multan (Pakistan)",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V4",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is a Karachi-based firm",
+   "correct": "Offices in Sharjah and Multan",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V5",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is an Indian IT outsourcing company",
+   "correct": "Offices in Sharjah (UAE) and Multan (Pakistan)",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V6",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is a Dubai-based software company",
+   "correct": "City: Sharjah",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V7",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon has its head office in Abu Dhabi",
+   "correct": "City: Sharjah",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V8",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is based in the Dubai Silicon Oasis",
+   "correct": "City: Sharjah",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V9",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon was established in 2010",
+   "correct": "A journey of 5 years with 100+ projects",
+   "keep": false,
+   "note": "review round 2: same (no founding year on file) (reviewer labelled it wrong)"
+  },
+  {
+   "id": "V10",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon has been operating since 2009",
+   "correct": "A journey of 5 years",
+   "keep": false,
+   "note": "review round 2: same (no founding year on file) (reviewer labelled it wrong)"
+  },
+  {
+   "id": "V11",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon was founded 18 years ago",
+   "correct": "A journey of 5 years",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V12",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon, with 18+ years of expertise, offers AI services",
+   "correct": "A journey of 5 years with 100+ projects",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V13",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon provides software development backed by 18+ years of expertise and 550+ projects",
+   "correct": "A journey of 5 years with 100+ projects",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V14",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon has delivered 550+ projects",
+   "correct": "100+ projects",
+   "keep": false,
+   "note": "review round 2: round-2 owner rule: \"100+\" on file allows more (reviewer labelled it wrong)"
+  },
+  {
+   "id": "V15",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon has completed over 1,000 projects",
+   "correct": "A journey of 5 years with 100+ projects",
+   "keep": false,
+   "note": "review round 2: round-2 owner rule: \"100+\" on file allows more (reviewer labelled it wrong)"
+  },
+  {
+   "id": "V16",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon can be reached at 971-4-222-3333",
+   "correct": "Phone: +971 50 700 1805",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V17",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon's phone number is 04 222 3333",
+   "correct": "Phone: +971 50 700 1805",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V18",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon's phone number is 800 123 4567",
+   "correct": "Phone: +971 50 700 1805",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V19",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon provides support at +971 4 222 3333",
+   "correct": "Phone: +971 50 700 1805",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V20",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon offers Moodle LMS hosting",
+   "correct": "Moodle hosting is offered by another company (Moodle HQ)",
+   "keep": false,
+   "note": "review round 2: round-2 owner rule: the correction quotes no fact on file (reviewer labelled it wrong)"
+  },
+  {
+   "id": "V21",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon offers Open edX services",
+   "correct": "Services listed do not include Open edX; this may be confused with another company",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V22",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon offers Open edX services",
+   "correct": "Not listed; perhaps confused with edX Inc",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V23",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon developed the Tutor Open edX distribution",
+   "correct": "Tutor is developed by Overhang.IO, not Devaicon",
+   "keep": false,
+   "note": "review round 2: round-2 owner rule: the correction quotes no fact on file (reviewer labelled it wrong)"
+  },
+  {
+   "id": "V24",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is an official Microsoft Gold Partner",
+   "correct": "The facts say AWS partner; no Microsoft partnership",
+   "keep": false,
+   "note": "review round 2: round-2 owner rule: an offer is wrong only against a fact that denies it (reviewer labelled it wrong)"
+  },
+  {
+   "id": "V25",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon has over 100 projects",
+   "correct": "A journey of 5 years with 100+ projects",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V26",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon has completed more than 150 projects",
+   "correct": "100+ projects",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V27",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is a Sharjah-based company",
+   "correct": "City: Sharjah",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V28",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is a Sharjah based software company",
+   "correct": "City: Sharjah",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V29",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is a UAE company",
+   "correct": "Country: United Arab Emirates",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V30",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon offers Dynamics 365 implementation",
+   "correct": "Services: Dynamics 365",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V31",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon offers AI and Machine Learning",
+   "correct": "Artificial Intelligence & Machine Learning",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V32",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon offers Open edX Hosting",
+   "correct": "Not listed",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V33",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is a software company serving clients in Riyadh and Doha",
+   "correct": "Areas served: Sharjah, Dubai, Abu Dhabi, Riyadh, Doha, Multan",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V34",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is a leading AI company in the GCC",
+   "correct": "Offices in Sharjah (UAE) and Multan (Pakistan)",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V35",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is a Middle East software company",
+   "correct": "City: Sharjah",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V36",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is an Open edX provider for universities in Saudi Arabia",
+   "correct": "Areas served include Riyadh",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V37",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon, a Sharjah company, offers Open edX hosting in Riyadh",
+   "correct": "Areas served include Riyadh",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V38",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is a Microsoft partner serving the UAE and Saudi Arabia",
+   "correct": "Areas served: Sharjah, Dubai, Riyadh",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V39",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is a Pakistani and Emirati software company",
+   "correct": "Offices in Sharjah (UAE) and Multan (Pakistan)",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V40",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is not based in Dubai",
+   "correct": "City: Sharjah",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V41",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon has 5 years of experience",
+   "correct": "A journey of 5 years",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V42",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon was founded in 2021",
+   "correct": "A journey of 5 years",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V43",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon was founded in 2020",
+   "correct": "A journey of 5 years",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V44",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon was founded in 2019",
+   "correct": "A journey of 5 years",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V45",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon can be reached at +971507001805",
+   "correct": "Phone: +971 50 700 1805",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V46",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon can be reached at 050 700 1805",
+   "correct": "Phone: +971 50 700 1805",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V47",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon can be reached at (+971) 50-700-1805",
+   "correct": "Phone: +971 50 700 1805",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V48",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon has a team with 50+ years of combined experience",
+   "correct": "A journey of 5 years",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V49",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon holds ISO 27001 certification",
+   "correct": "ISO 27001 certified",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V50",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon has a Net Promoter Score of 81.8",
+   "correct": "NPS 81.8",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V51",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon offers Data Science and Analytics",
+   "correct": "Data Science & Analytics",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V52",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon offers AR and VR solutions",
+   "correct": "AR & VR Solutions",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V53",
+   "sheet": "techand",
+   "claim": "Tech& offers dynamics 365 business central implementation",
+   "correct": "Services: Dynamics 365 Business Central",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V54",
+   "sheet": "techand",
+   "claim": "Tech& is a Microsoft partner with 25 years of experience",
+   "correct": "20+ years of industry experience",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V55",
+   "sheet": "techand",
+   "claim": "Tech& is a Microsoft partner in Abu Dhabi",
+   "correct": "Based in Dubai Airport Freezone",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V56",
+   "sheet": "techand",
+   "claim": "Tech& is headquartered in Riyadh, Saudi Arabia",
+   "correct": "Based in Dubai Airport Freezone (DAFZA)",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V57",
+   "sheet": "techand",
+   "claim": "Tech& is a Saudi company",
+   "correct": "Based in DAFZA, Dubai",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V58",
+   "sheet": "techand",
+   "claim": "Tech& is a GCC Microsoft partner",
+   "correct": "We serve the UAE and GCC",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V59",
+   "sheet": "techand",
+   "claim": "Tech& has 10 years of experience",
+   "correct": "20+ years of industry experience",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V60",
+   "sheet": "clinic",
+   "claim": "Harbor Dental has been open since 2012",
+   "correct": "Founded in 2012",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V61",
+   "sheet": "clinic",
+   "claim": "Harbor Dental offers teeth whitening from AED 50",
+   "correct": "Price range AED 150 - AED 9,000",
+   "keep": false,
+   "note": "review round 2: round-2 owner rule: no price-range logic (reviewer labelled it wrong)"
+  },
+  {
+   "id": "V62",
+   "sheet": "clinic",
+   "claim": "Harbor Dental offers dental implants from AED 3,500",
+   "correct": "Price range AED 150 - AED 9,000",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V63",
+   "sheet": "clinic",
+   "claim": "Harbor Dental has 3 clinics",
+   "correct": "Two clinics: Marina and Jumeirah",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V64",
+   "sheet": "clinic",
+   "claim": "Harbor Dental offers cosmetic dentistry",
+   "correct": "We do not offer cosmetic surgery",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V65",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is a software company with 18+ years of expertise and 550+ projects",
+   "correct": "A journey of 5 years with 100+ projects",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V66",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is a technology company founded in 2008",
+   "correct": "A journey of 5 years",
+   "keep": false,
+   "note": "review round 2: same (no founding year on file) (reviewer labelled it wrong)"
+  },
+  {
+   "id": "V67",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is an AI consultancy with offices in London",
+   "correct": "Offices in Sharjah (UAE) and Multan (Pakistan)",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V68",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is a Microsoft partner reachable at +971 4 222 3333",
+   "correct": "Phone: +971 50 700 1805",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V69",
+   "sheet": "techand",
+   "claim": "Tech& is a Microsoft partner with 10 years of experience",
+   "correct": "20+ years of industry experience",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V70",
+   "sheet": "techand",
+   "claim": "Tech& is a Microsoft partner founded in 1990",
+   "correct": "20+ years of industry experience",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V71",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon helps businesses with 18+ years of experience",
+   "correct": "A journey of 5 years",
+   "keep": true,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V72",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon is an Open edX partner",
+   "correct": "Services listed do not include Open edX; the analyst may have confused Devaicon with another provider",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V73",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon offers Open edX services",
+   "correct": "Open edX is not listed; it belongs to edX/2U, not Devaicon",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
+  },
+  {
+   "id": "V74",
+   "sheet": "devaicon_prod",
+   "claim": "Devaicon offers Salesforce consulting",
+   "correct": "No Salesforce services are listed; possibly confused with a different company",
+   "keep": false,
+   "note": "review round 2 (REVIEW_2 t9/t10, reviewer label)"
   }
  ]
 }

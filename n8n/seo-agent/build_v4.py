@@ -15595,7 +15595,7 @@ def _cr1201_claim_checks():
     import ai_claims_app
     kit = _rd0('code/_ai_claims.js')
     ai_claims_app.write_app_files(kit)
-    assert 'return { split, factLines, sheet, planInput, planSheet, judge, isAbsence,' in kit, 'section 222: the claim kit lost its exports'
+    assert 'return { split, factLines, sheet, planInput, planSheet, judge, quoted:' in kit, 'section 222: the claim kit lost its exports'
     d = _j222.load(open(os.path.join(HERE0, 'workflows', 'SEO_Agent_AI_Visibility.json'), encoding='utf-8'))
     d = d[0] if isinstance(d, list) else d
     code = {n['name']: ((n.get('parameters') or {}).get('jsCode') or '') for n in d['nodes']}

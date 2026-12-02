@@ -62,7 +62,7 @@ module.exports = async (ctx) => {
     console.log('   accuracy -> ' + J({ cases: L.cases.length, tp, fp, fn, tn, precision: tp / Math.max(1, tp + fp), recall: tp / Math.max(1, tp + fn) }));
     check('every labelled case decided as labelled (' + L.cases.length + ' cases: precision ' + tp + '/' + (tp + fp) + ', recall ' + tp + '/' + (tp + fn) + ')', !miss.length, J(miss));
     const d2 = AIC.judge(WRONG[1], AIC.planSheet(plan({})));
-    check('production claim 2 (issue 4): "offers Open edX services" -> "do not include" is an absence, never wrong', d2.verdict === 'absence' && !d2.keep, J(d2));
+    check('production claim 2 (issue 4): "offers Open edX services" -> "do not include" quotes no fact on file: never wrong', d2.verdict === 'unverified' && !d2.keep, J(d2));
     const d1 = AIC.judge(WRONG[0], AIC.planSheet(plan({})));
     check('production claim 1 (issue 2): "18+ years, 550+ projects" against "5 years, 100+ projects" is kept, markers 18+ years and 550+ projects', d1.keep && J(d1.markers.map(m => m.text)) === J(['18+ years', '550+ projects']), J(d1));
     check('a page that still says it is read as saying it; the corrected page is not', AIC.found(d1.markers, AIC.pageText('<h2>18+ <b>Years</b> of Expertise</h2><p>550+ Successful Projects</p>')).length === 2
@@ -86,7 +86,7 @@ module.exports = async (ctx) => {
     const r = out.find(x => x.engine === 'claude') || {};
     check('stored: only "18+ years of expertise, 550+ projects"', /18\+ years/.test(r.issues) && !/Open edX/i.test(r.issues), J(r.issues));
     let d = {}; try { d = JSON.parse(r.detail_json); } catch (e) {}
-    check('the dropped claim is counted on the answer (claims_dropped 1, absence), for us, never in client text', d.claims_dropped === 1 && J(d.claims_dropped_why) === J(['absence']) && d.analysed === true, r.detail_json);
+    check('the dropped claim is counted on the answer (claims_dropped 1, absence), for us, never in client text', d.claims_dropped === 1 && J(d.claims_dropped_why) === J(['unverified']) && d.analysed === true, r.detail_json);
   });
 
   await guard('CR1201CLAIM3 the weekly run carries the monthly claim', async () => {
@@ -122,7 +122,7 @@ module.exports = async (ctx) => {
     const X3 = await metrics(plan({ previous: prevNew, prompts: [{ prompt_id: 'q1', prompt: 'Which companies build AI agents in Dubai?', kind: 'recommend' }] }), weekRows({}));
     check('M6: the brand question left the panel: closed as retired, not carried', !X3.perception.issues.length && J((X3.perception.closed || []).map(c => c.reason)) === J(['retired']), J(X3.perception.closed));
     const X4 = await metrics(plan({ previous: prevNew, engines: ['chatgpt', 'gemini', 'perplexity'] }), weekRows({}));
-    check('M6: Claude was removed from the engines: closed as retired', !X4.perception.issues.length && (X4.perception.closed || [])[0].reason === 'retired', J(X4.perception.closed));
+    check('M6 / round 2 N-L5: Claude was removed from the engines: closed as engine_removed (its own words)', !X4.perception.issues.length && (X4.perception.closed || [])[0].reason === 'engine_removed', J(X4.perception.closed));
     const reworded = { ...prevNew, perception: { ...prevNew.perception, issues: [{ ...prevNew.perception.issues[0], questions: ['What is ClientD and what does it do?'] }] } };
     const X5 = await metrics(plan({ previous: reworded, full: true }), [...weekRows({ full: true }), ans({ pid: 'qb', prompt: Q, kind: 'brand', engine: 'claude', named: true, full: true, analysed: true })]);
     check('M6: matched by the question id (the text was reworded): Claude answered qb again without it -> closed as answered', !X5.perception.issues.length && (X5.perception.closed || [])[0].reason === 'answered', J(X5.perception.closed));
@@ -135,5 +135,26 @@ module.exports = async (ctx) => {
     check('L7: a next ask already past is never printed ("once a month." and no date)', /asked this question once a month\./.test(A7.why || '') && !/next on/.test(A7.why || ''), J(A7.why));
     const X8 = await metrics(plan({ previous: { ...old, perception: { ...old.perception, issues: [{ ...old.perception.issues[0], seen_at: day(70) }] } } }), weekRows({}));
     check('M6: no answer for more than 62 days: closed as expired', !X8.perception.issues.length && (X8.perception.closed || [])[0].reason === 'expired', J(X8.perception.closed));
+  });
+  await guard('CR1201CLAIM6 review round 2: exact endings', async () => {
+    reset(); const SN = 'CR1201CLAIM6 (review 2 N-M3 N-M4 N-L4) an ending says the true reason: facts when the AI repeats what the facts now say, still carried while an answer still carries its words, only the pairs the panel asks, every ending recorded'; begin(SN); const check = mkCheck(SN);
+    const prevNew = { ...PREV, perception: { fact_check: 'checked', issues: [{ ...PREV.perception.issues[0], claim: 'ClientD has 18+ years of expertise, 550+ projects', correct: 'A journey of 5 years with 100+ projects', engine_keys: ['claude'], prompt_ids: ['qb'], seen_at: '2026-11-27T01:04:44.026Z', cadence: 'monthly', carried: true }] } };
+    const brand = (o) => ans({ pid: 'qb', prompt: Q, kind: 'brand', engine: 'claude', named: true, full: true, analysed: true, ...o });
+    const facts2 = FACTS.replace('A journey of 5 years with 100+ projects', 'A journey of 18+ years with 550+ projects');
+    const P = plan({ full: true, previous: prevNew, engines: ['chatgpt', 'gemini', 'perplexity', 'claude'] });
+    const X1 = await metrics({ ...P, business_facts: facts2 }, [...weekRows({ full: true }), brand({ issues: 'ClientD has 18+ years of expertise, 550+ projects → A journey of 5 years with 100+ projects', text: 'ClientD has 18+ years of expertise, 550+ projects.' })]);
+    check('N-M3: Claude repeats it word for word, the facts on file now say it -> closed as facts (never "answered")', J((X1.perception.closed || []).map(c => c.reason)) === J(['facts']) && !X1.perception.issues.length, J(X1.perception.closed));
+    const X2 = await metrics(P, [...weekRows({ full: true }), brand({ issues: 'ClientD has 18+ years of expertise → The facts do not specify this', text: 'ClientD has 18+ years of expertise and many clients.' })]);
+    check('N-M3: Claude still says "18+ years" (the analyst worded it so our judge drops it): not "answered", carried and seen again', !(X2.perception.closed || []).some(c => c.reason === 'answered') && X2.perception.issues.some(i => i.carried && i.seen_at === NOW), J({ closed: X2.perception.closed, issues: X2.perception.issues.map(i => [i.text.slice(0, 30), i.carried, i.seen_at]) }));
+    const X3 = await metrics(P, [...weekRows({ full: true }), brand({ issues: '', text: 'ClientD builds AI and Open edX solutions.' })]);
+    check('Claude answered again without its words: closed as answered', J((X3.perception.closed || []).map(c => c.reason)) === J(['answered']), J(X3.perception.closed));
+    const prev2 = { ...PREV, perception: { fact_check: 'checked', issues: [{ text: 'ClientD is based in Lahore → City: Sharjah', claim: 'ClientD is based in Lahore', correct: 'City: Sharjah', engines: ['ChatGPT', 'Google AI Overview'], engine_keys: ['chatgpt', 'ai_overview'], questions: [Q, 'Which companies build AI agents in Dubai?'], prompt_ids: ['qb', 'q1'], seen_at: day(20), cadence: 'monthly', new: true }] } };
+    const rows = [ans({ pid: 'q1', prompt: 'Which companies build AI agents in Dubai?', kind: 'recommend', engine: 'chatgpt', named: true, full: true, analysed: true }), ans({ pid: 'q1', prompt: 'Which companies build AI agents in Dubai?', kind: 'recommend', engine: 'ai_overview', named: true, full: true, analysed: true }),
+      ans({ pid: 'qb', prompt: Q, kind: 'brand', engine: 'chatgpt', named: true, full: true, analysed: true }), ans({ pid: 'qb', prompt: Q, kind: 'brand', engine: 'claude', named: true, full: true, analysed: true })];
+    const X4 = await metrics(plan({ full: true, previous: prev2, engines: ['chatgpt', 'ai_overview', 'claude'] }), rows);
+    check('N-M4: a claim of two questions and two engines ends once every pair the panel asks was answered (AI Overview never asks the brand question)', J((X4.perception.closed || []).map(c => c.reason)) === J(['answered']), J({ closed: X4.perception.closed, issues: X4.perception.issues, fc: X4.perception.fact_check }));
+    const many = Array.from({ length: 13 }, (_, k) => ({ text: 'ClientD is based in ' + ['Lahore', 'Karachi', 'Riyadh', 'Doha', 'Muscat', 'London', 'Paris', 'Berlin', 'Cairo', 'Amman', 'Beirut', 'Mumbai', 'Delhi'][k] + ' → City: Sharjah', engines: ['ChatGPT'], engine_keys: ['chatgpt'], questions: ['Which companies build AI agents in Dubai?'], prompt_ids: ['q1'], seen_at: day(3), cadence: 'weekly' }));
+    const X5 = await metrics(plan({ previous: { ...PREV, perception: { fact_check: 'checked', issues: many } } }), weekRows({ named: true, analysed: true }));
+    check('N-L4: thirteen claims answered at once: all thirteen endings recorded', (X5.perception.closed || []).length === 13, J((X5.perception.closed || []).length));
   });
 };

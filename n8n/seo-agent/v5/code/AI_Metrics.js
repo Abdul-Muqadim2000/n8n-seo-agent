@@ -399,42 +399,56 @@ return plans.map(p => {
   const newestAns = new Map(); for (const r of ansAll) { const k = r.prompt_id + '|' + r.engine; const o = newestAns.get(k); if (!o || String(r.checked_at || '') > String(o.checked_at || '')) newestAns.set(k, r); }
   const ownPages = (r) => { let c = []; try { c = JSON.parse(r.cited_json || '[]'); } catch (e) {} const u = (Array.isArray(c) ? c : []).filter(x => x && x.role === 'self' && x.url).map(x => String(x.url));
     return [...new Set(u.length ? u : String(r.our_urls || '').split(/\s+/).filter(Boolean))].slice(0, 6); };
-  const issueMap = new Map(); let claimsDropped = 0;
+  const issueMap = new Map(); let claimsDropped = 0; const droppedNow = new Set();   // review round 2 (N-M3): what the AI said again but our judge drops
   for (const r of [...newestAns.values()].filter(r => r.issues)) for (const it of String(r.issues).split(' | ').filter(Boolean)) {
-    const sp = AIC.split(it); const j = AIC.judge(sp, sheetNow); if (!j.keep) { claimsDropped++; continue; }
+    const sp = AIC.split(it); const j = AIC.judge(sp, sheetNow); if (!j.keep) { claimsDropped++; droppedNow.add(claimKey(it)); continue; }
     const k = claimKey(it); const cad = cadenceOf(r); const at = String(r.checked_at || p.checked_at || '');
-    const x = issueMap.get(k) || { text: it, claim: sp.claim, correct: sp.correct, engines: new Set(), engine_keys: new Set(), questions: new Set(), prompt_ids: new Set(), pages: new Set(), seen_at: '', cadence: 'weekly', markers: j.markers.map(m => m.text) };
-    x.engines.add(ENG[r.engine] || r.engine); x.engine_keys.add(r.engine); x.questions.add(r.prompt); x.prompt_ids.add(r.prompt_id); for (const u of ownPages(r)) x.pages.add(u);
+    const x = issueMap.get(k) || { text: it, claim: sp.claim, correct: sp.correct, engines: new Set(), engine_keys: new Set(), questions: new Set(), prompt_ids: new Set(), pairs: new Set(), pages: new Set(), seen_at: '', cadence: 'weekly', markers: j.markers.map(m => m.text) };
+    x.engines.add(ENG[r.engine] || r.engine); x.engine_keys.add(r.engine); x.questions.add(r.prompt); x.prompt_ids.add(r.prompt_id); x.pairs.add(r.prompt_id + '|' + r.engine); for (const u of ownPages(r)) x.pages.add(u);
     if (at > x.seen_at) x.seen_at = at; if (cad === 'monthly') x.cadence = 'monthly'; issueMap.set(k, x); }
   const fact_check0 = (() => { const mj = ajobs.filter(j => j.site_id === p.site_id); const an = ajobs.some((j, k) => j.site_id === p.site_id && aouts[k] && !aouts[k].error); return !mj.length || !an ? 'not_checked' : mj.every(j => j.facts_ok === false) ? 'no_facts' : 'checked'; })();
   const prevPer = ((p.previous || {}).perception || {});
   const prevIssues = new Set((prevPer.issues || []).map(x => claimKey(String(x.text || ''))));
   // CR1201 review M6: which (question, engine) this run asked AND the analyst read, by the question's stable id (the text for older claims)
   const askedRows = [...newestAns.values()].filter(r => !r.error && (AAD.analysed(r) || r._analysed));
-  const askedId = new Set(askedRows.map(r => String(r.prompt_id) + '|' + r.engine)), askedText = new Set(askedRows.map(r => String(r.prompt) + '|' + (ENG[r.engine] || r.engine)));
+  const askedBy = new Map(); for (const r of askedRows) { askedBy.set(String(r.prompt_id) + '|' + r.engine, r); askedBy.set('t:' + String(r.prompt) + '|' + (ENG[r.engine] || r.engine), r); }
   const issuesNow = [...issueMap.entries()].map(([k, x]) => ({ text: x.text, claim: x.claim, correct: x.correct, engines: [...x.engines], engine_keys: [...x.engine_keys], questions: [...x.questions].slice(0, 2), prompt_ids: [...x.prompt_ids].slice(0, 4),
-    seen_at: x.seen_at, cadence: x.cadence, next_ask: AIC.nextAsk(x.seen_at, x.cadence), markers: x.markers, pages: [...x.pages].slice(0, 6), new: !prevIssues.has(k), carried: false }));
-  // carried (review M2 / M6): last run's claims are carried whatever that run's fact check said (each is judged again with the facts now),
-  // until that engine answers that question again and the analyst reads it (ended: 'answered'), the question leaves the panel or the engine
-  // is removed ('retired'), no answer for 62 days ('expired') or the facts on file now say it or do not cover it ('facts'). Every ending is
-  // recorded (perception.closed), so the app never says "the newest answer no longer says it" for a claim nobody asked about again.
+    pairs: [...x.pairs].slice(0, 8), seen_at: x.seen_at, cadence: x.cadence, next_ask: AIC.nextAsk(x.seen_at, x.cadence), markers: x.markers, pages: [...x.pages].slice(0, 6), new: !prevIssues.has(k), carried: false }));
+  // carried (review M2 / M6, round 2): last run's claims are carried whatever that run's fact check said, until one of these, each recorded
+  // in perception.closed (no cap) so the app can end the step with the right words:
+  //   'facts'          the AI said it again in a newest answer this run, and our judge drops it with the facts now;
+  //   'answered'       every (question, engine) pair that SAID it and the panel still asks was answered again, read by the analyst, and none
+  //                    of those answers carries the claim's words (an answer that still carries them keeps it carried, seen again);
+  //   'retired'        none of the questions that said it is on the panel any more; 'engine_removed': none of the engines is configured;
+  //   'expired'        no newer answer could be read for 62 days.
   const claimPanelIds = new Set((p.prompts || []).map(q => String(q.prompt_id || ''))), claimPanelText = new Set((p.prompts || []).map(q => String(q.prompt || '')));
   const claimEng = new Set(p.engines || []); const claimEngName = new Set([...claimEng].map(e => ENG[e] || e));
   const closed = []; const nowT = Date.parse(String(p.checked_at || '')) || Date.now();
-  const closeAs = (x, reason) => { if (closed.length < 12) closed.push({ text: String(x.text), reason, at: String(p.checked_at || '') }); };
+  const closeAs = (x, reason) => { closed.push({ text: String(x.text), reason, at: String(p.checked_at || '') }); };
   const carriedIssues = (prevPer.issues || []).filter(x => x && x.text && !issueMap.has(claimKey(String(x.text)))).map(x => {
+    if (droppedNow.has(claimKey(String(x.text)))) { claimsDropped++; closeAs(x, 'facts'); return null; }
     const ids = (x.prompt_ids || []).map(String), eks = (x.engine_keys || []).map(String), qs = (x.questions || []).map(String), es = (x.engines || []).map(String);
-    const pairsId = ids.length && eks.length ? ids.flatMap(i => eks.map(e => i + '|' + e)) : [];
-    const pairsText = qs.flatMap(q => es.map(e => q + '|' + e));
-    const answered = fact_check0 === 'checked' && (pairsId.length ? pairsId.every(k => askedId.has(k)) : pairsText.length > 0 && pairsText.every(k => askedText.has(k)));
-    if (answered) { closeAs(x, 'answered'); return null; }
-    const live = (ids.length ? ids.some(i => claimPanelIds.has(i)) : qs.some(q => claimPanelText.has(q))) && (eks.length ? eks.some(e => claimEng.has(e)) : es.some(e => claimEngName.has(e)));
-    if (!live) { closeAs(x, 'retired'); return null; }
-    const seen = String(x.seen_at || (p.previous || {}).checked_at || '');
-    if (Date.parse(seen) && nowT - Date.parse(seen) > 62 * 864e5) { closeAs(x, 'expired'); return null; }
+    // the pairs that said it (stored since round 2); a claim from before: its questions x engines by text
+    const pairs = (x.pairs || []).length ? (x.pairs || []).map(v => { const i = String(v).lastIndexOf('|'); return { q: String(v).slice(0, i), e: String(v).slice(i + 1), id: String(v) }; })
+      : ids.length && eks.length ? ids.flatMap(q => eks.map(e => ({ q, e, id: q + '|' + e })))   // a claim stored in the first review round: its ids
+      : qs.flatMap(q => es.map(e => ({ q, e, id: 't:' + q + '|' + e, text: true })));
+    const qLive = (pr) => (pr.text ? claimPanelText.has(pr.q) : claimPanelIds.has(pr.q)), eLive = (pr) => (pr.text ? claimEngName.has(pr.e) : claimEng.has(pr.e));
+    if (!pairs.some(qLive)) { closeAs(x, 'retired'); return null; }
+    // review round 2 (N-M4): only the pairs the panel really asks: the brand question is never asked on AI Overview / Copilot
+    const brandQ = new Set((p.prompts || []).filter(q => q.kind === 'brand').flatMap(q => [String(q.prompt_id), String(q.prompt)]));
+    const askable = (pr) => !(brandQ.has(pr.q) && ['ai_overview', 'copilot', 'Google AI Overview', 'Copilot'].includes(pr.e));
+    const live = pairs.filter(pr => qLive(pr) && eLive(pr) && askable(pr));
+    if (!live.length) { closeAs(x, 'engine_removed'); return null; }
+    let seen = String(x.seen_at || (p.previous || {}).checked_at || '');
     const sp = AIC.split(String(x.text)); const j = AIC.judge(sp, sheetNow); if (!j.keep) { claimsDropped++; closeAs(x, 'facts'); return null; }
+    if (fact_check0 === 'checked' && live.every(pr => askedBy.has(pr.id))) {
+      const still = live.map(pr => askedBy.get(pr.id)).filter(r => j.markers.length && AIC.found(j.markers, AIC.pageText(String(r.answer_text || r._text || ''))).length);
+      if (!still.length) { closeAs(x, 'answered'); return null; }
+      seen = still.map(r => String(r.checked_at || '')).sort().pop() || seen;   // the answer still carries its words: seen again, still carried
+    }
+    if (Date.parse(seen) && nowT - Date.parse(seen) > 62 * 864e5) { closeAs(x, 'expired'); return null; }
     const cad = x.cadence === 'monthly' || x.cadence === 'weekly' ? x.cadence : 'monthly';
-    return { text: String(x.text), claim: sp.claim, correct: sp.correct, engines: es, engine_keys: eks, questions: qs.slice(0, 2), prompt_ids: ids.slice(0, 4),
+    return { text: String(x.text), claim: sp.claim, correct: sp.correct, engines: es, engine_keys: eks, questions: qs.slice(0, 2), prompt_ids: ids.slice(0, 4), pairs: (x.pairs || []).map(String).slice(0, 8),
       seen_at: seen, cadence: cad, next_ask: AIC.nextAsk(seen, cad), markers: j.markers.map(m => m.text), pages: (x.pages || []).map(String).slice(0, 6), new: false, carried: true }; }).filter(Boolean);
   // review L3: the carried claims are never cut by the cap (a cut one would end without an answer)
   const issues = [...issuesNow.slice(0, Math.max(5, 10 - carriedIssues.length)), ...carriedIssues.slice(0, 10)];

@@ -2,7 +2,7 @@
 // CR1201-CLAIM (2026-12-01): the engine's judge of a claim AI makes about the client, byte for byte, as an ES module for the app (ai-claims.ts wraps it).
 // Change the kit and run `python3 build_v4.py`; app/shared/src/ai-claims.parity.test.ts fails while this file is stale.
 
-export type AiClaimVerdict = 'absence' | 'supported' | 'contradiction' | 'unsure';
+export type AiClaimVerdict = 'unverified' | 'absence' | 'supported' | 'contradiction' | 'unsure';
 export type AiClaimFactLine = [label: string, value: string, kind: string];
 
 export interface AiClaimMarker {
@@ -52,9 +52,9 @@ export declare const AIC: {
   planInput(p: Record<string, unknown>): AiClaimSheetInput;
   planSheet(p: Record<string, unknown>): AiClaimSheet;
   placesIn(text: string): string[];
-  placeClaim(claim: string): string[] | null;
+  locationOf(claim: string): { places: string[]; hq: boolean } | null;
   judge(item: string | { claim: string; correct: string }, sheet: AiClaimSheet | AiClaimSheetInput): AiClaimJudgement;
-  isAbsence(correct: string): boolean;
+  quoted(correct: string, sheet: AiClaimSheet | AiClaimSheetInput): string[];
   supported(claim: string, sheet: AiClaimSheet | AiClaimSheetInput): string[] | null;
   markers(claim: string, sheet?: AiClaimSheet | AiClaimSheetInput | null): AiClaimMarker[];
   pageText(html: string): string;
