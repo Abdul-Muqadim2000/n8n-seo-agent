@@ -590,6 +590,43 @@ export const GUIDES = [
     keywords: ['robots.txt', 'llms.txt', 'gptbot', 'crawler', 'blocked', 'cloudflare', 'ai'],
   },
   {
+    // CR1201-CLAIM (client report 2026-12-01): an AI answer says something about the business that differs from its facts
+    id: 'ai-wrong-claim',
+    area: 'website',
+    title: 'Correct what AI says about you',
+    why: 'AI assistants describe your business from what they read: your own pages first, then your profiles and the directories that list you. An old number left on a page keeps coming back in their answers until the page changes and they read it again.',
+    where: 'Your website, then your profiles',
+    who: 'Whoever can edit the website and the company profiles',
+    minutes: 20,
+    vars: [V.domain],
+    steps: [
+      {
+        title: 'Find the old text on your website',
+        body: 'The step shows the words to look for and the page where we found them. Look on your home page, your about page and the service pages too: a number in a banner or a footer is easy to miss.',
+      },
+      {
+        title: 'Change it to the fact you gave us',
+        body: 'Write the right fact plainly, in a sentence an assistant can quote. Your business facts in Website settings are what we check the answers against, so keep them the same.',
+      },
+      {
+        title: 'Press "I\'ve done it, check now"',
+        body: 'We read the same pages again. The step turns Done when none of them says the old text, and we keep checking every day.',
+      },
+      {
+        title: 'Give the AI assistants time',
+        body: 'An answer changes only after the assistant reads your site again. The card says when the assistant is asked the same question again; some questions are asked once a month.',
+        note: 'If an assistant still says it two weeks after your website changed, it is reading it somewhere else: correct your Google Business Profile, LinkedIn and the directories that list you.',
+      },
+    ],
+    done: 'The step shows Done, and a newer AI answer to the same question no longer says it.',
+    trouble: [
+      { q: 'We changed the page but the step still says it is there', a: 'Clear your website cache or CDN, then check again. A page that shows the old text to visitors shows it to AI assistants too.' },
+      { q: 'The AI is right and our facts are old', a: 'Then correct your business facts in Website settings. The claim disappears from the list on the next reading.' },
+    ],
+    related: ['business-facts', 'business-profile', 'ai-crawler-access'],
+    keywords: ['ai', 'wrong', 'claim', 'correct', 'chatgpt', 'claude', 'facts', 'years', 'projects'],
+  },
+  {
     id: 'redirect-broken-page',
     area: 'website',
     title: 'Redirect a broken page that other websites link to',

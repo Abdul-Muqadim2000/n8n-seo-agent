@@ -79,6 +79,8 @@ import {
   rankBoardOf,
   rankSourcesOf,
   closeToPageOne,
+  aiAccuracyCard,
+  aiClaimSheet,
 } from '@seo/shared';
 import type { OrgRow, SiteRow } from '../db/schema';
 import { aiData, alertsData, backlinksData, contentData, ga4Now, gscNow, previousOfType, rankingsData, searchData, settingsData, technicalData } from './data';
@@ -548,7 +550,27 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
     pitched: x.links?.pitched ?? [],
     sources: x.ai.latest?.sources ?? [],
   };
+  // CR1201-CLAIM (client report 2026-12-01, issues 2 and 4): a claim AI makes about the business is judged again with the facts on file NOW
+  // (unknown or true: no card, without waiting for a run) and follows its step on the website (ai_claim:<words>: still on your page / waiting
+  // for the AI / other places); one card per claim, the "I've done it, check now" button when the claim has words a page can carry
+  let claimSheet: ReturnType<typeof aiClaimSheet> | null = null;
+  const sheetNow = () => (claimSheet ??= aiClaimSheet({ domain: site.domain, brandNames: site.brandNames, services: site.services, businessFacts: site.businessFacts, business: site.business, profile: x.content.profile as Record<string, unknown> | null }));
   for (const a of engine) {
+    if (a.source === 'ai_visibility' && a.type === 'accuracy') {
+      const card = aiAccuracyCard(a, sheetNow(), tasks, { domain: site.domain, businessName: site.brandNames.find((b) => !b.includes('.')) ?? '' });
+      if (card)
+        add({
+          id: engineRecId(a),
+          ...(card.taskKey ? { taskKey: card.taskKey } : {}),
+          category: 'ai',
+          priority: a.priority <= 1 ? 'high' : a.priority === 2 ? 'medium' : 'low',
+          title: card.title,
+          detail: card.detail,
+          evidence: 'from the ai visibility report',
+          action: { label: 'Open AI visibility', page: 'ai' },
+        }, { impact: a.priority <= 1 ? 5 : a.priority === 2 ? 3.5 : 2, confidence: 'rule', effort: 'session', basis: 'the ai visibility report put this first in its own list' });
+      continue;
+    }
     if (a.source === 'ai_visibility' && AI_PLACE_TYPES.has(a.type)) {
       const g = aiSourceItemGate(a, aiPlaceCtx);
       if (g.keep)
