@@ -542,6 +542,18 @@ const monitors = (t.monitors && typeof t.monitors === 'object') ? t.monitors : (
     else if (/^(false|0|no|off)$/i.test(String(ss).trim())) monitors.index_sitemap_submit = false;
     else throw new Error('index_sitemap_submit must be true or false');
   } }
+// CR1201-COV (build section 223): the owner's choice of topics for the AI questions, { pick: [ids], skip: [ids] } (or its JSON); ids ladder:<id> /
+// page:<label> / service:<label> / keyword:<label>, at most 20 picked and 40 left out. Stored as compact JSON; '' clears it; anything else is refused.
+{ const fp = monitors.ai_focus_pick;
+  if (fp !== undefined && fp !== null) {
+    if (fp === '' || (Array.isArray(fp) && !fp.length)) monitors.ai_focus_pick = '';
+    else { let v = fp; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { throw new Error('ai_focus_pick must be { "pick": [topic ids], "skip": [topic ids] }'); } }
+      if (Array.isArray(v)) v = { pick: v };
+      const ok = (a) => a === undefined || (Array.isArray(a) && a.every(x => typeof x === 'string' && /^(ladder|page|service|keyword):\S/.test(x.trim()) && x.trim().length <= 200));
+      if (!v || typeof v !== 'object' || !ok(v.pick) || !ok(v.skip) || (v.pick || []).length > 20 || (v.skip || []).length > 40) throw new Error('ai_focus_pick must be { "pick": [up to 20 topic ids], "skip": [up to 40 topic ids] }, each id ladder:, page:, service: or keyword:');
+      const uniq = (a) => [...new Set((a || []).map(x => x.trim()))];
+      const pick = uniq(v.pick); const skip = uniq(v.skip).filter(x => !pick.includes(x));
+      monitors.ai_focus_pick = pick.length || skip.length ? JSON.stringify({ pick, skip }) : ''; } } }
 // AIR (2026-11-06, docs/ai-ranking-2026-11-05/CONTRACTS.md §2 / §5, package P4): the AI-ranking mode (off / shadow / on) and its four flags, checked
 // by the one rule AIR reads them with (AIRF.validate): a bad value is refused with its reason and nothing is stored; '' clears a field (= off);
 // a field not given keeps the stored value (Monitor Row (Admin)). The normalised value is handed on, so the row stores 'shadow', not ' Shadow '.

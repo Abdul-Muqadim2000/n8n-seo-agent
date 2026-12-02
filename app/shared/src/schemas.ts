@@ -821,6 +821,14 @@ export const aiPromptDeleteSchema = z.object({ ids: z.array(z.string().trim().mi
  *  checks that a fresh quote exists and that the company's credits cover it). Only the literal true confirms. */
 export const aiPilotStartSchema = z.object({ confirm: z.boolean().default(false) });
 export type AiPilotStartInput = z.output<typeof aiPilotStartSchema>;
+
+/** CR1201-COV (2026-12-01): one choice on the AI visibility page's question coverage section (topic ids as the section lists them) */
+const aiTopicId = z.string().trim().min(3).max(200).regex(/^(ladder|page|service|keyword):\S/, 'Not a topic of your AI questions');
+export const aiCoverageActionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('instead'), topic: aiTopicId, donor: aiTopicId }),
+  z.object({ action: z.enum(['skip', 'unskip', 'unpick']), topic: aiTopicId }),
+]);
+export type AiCoverageActionInput = z.output<typeof aiCoverageActionSchema>;
 /** What the engine's quote callback (stage ai_pilot_quote) says, as the app shows it. */
 export interface AiPilotQuote {
   requestId: string | null;

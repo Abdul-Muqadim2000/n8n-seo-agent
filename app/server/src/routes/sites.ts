@@ -5,6 +5,7 @@ import {
   adminActionSchema,
   aiImportSchema,
   aiPilotStartSchema,
+  aiCoverageActionSchema,
   aiPromptDeleteSchema,
   createSiteSchema,
   LINK_IMPORT_COLUMNS,
@@ -60,6 +61,7 @@ import { engineIdIsOwn, purgeEngineHistory } from '../services/enginePurge';
 import { settingsDeclaredPart, syncSettingsCompetitors } from '../services/kiData';
 import { deleteAiPrompts, importAiReport } from '../services/aiWave2';
 import { aiPilotState, startAiPilot } from '../services/aiPilot';
+import { AiCoverageError, aiCoverageView, applyAiCoverage, type AiCoverageView } from '../services/aiCoverage';
 import { checkBingAccess } from '../services/bingCheck';
 
 export function toSite(s: SiteRow): Site {
@@ -588,6 +590,28 @@ export async function siteRoutes(app: FastifyInstance) {
     const r = await startAiPilot(org, user, site, confirm);
     await audit(req, site.orgId, { action: confirm ? 'site.ai_pilot_run' : 'site.ai_pilot_quote', target: { type: 'site', id: site.id, label: site.domain }, details: { requestId: r.requestId, ...(r.priceUsd != null ? { priceUsd: r.priceUsd } : {}) } });
     return { ok: true, requestId: r.requestId, confirm: r.confirm };
+  });
+
+  // ---------- CR1201-COV (client report 2026-12-01, issue 3): the AI visibility page's question coverage section (services/aiCoverage.ts) ----------
+  // Read by anyone who can see the website; a choice by admins and owners (it changes what the weekly AI check asks), audited with ids only.
+  app.get('/api/orgs/:orgId/sites/:siteId/ai/coverage', async (req): Promise<AiCoverageView | null> => {
+    const p = req.params as P;
+    const { site } = await siteAccess(req, p.orgId, p.siteId, 'viewer');
+    return aiCoverageView(site);
+  });
+  app.post('/api/orgs/:orgId/sites/:siteId/ai/coverage', { config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } }, async (req) => {
+    const p = req.params as P;
+    const { site } = await siteAccess(req, p.orgId, p.siteId, 'admin');
+    requireVerified(site);
+    const a = parse(aiCoverageActionSchema, req.body ?? {});
+    try {
+      const r = await applyAiCoverage(site, a);
+      await audit(req, site.orgId, { action: 'site.ai_coverage', target: { type: 'site', id: site.id, label: site.domain }, details: { choice: a.action, topic: a.topic, ...('donor' in a ? { donor: a.donor } : {}), retired: r.retired } });
+      return { ok: true, retired: r.retired };
+    } catch (e) {
+      if (e instanceof AiCoverageError) throw new HttpError(e.status, e.message, e.code);
+      throw e;
+    }
   });
 
   // W2-A: delete questions from the AI panel (bulk). The engine's Site Admin only switches questions off; a delete removes the rows of

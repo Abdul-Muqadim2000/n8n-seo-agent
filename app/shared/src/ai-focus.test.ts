@@ -59,9 +59,11 @@ describe('ai.ladder_not_measured', () => {
       aiFocus: { panelSize: 10, iso: 'GB', ownMarket: 'GB-en', ladders, services: [], keywords: [], questions, raisePrice: (n) => `about ${n * 3} more credits a month` } }).find((x) => x.code === 'ai.ladder_not_measured');
     expect(w).toBeTruthy();
     expect(w!.tone).toBe('info');
-    expect(w!.title).toContain('"bookkeeping for startups"');   // with no priority set, the newest ladder is measured first
-    expect(w!.body).toContain('12 questions would cover it too (about 36 more credits a month)');
-    expect(w!.accept?.change).toEqual({ kind: 'call', method: 'POST', path: '/api/orgs/o/sites/s/admin', body: { action: 'monitors', monitors: { aiPromptsMax: 12 } } });
+    // CR1201-COV: both ladders with no question are named (the quota used to call the newest one measured while nothing asked about it), and
+    // the bigger panel is the one whose own plan covers them both
+    expect(w!.title).toBe('Your AI questions do not cover "bookkeeping for startups" and "cloud cfo services" yet');
+    expect(w!.body).toContain('Choose which topics to measure, or add questions: 14 questions would cover them all (about 42 more credits a month).');
+    expect(w!.accept?.change).toEqual({ kind: 'call', method: 'POST', path: '/api/orgs/o/sites/s/admin', body: { action: 'monitors', monitors: { aiPromptsMax: 14 } } });
   });
 });
 

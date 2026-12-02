@@ -545,6 +545,8 @@ export const AUDIT_ACTIONS = {
   // W2-FIX (2026-10-23): the AI repeat pilot, priced first and run only on an explicit confirmation
   'site.ai_pilot_quote': { label: 'Asked for the price of the AI repeat pilot', category: 'websites' },
   'site.ai_pilot_run': { label: 'Confirmed and started the AI repeat pilot', category: 'websites' },
+  // CR1201-COV (2026-12-01): the owner's choice of which topics the AI questions measure
+  'site.ai_coverage': { label: 'Chose which topics the AI questions measure', category: 'websites' },
   'company.created': { label: 'Created the company', category: 'settings' },
   'company.updated': { label: 'Changed company details', category: 'settings' },
   'company.budget_changed': { label: 'Changed the platform spending guard', category: 'settings' },

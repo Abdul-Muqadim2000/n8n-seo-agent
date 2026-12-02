@@ -108,7 +108,9 @@ Object.assign(__row, { ai_claude_weekly: b('ai_claude_weekly', false),
   ai_demand_market: b('ai_demand_market', false) });
 // AI-FOCUS (2026-10-27): what the daily pulse asks (focus | all) and whether the panel follows the client's focus (off | '' = on) - kept as stored unless given
 Object.assign(__row, { ai_pulse_scope: has('ai_pulse_scope') ? (['focus', 'all'].includes(String(m.ai_pulse_scope).toLowerCase()) ? String(m.ai_pulse_scope).toLowerCase() : String(old.ai_pulse_scope || '')) : String(old.ai_pulse_scope || (old.site_id ? '' : 'focus')),
-  ai_focus_mode: has('ai_focus_mode') ? (String(m.ai_focus_mode).toLowerCase() === 'off' ? 'off' : '') : String(old.ai_focus_mode || '') });
+  ai_focus_mode: has('ai_focus_mode') ? (String(m.ai_focus_mode).toLowerCase() === 'off' ? 'off' : '') : String(old.ai_focus_mode || ''),
+  // CR1201-COV: the owner's topic choice (validated JSON from Admin Action; '' clears it = the automatic order) - kept as stored unless given
+  ai_focus_pick: m.ai_focus_pick !== undefined && m.ai_focus_pick !== null ? String(m.ai_focus_pick) : String(old.ai_focus_pick || '') });
 // Index coverage (2026-10-29): the daily index watch (empty = on) and its daily inspection cap (empty = 300), validated in Admin Action - kept as stored unless given
 Object.assign(__row, { index_watch: has('index_watch') ? (m.index_watch === true || /^(true|1|yes|on)$/i.test(String(m.index_watch))) : (old.index_watch === '' || old.index_watch == null ? null : !(old.index_watch === false || old.index_watch === 'false')),
   index_daily_cap: m.index_daily_cap === '' ? null : has('index_daily_cap') ? Math.min(1200, Math.max(20, parseInt(m.index_daily_cap, 10) || 300)) : (old.index_daily_cap === '' || old.index_daily_cap == null ? null : Number(old.index_daily_cap)) });

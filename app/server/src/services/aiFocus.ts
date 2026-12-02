@@ -34,11 +34,12 @@ export async function aiFocusCtx(site: SiteRow, prompts: readonly AiPromptRow[],
     settingsRow().catch(() => null),
   ]);
   const setOf = new Map(settings.map((r) => [r.ladder_id, r]));
-  const by = new Map<string, { id: string; head: string; status?: string; chosenBy?: string; createdAt?: string; rungs: string[] }>();
+  const by = new Map<string, { id: string; head: string; status?: string; chosenBy?: string; createdAt?: string; rungs: string[]; priority?: number }>();
   for (const r of ladders) {
     if (!r.ladder_id || !r.head_keyword) continue;
     const s = setOf.get(r.ladder_id);
-    const l = by.get(r.ladder_id) ?? { id: r.ladder_id, head: r.head_keyword, status: s?.status || 'active', chosenBy: s?.chosen_by || '', createdAt: s?.created_at || r.start_date || '', rungs: [] };
+    // CR1201-COV: the ladder's priority as the engine reads it (without it the app ranked a ladder last and named it "not covered" while it held 2 questions)
+    const l = by.get(r.ladder_id) ?? { id: r.ladder_id, head: r.head_keyword, status: s?.status || 'active', chosenBy: s?.chosen_by || '', createdAt: s?.created_at || r.start_date || '', rungs: [], ...(Number(s?.priority) > 0 ? { priority: Number(s?.priority) } : {}) };
     if (Number(r.rung) !== 4 && r.keyword) l.rungs.push(r.keyword);
     by.set(r.ladder_id, l);
   }
@@ -57,6 +58,7 @@ export async function aiFocusCtx(site: SiteRow, prompts: readonly AiPromptRow[],
     keywords: list(engine?.keywords),
     questions: prompts.map((p) => ({ ...p, pinned: p.pinned === true || String(p.pinned) === 'true' })),
     focusMode: String((m as unknown as Record<string, unknown> | undefined)?.ai_focus_mode ?? '') === 'off' ? 'off' : 'auto',
+    pick: String(m?.ai_focus_pick ?? ''),   // CR1201-COV: the owner's choice of topics
     raisePrice: (to: number) => {
       if (!cs) return '';
       const more = estimateAiPanelCost({ panel: to, engines: engines.length ? engines : undefined }).month.total - now;

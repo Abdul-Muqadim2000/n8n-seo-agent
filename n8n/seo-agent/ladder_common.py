@@ -250,6 +250,11 @@ MONITORS_COLS = [('site_id', 'string'), ('domain', 'string'), ('ai_visibility', 
                  # competitors the client may choose (1-5, empty = 5). Written and validated by Site Admin `monitors` only; "Track my site" carries
                  # them as stored. Run sync_tables.py BEFORE importing the workflows.
                  ('ki_mode', 'string'), ('ki_refresh', 'boolean'), ('ki_max_competitors', 'number')]
+# CR1201-COV (client report 2026-12-01, build section 223): the owner's choice of the topics the AI questions measure, JSON
+# { "pick": [topic ids], "skip": [topic ids] } (ids ladder:<id> | page:<label> | service:<label> | keyword:<label>; AIF.pickOf reads it).
+# Written by Site Admin `monitors` only (the app's AI question coverage section); "Track my site" carries it as stored; empty = the
+# automatic order. Run sync_tables.py BEFORE importing the workflows. (Its own line: the KI parity test reads the list's end above.)
+MONITORS_COLS = MONITORS_COLS + [('ai_focus_pick', 'string')]
 AI_PROMPTS_COLS = [('prompt_id', 'string'), ('site_id', 'string'), ('domain', 'string'), ('prompt', 'string'), ('kind', 'string'), ('topic', 'string'), ('keyword', 'string'), ('source', 'string'), ('status', 'string'), ('created_at', 'string'),
                    ('stage', 'string'), ('cluster', 'string'), ('volume', 'number'), ('origin', 'string'), ('updated_at', 'string'),
                    # G6 (2026-10-18): who asks it (buyer role), in which market (CC-lang), pinned by the owner (never retired by the writer),

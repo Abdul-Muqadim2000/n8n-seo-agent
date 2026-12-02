@@ -172,7 +172,7 @@ const planned = list.slice(0, CONFIG.max_sites_per_run).map(s => {
   const gsc28 = queries.filter(q => q.site_id === s.site_id && q.query && String(q.checked_at || q.period_end || '') >= since28.slice(0, 10)).map(q => ({ query: String(q.query), impressions: Number(q.impressions) || 0 }));
   const outCtx = FITR.ctx({ ...fit_input, keywords: [] });   // a tracked keyword is judged as a topic (it is no longer protected by being tracked)
   const focus = AIF.focusOf({ ladders: lrows, settings: settingsAll.filter(r => r.site_id === s.site_id || normD(r.domain) === s.domain), content_log: logAll.filter(r => r.site_id === s.site_id || normD(r.domain) === s.domain),
-    keywords: s.keywords || [], services: declared, gsc: gsc28, iso: isoOf(Number(s.location_code) || 2840), now: iso,
+    keywords: s.keywords || [], services: declared, gsc: gsc28, iso: isoOf(Number(s.location_code) || 2840), now: iso, pick: s.settings.focus_pick || '',   // CR1201-COV: the owner's topic choice
     out: (k) => { const g = fitGate(k, outCtx); return g.ok ? null : (g.detail || g.reason); } });
   const rec = (going || focusOff || !focus.topics.length) ? null : AIF.reconcile({ stored: promptRows.filter(p => p.site_id === s.site_id), focus, N: s.settings.prompts_max, now: iso, full: full_due,
     weeks: mineVis.length, own_market: ownMarket, markets: s.settings.markets.map(m => AIP.normMarket(m)).filter(Boolean), ladder_ids: [...new Set(lrowsAll.map(l => String(l.ladder_id || '')).filter(Boolean))] });
@@ -319,7 +319,7 @@ const planned = list.slice(0, CONFIG.max_sites_per_run).map(s => {
       const tp = focus.topics.map(z => ({ id: z.id, label: z.label, state: z.state, source: z.source, weight: z.weight, why: z.why, refs: z.refs.slice(0, 4) }));
       return { mode: 'auto', topics: tp, out: focus.out, propose_only: trigger.propose_only === true || String(trigger.propose_only) === 'true',
         write: stop || !rec ? [] : rec.write, retire: stop || !rec ? [] : rec.retire, updates: stop || !rec ? [] : rec.updates, owner_off_focus: rec ? rec.owner_off_focus : [], market_drift: rec ? rec.market_drift : [],
-        not_measured: rec ? rec.not_measured : [], raise_to: rec ? rec.raise_to : 0, provisional: rec ? rec.provisional : false, events: stop || !rec ? [] : rec.events, summary: stop || !rec ? '' : rec.summary,
+        not_measured: rec ? rec.not_measured : [], left_out: rec ? rec.left_out : [], chosen: rec ? rec.chosen : [], raise_to: rec ? rec.raise_to : 0, provisional: rec ? rec.provisional : false, events: stop || !rec ? [] : rec.events, summary: stop || !rec ? '' : rec.summary,
         quota: rec ? rec.quota : [], own_market: ownMarket, country_iso: isoOf(Number(s.location_code) || 2840),
         write_markets: [...new Set([ownMarket, ...s.settings.markets.map(m => AIP.normMarket(m)).filter(Boolean)])] }; })(),   /* new questions are written in the website's market and the extra ones the owner set, never a drifted one */ need_site_text: !stop && need > 0 && !topics.length && !s.business_name, gsc_questions,
     // G6: discovery runs in a run's first execution (it feeds the Prompt Writer); the database views, GA4 and the crawler check in its last
