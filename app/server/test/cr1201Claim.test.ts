@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AIC, aiClaimAlertKept, aiClaimSheet, deriveSiteTasks, type SiteTask } from '@seo/shared';
+import { AIC, aiClaimAlertNow, aiClaimSheetOf, deriveSiteTasks, type SiteTask } from '@seo/shared';
 import type { SiteRow } from '../src/db/schema';
 import { recommend, type SiteBundle } from '../src/services/recommendations';
 import { aiClaimsReading, claimPayloadAfter, runSiteTaskCheck } from '../src/services/siteTasks';
@@ -71,7 +71,7 @@ describe('CR1201-CLAIM: the accuracy cards on production data (issue 4 then issu
 
   it('the AI visibility reading keeps only the 18+ claim, with its words to look for', () => {
     const r = aiClaimsReading(site, visRow as never, [])!;
-    expect(r.final).toBe(true);
+    expect(r.listed).toHaveLength(2);   // both claims are listed: the Open edX one our judge drops ends as 'facts' if a step was ever stored for it
     expect(r.claims.map((c) => [c.claim, c.markers.map((m) => m.text), c.cadence])).toEqual([['ClientD has 18+ years of expertise, 550+ projects', ['18+ years', '550+ projects'], 'monthly']]);
     expect(aiClaimsReading(site, visRow as never, null)).toBeNull();   // the facts could not be read: no claim is judged, a stored step keeps its state
   });
@@ -108,11 +108,11 @@ describe('CR1201-CLAIM: the accuracy cards on production data (issue 4 then issu
     }
   });
 
-  it('the AI visibility page leaves out the run alert of the true claim and keeps the 18+ one (production alerts of 27 Nov)', () => {
-    const sheet = aiClaimSheet({ domain: site.domain, brandNames: site.brandNames, services: site.services, businessFacts: site.businessFacts, business: site.business });
-    expect(aiClaimAlertKept('AI states something wrong about you (Claude): ClientD offers Open edX services → Services listed do not include Open edX', sheet)).toBe(false);
-    expect(aiClaimAlertKept('AI states something wrong about you (Claude): ClientD has 18+ years of expertise, 550+ projects → A journey of 5 years with 100+ projects', sheet)).toBe(true);
-    expect(aiClaimAlertKept('1 of 59 AI answers is missing this time.', sheet)).toBe(true);
+  it('the AI visibility page turns the run alert of the true claim into an info line that says why, and keeps the 18+ one (production alerts of 27 Nov)', () => {
+    const sheet = aiClaimSheetOf(site, null, null);
+    expect(aiClaimAlertNow('AI states something wrong about you (Claude): ClientD offers Open edX services → Services listed do not include Open edX', sheet)?.text).toBe('No longer counted as wrong: AI said "ClientD offers Open edX services". Your facts on file now say it.');
+    expect(aiClaimAlertNow('AI states something wrong about you (Claude): ClientD has 18+ years of expertise, 550+ projects → A journey of 5 years with 100+ projects', sheet)).toBeNull();
+    expect(aiClaimAlertNow('1 of 59 AI answers is missing this time.', sheet)).toBeNull();
   });
 
   it('the step remembers when our check first found the pages clean, and forgets it when the words come back', () => {

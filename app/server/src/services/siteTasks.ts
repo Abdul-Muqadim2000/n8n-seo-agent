@@ -3,8 +3,10 @@ import type { FastifyRequest } from 'fastify';
 import {
   AIC,
   aiClaimCheckMessage,
-  aiClaimSheet,
+  aiClaimSheetOf,
+  aiClaimSheetUsed,
   aiClaimsOf,
+  type AiClaimEnd,
   type ProfileRow,
   INDEXING_MERGE_KEY,
   aiRankAddressCheck,
@@ -194,20 +196,22 @@ export async function engineReadings(org: Pick<OrgRow, 'id'>, site: SiteFacts, o
 type SiteFacts = Pick<SiteRow, 'id' | 'domain'> & Partial<Pick<SiteRow, 'country' | 'business' | 'businessFacts' | 'services' | 'brandNames'>>;
 
 /**
- * CR1201-CLAIM (client report 2026-12-01): the newest AI visibility reading's claims, judged again with the facts on file now (ai-claims.ts).
- * Null (a stored step keeps its state) when the facts or the reading could not be read. `final`: the reading asked again every question its
- * claims came from (a full run), or it carries a monthly claim it did not ask again (an engine from CR1201 on: its issues say their
- * cadence), so a stored claim it no longer lists has ended. An older weekly row did not ask the brand question: it ends nothing.
+ * CR1201-CLAIM (client report 2026-12-01): the newest AI visibility reading's claims, judged again with the facts on file now (ai-claims.ts,
+ * one sheet: aiClaimSheetOf). Null (a stored step keeps its state) when the facts or the reading could not be read. `ended`: the claims the
+ * engine closed and why (perception.closed: answered again without it, question retired, two months with no answer, facts); `listed`: every
+ * claim the reading lists (one our judge drops ends as 'facts'). A claim missing from a reading for no recorded reason ends nothing (review M2).
  */
 export function aiClaimsReading(site: SiteFacts, row: AiVisibilityRow | undefined, profiles: readonly ProfileRow[] | null): SiteTaskInputs['aiClaims'] {
   if (!row || profiles == null || site.businessFacts == null) return null;
   const per = safeJson<P>(s((row as unknown as P).perception_json), {});
   if (!per || !Object.keys(per).length) return null;
   const issues = arrOf(per.issues);
-  const sheet = aiClaimSheet({ domain: site.domain, brandNames: site.brandNames ?? [], services: site.services ?? [], businessFacts: site.businessFacts ?? '', business: site.business ?? '', profile: (profiles[0] as unknown as P) ?? null });
+  const sheet = aiClaimSheetOf({ domain: site.domain, brandNames: site.brandNames ?? [], services: site.services ?? [], businessFacts: site.businessFacts ?? '', country: site.country ?? '' }, (profiles[0] as unknown as P) ?? null, aiClaimSheetUsed(per));
   const checkedAt = s((row as unknown as P).checked_at);
-  const final = s((row as unknown as P).run_kind) === 'full' || issues.some((x) => s(x.cadence) !== '') || s(per.fact_check) === 'checked' && !issues.length && 'claims_dropped' in per;
-  return { checkedAt, final, claims: aiClaimsOf(issues, sheet, { checkedAt, domain: site.domain, businessName: (site.brandNames ?? []).find((b) => !b.includes('.')) ?? '' }) };
+  const keyOf = (t: unknown) => AIC.key(AIC.split(s(t)).claim);
+  const ended: Record<string, AiClaimEnd> = {};
+  for (const c of arrOf(per.closed)) if (['answered', 'retired', 'expired', 'facts'].includes(s(c.reason))) ended[keyOf(c.text)] = s(c.reason) as AiClaimEnd;
+  return { checkedAt, claims: aiClaimsOf(issues, sheet, { checkedAt, domain: site.domain, businessName: (site.brandNames ?? []).find((b) => !b.includes('.')) ?? '' }), ended, listed: issues.map((x) => keyOf(x.text)) };
 }
 
 /**

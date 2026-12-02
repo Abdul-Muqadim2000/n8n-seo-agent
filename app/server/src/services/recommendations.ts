@@ -80,7 +80,7 @@ import {
   rankSourcesOf,
   closeToPageOne,
   aiAccuracyCard,
-  aiClaimSheet,
+  aiClaimSheetOf,
 } from '@seo/shared';
 import type { OrgRow, SiteRow } from '../db/schema';
 import { aiData, alertsData, backlinksData, contentData, ga4Now, gscNow, previousOfType, rankingsData, searchData, settingsData, technicalData } from './data';
@@ -553,8 +553,8 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   // CR1201-CLAIM (client report 2026-12-01, issues 2 and 4): a claim AI makes about the business is judged again with the facts on file NOW
   // (unknown or true: no card, without waiting for a run) and follows its step on the website (ai_claim:<words>: still on your page / waiting
   // for the AI / other places); one card per claim, the "I've done it, check now" button when the claim has words a page can carry
-  let claimSheet: ReturnType<typeof aiClaimSheet> | null = null;
-  const sheetNow = () => (claimSheet ??= aiClaimSheet({ domain: site.domain, brandNames: site.brandNames, services: site.services, businessFacts: site.businessFacts, business: site.business, profile: x.content.profile as Record<string, unknown> | null }));
+  let claimSheet: ReturnType<typeof aiClaimSheetOf> | null = null;
+  const sheetNow = () => (claimSheet ??= aiClaimSheetOf(site, x.content.profile as Record<string, unknown> | null, x.ai.latest?.perception?.sheetUsed ?? null));
   for (const a of engine) {
     if (a.source === 'ai_visibility' && a.type === 'accuracy') {
       const card = aiAccuracyCard(a, sheetNow(), tasks, { domain: site.domain, businessName: site.brandNames.find((b) => !b.includes('.')) ?? '' });

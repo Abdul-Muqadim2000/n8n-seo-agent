@@ -31,7 +31,7 @@ import {
 import { aiExportTaskKey, aiRankAddressLabel, aiRankAddressNeed, aiRankGuideOf, aiRankLeverLabel, type AiRankStep } from './ai-rank';
 import { aiRankWhyPlain } from './ai-rank-client';
 import { clientText } from './client-copy';
-import { aiClaimStatus, type AiClaim, type AiClaimPhase } from './ai-claims';
+import { aiClaimEndText, aiClaimStatus, type AiClaim, type AiClaimEnd, type AiClaimPhase } from './ai-claims';
 import { duplicateStepGuide, duplicateStepWords, SEARCH_DUPLICATE_KINDS, type SearchDuplicateKind } from './search-duplicates';
 import { planRefusal, redirectPlan, type RedirectAdvice, type RedirectPlan } from './redirect-plan';
 
@@ -166,10 +166,10 @@ export interface SiteTaskInputs {
   aiRank?: { checkedAt: string; steps: AiRankStep[]; statusOf: Record<string, string> } | null;
   /** AIR: the monthly AI report uploads of a website in `on` mode: this month (yyyy-mm, UTC) and whether each of the two arrived */
   aiExport?: { month: string; bing: boolean; gsc: boolean; checkedAt: string } | null;
-  /** CR1201-CLAIM: the newest AI visibility reading's claims, judged with the facts on file now (only the kept ones). `final`: the reading
-   *  asked every question the claims came from (a full run, or an engine that carries a monthly claim it did not ask again), so a claim it
-   *  no longer lists has ended. Absent or null: not read (a stored step keeps its state). */
-  aiClaims?: { checkedAt: string; final: boolean; claims: AiClaim[] } | null;
+  /** CR1201-CLAIM: the newest AI visibility reading's claims, judged with the facts on file now (only the kept ones); `ended`: the step keys
+   *  the engine closed and why (perception.closed); `listed`: the step keys of every claim the reading lists (a listed claim our judge drops
+   *  ends as 'facts'). Absent or null: not read (a stored step keeps its state). */
+  aiClaims?: { checkedAt: string; claims: AiClaim[]; ended: Record<string, AiClaimEnd>; listed: string[] } | null;
 }
 
 /** One stored row (services/siteTasks.ts), in the shape this rule reads. */
@@ -312,7 +312,7 @@ function aiExportDraft(e: SiteTaskInputs['aiExport'], stored: StoredSiteTask[]):
 
 /**
  * CR1201-CLAIM: one step per kept claim whose words a website can carry ("18+ years"). Our own check of the client's pages decides done;
- * a claim the newest final reading no longer lists has ended (`gone`: done by that reading, whatever the pages say). A stored step the reading
+ * a claim ends only for a reason on record (`gone` = answered / retired / expired / facts: done, whatever the pages say). A stored step the reading
  * does not decide keeps its state. `cleanSince` (when our check first found the pages clean) is kept on the stored row by the server.
  */
 function aiClaimDrafts(a: SiteTaskInputs['aiClaims'], stored: StoredSiteTask[]): Draft[] {
@@ -327,12 +327,15 @@ function aiClaimDrafts(a: SiteTaskInputs['aiClaims'], stored: StoredSiteTask[]):
   }
   for (const st of mine) {
     if (seen.has(st.key)) continue;
-    const ended = !!a && a.final && a.checkedAt > st.createdAt;
+    // review M2 / M4: a stored claim ends only for a reason on record: the engine's (that engine answered that question again without it, the
+    // question was retired, two months with no answer) or our own judgement of the reading's claim with the facts on file now; otherwise it
+    // keeps its state (a weekly run that did not ask, a reading we could not read)
+    const why: AiClaimEnd | '' = a ? (a.ended[st.key] ?? (a.listed.includes(st.key) ? 'facts' : '')) : '';
     out.push({
       key: st.key,
       kind: 'ai_claim',
-      engine: ended ? { at: a!.checkedAt, ok: true, by: str(st.payload.cadence) === 'monthly' ? 'monthly' : 'weekly', message: 'The newest AI answer to this question no longer says it.' } : null,
-      payload: ended ? { ...st.payload, gone: true } : st.payload,
+      engine: why ? { at: a!.checkedAt, ok: true, by: str(st.payload.cadence) === 'monthly' ? 'monthly' : 'weekly', message: aiClaimEndText({ engines: strs(st.payload.engines) }, why) } : null,
+      payload: why ? { ...st.payload, gone: why } : st.payload,
     });
   }
   return out;
@@ -749,7 +752,7 @@ function doneDetail(d: Draft, domain: string): string {
     case 'ai_export':
       return "This month's AI reports are uploaded. The AI visibility page reads them beside our own checks.";
     case 'ai_claim':
-      return p.gone ? 'The newest AI answer to this question no longer says it.' : 'Your website no longer says it. AI answers change after the assistants read your site again.';
+      return str(p.gone) ? aiClaimEndText({ engines: strs(p.engines) }, (str(p.gone) === 'true' ? 'answered' : str(p.gone)) as AiClaimEnd) : 'Your website no longer says it. AI answers change after the assistants read your site again.';
     default: {
       const never: never = d.kind;
       return String(never);
@@ -1033,8 +1036,8 @@ export function deriveSiteTasks(inputs: SiteTaskInputs, stored: StoredSiteTask[]
     // R1: Google still sees the problem after a fix we saw (the engine's `fix_failed_at`): a reading that calls the step done (ours,
     // or an older reading of the engine kept on the row) cannot decide it while that holds; only Google's next reading can
     const googleSees = googleStillSees(d.payload) > 0 && !!d.engine && !d.engine.ok;
-    // CR1201-CLAIM: a claim the newest final reading no longer lists has ended, whatever our check of the pages found
-    const claimGone = d.kind === 'ai_claim' && d.payload.gone === true;
+    // CR1201-CLAIM: a claim that ended for a reason on record is done, whatever our check of the pages found
+    const claimGone = d.kind === 'ai_claim' && !!str(d.payload.gone);
     const decided = claimGone ? d.engine : indexStale ? own : googleSees ? newest([d.engine, s?.lastCheck?.ok ? null : s?.lastCheck]) : newest([d.engine, s?.lastCheck]);
     const lastDone = [s?.doneAt ?? null, d.engine?.ok ? d.engine.at : null, s?.lastCheck?.ok ? s.lastCheck.at : null].filter((x): x is string => !!x).sort().pop() ?? null;
     const done = !!decided?.ok;
@@ -1042,7 +1045,7 @@ export function deriveSiteTasks(inputs: SiteTaskInputs, stored: StoredSiteTask[]
     const reopened = !done && !!lastDone && !!decided && lastDone < decided.at && !(d.kind === 'index_links' && decided.by === 'index');
     const state: SiteTaskState = s?.skippedAt ? 'skipped' : done ? 'done' : 'todo';
     const shown = present(d, inputs.domain);
-    const claim = d.kind === 'ai_claim' ? aiClaimStatus(aiClaimOfPayload(d.key, d.payload), { state, lastCheck: decided, cleanSince: str(d.payload.cleanSince), gone: claimGone }) : null;
+    const claim = d.kind === 'ai_claim' ? aiClaimStatus(aiClaimOfPayload(d.key, d.payload), { state, lastCheck: decided, cleanSince: str(d.payload.cleanSince), gone: claimGone ? (str(d.payload.gone) === 'true' ? 'answered' : (str(d.payload.gone) as AiClaimEnd)) : '' }) : null;
     const searchBlocked =
       (d.kind === 'ai_crawlers' && ((d.payload.bots as { bot: string }[]) ?? []).some((b) => /^(googlebot|bingbot)$/i.test(b.bot))) ||
       // Index coverage: a step that keeps Google out of pages altogether (noindex, robots.txt, errors, a login) is important
