@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AIC, deriveSiteTasks, type SiteTask } from '@seo/shared';
+import { AIC, aiClaimAlertKept, aiClaimSheet, deriveSiteTasks, type SiteTask } from '@seo/shared';
 import type { SiteRow } from '../src/db/schema';
 import { recommend, type SiteBundle } from '../src/services/recommendations';
 import { aiClaimsReading, claimPayloadAfter, runSiteTaskCheck } from '../src/services/siteTasks';
@@ -106,6 +106,13 @@ describe('CR1201-CLAIM: the accuracy cards on production data (issue 4 then issu
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('the AI visibility page leaves out the run alert of the true claim and keeps the 18+ one (production alerts of 27 Nov)', () => {
+    const sheet = aiClaimSheet({ domain: site.domain, brandNames: site.brandNames, services: site.services, businessFacts: site.businessFacts, business: site.business });
+    expect(aiClaimAlertKept('AI states something wrong about you (Claude): ClientD offers Open edX services → Services listed do not include Open edX', sheet)).toBe(false);
+    expect(aiClaimAlertKept('AI states something wrong about you (Claude): ClientD has 18+ years of expertise, 550+ projects → A journey of 5 years with 100+ projects', sheet)).toBe(true);
+    expect(aiClaimAlertKept('1 of 59 AI answers is missing this time.', sheet)).toBe(true);
   });
 
   it('the step remembers when our check first found the pages clean, and forgets it when the words come back', () => {

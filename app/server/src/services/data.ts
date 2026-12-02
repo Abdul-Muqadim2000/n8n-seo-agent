@@ -105,6 +105,7 @@ import {
   type ProfileReadiness,
   type ProfileRow,
   AIC,
+  aiClaimAlertKept,
   aiClaimSheet,
   aiClaimsOf,
   type ProspectRow,
@@ -1477,6 +1478,13 @@ function perceptionNow(p: AiPerception | null, raw: P | null, site: SiteRow, pro
   return { ...p, issues };
 }
 
+/** CR1201-CLAIM: the run's alerts without the wrong-claim alerts the facts on file now no longer support. */
+function claimAlertsNow<R extends { alerts: string[]; alertItems: { text: string }[] }>(run: R, site: SiteRow, profile: ProfileRow | null): R {
+  if (!run.alerts.some((a) => a.startsWith('AI states something wrong about you'))) return run;
+  const sheet = aiClaimSheet({ domain: site.domain, brandNames: site.brandNames, services: site.services, businessFacts: site.businessFacts, business: site.business, profile: (profile as unknown as P) ?? null });
+  return { ...run, alerts: run.alerts.filter((a) => aiClaimAlertKept(a, sheet)), alertItems: run.alertItems.filter((a) => aiClaimAlertKept(a.text, sheet)) };
+}
+
 function toIndex(x: P | null): AiIndex | null {
   if (!x || !Object.keys(x).length) return null;
   const d = o(x.demand);
@@ -1709,7 +1717,8 @@ export async function aiData(org: OrgRow, site: SiteRow, opts: { answers?: boole
   // A6 (2026-10-23): the report's prose, grid and actions belong beside the latest run only when they were written for it
   const reportCurrent = !!(rp && last && reportIsFor(s(rp.run_id), report!.report.receivedAt, s(last.run_id), s(last.checked_at)));
   return {
-    runs: vis.map((r, i) => sovBusinessesOnly(toAiRun(r, compared[i], credits[i]), compCtx)),
+    // CR1201-CLAIM: a run's "AI states something wrong about you" alert for a claim the facts on file now say or do not cover is left out
+    runs: vis.map((r, i) => claimAlertsNow(sovBusinessesOnly(toAiRun(r, compared[i], credits[i]), compCtx), site, claimProfiles[0] ?? null)),
     latest,
     daily: aiDailySeries(days),
     promptsMax: monitorsNow ? monitorsNow.aiPromptsMax : null,

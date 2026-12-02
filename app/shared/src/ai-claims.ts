@@ -218,3 +218,10 @@ export function aiAccuracyCard(
   const st = task?.aiClaim ?? aiClaimStatus(c, null, now);
   return { title: `Correct what AI says: ${c.claim}`.slice(0, 160), detail: `${said} ${st.text}`, ...(task ? { taskKey: task.key } : {}), phase: st.phase };
 }
+
+/** The engine's alert for a new wrong claim ("AI states something wrong about you (Claude): <claim> → <fact>"): false when the claim is not
+ *  wrong against the facts on file now (the AI visibility page then leaves the alert out); any other alert is kept. */
+export function aiClaimAlertKept(text: string, sheet: AiClaimSheet): boolean {
+  const m = str(text).match(/^AI states something wrong about you \([^)]*\):\s*([\s\S]+)$/);
+  return !m || AIC.judge(m[1], sheet).keep;
+}
