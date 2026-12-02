@@ -141,15 +141,31 @@ describe('issue 2: the claim follows its step on the website', () => {
     expect(t.state).toBe('done');
     expect(t.aiClaim?.text).toBe('Your facts on file now say it or do not cover it, so it is not counted as wrong.');
   });
-  it('review M2 / M6: a retired question or two months of silence end it with that reason', () => {
-    for (const [why, text] of [['retired', 'The question that produced it is no longer asked, so we stopped following it.'], ['expired', 'No answer to this question for two months, so we stopped following it.']] as const) {
+  it('review M2 / M6 / round 2 N-L5: a retired question, a removed engine or two months without a newer answer end it with that reason', () => {
+    for (const [why, text] of [['retired', 'The question that produced it is no longer on your list of AI questions, so we stopped following it.'], ['engine_removed', 'Claude is no longer asked, so we stopped following it.'], ['expired', 'We could not read a newer answer to this question for two months, so we stopped following it.']] as const) {
       const tasks = deriveSiteTasks(reading('2026-12-04T01:03:00.000Z', [], { [key]: why }), [row({ payload: { claim: 'c', correct: 'd', engines: ['Claude'], markers: [{ kind: 'text', n: '', text: 'c' }] } })]);
       expect(tasks.find((x) => x.key === key)!.aiClaim?.text).toBe(text);
     }
   });
+  it('round 2 N-H1: an ending is durable: the next week without a reading keeps it ended; only a newer answer that says it again reopens it', () => {
+    const base = { lastCheck: { at: '2026-12-02T09:00:00.000Z', ok: false, by: 'daily' as const, message: 'Your website still says "18+ years" on /about.' }, payload: { claim: 'ClientD has 18+ years of expertise, 550+ projects', correct: 'A journey of 5 years with 100+ projects', engines: ['Claude'], cadence: 'monthly', markers: [{ kind: 'number', n: '18', noun: 'year', text: '18+ years' }] } };
+    // 4 Dec: the engine closes it (answered); the server writes the ending on the row (payload.gone / endedAt, lastCheck = that reading)
+    const t1 = deriveSiteTasks(reading('2026-12-04T01:03:00.000Z', [], { [key]: 'answered' }), [row(base)]).find((x) => x.key === key)!;
+    expect(t1.state).toBe('done');
+    const stored = row({ ...base, payload: { ...base.payload, gone: 'answered', endedAt: '2026-12-04T01:03:00.000Z' }, lastCheck: { at: '2026-12-04T01:03:00.000Z', ok: true, by: 'monthly', message: 'Claude answered this question again and no longer says it.' } });
+    // 11 Dec: the next weekly reading does not mention it: still ended (it reopened before round 2)
+    const t2 = deriveSiteTasks(reading('2026-12-11T01:03:00.000Z', []), [stored]).find((x) => x.key === key)!;
+    expect([t2.state, t2.aiClaim?.phase]).toEqual(['done', 'gone']);
+    // an older answer listed again (seen before the ending) does not reopen it
+    const t3 = deriveSiteTasks(reading('2026-12-11T01:03:00.000Z', [{ ...issue, seen_at: '2026-11-27T01:04:44.026Z' }]), [stored]).find((x) => x.key === key)!;
+    expect(t3.state).toBe('done');
+    // a NEWER answer says it again (1 Jan): reopened, to do
+    const t4 = deriveSiteTasks(reading('2027-01-01T01:03:00.000Z', [{ ...issue, seen_at: '2027-01-01T01:03:00.000Z' }]), [stored]).find((x) => x.key === key)!;
+    expect(t4.state).toBe('todo');
+  });
   it('alerts are never hidden silently: a standing claim keeps its alert, a claim the facts cover becomes an info line, an unplaceable one stays as stored', () => {
     expect(aiClaimAlertNow('AI states something wrong about you (Claude): ClientD has 18+ years of expertise, 550+ projects → A journey of 5 years with 100+ projects', sheet)).toBeNull();
-    expect(aiClaimAlertNow('AI states something wrong about you (Claude): ClientD offers Open edX services → Services listed do not include Open edX', sheet)).toEqual({ level: 'info', text: 'No longer counted as wrong: AI said "ClientD offers Open edX services". Your facts on file now say it.' });
+    expect(aiClaimAlertNow('AI states something wrong about you (Claude): ClientD offers Open edX services → Services listed do not include Open edX', sheet)).toEqual({ level: 'info', text: 'No longer counted as wrong: AI said "ClientD offers Open edX services". Nothing in your facts on file says otherwise.' });
     expect(aiClaimAlertNow('AI states something wrong about you (ChatGPT, Gemini): x', sheet)).toBeNull();
     expect(aiClaimAlertNow('wafeq.com gained 12 points', sheet)).toBeNull();
   });
