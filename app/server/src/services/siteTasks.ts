@@ -1,6 +1,11 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import {
+  AIC,
+  aiClaimCheckMessage,
+  aiClaimSheet,
+  aiClaimsOf,
+  type ProfileRow,
   INDEXING_MERGE_KEY,
   aiRankAddressCheck,
   aiRankAddressNeed,
@@ -114,9 +119,9 @@ export function mergeReadingOf(o: { logs: readonly ContentLogRow[]; ladders: rea
   return { pairs: searchDuplicatesOf(o).map((p) => ({ from: p.from, to: p.to, at: p.at, why: p.why, keyword: p.keyword, ...(p.also?.length ? { also: p.also } : {}), ...(p.improved ? { improved: true } : {}), ...(p.otherText ? { otherText: p.otherText, keepSearch: p.keepSearch ?? '' } : {}) })) };   // CR26 U1: a copy holding another search's text
 }
 
-export async function engineReadings(org: Pick<OrgRow, 'id'>, site: Pick<SiteRow, 'id' | 'domain'> & Partial<Pick<SiteRow, 'country'>>, opts: { mergeDone?: readonly { from: string; to: string }[] } = {}): Promise<SiteTaskInputs> {
+export async function engineReadings(org: Pick<OrgRow, 'id'>, site: SiteFacts, opts: { mergeDone?: readonly { from: string; to: string }[] } = {}): Promise<SiteTaskInputs> {
   const d = site.domain;
-  const [growth, vis, full, indexing, merges, air, served] = await Promise.all([
+  const [growth, vis, full, indexing, merges, air, served, profiles] = await Promise.all([
     siteRows<AiGrowthRow>('aiGrowth', d, { sortBy: 'checked_at:desc', max: 1 }).catch(() => [] as AiGrowthRow[]),
     siteRows<AiVisibilityRow>('aiVisibility', d, { sortBy: 'checked_at:desc', max: 10 }).catch(() => [] as AiVisibilityRow[]),
     db.query.reports.findFirst({
@@ -146,6 +151,8 @@ export async function engineReadings(org: Pick<OrgRow, 'id'>, site: Pick<SiteRow
     indexPageRows(d)
       .then((xs) => servedRedirectsOf({ index: xs }))
       .catch(() => null),
+    // CR1201-CLAIM: the business profile, a part of the facts a claim is judged with (null: not read, so no claim is judged this time)
+    'businessFacts' in site ? siteRows<ProfileRow>('profiles', d, { max: 5 }).catch(() => null) : Promise.resolve(null),
   ]);
   const g = growth[0];
   const inx = g ? ((safeJson<P>(s(g.submitted_json), {}).indexnow ?? {}) as P) : {};
@@ -179,7 +186,28 @@ export async function engineReadings(org: Pick<OrgRow, 'id'>, site: Pick<SiteRow
     served,
     aiRank: air.aiRank,
     aiExport: air.aiExport,
+    aiClaims: aiClaimsReading(site, vis[0], profiles),
   };
+}
+
+/** The facts a website's steps may judge with (a caller that holds the whole site row passes it; without the facts no claim is judged). */
+type SiteFacts = Pick<SiteRow, 'id' | 'domain'> & Partial<Pick<SiteRow, 'country' | 'business' | 'businessFacts' | 'services' | 'brandNames'>>;
+
+/**
+ * CR1201-CLAIM (client report 2026-12-01): the newest AI visibility reading's claims, judged again with the facts on file now (ai-claims.ts).
+ * Null (a stored step keeps its state) when the facts or the reading could not be read. `final`: the reading asked again every question its
+ * claims came from (a full run), or it carries a monthly claim it did not ask again (an engine from CR1201 on: its issues say their
+ * cadence), so a stored claim it no longer lists has ended. An older weekly row did not ask the brand question: it ends nothing.
+ */
+export function aiClaimsReading(site: SiteFacts, row: AiVisibilityRow | undefined, profiles: readonly ProfileRow[] | null): SiteTaskInputs['aiClaims'] {
+  if (!row || profiles == null || site.businessFacts == null) return null;
+  const per = safeJson<P>(s((row as unknown as P).perception_json), {});
+  if (!per || !Object.keys(per).length) return null;
+  const issues = arrOf(per.issues);
+  const sheet = aiClaimSheet({ domain: site.domain, brandNames: site.brandNames ?? [], services: site.services ?? [], businessFacts: site.businessFacts ?? '', business: site.business ?? '', profile: (profiles[0] as unknown as P) ?? null });
+  const checkedAt = s((row as unknown as P).checked_at);
+  const final = s((row as unknown as P).run_kind) === 'full' || issues.some((x) => s(x.cadence) !== '') || s(per.fact_check) === 'checked' && !issues.length && 'claims_dropped' in per;
+  return { checkedAt, final, claims: aiClaimsOf(issues, sheet, { checkedAt, domain: site.domain, businessName: (site.brandNames ?? []).find((b) => !b.includes('.')) ?? '' }) };
 }
 
 /**
@@ -806,6 +834,37 @@ async function fetchIndexPage(url: string): Promise<{ url: string; status: numbe
   return { url, status: r.status, finalUrl: r.finalUrl, redirectStatus: r.firstStatus ?? 0, text: r.text, xRobotsTag: r.headers?.['x-robots-tag'], contentType: String(r.headers?.['content-type'] ?? '') };
 }
 
+/** CR1201-CLAIM: the pages a claim's check reads: the home page, its about pages (links whose address or text says about / company / who we
+ *  are, at most 2), and the pages the AI cited (at most 4); the website's own host only, the safe fetcher, 8 pages at most. */
+const ABOUT_LINK = /<a\b[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>([\s\S]{0,200}?)<\/a>/gi;
+async function checkAiClaim(domain: string, payload: Record<string, unknown>): Promise<CheckOutcome> {
+  const markers = (Array.isArray(payload.markers) ? (payload.markers as Record<string, unknown>[]) : []).map((m) => ({ kind: (s(m.kind) || 'text') as 'number' | 'phone' | 'text', n: s(m.n), ...(m.noun ? { noun: s(m.noun) } : {}), text: s(m.text) })).filter((m) => m.text);
+  if (!markers.length) return { ok: false, reached: false, unsure: true, message: 'This claim has no words a website could carry, so there is nothing on your pages to check.' };
+  const home = `https://${cleanDomain(domain)}/`;
+  const first = await fetchIndexPage(home);
+  if (!first) return { ok: false, reached: false, message: `We could not open ${home} (no answer from the website).` };
+  if (first.status === 401 || first.status === 403 || first.status === 429 || challengePage(first)) return { ok: false, reached: false, unsure: true, message: `${home} answered ${first.status} to us (often a firewall), so we could not read it.` };
+  const about: string[] = [];
+  for (const m of first.text.matchAll(ABOUT_LINK)) {
+    const href = m[1].trim();
+    const text = m[2].replace(/<[^>]+>/g, ' ');
+    if (!/about|company|who[-\s]?we[-\s]?are|our[-\s]?story/i.test(href + ' ' + text)) continue;
+    const abs = /^https?:\/\//i.test(href) ? href : href.startsWith('/') ? `https://${cleanDomain(domain)}${href}` : '';
+    if (abs && onSite(abs, domain) && !about.includes(abs)) about.push(abs);
+    if (about.length >= 2) break;
+  }
+  const cited = (Array.isArray(payload.pages) ? payload.pages.map(String) : []).map((u) => u.replace(/^http:\/\//i, 'https://')).filter((u) => onSite(u, domain)).slice(0, 4);
+  const others = [...new Set([...about, ...cited])].filter((u) => shortPath(u) !== '/').slice(0, 7);
+  const answers = await fetchAllPages(others);
+  const pages = [{ url: home, a: first }, ...others.map((url, i) => ({ url, a: answers[i] }))].filter((x) => x.a && x.a.status === 200 && onSite(x.a.finalUrl || x.url, domain));
+  // a page whose visible text is near empty (a script-built page) says nothing either way: with no page read, we could not tell
+  const read = pages.map((x) => ({ path: shortPath(x.a!.finalUrl || x.url), text: AIC.pageText(x.a!.text) })).filter((x) => x.text.length >= 200);
+  if (!read.length) return { ok: false, reached: false, unsure: true, message: 'We could not read the text of your pages (they may be built in the browser), so we could not tell.' };
+  const found = read.flatMap((x) => AIC.found(markers, x.text).map((m) => ({ marker: m.text, path: x.path })));
+  const out = aiClaimCheckMessage(found, read.length);
+  return { ok: out.ok, reached: true, message: out.message };
+}
+
 /** The one check of a step's kind. An exhaustive switch: a kind added without its check does not compile (it used to fall through to the
  *  redirect check). */
 function checkOf(domain: string, kind: SiteTaskKind, payload: Record<string, unknown>, opts: { fresh?: boolean }): Promise<CheckOutcome> {
@@ -836,6 +895,8 @@ function checkOf(domain: string, kind: SiteTaskKind, payload: Record<string, unk
     }
     case 'ai_export':
       return checkAiExport(domain);
+    case 'ai_claim':
+      return checkAiClaim(domain, payload);
     default: {
       const never: never = kind;
       // a row of a kind this build does not know (written by a newer one): nothing is read and nothing recorded
@@ -959,14 +1020,28 @@ export function runSiteTaskCheck(domain: string, kind: SiteTaskKind, payload: Re
 
 // ---------------------------------------------------------------- writing a reading
 
-async function recordCheck(row: Pick<SiteTaskRow, 'id'>, out: CheckOutcome, by: SiteTaskCheckBy, who?: string): Promise<void> {
+async function recordCheck(row: Pick<SiteTaskRow, 'id'> & Partial<Pick<SiteTaskRow, 'kind' | 'payload'>>, out: CheckOutcome, by: SiteTaskCheckBy, who?: string): Promise<void> {
   const now = new Date();
   const check: SiteTaskCheck = { at: now.toISOString(), ok: out.ok, message: out.message, by, ...(who ? { who } : {}), ...(out.pairs ? { pairs: out.pairs } : {}), ...(out.ok && out.notNeeded ? { notNeeded: true } : {}) };
+  // CR1201-CLAIM: a claim step keeps when our check FIRST found the pages clean (a later answer that still says it, two weeks on, points to
+  // the other places AI reads); a check that finds the words again clears it
+  const claim = row.kind === 'ai_claim' && row.payload ? claimPayloadAfter(row.payload, out.ok, now) : null;
   await db
     .update(schema.siteTasks)
     // `done_at` keeps its stored value on a miss (never a stale copy read before the check started)
-    .set({ lastCheck: check, lastCheckAt: now, doneAt: out.ok ? now : sql`${schema.siteTasks.doneAt}`, missAt: null, updatedAt: now })
+    .set({ lastCheck: check, lastCheckAt: now, doneAt: out.ok ? now : sql`${schema.siteTasks.doneAt}`, missAt: null, updatedAt: now, ...(claim ? { payload: claim } : {}) })
     .where(eq(schema.siteTasks.id, row.id));
+}
+
+/** CR1201-CLAIM: the claim step's payload after one of our checks (null: unchanged). */
+export function claimPayloadAfter(payload: Record<string, unknown>, ok: boolean, now: Date): Record<string, unknown> | null {
+  const has = typeof payload.cleanSince === 'string' && payload.cleanSince !== '';
+  if (ok && !has) return { ...payload, cleanSince: now.toISOString() };
+  if (!ok && has) {
+    const { cleanSince: _drop, ...rest } = payload;
+    return rest;
+  }
+  return null;
 }
 
 /** The client's "I've done it, check now": runs the step's check on their website, stores it, writes the audit log, answers the step. */
@@ -1017,7 +1092,7 @@ export async function checkSiteTask(a: SiteAccess, req: FastifyRequest, body: un
   if (!out.reached && out.partial) throw new HttpError(409, out.message, 'site_partial');
   if (!out.reached && out.unsure) throw new HttpError(409, `We could not confirm it just now, so nothing changed. ${out.message}`, 'site_unsure');
   if (!out.reached) throw new HttpError(503, `Your website did not answer just now, so nothing changed. Try again in a minute. (${out.message})`, 'site_unreachable');
-  await recordCheck(row, out, 'you', a.user.name || a.user.email);
+  await recordCheck({ ...row, payload: p.payload }, out, 'you', a.user.name || a.user.email);
   if (p.kind === 'ai_rank') await handAddressToEngine(a.site.domain, p.payload, out, req.log);
   await audit(req, a.org.id, {
     action: 'site_task.checked',

@@ -62,6 +62,7 @@ def src(p):   # a Code node source with the shared snippets inlined
     s = s.replace('__AI_ANSWERS_COLS__', json.dumps([c for c, _ in AI_ANSWERS_COLS]))   # F2 (2026-10-23): AI Answer Rows / AI Analysed Rows write exactly the table's columns
     s = s.replace('/*__AI_MEASURE__*/', rd('code/_ai_measure.js').rstrip('\n')).replace('/*__AI_SENTIMENT__*/', rd('code/_ai_sentiment.js').rstrip('\n'))   # W2-E2 (2026-10-23): clustered intervals, 28-day window, declared share of voice, did an action work, owner rules (AVX); sentiment (SENT)
     s = s.replace('/*__AI_PANEL__*/', rd('code/_ai_panel.js').rstrip('\n'))   # G6 (2026-10-18): the AI question panel at scale (limits, markets, strata, chunks, the one cost formula)
+    s = s.replace('/*__AI_CLAIMS__*/', rd('code/_ai_claims.js').rstrip('\n'))   # CR1201-CLAIM (client report 2026-12-01): one judge of a claim AI makes about the client (AIC)
     s = s.replace('/*__AI_FOCUS__*/', rd('code/_ai_focus.js').rstrip('\n'))   # AI-FOCUS (2026-10-27, docs/ai-panel-focus-2026-10-27): the panel follows the client's focus (AIF)
     s = s.replace('/*__AI_W2E3__*/', rd('code/_ai_w2e3.js').rstrip('\n'))   # W2-E3 (2026-10-23): fan-out ranking gap, persona effect, demand, the owner's AI reports, the run's bookkeeping (AIX)
     s = s.replace('/*__SERP_CACHE__*/', rd('code/_serp_url.js').rstrip('\n') + '\n' + rd('code/_serp_cache.js').rstrip('\n'))   # SERP-GOTO (2026-11-08): SU travels with SC

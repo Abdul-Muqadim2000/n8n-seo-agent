@@ -1252,8 +1252,8 @@ for (const p of plans) {
   // fact on file, so a sheet with fewer than CONFIG.min_facts checkable facts switches the check OFF: the run then reports "not
   // checked" instead of "no wrong claims" (the website alone says nothing about a city, a service or a price).
   const sheet = [['Business name', p.business_name], ['Website', p.domain], ['Type', p.business_type], ['City', P.city], ['Region', P.region], ['Country', p.country], ['Address', P.street_address], ['Phone', P.phone], ['E-mail', P.public_email],
-    ['Price range', P.price_range], ['Areas served', P.service_areas], ['Opening hours', P.opening_hours], ['Services on the site', (p.services || []).join(', ')], ['Topics', (p.topics || []).join(', ')],
-    ['Accreditation', p.accreditation], ['Other facts', String(p.business_facts || '').slice(0, 900)], ['Other names', (p.brand_names || []).filter(b => !/\./.test(b)).join(', ')]].filter(([, v]) => v);
+    ['Price range', P.price_range], ['Areas served', P.service_areas], ['Opening hours', P.opening_hours], ['Services on the site', (p.services || []).join(', ')], ['Services the business says it sells', (p.declared_services || []).join(', ')], ['Topics', (p.topics || []).join(', ')],
+    ['Accreditation', p.accreditation], ['Other facts', String(p.business_facts || '').slice(0, 2000)]   /* CR1201-CLAIM: the whole business facts (SM.facts caps them at 2,000), never a silent cut at 900 */, ['Other names', (p.brand_names || []).filter(b => !/\./.test(b)).join(', ')]].filter(([, v]) => v);
   const CHECKABLE = ['City', 'Region', 'Country', 'Address', 'Phone', 'E-mail', 'Price range', 'Areas served', 'Opening hours', 'Services on the site', 'Accreditation', 'Other facts', 'Type'];
   // P34-3 (live 2026-10-12): two checkable entries were met by Country (the site's tracked market) and "Services on the site" (read off
   // the site by the site model) alone, so with an empty business profile the run still reported "no claim was wrong" about a

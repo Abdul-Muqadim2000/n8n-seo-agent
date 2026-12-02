@@ -15576,10 +15576,41 @@ def _tr28e_checks():
     _sz = {f: os.path.getsize(os.path.join(HERE0, 'workflows', f)) for f in ('SEO_Agent_v4.json', 'SEO_Agent_AI_Visibility.json', 'SEO_Agent_AI_Pulse.json', 'SEO_Agent_AI_Pilot.json')}
     assert all(v < 15_500_000 for v in _sz.values()), 'section 218: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
     am = [n for n in w['nodes'] if n['name'] == 'AI Metrics']
-    assert am and "(it.engines.length === 1 ? ' states this' : ' state this')" in am[0]['parameters']['jsCode'], 'section 218 (TR28 L2): one engine "state this" again'
+    # CR1201-CLAIM (section 222) rewrote the accuracy action in the past tense ("Claude said this on 27 Nov"): no singular / plural verb left to get wrong
+    assert am and ("(it.engines.length === 1 ? ' states this' : ' state this')" in am[0]['parameters']['jsCode'] or "who + ' said this'" in am[0]['parameters']['jsCode']), 'section 218 (TR28 L2): one engine "state this" again'
     print('TR28-E (section 218): labels AI answers use are never competitors (HEADING_WORDS); sizes ' + str(_sz))
 _tr28e_checks()
 # =============================================================================
+# 222. CR1201-CLAIM (client report 2026-12-01, devaicon.com issues 2 and 4; ~/seo-agent-secrets/client-reports-2026-12-01/HANDOFF_CLAIM.md):
+#      ONE judge of a claim AI makes about the client (AIC, v5/code/_ai_claims.js), inlined into Apply Analysis (every analyst "wrong" claim is
+#      judged before it is stored: unknown / true / no differing fact is dropped and counted on detail_json) and AI Metrics (issues from the
+#      newest answer of each question and engine, judged again against the facts now, a monthly claim carried until that engine answers that
+#      question again, alert only for a claim made this run, the action carries claim / correct / markers / pages / cadence / next_ask and
+#      says when the question is asked again). The app gets the kit byte for byte (ai_claims_app.py -> app/shared/src/ai-claims.generated.js;
+#      parity test ai-claims.parity.test.ts). Analyst Jobs: the whole business facts (no cut at 900) and the declared services on the sheet.
+#      Harness: scenarios_cr1201_claim.js (CR1201CLAIM1..). Accuracy set: harness/accuracy/ai_claims.json.
+# =============================================================================
+def _cr1201_claim_checks():
+    import json as _j222
+    import ai_claims_app
+    kit = _rd0('code/_ai_claims.js')
+    ai_claims_app.write_app_files(kit)
+    assert 'return { split, sheet, planSheet, judge, isAbsence,' in kit, 'section 222: the claim kit lost its exports'
+    d = _j222.load(open(os.path.join(HERE0, 'workflows', 'SEO_Agent_AI_Visibility.json'), encoding='utf-8'))
+    d = d[0] if isinstance(d, list) else d
+    code = {n['name']: ((n.get('parameters') or {}).get('jsCode') or '') for n in d['nodes']}
+    for name, needle in (('Apply Analysis', 'AIC.judge({ claim: String(w.claim), correct: String(w.correct || \'\') }, sheetOf(p))'), ('AI Metrics', 'const sheetNow = AIC.planSheet(p);'),
+                         ('AI Metrics', "issues.filter(x => x.new && !x.carried)"), ('Analyst Jobs', "String(p.business_facts || '').slice(0, 2000)")):
+        assert needle in code.get(name, ''), 'section 222: ' + name + ' lacks ' + needle
+        if name != 'Analyst Jobs':
+            assert code[name].count('const AIC = (() => {') == 1, 'section 222: ' + name + ' must inline the claim kit exactly once'
+    assert "declared_services: declared," in code.get('AI Plan', ''), 'section 222: AI Plan does not carry the declared services'
+    main = open(os.path.join(HERE0, 'workflows', 'SEO_Agent_v4.json'), encoding='utf-8').read()
+    assert 'const AIC = (() => {' not in main, 'section 222: the claim kit must not reach the main workflow (its size budget)'
+    _sz = {f: os.path.getsize(os.path.join(HERE0, 'workflows', f)) for f in ('SEO_Agent_v4.json', 'SEO_Agent_AI_Visibility.json')}
+    assert all(v < 15_500_000 for v in _sz.values()), 'section 222: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
+    print('CR1201-CLAIM (section 222): one claim judge (AIC) in Apply Analysis and AI Metrics, monthly claims carried, app copy written; sizes ' + str(_sz))
+_cr1201_claim_checks()
 # 223. AI QUESTION COVERAGE (CR1201-COV, client report 2026-12-01 issue 3, devaicon.com; private: ~/seo-agent-secrets/client-reports-2026-12-01/
 #      HANDOFF_COV.md): the Pipeline To-do "Your AI questions do not cover X and Y and 4 more yet" opened the AI page, where nothing named the
 #      topics, their questions or what to replace. The one rule (v5/code/_ai_focus.js, AIF) now takes the owner's choice of topics

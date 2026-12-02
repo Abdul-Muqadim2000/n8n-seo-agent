@@ -19855,6 +19855,7 @@ await require('./scenarios_tr28_g')({ H, run, mock, store, guard, reset, begin }
 await require('./scenarios_tr28_f')({ H, run, mock, store, guard, reset, begin });   // TR28F1.. (tester report 2026-11-28, agent F, section 219): redirect advice never loops (an improvement stored at a -2 copy is no "redirect this page there")
 await require('./scenarios_tr28_e')({ H, run, mock, store, guard, reset, begin });   // TR28E1-TR28E2 (tester report 2026-11-28, agent E, M15, section 218): labels AI answers use (engagement models, budget lines, governance terms) are never competitors; real businesses kept
 await require('./scenarios_tr28_i')({ H, run, mock, store, guard, reset, begin });   // TR28I1 (tester report 2026-11-28, integrator, H20): a search the research answers by getting listed is never a ladder page
+await require('./scenarios_cr1201_claim')({ H, run, mock, store, guard, reset, begin });   // CR1201CLAIM1-CR1201CLAIM4 (client report 2026-12-01, issues 2 and 4, section 222): one claim judge (AIC); unknown or true is never wrong; a monthly claim lives until that engine answers again
 await require('./scenarios_cr1201_cov')({ H, run, mock, store, guard, reset, begin });   // CR1201COV1-3 (client report 2026-12-01, issue 3, section 223): the owner chooses which topics the AI questions measure; covered = 2+ questions after the plan
 H.report();
 })();

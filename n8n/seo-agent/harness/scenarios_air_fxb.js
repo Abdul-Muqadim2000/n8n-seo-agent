@@ -171,7 +171,9 @@ module.exports = async (ctx) => {
       fs.writeFileSync(SNAP, J({ note: 'FX-B RB-6: the six monitor plan nodes and Site Admin (Admin Action + Monitor Row (Admin)) on fixtures_air seed air-fxb-mon, every site with NO ai_rank_* column, taken from the production base workflows (1a8bfbf0). Regenerate only for a deliberate change of these nodes for every site.', base: '1a8bfbf0', outputs: b }) + '\n'); console.log('   wrote ' + SNAP); }
     if (!fs.existsSync(SNAP)) check('(c) the snapshot exists (harness/air_golden/monitor_nodes_off.json)', false, 'missing');
     else { const S = JSON.parse(fs.readFileSync(SNAP, 'utf8')).outputs; const now = await monOutputs();
-      for (const k of Object.keys(S)) { const a = stripAirNull(stripRank(now[k])), b = S[k];
+      // CR1201-CLAIM (section 222): AI Plan also carries the client's declared services for the claim judge (a new key, the base's keys unchanged)
+      const stripClaim = (x) => Array.isArray(x) ? x.map(stripClaim) : (x && typeof x === 'object') ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'declared_services')) : x;
+      for (const k of Object.keys(S)) { const a = stripClaim(stripAirNull(stripRank(now[k]))), b = S[k];
         check('(c) ' + k + ': a site with no AI-ranking setting gets exactly the production base\'s output (only settings.rank all off, or the ai_rank_* columns as null, may be added)', J(a) === J(b) && !(a && a.thrown), firstDiff(a, b)); } }
     // (d) the F-37 / F-38 paths in AI Growth
     const SNAP2 = path.join(GOLD, 'ai_growth_off_paths.json');

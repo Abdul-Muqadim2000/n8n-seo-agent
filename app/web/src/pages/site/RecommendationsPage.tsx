@@ -49,7 +49,7 @@ export default function RecommendationsPage() {
 
 type BoardTab = 'todo' | 'waiting' | 'resolved' | 'dismissed';
 
-/** CR17-H: To do / Waiting for Google / Resolved / Dismissed. Resolved also lists what is no longer reported but no check confirmed. */
+/** CR17-H: To do / Waiting (for Google, or since CR1201 for the AI assistants) / Resolved / Dismissed. Resolved also lists what is no longer reported but no check confirmed. */
 function Board({ board, refetching }: { board: RecommendationBoard; refetching: boolean }) {
   const [tab, setTab] = useState<BoardTab>('todo');
   return (
@@ -59,7 +59,7 @@ function Board({ board, refetching }: { board: RecommendationBoard; refetching: 
           To do
         </Tab>
         <Tab value="waiting" count={board.waiting.length}>
-          Waiting for Google
+          Waiting
         </Tab>
         <Tab value="resolved" count={board.resolved.length}>
           Resolved
@@ -75,9 +75,9 @@ function Board({ board, refetching }: { board: RecommendationBoard; refetching: 
         <StateList
           items={board.waiting}
           icon={<Clock />}
-          title="Waiting for Google"
-          description="Done on your website; Google has not read the pages again yet. The daily index check looks every day and moves each one to Resolved when Google has it."
-          empty="Nothing is waiting for Google right now."
+          title="Waiting for Google or the AI assistants"
+          description="Done on your website; Google or the AI assistants have not read it again yet. Each one says when we look again, and moves to Resolved when they have it."
+          empty="Nothing is waiting right now."
         />
       </TabPanel>
       <TabPanel value="resolved" className="space-y-6">
