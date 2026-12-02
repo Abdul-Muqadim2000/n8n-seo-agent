@@ -29,8 +29,8 @@ module.exports = async (ctx) => {
   const plan = (o) => ({ site_id: site.sid, domain: site.dom, canonical_host: site.dom, country: 'United Arab Emirates', location_code: 2784, language_code: 'en', country_iso: 'AE', email: '', callback_url: '', request_id: '',
     on_demand: false, adhoc: false, business_name: site.name, business_type: 'Software Company', city: 'Sharjah', profile: { city: 'Sharjah', phone: '+971 50 000 0000', service_areas: 'Sharjah, Dubai, Abu Dhabi' },
     services: o.services || SVC_THEN, declared_services: o.declared || [], business_facts: o.facts || FACTS, accreditation: '', brand_names: [site.dom, site.name], competitors: [], configured_competitors: [], aliases: {},
-    topics: ['ai automation services'], engines: o.engines || ['chatgpt', 'gemini', 'perplexity'], prompts_max: 10, pulse: false, prompts: [{ prompt_id: 'qb', prompt: Q, kind: 'brand' }, { prompt_id: 'q1', prompt: 'Which companies build AI agents in Dubai?', kind: 'recommend' }],
-    full_due: !!o.full, run_kind: o.full ? 'full' : 'weekly', monthly_engines: o.full ? ['claude'] : [], carried: null, need_prompts: false, prompts_needed: 0, need_site_text: false, gsc_questions: [], discovery_due: false,
+    topics: ['ai automation services'], engines: o.engines || ['chatgpt', 'gemini', 'perplexity', 'claude'], prompts_max: 10, pulse: false, prompts: o.prompts || [{ prompt_id: 'qb', prompt: Q, kind: 'brand' }, { prompt_id: 'q1', prompt: 'Which companies build AI agents in Dubai?', kind: 'recommend' }],
+    full_due: !!o.full, run_kind: o.full ? 'full' : 'weekly', monthly_engines: ['claude'], carried: null, need_prompts: false, prompts_needed: 0, need_site_text: false, gsc_questions: [], discovery_due: false,
     volume_keywords: [], index_due: false, market_due: false, market_keyword: 'ai automation services', ga4_property_id: '', pulse_rows: [], key_paths: [], set_aside: [], set_aside_note: '',
     pulse_window: { from: day(7), to: NOW, days: 7 }, previous: o.previous || null, run_id: o.run_id || 'ai_cr1201', checked_at: o.at || NOW });
   const ans = (o) => ({ site_id: site.sid, domain: site.dom, run_id: o.run_id || 'ai_cr1201', checked_at: o.at || NOW, prompt_id: o.pid, prompt: o.prompt, kind: o.kind, topic: 'ai automation services', engine: o.engine,
@@ -42,9 +42,10 @@ module.exports = async (ctx) => {
   const PREV = { run_id: 'ai_20261127', checked_at: '2026-11-27T01:03:00.000Z', run_kind: 'full', perception: { fact_check: 'checked', issues: [
     { text: 'ClientD has 18+ years of expertise, 550+ projects → A journey of 5 years with 100+ projects', engines: ['Claude'], questions: [Q], new: true },
     { text: 'ClientD offers Open edX services → Services listed do not include Open edX', engines: ['Claude'], questions: [Q], new: true }] } };
-  const metrics = async (p, rows) => { reset(); mock('AI Plan', [{ json: p }]); mock('Apply Analysis', rows.map(r => ({ json: r })));
+  const metrics = async (p, rows, opt) => { reset(); mock('AI Plan', [{ json: p }]); mock('Apply Analysis', rows.map(r => ({ json: r })));
     mock('AI Requests', [{ json: { site_id: site.sid, engine: 'chatgpt' } }]); mock('Run AI Requests', [{ json: {} }]);
-    mock('Analyst Jobs', [{ json: { site_id: site.sid, ids: rows.map(r => r.prompt_id + '|' + r.engine), facts_ok: true } }]); mock('Answer Analyst', [{ json: { output: { answers: [], descriptors: [] } } }]);
+    if (opt && opt.notChecked) { mock('Analyst Jobs', [{ json: { skip: true } }]); mock('Answer Analyst', []); }
+    else { mock('Analyst Jobs', [{ json: { site_id: site.sid, ids: rows.map(r => r.prompt_id + '|' + r.engine), facts_ok: true } }]); mock('Answer Analyst', [{ json: { output: { answers: [], descriptors: [] } } }]); }
     mock('Load Link Outreach (AI)', [{ json: {} }]); mock('Load Monitors', [{ json: {} }]);
     return (await run('AI Metrics', store['Apply Analysis']))[0].json; };
   const weekRows = (o) => [ans({ pid: 'q1', prompt: 'Which companies build AI agents in Dubai?', kind: 'recommend', engine: 'chatgpt', ...o }), ans({ pid: 'q1', prompt: 'Which companies build AI agents in Dubai?', kind: 'recommend', engine: 'gemini', ...o }),
@@ -66,6 +67,12 @@ module.exports = async (ctx) => {
     check('production claim 1 (issue 2): "18+ years, 550+ projects" against "5 years, 100+ projects" is kept, markers 18+ years and 550+ projects', d1.keep && J(d1.markers.map(m => m.text)) === J(['18+ years', '550+ projects']), J(d1));
     check('a page that still says it is read as saying it; the corrected page is not', AIC.found(d1.markers, AIC.pageText('<h2>18+ <b>Years</b> of Expertise</h2><p>550+ Successful Projects</p>')).length === 2
       && AIC.found(d1.markers, AIC.pageText('<p>A journey of 5 years with 100+ projects</p><script>var x="18+ years"</script>')).length === 0);
+    const yr = AIC.markers('ClientD has operated since 2010-2024 with 550 projects', AIC.planSheet(plan({})));
+    check('review L1: a year range is never a phone marker, and a phone is matched as one run of its own digits', !yr.some(m => m.kind === 'phone')
+      && AIC.found([{ kind: 'phone', n: '97142223333', text: '+971 4 222 3333' }], AIC.pageText('<p>Call +971 4 222 3333</p>')).length === 1
+      && AIC.found([{ kind: 'phone', n: '97142223333', text: '+971 4 222 3333' }], AIC.pageText('<p>© 971422 and 23333 visitors</p>')).length === 0, J(yr));
+    check('review L5: opposite claims get two steps; a claim with no Latin letters gets a valid key', AIC.key('X has an office in Dubai') !== AIC.key('X does not have an office in Dubai')
+      && /^ai_claim:[a-z0-9-]+$/.test(AIC.key('ديفايكون لديها 18 سنة خبرة')) && AIC.key('ديفايكون لديها 18 سنة خبرة') !== AIC.key('ديفايكون لديها 5 سنوات'), J([AIC.key('X has an office in Dubai'), AIC.key('X does not have an office in Dubai'), AIC.key('ديفايكون لديها 18 سنة خبرة')]));
     check('the next ask: the monthly brand question of Fri 27 Nov is asked again on Fri 4 Dec; a weekly one a week later', AIC.nextAsk('2026-11-27T01:04:44Z', 'monthly') === '2026-12-04' && AIC.nextAsk('2026-11-20T01:04:44Z', 'weekly') === '2026-11-27');
   });
 
@@ -104,5 +111,29 @@ module.exports = async (ctx) => {
     const X2 = await metrics(p, [...weekRows({ full: true }), brand({ issues: PREV.perception.issues[0].text })]);
     const I = X2.perception.issues;
     check('Claude says it again: kept, not carried, not new (no second High alert), seen this run, the cited pages of that answer kept', I.length === 1 && !I[0].carried && !I[0].new && I[0].seen_at === NOW && I[0].pages.includes('https://client-d.example/whatwedo') && !X2.alerts.some(a => /wrong about you/.test(a.text)), J({ I, alerts: X2.alerts }));
+  });
+  await guard('CR1201CLAIM5 review round: carry, endings and dates', async () => {
+    reset(); const SN = 'CR1201CLAIM5 (review M2 M6 L3 L7) a carried claim survives a not-checked run, ends only for a reason on record (answered, retired), never cut by the cap, never a past date'; begin(SN); const check = mkCheck(SN);
+    const prevNew = { ...PREV, perception: { fact_check: 'not_checked', issues: [{ ...PREV.perception.issues[0], claim: 'ClientD has 18+ years of expertise, 550+ projects', correct: 'A journey of 5 years with 100+ projects', engine_keys: ['claude'], prompt_ids: ['qb'], seen_at: '2026-11-27T01:04:44.026Z', cadence: 'monthly', carried: true }] } };
+    const X1 = await metrics(plan({ previous: prevNew }), weekRows({}));
+    check('M2: the previous run was not checked: the claim is still carried', X1.perception.issues.length === 1 && X1.perception.issues[0].carried === true, J(X1.perception));
+    const X2 = await metrics(plan({ previous: prevNew }), weekRows({}), { notChecked: true });
+    check('M2: this run is not checked: still carried, nothing closed', X2.perception.issues.length === 1 && !(X2.perception.closed || []).length, J(X2.perception));
+    const X3 = await metrics(plan({ previous: prevNew, prompts: [{ prompt_id: 'q1', prompt: 'Which companies build AI agents in Dubai?', kind: 'recommend' }] }), weekRows({}));
+    check('M6: the brand question left the panel: closed as retired, not carried', !X3.perception.issues.length && J((X3.perception.closed || []).map(c => c.reason)) === J(['retired']), J(X3.perception.closed));
+    const X4 = await metrics(plan({ previous: prevNew, engines: ['chatgpt', 'gemini', 'perplexity'] }), weekRows({}));
+    check('M6: Claude was removed from the engines: closed as retired', !X4.perception.issues.length && (X4.perception.closed || [])[0].reason === 'retired', J(X4.perception.closed));
+    const reworded = { ...prevNew, perception: { ...prevNew.perception, issues: [{ ...prevNew.perception.issues[0], questions: ['What is ClientD and what does it do?'] }] } };
+    const X5 = await metrics(plan({ previous: reworded, full: true }), [...weekRows({ full: true }), ans({ pid: 'qb', prompt: Q, kind: 'brand', engine: 'claude', named: true, full: true, analysed: true })]);
+    check('M6: matched by the question id (the text was reworded): Claude answered qb again without it -> closed as answered', !X5.perception.issues.length && (X5.perception.closed || [])[0].reason === 'answered', J(X5.perception.closed));
+    const many = ['Dubai', 'Abu Dhabi', 'Riyadh', 'Doha', 'Muscat', 'Lahore', 'Karachi', 'London', 'Paris', 'Berlin', 'Cairo'].map(c => 'ClientD is based in ' + c + ' → City: Sharjah').join(' | ');
+    const X6 = await metrics(plan({ previous: prevNew }), [ans({ pid: 'q1', prompt: 'Which companies build AI agents in Dubai?', kind: 'recommend', engine: 'chatgpt', named: true, analysed: true, issues: many })]);
+    check('L3: eleven new claims do not push the carried one out', X6.perception.issues.some(i => i.carried) && X6.perception.issues.length >= 6, J(X6.perception.issues.map(i => i.text.slice(0, 30))));
+    const old = { ...prevNew, perception: { ...prevNew.perception, issues: [{ ...prevNew.perception.issues[0], seen_at: day(40), cadence: 'monthly' }] } };
+    const X7 = await metrics(plan({ previous: old }), weekRows({}));
+    const A7 = X7.actions.find(a => a.type === 'accuracy') || {};
+    check('L7: a next ask already past is never printed ("once a month." and no date)', /asked this question once a month\./.test(A7.why || '') && !/next on/.test(A7.why || ''), J(A7.why));
+    const X8 = await metrics(plan({ previous: { ...old, perception: { ...old.perception, issues: [{ ...old.perception.issues[0], seen_at: day(70) }] } } }), weekRows({}));
+    check('M6: no answer for more than 62 days: closed as expired', !X8.perception.issues.length && (X8.perception.closed || [])[0].reason === 'expired', J(X8.perception.closed));
   });
 };
