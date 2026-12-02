@@ -30,7 +30,7 @@ module.exports = async (ctx) => {
       KI_GAPS: ['gap_id', 'site_id', 'domain', 'market', 'type', 'keyword', 'cluster_id', 'competitor_domains_json', 'client_position', 'evidence_json', 'sample_note', 'action', 'action_target', 'credits', 'status', 'run_id', 'created_at', 'updated_at'] };
     check('KIW0-1 the four KI tables carry exactly the frozen columns (CONTRACTS.md §2)', Object.entries(FROZEN).every(([k, v]) => J(TC[k]) === J(v)), J(Object.keys(FROZEN).filter(k => J(TC[k]) !== J(FROZEN[k]))));
     const KIM = ['ki_mode', 'ki_refresh', 'ki_max_competitors'];
-    check('KIW0-1 seo_monitors ends with the three KI settings, right after the five AIR settings', J(TC.KI_MONITORS) === J(KIM) && J(TC.MONITORS.slice(-3)) === J(KIM) && TC.MONITORS[TC.MONITORS.length - 4] === 'ai_rank_brave', J(TC.MONITORS.slice(-6)));
+    check('KIW0-1 seo_monitors ends with the three KI settings, right after the five AIR settings', J(TC.KI_MONITORS) === J(KIM) && J(TC.MONITORS.slice(-3 - (TC.FOCUS_MONITORS || []).length, TC.MONITORS.length - (TC.FOCUS_MONITORS || []).length)) === J(KIM) && TC.MONITORS[TC.MONITORS.length - 4 - (TC.FOCUS_MONITORS || []).length] === 'ai_rank_brave' && J(TC.MONITORS.slice(TC.MONITORS.length - (TC.FOCUS_MONITORS || []).length)) === J(TC.FOCUS_MONITORS || [])   /* CR1201-COV (section 223): only ai_focus_pick follows the KI block */, J(TC.MONITORS.slice(-6)));
     const lc = rd('ladder_common.py');
     check('KIW0-1 table names and the sync_tables pairs (<NAME>_TABLE / <NAME>_COLS, so sync_tables.py adds a later column)',
       ["KI_RUNS_TABLE = 'seo_ki_runs'", "KI_COMP_TABLE = 'seo_ki_competitors'", "KI_KW_TABLE = 'seo_ki_keywords'", "KI_GAPS_TABLE = 'seo_ki_gaps'"].every(x => lc.includes(x)), '');

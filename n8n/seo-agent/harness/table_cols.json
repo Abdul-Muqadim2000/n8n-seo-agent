@@ -979,5 +979,8 @@
   "ki_mode",
   "ki_refresh",
   "ki_max_competitors"
+ ],
+ "FOCUS_MONITORS": [
+  "ai_focus_pick"
  ]
 }

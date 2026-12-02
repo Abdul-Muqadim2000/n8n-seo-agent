@@ -31,7 +31,11 @@ module.exports = async (ctx) => {
     mock('Load Monitors', items([{ ...W['Load Monitors'][0], ...(x.monitors || {}) }]));
     mock('Load AI Prompts', items(x.prompts || W['Load AI Prompts']));
     // the month's full run is done (so a scheduled start is a WEEKLY run whatever day the harness runs on)
-    mock('Load AI Visibility', items((W['Load AI Visibility'] || []).map((r, i, a) => ({ ...r, checked_at: day(2 + a.length - i), run_kind: i === a.length - 1 ? 'full' : r.run_kind }))));
+    // CR1201 (2026-12-02): on the 1st-3rd of a month, 3 days back is LAST month and the plan turned into the monthly full run (S202 / S203 failed
+    // on 1-2 Dec on unchanged code); the full run is kept in the current UTC month (its 1st, still the newest row)
+    const monthStart = new Date().toISOString().slice(0, 7) + '-01T00:00:00.000Z';
+    mock('Load AI Visibility', items((W['Load AI Visibility'] || []).map((r, i, a) => { const at = day(2 + a.length - i); const full = i === a.length - 1;
+      return { ...r, checked_at: full && String(at) < monthStart ? monthStart : at, run_kind: full ? 'full' : r.run_kind }; })));
     mock('Load AI Daily', items(x.daily || [])); mock('Load Cache (AI)', items([...(W['Load Cache (AI)'] || []), ...(x.cache || [])])); mock('Load Query History', items(x.queries || []));
     mock('Load AI Run Answers', items(x.runAnswers || []));
     if (x.trigger) mock('Manual Run', [{ json: x.trigger }]); else delete store['Manual Run'];
