@@ -126,7 +126,7 @@ export declare const AIF: {
   topicOf(p: AiFocusQuestion, topics: readonly AiFocusTopic[]): AiFocusTopic | null;
   reconcile(o: AiFocusReconcileInput): AiFocusReconcile;
   pickOf(v: unknown): AiFocusPick;
-  idMatch(z: AiFocusTopic, id: string): boolean;
+  idMatch(z: AiFocusTopic, id: string, iso?: string): boolean;
   instead(o: AiFocusReconcileInput, topicId: string): AiFocusInstead[];
   scopeOf(v: unknown): 'focus' | 'all';
   pulseKeeps(p: AiFocusQuestion, scope: unknown): boolean;
