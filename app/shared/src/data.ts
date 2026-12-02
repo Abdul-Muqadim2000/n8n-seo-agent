@@ -42,6 +42,9 @@ export interface MetricsPoint {
   queries: number;
   striking: number;
   alerts: string[];
+  /** LT-TR-F2 (latest week only): the report's alerts one per line (the engine's " | " list; a last one cut by its 500-character store left
+   *  out), each with what a newer reading of its page says since the report ('' = still stands). Absent: read `alerts`. */
+  alertItems?: { text: string; since: string }[];
 }
 
 export interface QueryPoint {
@@ -55,7 +58,8 @@ export interface QueryPoint {
   prevImpressions: number;
   prevPosition: number;
   page: string;
-  /** TR28-A (H4): one of the tracked keywords (shared trackedKeywordsOf: ladder searches + your list), the Overview's and Rankings' list */
+  /** TR28-A (H4): one of the tracked keywords (shared trackedKeywordsOf: ladder searches + your list), the Overview's and Rankings' list;
+   *  LT-A2: one row per tracked keyword and period (the keyword's own spelling, else the spelling of that search with most impressions) */
   tracked: boolean;
   /** live Google position (0 = not in the top 50, -1 = check failed / not checked) */
   serpPosition: number;
@@ -127,6 +131,9 @@ export interface EngineAction {
   receivedAt: string;
   /** API body of the run that carries the action out (snake_case, as n8n takes it) */
   apiBody: Record<string, unknown> | null;
+  /** LT-TR-F1: what a newer reading of the page this step names says since its report (the page is in Google now, the address redirects
+   *  now): the step is settled, never a step for today (Search & traffic only; absent elsewhere) */
+  since?: string;
   /** TR28-B (M12): the ladder a rank tracker step is about ('' / absent for other reports) */
   ladderId?: string;
 }
@@ -174,6 +181,9 @@ export interface SearchData {
   snapshot: TrackerSnapshot | null;
   metrics: MetricsPoint[];
   queries: QueryPoint[];
+  /** LT-A2 (launch test 2026-12-01): the one tracked-keyword count (shared trackedKeywordsOf), the Overview's and Rankings' figure; the
+   *  query table says how many of them Search Console showed. Absent from older servers. */
+  tracked?: { total: number; fromLadders: number; fromYourList: number };
   periods: string[];
   trends: TrendPoint[];
   /** G12: what to mark on the charts, pages published, audit fixes, Google updates, data breaks (oldest first) */

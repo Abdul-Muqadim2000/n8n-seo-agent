@@ -164,6 +164,8 @@ export interface LadderStatusInput {
   /** TR28-B (H6): the main keyword's newest check of any kind (an unreadable one, one taken before its page went live), so "not checked yet"
    *  is said only when it never was (headReadingWords) */
   headLast?: HeadCheck | null;
+  /** LT-TR-B1: the main keyword's checks, oldest first, each marked when taken before its page went live (noPositionReason reads them) */
+  headChecks?: RankPoint[] | null;
 }
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -205,7 +207,7 @@ export function ladderStatus(i: LadderStatusInput): { status: LadderStatus; stat
   // CR23-L: nothing planned or on its way while pages were left out: the ladder cannot climb further on its own plan (never "climbing" with
   // "Every page is written"); its page offers the ways forward
   const left = ladderLeft(i.pages);
-  const headWords = headReadingWords(head, i.headLast);
+  const headWords = headReadingWords(head, i.headLast, i.headChecks);
   if (left.exhausted)
     return {
       status: 'no_pages_left',
@@ -282,12 +284,17 @@ export function rankCheckNote(i: {
   gsc?: PageSearchConsole | null;
 }): string {
   const worked = i.history.filter((h) => h.position >= 0);
-  if (!worked.length) return '';
   const counted = countedReadings(i.history);
   const last = counted[counted.length - 1] ?? null;
   const domain = GOOGLE_DOMAINS[String(i.iso || '').toUpperCase()] ?? '';
   const where = i.country ? `Google ${i.country}${domain ? ` (${domain})` : ''}` : 'Google';
   if (!last) {
+    // LT-TR-B1: checks taken since the page went live that could not read Google's results are the reason, not the older pre-launch check
+    // (review: also when EVERY check was unreadable, so the note and the ladder's status always say the same thing)
+    const why = noPositionReason(i.history);
+    if (why?.kind === 'unreadable')
+      return `Our ${why.unread.length === 1 ? 'check' : 'checks'} since the page went live (${why.unread.map((h) => dayText(h.checkedAt)).join(', ')}) could not read Google's results for this search, so there is no position yet; the next weekly check on ${where}, desktop, not signed in, tries again.`;
+    if (!worked.length) return '';
     const before = worked[worked.length - 1];
     return `Our last check, on ${dayText(before.checkedAt)}, was taken before the page went live${i.publishedAt ? ` on ${dayText(i.publishedAt)}` : ''}, so it does not count; the next weekly check on ${where}, desktop, not signed in, is the first one that does.`;
   }
@@ -403,9 +410,11 @@ export interface HeadCheck {
 export const lastCheck = (history: readonly RankPoint[]): HeadCheck | null =>
   history.length ? [...history].sort((a, b) => a.checkedAt.localeCompare(b.checkedAt))[history.length - 1] : null;
 
-/** "at #7" / "not in the top 50 yet" / why there is no position yet, from the counted position and the newest check. Pure. */
-export function headReadingWords(head: number | null, last?: HeadCheck | null): string {
+/** "at #7" / "not in the top 50 yet" / why there is no position yet, from the counted position and the newest check (or, better, the whole
+ *  history: noPositionReason). Pure. */
+export function headReadingWords(head: number | null, last?: HeadCheck | null, history?: readonly RankPoint[] | null): string {
   if (head != null) return head > 0 ? `at #${head}` : 'not in the top 50 yet';
+  if (history) return noPositionReason(history)?.words ?? 'not checked yet';
   if (!last) return 'not checked yet';
   if (last.position < 0) return 'not known yet: the last check could not read Google\'s results for it, and the next check tries again';
   return 'not known yet: it was only checked before its page went live';
@@ -414,3 +423,38 @@ export function headReadingWords(head: number | null, last?: HeadCheck | null): 
 /** TR28-B (L1): what a ladder page's step is called, one rule for every screen and card: the head term's own page (rung 4) is "Main page",
  *  never "Rung 4"; a supporting page is "Rung 1" to "Rung 3" (the plan's levels: a short plan starts at rung 2). Pure. */
 export const ladderStepName = (rung: number): string => (Number(rung) >= 4 ? 'Main page' : `Rung ${Number(rung) || 1}`);
+
+// ---------- LT-TR-B1 (launch test 2026-12-01): why a page has no position, one rule for Rankings, the ladder page and the ladder status ----------
+// devaicon.com, "agentic ai development in uae": checked 6 and 8 Nov (before its page went live on 13 Nov 09:30), 13 Nov 01:13 (also before),
+// then 20 and 27 Nov (Google's results could not be read). Rankings showed a bare "-", the ladder's status said the last check could not read
+// Google's results, the note under the main keyword said its last check came before the page went live and the next one would be the first
+// to count, and the hero said "Not checked yet". One reading of the whole history now.
+
+export type NoPositionKind = 'never' | 'unreadable' | 'before_live';
+
+export interface NoPositionReason {
+  kind: NoPositionKind;
+  /** lower case, to follow "the main keyword is" / "Google position" ("not known yet: ...") */
+  words: string;
+  /** the checks taken since the page went live whose results could not be read (oldest first; 'unreadable' only) */
+  unread: RankPoint[];
+}
+
+/**
+ * Why a keyword has no counted position (null: it has one). The checks taken while the page was live decide: when there are some, none of them
+ * read Google's results; when every check came before the page went live, none counts yet; no check at all is "not checked yet". The history
+ * is the one the screens show, each check taken before the page went live marked (markBeforePublish). Pure.
+ */
+export function noPositionReason(history: readonly RankPoint[] | null | undefined): NoPositionReason | null {
+  const all = [...(history ?? [])].sort((a, b) => a.checkedAt.localeCompare(b.checkedAt));
+  if (countedReadings(all).length) return null;
+  if (!all.length) return { kind: 'never', words: 'not checked yet', unread: [] };
+  const since = all.filter((h) => !h.beforePublish);
+  if (since.length)
+    return {
+      kind: 'unreadable',
+      words: `not known yet: ${since.length === 1 ? 'the last check' : `the last ${since.length} checks`} could not read Google's results for it, and the next weekly check tries again`,
+      unread: since,
+    };
+  return { kind: 'before_live', words: 'not known yet: it was only checked before its page went live', unread: [] };
+}

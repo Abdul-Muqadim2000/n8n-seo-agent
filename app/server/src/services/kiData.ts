@@ -13,7 +13,8 @@ import {
   aiPanelSize,
   isClientRole,
   KI_APPROVE_MAX,
-  KI_STRIKING_WORDS,
+  CLOSE_TO_PAGE_ONE_TEXT,
+  closeToPageOneLine,
   kiGateWords,
   kiSourceWords,
   kiBrandTokens,
@@ -550,7 +551,12 @@ export async function kiForRecs(site: SiteRow): Promise<KiForRecs | null> {
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
-export function kiRecommendations(k: KiForRecs | null | undefined): { rec: Recommendation; score?: ScoreInput }[] {
+/**
+ * `closeToPageOne`: LT-A4 (launch test 2026-12-01) the website's count of searches close to page one (shared closeToPageOneCount over its
+ * Search Console rows), the Overview's figure. The quick-wins card states that count, not the keyword research table's own "Just off page
+ * one" (places 8 to 20, sized by the website), so the Recommendations never say "4" beside the Overview's "13". Absent: no card.
+ */
+export function kiRecommendations(k: KiForRecs | null | undefined, closeToPageOne?: number): { rec: Recommendation; score?: ScoreInput }[] {
   if (!k) return [];
   const out: { rec: Recommendation; score?: ScoreInput }[] = [];
   if (!k.confirmed)
@@ -566,23 +572,24 @@ export function kiRecommendations(k: KiForRecs | null | undefined): { rec: Recom
         action: { label: k.competitorsFound ? 'Choose competitors' : 'Find competitors', page: 'competitors' },
       },
     });
-  // FX-A (review CONSISTENCY M2): the count is the page's own "Just off page one" (kiQuickWin = the engine's striking flag on a search that fits)
-  if (k.quickWins > 0)
+  // LT-A4: the one "close to page one" count (shared closeToPageOne, the Overview's figure) and its one sentence; the card opens the
+  // Search and traffic page, whose "Close to page one" filter lists the same rows (before: the keyword research table's count, FX-A)
+  if (closeToPageOne != null && closeToPageOne > 0)
     out.push({
       rec: {
         id: 'ki:quick-wins',
         category: 'rankings',
         priority: 'high',
-        title: `${plural(k.quickWins, 'search', 'searches')} just off page one`,
-        detail: `Searches where your website already shows in ${KI_STRIKING_WORDS}. A better page for each is the shortest way to more visits.`,
-        action: { label: 'See them', page: 'keywords' },
+        title: closeToPageOneLine(closeToPageOne),
+        detail: `Searches at ${CLOSE_TO_PAGE_ONE_TEXT}. A better page for each is the shortest way to more visits.`,
+        action: { label: 'See them', page: 'search' },
       },
     });
   return out;
 }
 
-export function kiNeedsYou(k: KiForRecs | null | undefined): NeedsYouItem[] {
-  return kiRecommendations(k).map(({ rec }) => ({
+export function kiNeedsYou(k: KiForRecs | null | undefined, closeToPageOne?: number): NeedsYouItem[] {
+  return kiRecommendations(k, closeToPageOne).map(({ rec }) => ({
     id: rec.id,
     kind: 'ki' as const,
     severity: 'info' as const,

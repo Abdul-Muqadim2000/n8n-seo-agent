@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Check, Coins, Loader2, Mail } from 'lucide-react';
-import { formatCredits, GOALS, isInternalKey, keyLabel, PAGE_TYPES, readableDate, valueLabel, runOverdueMinutes, RUN_RESULT_GRACE_MINUTES, type ModeId, type Run, type RunCredits } from '@seo/shared';
+import { formatCredits, GOALS, inputValueLabel, isInternalKey, keyLabel, PAGE_TYPES, valueLabel, runOverdueMinutes, RUN_RESULT_GRACE_MINUTES, type ModeId, type Run, type RunCredits } from '@seo/shared';
 import { cn, fmtBytes } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Meter } from '@/components/ui/misc';
@@ -188,6 +188,14 @@ const INPUT_LABELS: Record<string, string> = {
   ladder: 'Keyword ladder',
   source: 'Started from',
   aiTarget: 'AI question',
+  // LT TR-H1 (launch test 2026-12-01): "Chosen by client_picked", "Ladder mode auto" on a run page; the values are words (inputValueLabel)
+  chosenBy: 'Keyword chosen by',
+  ladderMode: 'Pages are written',
+  ladderPrefs: 'Your choices',
+  pagesHeld: 'Pages wait for',
+  marketAck: 'Measured outside your market',
+  acknowledged: 'Went ahead despite',
+  timezone: 'Time zone',
 };
 
 const SOURCE_WORDS: Record<string, string> = {
@@ -238,9 +246,10 @@ export function inputRows(input: Record<string, unknown>): { label: string; valu
     else if (k === 'source' && typeof v === 'string') value = SOURCE_WORDS[v] ?? v.replace(/_/g, ' ');
     else if ((k === 'aiTarget' || k === 'ai_target') && v && typeof v === 'object' && !Array.isArray(v)) value = String((v as Record<string, unknown>).question ?? '') || 'yes';
     else if (typeof v === 'boolean') value = v ? 'Yes' : 'No';
-    else if (Array.isArray(v)) value = v.map(String).join(', ');
-    else if (typeof v === 'object') value = valueLabel(Object.values(v as Record<string, unknown>).filter((x) => typeof x === 'string' || typeof x === 'number'));
-    else value = <LongText text={readableDate(String(v))} />;
+    else if (k === 'acknowledged') value = inputValueLabel(k, v);
+    else if (Array.isArray(v)) value = v.map((x) => valueLabel(x)).join(', ');
+    else if (typeof v === 'object') value = inputValueLabel(k, v);
+    else value = <LongText text={inputValueLabel(k, v)} />;
     rows.push({ label, value });
   }
   return rows;

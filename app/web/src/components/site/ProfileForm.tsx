@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { z } from 'zod';
 import { toast } from 'sonner';
 import { BadgeCheck, Building2, CheckCircle2, Circle, MapPin, UserRound } from 'lucide-react';
-import { COUNTRIES, PROFILE_CHECKS, profileFields, profileFieldsChecked, splitBrandForm, type ProfileFields, type ProfileLike, type ProfileReadiness, type Run } from '@seo/shared';
+import { COUNTRIES, profileChecksFor, profileFields, profileLocationProblems, profileFieldsChecked, splitBrandForm, type ProfileFields, type ProfileLike, type ProfileReadiness, type Run } from '@seo/shared';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/feedback';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
@@ -82,9 +82,9 @@ export function isEmptyProfile(v: ProfileFields): boolean {
   );
 }
 
-/** The server's readiness checks (@seo/shared PROFILE_CHECKS), evaluated live while typing. */
+/** The server's readiness checks (@seo/shared profileChecksFor), evaluated live while typing. */
 export function profileChecks(v: ProfileValues): { label: string; done: boolean; why: string }[] {
-  return PROFILE_CHECKS.map((c) => ({ label: c.label, why: c.why, done: c.done(v as ProfileLike) }));
+  return profileChecksFor(v as ProfileLike).map((c) => ({ label: c.label, why: c.why, done: c.done(v as ProfileLike) }));
 }
 
 export function ProfileReadinessCard({ values, saved, className }: { values: ProfileValues; saved?: ProfileReadiness | null; className?: string }) {
@@ -195,6 +195,10 @@ export function ProfileForm({
   const errors = formState.errors;
   const [error, setErr] = useState<unknown>(null);
   const values = form.watch();
+  // LT TR-D3: a stored profile that already mixes two countries shows the save's own message on the field when it opens (read only: nothing
+  // is changed until the person saves)
+  const office = profileLocationProblems(values as Parameters<typeof profileLocationProblems>[0]);
+  const officeMsg = (path: string) => office.find((x) => x.path.join('.') === path)?.message;
 
   const submit = form.handleSubmit(async (v) => {
     setErr(null);
@@ -309,7 +313,7 @@ export function ProfileForm({
           <Field label="Category" optional hint="For example Accounting firm, Dental clinic, Software company." error={errors.businessType?.message}>
             {(p) => <Input {...p} {...register('businessType')} />}
           </Field>
-          <Field label="Phone" optional error={errors.phone?.message}>
+          <Field label="Phone" optional error={errors.phone?.message ?? officeMsg('phone')}>
             {(p) => <Input {...p} type="tel" autoComplete="tel" placeholder="+971 4 000 0000" {...register('phone')} />}
           </Field>
           <Field label="Public e-mail" optional error={errors.publicEmail?.message}>
@@ -332,10 +336,10 @@ export function ProfileForm({
           {(p) => <Input {...p} autoComplete="street-address" {...register('address.street')} />}
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="City" optional error={errors.address?.city?.message}>
+          <Field label="City" optional error={errors.address?.city?.message ?? officeMsg('address.city')}>
             {(p) => <Input {...p} autoComplete="address-level2" {...register('address.city')} />}
           </Field>
-          <Field label="Region or state" optional error={errors.address?.region?.message}>
+          <Field label="Region or state" optional error={errors.address?.region?.message ?? officeMsg('address.region')}>
             {(p) => <Input {...p} autoComplete="address-level1" {...register('address.region')} />}
           </Field>
           <Field label="Postal code" optional error={errors.address?.postalCode?.message}>

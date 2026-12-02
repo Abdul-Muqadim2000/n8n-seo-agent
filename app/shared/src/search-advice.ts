@@ -179,6 +179,22 @@ export function newQuery(q: QueryNumbers, fits: (query: string) => boolean = () 
 /** The plain words every screen uses next to the count. */
 export const CLOSE_TO_PAGE_ONE_TEXT = 'average position 4 to 20 in Search Console, shown at least 30 times in 28 days, not your brand';
 
+/**
+ * LT-A4 (launch test 2026-12-01): the one COUNT of searches close to page one, the Overview's "N close to page one": the rows of the latest
+ * Search Console period by the server's flag (searchQueryFlags: the rule above behind the advice gate), the rule itself on rows from an
+ * older server. Every card that states the count reads this (the Overview, the Recommendations card, the Pipeline's Needs you).
+ */
+export function closeToPageOneCount(d: { queries: readonly (QueryNumbers & { periodEnd: string; closeToPageOne?: boolean })[]; periods: readonly string[] }): number {
+  const period = d.periods[0];
+  if (!period) return 0;
+  return d.queries.filter((q) => q.periodEnd === period && (q.closeToPageOne ?? closeToPageOne(q))).length;
+}
+
+/** "13 keywords are close to page 1 of Google": the one sentence for the count (reports, Recommendations, Needs you). */
+export function closeToPageOneLine(n: number): string {
+  return `${n} ${n === 1 ? 'keyword is' : 'keywords are'} close to page 1 of Google`;
+}
+
 /** TR28-A (M9): a Google Trends change is a change only when Trends had enough data to compare; 'sparse' / 'unknown' rows store 0. */
 export function trendChangeOf(t: { direction?: string | null; changePct?: number | null }): number | null {
   const d = String(t.direction ?? '').trim().toLowerCase();

@@ -6,6 +6,7 @@
 import type { GoogleEventRow, IndexHistoryRow, IndexPageRow, IndexRunRow, UpdateImpactRow } from './tables';
 import { LRU } from './ladder-rules.generated.js';
 import { SP } from './site-pages.generated.js';
+import { fixPlurals } from './format';
 
 /** The engine's action classes (DESIGN §4) plus two the app derives for pages the engine files under `none` without being in search
  *  (fix wave 1, A3): `retry` (Google's inspection did not answer: never "in search", never "left out") and `review` (Google left the page
@@ -1307,7 +1308,8 @@ export function indexingNoteText(note: unknown): string {
     .replace(INDEX_ENGINE_FIGURES, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
-  return t || 'This website could not be checked today.';
+  // LT TR-H2 (launch test 2026-12-01): "told Bing ... about 1 page(s) today" (IX_Run_Rows.js) reads "about 1 page today"
+  return fixPlurals(t) || 'This website could not be checked today.';
 }
 /** N-app-6 / N12: the index_coverage callback's summary says the run could not check the website (`failed: true` or `checked: false`). */
 export const indexingReportFailed = (summary: unknown): boolean => {
@@ -2821,6 +2823,7 @@ export function withResultsSightings<R extends Partial<IndexPageRow>>(rows: read
       cause: '',
       action: 'none',
       evidence: 'results',
+      sighted_at: seen.at,   // LT review: when the results showed it (report-since.ts settles a report line only on a later sighting)
       dropped_at: '',
       ask_google: false,
       note: `Google showed this page at #${seen.position} for "${seen.keyword}" on ${day}, so it is in Google search. Google's own inspection${s(r.inspect_at) ? ` of ${s(r.inspect_at).slice(0, 10)}` : ''} still said "${s(r.coverage) || 'not indexed'}"; that reading can lag behind its results. We read it again on the next check.`,

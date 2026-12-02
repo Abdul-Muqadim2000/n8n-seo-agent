@@ -3,7 +3,7 @@
 // it real; otherwise it is greyed ("within noise" / "not tested") or replaced by the reason it was not compared. One component, so the
 // hero, the metric cards and the Overview tile cannot disagree. Kept small and data-driven for the later UX build-out.
 import { simplifyOn } from '@/lib/flags';
-import { aiChangeOf, compactNumber, type AiCompare, type AiCompareMetricKey, type AiRun } from '@seo/shared';
+import { aiChangeOf, aiRunQuestions, compactNumber, type AiCompare, type AiCompareMetricKey, type AiRun } from '@seo/shared';
 import { pct } from './format';
 import { ChangeVerdict } from '@/components/insight/verdict';
 
@@ -13,12 +13,26 @@ export const VERDICT_WORDS: Record<'real' | 'noise' | 'untested', string> = {
   untested: 'not tested',
 };
 
-/** The change of one figure against the previous comparable run, or nothing when the runs are not comparable. */
-export function AiDelta({ compare, metric, suffix = ' pts', digits = 1, upIsGood = true }: { compare: AiCompare | null | undefined; metric: AiCompareMetricKey; suffix?: string; digits?: number; upIsGood?: boolean }) {
+const REAL_WORDS = 'A test called this change real at 95%, against the previous comparable run.';
+
+/**
+ * The change of one figure against the previous comparable run, or nothing when the runs are not comparable. LT UX-9: `method` = what the
+ * screen already shows about the figure (its 95% range, the answers counted, the period; aiRateMethod), added to the "How we measured
+ * this" tip after the test's own words. Nothing is computed here.
+ */
+export function AiDelta({ compare, metric, suffix = ' pts', digits = 1, upIsGood = true, method }: { compare: AiCompare | null | undefined; metric: AiCompareMetricKey; suffix?: string; digits?: number; upIsGood?: boolean; method?: string | null }) {
   const c = aiChangeOf(compare, metric);
   if (c.verdict === 'none' || c.delta == null) return null;
+  const how = method ? `${method.replace(/\.$/, '')}.` : undefined;
   // UX-4: a plain verdict ("Up 10.0 pts", grey "No real change"); the test's words go into the method tip (simplify off: as before)
-  return <ChangeVerdict value={c.delta} suffix={suffix} digits={digits} upIsGood={upIsGood} test={c.verdict} legacyLabel={c.verdict === 'real' ? undefined : VERDICT_WORDS[c.verdict]} method={c.verdict === 'real' ? 'A test called this change real at 95%, against the previous comparable run.' : undefined} />;
+  return <ChangeVerdict value={c.delta} suffix={suffix} digits={digits} upIsGood={upIsGood} test={c.verdict} legacyLabel={c.verdict === 'real' ? undefined : VERDICT_WORDS[c.verdict]} method={c.verdict === 'real' ? (how ? `${REAL_WORDS} ${how}` : REAL_WORDS) : how} />;
+}
+
+/** LT UX-9: a rate's method in the page's own words: "95% range 3% to 9% · 205 answers, <period>", or the answers and period alone. */
+export function aiRateMethod(ci: readonly [number, number] | null | undefined, samples: number | null | undefined, period: string): string | null {
+  const n = Number(samples) || 0;
+  if (!ci && !n) return null;
+  return [ci ? `95% range ${pct(ci[0], 0)} to ${pct(ci[1], 0)}` : null, n ? `${compactNumber(n)} answers, ${period}` : null].filter(Boolean).join(' · ');
 }
 
 /** One sentence on what the change is measured against, or why there is none. */
@@ -50,10 +64,11 @@ export function aiHeadline(rate: number | null, compare: AiCompare | null | unde
  * UX-4: the "Named in answers" hint in plain words, and the method (95% range, answers counted, period) for its info tip. Same figures
  * and digits as the previous hint; nothing computed here.
  */
-export function aiNamedHint(L: Pick<AiRun, 'ciNamed' | 'mentionLo' | 'mentionHi' | 'samples' | 'answers' | 'prompts'>, period: string): { hint: string; method: string | null } {
-  const ci = L.ciNamed ? L.ciNamed : L.mentionLo != null && L.mentionHi != null ? [L.mentionLo, L.mentionHi] : null;
+export function aiNamedHint(L: Pick<AiRun, 'ciNamed' | 'mentionLo' | 'mentionHi' | 'samples' | 'answers' | 'prompts'> & { runKind?: string | null }, period: string, panelSize?: number | null): { hint: string; method: string | null } {
+  const ci: [number, number] | null = L.ciNamed ? L.ciNamed : L.mentionLo != null && L.mentionHi != null ? [L.mentionLo, L.mentionHi] : null;
   return {
-    hint: `of ${compactNumber(L.answers)} answers to ${L.prompts} questions`,
-    method: ci ? `95% range ${pct(ci[0], 0)} to ${pct(ci[1], 0)} · ${compactNumber(L.samples)} answers, ${period}` : null,
+    // LT-E2 (M27): the run's questions in the one wording (shared aiRunQuestions): "9 buyer questions and the brand question" on a full run
+    hint: `of ${compactNumber(L.answers)} answers to ${aiRunQuestions(L, panelSize).text}`,
+    method: ci ? aiRateMethod(ci, L.samples, period) : null,
   };
 }

@@ -61,7 +61,7 @@ describe('TR28-B H6: one reading of a ladder page on Rankings and the Pipeline',
     const b = buildLadders(src({ ladders: agRows, logs: agLogs, history: agHist }), { dated: [], cadenceRuns: [], rankNextAt: null }, { now: NOW });
     const card = b.cards.find((c) => c.id === 'lad_ag')!;
     expect(card.statusText).not.toMatch(/not checked yet/);
-    expect(card.statusText).toMatch(/the main keyword is not known yet: the last check could not read Google's results for it/);
+    expect(card.statusText).toMatch(/the main keyword is not known yet: the last 2 checks could not read Google's results for it/);   // LT-TR-B1: the checks since it went live
     const views = ladderPageViews(src({ ladders: agRows, logs: agLogs, history: agHist }), NOW);
     // Rankings shows this position now (it showed the 13 Nov 01:13 reading, "not in the top 50", taken before the page was live)
     expect(views.get('lad_ag|agentic ai development in uae')?.position).toBeNull();

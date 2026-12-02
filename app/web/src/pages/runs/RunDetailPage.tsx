@@ -283,7 +283,8 @@ export default function RunDetailPage() {
                   <IconTile size="xs">
                     <Inbox />
                   </IconTile>
-                  Submitted
+                  {/* LT TR-H1: "SUBMITTED" in capitals read like a raw status */}
+                  What you asked for
                 </h3>
                 <KeyValue items={inputRows(run.input as Record<string, unknown>)} />
               </div>

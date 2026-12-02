@@ -3,7 +3,8 @@
 // refuses a rate under a floor; these are the same formulas and the same floors, so the app never prints a figure more precise than the
 // engine measured it, and the settings page can say what each panel size and cadence buys BEFORE the owner pays for it.
 import { AI_DEFAULT_ENGINES, AI_ENGINES, AI_PROMPTS_MAX, AI_PULSE_ENGINES, aiPulseQuestions, type AiEngine } from './constants';
-import { AI_PANEL_LIMITS, aiPulsePerWeek } from './ai-panel';
+import { AI_NOT_ASKED_STATUSES, AI_PANEL_LIMITS, aiAskedSet, aiPulsePerWeek } from './ai-panel';
+import { plural } from './format';
 
 /** under this many answers a headline rate is a straw poll (engine: MIN_RATE_SAMPLES) */
 export const AI_MIN_RATE_SAMPLES = 12;
@@ -199,8 +200,31 @@ export function aiEnginesSummary(engines?: readonly string[] | null): { count: n
   const text = `${list.length} ${list.length === 1 ? 'engine' : 'engines'}: ${andList(weekly)}${weekly.length ? ' every week' : ''}${monthly.length ? `${weekly.length ? ', ' : ''}${andList(monthly)} once a month` : ''}`;
   return { count: list.length, weekly, monthly, text };
 }
-/** TR28-E (M27): the buyer questions a panel asks (switched on, not the brand question, which is asked once a month). */
-export const aiPanelQuestions = (prompts: readonly { status?: string; kind?: string }[]): number => prompts.filter((p) => p.status !== 'off' && !aiIsBrandQuestion(p)).length;
+/**
+ * TR28-E (M27), LT-E2: THE count of buyer questions a website's panel asks every week: the stored questions the engine asks (never a
+ * switched-off, refused, retired or proposed one) without the brand question (asked once a month), cut at the panel size `setting` the
+ * way the engine cuts it (aiAskedSet; the size includes the brand question, so a size of 10 asks 9 buyer questions). Without `setting`,
+ * every question that can be asked. The same figure as the latest run's panel (panel_json.size) when nothing changed since.
+ */
+export function aiPanelQuestions(prompts: readonly { promptId?: string; status?: string; kind?: string; source?: string; pinned?: boolean }[], setting?: number | null): number {
+  const live = prompts.filter((p) => !(AI_NOT_ASKED_STATUSES as readonly string[]).includes(String(p.status || 'active')));
+  if (!(setting != null && setting > 0)) return live.filter((p) => !aiIsBrandQuestion(p)).length;
+  const rows = live.map((p, i) => ({ promptId: String(i), status: String(p.status || 'active'), source: String(p.source ?? ''), pinned: p.pinned === true }));
+  const cut = aiAskedSet(rows, setting);
+  return live.filter((p, i) => cut.asked.has(String(i)) && !aiIsBrandQuestion(p)).length;
+}
+/**
+ * LT-E2: the questions one run asked, in words. A weekly run asks the buyer questions; the month's full run (and an on-demand check) asks
+ * the brand question too, so its question count is one more. `panelSize` = that run's own panel (panel_json.size: buyer questions only),
+ * when known. "9 buyer questions and the brand question", never a bare "10 questions" beside "9 buyer questions".
+ */
+export function aiRunQuestions(run: { prompts: number; runKind?: string | null }, panelSize?: number | null): { buyer: number; brand: boolean; text: string } {
+  const n = Math.max(0, Number(run.prompts) || 0);
+  const withBrand = run.runKind === 'full' || run.runKind === 'on_demand';
+  const buyer = panelSize != null && panelSize > 0 ? Math.min(panelSize, n || panelSize) : Math.max(0, n - (withBrand && n > 1 ? 1 : 0));
+  const brand = n > buyer;
+  return { buyer, brand, text: `${plural(buyer, 'buyer question')}${brand ? ' and the brand question' : ''}` };
+}
 /**
  * TR28-E (M27): how the daily pulse asks a panel of `questions` buyer questions, in words: every question each morning up to 49, a rotating
  * sample above that (the engine's automatic rule, AI_PANEL_LIMITS.full_pulse_max_panel). Never "above 50 questions" for a 10-question panel.

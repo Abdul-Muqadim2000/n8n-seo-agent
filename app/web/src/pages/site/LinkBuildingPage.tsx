@@ -3,7 +3,7 @@
 // mailbox, a few a day, stopping at the first reply. Then the replies, the listings to add by hand, redirects, and what won links did.
 import { useState } from 'react';
 import { CalendarClock, FlaskConical, Handshake, Mail, MessageSquareReply, Search, Target, Trophy } from 'lucide-react';
-import { formatPercent, type LinkBuildingData } from '@seo/shared';
+import { formatPercent, pitchesWaitingText, type LinkBuildingData } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { paths } from '@/lib/paths';
 import { useLinkBuilding } from '@/lib/queries';
@@ -100,12 +100,15 @@ function LinkBuilding({ d, onRun }: { d: LinkBuildingData; onRun?: () => void })
   const linked = d.listings.filter((l) => l.status === 'linked').length;
   const pitches = (n: number) => plural(n, 'pitch', 'pitches');
 
+  // LT-G4: "waiting" is one rule on every page (shared pitchesWaitingText over the one link status): ready to approve AND held for your edit
+  const waiting = pitchesWaitingText(d.counts);
+  const waitingN = d.counts.toReview + d.counts.needsEdit;
   const title = k.wonMonth
-    ? `${plural(k.wonMonth, 'link')} won this month${counts.drafted ? ` (${pitches(counts.drafted)} ready for you)` : ''}`
+    ? `${plural(k.wonMonth, 'link')} won this month${waitingN ? ` (${pitches(waitingN)} waiting for you)` : ''}`
     : toAnswer
       ? `${plural(toAnswer, 'reply', 'replies')} to answer`
-      : counts.drafted
-        ? `${pitches(counts.drafted)} ready for your approval`
+      : waiting
+        ? waiting
         : running.length
           ? `${plural(running.length, 'conversation')} in progress`
           : d.lastRun
@@ -121,6 +124,8 @@ function LinkBuilding({ d, onRun }: { d: LinkBuildingData; onRun?: () => void })
         ? { title: `Answer ${plural(toAnswer, 'reply', 'replies')} while the conversation is fresh`, action: <HeroJump to="replies">Go to the replies</HeroJump> }
         : counts.drafted
           ? { title: `Read and approve ${pitches(counts.drafted)}`, action: <HeroJump to="ready">Review the pitches</HeroJump> }
+          : counts.needsEdit
+            ? { title: `Edit ${pitches(counts.needsEdit)} so ${counts.needsEdit === 1 ? 'it' : 'they'} can go out`, action: <HeroJump to="ready">See the pitches</HeroJump> }
           : toList
             ? { title: `Add yourself to ${plural(toList, 'listing')} worth being on`, action: <HeroJump to="listings">See the listings</HeroJump> }
             : d.redirects.length

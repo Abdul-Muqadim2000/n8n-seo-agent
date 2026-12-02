@@ -7,6 +7,7 @@
 // Pure: no imports with side effects, usable in the server, the web and tests.
 import { AI_RANK_SCORE_LINE, aiRankWhyPlain } from './ai-rank-client';
 import { replaceSpaced, trimEndMatching } from './linear-text';
+import { fixPlurals } from './format';
 
 /** One forbidden pattern: an internal shape that must never reach a client. */
 export interface ClientCopyRule {
@@ -32,6 +33,7 @@ export const CLIENT_COPY_FORBIDDEN: readonly ClientCopyRule[] = [
   { id: 'object', re: /\[object Object\]|\bundefined\b|\bNaN\b/, what: 'a value that was never filled in' },
   { id: 'money', re: /(?:US)?\$\s?\d/, what: 'a dollar figure' },
   { id: 'arrow', re: /→/, what: 'an arrow (write "then")' },
+  { id: 'plural_s', re: /\b[A-Za-z]+\(s\)/, what: 'a "word(s)" plural (LT TR-H2: the count decides the word)' },
   { id: 'dash', re: /[—–]/, what: 'an em or en dash (owner copy rule)' },
   { id: 'curly', re: /[‘’“”]/, what: 'a curly quote (owner copy rule)' },
   { id: 'ellipsis', re: /…|\.\.\./, what: 'an ellipsis (owner copy rule)' },
@@ -93,7 +95,8 @@ export function clientText(v: unknown, opts: { lever?: string } = {}): string {
   t = replaceSpaced(t, /…|\.\.\./g, '*', '*', ' ')
     .replace(/\[object Object\]|\bundefined\b|\bNaN\b/g, '')
     .replace(/\(\s*\)/g, '');
-  return replaceSpaced(t, /[,.;:]/g, '+', '', (m) => m[0])
+  // LT TR-H2 (launch test 2026-12-01): "1 page(s)", "2 question(s) on 1 engine(s)" from the engine read as "1 page", "2 questions on 1 engine"
+  return fixPlurals(replaceSpaced(t, /[,.;:]/g, '+', '', (m) => m[0]))
     .replace(/\s{2,}/g, ' ')
     .trim();
 }

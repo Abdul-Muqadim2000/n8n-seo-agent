@@ -61,8 +61,9 @@ import {
   READINESS_REASON,
   healthLabelFor,
   technicalGrade,
+  closeToPageOneCount,
 } from '@seo/shared';
-import { aiEnginesSummary } from '@seo/shared';   // TR28-E (M27 / L9): the one engine count
+import { aiEnginesSummary, aiPanelQuestions } from '@seo/shared';   // TR28-E (M27 / L9): the one engine count
 import { config } from '../config';
 import { db } from '../db';
 import { creditUsage, monthStartUtc, siteAutopilotRows, siteCreditForecast } from './billing';
@@ -447,6 +448,8 @@ function thisWeekItems(
   const nextCadence = p.calendar.find((c) => c.automation === 'content_cadence')?.at;
   const pages = p.build.cards.reduce((t, c) => t + c.counts.total, 0);
   const tr = p.x.settings.tracking;
+  // LT-A2: the one tracked-keyword count (ladder searches + your list, each once: the board the Overview and Rankings count), not your list alone
+  const trackedN = overviewRankingsOf(p.x.rankings).keywords;
   const detail = (id: AutomationId, at: string, running: boolean): string => {
     const a = p.automations.find((x) => x.id === id);
     switch (id) {
@@ -463,7 +466,7 @@ function thisWeekItems(
       case 'rank_tracker':
         return `${plural(p.build.cards.length, 'ladder')}, ${plural(pages, 'page')}`;
       case 'site_tracker':
-        return [gscNow(p.x.search.snapshot, tr).connected ? 'Search Console' : null, ga4Now(p.x.search.snapshot, tr).connected ? 'GA4' : null, 'Google Trends', tr.keywords.length ? `live checks of ${plural(tr.keywords.length, 'tracked keyword')}` : null]
+        return [gscNow(p.x.search.snapshot, tr).connected ? 'Search Console' : null, ga4Now(p.x.search.snapshot, tr).connected ? 'GA4' : null, 'Google Trends', trackedN ? `live checks of ${plural(trackedN, 'tracked keyword')}` : null]
           .filter(Boolean)
           .join(' · ');
       case 'content_cadence':
@@ -484,6 +487,14 @@ function thisWeekItems(
 }
 
 /** What the coming Content Cadence run does: its posts, or why it writes nothing (as n8n decides it, cadence.ts). */
+/**
+ * The weekly site report's line on the Pipeline. LT-A2 (launch test 2026-12-01): the one tracked-keyword count (the Overview's and Rankings'
+ * board: ladder searches + your list, each once); before, your own list alone ("0 tracked keywords" beside the Overview's 9).
+ */
+export function siteTrackerDetail(x: Pick<SiteBundle, 'rankings' | 'search' | 'settings'>): string {
+  return `${plural(overviewRankingsOf(x.rankings).keywords, 'tracked keyword')}${gscNow(x.search.snapshot, x.settings.tracking).connected ? ' · Search Console' : ''}${ga4Now(x.search.snapshot, x.settings.tracking).connected ? ' · GA4' : ''}`;
+}
+
 export function cadenceDetail(next: QueueItem[], plan: CadenceWeek, build: Pick<LadderBuild, 'cards'> & { waiting?: WaitingPage[] }): string {
   const headOf = (id: string) => build.cards.find((c) => c.id === id)?.head ?? '';
   if (plan.pausedReason === 'pileup') {
@@ -825,14 +836,17 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
   const aiReport = reportOf(['ai_visibility']);
   // the pulse asks the stored panel without the brand question (asked monthly); before the first run: the setting minus that question
   const panelMax = m?.aiPromptsMax ?? AI_PROMPTS_DEFAULT;
-  const storedPanel = x.ai.prompts.filter((p) => p.status !== 'off' && p.kind !== 'brand').length;
-  const pulseQuestions = storedPanel ? Math.min(storedPanel, panelMax) : aiPulseQuestions(panelMax);
+  // LT-E2 (M27): the one count (shared aiPanelQuestions): retired / proposed / refused questions are not asked, and the size includes the brand question
+  const storedPanel = aiPanelQuestions(x.ai.prompts);
+  const pulseQuestions = storedPanel ? aiPanelQuestions(x.ai.prompts, panelMax) : aiPulseQuestions(panelMax);
+  // review (LT): the morning pulse leaves the brand question out BEFORE it cuts at the panel size (Pulse_Plan.js), so it can ask one more
+  const pulseN = storedPanel ? Math.min(storedPanel, panelMax) : pulseQuestions;
   // A7 (2026-10-23): above 50 questions each morning asks a rotating sample of the panel (each question N mornings a week), not all of it
   const pulsePlan = estimateAiPanelCost({ panel: panelMax, engines: m?.aiEngines, pulse: true, pulseMode: m?.aiPulseMode === 'auto' ? '' : m?.aiPulseMode, pulsePerWeek: m?.aiPulsePerWeek || null });
   const pulseSampled = pulsePlan.perWeek > 0 && pulsePlan.perWeek < 6;
   const pulseWords = pulseSampled
-    ? `about ${Math.min(pulseQuestions, pulsePlan.pulseQuestionsDay)} of your ${pulseQuestions} questions each morning (a rotating sample: each question ${pulsePlan.perWeek} morning${pulsePlan.perWeek === 1 ? '' : 's'} a week)`
-    : `${pulseQuestions} questions each morning`;
+    ? `about ${Math.min(pulseN, pulsePlan.pulseQuestionsDay)} of your ${pulseN} questions each morning (a rotating sample: each question ${pulsePlan.perWeek} morning${pulsePlan.perWeek === 1 ? '' : 's'} a week)`
+    : `${pulseN} questions each morning`;
   const blReport = reportOf(['backlinks']);
   const rtReport = reportOf(['rank_tracker']);
   const stReport = reportOf(['site_tracker']);
@@ -902,7 +916,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
           : null,
       lastReportId: stReport?.id ?? null,
       monthlyCredits: rowCredits('site_report'),
-      detail: `${x.settings.tracking.keywords.length} tracked keywords${gscNow(x.search.snapshot, x.settings.tracking).connected ? ' · Search Console' : ''}${ga4Now(x.search.snapshot, x.settings.tracking).connected ? ' · GA4' : ''}`,
+      detail: siteTrackerDetail(x),
     }),
     base('content_cadence', pagesPerWeek > 0, 'Pages a week is 0', {
       lastRunAt: lastIso(cadenceLogs[0]?.started_at, cadenceReport?.report.receivedAt),
@@ -1080,7 +1094,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
   const build = buildLadders(
     { ladders, history, logs, queries, settings: settingsRows, ...app, siteCountry: String(site.country ?? ''), inventory: sitePages },   // LADDER PACKAGE: the market line; CR23: the page plan reads the inventory
     { ...cadenceSchedule(weeks, cadenceOn), cadenceRuns: cadenceCycles.map((c) => c.at), rankNextAt: on('rank_tracker')?.nextRunAt ?? null, lastRunPileup, held: readiness.ready ? null : READINESS_REASON },
-    { pageCredits: measured?.pageCredits ?? null },   // TR28-C (M11)
+    { pageCredits: measured?.pageCredits ?? null, timeZone: String(site.timezone ?? '') },   // TR28-C (M11); LT TR-H2: draft ages in the website's calendar days
   );
   // keyword-first: the autopilot's own Needs-you items (the keyword to choose, a proposal, a paused ladder, the level)
   // every ladder is won or has no page left to write: the client chooses the next keyword (a paused ladder is the client's own pause)
@@ -1105,7 +1119,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
   // AI-FOCUS (2026-10-27): the AI question panel's own decisions for the owner (most questions off the keywords they work on; a ladder the panel
   // has no room for, with the price of a bigger panel) - the same warnings as the website's banner, where Accept and "Keep these questions" are
   const aiPanelItems = await import('./consistency').then((m) => m.standingWarnings(org, site)).then((r) => aiPanelNeedsYou(r.warnings)).catch(() => [] as NeedsYouItem[]);
-  const needsYou = sortNeedsYou([...connectionNeeds(site, x, status), ...profileItems, ...autopilotItems, ...failedRuns(app.runs), ...refusedPlans(recentReports), ...heldPages(recentReports, app.runs), ...ladderNeedsYou(build, await settingsRow()), ...aiPanelItems, ...siteTaskNeedsYou(siteTasks ?? []), ...(verified ? kiNeedsYou(await kiForRecs(site).catch(() => null)) : [])]);
+  const needsYou = sortNeedsYou([...connectionNeeds(site, x, status), ...profileItems, ...autopilotItems, ...failedRuns(app.runs), ...refusedPlans(recentReports), ...heldPages(recentReports, app.runs), ...ladderNeedsYou(build, await settingsRow()), ...aiPanelItems, ...siteTaskNeedsYou(siteTasks ?? []), ...(verified ? kiNeedsYou(await kiForRecs(site).catch(() => null), closeToPageOneCount(x.search)) : [])]);
   const thisWeek = thisWeekItems({ automations, calendar, running: runningHere, queue, plan: week0, x, build, tz, cycles });
   const autopilot: PipelineAutopilot = {
     level: week0.level,

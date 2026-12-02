@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { BookCheck, Pencil, Trash2 } from 'lucide-react';
-import { answerProblem, FACT_DECISION_LABEL, supersededFactKeys, type FactAnswer, type FactAnswers } from '@seo/shared';
+import { answerProblem, buttonTextLike, FACT_DECISION_LABEL, supersededFactKeys, type FactAnswer, type FactAnswers } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,12 @@ export function factRows(facts: FactAnswers | null | undefined): (FactAnswer & {
     .map(([key, f]) => ({ ...f, key }))
     .sort((a, b) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key));
 }
+
+/**
+ * LT TR-D2: a kept answer that is a button or menu line of the website ("Start a Project" stored as how a first engagement starts, saved
+ * before M37 stopped offering such lines): shown for the person to check, never changed here.
+ */
+export const needsCheck = (f: Pick<FactAnswer, 'decision' | 'text'>): boolean => (f.decision === 'yes' || f.decision === 'edit' || f.decision === 'answer') && buttonTextLike(f.text);
 
 /**
  * H3 (2026-10-28): the answers given on written pages, kept once for the website (Website settings > Business details). Every later page
@@ -72,11 +78,16 @@ export function StoredFacts({ orgId, siteId, admin }: { orgId: string; siteId: s
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-3">
                     {replaced.has(f.key) ? (
                       <Badge tone="neutral">Replaced by a newer answer</Badge>
+                    ) : needsCheck(f) ? (
+                      <Badge tone="warning">Check this answer</Badge>
                     ) : (
                       <Badge tone={f.decision === 'remove' ? 'warning' : f.decision === 'general' ? 'neutral' : 'good'}>{FACT_DECISION_LABEL[f.decision]}</Badge>
                     )}
                     {f.at ? <span>{fmtDate(f.at)}</span> : null}
                   </p>
+                  {!replaced.has(f.key) && needsCheck(f) && (
+                    <p className="mt-1 text-xs text-warning-text">This looks like a button from your website, not an answer. Change it or delete it.</p>
+                  )}
                 </div>
                 {admin && (
                   <span className="flex gap-1">

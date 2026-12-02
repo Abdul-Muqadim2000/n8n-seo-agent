@@ -462,3 +462,10 @@ export async function markPageType(a: SiteAccess, req: FastifyRequest, body: unk
 
 /** The cause a task key names, for the recommendations (re-exported for one import). */
 export const causeOfTaskKey = (key: string): IndexSiteFixCause | null => indexingCauseOfKey(key);
+
+/** LT-TR-F2 (launch test 2026-12-01): every page of the website as Index coverage reads it today, a page Google's results showed lately in
+ *  search (withResultsSightings, the H18 rule), for screens that check a stored report's lines against it. A failed read: none. */
+export async function indexPagesNow(domain: string): Promise<IndexPageRow[]> {
+  const [all, sg] = await Promise.all([indexPageRows(domain).catch(() => [] as IndexPageRow[]), sightingsOf(domain)]);
+  return withResultsSightings(all, sg).rows;
+}

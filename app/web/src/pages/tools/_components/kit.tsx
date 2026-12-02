@@ -42,7 +42,7 @@ import { TagInput } from '@/components/ui/tag-input';
 import { isCountry } from '@/components/reports/meta';
 import { CountUp, IconTile, InfoTip, Stagger, SummaryHero } from '@/components/insight';
 import { costLabel, etaLabel } from './estimate';
-import { creditCost } from '@/lib/credit-format';
+import { quoteCost } from '@/lib/credit-format';
 
 // ---------- errors ----------
 
@@ -374,10 +374,13 @@ export function PipelineNotices({
   );
 }
 
-/** "12 credits" (the quote) / "Free"; counts between amounts (never through "Free") when the options change the estimate. */
+/**
+ * "about 12 credits" (the quote, LT UX-8: the one wording of lib/credit-format.ts) / "Free"; counts between amounts (never through "Free")
+ * when the options change the estimate.
+ */
 function CostValue({ usd }: { usd: number }) {
   if (usd <= 0) return <>{costLabel(usd)}</>;
-  return <CountUp value={usd} format={(n) => costLabel(Math.max(0.01, n))} animate={false} />;
+  return <CountUp value={usd} format={(n) => quoteCost(Math.max(0.01, n), { approx: true })} animate={false} />;
 }
 
 /** The blue intro above the form: what the run delivers, the extras chosen below, its price in credits and the time. */
@@ -475,7 +478,8 @@ function CreditsMeter({ cost, mode }: { cost: number; mode: ModeId }) {
       <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-3" aria-hidden>
         <li className="inline-flex items-center gap-1.5">
           <span className="size-2.5 rounded-[3px] bg-accent/40 dark:bg-accent-text/55" />
-          This one: {creditCost(quote, { approx: true })}
+          {/* LT UX-8: the bar's legend; the price is said once, in the Price row above */}
+          This one
         </li>
         <li className="ml-auto tabular">{over ? 'Not enough' : `${formatCredits(left)} left after it`}</li>
       </ul>

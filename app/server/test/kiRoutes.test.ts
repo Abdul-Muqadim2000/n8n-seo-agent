@@ -476,13 +476,15 @@ describe('KI A1: recommendations, Needs you and API v1 follow the switch', () =>
   it('On: "Choose your competitors" until a person chose one, and the quick wins; Trial and Off: nothing', async () => {
     const k = await kiData.kiForRecs(siteA);
     expect(k).toMatchObject({ competitorsFound: 2, confirmed: false });
-    const recs = kiData.kiRecommendations(k).map((x) => x.rec);
+    const recs = kiData.kiRecommendations(k, 13).map((x) => x.rec);
     expect(recs.map((r) => r.id)).toEqual(['ki:competitors', 'ki:quick-wins']);
     expect(recs[0].action).toEqual({ label: 'Choose competitors', page: 'competitors' });
-    // FX-A (review CONSISTENCY M2): named and counted as the section it opens
-    expect(recs[1].title).toMatch(/^\d+ search(es)? just off page one$/);
+    // LT-A4 (launch test 2026-12-01): the website's "close to page one" count (the Overview's) in the one sentence, opening Search and traffic
+    expect(recs[1].title).toBe('13 keywords are close to page 1 of Google');
+    expect(recs[1].action).toEqual({ label: 'See them', page: 'search' });
     for (const r of recs) expect(`${r.title} ${r.detail}`).not.toMatch(/[—–…‘’“”]/);
-    const needs = kiData.kiNeedsYou(k);
+    expect(kiData.kiRecommendations(k).map((x) => x.rec.id)).toEqual(['ki:competitors']);
+    const needs = kiData.kiNeedsYou(k, 13);
     expect(needs.map((n) => [n.id, n.kind])).toEqual([['ki:competitors', 'ki'], ['ki:quick-wins', 'ki']]);
     for (const mode of ['trial', 'off', '']) {
       seed(mode);
