@@ -113,6 +113,8 @@ export interface AiFocusReconcileInput {
   own_market?: string;
   markets?: readonly string[];
   ladder_ids?: readonly string[];
+  /** false = no search for the panel size that covers every topic (a what-if) */
+  raise?: boolean;
 }
 
 export declare const AIF: {

@@ -1579,10 +1579,15 @@ const AIF = (() => {
       quota: [...Q.quota.entries()].map(([id, n]) => ({ id, n, have: n0(have.get(id)) })), chosen: chosenIds,
       provisional, events, summary, topic_of: [...of.entries()].map(([id, z]) => ({ prompt_id: id, topic: z ? z.label : '', topic_id: z ? z.id : '', state: z ? z.state : 'out' })) };
   };
-  /** the week's plan, and the smallest panel whose own plan covers every topic not covered now (searched, at most 500; N + 2 a topic when none does) */
-  const reconcile = (o) => { const r = plan(o); if (!r.not_measured.length) return r; const N = Math.round(n0((o || {}).N)) || 10; const want = r.not_measured.map(z => z.id);
-    for (let n = N + 1; n <= Math.min(500, N + CFG.min_per_topic * want.length * 4 + 20); n++) { const s2 = plan({ ...o, N: n }); if (!want.some(id => s2.not_measured.some(z => z.id === id))) { r.raise_to = n; return r; } }
-    r.raise_to = Math.min(500, N + CFG.min_per_topic * want.length); return r; };
+  /** the week's plan, and the smallest panel whose own plan covers every topic not covered now (searched: more room never uncovers a topic, so
+   *  doubling then halving, at most 500; N + 2 a topic when even 500 does not). `raise: false` skips the search (a what-if that needs no price). */
+  const reconcile = (o) => { const r = plan(o); if (!r.not_measured.length || (o && o.raise === false)) return r; const N = Math.round(n0((o || {}).N)) || 10; const want = r.not_measured.map(z => z.id);
+    const covers = (n) => { const s2 = plan({ ...o, N: n }); return !want.some(id => s2.not_measured.some(z => z.id === id)); };
+    let lo = N, hi = Math.min(500, N + CFG.min_per_topic * want.length);
+    while (hi < 500 && !covers(hi)) { lo = hi; hi = Math.min(500, N + (hi - N) * 2); }
+    if (!covers(hi)) { r.raise_to = Math.min(500, N + CFG.min_per_topic * want.length); return r; }
+    while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (covers(mid)) hi = mid; else lo = mid; }
+    r.raise_to = hi; return r; };
   /** CR1201-COV: for one topic not covered, the measured topics whose automatic questions could make room ("measure X instead of Y"): each with the
    *  questions it gives up (verbatim; held_until when AI ranking holds one, so the owner sees what ends), the plan that follows (the owner retires
    *  them, X is picked, Y is left out), how many new questions X gets and whether X is then covered. Never the brand question, the owner's own or
@@ -1590,7 +1595,7 @@ const AIF = (() => {
    *  the largest surplus over its share, the fewest questions given up. */
   const instead = (o, topicId) => {
     const x = o || {}; const focus = x.focus || {}; const topics = focus.topics || []; const X = topics.find(z => z.id === topicId); if (!X) return [];
-    const base = reconcile(x); const now = S(x.now) || new Date().toISOString();
+    const base = plan(x); const now = S(x.now) || new Date().toISOString();
     const live = (x.stored || []).filter(p => p && S(p.prompt) && !['off', 'refused', 'retired', 'proposed'].includes(low(p.status || 'active')) && S(p.kind) !== 'brand');
     const tid = new Map(base.topic_of.map(t => [t.prompt_id, t.topic_id]));
     const quota = new Map(base.quota.map(q => [q.id, q]));
