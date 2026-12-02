@@ -170,7 +170,7 @@ export const REC_RULES: readonly RecRule[] = [
   { prefix: 'settle:', why: 'Google needs time to read a page again after it changed.', how: { text: 'Nothing to change before the date on the card. Links to it from your related pages help Google find it sooner.', guide: 'index-add-internal-links' }, check: C.rank, issue: 'page', source: 'our weekly checks' },
   // ---- keyword intelligence ----
   { prefix: 'ki:competitors', why: 'The keyword research compares you with the competitors you choose.', how: { text: 'Choose your competitors.', guide: 'ki-choose-competitors' }, check: C.connection('your chosen competitors'), absentMeansDone: 'Your competitors are chosen.', issue: 'self', source: 'keyword research' },
-  { prefix: 'ki:quick-wins', why: 'You already show near the top of Google for these searches.', how: { text: 'Read the quick wins in your keyword research.', guide: 'ki-read-keyword-research' }, check: C.search, issue: 'self', source: 'keyword research' },
+  { prefix: 'ki:quick-wins', why: 'You already show near the top of Google for these searches.', how: { text: 'Improve the page that shows for each of these searches.', guide: 'improve-ranking-page' }, check: C.search, issue: 'self', source: 'keyword research' },
   { prefix: 'ki:', why: 'Your keyword research found this.', how: { text: 'Use the button on the card.', guide: 'ki-read-keyword-research' }, check: C.search, issue: 'self', source: 'keyword research' },
   // ---- TR28-H (tester report 2026-11-28, L10): kinds that fell to their family's generic text ("AI answers this buyer question without
   // naming you" on "Correct what AI says", "Use the button on the card" on a host split). Production ids of 2026-11-28. Each keeps its

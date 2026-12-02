@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Activity, ArrowDownRight, ArrowRight, ArrowUpDown, ArrowUpRight, BarChart3, Check, Circle, ExternalLink as ExternalIcon, Flag, History, Hourglass, Info, LineChart, ListOrdered, Loader, PenSquare, Plus, Send, TrendingUp, X } from 'lucide-react';
-import { COMPETITOR_ROLE_LABELS, PAGE_TYPE_VALUES, compactNumber, type Ladder, type LadderRung, type RankPoint, type RankingsData, type SerpReading, type TrackedKeyword } from '@seo/shared';
+import { COMPETITOR_ROLE_LABELS, PAGE_TYPE_VALUES, compactNumber, noPositionReason, type Ladder, type LadderRung, type RankPoint, type RankingsData, type SerpReading, type TrackedKeyword } from '@seo/shared';
 import { paths } from '@/lib/paths';
 import { useSiteData } from '@/lib/queries';
 import { useCycleDay } from '@/lib/cycle-day';
@@ -610,6 +610,7 @@ export function LadderCard({ ladder, readiness, onHistory }: { ladder: Ladder; r
                           <>
                         <div className="text-right">
                           <PositionPill p={r.latestPosition} />
+                          {r.latestPosition == null && <NoPositionWhy history={r.history} />}
                           {r.latestNote && <span className="text-[11px] text-ink-3">last check: {r.latestNote}</span>}
                           <div className="mt-1 flex items-center justify-end gap-2">
                             <PositionMove prev={r.previousPosition} cur={r.latestPosition} />
@@ -683,6 +684,13 @@ function RungAction({ r, v, can, tool, profileTo, ladderTo }: { r: LadderRung; v
       {r.existingPageUrl ? 'Improve page' : 'Write page'}
     </ButtonLink>
   );
+}
+
+/** LT-TR-B1: why a ladder page shows no position, the ladder page's own rule (noPositionReason), never a bare "-" */
+function NoPositionWhy({ history }: { history: RankPoint[] }) {
+  const why = noPositionReason(history);
+  if (!why || why.kind === 'never') return null;
+  return <span className="block max-w-[220px] text-[11px] leading-snug text-ink-3">{`Position ${why.words}.`}</span>;
 }
 
 /** TR28-B (H6): a ladder page that is live, by the Pipeline's state (the row's own status when the server could not read the state) */

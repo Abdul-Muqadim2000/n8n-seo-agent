@@ -1,7 +1,7 @@
 // Search Console queries of one period with filters, and a per-query trend across periods in a dialog.
 import { useMemo, useState } from 'react';
 import { ArrowRight, Info, Star } from 'lucide-react';
-import { CLOSE_TO_PAGE_ONE_TEXT, closeToPageOne, compactNumber, NEW_QUERY_MIN_IMPRESSIONS, newQuery, type QueryChange, type QueryPoint } from '@seo/shared';
+import { CLOSE_TO_PAGE_ONE_TEXT, closeToPageOne, compactNumber, NEW_QUERY_MIN_IMPRESSIONS, newQuery, plural, type QueryChange, type QueryPoint } from '@seo/shared';
 import { fmtDate } from '@/lib/utils';
 import { ChartCard, TimeSeriesChart } from '@/components/charts';
 import { Badge } from '@/components/ui/badge';
@@ -41,8 +41,11 @@ export function LivePos({ p }: { p: number }) {
   );
 }
 
-/** `named`: how many queries Search Console named in each 28-day period (the weekly report's count); the table keeps the ones with the most impressions */
-export function QueryExplorer({ queries, periods, named }: { queries: readonly QueryPoint[]; periods: readonly string[]; named?: Readonly<Record<string, number>> }) {
+/**
+ * `named`: how many queries Search Console named in each 28-day period (the weekly report's count); the table keeps the ones with the most impressions.
+ * `trackedTotal`: LT-A2, the website's tracked keywords (the Overview's and Rankings' count): the note says how many of them Search Console showed.
+ */
+export function QueryExplorer({ queries, periods, named, trackedTotal }: { queries: readonly QueryPoint[]; periods: readonly string[]; named?: Readonly<Record<string, number>>; trackedTotal?: number }) {
   const { site } = useSitePage();
   const periodList = useMemo(() => [...new Set([...periods, ...queries.map((q) => q.periodEnd)])].filter(Boolean).sort().reverse(), [periods, queries]);
   const [period, setPeriod] = useState(periodList[0] ?? '');
@@ -156,6 +159,7 @@ export function QueryExplorer({ queries, periods, named }: { queries: readonly Q
         <span>
           {named?.[current] != null && named[current]! > rows.length ? `These are the ${rows.length} queries with the most impressions of the ${compactNumber(named[current]!)} Search Console named in these 28 days. ` : ''}
           Close to page one: {CLOSE_TO_PAGE_ONE_TEXT}. New: no impressions in the 28 days before, at least {NEW_QUERY_MIN_IMPRESSIONS} now. Select a query to see its trend across weekly reports. "Live" is the position found by this week's live Google check (tracked keywords). Star = a keyword you track.
+          {trackedTotal != null && ` Tracked: ${counts.tracked} of your ${plural(trackedTotal, 'tracked keyword')} showed up in Search Console in these 28 days.`}
         </span>
       </p>
       {open && <QueryDialog query={open} history={history} domain={site.domain} onClose={() => setOpen(null)} />}

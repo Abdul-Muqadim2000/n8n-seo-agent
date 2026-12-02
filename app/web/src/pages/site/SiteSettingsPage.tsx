@@ -7,7 +7,7 @@ import { Navigate, useNavigate, useParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Bot, Building2, CalendarClock, FolderTree, KeyRound, PauseCircle, PenSquare, PlayCircle, Radar, Settings, ShieldAlert, Plus, Trash2 } from 'lucide-react';
-import { cleanDomain, CONTENT_GROUPS_MAX, contentGroupSchema, gscConnectionState, type AdminResult, type ContentGroup, type MonitorSettings, type SiteSettingsData } from '@seo/shared';
+import { cleanDomain, CONTENT_GROUPS_MAX, contentGroupSchema, gscConnectionState, measuredForecastOf, type AdminResult, type ContentGroup, type MonitorSettings, type SiteSettingsData } from '@seo/shared';
 import { creditsLabel, quoteLabel } from '@/lib/credits';
 import { EmailVerifyNotice } from '@/components/site/EmailVerifyNotice';
 import { competitorValidator } from '@/components/site/helpers';
@@ -547,7 +547,15 @@ function MonitorsCard({
             </Field>
           </div>
           <div className="lg:sticky lg:top-6 lg:self-start">
-            <MonitoringCost monitors={monitors} blogsPerWeek={blogsPerWeek} plan={pipelineQ.data ? forecastPlanOf(pipelineQ.data, site) : undefined} />
+            {/* LT TR-C1: the Pipeline's measured forecast (the Credits page's figure); while the plan loads, no figure priced without the ladders */}
+            <MonitoringCost
+              monitors={monitors}
+              blogsPerWeek={blogsPerWeek}
+              plan={pipelineQ.data ? forecastPlanOf(pipelineQ.data, site) : undefined}
+              measured={measuredForecastOf(pipelineQ.data)}
+              saved={{ monitors: initial, blogsPerWeek }}
+              loading={pipelineQ.isPending}
+            />
           </div>
         </div>
       </CardBody>
@@ -689,6 +697,7 @@ function AutopilotTab({ admin }: { admin: boolean }) {
             pagesPerWeek={settings.data.cadence?.pagesPerWeek ?? site.blogsPerWeek}
             writing={writing}
             ranking={ranking}
+            measured={measuredForecastOf(d)}
             admin={admin}
           />
         </CardBody>

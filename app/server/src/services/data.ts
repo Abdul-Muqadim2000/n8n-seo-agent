@@ -185,8 +185,10 @@ import {
   type SitePageRow,
   n8nSiteId,
   hostSplitIsReal,
+  engineAlertsOf,
+  sinceReport,
 } from '@seo/shared';
-import { aiAnswerNamesYou } from '@seo/shared';   // TR28-E (H10): one names-you rule
+import { aiAnswerNamesYou, fixPlurals } from '@seo/shared';   // TR28-E (H10): one names-you rule
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { config } from '../config';
@@ -561,11 +563,15 @@ export async function searchData(org: OrgRow, site: SiteRow): Promise<SearchData
   ];
   // TR28-A (L7): the report's "New" tab lists the latest week's new queries by the one rule (the table's "New" chip counts the same rows)
   const latestNew = flagged.filter((q) => q.periodEnd === periods[0] && q.newQuery).sort((a, b) => b.impressions - a.impressions);
+  // LT-TR-F2 / F1: the latest report's alerts and steps read against the newest reading of the page each names (report-since.ts)
+  const since = await reportSince(site.domain, ms[ms.length - 1], snapshot);
+  const snap = since.actions && snapshot ? { ...snapshot, actions: since.actions } : snapshot;
   return {
     connection: conn,
-    snapshot: snapshot && periods[0] && snapshot.period?.current.end === periods[0] ? { ...snapshot, gsc: { ...snapshot.gsc, newQueries: latestNew.map(queryChangeOf) } } : snapshot,
-    metrics: ms.map(toMetrics).map((m) => (hasRows.has(m.periodEnd) ? { ...m, striking: closeBy.get(m.periodEnd) ?? 0 } : m)),
+    snapshot: snap && periods[0] && snap.period?.current.end === periods[0] ? { ...snap, gsc: { ...snap.gsc, newQueries: latestNew.map(queryChangeOf) } } : snap,
+    metrics: ms.map(toMetrics).map((m) => (hasRows.has(m.periodEnd) ? { ...m, striking: closeBy.get(m.periodEnd) ?? 0 } : m)).map((m, i, all) => (i === all.length - 1 && since.alertItems ? { ...m, alertItems: since.alertItems } : m)),
     queries: flagged,
+    tracked: trackedTotalsOf(site, ladderRows as LadderRow[]),
     periods,
     trends: latestTrends,
     annotations,
@@ -607,7 +613,30 @@ export function searchQueryFlags(
     const before = periodsAsc.filter((p) => Math.abs(dayMs(p) - want) <= 3 * 864e5).sort((a, b) => Math.abs(dayMs(a) - want) - Math.abs(dayMs(b) - want))[0];
     return before ? (seen.get(`${q.query.toLowerCase()}|${before}`) ?? 0) : 0;
   };
-  return queries.map((q) => ({ ...q, tracked: isTracked(q.query), closeToPageOne: closeToPageOne(q, fits), newQuery: newQuery({ ...q, prevImpressions: prevOf(q) }, fits) }));
+  // LT-A2 (launch test 2026-12-01): a tracked keyword is ONE row of a period: the query written as the keyword, else the spelling of the
+  // same search Google showed most. Before, every spelling was a tracked row ("ai development company", "... in uae", "... uae" for
+  // "ai development companies"), so the table's "Tracked" chip read 11 beside the Overview's 9 tracked keywords.
+  const rep = new Map<string, QueryPoint>();
+  for (const q of queries) {
+    if (!isTracked(q.query)) continue;
+    const kw = t.keywords.find((k) => k.keyword.toLowerCase() === q.query.trim().toLowerCase()) ?? t.keywords.find((k) => trackedSearchTest({ keywords: [k] }, site.country ?? '')(q.query));
+    if (!kw) continue;
+    const key = `${kw.keyword.toLowerCase()}|${q.periodEnd}`;
+    const cur = rep.get(key);
+    const exact = (x: QueryPoint) => x.query.trim().toLowerCase() === kw.keyword.toLowerCase();
+    if (!cur || (exact(q) && !exact(cur)) || (exact(q) === exact(cur) && q.impressions > cur.impressions)) rep.set(key, q);
+  }
+  const chosen = new Set(rep.values());
+  return queries.map((q) => ({ ...q, tracked: chosen.has(q), closeToPageOne: closeToPageOne(q, fits), newQuery: newQuery({ ...q, prevImpressions: prevOf(q) }, fits) }));
+}
+
+/** LT-A2: the one tracked-keyword count of a website (shared trackedKeywordsOf, as rankingsData counts it), for Search and traffic. */
+export function trackedTotalsOf(
+  site: Pick<SiteRow, 'keywords' | 'country'>,
+  ladders: Pick<LadderRow, 'keyword' | 'status'>[],
+): { total: number; fromLadders: number; fromYourList: number } {
+  const t = trackedKeywordsOf({ own: site.keywords, ladder: ladders.map((r) => ({ keyword: s(r.keyword), status: s(r.status) })), market: site.country ?? '' });
+  return { total: t.total, fromLadders: t.fromLadders, fromYourList: t.fromYourList };
 }
 
 /** A query row as the report's change lists show it. */
@@ -2086,7 +2115,7 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
         type: s(p.type),
         rank: n(p.rank),
         spamScore: n(p.spam_score),
-        detail: s(p.detail),
+        detail: fixPlurals(s(p.detail)),   // LT TR-H2: "cited for 2 question(s) on 1 engine(s)" (AI_Rank_Plan.js) in words
         sourceUrl: s(p.source_url),
         targetUrl: s(p.target_url),
         status: s(p.status) || 'new',
@@ -2268,7 +2297,7 @@ function toGrowth(g: AiGrowthRow | undefined, pages: AiPageRow[], targets: AiTar
     avgScore: nn(g.avg_score),
     pages: pages.filter((p) => s(p.checked_at)).sort((a, z) => (nn(a.score) ?? 101) - (nn(z.score) ?? 101)).map((p) => ({
       url: s(p.url), kind: s(p.kind), checkedAt: s(p.checked_at), status: n(p.status), score: nn(p.score),
-      checks: arr(safeJson(s(p.checks_json), [])).filter((c) => n(c.weight) > 0).map((c) => ({ key: s(c.key), ok: c.ok === 'partial' ? ('partial' as const) : b(c.ok), label: s(c.label) })),
+      checks: arr(safeJson(s(p.checks_json), [])).filter((c) => n(c.weight) > 0).map((c) => ({ key: s(c.key), ok: c.ok === 'partial' ? ('partial' as const) : b(c.ok), label: fixPlurals(s(c.label)) })),   // LT TR-H2: "0 list(s) / table(s)" (AI_Readiness.js)
       issues: s(p.issues).split(' | ').filter(Boolean), wordsRaw: n(p.words_raw), title: s(p.title), updatedOn: s(p.updated_on), bingCrawledAt: s(p.bing_crawled_at), submittedAt: s(p.submitted_at), submittedVia: s(p.submitted_via), citedBy: splitList(p.cited_by),
     })),
     targets: targets.sort((a, z) => n(z.value) - n(a.value)).map((t) => targetStat(t, logs, admin, decision)),
@@ -2407,4 +2436,22 @@ async function rungViewsOf(org: OrgRow, site: SiteRow, rows: { ladders: LadderRo
   const L = await import('./ladders');
   const [app, settings] = await Promise.all([L.ladderAppSources(org, site), siteRows<LadderSettingsRow>('ladderSettings', site.domain, { max: 500 }).catch(() => [] as LadderSettingsRow[])]);
   return L.ladderPageViews({ ...rows, queries: [], settings, ...app, siteCountry: String(site.country ?? '') });
+}
+
+/**
+ * LT-TR-F2 / F1 (launch test 2026-12-01, devaicon.com): the latest weekly report's alerts (one per line) and its steps, each with what a newer
+ * reading of the page it names says since (sinceReport: the page is in Google now, the address redirects now). Index coverage is read only
+ * when a line names an address; a failed read leaves every line as it was.
+ */
+export async function reportSince(domain: string, latest: SiteMetricsRow | undefined, snapshot: TrackerSnapshot | null): Promise<{ alertItems?: { text: string; since: string }[]; actions?: EngineAction[] }> {
+  const alerts = latest ? engineAlertsOf(s(latest.alerts)).items : [];
+  const acts = snapshot?.actions ?? [];
+  const names = (t: string) => /https?:\/\//i.test(t);
+  if (!alerts.some(names) && !acts.some((a) => names(`${a.action} ${a.url ?? ''}`))) return latest ? { alertItems: alerts.map((text) => ({ text, since: '' })) } : {};
+  const pages = await import('./indexing').then((m) => m.indexPagesNow(domain)).catch(() => []);
+  const at = latest ? s(latest.checked_at) : '';
+  return {
+    ...(latest ? { alertItems: alerts.map((text) => ({ text, since: sinceReport(text, at, pages) })) } : {}),
+    ...(snapshot ? { actions: acts.map((a) => ((x) => (x ? { ...a, since: x } : a))(sinceReport(`${a.action} ${a.url ?? ''}`, a.receivedAt, pages))) } : {}),
+  };
 }

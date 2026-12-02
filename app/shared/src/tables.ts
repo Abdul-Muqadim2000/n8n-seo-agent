@@ -400,6 +400,8 @@ export interface PageWatchRow extends DtRow {
 export interface IndexPageRow extends DtRow {
   site_id: string; domain: string; url: string; lane: string; sources: string; in_sitemap: boolean; sitemap_lastmod: string;
   first_seen_at: string; published_at: string; impressions_28d: number; clicks_28d: number; last_impression_at: string;
+  /** LT review: when Google's results last showed the page (set by withResultsSightings; '' / absent otherwise) */
+  sighted_at?: string;
   state: string; evidence: string; cause: string; action: string; verdict: string; coverage: string; indexing_state: string;
   robots_state: string; page_fetch_state: string; crawled_as: string; google_canonical: string; user_canonical: string;
   last_crawl: string; referring_count: number; google_sitemaps: number; inspect_at: string; fetch_at: string; http_status: number;

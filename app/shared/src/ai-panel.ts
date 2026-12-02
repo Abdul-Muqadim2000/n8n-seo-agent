@@ -213,14 +213,16 @@ export function aiOnDemandRunCost(p: AiRunPanel): AiMoney {
 
 /** One stored question as the cut needs it. */
 export interface AiPanelAskRow { promptId: string; status: string; source: string; pinned: boolean }
+/** LT-E2: the statuses the engine never asks (AI_Plan.js LIVE): switched off, refused by the fit gate, retired by the focus rule, not accepted yet */
+export const AI_NOT_ASKED_STATUSES = ['off', 'refused', 'retired', 'proposed'] as const;
 
 /**
- * A3: which questions the next weekly run asks, the engine's cut (AI_Plan.js): the questions that are not switched off or refused, the
+ * A3: which questions the next weekly run asks, the engine's cut (AI_Plan.js): the questions that are not switched off, refused, retired or proposed, the
  * pinned ones first (stored order kept), then the owner's own (`custom`) and the pinned, then the automatic ones, cut at the panel size.
  * The rest are stored and NOT asked. (The engine's fit gate can still set a question aside at run time; that one is not modelled here.)
  */
 export function aiAskedSet(prompts: readonly AiPanelAskRow[], size: number): { asked: Set<string>; over: Set<string> } {
-  const live = prompts.map((p, i) => ({ p, i })).filter(({ p }) => !['off', 'refused'].includes(String(p.status || 'active')));
+  const live = prompts.map((p, i) => ({ p, i })).filter(({ p }) => !(AI_NOT_ASKED_STATUSES as readonly string[]).includes(String(p.status || 'active')));
   live.sort((a, b) => (Number(b.p.pinned) - Number(a.p.pinned)) || a.i - b.i);
   const own = live.filter(({ p }) => p.source === 'custom' || p.pinned), auto = live.filter(({ p }) => !(p.source === 'custom' || p.pinned));
   const order = [...own, ...auto].map(({ p }) => p.promptId);

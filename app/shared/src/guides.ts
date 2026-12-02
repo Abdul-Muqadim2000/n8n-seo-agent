@@ -3951,7 +3951,7 @@ export const GUIDE_FOR_RECOMMENDATION: Record<string, GuideId> = {
   'setup:gsc': 'search-console-access',
   // KI (2026-11-08, A1_ROUTES): the two On-site recommendations open the guides of their pages
   'ki:competitors': 'ki-choose-competitors',
-  'ki:quick-wins': 'ki-read-keyword-research',
+  'ki:quick-wins': 'improve-ranking-page',   // LT TR-A4: the card opens Search & traffic (close to page 1)
   'setup:ga4': 'ga4-access',
   'setup:profile': 'business-profile',
   'setup:checkin': 'search-console-checkin',

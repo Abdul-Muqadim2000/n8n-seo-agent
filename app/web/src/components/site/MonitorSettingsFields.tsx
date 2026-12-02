@@ -13,6 +13,8 @@ import {
   INDEX_DAILY_CAP_OPTIONS,
   AI_PAGES_MAX,
   autopilotRows,
+  forecastWithChanges,
+  type MeasuredForecast,
   aiPanelOptionsOf,
   estimateAiPanelCost,
   estimateAiVisibilityCost,
@@ -33,7 +35,7 @@ import { Segmented, SwitchRow } from '@/components/ui/tabs';
 import { TagInput } from '@/components/ui/tag-input';
 import { cn } from '@/lib/utils';
 import { IconTile } from '@/components/ui/icon-tile';
-import { forecastCost } from '@/lib/credit-format';
+import { creditCost, forecastCost } from '@/lib/credit-format';
 
 // The growth monitors of a website (seo_monitors): AI visibility, backlink monitor and the monthly technical audit, with a live
 // monthly estimate in credits (credits (app/docs/CREDITS.md): the schedules' rows of shared autopilotRows, priced with the company's rate).
@@ -213,7 +215,7 @@ export function MonitorSettingsFields({
                   <p className="mt-1.5 text-[13px] text-ink-3">Claude is asked once a month to keep the weekly run cheap.</p>
                 )}
               </fieldset>
-              <Field label="Questions tracked" hint="Up to 500. More questions give a fuller picture of your market; new ones are written per buyer role and market from real AI searches, Google's &quot;People also ask&quot;, your Search Console queries and your competitors' topics." className="max-w-xs">
+              <Field label="Questions tracked" hint="Up to 500, counting one question about your own brand that is asked once a month; the rest are buyer questions asked every week. New ones are written per buyer role and market from real AI searches, Google's &quot;People also ask&quot;, your Search Console queries and your competitors' topics." className="max-w-xs">
                 {(p) => (
                   <Select {...p} value={value.aiPromptsMax} disabled={disabled} onChange={(e) => set({ aiPromptsMax: Number(e.target.value) })}>
                     {[...new Set([...PROMPT_OPTIONS, value.aiPromptsMax])].sort((x, y) => x - y).filter((n) => n <= AI_PROMPTS_MAX).map((n) => (
@@ -555,12 +557,49 @@ function MonitorRow({ icon, on, children }: { icon: ReactNode; on: boolean; chil
  * The schedules' monthly estimate with its breakdown, in credits (credits (app/docs/CREDITS.md)): the rows of shared `autopilotRows`,
  * the same rows the Credits page's forecast and the server's reserve for the schedules use, each turned into credits.
  */
-export function MonitoringCost({ monitors, blogsPerWeek, plan, className }: { monitors: MonitorSettings; blogsPerWeek: number; plan?: AutopilotPlan; className?: string }) {
+export function MonitoringCost({
+  monitors,
+  blogsPerWeek,
+  plan,
+  measured,
+  saved,
+  loading = false,
+  className,
+}: {
+  monitors: MonitorSettings;
+  blogsPerWeek: number;
+  plan?: AutopilotPlan;
+  /** LT TR-C1: the website's measured forecast (shared measuredForecastOf of the Pipeline's data): the Pipeline's and Credits page's figure */
+  measured?: MeasuredForecast | null;
+  /** the settings as saved: rows the person has not changed keep their measured credits */
+  saved?: { monitors: MonitorSettings; blogsPerWeek: number };
+  /** LT TR-C1: the website's plan (ladders, level) is still loading: no figure yet, never one priced without the keyword ladders */
+  loading?: boolean;
+  className?: string;
+}) {
   useEngineCal();   // re-render with the company's credit rate once it arrives
   // B4: with the website's plan (level, keyword pages, rank checks) this is the Credits page's figure for the website
-  const rows = autopilotRows(monitors, blogsPerWeek, plan);
-  const totalUsd = rows.reduce((t, r) => t + r.usd, 0);
-  const total = toCredits(totalUsd);
+  const f = forecastWithChanges(
+    autopilotRows(monitors, blogsPerWeek, plan),
+    saved ? autopilotRows(saved.monitors, saved.blogsPerWeek, plan) : [],
+    saved ? (measured ?? null) : null,
+    toCredits,
+  );
+  const rows = f.rows;
+  const total = f.total;
+  const totalOn = rows.reduce((t, r) => t + r.credits, 0);
+  if (loading)
+    return (
+      <div className={cn('rounded-xl border border-line bg-surface p-4', className)} aria-busy>
+        <h4 className="flex items-center gap-2.5 text-sm font-semibold text-ink">
+          <IconTile size="sm">
+            <Wallet />
+          </IconTile>
+          Estimated credits a month
+        </h4>
+        <p className="mt-3 text-xs text-ink-3">Reading your keyword ladders and last weeks' usage.</p>
+      </div>
+    );
   return (
     <div className={cn('rounded-xl border border-line bg-surface', className)}>
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4">
@@ -584,20 +623,22 @@ export function MonitoringCost({ monitors, blogsPerWeek, plan, className }: { mo
                 <td className="py-2 pr-3">
                   <span className={cn('block', r.on ? 'text-ink' : 'text-ink-3')}>{r.label}</span>
                   <span className="block text-xs text-ink-3">{r.detail}</span>
-                  {r.on && totalUsd > 0 && (
+                  {r.on && totalOn > 0 && (
                     <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-                      <span className="block h-full rounded-full bg-accent transition-[width] duration-500 ease-brand" style={{ width: `${Math.max(2, Math.min(100, (r.usd / totalUsd) * 100))}%` }} />
+                      <span className="block h-full rounded-full bg-accent transition-[width] duration-500 ease-brand" style={{ width: `${Math.max(2, Math.min(100, (r.credits / totalOn) * 100))}%` }} />
                     </span>
                   )}
                 </td>
-                <td className={cn('whitespace-nowrap py-2 text-right tabular', r.on ? 'text-ink' : 'text-ink-3')}>{r.on ? forecastCost(r.usd) : 'Off'}</td>
+                <td className={cn('whitespace-nowrap py-2 text-right tabular', r.on ? 'text-ink' : 'text-ink-3')}>{r.on ? creditCost(r.credits) : 'Off'}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <p className="border-t border-line px-4 py-3 text-xs leading-relaxed text-ink-3">
-        Estimates in credits, from live runs; usually less is used because data that has not changed is reused. Settings, then Credits, shows what was really used. Analyses you start yourself use credits separately.
+        {f.measured
+          ? `From what your schedules really used in the last weeks, the same figure as your Pipeline and Credits pages${rows.some((r) => r.changed) ? '; a change you have not saved yet is priced from the price list' : ''}. Analyses you start yourself use credits separately.`
+          : 'Estimates in credits, from live runs; usually less is used because data that has not changed is reused. Settings, then Credits, shows what was really used. Analyses you start yourself use credits separately.'}
       </p>
     </div>
   );

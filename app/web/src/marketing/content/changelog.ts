@@ -35,7 +35,7 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 export const changelog: ChangelogEntry[] = [
   {
     date: '2026-12-02',
-    version: '4.23',
+    version: '4.24',
     title: 'Pages Google does not have, named with the reason, and AI advice you can act on',
     summary:
       'Recommendations about pages not in Google list only the pages Google really does not have, each with its reason and the one next step. What AI assistants say about you is checked against your facts, and your AI questions show which topics they cover and what you can change.',
@@ -47,6 +47,22 @@ export const changelog: ChangelogEntry[] = [
       'Your AI questions show the topics they cover, with their questions, and the topics they do not cover yet. For each one you can measure it instead of another topic, write your own questions about it, leave it out, or add questions, and you see exactly which questions change before you choose.',
     ],
     features: ['index-coverage', 'ai-visibility', 'guided-setup'],
+  },
+  {
+    date: '2026-12-01',
+    version: '4.23',
+    title: 'Calmer screens, and the last figures that disagreed now agree',
+    summary:
+      'Pages lead with what to do: one main button per page card, one Download menu, short recommendation cards with the details one click away, and plain verdicts such as "No real change". The remaining places where two screens showed different figures now read the same numbers.',
+    highlights: [
+      'One Download menu replaces the row of PDF, Word, HTML and Markdown buttons, and each page card has one main button for its next step, with the rest under "More actions".',
+      'Recommendation cards show one line and their buttons; the why, how and how we check it are under "Details". Long lists show the first items and "Show all".',
+      'Changes read in words, such as "Up 22.4%" and "Moved down 1.4 places", and an AI change that is within the normal ups and downs says "No real change", with the range and the answers counted one tap away.',
+      'Tracked keywords, searches close to page 1 of Google, AI questions, backlinks and pitches waiting for you now show the same figure on every page, and the monthly credit estimate in your settings matches the Pipeline and Credits.',
+      'Weekly report alerts and steps say the date of their report and leave out what has changed since, such as a page that is now in Google or an address that now redirects.',
+      'A missing ranking says why, the same way everywhere; dates are in words and in your own time zone; counts use the right singular or plural; and a business profile that names two countries shows a message before you save.',
+    ],
+    features: ['site-tracking', 'ai-visibility', 'backlinks', 'link-building', 'keyword-research', 'keyword-ladders', 'reports', 'content'],
   },
   {
     date: '2026-11-28',

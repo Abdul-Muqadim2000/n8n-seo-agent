@@ -232,7 +232,7 @@ export function KeywordForm({ initialSiteId, prefill }: ToolFormProps) {
             description="Copy written from the brief, edited and checked (title, meta, headings, links, schema, images plan): Word, PDF, HTML, Markdown and meta.json."
           />
           {errMsg(e.receiveContent) && <p className="text-[13px] text-critical-text">{errMsg(e.receiveContent)}</p>}
-          {!v.receiveContent && <p className="text-[13px] text-ink-3">Report only: about {PRICES.report()} instead of {PRICES.page()}.</p>}
+          {!v.receiveContent && <p className="text-[13px] text-ink-3">Report only: no page is written, so the price above is lower.</p>}
         </div>
       </FormCard>
 

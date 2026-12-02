@@ -8,6 +8,7 @@
 // subtracted blindly, and an arrow is only drawn for a change a test called real.
 
 import { AI_MIN_RATE_SAMPLES } from './ai-visibility';
+import { plural, readableDate } from './format';
 
 export type AiCompareMetricKey = 'named_rate' | 'cited_rate' | 'share_of_voice' | 'visibility_score' | 'avg_position';
 export const AI_COMPARE_METRICS: readonly AiCompareMetricKey[] = ['named_rate', 'cited_rate', 'share_of_voice', 'visibility_score', 'avg_position'];
@@ -206,7 +207,7 @@ export function aiCompareInterim(now: AiCompareSide, prev: AiCompareSide | null)
     metrics: {},
   };
   if (!prev) return { ...base, reason: 'This is the first stored run: changes appear from the next comparable run.' };
-  const then = day(prev.checkedAt);
+  const then = readableDate(day(prev.checkedAt));   // LT TR-H1: "20 Nov 2026", never the stored timestamp
   if (now.engines && prev.engines) {
     base.enginesSame = now.engines.join('+') === prev.engines.join('+');
     if (!base.enginesSame) return { ...base, reason: `Not compared with ${then}: different engines answered (${names(prev.engines)} then, ${names(now.engines)} now), a different measurement, not a different result.` };
@@ -260,8 +261,9 @@ export function aiChangeOf(c: AiCompare | null | undefined, k: AiCompareMetricKe
 /** A8: the period the run's rates were counted over, in words; "since the previous run" when the row does not say. */
 export function aiWindowLabel(c: AiCompare | null | undefined): string {
   const w = c?.window;
-  if (w && w.from && w.to) return `${w.from} to ${w.to}${w.days != null ? ` (${w.days} day${w.days === 1 ? '' : 's'})` : ''}`;
-  if (c?.previousAt) return `since the previous run (${day(c.previousAt)})`;
+  // LT TR-H1 (launch test 2026-12-01): the engine stores the window as full timestamps ("2026-11-20T01:03:09.719Z"); a client reads a date
+  if (w && w.from && w.to) return `${readableDate(day(w.from))} to ${readableDate(day(w.to))}${w.days != null ? ` (${plural(w.days, 'day')})` : ''}`;
+  if (c?.previousAt) return `since the previous run (${readableDate(day(c.previousAt))})`;
   return 'this run';
 }
 

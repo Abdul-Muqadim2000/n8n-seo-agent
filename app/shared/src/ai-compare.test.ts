@@ -32,7 +32,7 @@ describe('A1: the comparison stored by the engine (compare_json)', () => {
     expect(aiChangeOf(c, 'named_rate')).toEqual({ delta: 10, verdict: 'real' });
     expect(aiChangeOf(c, 'cited_rate')).toEqual({ delta: 1, verdict: 'noise' });
     expect(aiChangeOf(c, 'share_of_voice').verdict).toBe('none');
-    expect(aiWindowLabel(c)).toBe('2026-10-12 to 2026-10-19 (7 days)');
+    expect(aiWindowLabel(c)).toBe('12 Oct 2026 to 19 Oct 2026 (7 days)');   // LT TR-H1: dates in words
   });
   it('a row the engine refused carries no delta, whatever it holds, and says why', () => {
     const c = parseAiCompareJson({ comparable: false, reason: 'a different panel', metrics: { named_rate: { now: 3, prev: 7, delta: -4, significant: true } } })!;

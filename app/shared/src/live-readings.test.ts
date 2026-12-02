@@ -113,7 +113,8 @@ describe('the note beside the main keyword', () => {
   it('only checks from before the page went live: says they do not count; never checked: nothing', () => {
     expect(rankCheckNote({ ...base, history: [after[0]] })).toBe('Our last check, on 30 Oct 2026, was taken before the page went live on 30 Oct 2026, so it does not count; the next weekly check on Google Pakistan (google.com.pk), desktop, not signed in, is the first one that does.');
     expect(rankCheckNote({ ...base, history: [] })).toBe('');
-    expect(rankCheckNote({ ...base, history: [{ checkedAt: '2026-11-06T01:13:00Z', position: -1 }] })).toBe('');
+    // LT review (2026-12-02): a check that could not read Google is not "never checked": the note says so, like the ladder's status
+    expect(rankCheckNote({ ...base, history: [{ checkedAt: '2026-11-06T01:13:00Z', position: -1 }] })).toMatch(/could not read Google's results/);
     expect(rankCheckNote({ ...base, country: '', iso: '', history: after })).toMatch(/^We check Google, desktop/);
   });
 

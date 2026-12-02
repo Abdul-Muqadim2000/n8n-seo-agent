@@ -210,6 +210,18 @@ export function linkStatusCounts(input: LinkStatusInput | readonly LinkStatusRow
   return c;
 }
 
+// ---- LT-G4 (launch test 2026-12-01): one rule for "pitches waiting" -------------------------------------------------------------
+// devaicon.com: Overview and Pipeline said 3 pitches were waiting for the client (waitingForYou = 0 to review + 3 held for an edit) while
+// the Link building headline said "No pitches waiting this week" (it read only the pitches ready to approve). A pitch that needs the
+// client's edit is waiting for the client too: every page reads `waitingForYou` and this one line.
+export function pitchesWaitingText(c: Pick<LinkStatusCounts, 'toReview' | 'needsEdit'>): string | null {
+  const n = (k: number) => `${k} ${k === 1 ? 'pitch' : 'pitches'}`;
+  if (c.toReview && c.needsEdit) return `${n(c.toReview + c.needsEdit)} waiting for you: ${c.toReview} ready to approve, ${c.needsEdit} ${c.needsEdit === 1 ? 'needs' : 'need'} your edit`;
+  if (c.toReview) return `${n(c.toReview)} ready for your approval`;
+  if (c.needsEdit) return `${n(c.needsEdit)} waiting for your edit before ${c.needsEdit === 1 ? 'it can go' : 'they can go'}`;
+  return null;
+}
+
 // ---- the link text (C4c): the text itself, never a kind label like "Your brand name" ----
 export const ANCHOR_KIND_LABEL: Record<string, string> = { brand: 'your business name', title: "your page's title", url: "your page's address", 'as before': 'the same text as before' };
 const bare = (u: string) => u.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '');
