@@ -73,8 +73,8 @@ import { settleInputsFor, type SettleInputs } from './settleInputs';
 export const INDEX_PAGES_MAX = 5000;
 /** the in-search pages that still carry something to do (in search but missing from the sitemap) are read on their own */
 const INDEXED_WITH_CAUSE_MAX = 1000;
-/** CR1201-IX: the recommendations read at most this many page rows of a website for the one page rule (devaicon.com has 67); a website with
- *  more is read in part, and a page outside the read keeps its card line (never dropped on a guess) */
+/** CR1201-IX: the recommendations read at most this many rows of the pages NOT in Google search (the Indexing page's own read; devaicon.com
+ *  has 37 of 67), never the whole table (CR26 M5); a website with more is read in part, and a page outside the read keeps its card line */
 export const INDEX_RECS_PAGES_MAX = 2000;
 /** CR1201-IX: the columns the one page rule (indexPageVerdicts) reads, so the recommendations keep a small copy of each row */
 const STATE_COLUMNS = ['url', 'domain', 'lane', 'state', 'cause', 'action', 'final_url', 'indexed_since', 'last_crawl', 'inspect_at', 'fetch_at', 'in_sitemap', 'linked_by', 'linked_n', 'link_depth', 'ask_google', 'asked_google_at', 'google_read_after_ask_at', 'type_override', 'note', 'improved_at', 'improved_to', 'http_status', 'fix_seen_at', 'fix_failed_at', 'coverage', 'title', 'escalated_at', 'escalate_why', 'priority', 'impressions_28d', 'evidence'] as const;
@@ -376,9 +376,11 @@ async function readForRecs(d: string, settleP?: Promise<SettleInputs>, site?: Si
     (settleP ?? settleInputsFor(d)).catch(() => null),
     redirectStepsOf(site),
     sightingsOf(d),
-    // CR1201-IX (client report 2026-12-01): the newest reading of every page (bounded), for the one page rule of the "not in Google yet" card;
-    // a failed read = null (the card then drops only what the other reads show done, never throws)
-    indexPageRows(d, [], INDEX_RECS_PAGES_MAX).catch(() => null),
+    // CR1201-IX (client report 2026-12-01): the newest reading of every page NOT in Google search (bounded, the Indexing page's own read; never
+    // the whole table, CR26 M5), for the one page rule of the "not in Google yet" card: a page the card names that is not among them, from a
+    // complete read, is in Google or unknown to the check, and is not listed. A failed read = null (the card then drops only what the other
+    // reads show done, never throws)
+    indexPageRows(d, [{ columnName: 'state', condition: 'neq', value: 'indexed' }], INDEX_RECS_PAGES_MAX).catch(() => null),
   ]);
   const settle: NonNullable<IndexingForRecs['settle']> = settleIn?.indexRows ?? [];
   // the same view of the rows as the Indexing page (results sightings, improvements, the redirect plan), so the card and the page agree

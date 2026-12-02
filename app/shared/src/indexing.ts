@@ -2413,11 +2413,11 @@ export interface IndexingForRecs {
      *  block = needs a fix, never "give Google time"), Index coverage's action (leave_out = kept out on purpose) and the page's title (copy test) */
     improved_to?: string; fetch_at?: string; http_status?: number | null; noindex?: string; robots_ok?: string; action?: string; title?: string;
   }[];
-  /** CR1201-IX (client report 2026-12-01): the newest reading of the website's pages (the columns the one rule reads, `indexPageVerdicts`), so
-   *  a card never lists a page that is in Google, redirects or is left out on purpose. Absent: not read (the card then drops only the pages the
-   *  other reads show done) */
+  /** CR1201-IX (client report 2026-12-01): the newest reading of the website's pages that are NOT in Google search (the columns the one rule
+   *  reads, `indexPageVerdicts`; never the whole table, CR26 M5), so a card never lists a page that is in Google, redirects or is left out on
+   *  purpose. Absent: not read (the card then drops only the pages the other reads show done) */
   pages?: Partial<IndexPageRow>[];
-  /** every row of the website was read: an address with no row is not known to the check (false: the read was capped) */
+  /** every such row was read: an address with no row is in Google or not known to the check (false: the read was capped) */
   pagesComplete?: boolean;
 }
 

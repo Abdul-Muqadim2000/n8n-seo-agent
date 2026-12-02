@@ -36,7 +36,7 @@ vi.mock('../src/n8n/client', async (orig) => {
     t.reads.push({ table, max: o.max, filters: o.filters });
     if (table === 'indexRuns') return [{ site_id: 'site_client-d-example', domain: 'client-d.example', run_at: '2026-12-01T10:16:00.000Z', known: 67, indexed: 30, inspected: 20 }];
     if (table !== 'indexPages') return [];
-    if (t.failAll && !(o.filters ?? []).some((f) => f.columnName !== 'site_id')) throw new Error('n8n down');
+    if (t.failAll && (o.filters ?? []).some((f) => f.columnName === 'state' && f.condition === 'neq')) throw new Error('n8n down');
     return match(t.pages, o.filters, o.match === 'or').slice(0, o.max ?? 10000);
   };
   return { ...real, rows, siteRows: async () => [], updateRows: async () => true };
@@ -145,12 +145,16 @@ describe('the recommendations read (indexingForRecs) and the Indexing page looku
     t.failAll = false;
     t.reads = [];
   });
-  it('reads every page once (bounded), marks the read complete, and keeps ask-Google to pages out of Google', async () => {
+  it('reads the pages out of Google once (bounded, never the whole table), marks the read complete, keeps ask-Google to pages out of Google', async () => {
     t.pages.push({ site_id: 'site_client-d-example', domain: DOMAIN, url: P('/careers'), state: 'indexed', ask_google: true });
     const r = (await indexingForRecs({ domain: DOMAIN }, Promise.resolve({ logs: [], ladders: [], indexRows: [] })))!;
-    expect(r.pages?.length).toBe(rows.length + 1);
+    expect(r.pages?.length).toBe(rows.filter((x) => x.state !== 'indexed').length);
     expect(r.pagesComplete).toBe(true);
-    expect(t.reads.some((x) => x.table === 'indexPages' && x.max === ix.INDEX_RECS_PAGES_MAX)).toBe(true);
+    const read = t.reads.find((x) => x.table === 'indexPages' && x.max === ix.INDEX_RECS_PAGES_MAX)!;
+    expect(read.filters).toEqual([{ columnName: 'site_id', condition: 'eq', value: 'site_client-d-example' }, { columnName: 'state', condition: 'neq', value: 'indexed' }]);
+    // and the card from that read is the same as from every row: the page in Google is not among them, so it is not listed
+    const c = card(ixOf({ pages: r.pages, pagesComplete: r.pagesComplete }))!;
+    expect([...(c.subjects ?? [])].sort()).toEqual([...STILL_OUT].sort());
     expect(r.askGoogle.map((p) => p.url).sort()).toEqual(ASK.map(P).sort());
   });
   it('a failed read of the pages never breaks the recommendations: no page states, the rest as before', async () => {
