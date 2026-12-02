@@ -74,7 +74,8 @@ export const INDEX_PAGES_MAX = 5000;
 /** the in-search pages that still carry something to do (in search but missing from the sitemap) are read on their own */
 const INDEXED_WITH_CAUSE_MAX = 1000;
 /** CR1201-IX: the recommendations read at most this many rows of the pages NOT in Google search (the Indexing page's own read; devaicon.com
- *  has 37 of 67), never the whole table (CR26 M5); a website with more is read in part, and a page outside the read keeps its card line */
+ *  has 37 of 67) and at most this many of the pages in it, two filtered reads, never one read of the whole table (CR26 M5); a website with
+ *  more is read in part, and a page outside the read keeps its card line */
 export const INDEX_RECS_PAGES_MAX = 2000;
 /** CR1201-IX: the columns the one page rule (indexPageVerdicts) reads, so the recommendations keep a small copy of each row */
 const STATE_COLUMNS = ['url', 'domain', 'lane', 'state', 'cause', 'action', 'final_url', 'indexed_since', 'last_crawl', 'inspect_at', 'fetch_at', 'in_sitemap', 'linked_by', 'linked_n', 'link_depth', 'ask_google', 'asked_google_at', 'google_read_after_ask_at', 'type_override', 'note', 'improved_at', 'improved_to', 'http_status', 'fix_seen_at', 'fix_failed_at', 'coverage', 'title', 'escalated_at', 'escalate_why', 'priority', 'impressions_28d', 'evidence'] as const;
@@ -363,7 +364,7 @@ export async function indexingForRecs(site: Pick<SiteRow, 'domain'> & Partial<Pi
 }
 
 async function readForRecs(d: string, settleP?: Promise<SettleInputs>, site?: SiteIds): Promise<IndexingForRecs | null> {
-  const [settings, runs, readOut0, ask, imp, settleIn, steps, sg, all0] = await Promise.all([
+  const [settings, runs, readOut0, ask, imp, settleIn, steps, sg, all0, inGoogle] = await Promise.all([
     indexSettings(d),
     rows<IndexRunRow>('indexRuns', { filters: [bySite(d)], sortBy: 'run_at:desc', max: 5 }).then((xs) => mine(d, xs)),
     // 2026-11-05: every page Google read and left out (an improved one waiting for Google is `wait` in the engine, or not yet recorded)
@@ -381,11 +382,14 @@ async function readForRecs(d: string, settleP?: Promise<SettleInputs>, site?: Si
     // complete read, is in Google or unknown to the check, and is not listed. A failed read = null (the card then drops only what the other
     // reads show done, never throws)
     indexPageRows(d, [{ columnName: 'state', condition: 'neq', value: 'indexed' }], INDEX_RECS_PAGES_MAX).catch(() => null),
+    // review L6: and the pages in Google search, so a page the card names that has no row at all (not tracked by the daily check) is told apart
+    // from one in Google: the first stays on the card as not checked yet, the second leaves it
+    indexPageRows(d, [{ columnName: 'state', condition: 'eq', value: 'indexed' }], INDEX_RECS_PAGES_MAX).catch(() => null),
   ]);
   const settle: NonNullable<IndexingForRecs['settle']> = settleIn?.indexRows ?? [];
   // the same view of the rows as the Indexing page (results sightings, improvements, the redirect plan), so the card and the page agree
-  const pages = all0 ? viewOf(all0, imp, sg, steps).map(stateRowOf) : undefined;
-  const statesOf = pages ? { pages, pagesComplete: all0!.length < INDEX_RECS_PAGES_MAX } : {};
+  const pages = all0 && inGoogle ? viewOf([...all0, ...inGoogle], imp, sg, steps).map(stateRowOf) : undefined;
+  const statesOf = pages ? { pages, pagesComplete: all0!.length < INDEX_RECS_PAGES_MAX && inGoogle!.length < INDEX_RECS_PAGES_MAX } : {};
   // a page the client improved that Google has not read since is waiting for Google: never "Improve this page" again, never counted as
   // a page to improve (the run's cause count still holds it)
   // (and one whose improved version went live at another address is the redirect step, `indexing:merge`, not a page to improve again)

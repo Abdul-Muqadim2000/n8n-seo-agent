@@ -2413,11 +2413,11 @@ export interface IndexingForRecs {
      *  block = needs a fix, never "give Google time"), Index coverage's action (leave_out = kept out on purpose) and the page's title (copy test) */
     improved_to?: string; fetch_at?: string; http_status?: number | null; noindex?: string; robots_ok?: string; action?: string; title?: string;
   }[];
-  /** CR1201-IX (client report 2026-12-01): the newest reading of the website's pages that are NOT in Google search (the columns the one rule
-   *  reads, `indexPageVerdicts`; never the whole table, CR26 M5), so a card never lists a page that is in Google, redirects or is left out on
-   *  purpose. Absent: not read (the card then drops only the pages the other reads show done) */
+  /** CR1201-IX (client report 2026-12-01): the newest reading of the website's pages (the columns the one rule reads, `indexPageVerdicts`;
+   *  two filtered reads, out of Google and in it, never one read of the whole table, CR26 M5), so a card never lists a page that is in Google,
+   *  redirects or is left out on purpose. Absent: not read (the card then drops only the pages the other reads show done) */
   pages?: Partial<IndexPageRow>[];
-  /** every such row was read: an address with no row is in Google or not known to the check (false: the read was capped) */
+  /** every row was read: an address with no row is not tracked by the daily check (false: a read was capped) */
   pagesComplete?: boolean;
 }
 
@@ -2869,7 +2869,16 @@ export function indexPageVerdict(url: string, page: IndexPage | null, opts: { co
     movedTo: o.movedTo ?? '',
   });
   const info = page && isCause(page.cause) ? INDEX_CAUSE_INFO[page.cause] : null;
-  if (!page) return out({ label: 'Not checked yet', nextStep: opts.complete ? 'The daily index check does not know this address yet. It reads the pages of your sitemap and the pages we wrote.' : 'We could not read its index check just now. Try again in a few minutes.' });
+  // review L6: an address the daily check does not track (not in the sitemap or our list yet, or newer than its last run) stays on a card that
+  // named it, as not checked by the daily check yet, never dropped
+  if (!page)
+    return out({
+      label: 'Not checked by our daily check yet',
+      nextStep: opts.complete
+        ? 'Our daily index check does not know this address yet: it reads the pages of your sitemap and the pages we wrote. Add it to your sitemap and link to it from a page of yours that is in Google, and the check reads it within a few days.'
+        : 'We could not read its index check just now. Try again in a few minutes.',
+      guide: opts.complete ? 'index-not-in-sitemap' : '',
+    });
   if (status === 'not_checked') return out({ label: page.state === 'error' ? 'Could not be checked' : 'Not checked yet', nextStep: 'The daily index check reads it within Google\'s daily limit. Nothing to do.' });
   if (status === 'in_google') return out({ label: 'In Google search', since: page.indexedSince, nextStep: page.indexedSince ? `In Google since ${indexDayText(page.indexedSince)}. Nothing to do.` : 'In Google. Nothing to do.' });
   if (status === 'moved') {
@@ -2899,11 +2908,21 @@ export function indexPageVerdict(url: string, page: IndexPage | null, opts: { co
 export function indexPageVerdicts(rows: readonly (IndexPage | Partial<IndexPageRow>)[], urls: readonly string[], opts: { complete?: boolean; now?: number } = {}): IndexPageVerdict[] {
   const pages = rows.map((r) => ('path' in r && 'checkedAt' in r ? (r as IndexPage) : indexPageOf(r as Partial<IndexPageRow>))).filter((p) => p.url);
   const best = new Map<string, IndexPage>();
-  const rank = (p: IndexPage) => `${/[?#]/.test(p.url) ? 0 : 1}|${p.checkedAt || ''}|${p.state === 'indexed' ? 1 : 0}`;
+  // review L2: compared field by field (a joined string put a never-checked row, "1||0", above a dated one, "1|2026-...|1"): the row without a
+  // query string first, then the later reading (never checked = oldest), then the one in Google
+  const better = (a: IndexPage, b: IndexPage): boolean => {
+    const qa = /[?#]/.test(a.url) ? 0 : 1;
+    const qb = /[?#]/.test(b.url) ? 0 : 1;
+    if (qa !== qb) return qa > qb;
+    const ta = Date.parse(a.checkedAt) || 0;
+    const tb = Date.parse(b.checkedAt) || 0;
+    if (ta !== tb) return ta > tb;
+    return a.state === 'indexed' && b.state !== 'indexed';
+  };
   for (const p of pages) {
     const k = indexIssueKey(p.url);
     const had = best.get(k);
-    if (!had || rank(p) > rank(had)) best.set(k, p);
+    if (!had || better(p, had)) best.set(k, p);
   }
   const seen = new Set<string>();
   const out: IndexPageVerdict[] = [];
@@ -2916,8 +2935,10 @@ export function indexPageVerdicts(rows: readonly (IndexPage | Partial<IndexPageR
   return out;
 }
 
-/** The pages a "not in Google yet" ask still stands for: not in Google by the newest reading, or not read at all when the read was partial. */
-export const indexStillOut = (v: Pick<IndexPageVerdict, 'status' | 'known'>, complete: boolean): boolean => v.status === 'not_in_google' || (!v.known && !complete);
+/** The pages a "not in Google yet" ask still stands for: not in Google by the newest reading, or with no reading of ours yet (review L6: a page
+ *  a source found out of Google that the daily check does not track, or has not checked, stays on the card as not checked yet, never dropped).
+ *  Only a reading that has it in Google, redirecting or left out on purpose takes it off. */
+export const indexStillOut = (v: Pick<IndexPageVerdict, 'status' | 'known'>, _complete?: boolean): boolean => v.status === 'not_in_google' || v.status === 'not_checked';
 
 /** The Indexing page's address for a set of pages (`indexing?pages=/a,/b#your-pages`), at most INDEX_LINK_PAGES of them. */
 export const INDEX_LINK_PAGES = 25;

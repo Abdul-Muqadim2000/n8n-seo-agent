@@ -907,13 +907,15 @@ function defaultNotIndexedCard(members: readonly Recommendation[], ix: IndexingF
   const complete = read && !!ix.pagesComplete;
   const known: Partial<IndexPageRow>[] = ix.pages ?? (ix.settle ?? []).map((r) => ({ url: r.url, state: r.state, action: r.action ?? '', improved_to: r.improved_to ?? '' }) as Partial<IndexPageRow>);
   const verdicts = indexPageVerdicts(known, [...seen.values()], { complete });
-  const out = verdicts.filter((v) => (read ? indexStillOut(v, complete) : v.status !== 'in_google' && v.status !== 'left_out'));
+  // review L6: a page with no reading of ours stays (not checked by the daily check yet); only a reading in Google, redirecting or left out on
+  // purpose takes a page off
+  const out = verdicts.filter((v) => (read ? indexStillOut(v) : v.status !== 'in_google' && v.status !== 'left_out' && v.status !== 'moved'));
   if (!out.length) return null;
   const pages = out.map((v) => v.url);
   const askSet = new Set(pages.map(pageKey));
   const ask = ix.askGoogle.filter((p) => askSet.has(pageKey(p.url))).length;
   const sources = [...new Set(members.map((m) => recSourceOf(m.id)))];
-  const line = (v: (typeof out)[number]) => (read && v.known ? v.line : v.path);
+  const line = (v: (typeof out)[number]) => (read ? v.line : v.path);
   const n = pages.length;
   return {
     id: 'ix:not_indexed',
