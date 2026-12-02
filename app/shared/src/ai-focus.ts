@@ -336,3 +336,26 @@ export function aiCoverageNextPick(cov: AiCoverage, a: { action: 'instead'; topi
   if (!P.pick.includes(a.topic)) return null;
   return { pick: { pick: drop(P.pick, a.topic), skip: P.skip }, retire: [] };
 }
+
+/** The engine's own test for a run of the month's full kind (AI Plan `isFull`): run_kind full / on_demand, or an older row with no run_kind
+ *  that asked Gemini or Claude (the monthly engines) for real. */
+export function aiRunIsFull(v: { run_kind?: unknown; engines_json?: unknown }): boolean {
+  const k = String(v.run_kind ?? '');
+  if (k === 'full' || k === 'on_demand') return true;
+  if (k) return false;
+  let e: Record<string, { asked?: unknown; carried?: unknown } | undefined> = {};
+  try { const x = typeof v.engines_json === 'string' ? JSON.parse(v.engines_json || '{}') : v.engines_json; e = x && typeof x === 'object' ? (x as typeof e) : {}; } catch { e = {}; }
+  return ['gemini', 'claude'].some((n) => { const r = e[n]; return !!r && Number(r.asked) > 0 && !r.carried; });
+}
+
+/**
+ * CR1201-COV (review 2, N-L7): is the NEXT weekly AI check the month's full run? AI Plan's `full_due`: a cycle run takes its cycle's monthly
+ * flag; otherwise no full run yet in the UTC month of the run itself. The month is the next run's (`nextAt`), never today's: on 30 Nov after a
+ * November full run, a check on 1 Dec is full.
+ */
+export function aiNextCheckFull(o: { cycleMonthly?: boolean | null; nextAt?: string | null; now: string; runs: readonly { checked_at?: unknown; run_kind?: unknown; engines_json?: unknown }[] }): boolean {
+  if (typeof o.cycleMonthly === 'boolean') return o.cycleMonthly;
+  const at = Date.parse(String(o.nextAt || '')) > 0 ? new Date(String(o.nextAt)).toISOString() : new Date(o.now).toISOString();
+  const month = at.slice(0, 7);
+  return !o.runs.some((v) => { const t = Date.parse(String(v.checked_at ?? '')); return t > 0 && new Date(t).toISOString().slice(0, 7) === month && aiRunIsFull(v); });
+}

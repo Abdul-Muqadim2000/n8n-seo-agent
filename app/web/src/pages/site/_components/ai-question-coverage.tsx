@@ -43,6 +43,26 @@ function useAiCoverageAction(orgId: string, siteId: string) {
   });
 }
 
+const arr = <T,>(v: readonly T[] | null | undefined): T[] => (Array.isArray(v) ? [...v] : []);
+const topicOf = (t: Partial<AiCoverageTopic> & Pick<AiCoverageTopic, 'id' | 'label'>): AiCoverageTopic => ({
+  kind: 'page', why: '', newQuestions: 0, chosen: false, skipped: false, ...t, questions: arr(t.questions), retiring: arr(t.retiring) });
+/**
+ * Review 2 (N-L8): the view as this page reads it, every list defaulted. A server older or newer than this page may leave a list out (the
+ * web can be served before the API that adds a field); the section never reads `.length` of something that is not there.
+ */
+export function coverageView(d: Partial<AiCoverageView> | null | undefined): AiCoverageView | null {
+  if (!d || typeof d !== 'object') return null;
+  return {
+    panelSize: Number(d.panelSize) || 0, focusOff: !!d.focusOff, nextCheck: typeof d.nextCheck === 'string' ? d.nextCheck : '',
+    covered: arr(d.covered).map(topicOf), leftOut: arr(d.leftOut).map(topicOf), other: arr(d.other),
+    gaps: arr(d.gaps).map((g) => ({ ...topicOf(g), need: Number(g.need) || 2,
+      instead: arr(g.instead).map((s) => ({ ...s, keeps: Number(s.keeps) || 0, write: Number(s.write) || 0, covered: !!s.covered, replace: arr(s.replace), alsoWrites: arr(s.alsoWrites), alsoRetires: arr(s.alsoRetires) })),
+      own: { need: Number(g.own?.need) || 2, stopAsked: arr(g.own?.stopAsked) } })),
+    addQuestions: d.addQuestions && Number(d.addQuestions.to) > 0 ? d.addQuestions : null,
+    pick: { pick: arr(d.pick?.pick), skip: arr(d.pick?.skip) },
+  };
+}
+
 /** When a change applies: the next weekly AI check, by date when the schedule knows it. */
 export function whenText(nextCheck: string): string {
   return nextCheck ? `the next weekly AI check (${fmtDate(nextCheck)})` : 'the next weekly AI check';
@@ -217,7 +237,7 @@ export function AiQuestionCoverage() {
   const cov = useAiCoverage(org.id, site.id);
   const action = useAiCoverageAction(org.id, site.id);
   const admin = useSiteAdmin(org.id, site.id);
-  const d = cov.data ?? null;
+  const d = coverageView(cov.data);
   const heading = useOpenedHere(!!d);
   if (!d) return null;
   const when = whenText(d.nextCheck);

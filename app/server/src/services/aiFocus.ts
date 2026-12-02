@@ -3,6 +3,8 @@ import {
   countryOf,
   creditsFor,
   upcomingCycles,
+  aiNextCheckFull,
+  nextScheduledRun,
   estimateAiPanelCost,
   type AiFocusContext,
   type AiPromptRow,
@@ -17,6 +19,7 @@ import type { SiteRow } from '../db/schema';
 import { siteRows } from '../n8n/client';
 import { settingsRow } from './admin/settings';
 import { cycleIntentOf, loadCycleRows } from './cycles';
+import { config } from '../config';
 
 /**
  * AI-FOCUS (2026-10-27, n8n/seo-agent/docs/ai-panel-focus-2026-10-27/RESEARCH_AND_DESIGN.md §4.9): what the two AI panel warnings of the
@@ -39,11 +42,12 @@ export async function aiFocusCtx(site: SiteRow, prompts: readonly AiPromptRow[],
     siteRows<AiVisibilityRow>('aiVisibility', site.domain, { sortBy: 'checked_at:desc', max: 40 }).catch(() => null),
     loadCycleRows(site).catch(() => null),
   ]);
-  const next = cycle ? (() => { const intent = cycleIntentOf(site, cycle.row); return intent ? upcomingCycles(intent, Date.now(), 2)[0] ?? null : null; })() : null;
-  const month = new Date().toISOString().slice(0, 7);
-  const isFull = (v: AiVisibilityRow) => ['full', 'on_demand'].includes(String((v as unknown as Record<string, unknown>).run_kind ?? ''));
-  // the engine's full_due: a cycle run takes the cycle's monthly flag; outside a cycle, no full run yet this UTC month
-  const full = next ? !!next.monthly : vis ? !vis.some((v) => String(v.checked_at ?? '').slice(0, 7) === month && isFull(v)) : undefined;
+  const nowMs = Date.now();
+  const next = cycle ? (() => { const intent = cycleIntentOf(site, cycle.row); return intent ? upcomingCycles(intent, nowMs, 2)[0] ?? null : null; })() : null;
+  // the engine's full_due (one rule, @seo/shared aiNextCheckFull): a cycle run takes the cycle's monthly flag; outside a cycle, no full run
+  // yet in the UTC month of the NEXT run (review 2 N-L7: never today's month; the weekly trigger's next fire, Monday 07:00 on n8n's clock)
+  const legacyNext = next ? null : nextScheduledRun({ kind: 'weekly', weekday: 1, hour: 7, minute: 0 }, config.n8nTimezone, new Date(nowMs));
+  const full = next ? !!next.monthly : vis ? aiNextCheckFull({ nextAt: legacyNext?.toISOString() ?? null, now: new Date(nowMs).toISOString(), runs: vis }) : undefined;
   const setOf = new Map(settings.map((r) => [r.ladder_id, r]));
   const by = new Map<string, { id: string; head: string; status?: string; chosenBy?: string; createdAt?: string; rungs: string[]; priority?: number }>();
   for (const r of ladders) {

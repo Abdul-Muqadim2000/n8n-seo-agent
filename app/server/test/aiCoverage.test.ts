@@ -65,6 +65,19 @@ describe('review L4: the preview is the next weekly run\'s own plan', () => {
     st.vis = [];
     expect((await aiFocusCtx(site, FX.prompts, null))!.weeks).toBe(0);   // a new panel: no trend yet (the engine's provisional plan)
   });
+  it('review 2 N-L7: a site with no cycle yet, previewed at 23:59 UTC on 30 Nov after a November full run: the next check (in December) is full', async () => {
+    const { aiFocusCtx } = await import('../src/services/aiFocus');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-11-30T23:59:00Z'));
+      st.vis = [{ site_id: 'site_example-co-com', run_kind: 'full', checked_at: '2026-11-02T12:00:00Z' }, { site_id: 'site_example-co-com', run_kind: 'weekly', checked_at: '2026-11-23T12:00:00Z' }];
+      const noCycle = { ...(site as object), trackingStartedAt: null } as never;
+      expect((await aiFocusCtx(noCycle, FX.prompts, null))!.full).toBe(true);   // today's month would say false
+      vi.setSystemTime(new Date('2026-11-16T12:00:00Z'));
+      st.vis = [{ site_id: 'site_example-co-com', run_kind: 'full', checked_at: '2026-11-02T12:00:00Z' }];
+      expect((await aiFocusCtx(noCycle, FX.prompts, null))!.full).toBe(false);   // the next Monday is still in November
+    } finally { vi.useRealTimers(); }
+  });
 });
 
 describe('POST .../ai/coverage (applyAiCoverage)', () => {
