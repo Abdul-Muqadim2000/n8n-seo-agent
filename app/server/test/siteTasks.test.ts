@@ -379,6 +379,22 @@ describe('a claim of an AI answer: the ending lasts', () => {
     t.vis = [visRow('2026-12-11T01:03:00.000Z', { issues: [], closed: [] })];
     const later = tasksOf(await s.u.c.get(s.base)).find((x) => x.key === first.key)!;
     expect([later.state, later.aiClaim?.phase]).toEqual(['done', 'gone']);
+    // review round 3 (N3-M3): a newer answer says it again and our check cannot read the site (no page answers): to do, on every load,
+    // with the true state; never "Your website no longer says it"
+    await db.update(schema.siteTasks).set({ payload: { ...(await rowOf(s.site.id, first.key))!.payload, cleanSince: '2026-11-28T09:00:00.000Z' } }).where(eq(schema.siteTasks.taskKey, first.key));
+    t.vis = [visRow('2026-12-18T01:03:00.000Z', { issues: [{ ...issue, seen_at: '2026-12-18T01:03:00.000Z', cadence: 'monthly' }] }, 'full')];
+    const back = tasksOf(await s.u.c.get(s.base)).find((x) => x.key === first.key)!;
+    expect(back.state).toBe('todo');
+    await settle();
+    for (let i = 0; i < 2; i++) {
+      const again = tasksOf(await s.u.c.get(s.base)).find((x) => x.key === first.key)!;
+      expect(again.state).toBe('todo');
+      expect(again.aiClaim?.text).toMatch(/^Claude said it again on 18 Dec\./);
+      expect(again.aiClaim?.text).not.toMatch(/no longer says it/);
+    }
+    const r = (await rowOf(s.site.id, first.key))!;
+    expect(r.payload).toMatchObject({ cleanSince: '2026-11-28T09:00:00.000Z' });
+    expect(r.payload.gone).toBeUndefined();
   });
 });
 

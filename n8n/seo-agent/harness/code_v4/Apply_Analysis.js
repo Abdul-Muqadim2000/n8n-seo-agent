@@ -1628,13 +1628,14 @@ const AIC = (() => {
   // where the business IS: "headquartered in X" / "headquarters are in X" / "head office in X" (hq), "based / located / registered in X",
   // "operates out of X", "offices in X", "X-based", "a X (...) company", "a company / firm / studio / partner in X". "serving clients in X",
   // "for universities in X", "in the GCC" are not where it is.
-  const ORG = '(?:company|firm|studio|agency|business|provider|startup|consultancy|partner|integrator|house)';
+  const ORG = '(?:company|firm|studio|agency|business|provider|startup|consultancy|partner|integrator|house|clinic|practice|store|shop|office|school|hospital)';   // review round 3: business nouns
   const LOC_PATTERNS = [
     [new RegExp('\\b(?:headquartered|headquarters(?:\\s+(?:are|is))?|head\\s*office|hq)\\s+(?:is\\s+|are\\s+)?(?:in|at)\\s+(?:the\\s+)?' + PW + '(?:\\s*,\\s*' + PW + ')?', 'g'), true],
     [new RegExp('\\b(?:based|located|registered|incorporated)\\s+(?:in|at)\\s+(?:the\\s+)?' + PW + '(?:\\s*,\\s*' + PW + ')?', 'g'), false],
     [new RegExp('\\boperat\\w*\\s+(?:out\\s+of|from)\\s+(?:the\\s+)?' + PW + '(?:\\s*,\\s*' + PW + ')?', 'g'), false],
     [new RegExp('\\boffices?\\s+in\\s+(?:the\\s+)?' + PW + '(?:\\s*(?:,|and)\\s*' + PW + ')?', 'g'), false],
     [new RegExp(PW + '[\\s-]based\\b', 'g'), false],
+    [new RegExp(PW + '[\\s-]headquartered\\b', 'g'), true],   // review round 3 (N3-L1): "a Multan-headquartered company"
     [new RegExp('\\ban?\\s+' + PW + '(?:\\s+and\\s+' + PW + ')?\\s+(?:[a-z&]+\\s+){0,2}?' + ORG + '\\b', 'g'), false],
     [new RegExp('\\b' + ORG + '\\s+in\\s+(?:the\\s+)?' + PW, 'g'), false],
   ];
@@ -1675,8 +1676,10 @@ const AIC = (() => {
   }
 
   // ---- numbers with their unit (review round 2: number words read as digits; a "combined / total" count is not the business's own) ----
-  const NUM_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, hundred: 100 };
-  const digitsFor = (t) => lower(t).replace(/(\d),(\d{3})/g, '$1$2').replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|hundred)\b/g, (w) => String(NUM_WORDS[w]));
+  const NUM_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+    seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, hundred: 100 };
+  const NUM_WORD_RE = new RegExp('\\b(' + Object.keys(NUM_WORDS).join('|') + ')\\b', 'g');
+  const digitsFor = (t) => lower(t).replace(/(\d),(\d{3})/g, '$1$2').replace(NUM_WORD_RE, (w) => String(NUM_WORDS[w]));
   const UNIT = '(years?|yrs|projects?|clients?|customers?|employees?|engineers?|developers?|experts?|specialists?|offices?|people|staff|members?|partnerships?|certifications?|awards?|implementations?|deployments?|apps?|websites?|users?|students?|learners?|courses?|branches?|consultants?|clinics?|stores?|shops?|locations?)';
   const COUNT_RE = new RegExp('(\\d+(?:\\.\\d+)?)\\s*(\\+|plus)?\\s*((?:[a-z&-]+\\s+){0,2}?)' + UNIT + '\\b(\\s+(?:of\\s+)?(?:combined|collective|total|cumulative))?', 'g');
   const nounStem = (w) => stem(w.replace(/^yrs$/, 'years'));
@@ -1705,7 +1708,7 @@ const AIC = (() => {
     }
     for (const y of (Array.isArray(x.titles) ? x.titles : [])) if (S(y)) items.push({ t: S(y), kind: 'title' });
     const brand = brandSet([x.business_name, ...(x.brand_names || []).filter((b) => !/\./.test(S(b))), S(x.domain).split('.')[0]].filter(Boolean));
-    const bag = items.map((it) => ({ text: it.t.slice(0, 600), kind: it.kind, norm: normQ(it.t), words: new Set(content(it.t, brand)), nums: new Set(numsOf(it.t)), neg: NEG_OFFER.test(lower(it.t)) || /\b(?:not|never|no longer)\b|n't\b/.test(lower(it.t)) }));
+    const bag = items.map((it) => ({ text: it.t.slice(0, 600), kind: it.kind, label: it.label || '', norm: normQ(it.t), words: new Set(content(it.t, brand)), nums: new Set(numsOf(it.t)), neg: NEG_OFFER.test(lower(it.t)) || /\b(?:not|never|no longer)\b|n't\b/.test(lower(it.t)) }));
     const own = [];
     for (const b of bag.filter((y) => y.kind === 'city' || y.kind === 'hq' || y.kind === 'office')) for (const pl of placesIn(b.text)) if (!own.includes(pl)) own.push(pl);
     return { items: bag, all: new Set(bag.flatMap((b) => [...b.words])), nums: new Set(bag.flatMap((b) => [...b.nums])), brand, text: lower(bag.map((b) => b.text).join(' \n ')), own };
@@ -1729,7 +1732,8 @@ const AIC = (() => {
   //                                                            address / an office or head office line and a claimed place is not in
   //                                                            it (a head office only against city, address, head office lines);
   //    an offer ("offers / provides / is a ... partner")       -> wrong only when a quoted fact denies it ("We do not offer X");
-  //    anything else                                          -> wrong (the quote proves the fact, the analyst says it differs).
+  //    anything else                                          -> NOT wrong (review round 3, owner: never tell a client a true or unknown
+  //                                                            fact is wrong; a missed real error costs far less).
   const normQ = (s) => ' ' + lower(s).replace(/&/g, ' and ').replace(/(\d),(\d{3})/g, '$1$2').replace(/[^a-z0-9À-￿]+/g, ' ').trim() + ' ';
   function quoted(correct, sh) {
     const c = normQ(correct);
@@ -1768,7 +1772,10 @@ const AIC = (() => {
     if (cPhones.length && qPhones.length) return cPhones.every((p) => qPhones.some((x) => x.d.slice(-7) === p.d.slice(-7))) ? 'same' : 'differs';
     const fy = lower(claim).match(FOUNDED_RE), qy = q.map((it) => lower(it.text).match(FOUNDED_RE)).find(Boolean);
     if (fy && qy) return fy[1] === qy[1] ? 'same' : 'differs';
-    const cc = countsOf(claim), qc = q.flatMap((it) => countsOf(it.text));
+    // review round 3 (N3-L4): a count of years is compared only with a line about the business's own years (a journey, experience, in
+    // business, operating, founded), never with "an average client relationship of 2 years"
+    const YEARS_LINE = /\b(?:journey|experience|experienced|in business|operating|founded|established|old)\b/;
+    const cc = countsOf(claim), qc = q.flatMap((it) => countsOf(it.text).filter((f) => f.noun !== 'year' || YEARS_LINE.test(lower(it.text))));
     let compared = 0;
     for (const c of cc) {
       const same = qc.filter((f) => f.noun === c.noun);
@@ -1777,7 +1784,9 @@ const AIC = (() => {
       if (!same.some((f) => (f.plus ? c.n >= f.n : c.n === f.n))) return 'differs';
     }
     if (compared) return 'same';
-    return numsOf(digitsFor(S(claim).replace(YEAR_RANGE, ' '))).length || cPhones.length ? 'unchecked' : '';
+    const cMail = lower(claim).match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || [], qMail = q.flatMap((it) => lower(it.text).match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || []);
+    if (cMail.length && qMail.length) return cMail.every((m) => qMail.includes(m)) ? 'same' : 'differs';   // an e-mail address against the one quoted
+    return '';
   }
 
   // ---- markers: what a website could still say ----
@@ -1811,29 +1820,41 @@ const AIC = (() => {
     if (!q.length) return R('unverified', false, 'the correction quotes no fact on file');
     if (negClaim(it.claim)) return R('unsure', false, 'a negated claim is not judged');
     const keep = (why) => R('contradiction', true, why, markers(it.claim, sh));
+    // review round 3 (owner): a claim is wrong ONLY through one of these narrow checks; anything else is not wrong (N3-H1)
+    // 1. an offer a quoted fact denies ("We do not offer cosmetic surgery"), first: a number beside it ("7 days a week", "both of its two
+    //    clinics") never hides it (N3-M1)
+    const obj = offerOf(it.claim);
+    if (obj) {
+      const cw = new Set(content(obj, sh.brand));
+      for (const part of partsOf(obj)) {
+        const w = content(part, sh.brand);
+        const d = q.find((x) => x.neg && x.words.size && ((w.length && w.every((t) => x.words.has(t))) || [...x.words].every((t) => cw.has(t))));
+        if (d) return keep('your facts say it is not offered: ' + d.text.slice(0, 120));
+      }
+    }
+    // 2. a number with its unit, a phone, an e-mail address, a founding year against the one quoted
     const nv = numbersVerdict(it.claim, q);
     if (nv === 'differs') return keep('a number on file differs');
     if (nv === 'same') return R('supported', false, 'the number on file is the same');
+    // 3. where the business is, against its own location quoted
     const loc = locationOf(it.claim);
     if (loc) {
       const lq = q.filter((x) => (loc.hq ? x.kind === 'city' || x.kind === 'hq' : x.kind === 'city' || x.kind === 'hq' || x.kind === 'office'));
       if (!lq.length) return R('unsure', false, 'no location of the business quoted');
       const at = lq.flatMap((x) => placesIn(x.text));
       const countries = at.map((p) => CITY_OF[p] || p);
-      const covered = loc.places.every((p) => at.includes(p) || (!CITY_OF[p] && countries.includes(p)));
-      return covered ? R('supported', false, 'the location quoted says it') : keep('a location on file differs');
-    }
-    if (nv === 'unchecked') return R('unsure', false, 'a number nothing quoted can check');
-    const obj = offerOf(it.claim);
-    if (obj) {
-      for (const part of partsOf(obj)) {
-        const w = content(part, sh.brand);
-        const d = w.length ? q.find((x) => x.neg && w.every((t) => x.words.has(t))) : null;
-        if (d) return keep('your facts say it is not offered: ' + d.text.slice(0, 120));
+      const cityOnFile = at.some((p) => !!CITY_OF[p]) || lq.some((x) => x.label === 'Address' || x.kind === 'hq' || x.kind === 'office');
+      let unsure = false;
+      for (const p of loc.places) {
+        if (at.includes(p) || (!CITY_OF[p] && countries.includes(p))) continue;
+        // review round 3 (N3-M2): a city inside the business's own country, when only the country is on file, is unknown
+        if (CITY_OF[p] && !cityOnFile && countries.includes(CITY_OF[p])) { unsure = true; continue; }
+        return keep('a location on file differs');
       }
-      return R('absence', false, 'an offer is wrong only against a fact that denies it');
+      return unsure ? R('unsure', false, 'only the country is on file') : R('supported', false, 'the location quoted says it');
     }
-    return keep('a quoted fact on file differs');
+    if (obj) return R('absence', false, 'an offer is wrong only against a fact that denies it');
+    return R('unsure', false, 'no narrow check says it differs');
   }
 
   /** The visible text of a page (scripts, styles and tags out, the usual entities decoded), lower-case, one space. */

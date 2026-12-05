@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AIC, aiAccuracyCard, aiClaimAlertNow, aiClaimCadence, aiClaimSheet, aiClaimStatus, aiClaimsOf, type AiClaim, type AiClaimEnd } from './ai-claims';
-import { deriveSiteTasks, type SiteTaskInputs, type StoredSiteTask } from './site-tasks';
+import { deriveSiteTasks, siteTaskPayload, type SiteTaskInputs, type StoredSiteTask } from './site-tasks';
 
 // CR1201-CLAIM (client report 2026-12-01, devaicon.com issues 2 and 4): ONE judge of a claim AI makes about the client. The app's module
 // (ai-claims.generated.js, written by build_v4.py through ai_claims_app.py) must be the engine's kit (n8n/seo-agent/v5/code/_ai_claims.js)
@@ -142,7 +142,7 @@ describe('issue 2: the claim follows its step on the website', () => {
     expect(t.aiClaim?.text).toBe('Your facts on file now say it or do not cover it, so it is not counted as wrong.');
   });
   it('review M2 / M6 / round 2 N-L5: a retired question, a removed engine or two months without a newer answer end it with that reason', () => {
-    for (const [why, text] of [['retired', 'The question that produced it is no longer on your list of AI questions, so we stopped following it.'], ['engine_removed', 'Claude is no longer asked, so we stopped following it.'], ['expired', 'We could not read a newer answer to this question for two months, so we stopped following it.']] as const) {
+    for (const [why, text] of [['retired', 'The question that produced it is no longer on your list of AI questions, so we stopped following it.'], ['engine_removed', 'None of the AI assistants that said it is asked that question any more, so we stopped following it.'], ['expired', 'We could not read a newer answer to this question for two months, so we stopped following it.']] as const) {
       const tasks = deriveSiteTasks(reading('2026-12-04T01:03:00.000Z', [], { [key]: why }), [row({ payload: { claim: 'c', correct: 'd', engines: ['Claude'], markers: [{ kind: 'text', n: '', text: 'c' }] } })]);
       expect(tasks.find((x) => x.key === key)!.aiClaim?.text).toBe(text);
     }
@@ -162,6 +162,22 @@ describe('issue 2: the claim follows its step on the website', () => {
     // a NEWER answer says it again (1 Jan): reopened, to do
     const t4 = deriveSiteTasks(reading('2027-01-01T01:03:00.000Z', [{ ...issue, seen_at: '2027-01-01T01:03:00.000Z' }]), [stored]).find((x) => x.key === key)!;
     expect(t4.state).toBe('todo');
+  });
+  it('review round 3 (N3-M3): a reopened claim says the AI said it again, never "your website no longer says it", and keeps when the pages were first clean', () => {
+    const ended = row({ payload: { claim: 'ClientD has 18+ years of expertise, 550+ projects', correct: 'A journey of 5 years with 100+ projects', engines: ['Claude'], cadence: 'monthly', cleanSince: '2026-11-28T09:00:00.000Z', gone: 'answered', endedAt: '2026-12-04T01:03:00.000Z', markers: [{ kind: 'number', n: '18', noun: 'year', text: '18+ years' }] },
+      lastCheck: { at: '2026-12-04T01:03:00.000Z', ok: true, by: 'monthly', message: 'Claude answered this question again and no longer says it.' } });
+    const again = reading('2026-12-18T01:03:00.000Z', [{ ...issue, seen_at: '2026-12-18T01:03:00.000Z' }]);
+    const t1 = deriveSiteTasks(again, [ended]).find((x) => x.key === key)!;
+    expect(t1.state).toBe('todo');
+    // the server writes the reopen: the new payload (cleanSince kept) and the "said it again" reading, not done
+    const p = siteTaskPayload(again, [ended], key)!.payload;
+    expect(p.cleanSince).toBe('2026-11-28T09:00:00.000Z');
+    expect(p.gone).toBeUndefined();
+    const reopened = row({ payload: p, lastCheck: t1.lastCheck, doneAt: null });
+    const t2 = deriveSiteTasks(again, [reopened]).find((x) => x.key === key)!;
+    expect(t2.state).toBe('todo');
+    expect(t2.aiClaim?.text).toMatch(/^Claude said it again on 18 Dec\. We look for "18\+ years"/);
+    expect(t2.aiClaim?.text).not.toMatch(/no longer says it/);
   });
   it('alerts are never hidden silently: a standing claim keeps its alert, a claim the facts cover becomes an info line, an unplaceable one stays as stored', () => {
     expect(aiClaimAlertNow('AI states something wrong about you (Claude): ClientD has 18+ years of expertise, 550+ projects → A journey of 5 years with 100+ projects', sheet)).toBeNull();

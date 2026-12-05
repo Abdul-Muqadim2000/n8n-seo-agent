@@ -206,7 +206,10 @@ export function aiClaimStatus(
   if (step.state !== 'done') {
     const own = step.lastCheck && !step.lastCheck.ok && (step.lastCheck.by === 'you' || step.lastCheck.by === 'daily') ? step.lastCheck : null;
     if (own) return { phase: 'on_site', text: own.message };
-    return { phase: 'check', text: `We look for ${quoteList(c.markers.map((m) => m.text))} on your website every day, or now when you press "I've done it, check now".` };
+    // review round 3 (N3-M3): a claim the AI said again after its ending says so (never "your website no longer says it" on a reading of ours
+    // that did not happen); our own check of the pages decides from there
+    const again = step.lastCheck && !step.lastCheck.ok && step.lastCheck.by !== 'you' && step.lastCheck.by !== 'daily' ? aiClaimDay(step.lastCheck.at) : '';
+    return { phase: 'check', text: `${again ? `${whoOf(c)} said it again on ${again}. ` : ''}We look for ${quoteList(c.markers.map((m) => m.text))} on your website every day, or now when you press "I've done it, check now".` };
   }
   const checked = aiClaimDay(step.lastCheck?.at ?? '');
   const since = step.cleanSince ? Date.parse(step.cleanSince) : NaN;
@@ -222,7 +225,7 @@ export function aiClaimStatus(
 export function aiClaimEndText(c: Pick<AiClaim, 'engines'>, why: AiClaimEnd): string {
   if (why === 'answered') return `${whoOf(c)} answered this question again and no longer says it.`;
   if (why === 'retired') return 'The question that produced it is no longer on your list of AI questions, so we stopped following it.';
-  if (why === 'engine_removed') return `${c.engines.length ? c.engines.join(', ') : 'The AI assistant that said it'} ${c.engines.length > 1 ? 'are' : 'is'} no longer asked, so we stopped following it.`;
+  if (why === 'engine_removed') return 'None of the AI assistants that said it is asked that question any more, so we stopped following it.';   // review round 3 (N3-L3): never names an assistant still asked
   if (why === 'expired') return 'We could not read a newer answer to this question for two months, so we stopped following it.';
   return 'Your facts on file now say it or do not cover it, so it is not counted as wrong.';
 }
