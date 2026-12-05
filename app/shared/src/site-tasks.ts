@@ -31,6 +31,7 @@ import {
 import { aiExportTaskKey, aiRankAddressLabel, aiRankAddressNeed, aiRankGuideOf, aiRankLeverLabel, type AiRankStep } from './ai-rank';
 import { aiRankWhyPlain } from './ai-rank-client';
 import { clientText } from './client-copy';
+import { aiClaimEndText, aiClaimStatus, type AiClaim, type AiClaimEnd, type AiClaimPhase } from './ai-claims';
 import { duplicateStepGuide, duplicateStepWords, SEARCH_DUPLICATE_KINDS, type SearchDuplicateKind } from './search-duplicates';
 import { planRefusal, redirectPlan, type RedirectAdvice, type RedirectPlan } from './redirect-plan';
 
@@ -38,8 +39,10 @@ import { planRefusal, redirectPlan, type RedirectAdvice, type RedirectPlan } fro
 /** AIR (2026-11-06, docs/ai-ranking-2026-11-05/DESIGN.md §6.7): `ai_rank` = a step the AI-ranking plan needs from the client on their website or
  *  elsewhere (`ai_rank:<lever>:<ref>`), `ai_export` = the monthly ask to download the two AI reports and upload them (`ai_export:<yyyy-mm>`).
  *  Both appended (never renamed): an app build from before them ignores rows of these kinds (deriveSiteTasks lists only the kinds it drafts). */
-export type SiteTaskKind = 'indexnow' | 'ai_crawlers' | 'redirect' | 'indexing' | 'index_links' | 'index_merge' | 'ai_rank' | 'ai_export';
-export const SITE_TASK_KINDS: readonly SiteTaskKind[] = ['indexnow', 'ai_crawlers', 'redirect', 'indexing', 'index_links', 'index_merge', 'ai_rank', 'ai_export'];
+/** CR1201-CLAIM (2026-12-01): `ai_claim` = an AI answer says something about the business that differs from its facts, and the words that make
+ *  it wrong ("18+ years") may still be on the client's own pages (`ai_claim:<words>`; ai-claims.ts). Appended: an older build ignores it. */
+export type SiteTaskKind = 'indexnow' | 'ai_crawlers' | 'redirect' | 'indexing' | 'index_links' | 'index_merge' | 'ai_rank' | 'ai_export' | 'ai_claim';
+export const SITE_TASK_KINDS: readonly SiteTaskKind[] = ['indexnow', 'ai_crawlers', 'redirect', 'indexing', 'index_links', 'index_merge', 'ai_rank', 'ai_export', 'ai_claim'];
 /** AIR: at most this many new AI-ranking steps a week (owner default 2026-11-06) and this many open at once per website */
 export const AI_RANK_STEPS_NEW_PER_WEEK = 3;
 export const AI_RANK_STEPS_OPEN_MAX = 8;
@@ -113,6 +116,12 @@ export interface SiteTask {
   /** CR23 (`index_merge` only): the step's pairs with their kind and search, so a page (ladder climb panel, Content page) can say which
    *  pair concerns it; pairs our last check found one page again are left out */
   pairs?: MergePair[];
+  /** CR1201-CLAIM (`ai_claim` only): where the claim stands (ai-claims.ts aiClaimStatus) and its words for the card and the AI page */
+  aiClaim?: { phase: AiClaimPhase; text: string };
+  /** CR1201-CLAIM: done on the website, the AI assistants have not answered the question again yet (Recommendations: "Waiting") */
+  waitingForAi?: boolean;
+  /** CR1201-CLAIM: the website has been clean for two weeks and an AI answer still said it after that: the card stays to do (other places) */
+  aiStillSays?: boolean;
 }
 
 /** CR17-C: the label of a step closed because it was not needed any more (the web shows it instead of "Done"). */
@@ -157,6 +166,10 @@ export interface SiteTaskInputs {
   aiRank?: { checkedAt: string; steps: AiRankStep[]; statusOf: Record<string, string> } | null;
   /** AIR: the monthly AI report uploads of a website in `on` mode: this month (yyyy-mm, UTC) and whether each of the two arrived */
   aiExport?: { month: string; bing: boolean; gsc: boolean; checkedAt: string } | null;
+  /** CR1201-CLAIM: the newest AI visibility reading's claims, judged with the facts on file now (only the kept ones); `ended`: the step keys
+   *  the engine closed and why (perception.closed); `listed`: the step keys of every claim the reading lists (a listed claim our judge drops
+   *  ends as 'facts'). Absent or null: not read (a stored step keeps its state). */
+  aiClaims?: { checkedAt: string; claims: AiClaim[]; ended: Record<string, AiClaimEnd>; listed: string[] } | null;
 }
 
 /** One stored row (services/siteTasks.ts), in the shape this rule reads. */
@@ -295,6 +308,70 @@ function aiExportDraft(e: SiteTaskInputs['aiExport'], stored: StoredSiteTask[]):
     : { at: e.checkedAt, ok: true, by: 'monthly', message: "Both of this month's AI reports are uploaded." };
   const st = stored.find((x) => x.key === key);
   return { key, kind: 'ai_export', engine: !engine.ok && st?.lastCheck?.ok && st.lastCheck.at > engine.at ? null : engine, payload: { month: e.month } };
+}
+
+/**
+ * CR1201-CLAIM: one step per kept claim whose words a website can carry ("18+ years"). Our own check of the client's pages decides done.
+ * A claim ends only for a reason on record (`gone` = answered / retired / engine_removed / expired / facts, with `endedAt`), and the ending is
+ * DURABLE (review round 2, N-H1): the server writes it on the step row, and a later reading that does not mention the claim never reopens it.
+ * Only a NEWER answer that says it again (its seenAt after `endedAt`) reopens the step. `cleanSince` (when our check first found the pages
+ * clean) is kept on the stored row by the server.
+ */
+function aiClaimDrafts(a: SiteTaskInputs['aiClaims'], stored: StoredSiteTask[]): Draft[] {
+  const mine = stored.filter((x) => x.kind === 'ai_claim');
+  const out: Draft[] = [];
+  const seen = new Set<string>();
+  const byOf = (p: Record<string, unknown>): SiteTaskCheckBy => (str(p.cadence) === 'monthly' ? 'monthly' : 'weekly');
+  const ended = (st: StoredSiteTask, why: AiClaimEnd, at: string): Draft => ({
+    key: st.key,
+    kind: 'ai_claim',
+    engine: { at, ok: true, by: byOf(st.payload), message: aiClaimEndText({ engines: strs(st.payload.engines) }, why) },
+    payload: { ...st.payload, gone: why, endedAt: at },
+  });
+  const endOf = (st: StoredSiteTask | undefined): AiClaimEnd | '' => (st ? (str(st.payload.gone) as AiClaimEnd | '') : '');
+  for (const c of a?.claims ?? []) {
+    if (!c.markers.length || seen.has(c.key)) continue;
+    seen.add(c.key);
+    const st = mine.find((x) => x.key === c.key);
+    const was = endOf(st);
+    const endedAt = str(st?.payload.endedAt);
+    // an ended claim stays ended unless this answer is newer than its ending
+    if (st && was && !(c.seenAt > endedAt)) { out.push(ended(st, was, endedAt)); continue; }
+    const again = !!(st && was);
+    out.push({
+      key: c.key,
+      kind: 'ai_claim',
+      engine: again ? { at: c.seenAt, ok: false, by: c.cadence === 'monthly' ? 'monthly' : 'weekly', message: `${c.engines.join(', ') || 'An AI assistant'} said it again.` } : null,
+      // review round 3 (N3-M3): a reopen keeps when our check first found the pages clean, so the "other places" advice still works
+      payload: { ...aiClaimPayload(c), ...(str(st?.payload.cleanSince) ? { cleanSince: str(st!.payload.cleanSince) } : {}) },
+    });
+  }
+  for (const st of mine) {
+    if (seen.has(st.key)) continue;
+    const was = endOf(st);
+    if (was) { out.push(ended(st, was, str(st.payload.endedAt))); continue; }
+    // review M2 / M4: the engine's recorded reason, or our own judgement of a claim the reading still lists ('facts'); else it keeps its state
+    const why: AiClaimEnd | '' = a ? (a.ended[st.key] ?? (a.listed.includes(st.key) ? 'facts' : '')) : '';
+    out.push(why ? ended(st, why, a!.checkedAt) : { key: st.key, kind: 'ai_claim', engine: null, payload: st.payload });
+  }
+  return out;
+}
+const aiClaimPayload = (c: AiClaim): Record<string, unknown> => ({ claim: c.claim, correct: c.correct, engines: c.engines, questions: c.questions, seenAt: c.seenAt, cadence: c.cadence, nextAsk: c.nextAsk, markers: c.markers, pages: c.pages });
+/** The stored payload as a claim (aiClaimStatus reads it). */
+export function aiClaimOfPayload(key: string, p: Record<string, unknown>): AiClaim {
+  return {
+    key,
+    text: `${str(p.claim)} → ${str(p.correct)}`,
+    claim: str(p.claim),
+    correct: str(p.correct),
+    engines: strs(p.engines),
+    questions: strs(p.questions),
+    seenAt: str(p.seenAt),
+    cadence: str(p.cadence) === 'monthly' ? 'monthly' : 'weekly',
+    nextAsk: str(p.nextAsk),
+    markers: (Array.isArray(p.markers) ? (p.markers as Record<string, unknown>[]) : []).map((m) => ({ kind: (str(m.kind) || 'text') as 'number' | 'phone' | 'text', n: str(m.n), ...(m.plus ? { plus: true } : {}), ...(m.noun ? { noun: str(m.noun) } : {}), text: str(m.text) })).filter((m) => m.text),
+    pages: strs(p.pages),
+  };
 }
 
 /** 2026-11-05: one step for the old pages whose improved version went live at another address (`indexing:merge`). Our own fetch decides. */
@@ -690,6 +767,8 @@ function doneDetail(d: Draft, domain: string): string {
       return `Done: ${str(p.what) || aiRankLeverLabel(str(p.lever))}. The weekly AI ranking check found it, and the next weekly plan measures what it changes in AI answers.`;
     case 'ai_export':
       return "This month's AI reports are uploaded. The AI visibility page reads them beside our own checks.";
+    case 'ai_claim':
+      return str(p.gone) ? aiClaimEndText({ engines: strs(p.engines) }, str(p.gone) as AiClaimEnd) : 'Your website no longer says it. AI answers change after the assistants read your site again.';
     default: {
       const never: never = d.kind;
       return String(never);
@@ -715,6 +794,8 @@ function present(d: Draft, domain: string): Pick<SiteTask, 'title' | 'detail' | 
       return presentAiRank(d.payload);
     case 'ai_export':
       return presentAiExport(d.payload);
+    case 'ai_claim':
+      return presentAiClaim(d.key, d.payload);
     default: {
       const never: never = d.kind;
       throw new Error(`Unknown step kind ${String(never)}`);
@@ -909,6 +990,20 @@ function presentAiExport(p: Record<string, unknown>): Pick<SiteTask, 'title' | '
   };
 }
 
+/** CR1201-CLAIM: the words to change on the website, and why. */
+function presentAiClaim(key: string, p: Record<string, unknown>): Pick<SiteTask, 'title' | 'detail' | 'values' | 'guide' | 'guideVars'> {
+  const c = aiClaimOfPayload(key, p);
+  const words = c.markers.map((m) => m.text);
+  const who = c.engines.length ? c.engines.join(', ') : 'An AI assistant';
+  return {
+    title: `Check your website for what AI repeats: ${words.map((w) => `"${w}"`).join(', ')}`,
+    detail: `${who} told buyers "${c.claim}". Your facts say "${c.correct}". AI assistants read your own pages first, so if one of them still says it, change it there. We read your home page, your about page and the pages the AI cited, and tick this step off when none of them says it.`,
+    values: [...words.map((w) => ({ label: 'Text to look for', value: w })), { label: 'The fact on file', value: c.correct }],
+    guide: 'ai-wrong-claim',
+    guideVars: {},
+  };
+}
+
 function presentRedirect(p: Record<string, unknown>): Pick<SiteTask, 'title' | 'detail' | 'values' | 'guide' | 'guideVars'> {
   const broken = str(p.brokenUrl);
   const to = str(p.redirectTo);
@@ -944,6 +1039,7 @@ export function deriveSiteTasks(inputs: SiteTaskInputs, stored: StoredSiteTask[]
     mergeDraft(inputs.merges, byKey.get(INDEXING_MERGE_KEY), plan),
     ...aiRankDrafts(inputs.aiRank, stored),
     aiExportDraft(inputs.aiExport, stored),
+    ...aiClaimDrafts(inputs.aiClaims, stored),
   ].filter(
     (d): d is Draft => !!d,
   );
@@ -956,13 +1052,16 @@ export function deriveSiteTasks(inputs: SiteTaskInputs, stored: StoredSiteTask[]
     // R1: Google still sees the problem after a fix we saw (the engine's `fix_failed_at`): a reading that calls the step done (ours,
     // or an older reading of the engine kept on the row) cannot decide it while that holds; only Google's next reading can
     const googleSees = googleStillSees(d.payload) > 0 && !!d.engine && !d.engine.ok;
-    const decided = indexStale ? own : googleSees ? newest([d.engine, s?.lastCheck?.ok ? null : s?.lastCheck]) : newest([d.engine, s?.lastCheck]);
+    // CR1201-CLAIM: a claim that ended for a reason on record is done, whatever our check of the pages found
+    const claimGone = d.kind === 'ai_claim' && !!str(d.payload.gone);
+    const decided = claimGone ? d.engine : indexStale ? own : googleSees ? newest([d.engine, s?.lastCheck?.ok ? null : s?.lastCheck]) : newest([d.engine, s?.lastCheck]);
     const lastDone = [s?.doneAt ?? null, d.engine?.ok ? d.engine.at : null, s?.lastCheck?.ok ? s.lastCheck.at : null].filter((x): x is string => !!x).sort().pop() ?? null;
     const done = !!decided?.ok;
     // wave 2: new pages joining the links step are the next pages to link, not a link that went missing
     const reopened = !done && !!lastDone && !!decided && lastDone < decided.at && !(d.kind === 'index_links' && decided.by === 'index');
     const state: SiteTaskState = s?.skippedAt ? 'skipped' : done ? 'done' : 'todo';
     const shown = present(d, inputs.domain);
+    const claim = d.kind === 'ai_claim' ? aiClaimStatus(aiClaimOfPayload(d.key, d.payload), { state, lastCheck: decided, cleanSince: str(d.payload.cleanSince), gone: claimGone ? (str(d.payload.gone) as AiClaimEnd) : '' }) : null;
     const searchBlocked =
       (d.kind === 'ai_crawlers' && ((d.payload.bots as { bot: string }[]) ?? []).some((b) => /^(googlebot|bingbot)$/i.test(b.bot))) ||
       // Index coverage: a step that keeps Google out of pages altogether (noindex, robots.txt, errors, a login) is important
@@ -977,13 +1076,14 @@ export function deriveSiteTasks(inputs: SiteTaskInputs, stored: StoredSiteTask[]
       severity: state === 'todo' && (reopened || searchBlocked || googleSees) ? 'warning' : 'info',
       ...shown,
       // CR17-C (F3): a step closed as not needed says why (the address now redirects), never "your sitemap lists these pages"
-      detail: state === 'done' ? (decided?.notNeeded && decided.message ? decided.message : doneDetail(d, inputs.domain)) : shown.detail,
+      detail: state === 'done' ? (decided?.notNeeded && decided.message ? decided.message : claim ? claim.text : doneDetail(d, inputs.domain)) : shown.detail,
       ...(state === 'done' && decided?.notNeeded ? { notNeeded: true } : {}),
       guideVars: { domain: inputs.domain, ...shown.guideVars },
       skipped: s?.skippedAt ? { at: s.skippedAt, who: s.skippedBy ?? '' } : null,
       ...addressOf(d),
       ...(state === 'done' && d.pendingGoogle ? { waitingForGoogle: true } : {}),
       ...(d.kind === 'index_merge' ? { pairs: openMergePairs(d.payload, decided) } : {}),
+      ...(claim ? { aiClaim: claim, ...(state === 'done' && claim.phase === 'waiting' ? { waitingForAi: true } : {}), ...(state === 'done' && claim.phase === 'elsewhere' ? { aiStillSays: true } : {}) } : {}),
     };
   });
   const rank = (t: SiteTask) => (t.state === 'todo' ? (t.severity === 'warning' ? 0 : 1) : t.state === 'done' ? 2 : 3);
@@ -1024,6 +1124,9 @@ export function siteTaskPayload(inputs: SiteTaskInputs, stored: StoredSiteTask[]
       d = aiExportDraft(inputs.aiExport, stored);
       if (d && d.key !== key) d = null;
       break;
+    case 'ai_claim':
+      d = aiClaimDrafts(inputs.aiClaims, stored).find((x) => x.key === key) ?? null;
+      break;
     default: {
       const never: never = kind;
       return never;
@@ -1041,6 +1144,7 @@ export function siteTaskKindOfKey(key: string): SiteTaskKind | null {
   if (key === INDEXING_MERGE_KEY) return 'index_merge';
   if (/^ai_rank:L\d{2}:/.test(key)) return 'ai_rank';
   if (/^ai_export:\d{4}-\d{2}$/.test(key)) return 'ai_export';
+  if (/^ai_claim:[a-z0-9-]+$/.test(key)) return 'ai_claim';
   if (indexingCauseOfKey(key) || key === INDEXING_SITEMAP_KEY || key === INDEXING_SITEMAP_DATES_KEY) return 'indexing';
   return null;
 }

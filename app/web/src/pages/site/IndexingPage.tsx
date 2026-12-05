@@ -2,7 +2,8 @@
 // left out of search, the reason Google gives, what it means, what we do and what the client does; new pages apart from the rest;
 // pages that dropped out; Google's own updates and what they did to this website. Read only: the engine's daily index check writes the
 // data; the client's fixes are "Steps on your website" (checked by us) and a rewrite is always the client's click.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router';
 import { ArrowRight, CalendarClock, CheckCircle2, CircleDashed, FileSearch, History, Link2, ListChecks, Map as MapIcon, MousePointerClick, SearchCheck, Settings2, Sparkles, TrendingDown, TriangleAlert, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -34,6 +35,13 @@ import {
   type UpdateImpact,
   indexVisitLine,
   updateImpactLine,
+  INDEX_CAUSE_INFO,
+  INDEX_LINK_ANCHOR,
+  INDEX_PAGE_STATUS_LABEL,
+  indexPagesOfParam,
+  type IndexCause,
+  type IndexPageStatus,
+  type IndexPageVerdict,
 } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { CountUp, HeroLink, HeroNextStep, HeroStat, InfoTip, InsightItem, Stagger, SummaryHero } from '@/components/insight';
@@ -45,7 +53,7 @@ import { Tab, TabList, TabPanel, Tabs } from '@/components/ui/tabs';
 import { SitemapAccessLine } from '@/components/site/MonitorSettingsFields';
 import { toastError } from '@/lib/api';
 import { ShowAllList } from '@/components/ui/show-all';
-import { useAskedGoogle, useIndexing, useIndexingHistory, useIndexingPages, usePageType } from '@/lib/queries';
+import { useAskedGoogle, useIndexing, useIndexingHistory, useIndexingLookup, useIndexingPages, usePageType } from '@/lib/queries';
 import { paths } from '@/lib/paths';
 import { fmtDay } from '@/lib/utils';
 import { DataGate, Panel, useSitePage } from './_components/kit';
@@ -57,6 +65,16 @@ const pages = (c: number) => `${n(c)} page${c === 1 ? '' : 's'}`;
 export default function IndexingPage() {
   const { org, site, can } = useSitePage();
   const q = useIndexing(org.id, site.id);
+  // CR1201-IX (client report 2026-12-01): "See the pages" on a recommendation opens this page at its pages (?pages=/a,/b#your-pages)
+  const [sp] = useSearchParams();
+  const focus = indexPagesOfParam(sp.get('pages'));
+  const { hash } = useLocation();
+  const loaded = !!q.data;
+  useEffect(() => {
+    if (!hash || !loaded) return;
+    const t = window.setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' }), 300);
+    return () => window.clearTimeout(t);
+  }, [hash, loaded]);
   return (
     <div>
       <PageHeader
@@ -66,16 +84,16 @@ export default function IndexingPage() {
         actions={<GuideButton id="index-coverage" vars={{ domain: site.domain }} label="How this works" />}
       />
       <DataGate q={q} skeleton={<DashSkeleton cards={4} charts={0} />}>
-        {(d) => <Indexing d={d} orgId={org.id} siteId={site.id} domain={site.domain} member={can('member')} />}
+        {(d) => <Indexing d={d} orgId={org.id} siteId={site.id} domain={site.domain} member={can('member')} focus={focus} />}
       </DataGate>
     </div>
   );
 }
 
-type Props = { d: IndexingData | { status: 'unreadable'; error: string }; orgId: string; siteId: string; domain: string; member: boolean };
+type Props = { d: IndexingData | { status: 'unreadable'; error: string }; orgId: string; siteId: string; domain: string; member: boolean; /** CR1201-IX: the pages of the recommendation that opened the page */ focus?: readonly string[] };
 
 /** The page body from one answer (also rendered by the web tests). */
-export function Indexing({ d, orgId, siteId, domain, member }: Props) {
+export function Indexing({ d, orgId, siteId, domain, member, focus = [] }: Props) {
   if (d.status === 'unreadable' || !('totals' in d)) {
     return (
       <Stagger className="space-y-6">
@@ -120,10 +138,10 @@ export function Indexing({ d, orgId, siteId, domain, member }: Props) {
       </Stagger>
     );
   }
-  return <IndexingBody d={d} orgId={orgId} siteId={siteId} domain={domain} member={member} />;
+  return <IndexingBody d={d} orgId={orgId} siteId={siteId} domain={domain} member={member} focus={focus} />;
 }
 
-function IndexingBody({ d, orgId, siteId, domain, member }: { d: IndexingData; orgId: string; siteId: string; domain: string; member: boolean }) {
+function IndexingBody({ d, orgId, siteId, domain, member, focus }: { d: IndexingData; orgId: string; siteId: string; domain: string; member: boolean; focus: readonly string[] }) {
   const t = d.totals;
   const firstFix = d.groups.find((g) => g.action === 'site_fix');
   const [lane, setLane] = useState<IndexLane>(d.lanes.new.needYou > 0 && d.lanes.existing.needYou === 0 ? 'new' : 'existing');
@@ -155,6 +173,7 @@ function IndexingBody({ d, orgId, siteId, domain, member }: { d: IndexingData; o
         </Callout>
       )}
       {d.rollingOut && <UpdateBanner e={d.rollingOut} frozen={d.freeze.on} />}
+      {focus.length > 0 && <RecommendedPagesPanel focus={focus} orgId={orgId} siteId={siteId} domain={domain} member={member} freeze={d.freeze.on} />}
       {d.capped && <Callout tone="info">Your website has more pages than we show at once. The figures cover the first {n(d.pagesRead)}; the daily check reads the others too, each page on its own schedule.</Callout>}
 
       <SummaryHero
@@ -231,33 +250,204 @@ function IndexingBody({ d, orgId, siteId, domain, member }: { d: IndexingData; o
 
 const VALIDATION_TONE: Record<ReturnType<typeof indexValidationOf>['state'], Tone> = { passed: 'good', waiting: 'accent', failed: 'warning', not_started: 'neutral' };
 
+/** CR1201-IX: Google's reason for one page of a reason group, in a few words ("Google has not found it yet", "redirects to /x"). */
+const reasonPageLine = (p: IndexPage): string => {
+  if (p.finalUrl && p.finalUrl !== p.url && (p.cause === 'redirect' || p.action === 'leave_out')) return `redirects to ${indexPath(p.finalUrl)}`;
+  return p.cause in INDEX_CAUSE_INFO ? INDEX_CAUSE_INFO[p.cause as IndexCause].label : '';
+};
+/** The reason families that need nothing (old addresses that redirect, pages left out on purpose), and how they are counted in words. */
+const CALM: ReadonlySet<IndexReasonGroup['reason']> = new Set(['moved', 'left_out']);
+const calmWords = (g: IndexReasonGroup) => (g.reason === 'moved' ? `${n(g.count)} old address${g.count === 1 ? '' : 'es'} that now redirect${g.count === 1 ? 's' : ''}` : `${pages(g.count)} left out on purpose`);
+
 /**
  * CR17-C (client report 2026-11-17 Q1): the pages Google does not have, grouped by Google's reason as Search Console does, each with what to
  * do now and its validation (passed in the last 28 days, waiting for Google, failed, not started), the pages old addresses moved to first.
+ * CR1201-IX (client report 2026-12-01): each group names its pages, and the families with nothing to do (old addresses that redirect, pages
+ * left out on purpose) are one calm line apart, so a redirect never reads as the reason a page is missing.
  */
-function ReasonsPanel({ groups, orgId, siteId }: { groups: IndexReasonGroup[]; orgId: string; siteId: string }) {
+export function ReasonsPanel({ groups, orgId, siteId }: { groups: IndexReasonGroup[]; orgId: string; siteId: string }) {
+  const problems = groups.filter((g) => !CALM.has(g.reason));
+  const calm = groups.filter((g) => CALM.has(g.reason) && g.count > 0);
   return (
-    <Panel icon={<ListChecks />} iconTone="blue" title="Why Google left pages out, and what to do now" description="Grouped by the reason Google gives, like Search Console's Page indexing report." flush>
-      <ul className="divide-y divide-line border-t border-line">
-        {groups.map((g) => (
-          <li key={g.reason} className="space-y-1.5 px-5 py-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium text-ink">{g.label}</span>
-              <StatusBadge tone="neutral">{pages(g.count)}</StatusBadge>
-              {g.validation.waiting > 0 && <StatusBadge tone="accent">{`${n(g.validation.waiting)} waiting for Google`}</StatusBadge>}
-              {g.validation.failed > 0 && <StatusBadge tone="warning">{`${n(g.validation.failed)} failed`}</StatusBadge>}
-              {g.validation.passed > 0 && <StatusBadge tone="good">{`${n(g.validation.passed)} passed`}</StatusBadge>}
-            </div>
-            <p className="text-[13px] text-ink-2">{g.doNow}</p>
-            {indexValidationLine(g.validation) && <p className="text-xs text-ink-3">{indexValidationLine(g.validation)}</p>}
-            {g.reason === 'fault' && (
-              <ButtonLink size="sm" variant="ghost" to={`${paths.site(orgId, siteId, 'pipeline')}#site-tasks`}>
-                Steps on your website
-              </ButtonLink>
-            )}
-          </li>
-        ))}
-      </ul>
+    <Panel
+      icon={<ListChecks />}
+      iconTone="blue"
+      title="Why Google left pages out, and what to do now"
+      description={problems.some((g) => g.count > 0) ? 'Grouped by the reason Google gives, like Search Console\'s Page indexing report.' : 'No page that should be in Google is left out right now.'}
+      flush
+    >
+      {problems.length > 0 && (
+        <ul className="divide-y divide-line border-t border-line">
+          {problems.map((g) => (
+            <ReasonRow key={g.reason} g={g} orgId={orgId} siteId={siteId} />
+          ))}
+        </ul>
+      )}
+      {calm.length > 0 && (
+        <details className="group border-t border-line px-5 py-3 text-[13px]" data-testid="index-nothing-to-do">
+          <summary className="cursor-pointer list-none text-ink-2 marker:hidden">
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="size-4 text-good-text" aria-hidden />
+              <span>{`Nothing to do: ${calm.map(calmWords).join(', ')}.`}</span>
+              <span className="text-accent-text underline-offset-2 group-open:hidden hover:underline">Show them</span>
+            </span>
+          </summary>
+          <div className="mt-2 space-y-3">
+            {calm.map((g) => (
+              <div key={g.reason}>
+                <p className="text-ink-2">{g.doNow}</p>
+                <ul className="mt-1 space-y-0.5 text-ink-3">
+                  {g.pages.map((p) => (
+                    <li key={p.url} className="break-all">
+                      {p.path}
+                      {reasonPageLine(p) ? `: ${reasonPageLine(p)}` : ''}
+                    </li>
+                  ))}
+                  {g.count > g.pages.length && <li>{`and ${n(g.count - g.pages.length)} more`}</li>}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+    </Panel>
+  );
+}
+
+/** One reason family that needs something: what to do now, its validation and its pages (the first 5, all of the preview on request). */
+function ReasonRow({ g, orgId, siteId }: { g: IndexReasonGroup; orgId: string; siteId: string }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? g.pages : g.pages.slice(0, 5);
+  return (
+    <li className="space-y-1.5 px-5 py-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium text-ink">{g.label}</span>
+        <StatusBadge tone="neutral">{pages(g.count)}</StatusBadge>
+        {g.validation.waiting > 0 && <StatusBadge tone="accent">{`${n(g.validation.waiting)} waiting for Google`}</StatusBadge>}
+        {g.validation.failed > 0 && <StatusBadge tone="warning">{`${n(g.validation.failed)} failed`}</StatusBadge>}
+        {g.validation.passed > 0 && <StatusBadge tone="good">{`${n(g.validation.passed)} passed`}</StatusBadge>}
+      </div>
+      <p className="text-[13px] text-ink-2">{g.doNow}</p>
+      {indexValidationLine(g.validation) && <p className="text-xs text-ink-3">{indexValidationLine(g.validation)}</p>}
+      {shown.length > 0 && (
+        <ul className="space-y-0.5 text-[13px] text-ink-2">
+          {shown.map((p) => (
+            <li key={p.url} className="break-all">
+              <span className="text-ink">{p.path}</span>
+              {reasonPageLine(p) ? <span className="text-ink-3">{` · ${reasonPageLine(p)}`}</span> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {!all && g.pages.length > 5 && (
+          <Button size="sm" variant="ghost" onClick={() => setAll(true)}>
+            {`Show all ${pages(g.count)}`}
+          </Button>
+        )}
+        {(all || g.pages.length <= 5) && g.count > g.pages.length && <span className="text-xs text-ink-3">{`The first ${n(g.pages.length)} are listed here; the groups below list every page.`}</span>}
+        {g.reason === 'fault' && (
+          <ButtonLink size="sm" variant="ghost" to={`${paths.site(orgId, siteId, 'pipeline')}#site-tasks`}>
+            Steps on your website
+          </ButtonLink>
+        )}
+      </span>
+    </li>
+  );
+}
+
+const STATUS_TONE: Record<IndexPageStatus, Tone> = { in_google: 'good', moved: 'neutral', left_out: 'neutral', not_in_google: 'warning', not_checked: 'neutral' };
+
+/**
+ * CR1201-IX (client report 2026-12-01, devaicon.com): the pages the recommendation named, at the top of the page it opened. Each page with
+ * the one rule's answer (the card's own rule): in Google since when, an old address that redirects, left out on purpose, or not in Google
+ * with Google's reason, what Google last did and the one next step. A page that is in Google now says so instead of going missing.
+ */
+function RecommendedPagesPanel({ focus, orgId, siteId, domain, member, freeze }: { focus: readonly string[]; orgId: string; siteId: string; domain: string; member: boolean; freeze: boolean }) {
+  const q = useIndexingLookup(orgId, siteId, focus);
+  const items = q.data?.status === 'ok' ? q.data.items : null;
+  return (
+    <section id={INDEX_LINK_ANCHOR} className="scroll-mt-20">
+      <RecommendedPages items={items} failed={q.isError || q.data?.status === 'unreadable'} count={focus.length} orgId={orgId} siteId={siteId} domain={domain} member={member} freeze={freeze} />
+    </section>
+  );
+}
+
+/** The panel's body from the answer (also rendered by the web tests). `items` null: still reading (or `failed`). */
+export function RecommendedPages({ items, failed = false, count, orgId, siteId, domain, member, freeze }: { items: IndexPageVerdict[] | null; failed?: boolean; count: number; orgId: string; siteId: string; domain: string; member: boolean; freeze: boolean }) {
+  const ask = useAskedGoogle(orgId, siteId);
+  const out = items?.filter((v) => v.status === 'not_in_google').length ?? 0;
+  return (
+    <Panel
+      icon={<MousePointerClick />}
+      iconTone="blue"
+      title="The pages from your recommendation"
+      description={
+        items
+          ? out === items.length
+            ? `What Google says about each of these ${pages(items.length)} today, and the one next step.`
+            : `${n(out)} of these ${pages(items.length)} ${out === 1 ? 'is' : 'are'} not in Google today. Each one says what Google did and the one next step.`
+          : failed
+            ? 'We could not read these pages just now. Nothing is lost; try again in a few minutes.'
+            : `Reading ${pages(count)}`
+      }
+      flush
+    >
+      {items && items.length > 0 && (
+        <ul className="divide-y divide-line border-t border-line">
+          {items.map((v) => {
+            const p = v.page;
+            const st = p ? askGoogleStatus(p) : null;
+            const canAsk = member && !!p && v.guide === 'index-request-indexing' && !!st && (st.state === 'none' || st.state === 'quiet' || st.state === 'lost');
+            const improve = member && !!p && v.reason === 'read_left_out' && p.action === 'quality' && !freeze && !p.utility;
+            const facts = [
+              v.status === 'not_in_google' ? (v.lastCrawl ? `Google last read it on ${fmtDay(v.lastCrawl)}` : 'Google has not read it yet') : '',
+              v.checkedAt ? `checked ${fmtDay(v.checkedAt)}` : '',
+            ].filter(Boolean);
+            return (
+              <InsightItem
+                key={v.key}
+                tone={v.status === 'in_google' ? 'good' : v.status === 'not_in_google' ? (v.reason === 'fault' ? 'warning' : 'blue') : 'neutral'}
+                icon={v.status === 'in_google' ? <CheckCircle2 className="size-4" /> : <FileSearch className="size-4" />}
+                meta={<StatusBadge tone={STATUS_TONE[v.status]}>{INDEX_PAGE_STATUS_LABEL[v.status]}</StatusBadge>}
+                title={<span className="break-all">{v.path}</span>}
+                titleAttr={p?.title || v.url}
+                description={
+                  <>
+                    <span className="block text-ink">{v.label}</span>
+                    {facts.length > 0 && <span className="block">{facts.join(' · ')}</span>}
+                    <span className="mt-1 block text-ink">{v.nextStep}</span>
+                  </>
+                }
+                actionPosition="side"
+                action={
+                  v.guide || canAsk || improve ? (
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      {improve && (
+                        <ButtonLink size="sm" variant="secondary" to={paths.tool(orgId, 'keyword', { siteId, prefill: { keyword: improveKeywordOf(p!.title, p!.url), existingPageUrl: p!.url } })} icon={<ArrowRight className="size-4" />}>
+                          Improve this page
+                        </ButtonLink>
+                      )}
+                      {v.guide && <GuideButton id={v.guide} vars={{ domain, pageUrl: v.url }} />}
+                      {canAsk && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          icon={<CheckCircle2 className="size-4" />}
+                          loading={ask.isPending && ask.variables === p!.url}
+                          onClick={() => ask.mutate(p!.url, { onSuccess: () => toast.success(`Noted. ${v.path} is waiting for Google to read it.`), onError: (e) => toastError(e) })}
+                        >
+                          I asked Google
+                        </Button>
+                      )}
+                    </span>
+                  ) : undefined
+                }
+              />
+            );
+          })}
+        </ul>
+      )}
     </Panel>
   );
 }
@@ -458,7 +648,9 @@ function GroupPanel({ g, orgId, siteId, domain, member, freeze }: { g: IndexGrou
   const [all, setAll] = useState(false);
   // wave 3 (DESIGN_WAVE3 §3.1 / §3.4): the waiting to-do and the policy card show their first pages, with what can be done on each
   const listed = g.cause === 'linked_waiting' || g.cause === 'utility' || g.cause === 'marked_utility' || g.cause === 'type_pending';
-  const first = !listed && (g.action === 'leave_out' || g.action === 'wait' || g.action === 'retry' || g.action === 'none') ? 0 : 5;
+  // CR1201-IX: pages Google has not visited yet are the client's pages to act on (a link, the sitemap, asking Google): listed like the others;
+  // pages left out on purpose, in search or waiting for a re-check stay behind "Show the N pages"
+  const first = !listed && (g.action === 'leave_out' || g.action === 'retry' || g.action === 'none') ? 0 : 5;
   const more = all && g.count > INDEX_GROUP_PREVIEW;
   const q = useIndexingPages(orgId, siteId, more && page > 1 ? { lane: g.lane, action: g.action, cause: g.cause, page } : null);
   // A19: page 2 and on show their own rows only (never page 1's under a "Page 2" label while reading or after a failed read)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clientTextIssues, recRuleFor, type IndexPageRow, type IndexingForRecs, type SiteTask } from '@seo/shared';
+import { clientTextIssues, indexPagesLink, recRuleFor, type IndexPageRow, type IndexingForRecs, type SiteTask } from '@seo/shared';
 import type { RecommendationStateRow, SiteRow } from '../src/db/schema';
 import { recommend, type SiteBundle } from '../src/services/recommendations';
 import { boardOf, setIndexPageReader, verdictFor, verifyContext } from '../src/services/recommendationStates';
@@ -83,7 +83,10 @@ describe('one card for pages Google has not put in search (Index coverage owns i
     expect(card.subjects?.sort()).toEqual([P('/capabilities-application-software-development'), P('/cookies'), P('/services/ai-app-development-companies'), P('/services/ai-development-companies')].sort());
     expect(card.alsoFrom).toEqual(expect.arrayContaining(['the weekly site report', 'the technical audit']));
     expect(card.priority).toBe('medium');
-    expect(card.action).toEqual({ label: 'See the pages', page: 'indexing' });
+    // CR1201-IX: "See the pages" opens the Indexing page at the card's own pages
+    expect(card.action?.label).toBe('See the pages');
+    expect(card.action?.page?.split('#')[0].split('=')[1].split(',').sort()).toEqual(indexPagesLink(card.subjects!).split('#')[0].split('=')[1].split(',').sort());
+    expect(card.action?.page).toMatch(/^indexing\?pages=%2F.*#your-pages$/);
     expect(card.rule?.guide).toBe('index-coverage');
   });
   it('with Index coverage off, the sources keep their own items (one card per page)', () => {

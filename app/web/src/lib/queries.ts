@@ -74,6 +74,7 @@ import type {
   CmsTestResultView,
   CrawlerData,
   IndexHistoryEntry,
+  IndexPageVerdict,
   IndexingData,
   IndexPage,
   IndexPagesPage,
@@ -1691,6 +1692,18 @@ export function useIndexingHistory(orgId: string, siteId: string, url: string | 
     queryKey: [...indexingKey(siteId), 'history', url],
     queryFn: () => api<{ status: 'ok' | 'unreadable'; history: IndexHistoryEntry[] }>(`/api/orgs/${orgId}/sites/${siteId}/data/indexing/history?url=${encodeURIComponent(url!)}`),
     enabled: !!url,
+    retry: noRetryOn4xx,
+    staleTime: 60_000,
+  });
+}
+
+/** CR1201-IX (client report 2026-12-01): the pages a recommendation names (`indexing?pages=`), each with the one rule's answer. */
+export function useIndexingLookup(orgId: string, siteId: string, pages: readonly string[] | null) {
+  const list = pages?.length ? pages.join(',') : '';
+  return useQuery({
+    queryKey: [...indexingKey(siteId), 'lookup', list],
+    queryFn: () => api<{ status: 'ok' | 'unreadable'; items: IndexPageVerdict[]; checkedAt: string }>(`/api/orgs/${orgId}/sites/${siteId}/data/indexing/lookup?pages=${encodeURIComponent(list)}`),
+    enabled: !!list,
     retry: noRetryOn4xx,
     staleTime: 60_000,
   });

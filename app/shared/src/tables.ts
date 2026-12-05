@@ -137,6 +137,8 @@ export interface MonitorsRow extends DtRow {
   ai_personas?: string; ai_markets?: string; ai_pulse_mode?: string; ai_pulse_per_week?: number | null;
   /** AI-FOCUS (2026-10-27): what the daily pulse asks (focus | all | '' = all) and whether the questions follow the focus ('off' | '') */
   ai_pulse_scope?: string; ai_focus_mode?: string;
+  /** CR1201-COV: the owner's choice of topics for the AI questions, JSON { pick, skip } (AIF.pickOf) */
+  ai_focus_pick?: string;
   /** W2 (WAVE2_CONTRACTS.md §4; absent before the engine adds them): weekly Claude, pulse engines, persona context, fan-out check N, share-of-voice set, owner alert rules (JSON) */
   ai_claude_weekly?: boolean | null; ai_pulse_engines?: string; ai_persona_context?: boolean | null; ai_fanout_check?: number | null; ai_sov_set?: string; ai_alert_rules_json?: string;
   /** W2-E3: the monthly market trend (empty = off) */

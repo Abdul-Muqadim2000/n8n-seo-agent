@@ -2938,10 +2938,18 @@ const AIP = (() => {
 //              Additions land the week a ladder starts (the page needs a "before"); retirements wait for the month's full run and 28 days out of
 //              focus, except on a panel that has no trend yet (provisional: fewer than 4 measured weeks) and the questions of a deleted ladder;
 //   matched    the change computed only on the questions asked in both weeks (a panel that moved still has a trend), per-topic overlap.
+//   pick       CR1201-COV (client report 2026-12-01, devaicon.com: "the To-do says most topics are not covered, and the page it opens says nothing about
+//              which question to replace or rewrite"): the owner's own choice of topics (seo_monitors.ai_focus_pick, JSON { pick, skip } of topic
+//              ids): a picked topic comes first in the fit order and takes room at once from other topics' automatic questions (never the brand
+//              question, the owner's own or pinned ones, or one AI ranking holds); a topic with 2+ of the owner's own questions counts as picked; a
+//              skipped topic is one the owner chose not to measure (no question written for it, never asked about again). A topic is covered when
+//              it holds 2+ questions after the week's plan (not when the quota names it), and `raise_to` is the panel size the plan itself shows
+//              would cover every topic not covered (it was N + 2 a topic, which left devaicon.com 2 topics short at the 22 it proposed).
+//              `instead` lists, for one topic not covered, the measured topics whose automatic questions could make room, with the plan each gives.
 // Sandbox rules (n8n 2.x Code node, memory note 2026-10-25): no URL constructor, no structured clone, no property definitions or prototype changes.
 const AIF = (() => {
   const CFG = { core_share: 0.3, min_per_topic: 2, watch_max: 1, watch_total: 2, grace_days: 28, paused_days: 56, page_days: 180, watch_days: 28, merge: 0.5,
-    provisional_weeks: 4, new_days: 8, seen_refresh_days: 6, core_topics_max: 2 };
+    provisional_weeks: 4, new_days: 8, seen_refresh_days: 6, core_topics_max: 2, pick_max: 20, skip_max: 40 };
   const W = { ladder: 3, page: 2, service: 1, keyword: 1, watch: 0.5, maintain: 1, paused: 1 };
   const S = (v) => String(v == null ? '' : v).trim();
   const low = (v) => S(v).toLowerCase().replace(/\s+/g, ' ');
@@ -2975,6 +2983,18 @@ const AIF = (() => {
     const need = T.length <= 2 ? T.length : Math.ceil(T.length * 2 / 3); return hit >= need ? hit / T.length : 0; };
   /** the topic phrase in the website's market: other markets' place words taken out ("ai automation solutions gcc" for Pakistan -> "ai automation solutions") */
   const inMarket = (phrase, iso) => { const x = low(phrase); if (!iso || !G.market) return x; const m = G.market(x, iso); return m.ok ? x : (low(m.without) || x); };
+  /** CR1201-COV: the owner's choice of topics (seo_monitors.ai_focus_pick): JSON { pick, skip } of topic ids, or a plain list of picked ids */
+  const pickOf = (v) => { let x = v; if (typeof x === 'string' || x == null) { const s0 = S(x); x = null; if (s0 && (s0[0] === '{' || s0[0] === '[')) { try { x = JSON.parse(s0); } catch (e) { x = null; } } else if (s0) x = listOf(s0); }
+    if (Array.isArray(x)) x = { pick: x };
+    const ids = (a, max) => [...new Set((Array.isArray(a) ? a : []).map(S).filter(id => /^(ladder|page|service|keyword):\S/.test(id) && id.length <= 200))].slice(0, max);
+    const pick = ids(x && x.pick, CFG.pick_max); const skip = ids(x && x.skip, CFG.skip_max).filter(id => !pick.includes(id));
+    return { pick, skip }; };
+  /** a topic answers to a stored id: the same id, or (a page / service / keyword id) a phrase of the topic is the same topic as the id's label */
+  /** a topic answers to a stored id ONLY when it is that topic: the same id, or (one legacy alias) a page / service / keyword id whose label in
+   *  the website's market is the topic's label (a page stored as "x services pakistan" on a UAE site is "page:x services"). Never a fuzzy
+   *  match: review H2 (2026-12-02) found "service:automation" also skipping "ai in industrial automation". focusOf lets one id mark one topic. */
+  const idMatch = (z, id, iso) => { const i = S(id); if (!z || !i) return false; if (z.id === i) return true; const k = i.indexOf(':'); const kind = i.slice(0, k), label = i.slice(k + 1);
+    if (kind === 'ladder' || !label || z.id.indexOf(kind + ':') !== 0) return false; return z.id === kind + ':' + inMarket(label, iso); };
 
   // ---- 2. the focus model ------------------------------------------------------------------------------------------------------------------
   const LIVE_LADDER = ['active', 'queued', 'writing', 'climbing', 'stuck', ''];
@@ -3040,7 +3060,15 @@ const AIF = (() => {
     // a tracked keyword that became a watch BEFORE a later ladder appeared stays a watch; one added while nothing else was active is re-judged
     if (activeOther()) for (const z of topics) if (z.source === 'keyword' && z.state === 'active' && !(n0(z.impressions) > 0) && topics.some(y => y !== z && y.state === 'active' && y.source !== 'keyword')) {
       z.state = 'watch'; z.weight = W.watch; z.why = 'a keyword you track with no keyword ladder, no page and no Search Console impressions in 28 days: kept as a weekly watch'; }
-    return { topics, out, iso };
+    // CR1201-COV: the owner's pick (a picked service or watched keyword is measured like an active topic) and the topics the owner chose not to measure
+    const P = pickOf(x.pick);
+    // one stored id marks one topic: its exact id first, else its one legacy alias (idMatch), never a second topic
+    const hit = (id) => topics.find(z => z.id === S(id)) || topics.find(z => idMatch(z, id, iso)) || null;
+    const marked = new Set();
+    for (const id of P.pick) { const z = hit(id); if (!z || marked.has(z.id)) continue; marked.add(z.id); z.picked = true;
+      if (z.state === 'core' || z.state === 'watch') { z.state = 'active'; z.weight = Math.max(n0(z.weight), W.keyword); z.why += ' (you chose to measure it)'; } }
+    for (const id of P.skip) { const z = hit(id); if (!z || marked.has(z.id)) continue; marked.add(z.id); z.skipped = true; }
+    return { topics, out, iso, pick: P };
   };
 
   // ---- 3. which topic a stored question measures --------------------------------------------------------------------------------------------
@@ -3055,19 +3083,24 @@ const AIF = (() => {
   // ---- 4. quotas ------------------------------------------------------------------------------------------------------------------------------
   /** N = the panel size (brand included). have: Map(topic id -> questions it keeps now). owner: the owner's own / pinned questions that match no topic.
    *  -> { quota: Map(id -> n), measured: [ids], not_measured: [{ id, label, need }], core_n, raise_to } */
-  const quotas = (N, topics, have, ownerFree) => {
+  const quotas = (N, topics, have, ownerFree, chosen) => {
     const H = have || new Map(); const hv = (id) => n0(H.get(id));
+    // CR1201-COV: the owner's picks first (in the order chosen), a topic the owner chose not to measure never takes room
+    const CH = chosen instanceof Set ? [...chosen] : Array.isArray(chosen) ? chosen.map(S) : []; const ch = (z) => { const i = CH.indexOf(z.id); return i < 0 ? 1e6 : i; };
     let slots = Math.max(0, Math.round(n0(N)) - 1 - n0(ownerFree));
     const quota = new Map(); const measured = []; const not_measured = [];
     const T = (st) => (topics || []).filter(z => z.state === st);
     // watch: keep at most one existing question each (never written new), at most two watches
-    let wl = CFG.watch_total; for (const z of T('watch')) { const k = Math.min(CFG.watch_max, hv(z.id), wl, slots); quota.set(z.id, k); wl -= k; slots -= k; }
+    // CR1201-COV (review M5): a topic the owner chose not to measure takes no room, whatever its state
+    for (const z of (topics || [])) if (z.skipped && ch(z) >= 1e6 && z.state !== 'active') quota.set(z.id, 0);
+    const room0 = (z) => !(z.skipped && ch(z) >= 1e6);
+    let wl = CFG.watch_total; for (const z of T('watch').filter(room0)) { const k = Math.min(CFG.watch_max, hv(z.id), wl, slots); quota.set(z.id, k); wl -= k; slots -= k; }
     // paused: keep what it has (weekly only, nothing new); won: 2 kept as a watch on the position
-    for (const z of T('paused')) { const k = Math.min(hv(z.id), slots); quota.set(z.id, k); slots -= k; if (k) measured.push(z.id); }
-    for (const z of T('maintain')) { const k = Math.min(CFG.min_per_topic, hv(z.id), slots); quota.set(z.id, k); slots -= k; if (k) measured.push(z.id); }
+    for (const z of T('paused').filter(room0)) { const k = Math.min(hv(z.id), slots); quota.set(z.id, k); slots -= k; if (k) measured.push(z.id); }
+    for (const z of T('maintain').filter(room0)) { const k = Math.min(CFG.min_per_topic, hv(z.id), slots); quota.set(z.id, k); slots -= k; if (k) measured.push(z.id); }
     const cap = Math.max(1, Math.floor((Math.round(n0(N)) - 1) / 2) - measured.length);
-    const act = T('active').slice().sort((a, b) => hv(b.id) - hv(a.id) || (a.priority || 99) - (b.priority || 99) || S(b.started_at).localeCompare(S(a.started_at)));
-    const core = T('core');
+    const act = T('active').filter(z => !z.skipped || ch(z) < 1e6).sort((a, b) => ch(a) - ch(b) || hv(b.id) - hv(a.id) || (a.priority || 99) - (b.priority || 99) || S(b.started_at).localeCompare(S(a.started_at)));
+    const core = T('core').filter(room0);
     // the stable core: at least 30% of the panel with the brand question (2 when the panel is 8 or more), in at most two service topics;
     // with nothing active (the setup day) the services are the whole panel
     let coreN = core.length ? (act.length ? Math.max(Math.ceil(CFG.core_share * n0(N)) - 1, n0(N) >= 8 ? 2 : 1) : slots) : 0;
@@ -3090,7 +3123,7 @@ const AIF = (() => {
       for (const r of got.slice().sort((a, b) => b.f - a.f || (b.z.weight || 1) - (a.z.weight || 1))) { if (under <= 0) break; r.n++; under--; }
       while (under > 0) { got[0].n++; under--; }
       for (const r of got) { quota.set(r.z.id, r.n); measured.push(r.z.id); slots -= r.n; } }
-    for (const z of act) if (!quota.has(z.id)) { quota.set(z.id, 0); not_measured.push({ id: z.id, label: z.label, need: CFG.min_per_topic }); }
+    for (const z of T('active')) if (!quota.has(z.id)) { quota.set(z.id, 0); if (!z.skipped) not_measured.push({ id: z.id, label: z.label, need: CFG.min_per_topic }); }
     const raise_to = not_measured.length ? Math.round(n0(N)) + CFG.min_per_topic * not_measured.length : 0;
     return { quota, measured, not_measured, core_n: coreN, raise_to };
   };
@@ -3100,7 +3133,7 @@ const AIF = (() => {
    *  weeks (measured weekly rows on file), own_market ('PK-en'), markets (the markets the owner set), ladder_ids (the ladders that still exist) }
    *  -> { keep, retire: [{ prompt_id, reason, topic }], write: [{ topic_id, label, state, source, count, terms, reason }], updates: [{ prompt_id, focus_topic,
    *  focus_source, focus_state, focus_seen_at }], owner_off_focus, market_drift, not_measured, raise_to, provisional, events, summary } */
-  const reconcile = (o) => {
+  const plan = (o) => {
     const x = o || {}; const now = S(x.now) || new Date().toISOString(); const N = Math.round(n0(x.N)) || 10;
     const topics = ((x.focus || {}).topics || []);
     const provisional = n0(x.weeks) < CFG.provisional_weeks;
@@ -3115,7 +3148,7 @@ const AIF = (() => {
     // future, written only by AIR on a site where it is on) is never retired by these rules: its trend is what AIR measures progress on. With no
     // core_until on any row (every site today) nothing below changes.
     const held = (p) => { const c = t(p && p.core_until); return c > 0 && c > t(now); };
-    const of = new Map(); const have = new Map(); let ownerFree = 0; const keptAuto = new Map();
+    const of = new Map(); const have = new Map(); let ownerFree = 0; const keptAuto = new Map(); const ownHave = new Map();
     // focus_seen_at: while a question is in focus, when it was last seen in focus (refreshed weekly); once it is out, when it was first found out
     // of focus (a question stored before this rule starts its 28 days the first time it is judged, so a release retires nothing by itself)
     const stamp = (p, z) => { const fresh = z && z.state !== 'out'; const seen = fresh ? (daysBetween(S(p.focus_seen_at), now) >= CFG.seen_refresh_days || !S(p.focus_seen_at) ? now : S(p.focus_seen_at)) : (S(p.focus_state) === 'out' && S(p.focus_seen_at) ? S(p.focus_seen_at) : now);
@@ -3126,7 +3159,7 @@ const AIF = (() => {
     const autoQ = qs.filter(p => !ownerQ(p)); const allElsewhere = autoQ.length > 0 && autoQ.every(p => !mkOk(p));
     for (const p of qs) {
       const z = topicOf(p, topics); of.set(S(p.prompt_id), z);
-      if (ownerQ(p)) { if (z && z.state !== 'out') have.set(z.id, n0(have.get(z.id)) + 1); else { ownerFree++; if (topics.length) owner_off_focus.push({ prompt_id: S(p.prompt_id), prompt: S(p.prompt), why: 'it asks about something none of your keyword ladders, pages or services cover' }); }
+      if (ownerQ(p)) { if (z && z.state !== 'out') { have.set(z.id, n0(have.get(z.id)) + 1); ownHave.set(z.id, n0(ownHave.get(z.id)) + 1); } else { ownerFree++; if (topics.length) owner_off_focus.push({ prompt_id: S(p.prompt_id), prompt: S(p.prompt), why: 'it asks about something none of your keyword ladders, pages or services cover' }); }
         stamp(p, z); continue; }
       // an automatic question
       const fs = S(p.focus_source); const lid = fs.indexOf('ladder:') === 0 ? fs.slice(7) : '';
@@ -3146,7 +3179,10 @@ const AIF = (() => {
       if (!wrongMarket) { have.set(z.id, n0(have.get(z.id)) + 1); const l = keptAuto.get(z.id) || []; l.push(p); keptAuto.set(z.id, l); }
       stamp(p, z);
     }
-    const Q = quotas(N, topics, have, ownerFree);
+    // CR1201-COV: the topics the owner chose (picked, in the order picked, then a topic holding 2+ of the owner's own questions)
+    const chosenIds = [...topics.filter(z => z.picked && z.state === 'active').map(z => z.id), ...topics.filter(z => !z.picked && z.state === 'active' && n0(ownHave.get(z.id)) >= CFG.min_per_topic).map(z => z.id)];
+    const chosen = new Set(chosenIds);
+    const Q = quotas(N, topics, have, ownerFree, chosenIds);
     // over-quota questions: a watch keeps one, a won ladder two (extras retire on the full run, or now while the panel has no trend)
     const freeNow = () => N - Math.max(1, brand.length) - qs.length + retire.length;   // the brand question's place is kept (written with the first job when missing)
     for (const z of topics) { const l = (keptAuto.get(z.id) || []).slice().sort((a, b) => S(a.created_at).localeCompare(S(b.created_at)));
@@ -3157,23 +3193,25 @@ const AIF = (() => {
     // what each measured topic still needs; a topic the client chose that has NO question yet (a new ladder) takes room from over-quota topics at once
     const write = []; let free = Math.max(0, freeNow());
     const need = (z) => Math.max(0, n0(Q.quota.get(z.id)) - n0(have.get(z.id)));
-    const order = topics.filter(z => Q.measured.includes(z.id) && ['active', 'core', 'maintain'].includes(z.state)).sort((a, b) => (n0(have.get(a.id)) - n0(have.get(b.id))) || (b.weight || 1) - (a.weight || 1));
+    const order = topics.filter(z => Q.measured.includes(z.id) && ['active', 'core', 'maintain'].includes(z.state)).sort((a, b) => ((chosen.has(a.id) ? 0 : 1) - (chosen.has(b.id) ? 0 : 1)) || (n0(have.get(a.id)) - n0(have.get(b.id))) || (b.weight || 1) - (a.weight || 1));
     for (const z of order) {
       let k = need(z); if (!k) continue;
       // a NEW ladder (started in the last 8 days: the week it starts, under its 2 questions) may take room from over-quota questions at once: its page needs a
       // "before"; an older topic waits for free room (the month's retirements), so a settled panel never churns
       const fresh = z.state === 'active' && z.source !== 'service' && !!z.started_at && daysBetween(z.started_at, now) <= CFG.new_days && n0(have.get(z.id)) < CFG.min_per_topic;
       const isNew = fresh || !n0(have.get(z.id));
+      // CR1201-COV: a topic the owner chose takes room the same way, at once (on any weekly run)
+      const picked = chosen.has(z.id) && n0(have.get(z.id)) < CFG.min_per_topic;
       let take = Math.min(k, free); free -= take;
-      if (take < k && fresh) {   // swap: over-quota automatic questions of other topics make room (largest surplus first, newest question first)
+      if (take < k && (fresh || picked)) {   // swap: over-quota automatic questions of other topics make room (largest surplus first, newest question first)
         let short = Math.min(k, CFG.min_per_topic) - take;
-        while (short > 0) { const donor = topics.filter(y => y !== z && n0(have.get(y.id)) > n0(Q.quota.get(y.id)) && (keptAuto.get(y.id) || []).some(p => !held(p) && !retire.some(r => r.prompt_id === S(p.prompt_id))))
-            .sort((a, b) => (n0(have.get(b.id)) - n0(Q.quota.get(b.id))) - (n0(have.get(a.id)) - n0(Q.quota.get(a.id))))[0];
+        while (short > 0) { const donor = topics.filter(y => y !== z && !chosen.has(y.id) && n0(have.get(y.id)) > n0(Q.quota.get(y.id)) && (keptAuto.get(y.id) || []).some(p => !held(p) && !retire.some(r => r.prompt_id === S(p.prompt_id))))
+            .sort((a, b) => ((n0(have.get(b.id)) - n0(Q.quota.get(b.id))) - (n0(have.get(a.id)) - n0(Q.quota.get(a.id)))) || (a.weight || 1) - (b.weight || 1))[0];
           if (!donor) break; const p = (keptAuto.get(donor.id) || []).filter(q => !held(q) && !retire.some(r => r.prompt_id === S(q.prompt_id))).sort((a, b) => S(b.created_at).localeCompare(S(a.created_at)))[0];
-          retire.push({ prompt_id: S(p.prompt_id), prompt: S(p.prompt), reason: 'made room for "' + z.label + '" inside your panel size', topic: donor.label, swap: true });
+          retire.push({ prompt_id: S(p.prompt_id), prompt: S(p.prompt), reason: picked ? 'made room for "' + z.label + '", a topic you chose to measure' : 'made room for "' + z.label + '" inside your panel size', topic: donor.label, swap: true });
           have.set(donor.id, n0(have.get(donor.id)) - 1); take++; short--; } }
       if (take > 0) { write.push({ topic_id: z.id, label: z.label, state: z.state, source: z.source === 'ladder' ? 'ladder:' + (z.refs[0] || '') : z.source, count: take, terms: z.terms.slice(0, 8),
-        chosen_by: z.chosen_by || '', reason: isNew ? 'new: ' + z.why : 'below its share: ' + z.why, fresh }); have.set(z.id, n0(have.get(z.id)) + take); }
+        chosen_by: z.chosen_by || '', reason: isNew ? 'new: ' + z.why : 'below its share: ' + z.why, fresh, chosen: picked }); have.set(z.id, n0(have.get(z.id)) + take); }
     }
     // room the quotas did not use (a topic over its share keeps its questions): the panel the client pays for is filled, by weight
     const fillers = order.filter(z => z.state === 'active' || z.state === 'core');
@@ -3181,19 +3219,63 @@ const AIF = (() => {
       if (!w) { w = { topic_id: z.id, label: z.label, state: z.state, source: z.source === 'ladder' ? 'ladder:' + (z.refs[0] || '') : z.source, count: 0, terms: z.terms.slice(0, 8), chosen_by: z.chosen_by || '', reason: 'free room in your panel: ' + z.why, fresh: false }; write.push(w); }
       w.count++; free--; have.set(z.id, n0(have.get(z.id)) + 1); }
     // as before the focus rule: a settled panel is topped up only when 2 or more questions are missing (not every week for one)
-    if (!retire.length && !write.some(w => w.fresh) && write.reduce((t, w) => t + w.count, 0) < 2) write.length = 0;
+    if (!retire.length && !write.some(w => w.fresh || w.chosen) && write.reduce((t, w) => t + w.count, 0) < 2) write.length = 0;
     const kept = qs.filter(p => !retire.some(r => r.prompt_id === S(p.prompt_id)));
     const events = [];
     const byTopic = (list) => { const m = new Map(); for (const r of list) { const k = S(r.topic || r.label) || 'other'; m.set(k, n0(m.get(k)) + n0(r.count || 1)); } return [...m.entries()].map(([topic, n]) => ({ topic, n })); };
     const added = byTopic(write.map(w => ({ topic: w.label, count: w.count }))), gone = byTopic(retire);
-    if (added.length || gone.length) events.push({ at: now, added, retired: gone, reason: provisional ? 'your AI questions now follow your keywords (the panel had no trend yet)' : x.full ? 'the month\'s review of your AI questions' : 'a new keyword ladder was added to your AI questions' });
+    if (added.length || gone.length) events.push({ at: now, added, retired: gone, reason: provisional ? 'your AI questions now follow your keywords (the panel had no trend yet)' : write.some(w => w.chosen) ? 'you chose which topics your AI questions measure' : x.full ? 'the month\'s review of your AI questions' : 'a new keyword ladder was added to your AI questions' });
     const summary = (() => { const a = write.reduce((s, w) => s + w.count, 0); const parts = [];
       if (a) parts.push(a + ' question' + (a === 1 ? '' : 's') + ' added for ' + [...new Set(write.map(w => '"' + w.label + '"'))].join(', '));
       if (retire.length) parts.push(retire.length + ' retired (' + [...new Set(retire.map(r => r.reason))].slice(0, 2).join('; ') + '; their history is kept)');
       return parts.length ? 'Your AI questions now follow your keywords: ' + parts.join(', ') + '. Trends restart for the topics that changed.' : ''; })();
-    return { keep: kept.map(p => S(p.prompt_id)), retire, write, updates, owner_off_focus, market_drift, not_measured: Q.not_measured, raise_to: Q.raise_to, quota: [...Q.quota.entries()].map(([id, n]) => ({ id, n, have: n0(have.get(id)) })),
-      provisional, events, summary, topic_of: [...of.entries()].map(([id, z]) => ({ prompt_id: id, topic: z ? z.label : '', state: z ? z.state : 'out' })) };
+    // CR1201-COV: a topic is covered when it holds 2+ questions after this plan (kept, the owner's own and the new ones); the To-do names the
+    // active topics that are not, except the ones the owner chose not to measure (left_out)
+    const short = (z) => n0(have.get(z.id)) < CFG.min_per_topic;
+    const nm = (z) => ({ id: z.id, label: z.label, need: CFG.min_per_topic - n0(have.get(z.id)) });
+    // left_out: every topic the owner chose not to measure that holds fewer than 2 questions, whatever its state (review M5: a skipped service)
+    return { keep: kept.map(p => S(p.prompt_id)), retire, write, updates, owner_off_focus, market_drift, not_measured: topics.filter(z => z.state === 'active' && !z.skipped && short(z)).map(nm), left_out: topics.filter(z => z.skipped && z.state !== 'out' && short(z)).map(nm), raise_to: 0,
+      quota: [...Q.quota.entries()].map(([id, n]) => ({ id, n, have: n0(have.get(id)) })), chosen: chosenIds,
+      provisional, events, summary, topic_of: [...of.entries()].map(([id, z]) => ({ prompt_id: id, topic: z ? z.label : '', topic_id: z ? z.id : '', state: z ? z.state : 'out' })) };
   };
+  /** the week's plan, and the smallest panel whose own plan covers every topic not covered now (searched: more room never uncovers a topic, so
+   *  doubling then halving, at most 500; N + 2 a topic when even 500 does not). `raise: false` skips the search (a what-if that needs no price). */
+  const reconcile = (o) => { const r = plan(o); if (!r.not_measured.length || (o && o.raise === false)) return r; const N = Math.round(n0((o || {}).N)) || 10; const want = r.not_measured.map(z => z.id);
+    const covers = (n) => { const s2 = plan({ ...o, N: n }); return !want.some(id => s2.not_measured.some(z => z.id === id)); };
+    let lo = N, hi = Math.min(500, N + CFG.min_per_topic * want.length);
+    while (hi < 500 && !covers(hi)) { lo = hi; hi = Math.min(500, N + (hi - N) * 2); }
+    if (!covers(hi)) { r.raise_to = Math.min(500, N + CFG.min_per_topic * want.length); return r; }
+    while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (covers(mid)) hi = mid; else lo = mid; }
+    r.raise_to = hi; return r; };
+  /** CR1201-COV: for one topic not covered, the measured topics whose automatic questions could make room ("measure X instead of Y"): each with the
+   *  questions it gives up (verbatim; held_until when AI ranking holds one, so the owner sees what ends), the plan that follows (the owner retires
+   *  them, X is picked, Y is left out), how many new questions X gets and whether X is then covered. Never the brand question, the owner's own or
+   *  pinned questions, a topic the owner chose, or a topic with no automatic question. Best first: X covered, nothing held, the lowest weight,
+   *  the largest surplus over its share, the fewest questions given up. */
+  const instead = (o, topicId) => {
+    const x = o || {}; const focus = x.focus || {}; const topics = focus.topics || []; const X = topics.find(z => z.id === topicId); if (!X) return [];
+    const base = plan(x); const now = S(x.now) || new Date().toISOString();
+    const live = (x.stored || []).filter(p => p && S(p.prompt) && !['off', 'refused', 'retired', 'proposed'].includes(low(p.status || 'active')) && S(p.kind) !== 'brand');
+    const tid = new Map(base.topic_of.map(t => [t.prompt_id, t.topic_id]));
+    const quota = new Map(base.quota.map(q => [q.id, q]));
+    const out = [];
+    for (const Y of topics) { if (Y === X || base.chosen.includes(Y.id) || !['active', 'core', 'maintain', 'paused', 'watch'].includes(Y.state)) continue;
+      const qs = live.filter(p => tid.get(S(p.prompt_id)) === Y.id); const autoQ = qs.filter(p => !ownerQ(p)); if (!autoQ.length) continue;
+      const give = new Set(autoQ.map(p => S(p.prompt_id)));
+      const stored2 = (x.stored || []).map(p => (p && give.has(S(p.prompt_id)) ? { ...p, status: 'retired' } : p));
+      const pick2 = { pick: [...((focus.pick || {}).pick || []).filter(id => id !== Y.id), X.id], skip: [...new Set([...((focus.pick || {}).skip || []).filter(id => id !== X.id), Y.id])] };
+      const topics2 = topics.map(z => z.id === X.id ? { ...z, picked: true, skipped: false, state: z.state === 'core' || z.state === 'watch' ? 'active' : z.state } : z.id === Y.id ? { ...z, picked: false, skipped: true } : z);
+      const r2 = plan({ ...x, stored: stored2, focus: { ...focus, topics: topics2, pick: pick2 } });
+      const q = quota.get(Y.id) || { n: 0, have: qs.length };
+      const heldQ = autoQ.filter(p => { const c = t(p.core_until); return c > 0 && c > t(now); });
+      out.push({ donor: { id: Y.id, label: Y.label, source: Y.source, state: Y.state, why: Y.why, weight: n0(Y.weight) },
+        give: autoQ.map(p => ({ prompt_id: S(p.prompt_id), prompt: S(p.prompt), held_until: heldQ.includes(p) ? S(p.core_until).slice(0, 10) : '' })),
+        keeps: qs.length - autoQ.length, write: r2.write.filter(w => w.topic_id === X.id).reduce((s0, w) => s0 + w.count, 0),
+        others: r2.write.filter(w => w.topic_id !== X.id).map(w => ({ topic_id: w.topic_id, label: w.label, count: w.count })),
+        also_retire: r2.retire.filter(r => !give.has(S(r.prompt_id))).map(r => ({ prompt_id: S(r.prompt_id), prompt: S(r.prompt), reason: r.reason })),
+        covered: !r2.not_measured.some(z => z.id === X.id) && !r2.left_out.some(z => z.id === X.id), pick: pick2,
+        held: heldQ.length, surplus: Math.max(0, n0(q.have) - n0(q.n)) }); }
+    return out.sort((a, b) => (Number(b.covered) - Number(a.covered)) || (Number(a.held > 0) - Number(b.held > 0)) || (a.donor.weight - b.donor.weight) || (b.surplus - a.surplus) || (a.give.length - b.give.length) || a.donor.label.localeCompare(b.donor.label)); };
 
   // ---- 6. the pulse asks the focus ------------------------------------------------------------------------------------------------------------
   /** pulse scope: 'focus' asks the questions of active topics and the pinned ones (a row the weekly run has not stamped yet is asked);
@@ -3226,7 +3308,7 @@ const AIF = (() => {
   /** a written question that names a place outside its market: the place words, or [] (the M7 rule, applied to what the writer wrote) */
   const placesOutside = (text, iso) => { if (!G.market || !S(iso)) return []; const m = G.market(text, iso); return m.ok ? [] : m.outside; };
 
-  return { CFG, W, words, stem, sameTopic, carries, inMarket, focusOf, topicOf, quotas, reconcile, scopeOf, pulseKeeps, matched, topicOverlap, citiesOf, placesOutside, ownerQ };
+  return { CFG, W, words, stem, sameTopic, carries, inMarket, focusOf, topicOf, quotas, reconcile, scopeOf, pulseKeeps, matched, topicOverlap, citiesOf, placesOutside, ownerQ, pickOf, idMatch, instead };
 })();
 // ---- which stored outreach draft may still be offered (P34-1, live 2026-10-12; inlined by build_monitors.py) ----
 // AI Growth's report said "8 outreach draft(s) written" and printed a pitch to tax.gov.ae opening "I work at techand.ai" — a draft
@@ -3866,6 +3948,348 @@ const AAD = (() => {
 
   return { TEXT_CAP, SOURCE_TYPES, TYPE_WORDS, hostOf, normH, regD, clean, textOf, answerFields, analysed, markAnalysed, fromStored, sourceType, aggregate, sellsProducts, reportHtml, tb };
 })();
+// ---- CR1201-CLAIM (client report 2026-12-01, devaicon.com issues 2 and 4): ONE judge of a claim an AI answer makes about the client (AIC) ----
+// The Answer Analyst (Claude) lists claims about the business that "contradict the facts". Production 2026-11-27 (execution 19149): it called
+// "Devaicon offers Open edX services" wrong because "Services listed do not include Open edX" (a missing fact is unknown, never wrong: its own
+// prompt says so), and nothing deterministic read its list. A claim stored once was never judged again against the facts the client keeps
+// current, and "18+ years, 550+ projects" (read by the AI on the client's own website, since corrected) had no way to end. This kit is the one
+// rule, pure (no network, no n8n globals; inlined by build_monitors.py into Analyst Jobs, Apply Analysis and AI Metrics, and written for the app
+// as app/shared/src/ai-claims.generated.js):
+//   factLines / sheet  ONE builder of the fact sheet (the analyst's text, the engine's judge, the app's judge);
+//   judge      the one evidence rule (review round 2, owner decision): a claim is wrong only when the analyst's "correct" QUOTES a fact of the
+//              current sheet and that fact disagrees, decided narrowly (numbers with their unit and phones on every claim; where the business
+//              is against its own location lines; an offer only against a fact that denies it; a negated claim never);
+//   markers    the distinctive words of a kept claim a website can carry ("18+ years", "550+ projects", a phone, "based in Dubai"), and `found`
+//              reads a page's visible text for them (the app checks the client's own pages: is the old text still there?);
+//   nextAsk    when the same engine is asked the same question again (weekly, or the monthly brand question / monthly engine).
+// Accuracy set: harness/accuracy/ai_claims.json (labelled real and realistic claims; the build and the app's parity test run it).
+const AIC = (() => {
+  const S = (v) => (v == null ? '' : String(v));
+  const ARROW = /\s*(?:→|->|=>)\s*/;
+  const lower = (s) => S(s).toLowerCase().replace(/&amp;/g, '&').replace(/&#39;|&rsquo;|&lsquo;|[‘’]/g, "'").replace(/[“”]/g, '"').replace(/ /g, ' ');
+  const STOP = new Set(('a an the and or of in on at to for with by from as is are was were be been it its this that these those our your their his her we you they '
+    + 'has have had do does did can will would should may might also than then into over about across including include includes such via per more most very '
+    + 'which who whom what when where while there here all any both each few other some only own same so too just not no nor').split(' '));
+  // words that say nothing about WHAT is offered: "Open edX services" is about "open edx"
+  const GENERIC = new Set(('service services solution solutions company companies provider providers business businesses offer offers offering offerings provide provides '
+    + 'providing deliver delivers delivering platform platforms firm agency partner partners organisation organization organisations organizations client clients customer '
+    + 'customers team teams expertise expert experts specialist specialists range full comprehensive end wide various leading trusted global industry industries based '
+    + 'professional professionals consulting consultancy support work works working help helps building build builds develop develops development offered including').split(' '));
+  const stem = (w) => (w.length > 4 && /ies$/.test(w) ? w.slice(0, -3) + 'y' : w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w);
+  const tokens = (s) => lower(s).replace(/(\d),(\d{3})/g, '$1$2').match(/[a-z0-9]+(?:\.[0-9]+)?/g) || [];
+  const brandSet = (names) => new Set((names || []).flatMap((n) => tokens(n)).filter((t) => t.length > 2));
+  const content = (s, brand) => [...new Set(tokens(s).filter((t) => (t.length > 1 || /\d/.test(t)) && !STOP.has(t) && !GENERIC.has(t) && !(brand && brand.has(t))).map(stem))];
+  const NEG_OFFER = /\b(?:do(?:es)?\s*n[o']?t|never|no\s+longer)\s+(?:offer|provide|sell|serve|deliver|work|operate|support)\b/;
+  const numsOf = (s) => (lower(s).replace(/(\d),(\d{3})/g, '$1$2').match(/\d+(?:\.\d+)?/g) || []);
+
+  /** "claim → correct" as the analyst row stores it (the arrow is the separator Apply Analysis writes). */
+  function split(text) {
+    const t = S(text);
+    const m = t.match(ARROW);
+    if (!m) return { claim: t.trim(), correct: '' };
+    return { claim: t.slice(0, m.index).trim(), correct: t.slice(m.index + m[0].length).trim() };
+  }
+
+  // ---- places (CR1201 review round 2: one evidence rule, narrow place reading) ----
+  const PLACE_ALIAS = { 'united arab emirates': 'uae', emirates: 'uae', emirati: 'uae', ksa: 'saudi arabia', saudi: 'saudi arabia', 'kingdom of saudi arabia': 'saudi arabia',
+    'united kingdom': 'uk', england: 'uk', britain: 'uk', british: 'uk', 'united states': 'usa', america: 'usa', american: 'usa', pakistani: 'pakistan', indian: 'india',
+    qatari: 'qatar', egyptian: 'egypt', turkish: 'turkey', german: 'germany', french: 'france', bengaluru: 'bangalore', 'new delhi': 'delhi', omani: 'oman', bahraini: 'bahrain', kuwaiti: 'kuwait' };
+  const CITY_OF = { dubai: 'uae', 'abu dhabi': 'uae', sharjah: 'uae', ajman: 'uae', 'ras al khaimah': 'uae', fujairah: 'uae', 'umm al quwain': 'uae', 'al ain': 'uae',
+    riyadh: 'saudi arabia', jeddah: 'saudi arabia', dammam: 'saudi arabia', khobar: 'saudi arabia', doha: 'qatar', muscat: 'oman', manama: 'bahrain', 'kuwait city': 'kuwait', cairo: 'egypt',
+    amman: 'jordan', beirut: 'lebanon', karachi: 'pakistan', lahore: 'pakistan', islamabad: 'pakistan', multan: 'pakistan', rawalpindi: 'pakistan', faisalabad: 'pakistan', peshawar: 'pakistan',
+    mumbai: 'india', delhi: 'india', bangalore: 'india', hyderabad: 'india', chennai: 'india', pune: 'india', kolkata: 'india', london: 'uk', manchester: 'uk', birmingham: 'uk',
+    'new york': 'usa', 'san francisco': 'usa', california: 'usa', texas: 'usa', toronto: 'canada', vancouver: 'canada', sydney: 'australia', melbourne: 'australia', berlin: 'germany',
+    munich: 'germany', paris: 'france', amsterdam: 'netherlands', dublin: 'ireland', singapore: 'singapore', 'kuala lumpur': 'malaysia', istanbul: 'turkey', lagos: 'nigeria', nairobi: 'kenya' };
+  // countries only: a region (GCC, Middle East, Europe) is where a business sells, never a place it is (review round 2, N-M2)
+  const COUNTRIES = ['uae', 'saudi arabia', 'qatar', 'oman', 'bahrain', 'kuwait', 'egypt', 'jordan', 'lebanon', 'pakistan', 'india', 'uk', 'usa', 'canada', 'australia', 'germany', 'france',
+    'netherlands', 'ireland', 'singapore', 'malaysia', 'turkey', 'nigeria', 'kenya', 'south africa', 'china', 'japan'];
+  const PLACE_WORDS = [...new Set([...Object.keys(PLACE_ALIAS), ...Object.keys(CITY_OF), ...COUNTRIES])].sort((a, b) => b.length - a.length);
+  const PW = '(' + PLACE_WORDS.map((w) => w.replace(/ /g, '\\s+')).join('|') + ')';
+  const PLACE_RE = new RegExp('(?:^|[^a-z])' + PW + '(?![a-z])', 'g');
+  const canonPlace = (w) => { const k = w.replace(/\s+/g, ' '); return PLACE_ALIAS[k] || k; };
+  function placesIn(text) {
+    const t = lower(text).replace(/[-_]/g, ' ');
+    const out = [];
+    let m;
+    PLACE_RE.lastIndex = 0;
+    while ((m = PLACE_RE.exec(t))) { const c = canonPlace(m[1]); if (!out.includes(c)) out.push(c); PLACE_RE.lastIndex = m.index + m[0].length; }
+    return out;
+  }
+  // where the business IS: "headquartered in X" / "headquarters are in X" / "head office in X" (hq), "based / located / registered in X",
+  // "operates out of X", "offices in X", "X-based", "a X (...) company", "a company / firm / studio / partner in X". "serving clients in X",
+  // "for universities in X", "in the GCC" are not where it is.
+  const ORG = '(?:company|firm|studio|agency|business|provider|startup|consultancy|partner|integrator|house|clinic|practice|store|shop|office|school|hospital)';   // review round 3: business nouns
+  const LOC_PATTERNS = [
+    [new RegExp('\\b(?:headquartered|headquarters(?:\\s+(?:are|is))?|head\\s*office|hq)\\s+(?:is\\s+|are\\s+)?(?:in|at)\\s+(?:the\\s+)?' + PW + '(?:\\s*,\\s*' + PW + ')?', 'g'), true],
+    [new RegExp('\\b(?:based|located|registered|incorporated)\\s+(?:in|at)\\s+(?:the\\s+)?' + PW + '(?:\\s*,\\s*' + PW + ')?', 'g'), false],
+    [new RegExp('\\boperat\\w*\\s+(?:out\\s+of|from)\\s+(?:the\\s+)?' + PW + '(?:\\s*,\\s*' + PW + ')?', 'g'), false],
+    [new RegExp('\\boffices?\\s+in\\s+(?:the\\s+)?' + PW + '(?:\\s*(?:,|and)\\s*' + PW + ')?', 'g'), false],
+    [new RegExp(PW + '[\\s-]based\\b', 'g'), false],
+    [new RegExp(PW + '[\\s-]headquartered\\b', 'g'), true],   // review round 3 (N3-L1): "a Multan-headquartered company"
+    [new RegExp('\\ban?\\s+' + PW + '(?:\\s+and\\s+' + PW + ')?\\s+(?:[a-z&]+\\s+){0,2}?' + ORG + '\\b', 'g'), false],
+    [new RegExp('\\b' + ORG + '\\s+in\\s+(?:the\\s+)?' + PW, 'g'), false],
+  ];
+  /** The places a claim says the business IS in ({ places, hq }), or null. */
+  function locationOf(claim) {
+    const c = lower(claim).replace(/_/g, ' ');
+    const places = [];
+    let hq = false;
+    for (const [re, isHq] of LOC_PATTERNS) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(c))) { for (const g of m.slice(1)) if (g) { const p = canonPlace(g); if (!places.includes(p)) places.push(p); } if (isHq) hq = true; }
+    }
+    return places.length ? { places, hq } : null;
+  }
+  const placeMarker = (claim) => {
+    const c = lower(claim);
+    const m = c.match(/\b(based|headquartered|located|registered|incorporated|offices?|head\s*office)\s+in\s+([a-z][a-z .'-]{1,40}?)(?=[,.;(]|\s+(?:and|with|since|for|serving|offering)\b|$)/)
+      || c.match(/\b([a-z]+)-based\b/);
+    if (!m) return '';
+    return m[2] ? m[1] + ' in ' + m[2].trim() : m[1] + '-based';
+  };
+
+  // ---- one builder of the fact sheet, for the Answer Analyst's text (Analyst Jobs), the engine's judge (Apply Analysis, AI Metrics) and the
+  // app's judge (review M4): the same fields in the same words. `o`: business_name, domain, brand_names, business_type, profile ({ city,
+  // region, country, street_address, phone, public_email, price_range, service_areas, opening_hours }), country (the website's MARKET:
+  // context, never where the business is: review round 2, N-M6), services (read off the site), declared_services (what the client said it
+  // sells), topics (context), accreditation, business_facts (one a line). ----
+  function factLines(o) {
+    const x = o || {};
+    const P = x.profile || {};
+    const j = (v) => (Array.isArray(v) ? v.map(S).filter(Boolean).join(', ') : S(v));
+    return [['Business name', S(x.business_name), 'name'], ['Website', S(x.domain), 'context'], ['Type', S(x.business_type || P.business_type), 'fact'], ['City', S(P.city), 'city'], ['Region', S(P.region), 'city'],
+      ['Country of the business', S(P.country), 'city'], ['Country', S(x.country), 'context'],   /* the market keeps its old label for the analyst (P34-3) and is never a location fact */ ['Address', S(P.street_address), 'city'], ['Phone', S(P.phone), 'fact'], ['E-mail', S(P.public_email), 'fact'], ['Price range', S(P.price_range), 'fact'],
+      ['Areas served', j(P.service_areas), 'area'], ['Opening hours', S(P.opening_hours), 'fact'], ['Services on the site', j(x.services), 'services'],
+      ['Services the business says it sells', j(x.declared_services), 'services'], ['Topics', j(x.topics), 'context'], ['Accreditation', j(x.accreditation), 'fact'],
+      ['Other facts', S(x.business_facts).slice(0, 2000), 'facts'], ['Other names', (x.brand_names || []).map(S).filter((b) => b && !/\./.test(b)).join(', '), 'context']].filter(([, v]) => v);
+  }
+
+  // ---- numbers with their unit (review round 2: number words read as digits; a "combined / total" count is not the business's own) ----
+  const NUM_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+    seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, hundred: 100 };
+  const NUM_WORD_RE = new RegExp('\\b(' + Object.keys(NUM_WORDS).join('|') + ')\\b', 'g');
+  const digitsFor = (t) => lower(t).replace(/(\d),(\d{3})/g, '$1$2').replace(NUM_WORD_RE, (w) => String(NUM_WORDS[w]));
+  const UNIT = '(years?|yrs|projects?|clients?|customers?|employees?|engineers?|developers?|experts?|specialists?|offices?|people|staff|members?|partnerships?|certifications?|awards?|implementations?|deployments?|apps?|websites?|users?|students?|learners?|courses?|branches?|consultants?|clinics?|stores?|shops?|locations?)';
+  const COUNT_RE = new RegExp('(\\d+(?:\\.\\d+)?)\\s*(\\+|plus)?\\s*((?:[a-z&-]+\\s+){0,2}?)' + UNIT + '\\b(\\s+(?:of\\s+)?(?:combined|collective|total|cumulative))?', 'g');
+  const nounStem = (w) => stem(w.replace(/^yrs$/, 'years'));
+  const countsOf = (text) => { const out = []; const t = digitsFor(text).replace(YEAR_RANGE, ' '); let m; COUNT_RE.lastIndex = 0;
+    while ((m = COUNT_RE.exec(t))) { if (m[5] || /\b(?:combined|collective|total|cumulative)\b/.test(m[3])) continue; out.push({ n: Number(m[1]), raw: m[1], plus: !!m[2], noun: nounStem(m[4]), text: m[1] + (m[2] ? '+' : '') + ' ' + m[4] }); }
+    return out; };
+  const YEAR_RANGE = /\b(?:19|20)\d{2}\s*(?:-|–|to)\s*(?:19|20)\d{2}\b/g;
+  // a phone is a run of 8 to 15 digits with separators (review round 2, N-L2: with or without "+" or a leading 0)
+  const PHONE_RE = /\(?\+?\d[\d\s().-]{6,}\d/g;
+  const phonesOf = (text) => (S(text).replace(YEAR_RANGE, ' ').match(PHONE_RE) || []).map((p) => ({ text: p.trim(), d: p.replace(/\D/g, '') })).filter((p) => p.d.length >= 8 && p.d.length <= 15);
+  const FOUNDED_RE = /\b(?:founded|established|started|launched|since|est\.?)\s*(?:in\s+)?((?:19|20)\d{2})\b/;
+
+  /** The fact sheet a claim is judged against: every fact line split into items (each service, each business fact line, each profile value);
+   *  the website, topics, the market and other names are context, never facts (review M4, round 2 N-M6). */
+  function sheet(o) {
+    const x = o || {};
+    const items = [];
+    const splitList = (v) => S(v).split(/\s*,\s*(?![^()]*\))/).map((y) => y.trim()).filter(Boolean);
+    for (const [label, v, kind] of factLines(x)) {
+      if (kind === 'context' || kind === 'name') continue;
+      if (kind === 'services') for (const y of splitList(v)) items.push({ t: y, kind: 'service' });
+      else if (kind === 'facts') for (const y of S(v).split(/\n+|\.\s+(?=[A-Z])/).map((z) => z.trim()).filter(Boolean)) {
+        const l = lower(y);
+        items.push({ t: y, kind: /\b(?:headquarter\w*|head\s+office|hq|based|registered|incorporated)\b/.test(l) ? 'hq' : /\boffices?\b/.test(l) ? 'office' : 'fact' });
+      } else items.push({ t: v, kind, label });
+    }
+    for (const y of (Array.isArray(x.titles) ? x.titles : [])) if (S(y)) items.push({ t: S(y), kind: 'title' });
+    const brand = brandSet([x.business_name, ...(x.brand_names || []).filter((b) => !/\./.test(S(b))), S(x.domain).split('.')[0]].filter(Boolean));
+    const bag = items.map((it) => ({ text: it.t.slice(0, 600), kind: it.kind, label: it.label || '', norm: normQ(it.t), words: new Set(content(it.t, brand)), nums: new Set(numsOf(it.t)), neg: NEG_OFFER.test(lower(it.t)) || /\b(?:not|never|no longer)\b|n't\b/.test(lower(it.t)) }));
+    const own = [];
+    for (const b of bag.filter((y) => y.kind === 'city' || y.kind === 'hq' || y.kind === 'office')) for (const pl of placesIn(b.text)) if (!own.includes(pl)) own.push(pl);
+    return { items: bag, all: new Set(bag.flatMap((b) => [...b.words])), nums: new Set(bag.flatMap((b) => [...b.nums])), brand, text: lower(bag.map((b) => b.text).join(' \n ')), own };
+  }
+  const asSheet = (s) => (s && Array.isArray(s.items) && s.all && Array.isArray(s.own) ? s : sheet(s));
+  /** The canonical input of an AI Plan item (the engine's fields). */
+  const planInput = (p) => { const x = p || {}; return { business_name: x.business_name, domain: x.domain, brand_names: x.brand_names, business_type: x.business_type, profile: x.profile, country: x.country,
+    services: x.services, declared_services: x.declared_services, topics: x.topics, accreditation: x.accreditation, business_facts: x.business_facts }; };
+  const planSheet = (p) => sheet(planInput(p));
+
+  // ---- the one evidence rule (review round 2, owner decision) ----
+  // 1. a claim is wrong ONLY when the analyst's "correct" QUOTES a fact of the current sheet: the whole fact (normalised), or a run of at least
+  //    four words with at least two that carry meaning. No quote, not wrong: an absence ("not listed"), "confused with another company", a
+  //    list of other services, a fact since removed.
+  // 2. and the quoted fact really disagrees, decided narrowly:
+  //    a negated claim ("not based in Dubai")               -> not wrong (we do not invert language);
+  //    a number with its unit, or a phone, in ANY claim       -> wrong when a quoted fact has the same unit and another value (a "+" on file
+  //                                                            allows more); same value -> not wrong; a number nothing quoted can check
+  //                                                            -> not wrong; a founding year only against a founding year quoted;
+  //    where the business IS                                  -> wrong when a quoted fact is its own city / region / profile country /
+  //                                                            address / an office or head office line and a claimed place is not in
+  //                                                            it (a head office only against city, address, head office lines);
+  //    an offer ("offers / provides / is a ... partner")       -> wrong only when a quoted fact denies it ("We do not offer X");
+  //    anything else                                          -> NOT wrong (review round 3, owner: never tell a client a true or unknown
+  //                                                            fact is wrong; a missed real error costs far less).
+  const normQ = (s) => ' ' + lower(s).replace(/&/g, ' and ').replace(/(\d),(\d{3})/g, '$1$2').replace(/[^a-z0-9À-￿]+/g, ' ').trim() + ' ';
+  function quoted(correct, sh) {
+    const c = normQ(correct);
+    const toks = c.trim().split(' ').filter(Boolean);
+    const out = [];
+    for (const it of sh.items) {
+      if (it.norm.trim().length >= 3 && c.includes(it.norm)) { out.push(it); continue; }
+      for (let i = 0; i + 4 <= toks.length; i++) {
+        const w = toks.slice(i, i + 4);
+        if (w.filter((t) => !STOP.has(t)).length >= 2 && it.norm.includes(' ' + w.join(' ') + ' ')) { out.push(it); break; }
+      }
+    }
+    return out;
+  }
+  const OFFER = /\b(?:offers?|offering|provides?|providing|delivers?|delivering|specializ(?:es|ing)\s+in|specialis(?:es|ing)\s+in|focus(?:es|ing)?\s+on|works?\s+with|builds?|develops?|sells?|supports?|helps?\s+(?:with|businesses\s+with|organi[sz]ations\s+with)|has\s+expertise\s+in|is(?:\s+an?)?(?=\s[^.]*\b(?:partner|provider|company|agency|firm|consultanc\w*|specialist|expert|reseller|integrator|developer|studio|certified|accredited)\b)|has(?:\s+an?)?(?=\s+(?:iso|certification)))\s+(.+)$/;
+  const negClaim = (c) => /\b(?:not|never|no longer)\b|n't\b/.test(lower(c));
+  const partsOf = (obj) => obj.replace(/\s*\(.*?\)\s*/g, ' ').split(/\s*(?:,|;|\band\b|\bas well as\b|&|\/)\s*/).map((p) => p.trim()).filter(Boolean);
+  function offerOf(claim) { const c = lower(claim); if (negClaim(c)) return null; const m = c.match(OFFER); return m ? m[1] : null; }
+  /** An offer claim the sheet says (each part of what it offers is one positive item): used by callers that want to know, never to keep. */
+  function supported(claim, sh) {
+    const obj = offerOf(claim);
+    if (!obj) return null;
+    const hits = [];
+    for (const part of partsOf(obj)) {
+      const w = content(part, sh.brand);
+      if (!w.length) continue;
+      const item = sh.items.find((it) => !it.neg && it.kind !== 'area' && w.every((t) => it.words.has(t)));
+      if (!item) return null;
+      hits.push(item.text);
+    }
+    return hits.length ? hits : null;
+  }
+  // the numbers of a claim against the quoted facts: 'differs' | 'same' | 'unchecked' (numbers nothing quoted has) | '' (no number)
+  function numbersVerdict(claim, q) {
+    const cPhones = phonesOf(claim), qPhones = q.flatMap((it) => phonesOf(it.text));
+    if (cPhones.length && qPhones.length) return cPhones.every((p) => qPhones.some((x) => x.d.slice(-7) === p.d.slice(-7))) ? 'same' : 'differs';
+    const fy = lower(claim).match(FOUNDED_RE), qy = q.map((it) => lower(it.text).match(FOUNDED_RE)).find(Boolean);
+    if (fy && qy) return fy[1] === qy[1] ? 'same' : 'differs';
+    // review round 3 (N3-L4): a count of years is compared only with a line about the business's own years (a journey, experience, in
+    // business, operating, founded), never with "an average client relationship of 2 years"
+    const YEARS_LINE = /\b(?:journey|experience|experienced|in business|operating|founded|established|old)\b/;
+    const cc = countsOf(claim), qc = q.flatMap((it) => countsOf(it.text).filter((f) => f.noun !== 'year' || YEARS_LINE.test(lower(it.text))));
+    let compared = 0;
+    for (const c of cc) {
+      const same = qc.filter((f) => f.noun === c.noun);
+      if (!same.length) continue;
+      compared++;
+      if (!same.some((f) => (f.plus ? c.n >= f.n : c.n === f.n))) return 'differs';
+    }
+    if (compared) return 'same';
+    const cMail = lower(claim).match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || [], qMail = q.flatMap((it) => lower(it.text).match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || []);
+    if (cMail.length && qMail.length) return cMail.every((m) => qMail.includes(m)) ? 'same' : 'differs';   // an e-mail address against the one quoted
+    return '';
+  }
+
+  // ---- markers: what a website could still say ----
+  function markers(claim, sh0) {
+    const sh = sh0 ? asSheet(sh0) : null;
+    const out = [];
+    const seen = new Set();
+    const add = (m) => { const k = m.kind + ':' + m.n + ':' + (m.noun || m.text); if (!seen.has(k)) { seen.add(k); out.push(m); } };
+    for (const c of countsOf(claim)) {
+      // a number the facts carry with the same noun is not what makes the claim wrong
+      if (sh && sh.items.some((it) => it.nums.has(c.raw) && it.words.has(c.noun))) continue;
+      add({ kind: 'number', n: c.raw, plus: c.plus, noun: c.noun, text: c.text });
+    }
+    const fy = lower(claim).match(FOUNDED_RE);
+    if (fy && !(sh && sh.nums.has(fy[1]))) add({ kind: 'year', n: fy[1], text: fy[0] });
+    for (const p of phonesOf(claim)) if (!(sh && sh.text.replace(/\D/g, '').includes(p.d.slice(-7)))) add({ kind: 'phone', n: p.d, text: p.text });
+    for (const e of lower(claim).match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || []) if (!(sh && sh.text.includes(e))) add({ kind: 'text', n: '', text: e });
+    const pm = placeMarker(claim);
+    if (pm && !(sh && sh.text.includes(pm))) add({ kind: 'text', n: '', text: pm });
+    return out.slice(0, 6);
+  }
+
+  const R = (verdict, keep, reason, mk) => ({ verdict, keep, reason, markers: mk || [] });
+  /** Judge one claim with the one evidence rule above. `item`: { claim, correct } (or the stored "claim → correct" text). Returns
+   *  { verdict, keep, reason, markers }: unverified | unsure | supported | absence -> keep false; contradiction -> keep true. */
+  function judge(item, sheet0) {
+    const sh = asSheet(sheet0);
+    const it = typeof item === 'string' ? split(item) : { claim: S(item && item.claim), correct: S(item && item.correct) };
+    if (!it.claim.trim()) return R('unsure', false, 'no claim');
+    const q = quoted(it.correct, sh);
+    if (!q.length) return R('unverified', false, 'the correction quotes no fact on file');
+    if (negClaim(it.claim)) return R('unsure', false, 'a negated claim is not judged');
+    const keep = (why) => R('contradiction', true, why, markers(it.claim, sh));
+    // review round 3 (owner): a claim is wrong ONLY through one of these narrow checks; anything else is not wrong (N3-H1)
+    // 1. an offer a quoted fact denies ("We do not offer cosmetic surgery"), first: a number beside it ("7 days a week", "both of its two
+    //    clinics") never hides it (N3-M1)
+    const obj = offerOf(it.claim);
+    if (obj) {
+      const cw = new Set(content(obj, sh.brand));
+      for (const part of partsOf(obj)) {
+        const w = content(part, sh.brand);
+        const d = q.find((x) => x.neg && x.words.size && ((w.length && w.every((t) => x.words.has(t))) || [...x.words].every((t) => cw.has(t))));
+        if (d) return keep('your facts say it is not offered: ' + d.text.slice(0, 120));
+      }
+    }
+    // 2. a number with its unit, a phone, an e-mail address, a founding year against the one quoted
+    const nv = numbersVerdict(it.claim, q);
+    if (nv === 'differs') return keep('a number on file differs');
+    if (nv === 'same') return R('supported', false, 'the number on file is the same');
+    // 3. where the business is, against its own location quoted
+    const loc = locationOf(it.claim);
+    if (loc) {
+      const lq = q.filter((x) => (loc.hq ? x.kind === 'city' || x.kind === 'hq' : x.kind === 'city' || x.kind === 'hq' || x.kind === 'office'));
+      if (!lq.length) return R('unsure', false, 'no location of the business quoted');
+      const at = lq.flatMap((x) => placesIn(x.text));
+      const countries = at.map((p) => CITY_OF[p] || p);
+      const cityOnFile = at.some((p) => !!CITY_OF[p]) || lq.some((x) => x.label === 'Address' || x.kind === 'hq' || x.kind === 'office');
+      let unsure = false;
+      for (const p of loc.places) {
+        if (at.includes(p) || (!CITY_OF[p] && countries.includes(p))) continue;
+        // review round 3 (N3-M2): a city inside the business's own country, when only the country is on file, is unknown
+        if (CITY_OF[p] && !cityOnFile && countries.includes(CITY_OF[p])) { unsure = true; continue; }
+        return keep('a location on file differs');
+      }
+      return unsure ? R('unsure', false, 'only the country is on file') : R('supported', false, 'the location quoted says it');
+    }
+    if (obj) return R('absence', false, 'an offer is wrong only against a fact that denies it');
+    return R('unsure', false, 'no narrow check says it differs');
+  }
+
+  /** The visible text of a page (scripts, styles and tags out, the usual entities decoded), lower-case, one space. */
+  function pageText(html) {
+    return lower(S(html).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>|<!--[\s\S]*?-->/gi, ' ')
+      .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&#43;|&plus;/g, '+').replace(/&#(\d+);/g, (a, d) => String.fromCharCode(Number(d)))).replace(/\s+/g, ' ').trim();
+  }
+  const esc = (s) => S(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  /** The markers a page's visible text still carries ("18+ Years of Expertise" carries "18+ years"). */
+  function found(mk, text) {
+    const t = lower(text).replace(/(\d),(\d{3})/g, '$1$2');
+    return (mk || []).filter((m) => {
+      if (m.kind === 'number') {
+        const noun = esc(m.noun).replace(/y$/, '(?:y|ies)');
+        return new RegExp('(?:^|[^\\d.])' + esc(m.n) + '\\s*(?:\\+|plus)?\\s*(?:[a-z&-]+\\s+){0,3}?' + noun + 's?\\b').test(t);
+      }
+      // review L1: a phone is one run of its own digits with separators between them, never digits joined across the page
+      if (m.kind === 'phone') { const d = S(m.n).slice(-9); return d.length >= 7 && new RegExp(d.split('').join('[\\s().-]{0,2}') + '(?:[^\\d]|$)').test(t); }
+      if (m.kind === 'year') return new RegExp('\\b(?:founded|established|started|launched|since|est\\.?)\\s*(?:in\\s+)?' + esc(m.n) + '\\b').test(t);
+      return t.includes(lower(m.text));
+    });
+  }
+
+  /** The step key of a claim (a site task): its words (negations kept, review L5) and a short hash of the whole claim, so two opposite or
+   *  long claims never share a step and a claim with no Latin letters still has a valid key. Stable across case and punctuation. */
+  const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); };
+  const key = (claim) => { const c = lower(split(claim).claim).replace(/n't\b/g, ' not').replace(/\s+/g, ' ').trim();
+    const slug = tokens(c).filter((t) => !STOP.has(t) || t === 'not' || t === 'no' || t === 'never').join('-').slice(0, 60).replace(/-+$/, '');
+    return 'ai_claim:' + (slug ? slug + '-' : '') + hash(c.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()); };
+
+  /** When the same engine is asked the same question again: a week after, or (monthly: the brand question, a monthly engine) the first run of
+   *  the next month, on the weekday of the run that asked it. ISO date (YYYY-MM-DD); '' without a date. */
+  function nextAsk(seenAt, cadence) {
+    const t = Date.parse(S(seenAt));
+    if (!Number.isFinite(t)) return '';
+    const d = new Date(t);
+    if (cadence !== 'monthly') return new Date(t + 7 * 864e5).toISOString().slice(0, 10);
+    const first = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+    const wd = new Date(first).getUTCDay();
+    const add = (d.getUTCDay() - wd + 7) % 7;
+    return new Date(first + add * 864e5).toISOString().slice(0, 10);
+  }
+
+  return { split, factLines, sheet, planInput, planSheet, judge, quoted: (correct, s) => quoted(correct, asSheet(s)).map((x) => x.text), supported: (claim, s) => supported(claim, asSheet(s)), placesIn, locationOf, markers, pageText, found, key, nextAsk };
+})();
 // RV-1 (2026-10-21, pre-launch run on techand.ai): the brief said "build on your existing D365 F&O pages" and the report listed them as "your
 // cited pages" while they answer 404. The page inventory says what each address answered (seo_pages.http_status, the Site Tracker): a cited
 // page that no longer answers is flagged, kept out of the brief's pages to build on, and turned into the one redirect action (_gone.js).
@@ -4311,9 +4735,71 @@ return plans.map(p => {
   const pos = sRows.filter(r => r.sentiment === 'positive').length, neg = sRows.filter(r => r.sentiment === 'negative').length;
   const sentiment_score = sRows.length ? Math.round(100 * (pos - neg) / sRows.length) : null;
   const descriptors = new Map(); ajobs.forEach((j, i) => { if (j.site_id !== p.site_id) return; const o = aouts[i] && !aouts[i].error ? parseJ(aouts[i].output) : null; for (const d of ((o && o.descriptors) || [])) { const k = String(d || '').trim().toLowerCase(); if (k && k.length <= 60) descriptors.set(k, (descriptors.get(k) || 0) + 1); } });
-  const issueMap = new Map(); for (const r of ansAll.filter(r => r.issues)) for (const it of String(r.issues).split(' | ').filter(Boolean)) { const k = it.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 80); const x = issueMap.get(k) || { text: it, engines: new Set(), questions: new Set() }; x.engines.add(ENG[r.engine] || r.engine); x.questions.add(r.prompt); issueMap.set(k, x); }
-  const prevIssues = new Set((((p.previous || {}).perception || {}).issues || []).map(x => String(x.text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 80)));
-  const issues = [...issueMap.entries()].map(([k, x]) => ({ text: x.text, engines: [...x.engines], questions: [...x.questions].slice(0, 2), new: !prevIssues.has(k) })).slice(0, 10);
+  // CR1201-CLAIM (client report 2026-12-01, devaicon.com issues 2 and 4): what AI gets wrong is built from the NEWEST answer of each question
+  // and engine, every claim judged again against the facts on file NOW (AIC.judge: unknown or true is never "wrong"), and a claim made by an
+  // answer this run did not ask again (the monthly brand question, a monthly engine) is carried until that engine answers that question
+  // again: it ends when a newer answer no longer says it, never because a weekly run did not ask. Each claim says when it was said, how
+  // often its question is asked (cadence) and when next (next_ask), the distinctive words a website could still carry (markers) and the
+  // client's own pages the answer cited (pages), so the app can check the client's website for the old text.
+  const sheetNow = AIC.planSheet(p);
+  const claimKey = (t) => AIC.split(t).claim.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 80);
+  const cadenceOf = (r) => (r.kind === 'brand' || MONTHLY.includes(r.engine)) ? 'monthly' : 'weekly';
+  const newestAns = new Map(); for (const r of ansAll) { const k = r.prompt_id + '|' + r.engine; const o = newestAns.get(k); if (!o || String(r.checked_at || '') > String(o.checked_at || '')) newestAns.set(k, r); }
+  const ownPages = (r) => { let c = []; try { c = JSON.parse(r.cited_json || '[]'); } catch (e) {} const u = (Array.isArray(c) ? c : []).filter(x => x && x.role === 'self' && x.url).map(x => String(x.url));
+    return [...new Set(u.length ? u : String(r.our_urls || '').split(/\s+/).filter(Boolean))].slice(0, 6); };
+  const issueMap = new Map(); let claimsDropped = 0; const droppedNow = new Set();   // review round 2 (N-M3): what the AI said again but our judge drops
+  for (const r of [...newestAns.values()].filter(r => r.issues)) for (const it of String(r.issues).split(' | ').filter(Boolean)) {
+    const sp = AIC.split(it); const j = AIC.judge(sp, sheetNow); if (!j.keep) { claimsDropped++; droppedNow.add(claimKey(it)); continue; }
+    const k = claimKey(it); const cad = cadenceOf(r); const at = String(r.checked_at || p.checked_at || '');
+    const x = issueMap.get(k) || { text: it, claim: sp.claim, correct: sp.correct, engines: new Set(), engine_keys: new Set(), questions: new Set(), prompt_ids: new Set(), pairs: new Set(), pages: new Set(), seen_at: '', cadence: 'weekly', markers: j.markers.map(m => m.text) };
+    x.engines.add(ENG[r.engine] || r.engine); x.engine_keys.add(r.engine); x.questions.add(r.prompt); x.prompt_ids.add(r.prompt_id); x.pairs.add(r.prompt_id + '|' + r.engine); for (const u of ownPages(r)) x.pages.add(u);
+    if (at > x.seen_at) x.seen_at = at; if (cad === 'monthly') x.cadence = 'monthly'; issueMap.set(k, x); }
+  const fact_check0 = (() => { const mj = ajobs.filter(j => j.site_id === p.site_id); const an = ajobs.some((j, k) => j.site_id === p.site_id && aouts[k] && !aouts[k].error); return !mj.length || !an ? 'not_checked' : mj.every(j => j.facts_ok === false) ? 'no_facts' : 'checked'; })();
+  const prevPer = ((p.previous || {}).perception || {});
+  const prevIssues = new Set((prevPer.issues || []).map(x => claimKey(String(x.text || ''))));
+  // CR1201 review M6: which (question, engine) this run asked AND the analyst read, by the question's stable id (the text for older claims)
+  const askedRows = [...newestAns.values()].filter(r => !r.error && (AAD.analysed(r) || r._analysed));
+  const askedBy = new Map(); for (const r of askedRows) { askedBy.set(String(r.prompt_id) + '|' + r.engine, r); askedBy.set('t:' + String(r.prompt) + '|' + (ENG[r.engine] || r.engine), r); }
+  const issuesNow = [...issueMap.entries()].map(([k, x]) => ({ text: x.text, claim: x.claim, correct: x.correct, engines: [...x.engines], engine_keys: [...x.engine_keys], questions: [...x.questions].slice(0, 2), prompt_ids: [...x.prompt_ids].slice(0, 4),
+    pairs: [...x.pairs].slice(0, 8), seen_at: x.seen_at, cadence: x.cadence, next_ask: AIC.nextAsk(x.seen_at, x.cadence), markers: x.markers, pages: [...x.pages].slice(0, 6), new: !prevIssues.has(k), carried: false }));
+  // carried (review M2 / M6, round 2): last run's claims are carried whatever that run's fact check said, until one of these, each recorded
+  // in perception.closed (no cap) so the app can end the step with the right words:
+  //   'facts'          the AI said it again in a newest answer this run, and our judge drops it with the facts now;
+  //   'answered'       every (question, engine) pair that SAID it and the panel still asks was answered again, read by the analyst, and none
+  //                    of those answers carries the claim's words (an answer that still carries them keeps it carried, seen again);
+  //   'retired'        none of the questions that said it is on the panel any more; 'engine_removed': none of the engines is configured;
+  //   'expired'        no newer answer could be read for 62 days.
+  const claimPanelIds = new Set((p.prompts || []).map(q => String(q.prompt_id || ''))), claimPanelText = new Set((p.prompts || []).map(q => String(q.prompt || '')));
+  const claimEng = new Set(p.engines || []); const claimEngName = new Set([...claimEng].map(e => ENG[e] || e));
+  const closed = []; const nowT = Date.parse(String(p.checked_at || '')) || Date.now();
+  const closeAs = (x, reason) => { closed.push({ text: String(x.text), reason, at: String(p.checked_at || '') }); };
+  const carriedIssues = (prevPer.issues || []).filter(x => x && x.text && !issueMap.has(claimKey(String(x.text)))).map(x => {
+    if (droppedNow.has(claimKey(String(x.text)))) { claimsDropped++; closeAs(x, 'facts'); return null; }
+    const ids = (x.prompt_ids || []).map(String), eks = (x.engine_keys || []).map(String), qs = (x.questions || []).map(String), es = (x.engines || []).map(String);
+    // the pairs that said it (stored since round 2); a claim from before: its questions x engines by text
+    const pairs = (x.pairs || []).length ? (x.pairs || []).map(v => { const i = String(v).lastIndexOf('|'); return { q: String(v).slice(0, i), e: String(v).slice(i + 1), id: String(v) }; })
+      : ids.length && eks.length ? ids.flatMap(q => eks.map(e => ({ q, e, id: q + '|' + e })))   // a claim stored in the first review round: its ids
+      : qs.flatMap(q => es.map(e => ({ q, e, id: 't:' + q + '|' + e, text: true })));
+    const qLive = (pr) => (pr.text ? claimPanelText.has(pr.q) : claimPanelIds.has(pr.q)), eLive = (pr) => (pr.text ? claimEngName.has(pr.e) : claimEng.has(pr.e));
+    if (!pairs.some(qLive)) { closeAs(x, 'retired'); return null; }
+    // review round 2 (N-M4): only the pairs the panel really asks: the brand question is never asked on AI Overview / Copilot
+    const brandQ = new Set((p.prompts || []).filter(q => q.kind === 'brand').flatMap(q => [String(q.prompt_id), String(q.prompt)]));
+    const askable = (pr) => !(brandQ.has(pr.q) && ['ai_overview', 'copilot', 'Google AI Overview', 'Copilot'].includes(pr.e));
+    const live = pairs.filter(pr => qLive(pr) && eLive(pr) && askable(pr));
+    if (!live.length) { closeAs(x, 'engine_removed'); return null; }
+    let seen = String(x.seen_at || (p.previous || {}).checked_at || '');
+    const sp = AIC.split(String(x.text)); const j = AIC.judge(sp, sheetNow); if (!j.keep) { claimsDropped++; closeAs(x, 'facts'); return null; }
+    if (fact_check0 === 'checked' && live.every(pr => askedBy.has(pr.id))) {
+      const still = live.map(pr => askedBy.get(pr.id)).filter(r => j.markers.length && AIC.found(j.markers, AIC.pageText(String(r.answer_text || r._text || ''))).length);
+      if (!still.length) { closeAs(x, 'answered'); return null; }
+      seen = still.map(r => String(r.checked_at || '')).sort().pop() || seen;   // the answer still carries its words: seen again, still carried
+    }
+    if (Date.parse(seen) && nowT - Date.parse(seen) > 62 * 864e5) { closeAs(x, 'expired'); return null; }
+    const cad = x.cadence === 'monthly' || x.cadence === 'weekly' ? x.cadence : 'monthly';
+    return { text: String(x.text), claim: sp.claim, correct: sp.correct, engines: es, engine_keys: eks, questions: qs.slice(0, 2), prompt_ids: ids.slice(0, 4), pairs: (x.pairs || []).map(String).slice(0, 8),
+      seen_at: seen, cadence: cad, next_ask: AIC.nextAsk(seen, cad), markers: j.markers.map(m => m.text), pages: (x.pages || []).map(String).slice(0, 6), new: false, carried: true }; }).filter(Boolean);
+  // review L3: the carried claims are never cut by the cap (a cut one would end without an answer)
+  const issues = [...issuesNow.slice(0, Math.max(5, 10 - carriedIssues.length)), ...carriedIssues.slice(0, 10)];
   // G10 (2026-10-11): what AI gets wrong is only ever "none" when there was a fact sheet to check against. With fewer than two
   // checkable facts on file (Analyst Jobs sets fact_check off) the result is "not checked" — the owner has to fill the business
   // profile first — and the same when no answer reached the analyst at all.
@@ -4321,7 +4807,7 @@ return plans.map(p => {
   const analysed = ajobs.some((j, k) => j.site_id === p.site_id && aouts[k] && !aouts[k].error);
   const fact_check = !myJobs.length || !analysed ? 'not_checked' : myJobs.every(j => j.facts_ok === false) ? 'no_facts' : 'checked';
   const perception = { analysed: sRows.length, positive: pos, neutral: sRows.length - pos - neg, negative: neg, score: sentiment_score, descriptors: [...descriptors.entries()].sort((a, b) => b[1] - a[1]).map(([d]) => d).slice(0, 10),
-    negatives: sRows.filter(r => r.sentiment === 'negative').slice(0, 4).map(r => ({ engine: ENG[r.engine] || r.engine, prompt: r.prompt, excerpt: r.excerpt })), issues,
+    negatives: sRows.filter(r => r.sentiment === 'negative').slice(0, 4).map(r => ({ engine: ENG[r.engine] || r.engine, prompt: r.prompt, excerpt: r.excerpt })), issues, claims_dropped: claimsDropped, closed, sheet_used: { services: (p.services || []).slice(0, 30), accreditation: p.accreditation || '' },   /* CR1201-CLAIM: how many analyst claims the judge left out (for us), the claims that ended and why, and the parts of the fact sheet the app does not hold (review M4) */
     fact_check, fact_check_note: fact_check === 'checked' ? '' : fact_check === 'no_facts' ? 'What AI says about you was not checked: nothing on file can judge what the answers claim — fill the business profile (city, address, phone, price range) and the next run checks every answer against it. Your country and the services read off your website are context, not facts to check a claim against.' : 'What AI says about you was not checked this run (no answer reached the analyst).' };
   // AI referral traffic (GA4): what the answers are worth
   let traffic = null; const tq = treq.map((q, i) => ({ q, r: tres[i] || {} })).filter(x => x.q.site_id === p.site_id);
@@ -4609,7 +5095,7 @@ return plans.map(p => {
   if (volume_lookup.note) alerts.push({ level: 'low', text: volume_lookup.note });
   for (const { c, t } of compTests) if (passes('comp:' + c.domain) && t.significant === true)
     alerts.push({ level: 'medium', text: c.domain + ' gained ' + Math.round(t.delta) + ' points of AI share of voice (now ' + c.share + '%) — ' + t.why + '; ' + holmWords(multiple_tests, 'comp:' + c.domain) + '.' });
-  for (const it of issues.filter(x => x.new).slice(0, 3)) alerts.push({ level: 'high', text: 'AI states something wrong about you (' + it.engines.join(', ') + '): ' + it.text });
+  for (const it of issues.filter(x => x.new && !x.carried).slice(0, 3)) alerts.push({ level: 'high', text: 'AI states something wrong about you (' + it.engines.join(', ') + '): ' + it.text });
   if (neg && (!prev || !like.comparable || prev.sentiment_score == null || sentiment_score < prev.sentiment_score - 20)) alerts.push({ level: 'medium', text: neg + ' AI answer(s) speak negatively about you (sentiment ' + sentiment_score + ').' });
   if (acc) for (const it of acc.issues.filter(x => x.level === 'critical' || x.level === 'high')) alerts.push({ level: 'high', text: it.text });
   if (traffic && traffic.connected && traffic.prev_sessions >= 30 && traffic.change_pct != null && traffic.change_pct <= -30) alerts.push({ level: 'medium', text: 'Visits from AI assistants fell ' + Math.abs(traffic.change_pct) + '% (' + traffic.sessions + ' in the last 28 days vs ' + traffic.prev_sessions + ').' });
@@ -4617,7 +5103,15 @@ return plans.map(p => {
   const actions = [];
   if (acc) for (const it of acc.issues.filter(x => x.level === 'critical' || x.level === 'high').slice(0, 2)) actions.push({ priority: 1, type: 'access', action: it.fix, why: it.text });
   { const ga = GONE.action(gone_cited); if (ga) actions.push({ ...ga, why: 'AI answers cite ' + gone_cited.length + ' of your old addresses that now answer ' + [...new Set(gone_cited.map(r => r.status || 404))].join(' / ') + ' (' + gone_cited.reduce((t, r) => t + (r.citations || 0), 0) + ' citations), so every reader who follows them lands on an error page. Do not build on these pages: they no longer exist.' }); }
-  for (const it of issues.slice(0, 2)) actions.push({ priority: 1, type: 'accuracy', action: 'Correct what AI says: ' + it.text.split(' → ')[0].slice(0, 120), why: (it.engines.join(', ') + (it.engines.length === 1 ? ' states this' : ' state this') + '; the fact on file is "' + (it.text.split(' → ')[1] || 'different') + '". State the right fact plainly on the About and service pages, in the Organization schema and on the profiles AI reads (Google Business Profile, LinkedIn, directories).').slice(0, 400) });
+  // CR1201-CLAIM: the action carries the claim's facts (the app re-judges it against the facts on file and checks the client's website for its
+  // markers) and says when that engine is asked that question again: a monthly question is not asked by the weekly check
+  const dayW = (iso) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toUTCString().slice(5, 16).replace(/^0/, '') : ''; };
+  for (const it of issues.slice(0, 2)) { const who = it.engines.join(', ') || 'An AI assistant'; const q = it.questions[0] || '';
+    const ahead = it.next_ask && String(it.next_ask) >= String(p.checked_at || new Date().toISOString()).slice(0, 10);   // review L7: never a date in the past
+    const again = it.cadence === 'monthly' ? (it.engines.length === 1 ? it.engines[0] + ' is' : 'They are') + ' asked this question once a month' + (ahead ? ', next on ' + dayW(it.next_ask) : '') + '.' : 'The weekly AI visibility check asks this question again' + (ahead ? ' on ' + dayW(it.next_ask) : '') + '.';
+    actions.push({ priority: 1, type: 'accuracy', action: 'Correct what AI says: ' + it.claim.slice(0, 120),
+      why: (who + ' said this' + (it.seen_at ? ' on ' + dayW(it.seen_at) : '') + (q ? ' when asked "' + q.slice(0, 120) + '"' : '') + '; the fact on file is "' + (it.correct || 'different').slice(0, 120) + '". If your website still says it, change it there first: AI assistants read your own pages. Then state the right fact plainly on the About and service pages and on the profiles AI reads (Google Business Profile, LinkedIn, directories). ' + again).slice(0, 600),
+      claim: it.claim, correct: it.correct, engines: it.engines, question: q, seen_at: it.seen_at, cadence: it.cadence, next_ask: it.next_ask, markers: it.markers, pages: it.pages, carried: !!it.carried }); }
   // client reports 2026-11-16 (INV1 F1 / F5 / F13): the action for a lost question is the RIGHT kind, decided with what the system already knows
   // about it (AI Growth's stored target and the pages written): its page is being written or written (publish it, or nothing), AI Growth plans
   // to improve a page of the site for it (improve that page, for the question), it was set aside or kept out (no page), else a new answer page

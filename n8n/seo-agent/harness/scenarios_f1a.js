@@ -153,7 +153,8 @@ module.exports = async (ctx) => {
     check('same fact, other words: one claim', K.sameClaim('Northwind ERP is based in Abu Dhabi → Dubai', 'an Abu Dhabi company → Dubai') && K.sameClaim('Headquartered in Abu Dhabi → City: Dubai', 'Abu Dhabi-based firm → Dubai'));
     check('another fact, or another claim, is a new issue', !K.sameClaim('Northwind ERP is based in Abu Dhabi → Dubai', 'Northwind ERP sells payroll software → Odoo implementation') && !K.sameClaim('based in Abu Dhabi → Dubai', 'based in Sharjah → Dubai'));
     const prevText = 'Northwind ERP is based in Abu Dhabi → Dubai';
-    const plan = { site_id: 's1', domain: 'northwind-erp.com', brand_names: ['northwind-erp.com', 'Northwind ERP'], competitors: [], configured_competitors: [], aliases: {}, previous: { perception: { issues: [{ text: prevText, new: true }] } } };
+    // CR1201-CLAIM (section 222): a claim is stored only against a fact on file that differs, so the plan carries the city the analyst quotes
+    const plan = { site_id: 's1', domain: 'northwind-erp.com', brand_names: ['northwind-erp.com', 'Northwind ERP'], profile: { city: 'Dubai' }, competitors: [], configured_competitors: [], aliases: {}, previous: { perception: { issues: [{ text: prevText, new: true }] } } };
     mock('AI Plan', [{ json: plan }]);
     const pr = (id) => ({ json: { site_id: 's1', domain: 'northwind-erp.com', run_id: 'r2', prompt_id: id, engine: 'chatgpt', kind: 'recommend', answered: true, mentioned: true, named: true, cited: false, rank: 1, position: 1, entities_json: '[{"id":"northwind-erp.com","name":"Northwind ERP","role":"self","position":1,"cited":false}]', _text: 'Northwind ERP is an Abu Dhabi company.' } });
     mock('Parse AI Answers', [pr('a'), pr('b')]);

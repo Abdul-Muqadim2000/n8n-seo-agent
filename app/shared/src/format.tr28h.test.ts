@@ -98,7 +98,7 @@ describe('TR28-H L8: the monthly run is said one way', () => {
 describe('TR28-H L10: no generic Why / How on cards that have their own kind (production ids of 2026-11-28)', () => {
   const generic = /AI answers this buyer question without naming you|Use the button on the card/;
   const cases: [string, string][] = [
-    ['engine:ai_visibility:accuracy:correct what ai says: devaicon offers open edx services', 'business-facts'],
+    ['engine:ai_visibility:accuracy:correct what ai says: devaicon offers open edx services', 'ai-wrong-claim'],   // CR1201-CLAIM: its own guide (website first)
     ['engine:ai_visibility:fanout:answer what ai searches for: "best crm software providers an', 'ai-answer-page'],
     ['engine:site_tracker:cannibalisation:dynamics crm partner in uae', 'two-pages-one-search'],
     ['engine:site_tracker:host_split:page:techand.ai', 'index-submit-sitemap'],

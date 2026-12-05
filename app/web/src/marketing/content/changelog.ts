@@ -34,6 +34,21 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 
 export const changelog: ChangelogEntry[] = [
   {
+    date: '2026-12-02',
+    version: '4.24',
+    title: 'Pages Google does not have, named with the reason, and AI advice you can act on',
+    summary:
+      'Recommendations about pages not in Google list only the pages Google really does not have, each with its reason and the one next step. What AI assistants say about you is checked against your facts, and your AI questions show which topics they cover and what you can change.',
+    highlights: [
+      'Pages not in Google: the recommendation lists only pages Google does not have today, each with the reason Google gives, and See the pages opens them on the Indexing page with the one next step for each. Old addresses that redirect are shown apart, as nothing to do.',
+      'The Indexing page lists the pages under each reason Google gives, and pages Google has not visited yet are shown, not hidden behind a button.',
+      'What AI says about you is checked against your facts every time you look: something true, or simply not in your facts, is never listed as a mistake.',
+      'For a real mistake, we check your own website for the old words and tell you on which page they still are. Once they are gone, the item waits for the AI assistant to read your site again and says when it is asked next.',
+      'Your AI questions show the topics they cover, with their questions, and the topics they do not cover yet. For each one you can measure it instead of another topic, write your own questions about it, leave it out, or add questions, and you see exactly which questions change before you choose.',
+    ],
+    features: ['index-coverage', 'ai-visibility', 'guided-setup'],
+  },
+  {
     date: '2026-12-01',
     version: '4.23',
     title: 'Calmer screens, and the last figures that disagreed now agree',

@@ -69,8 +69,10 @@ describe('Indexing page, wave 3', () => {
     expect(t).toContain('The page is short (240 words): add what a buyer needs to know.');
     expect(t).toContain('Add the date each page last changed to your sitemap.');
     expect(t).toContain('Not visited after 3 weeks');
-    // the escalated page is listed once, not also under "Google has not visited these yet"
-    expect((t.match(/\/insights\/agentic-ai/g) ?? []).length).toBe(1);
+    // the escalated page is listed in its own panel, not also under "Google has not visited these yet" (CR1201-IX: the reasons summary at the
+    // top names every reason's pages, so it is named there once too)
+    expect((t.match(/\/insights\/agentic-ai/g) ?? []).length).toBe(2);
+    expect(t).toContain('/insights/agentic-ai · Google has not found it yet');
     const improve = [...html.matchAll(/prefill=([^"&]+)/g)].map((m) => JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1]))))).existingPageUrl);
     expect(improve).toContain(U('/insights/agentic-ai'));
   });

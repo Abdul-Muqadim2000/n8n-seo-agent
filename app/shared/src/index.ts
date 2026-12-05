@@ -37,6 +37,7 @@ export * from './brand';
 export * from './queue';
 export * from './report-delivery';
 export * from './ai-visibility';
+export * from './ai-claims';   // CR1201-CLAIM (2026-12-01): what AI says about the client that differs from its facts (the engine's kit _ai_claims.js, generated) + its lifecycle
 export * from './ai-focus';   // AI-FOCUS (2026-10-27): the AI panel follows the client's focus (the engine's kit _ai_focus.js, generated) + its two warnings
 export * from './ai-panel';   // G6 (2026-10-18): the AI question panel at scale, the one cost formula (estimateAiPanelCost), mirrored from the engine
 export * from './ai-detail';   // W2-A (2026-10-23): readers of the engine's wave-2 answer and visibility columns (WAVE2_CONTRACTS.md §1-§2)

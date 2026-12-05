@@ -71,6 +71,10 @@ function siteTaskVerdict(taskKey: string, ctx: RecVerifyContext): RecVerdict {
   if (t.state === 'skipped') return { outcome: 'dismissed', evidence: 'Skipped on your website steps.', at: t.skipped?.at };
   if (t.state === 'done') {
     const msg = t.lastCheck?.message || 'Done on your website.';
+    // CR1201-CLAIM: a claim the website no longer carries waits for the AI assistants to answer again; one they still repeat two weeks after
+    // the website changed stays to do (the other places they read)
+    if (t.aiStillSays) return { outcome: 'open' };
+    if (t.waitingForAi) return { outcome: 'waiting', evidence: t.aiClaim?.text || msg, at: t.lastCheck?.at };
     return t.waitingForGoogle ? { outcome: 'waiting', evidence: msg, at: t.lastCheck?.at } : { outcome: 'resolved', evidence: msg, at: t.doneAt ?? t.lastCheck?.at };
   }
   if (t.lastCheck && !t.lastCheck.ok && t.lastCheck.by === 'you') return { outcome: 'failed', evidence: `We checked on ${day(t.lastCheck.at)}: ${t.lastCheck.message}`, at: t.lastCheck.at };

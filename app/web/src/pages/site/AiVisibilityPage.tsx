@@ -25,6 +25,7 @@ import { AdsLocalPanel, AiReportsCard, CompetitorsPanel, CopilotTruth, DemandPan
 import { AlertRulesPanel } from './_components/ai-rules';
 import { AiPilotPanel } from './_components/ai-pilot';
 import { PanelManager, SegmentsSection } from './_components/ai-panel';
+import { AiQuestionCoverage } from './_components/ai-question-coverage';
 import { AccessPanel, AiTrafficPanel, DiscoveryPanel, GroupsPanel, IndexPanel, PerceptionPanel } from './_components/ai-insights';
 import { AiGrowthSection } from './_components/ai-growth';
 import { AiRankSection, AiRankShadowPanel } from './_components/ai-rank';
@@ -421,6 +422,7 @@ function AiBody({ d, refetching, filter, setFilter, clearFilter }: { d: AiData; 
         <AiPilotPanel />
       </div>
 
+      <AiQuestionCoverage />
       <section>
         <SectionHeading icon={<ListChecks />} title="Your question panel" description={can('admin') ? 'Up to 500 buyer questions by topic, buyer role and market: add, import, edit, pin or switch off' : 'The questions asked every week (admins can change them)'} />
         <Card className="p-4">

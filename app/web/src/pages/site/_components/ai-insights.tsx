@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { AtSign, Bot, Coins, Globe, Layers, Link2, MessageSquareQuote, PieChart, Plus, Scale, ShieldAlert, ShieldCheck, Target, Users } from 'lucide-react';
-import { AI_MIN_RATE_SAMPLES, compactNumber, formatPercent, titleCase, wilsonRange, type AiAccess, type AiGroup, type AiIndex, type AiPerception, type AiTraffic } from '@seo/shared';
+import { AIC, aiClaimStatus, AI_MIN_RATE_SAMPLES, compactNumber, formatPercent, titleCase, wilsonRange, type AiAccess, type AiGroup, type AiIndex, type AiPerception, type AiTraffic } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
+import { SiteTaskCheckButton, useSiteTasks } from '@/components/site/SiteTasks';
 import { toastError } from '@/lib/api';
 import { useSiteAdmin } from '@/lib/queries';
 import { useCycleDay } from '@/lib/cycle-day';
@@ -149,18 +150,11 @@ export function PerceptionPanel({ perception }: { perception: AiPerception | nul
           </p>
           <ul className="space-y-2">
             {p.issues.map((i) => (
-              <li key={i.text} className="rounded-lg border border-line bg-surface-2 px-3 py-2 text-[13px]">
-                <span className="text-ink">{i.text}</span>
-                <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
-                  {i.new && <StatusBadge tone="critical">New</StatusBadge>}
-                  {i.engines.join(', ')}
-                  {i.questions[0] ? ` · "${i.questions[0]}"` : ''}
-                </span>
-              </li>
+              <WrongClaim key={i.text} issue={i} />
             ))}
           </ul>
           <p className="mt-2 text-xs text-ink-3">
-            State the right fact plainly on your About and service pages and in your profiles.{' '}
+            If your website still says it, change it there first: AI assistants read your own pages. Then state the right fact plainly in your profiles.{' '}
             {can('admin') && (
               <ButtonLink to={page('settings/profile')} variant="link">
                 Check the business profile
@@ -183,6 +177,33 @@ export function PerceptionPanel({ perception }: { perception: AiPerception | nul
         </div>
       )}
     </Panel>
+  );
+}
+
+/** CR1201-CLAIM: one claim AI makes about the business, with where it stands (its step on the website: still on your page, waiting for the
+ *  AI, other places) and "I've done it, check now" (ai-claims.ts aiClaimStatus, the same words as the Recommendations card). */
+function WrongClaim({ issue: i }: { issue: AiPerception['issues'][number] }) {
+  const tasks = useSiteTasks(!!i.key);
+  const task = i.key ? tasks.data?.find((t) => t.key === i.key) : undefined;
+  const claim = AIC.split(i.text);
+  const status = task?.aiClaim ?? aiClaimStatus({ key: i.key ?? '', text: i.text, claim: claim.claim, correct: claim.correct, engines: i.engines, questions: i.questions, seenAt: i.seenAt ?? '', cadence: i.cadence ?? 'weekly', nextAsk: i.nextAsk ?? '', markers: [], pages: [] }, null);
+  return (
+    <li className="rounded-lg border border-line bg-surface-2 px-3 py-2 text-[13px]">
+      <span className="text-ink">{i.text}</span>
+      <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
+        {i.new && <StatusBadge tone="critical">New</StatusBadge>}
+        {status.phase === 'on_site' && <StatusBadge tone="warning">Still on your website</StatusBadge>}
+        {status.phase === 'waiting' && <StatusBadge tone="accent">Waiting for the AI</StatusBadge>}
+        {i.engines.join(', ')}
+        {i.questions[0] ? ` · "${i.questions[0]}"` : ''}
+      </span>
+      <span className="mt-1 block text-xs text-ink-2">{status.text}</span>
+      {task && task.state === 'todo' && (
+        <span className="mt-2 block">
+          <SiteTaskCheckButton taskKey={task.key} />
+        </span>
+      )}
+    </li>
   );
 }
 

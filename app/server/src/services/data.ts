@@ -104,6 +104,11 @@ import {
   type ProfileFields,
   type ProfileReadiness,
   type ProfileRow,
+  AIC,
+  aiClaimAlertNow,
+  aiClaimSheetOf,
+  aiClaimSheetUsed,
+  aiClaimsOf,
   type ProspectRow,
   type LinkOutreachRow,
   type QueryChange,
@@ -383,6 +388,8 @@ export function engineActions(list: unknown, source: EngineAction['source'], rec
       url: s(a.url) || null,
       receivedAt,
       apiBody: a.api_body && typeof a.api_body === 'object' ? (a.api_body as Record<string, unknown>) : null,
+      // CR1201-CLAIM: an AI visibility accuracy action keeps the claim's own fields (claim, correct, engines, markers, pages, cadence, next ask)
+      ...(s(a.type) === 'accuracy' ? { claim: Object.fromEntries(['claim', 'correct', 'engines', 'question', 'seen_at', 'cadence', 'next_ask', 'markers', 'pages', 'carried'].filter((k) => a[k] != null).map((k) => [k, a[k]])) } : {}),
     }));
 }
 
@@ -1485,7 +1492,31 @@ function toPerception(p: P | null): AiPerception | null {
     descriptors: arr<string>(p.descriptors).map(String),
     negatives: arr(p.negatives).map((x) => ({ engine: s(x.engine), prompt: s(x.prompt), excerpt: s(x.excerpt) })),
     issues: arr(p.issues).map((x) => ({ text: s(x.text), engines: arr<string>(x.engines).map(String), questions: arr<string>(x.questions).map(String), new: b(x.new) })),
+    ...(p.sheet_used ? { sheetUsed: aiClaimSheetUsed(p) as { siteServices: string[]; accreditation: string } } : {}),
   };
+}
+
+/** CR1201-CLAIM: the stored claims that are still wrong against the facts on file now, each with its step on the website (`key`). */
+function perceptionNow(p: AiPerception | null, raw: P | null, site: SiteRow, profile: ProfileRow | null, checkedAt: string): AiPerception | null {
+  if (!p) return p;
+  const sheet = aiClaimSheetOf(site, (profile as unknown as P) ?? null, aiClaimSheetUsed(raw));
+  const kept = aiClaimsOf(arr(raw?.issues), sheet, { checkedAt, domain: site.domain, businessName: site.brandNames.find((b) => !b.includes('.')) ?? '' });
+  const byText = new Map(kept.map((c) => [c.text, c]));
+  const issues = p.issues.flatMap((i) => {
+    const c = byText.get(i.text) ?? kept.find((k) => AIC.split(i.text).claim === k.claim);
+    return c ? [{ ...i, key: c.key, ...(c.markers.length ? { checkable: true } : {}), cadence: c.cadence, nextAsk: c.nextAsk, seenAt: c.seenAt }] : [];
+  });
+  return { ...p, issues };
+}
+
+/** CR1201-CLAIM: the run's alerts without the wrong-claim alerts the facts on file now no longer support. */
+function claimAlertsNow<R extends { alerts: string[]; alertItems: { level: string; text: string }[] }>(run: R, site: SiteRow, profile: ProfileRow | null, used: P | null): R {
+  if (!run.alerts.some((a) => a.startsWith('AI states something wrong about you'))) return run;
+  const sheet = aiClaimSheetOf(site, (profile as unknown as P) ?? null, aiClaimSheetUsed(used));
+  // never hidden: a claim the facts on file now say or do not cover becomes an info line that says so (aiClaimAlertNow)
+  const now = (a: { level: string; text: string }) => aiClaimAlertNow(a.text, sheet) ?? a;
+  const items = run.alertItems.map(now);
+  return { ...run, alerts: run.alerts.map((t) => aiClaimAlertNow(t, sheet)?.text ?? t), alertItems: items as R['alertItems'] };
 }
 
 function toIndex(x: P | null): AiIndex | null {
@@ -1594,7 +1625,7 @@ function sovBusinessesOnly(run: AiRun, ctx: CompetitorSiteContext): AiRun {
 export async function aiData(org: OrgRow, site: SiteRow, opts: { answers?: boolean | 'summary'; prompts?: boolean; filter?: AiFilter | null; admin?: boolean } = {}): Promise<AiData> {
   const d = site.domain;
   const since = new Date(Date.now() - 90 * 864e5).toISOString();
-  const [visDesc, prompts, report, days, growthRows, aiPages, aiTargets, aiProspectsAll, logs, mons, aiRuns, ladderRows, watchRows, kiComps, engineSiteRow, cycleRows] = await Promise.all([
+  const [visDesc, prompts, report, days, growthRows, aiPages, aiTargets, aiProspectsAll, logs, mons, aiRuns, ladderRows, watchRows, kiComps, engineSiteRow, cycleRows, claimProfiles] = await Promise.all([
     // newest first, then put in date order: a domain with more than 300 runs shows its newest 300, never freezes on the oldest
     siteRows<AiVisibilityRow>('aiVisibility', d, { sortBy: 'checked_at:desc', max: AI_READ_LIMITS.runs }),
     // G6: up to 500 tracked + the switched-off and refused ones (every reword keeps the old row 'off'); stored order kept (the engine's cut)
@@ -1620,6 +1651,8 @@ export async function aiData(org: OrgRow, site: SiteRow, opts: { answers?: boole
     // app's own tracking state and anchor, as the Pipeline degrades)
     n8nSite(site).catch(() => null),
     loadCycleRows(site).catch(() => ({ row: null, jobs: [] })),
+    // CR1201-CLAIM: the business profile, a part of the facts "What AI gets wrong" is judged with now (a failed read: the site's own facts)
+    siteRows<ProfileRow>('profiles', d, { max: 5 }).catch(() => [] as ProfileRow[]),
   ]);
   // CR17-F: a prospect retired with its AI question is kept for the record, never offered
   const aiProspects = aiProspectsAll.filter((p) => !isRetiredProspect(p));
@@ -1694,7 +1727,8 @@ export async function aiData(org: OrgRow, site: SiteRow, opts: { answers?: boole
       })),
       traffic: toTraffic(safeJson<P | null>(last.traffic_json, null)),
       access: toAccess(safeJson<P | null>(last.access_json, null)),
-      perception: toPerception(safeJson<P | null>(last.perception_json, null)),
+      // CR1201-CLAIM (client report 2026-12-01): each claim judged again with the facts on file now (unknown or true is never listed), with its step
+      perception: perceptionNow(toPerception(safeJson<P | null>(last.perception_json, null)), safeJson<P | null>(last.perception_json, null), site, claimProfiles[0] ?? null, s(last.checked_at)),
       index: toIndex(safeJson<P | null>(last.index_json, null)),
       stages: arr(clusters.stages).map(toGroup),
       clusters: arr(clusters.clusters).map(toGroup),
@@ -1717,7 +1751,8 @@ export async function aiData(org: OrgRow, site: SiteRow, opts: { answers?: boole
   // A6 (2026-10-23): the report's prose, grid and actions belong beside the latest run only when they were written for it
   const reportCurrent = !!(rp && last && reportIsFor(s(rp.run_id), report!.report.receivedAt, s(last.run_id), s(last.checked_at)));
   return {
-    runs: vis.map((r, i) => sovBusinessesOnly(toAiRun(r, compared[i], credits[i]), compCtx)),
+    // CR1201-CLAIM: a run's "AI states something wrong about you" alert for a claim the facts on file now say or do not cover says so (info)
+    runs: vis.map((r, i) => claimAlertsNow(sovBusinessesOnly(toAiRun(r, compared[i], credits[i]), compCtx), site, claimProfiles[0] ?? null, safeJson<P | null>(r.perception_json, null))),
     latest,
     daily: aiDailySeries(days),
     promptsMax: monitorsNow ? monitorsNow.aiPromptsMax : null,

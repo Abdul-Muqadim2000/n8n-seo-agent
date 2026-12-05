@@ -590,6 +590,42 @@ export const GUIDES = [
     keywords: ['robots.txt', 'llms.txt', 'gptbot', 'crawler', 'blocked', 'cloudflare', 'ai'],
   },
   {
+    // CR1201-CLAIM (client report 2026-12-01): an AI answer says something about the business that differs from its facts
+    id: 'ai-wrong-claim',
+    area: 'website',
+    title: 'Correct what AI says about you',
+    why: 'AI assistants describe your business from what they read: your own pages first, then your profiles and the directories that list you. An old number left on a page keeps coming back in their answers until the page changes and they read it again.',
+    where: 'Your website, then your profiles',
+    who: 'Whoever can edit the website and the company profiles',
+    minutes: 20,
+    steps: [
+      {
+        title: 'Find the old text on your website',
+        body: 'The step shows the words to look for and the page where we found them. Look on your home page, your about page and the service pages too: a number in a banner or a footer is easy to miss.',
+      },
+      {
+        title: 'Change it to the fact you gave us',
+        body: 'Write the right fact plainly, in a sentence an assistant can quote. Your business facts in Website settings are what we check the answers against, so keep them the same.',
+      },
+      {
+        title: 'Press "I\'ve done it, check now"',
+        body: 'We read the same pages again. The step turns Done when none of them says the old text, and we keep checking every day.',
+      },
+      {
+        title: 'Give the AI assistants time',
+        body: 'An answer changes only after the assistant reads your site again. The card says when the assistant is asked the same question again; some questions are asked once a month.',
+        note: 'If an assistant still says it two weeks after your website changed, it is reading it somewhere else: correct your Google Business Profile, LinkedIn and the directories that list you.',
+      },
+    ],
+    done: 'The step shows Done, and a newer AI answer to the same question no longer says it.',
+    trouble: [
+      { q: 'We changed the page but the step still says it is there', a: 'Clear your website cache or CDN, then check again. A page that shows the old text to visitors shows it to AI assistants too.' },
+      { q: 'The AI is right and our facts are old', a: 'Then correct your business facts in Website settings. The claim disappears from the list on the next reading.' },
+    ],
+    related: ['business-facts', 'business-profile', 'ai-crawler-access'],
+    keywords: ['ai', 'wrong', 'claim', 'correct', 'chatgpt', 'claude', 'facts', 'years', 'projects'],
+  },
+  {
     id: 'redirect-broken-page',
     area: 'website',
     title: 'Redirect a broken page that other websites link to',
@@ -2022,18 +2058,18 @@ export const GUIDES = [
     area: 'business',
     title: 'Keep your AI questions on the keywords you work on',
     why: 'Your AI visibility is only useful when the questions ask about what you sell now. When you start a keyword, publish a page or stop working on a topic, your questions follow, so the figures show how you do on the work you are doing.',
-    where: 'AI visibility > Your question panel, and the notice at the top of your website pages',
+    where: 'AI visibility > Topics your AI questions cover and Your question panel, and the notice at the top of your website pages',
     minutes: 5,
     steps: [
       { title: 'See what each question is about', body: 'In **Your question panel** every question shows the keyword, page or service it measures. **Proposed** questions wait for your yes; **Retired** questions are kept with their history and are no longer asked.' },
       { title: 'When most questions are about something else', body: 'A notice says so and names what your keywords are about. **Ask about it instead** retires those questions (their history stays) and the next weekly AI check writes new ones in their place, at the same price. **Keep these questions** leaves them as they are.' },
-      { title: 'When a keyword has no questions yet', body: 'Each topic needs at least 2 questions to show a trend. If your panel is full, a notice offers a bigger panel with its price a month. Nothing changes until you choose it.' },
+      { title: 'When a topic has no questions yet', body: 'Each topic needs at least 2 questions to show a trend. **AI visibility > Topics your AI questions cover** lists every topic with its questions. For a topic not covered you choose: measure it **instead of** another topic (you see the questions it replaces, at the same price), write your own questions about it, add questions to your panel (with the price a month), or leave it out. Nothing changes until you choose.' },
       { title: 'Your own questions stay yours', body: 'Questions you added or pinned are never changed or retired for you. If one is about something you no longer work on, you are told and you decide.' },
       { title: 'Daily checks on what you work on', body: 'In **Website settings > Tracking & monitors > AI visibility**, the daily check can ask only the questions about your keywords in progress. The questions about your services are still asked in the weekly check, and the daily check costs less.' },
     ],
     done: 'Your question panel groups the questions by keyword, page and service, and the weekly AI report says what changed in your questions and why.',
     trouble: [
-      { q: 'A new keyword got no questions this week', a: 'Your panel is full and the other topics have no question to spare. Choose the bigger panel in the notice, or retire questions you no longer need.' },
+      { q: 'A new keyword got no questions this week', a: 'Your panel is full and the other topics have no question to spare. In **Topics your AI questions cover**, measure it instead of another topic, add your own questions about it, or choose the bigger panel.' },
       { q: 'I want the questions to stay exactly as they are', a: 'In the AI visibility settings, switch off **Follow my keywords**. Nothing is then added or retired for you.' },
     ],
     related: ['ai-panel-import', 'ai-markets'],

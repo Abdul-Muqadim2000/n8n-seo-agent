@@ -136,6 +136,9 @@ export interface EngineAction {
   since?: string;
   /** TR28-B (M12): the ladder a rank tracker step is about ('' / absent for other reports) */
   ladderId?: string;
+  /** CR1201-CLAIM: an AI visibility accuracy action's own fields as the engine sent them (claim, correct, engines, question, seen_at, cadence,
+   *  next_ask, markers, pages, carried); absent on other actions and on reports written before (ai-claims.ts aiClaimOfAction reads its words) */
+  claim?: Record<string, unknown>;
 }
 
 /** The latest weekly Site Tracker report (richer than the stored metrics: daily series, channels, landing pages). */
@@ -640,7 +643,11 @@ export interface AiPerception {
   score: number | null;
   descriptors: string[];
   negatives: { engine: string; prompt: string; excerpt: string }[];
-  issues: { text: string; engines: string[]; questions: string[]; new: boolean }[];
+  /** CR1201-CLAIM: only the claims still wrong against the facts on file now; `key` = the claim's step on the website (ai_claim:...), present
+   *  with `checkable` when its words can be looked for on the client's pages; cadence / nextAsk / seenAt as ai-claims.ts reads them */
+  /** CR1201 review M4: the parts of the engine's fact sheet the app does not hold (absent on rows from before) */
+  sheetUsed?: { siteServices: string[]; accreditation: string };
+  issues: { text: string; engines: string[]; questions: string[]; new: boolean; key?: string; checkable?: boolean; cadence?: 'weekly' | 'monthly'; nextAsk?: string; seenAt?: string }[];
 }
 
 /** v4.9: the AI-answer database (DataForSEO LLM Mentions, monthly) and what the panel does not cover */

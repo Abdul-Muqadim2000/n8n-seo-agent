@@ -10,7 +10,7 @@
 // what Google did since, and gives the website-wide figure in the Indexing page's own sentence (indexInSearchLine, one number everywhere).
 // Pure: the server reads the rows (services/technicalLive.ts), the page renders the result.
 
-import { indexDayText, indexInSearchLine, samePageUrl, type IndexPage } from './indexing';
+import { indexDayText, indexInSearchLine, indexPageStatusOf, samePageUrl, type IndexPage } from './indexing';
 
 /** The audit findings this kit follows: the engine's High "A large share of important pages is not indexed by Google" and its Medium
  *  "Some sampled pages are not indexed by Google" (v5/code/GSC_Audit_Findings.js). */
@@ -77,12 +77,11 @@ const pathOf = (u: string) => String(u ?? '').replace(/^https?:\/\/[^/]+/i, '') 
 const max = (xs: string[]) => xs.filter(Boolean).sort().slice(-1)[0] ?? '';
 
 /** What the daily index check says about one page today. */
+// CR1201-IX (client report 2026-12-01): the one page rule (indexPageStatusOf): an old address that now redirects is not "not indexed" (it was,
+// for a redirect the engine files as a step on the website), and reads as done like a page left out on purpose
 export function livePageNow(p: IndexPage | undefined): LivePageNow {
-  if (!p) return 'not_checked';
-  if (p.state === 'indexed') return 'indexed';
-  if (p.action === 'leave_out') return 'left_out';
-  if (p.state === 'not_indexed' || p.state === 'excluded') return 'not_indexed';
-  return 'not_checked';
+  const st = indexPageStatusOf(p);
+  return st === 'in_google' ? 'indexed' : st === 'moved' || st === 'left_out' ? 'left_out' : st === 'not_in_google' ? 'not_indexed' : 'not_checked';
 }
 
 /** The engine's severity rule (GSC_Audit_Findings.js) over a reading: pages left out on purpose are not "important pages". */
