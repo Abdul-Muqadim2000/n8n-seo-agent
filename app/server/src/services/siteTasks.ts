@@ -402,6 +402,13 @@ async function materialize(org: OrgRow, site: SiteRow, st: TaskState, log?: Log)
       await db.update(schema.siteTasks).set({ payload: p.payload, lastCheck: t.lastCheck, doneAt: whenOf(t.lastCheck.at), updatedAt: new Date() }).where(eq(schema.siteTasks.id, row.id));
       continue;
     }
+    // review round 3 (N3-M3): a newer answer re-stated an ended claim: the row takes that reading ("said it again", not done) with the new payload,
+    // so the next page load never falls back to the ending's "done"; our own check of the pages decides from there
+    if (t.kind === 'ai_claim' && s(row.payload?.gone) && !s(p.payload.gone) && t.lastCheck && !t.lastCheck.ok) {
+      await db.update(schema.siteTasks).set({ payload: p.payload, lastCheck: t.lastCheck, doneAt: null, lastCheckAt: null, updatedAt: new Date() }).where(eq(schema.siteTasks.id, row.id));
+      created.push(t.key);   // checked at once
+      continue;
+    }
     // CR23: a merge step keeps the pairs our check found done (the Content page's "Moved" line) beside the new reading's pairs
     const next = t.kind === 'index_merge' ? mergePayloadKeepingDone(row.payload, row.lastCheck ?? null, p.payload) : p.payload;
     if (t.state === 'todo' && !samePayload(row.payload, next)) set.payload = next;

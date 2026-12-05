@@ -342,7 +342,8 @@ function aiClaimDrafts(a: SiteTaskInputs['aiClaims'], stored: StoredSiteTask[]):
       key: c.key,
       kind: 'ai_claim',
       engine: again ? { at: c.seenAt, ok: false, by: c.cadence === 'monthly' ? 'monthly' : 'weekly', message: `${c.engines.join(', ') || 'An AI assistant'} said it again.` } : null,
-      payload: { ...aiClaimPayload(c), ...(!again && str(st?.payload.cleanSince) ? { cleanSince: str(st!.payload.cleanSince) } : {}) },
+      // review round 3 (N3-M3): a reopen keeps when our check first found the pages clean, so the "other places" advice still works
+      payload: { ...aiClaimPayload(c), ...(str(st?.payload.cleanSince) ? { cleanSince: str(st!.payload.cleanSince) } : {}) },
     });
   }
   for (const st of mine) {

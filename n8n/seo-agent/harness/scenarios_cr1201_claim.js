@@ -91,7 +91,7 @@ module.exports = async (ctx) => {
 
   await guard('CR1201CLAIM3 the weekly run carries the monthly claim', async () => {
     reset(); const SN = 'CR1201CLAIM3 (issue 2) the weekly run after the monthly one: the brand question is not asked, so the claim stays (carried), judged with the facts now; the Open edX claim of the stored row is dropped; the action says when Claude asks again'; begin(SN); const check = mkCheck(SN);
-    const X = await metrics(plan({ declared: ['custom AI solutions', 'Open edX services'], facts: FACTS + '\nClientD provides Open edX services: development and customization, hosting, and upgrades', previous: PREV }), weekRows({}));
+    const X = await metrics(plan({ declared: ['custom AI solutions', 'Open edX services'], facts: FACTS + '\nClientD provides Open edX services: development and customization, hosting, and upgrades', previous: PREV, at: '2026-12-01T01:03:00.000Z' }), weekRows({}));   // the weekly run of 1 Dec (the next ask, 4 Dec, is ahead of it: review L7 prints it)
     const I = X.perception.issues;
     check('one claim left: 18+ years (carried, monthly, next ask after 27 Nov), Open edX gone', I.length === 1 && /18\+ years/.test(I[0].text) && I[0].carried === true && I[0].cadence === 'monthly' && I[0].next_ask === '2026-12-04' && J(I[0].markers) === J(['18+ years', '550+ projects']), J(I));
     check('the dropped claim is counted for us (perception.claims_dropped)', X.perception.claims_dropped === 1, J(X.perception.claims_dropped));
