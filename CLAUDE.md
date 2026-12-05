@@ -67,7 +67,15 @@ Enterprise SEO automation built as n8n workflows: keyword research, keyword verd
 - `.env` values contain spaces: do not `source` it in a shell; read it with `env_settings.load_env()` (Python). `build_docs.py --pdf` renders the guide through Gotenberg from inside the n8n container (without `--pdf` it writes only the HTML).
 - Spend: `ai_budget_usd` / `ai_budget_period` in *Normalize Input* CONFIG is an estimate-based guard ($6 per day since 2026-10-02, set in `build_v4.py`); the Anthropic Console workspace limit is the real cap. Run reports for people outside the build: `python3 run_report.py --exec <ladder id> --exec <page id>` → styled HTML in `docs/run-reports/` (stages, outputs, page preview, delivered documents, cost; reads n8n through the API). DataForSEO balance was $32.6 on 2026-10-01.
 
-## Status (2026-11-28 evening, tester report TR28 - engine + API + web DEPLOYED - latest)
+## Status (2026-12-02, launch test fixes (team prod test of 28 Nov) - API + web DEPLOYED - latest)
+Read **`LAUNCH_TEST_FIXES.md`** (repo root). The team's 55-check production test (UX review #78/#79 + tester report #77) found 15 fails:
+each verified on prod (read-only), fixed app-only (one figure everywhere: tracked keywords, close to page 1, AI questions, backlinks,
+pitches waiting; settings forecast = Pipeline / Credits; dated report alerts via `app/shared/src/report-since.ts`; one no-position
+reason; plain run wording, plurals, site time zone). PR #82 merged (main c43e50aa); API deployed 2026-12-02 ~12:10 UTC (backup
+*T104334Z, rollback alaventra-app:rollback-0e4db670); no engine change. Shared 2085 / server 2440 / web 632. Next on top: PR #83
+(client report 2026-12-01, engine + API) from its own session; the API is only deployed from origin/main HEAD.
+
+## Status (2026-11-28 evening, tester report TR28 - engine + API + web DEPLOYED - previous)
 Read **`TESTER_REPORT_TRIAGE.md`** (repo root). Pre-launch tester report on techand + devaicon: 84 items (H1-H20, M1-M38, L1-L26) checked on
 prod first: 58 bugs, 13 partly, 9 wording, 3 already fixed, 1 not a bug; open with a plan: M14, L4, L20 axes. Nine cluster agents
 (A metrics, B planner, C credits, D settings/facts, E AI visibility, F indexing/redirects, G links, K keyword research, H wording) + an

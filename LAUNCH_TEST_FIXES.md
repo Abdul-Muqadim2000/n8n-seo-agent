@@ -13,6 +13,14 @@ A parallel session (alaventra-4b, branch `fix/client-report-2026-12-01`) owns th
 Indexing page reasons, AI wrong-claim cards and the AI-questions coverage To-do; agreed split, no file edited by both except two
 additive lines (see "Coordination").
 
+## Deployed (2026-12-02)
+- Web: PR #82 merged 2026-12-02 09:18 UTC (main c43e50aa), Vercel live.
+- API: VM repo at c43e50aa (git bundle, detached), `up -d --build app` exit 0 at ~12:10 UTC, healthy, `api.alaventra.com/api/health` 200.
+  Backup `gs://alaventra-prod-backups/pg/2026-12-02/{app,n8n}-2026-12-02T104334Z.dump`; rollback image `alaventra-app:rollback-0e4db670`
+  (`rollback-1be0e6bc` kept; `a029c875` / `511e215e` removed for disk: root 79%, ~4 GB free). No engine change: production engine unchanged.
+- Next deploy on top: session alaventra-4b's PR #83 (`fix/client-report-2026-12-01`, already contains c43e50aa): engine first, then the API from
+  `main` once #83 is merged. Rule agreed by both sessions: the API is only ever deployed from origin/main HEAD.
+
 ## Checks
 
 | Check | Verdict | Root cause | Fix (commit) |
