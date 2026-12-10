@@ -329,7 +329,7 @@ return plans.map(p => {
     freshness, check: linkCheck,
     gsc_sample: gscSet.size, dfs_sees_google: gscSet.size ? Math.round(100 * [...gscSet].filter(d => dfsSet.has(d)).length / gscSet.size) : null, all_see_google: gscSet.size ? Math.round(100 * [...gscSet].filter(d => srcNow(liveRows.find(r => r.ref_domain === d)).length > 1).length / gscSet.size) : null,
     real_domains, raw_domains, unverified: unverified_domains,
-    verified: liveRows.filter(r => r.verify === 'found').length, checked_now: [...vLink.values()].length, blocked: [...vLink.values()].filter(v => v.verify === 'blocked' || v.verify === 'js').length, status: m.sources || {} };
+    verified: liveRows.filter(r => r.verify === 'found').length, checked_now: [...vLink.values()].length, blocked: [...vLink.values()].filter(v => v.verify === 'blocked' || v.verify === 'js').length, status: m.sources || {}, dr_auth_failed: dreqs.some(r => r.site_id === p.site_id && !r.skip) ? dr_auth_failed : null };   // FX-E (R-10): null = Ahrefs not asked this run
   // ---------------- anchors, pages, values ----------------
   // B10-3 (2026-10-15, benchmark area 10): the two halves of the anchor block were computed on different sets - the percentages
   // over the ledger, the table straight out of the index - so a link farm's anchor ("High Quality Dofollow Backlinks DA 50 PA 40
@@ -370,7 +370,7 @@ return plans.map(p => {
     const who = (w.won ? 'A link you won' : 'One of your best links') + ' (' + r.ref_domain + ')'; const url = (v && v.url) || r.from_url || '';
     const add = (change, level, text) => link_alerts.push({ domain: r.ref_domain, url, change, level, won: w.won, text });
     if (r.status === 'lost' && pv.status !== 'lost') add('lost', 'high', who + ' is lost (' + ({ link_removed: 'link removed', page_gone: 'page gone', domain_gone: 'site gone', redirected_away: 'the page now sends visitors to another site', not_seen: 'not seen by any index for 4 months and not on the page' }[r.lost_reason] || 'checked twice and not found') + ').');
-    else if (v && v.verify === 'redirected_away') add('redirected_away', 'high', who + ': the page now sends visitors to another site (' + LK.hostOf(v.redirect_to || '') + '), so the link is not there. We check it again next week.');
+    else if (v && v.verify === 'redirected_away' && pv.verify !== 'redirected_away' && pv.status !== 'lost') add('redirected_away', 'high', who + ': the page now sends visitors to another site (' + LK.hostOf(v.redirect_to || '') + '), so the link is not there. We check it again next week.');   // FX-E (review R-2): only on the change (the last read was not a redirect away and the row is not already lost), never every week
     else if (v && v.verify === 'found' && pv.verify === 'found' && (pv.rel || 'follow') === 'follow' && ['nofollow', 'sponsored', 'ugc'].includes(v.rel)) add(v.rel, 'medium', who + ' is now marked ' + v.rel + ': it passes little in search.');
     else if (v && v.verify === 'found' && pv.verify === 'found' && !(pv.noindex === true || pv.noindex === 'true') && v.noindex) add('noindex', 'medium', who + ': the page is now hidden from search engines (noindex).'); }
   const alerted = new Set(link_alerts.map(a => a.domain));

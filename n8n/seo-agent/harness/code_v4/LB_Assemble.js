@@ -190,12 +190,17 @@ const LK = (() => {
   const absUrl = (loc, from) => { const l = String(loc || '').trim(); if (!l) return ''; if (/^https?:\/\//i.test(l)) return l; if (/^\/\//.test(l)) return 'https:' + l;
     const o = (String(from || '').match(/^https?:\/\/[^\/?#]+/i) || [''])[0]; if (!o) return ''; if (l.startsWith('/')) return o + l;
     const base = String(from || '').replace(/[?#].*$/, '').replace(/[^\/]*$/, ''); return (base.length > o.length ? base : o + '/') + l; };
+  // FX-E (R-1): a redirect to a bot check, sign-in, consent or infrastructure host is a wall (blocked), never a miss
+  const WALL_H = /(^|\.)(perfdrive\.com|shieldsquare\.net|captcha-delivery\.com|hcaptcha\.com|recaptcha\.net|challenges\.cloudflare\.com|login\.(microsoftonline|live|microsoft)\.com|(accounts|consent)\.google\.com|consent\.(youtube|yahoo)\.com|guce\.[a-z0-9.-]+|okta(preview)?\.com|auth0\.com|onelogin\.com|duosecurity\.com|incapsula\.com|imperva\.com|perimeterx\.net|datadome\.co)$|^(log(in|on)|sign-?in|accounts?|auth|sso|idp|consent|cmp|captcha|challenge|validate|security-check)\./i;
+  const WALL_P = /^\/(cdn-cgi\/|captcha|challenge|log-?in|sign-?in|sso|auth|oauth|saml|adfs|account\/login|users?\/(login|sign_in)|wp-login|consent|cookie-?consent|gdpr|_incapsula)/i;
+  const isWall = (to) => { const h = hostOf(to); return !!h && (WALL_H.test(h) || isInfra(h) || WALL_P.test((String(to).match(/^https?:\/\/[^\/?#]+(\/[^?#]*)/i) || [])[1] || '')); };
   function hopOf(page, url, domain) {
     const status = Number((page || {}).statusCode || (page || {}).status || 0);
     if (!(status >= 300 && status < 400)) return { kind: 'none', to: '' };
     const to = absUrl(headerOf(page, 'location'), url); const th = hostOf(to);
     if (!to || !th) return { kind: 'none', to: '', status };
     if (domain && sameSite(th, domain)) return { kind: 'to_site', to, status };
+    if (isWall(to)) return { kind: 'wall', to, status };
     const fh = hostOf(url);
     if (fh && refKey(th) === refKey(fh)) return { kind: 'same', to, status };
     return { kind: 'away', to, status };
@@ -209,6 +214,7 @@ const LK = (() => {
     // link; the same site with no next hop read = not checked (an error, never a miss)
     if (status >= 300 && status < 400) { const h = hopOf(page, opts.url || '', domain);
       if (h.kind === 'away') return { verify: 'redirected_away', status, redirect_to: h.to.slice(0, 300) };
+      if (h.kind === 'wall') return { verify: 'blocked', status, error: 'redirect to a wall', redirect_to: h.to.slice(0, 300) };
       if (h.kind === 'to_site') return { verify: 'found', status, to_url: h.to.slice(0, 300), anchor: '', rel: 'redirect', placement: 'body', image: false, links_on_page: 1, context: '', redirect_to: h.to.slice(0, 300) };
       return { verify: 'error', status, error: 'redirect not followed', redirect_to: h.to.slice(0, 300) }; }
     if (status === 404 || status === 410) return { verify: 'gone', status };
@@ -2299,6 +2305,7 @@ const DQ = (() => {
   const wordCount = (t) => S(t).replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/).filter(Boolean).length;
   const linksIn = (t) => [...S(t).matchAll(/https?:\/\/[^\s<>()"'\]]+/gi)].map(m => m[0].replace(/[.,;:!?)\]]+$/, ''));
   const bracketsIn = (t) => [...S(t).matchAll(/\[[^\]\n]{1,160}\]/g)].map(m => m[0]);
+  const tokensIn = (t) => [...S(t).matchAll(/\{\{[^{}\n]{0,60}\}\}/g)].map(m => m[0]).filter(m => !/^\{\{sender\}\}$/.test(m));   // FX-E (R-7): only {{sender}} exactly
   const hostOf = (u) => S((S(u).match(/^https?:\/\/([^\/?#]+)/i) || [])[1]).toLowerCase().replace(/^www\./, '');   // the sandbox has no URL constructor
   const pathKey = (u) => S(u).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
   const grams = (t, n) => { const w = S(t).toLowerCase().replace(/[^a-z0-9\s]+/g, ' ').split(/\s+/).filter(x => x.length > 2 && !STOPW.has(x)); const out = [];
@@ -2333,6 +2340,9 @@ const DQ = (() => {
     if (!steps[0].subject.trim()) add('the first e-mail has no subject');
     // 1. nothing left for the owner to fill in (a bracket is deliberate: the writer must not guess — but it cannot be sent as it stands)
     for (const st of steps) for (const b of bracketsIn(st.body + ' ' + st.subject)) add('needs you: ' + b.slice(0, 80));
+    // FX-E (review R-7): a template token other than exactly the sender slot ("Hi {{first_name}},", "{{company}}") is never filled by anyone
+    // and would reach the recipient as it stands: held like a bracket
+    for (const st of steps) for (const t of tokensIn(st.body + ' ' + st.subject)) add('needs you: ' + t.slice(0, 80));
     // 2. claims the facts on file do not carry are wrapped for the owner (CL, D14) and held
     for (const st of steps) { const r = CL.check(st.body, c.facts, { skip: c.signer, ours: true, brand: c.brand }); st.body = r.text;
       for (const f of r.flags) add('needs your confirmation: "' + S(f.claim).slice(0, 60) + '"'); }
@@ -2384,7 +2394,7 @@ const DQ = (() => {
     if (c.brand_known && !OK.namesUs(steps[0].body, [c.brand])) notes.push('the first e-mail never names the business');
     return { ok: !held.length, held, notes, steps };
   }
-  return { LIMITS, check, quotesThem, grams, linksIn, bracketsIn, wordCount, tells };
+  return { LIMITS, check, quotesThem, grams, linksIn, bracketsIn, tokensIn, wordCount, tells };
 })();
 
 // ---- the "links you can add yourself" checklist (v4.13, LINK_BUILDER_SPEC.md §4; inlined by the build) ----
@@ -3081,9 +3091,14 @@ for (const p of plans) {
         check_url = profile_url || old.profile_url || (guessed ? guessed.r.url : '') || l.submit || ('https://' + l.host + '/');
         if (!evidence) evidence = 'we could not check it automatically';
       }
-      const noteNow = String(old.note || '').trim() || (status === 'unknown' ? 'Check and claim: open ' + check_url + ' and search for ' + (brandText || p.domain) + '. If a profile is there, claim it and add your website. If not, create a free profile' + (l.submit && l.submit !== check_url ? ' at ' + l.submit : '') + '. Then mark it as submitted. Free listing only.' : '');
+      // FX-E (review R-9): `note` is the person's own note: never written here (it keeps what they wrote, or stays empty). The step to take
+      // goes in `why`. An accreditation list, an industry body or a chamber is applied to (or checked), never "create a free profile".
+      const accredited = ['government', 'industry', 'chamber'].includes(String(l.cat || ''));
+      const stepNow = status !== 'unknown' ? '' : accredited
+        ? 'To check: open ' + check_url + ' and look for ' + (brandText || p.domain) + '. If you are not listed, check whether you qualify and apply through their own process' + (l.submit && l.submit !== check_url ? ' (' + l.submit + ')' : '') + '. Then mark it as submitted.'
+        : 'Check and claim: open ' + check_url + ' and search for ' + (brandText || p.domain) + '. If a profile is there, claim it and add your website. If not, create a free profile' + (l.submit && l.submit !== check_url ? ' at ' + l.submit : '') + '. Then mark it as submitted. Free listing only.';
       listing_rows.push({ site_id: sid, domain: p.domain, listing_id: l.id, name: l.name, category: l.cat, status, profile_url: profile_url || old.profile_url || check_url || '', rel: status === 'linked' ? rel : l.link, competitors: comps.join(', '), submit_url: l.submit || '',
-        priority: l.prio + (comps.length ? -0.5 : 0), why: (status === 'unknown' ? 'to check and claim: ' : '') + (evidence ? evidence + ' · ' : '') + l.why, checked_at: iso, submitted_at: old.submitted_at || '', note: noteNow });
+        priority: l.prio + (comps.length ? -0.5 : 0), why: ((status === 'unknown' ? (accredited ? 'to check: ' : 'to check and claim: ') : '') + (evidence ? evidence + ' · ' : '') + l.why + (stepNow ? ' · ' + stepNow : '')).slice(0, 1000), checked_at: iso, submitted_at: old.submitted_at || '', note: String(old.note || '') });
     }
   }
   // ---- 4b. L6: what kind of page earns links in this market (the competitors' most-linked pages, DataForSEO domain_pages, monthly) ----
@@ -3183,7 +3198,14 @@ for (const p of plans) {
   const IN_TALKS = new Set(['contacted', 'replied', 'won', 'lost', 'rejected', 'ignored']);
   const kOf = (o) => o.prospect_domain + '|' + o.type;
   const prospectOf = (o) => myProspects.find(y => y.prospect_domain === o.prospect_domain && y.type === o.type) || {};
-  const put = (row) => { const i = outreach_rows.findIndex(n => kOf(n) === kOf(row)); if (i >= 0) outreach_rows[i] = row; else outreach_rows.push(row); };
+  // FX-E (orchestrator, with the app's to-do buttons): a to-do the client marked `done` (they claimed the profile / asked the list) stays done,
+  // like a contacted prospect (only a reply or a win moves it on), and a row the client declined ("Not for us": not_fit, client_declined) is
+  // never re-qualified, re-opened or turned into a to-do again. Every rewrite of a stored row goes through here.
+  const FINAL_BY_CLIENT = (o) => !!o && (String(o.status || '') === 'done' || (String(o.status || '') === 'not_fit' && String(o.reason_code || '') === 'client_declined'));
+  const keepsClient = (row) => { const was = myOutreach.find(m => kOf(m) === kOf(row)); return FINAL_BY_CLIENT(was) && !(String(was.status) === 'done' && ['replied', 'won'].includes(String(row.status || ''))); };
+  for (let i = outreach_rows.length - 1; i >= 0; i--) if (keepsClient(outreach_rows[i])) outreach_rows.splice(i, 1);   // rows the qualification above wrote again
+  const put = (row) => { if (keepsClient(row)) return;
+    const i = outreach_rows.findIndex(n => kOf(n) === kOf(row)); if (i >= 0) outreach_rows[i] = row; else outreach_rows.push(row); };
   const again = (o, patch) => { const { checks, ...rest } = patch; return base({ ...o, contacts: jlq(o.contacts_json, []), ...rest, checks: { ...jlq(o.checks_json, {}), ...(checks || {}) } }); };
   const pageKeys = new Set((p.pages || []).map(x => pathKey(x.url)));
   const pageOf = (u) => (p.pages || []).find(x => pathKey(x.url) === pathKey(u)) || null;
@@ -3250,7 +3272,10 @@ for (const p of plans) {
       regated.push({ prospect_domain: o.prospect_domain, type: o.type, ok: v.ok, held: v.held });
       continue;
     }
-    if (!p.free_only && holds.length && holds.every(LBV.bracketHold) && String(ck.facts_key || '') !== fkNow) {
+    // FX-E (review R-8): a row with no stored fingerprint (written before it existed) is "facts unknown", not "facts changed": only a stored,
+    // non-empty key that differs re-queues it. A draft a person edited and saved is never thrown away here (their text is the draft).
+    const editedByYou = !!(ck.edited_at || ck.edited_by || ck.edited) || /^edited by you\b/i.test(String(o.fit_reason || '')) || /^held for your edit:.*\bedited\b/i.test(String(ck.was || ''));
+    if (!p.free_only && holds.length && holds.every(LBV.bracketHold) && String(ck.facts_key || '').trim() && String(ck.facts_key) !== fkNow && !editedByYou) {
       const contacts = jlq(o.contacts_json, []);
       put(again(o, { status: contacts.length || o.contact_form_url ? 'ready' : 'needs_contact', sequence_json: '', drafted_at: '', reason_code: '',
         fit_reason: 'written again: the facts on file changed since this draft was held', checks: { requeued: day, was_held: holds.join('; ').slice(0, 300) } }));
@@ -3270,11 +3295,17 @@ for (const p of plans) {
     if (!OPEN.has(String(o.status || '')) || SKIP_TYPES.has(o.type) || IN_TALKS.has(String(prospectOf(o).status || ''))) continue;
     const jw = junkWhy(o.prospect_domain); if (jw) put(again(o, { status: 'not_fit', fit_reason: jw, reason_code: 'sells_links', checks: { reasons: [jw], requalified: day } }));
   }
-  const NO_TODO = new Set(['government', 'job_board', 'not_a_site', 'sells_links', 'low_authority', 'client_declined', 'page_gone', 'language', 'accreditation']);
+  // FX-E (review R-3): a competing provider, a rival's own list, a platform / software page, the client's own platform and an off-topic site are
+  // never a "claim your profile" to-do
+  const NO_TODO = new Set(['government', 'job_board', 'not_a_site', 'sells_links', 'low_authority', 'client_declined', 'page_gone', 'language', 'accreditation',
+    'competitor', 'competitor_list', 'platform', 'your_platform', 'software', 'off_topic']);
   for (const o of finalRows()) {
     if (String(o.status || '') !== 'not_fit' || SKIP_TYPES.has(o.type) || IN_TALKS.has(String(prospectOf(o).status || ''))) continue;
     const why = String(o.fit_reason || ''); const code = String(o.reason_code || '') || OK.reasonCode(why);
-    if (OK.SELLS_WHY_RE.test(why) || NO_TODO.has(code) || paidBy.has(o.prospect_domain)) continue;
+    if (OK.SELLS_WHY_RE.test(why) || NO_TODO.has(code) || NO_TODO.has(OK.reasonCode(why)) || paidBy.has(o.prospect_domain)) continue;   // FX-E (R-3): the stored code or the verdict's own words
+    // FX-E (review R-4): the link-farm / junk check runs on every row it converts (the farm sweep above covers open rows only), so a stored
+    // refusal on a site our own ledger labels spam, scraper or farm never becomes a "create a free profile" to-do
+    if (junkWhy(o.prospect_domain)) continue;
     const reg = LK.regDomain(String(o.prospect_domain || '').toLowerCase().replace(/^www\./, ''));
     let kind = '', dir = '';
     if (code === 'listing') { kind = 'listing_todo'; dir = OK.isDirectorySite(o.prospect_domain, o.page_title, o.page_url) || 'directory'; }
@@ -3293,7 +3324,7 @@ for (const p of plans) {
       checks: { todo: { kind: dir === 'list' && listPage ? 'list' : 'profile', url: t.url, page: listPage || '', steps: t.steps, competitors: linked }, was: why.slice(0, 200) } }));
   }
   const ready = [...outreach_rows.filter(o => o.status === 'ready'), ...myOutreach.filter(o => o.status === 'ready' && !o.sequence_json && !outreach_rows.some(n => n.prospect_domain === o.prospect_domain && n.type === o.type))]
-    .map(o => { const pr = prospectOf(o); return { ...o, rankv: (Number(o.score) || 0) * (0.5 + Number(o.fit || 0)) * OK.aiBoost(pr.origin, pr.detail || o.page_title) }; }).sort((a, b) => b.rankv - a.rankv);   // BL-B: pages AI already cites for your questions first
+    .map(o => { const pr = prospectOf(o); return { ...o, rankv: (Number(o.score) || 0) * (0.5 + Number(o.fit || 0)) * (String(pr.origin || '') === 'ai_rank' ? 1 : OK.aiBoost(pr.origin, pr.detail || o.page_title)) }; }).sort((a, b) => b.rankv - a.rankv);   // BL-B: pages AI already cites for your questions first; FX-E (R-16): never AI ranking's own placements (origin ai_rank keep their order)
   // AIR (on only, RC-7): every ready row by expected value (rankv), AI ranking's placements included; at most AIR_PITCH_MAX of them a week, the
   // others wait for a later week (still `ready`). Off and shadow: `ready` exactly as it was.
   const isAirRow = (o) => airOn && o.type === 'ai_source' && myProspects.some(y => y.prospect_domain === o.prospect_domain && y.type === 'ai_source' && String(y.origin || '') === 'ai_rank');

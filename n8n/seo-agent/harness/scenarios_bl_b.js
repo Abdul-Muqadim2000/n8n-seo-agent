@@ -95,11 +95,11 @@ module.exports = async (ctx) => {
     console.log('   BLB2 ->', J(A.outreach_rows.map(o => [o.prospect_domain, o.status, String(o.fit_reason).slice(0, 80)])));
     check('pixxicrm.com and dubaitop10.ae (held only for "[Your name]"): drafted, every step signed "{{sender}}, Tech&", no "[Your name]" left', ['pixxicrm.com', 'dubaitop10.ae'].every(d => by(d).status === 'drafted' && seqOf(by(d)).length === 3 && seqOf(by(d)).every(x => /\{\{sender\}\}, Tech&/.test(x.body) && !/\[Your name\]/.test(x.body))), J(['pixxicrm.com', 'dubaitop10.ae'].map(d => [by(d).status, by(d).fit_reason])));
     check('the healed draft keeps its two subjects and waits', seqOf(by('pixxicrm.com'))[0].subject_alt === 'Portal integration point in your UAE CRM guide' && seqOf(by('pixxicrm.com')).map(x => x.wait_days).join() === '0,4,8', J(seqOf(by('pixxicrm.com'))[0]));
-    check('a draft held for [Your name] + [Owner: confirm] written before the facts fingerprint: re-queued (ready, no sequence) and drafted again this run', by('ziwo-example.io').status === 'ready' && !by('ziwo-example.io').sequence_json && A.jobs.some(j => j.prospect_domain === 'ziwo-example.io'), J([by('ziwo-example.io').status, A.jobs.map(j => j.prospect_domain)]));
+    check('FX-E R-8: a draft held for [Your name] + [Owner: confirm] written before the facts fingerprint is "facts unknown": kept as it was (a person may have edited it), never wiped', by('ziwo-example.io').status === 'needs_edit' && by('ziwo-example.io').sequence_json === owner.sequence_json && !A.jobs.some(j => j.prospect_domain === 'ziwo-example.io'), J([by('ziwo-example.io').status, A.jobs.map(j => j.prospect_domain)]));
     const kept = (d, o) => by(d).status === 'needs_edit' && by(d).fit_reason === o.fit_reason && by(d).sequence_json === o.sequence_json && !A.jobs.some(j => j.prospect_domain === d);
     check('the same bracket holds written from today\'s facts: left for the client as they were (no re-draft loop)', kept('digital-example.ae', sameFacts), J(by('digital-example.ae')));
     check('a draft held for a wording rule: left as it was', kept('aitell-example.com', aiTell), J(by('aitell-example.com')));
-    check('P2-10: to_draft is the number of jobs the writer gets, summary counts the healed and re-queued', A.summary.to_draft === A.jobs.length && A.summary.regated === 2 && A.summary.regated_drafted === 2 && A.summary.requeued === 1, J(A.summary));
+    check('P2-10: to_draft is the number of jobs the writer gets, summary counts the healed and re-queued', A.summary.to_draft === A.jobs.length && A.summary.regated === 2 && A.summary.regated_drafted === 2 && A.summary.requeued === 0, J(A.summary));
     // a stored draft (sequence kept) is never a job, and does not take a place in the budget (P2-10: "to_draft 5" while the writer got 2)
     const drafted = ORow(TSID, TDOM, { prospect_domain: 'kept-example.ae', type: 'resource', status: 'ready', target_url: TH + '/', sequence_json: JSON.stringify(PIXXI_SEQ), contacts_json: contact('kept-example.ae'), score: 90, fit: 1 });
     const fresh = ORow(TSID, TDOM, { prospect_domain: 'fresh-example.ae', type: 'resource', status: 'ready', target_url: TH + '/', contacts_json: contact('fresh-example.ae'), score: 30, fit: 0.5 });
@@ -144,18 +144,19 @@ module.exports = async (ctx) => {
     const { A, by } = await assemble({ plan: dPlan(), stored: dStored, prospects: [...dProspects, PRow(DSID, DDOM, { prospect_domain: 'bestaiagencies-example.ae', type: 'ai_source', origin: 'ai_visibility' })], reqs, pages: [paidPage] });
     console.log('   BLB3 ->', J(A.outreach_rows.map(o => [o.prospect_domain, o.type, o.status, o.reason_code])));
     const todo = (d) => by(d).status === 'todo';
-    check('the six link-gap directories / lists of 2C (topsoftwarecompanies.co, appdevelopmentcompanies.co, techreviewer.co, topdevelopers.co, hiredeveloper.ae) are to-dos', ['topsoftwarecompanies.co', 'appdevelopmentcompanies.co', 'techreviewer.co', 'topdevelopers.co', 'hiredeveloper.ae'].every(todo), J(['topsoftwarecompanies.co', 'appdevelopmentcompanies.co', 'techreviewer.co', 'topdevelopers.co', 'hiredeveloper.ae'].map(d => [d, by(d).status, by(d).reason_code])));
-    check('a gap to-do is reason gap_listing; a row refused as a directory is listing_todo', by('topsoftwarecompanies.co').reason_code === 'gap_listing' && by('hiredeveloper.ae').reason_code === 'gap_listing' && by('techreviewer.co').reason_code === 'listing_todo' && by('clutch.co').reason_code === 'listing_todo', J([by('topsoftwarecompanies.co').reason_code, by('techreviewer.co').reason_code, by('clutch.co').reason_code]));
-    const ck = pj(by('topsoftwarecompanies.co').checks_json, {}).todo || {};
-    check('every to-do carries the address and plain steps (claim or submit the free profile, free only), never "not a fit"', /^https:\/\/topsoftwarecompanies\.co\//.test(ck.url) && ck.steps.length >= 3 && /Claim or submit your free profile/.test(by('topsoftwarecompanies.co').fit_reason) && /free/i.test(ck.steps.join(' ')) && /competenza\.ae/.test(by('topsoftwarecompanies.co').fit_reason), J([ck, by('topsoftwarecompanies.co').fit_reason]));
+    check('the link-gap directories / lists of 2C (techreviewer.co, topdevelopers.co, hiredeveloper.ae) are to-dos', ['techreviewer.co', 'topdevelopers.co', 'hiredeveloper.ae'].every(todo), J(['techreviewer.co', 'topdevelopers.co', 'hiredeveloper.ae'].map(d => [d, by(d).status, by(d).reason_code])));
+    check('FX-E R-3: a gap row refused as "a competing provider" (topsoftwarecompanies.co, appdevelopmentcompanies.co) is never a "claim your profile" to-do', !todo('topsoftwarecompanies.co') && !todo('appdevelopmentcompanies.co'), J(['topsoftwarecompanies.co', 'appdevelopmentcompanies.co'].map(d => [d, by(d).status, by(d).reason_code])));
+    check('a gap to-do is reason gap_listing; a row refused as a directory is listing_todo', by('hiredeveloper.ae').reason_code === 'gap_listing' && by('techreviewer.co').reason_code === 'listing_todo' && by('clutch.co').reason_code === 'listing_todo', J([by('hiredeveloper.ae').reason_code, by('techreviewer.co').reason_code, by('clutch.co').reason_code]));
+    const ck = pj(by('hiredeveloper.ae').checks_json, {}).todo || {};
+    check('every to-do carries the address and plain steps (claim or submit the free profile, free only), never "not a fit"', /^https:\/\/hiredeveloper\.ae\//.test(ck.url) && ck.steps.length >= 3 && /Claim or submit your free profile/.test(by('hiredeveloper.ae').fit_reason) && /free/i.test(ck.steps.join(' ')) && /competenza\.ae/.test(by('hiredeveloper.ae').fit_reason), J([ck, by('hiredeveloper.ae').fit_reason]));
     check('clutch.co (AI cites its Pakistan AI list 14x): a to-do to claim the free profile, naming the list AI cites', todo('clutch.co') && (pj(by('clutch.co').checks_json, {}).todo || {}).page === 'https://clutch.co/pk/developers/artificial-intelligence' && /AI answers cite their page https:\/\/clutch\.co\/pk\/developers\/artificial-intelligence/.test(by('clutch.co').fit_reason), J([by('clutch.co').page_url, by('clutch.co').checks_json]));
     check('revenuebase.ai (a business AI names instead of you) and viesearch.com (a search page) stay refused', !todo('revenuebase.ai') && !todo('viesearch.com'), J([by('revenuebase.ai').status, by('viesearch.com').status]));
     check('a paid placement is never a to-do: a stored "sells links" refusal, and a page offering a featured listing for money (refused as selling links)', !todo('paid-dir-example.com') && by('bestaiagencies-example.ae').status === 'not_fit' && by('bestaiagencies-example.ae').reason_code === 'sells_links', J([by('paid-dir-example.com').status, by('bestaiagencies-example.ae').status, by('bestaiagencies-example.ae').fit_reason]));
-    check('the six to-dos are counted and none is a writer job', A.summary.todo === 6 && !A.jobs.some(j => j.status === 'todo'), J(A.summary));
+    check('the four to-dos are counted and none is a writer job', A.summary.todo === 4 && !A.jobs.some(j => j.status === 'todo'), J(A.summary));
     // P2-9: the listings checklist (production: 33 of 36 unknown with an empty note, listings_missing 0)
     const L = await assemble({ plan: dPlan({ due: { listings: true } }), stored: [], prospects: [] });
     const unk = (L.A.listing_rows || []).filter(l => l.status === 'unknown');
-    check('listings: every unknown one has the address to check and a plain "check and claim" note, and listings_missing counts it', unk.length > 0 && unk.every(l => String(l.note).startsWith('Check and claim: open ') && /^https?:\/\//.test(l.profile_url) && /^to check and claim/.test(l.why)) && L.A.summary.listings_missing === unk.length && L.A.summary.listings_to_check === unk.length, J([unk.length, L.A.summary.listings_missing, unk[0]]));
+    check('listings: every unknown one has the address to check and the plain step in why (FX-E R-9: the person\'s own note is never written), and listings_missing counts it', unk.length > 0 && unk.every(l => String(l.note) === '' && /(Check and claim: open |To check: open )/.test(l.why) && /^https?:\/\//.test(l.profile_url) && /^to check/.test(l.why)) && L.A.summary.listings_missing === unk.length && L.A.summary.listings_to_check === unk.length, J([unk.length, L.A.summary.listings_missing, unk[0]]));
   });
 
   await guard('BLB4 prospect quality', async () => {
@@ -253,5 +254,64 @@ module.exports = async (ctx) => {
     const { A, by } = await assemble({ plan: tPlan(), prospects: [PRow(TSID, TDOM, { prospect_domain: 'citytop10-example.ae', type: 'ai_source', origin: 'ai_visibility', detail: 'cited for 1 question(s) on 3 engine(s)' })], reqs, pages: [page] });
     const row = by('citytop10-example.ae');
     check('the run refuses it (not_fit, sells_links) and writes no pitch for it', row.status === 'not_fit' && row.reason_code === 'sells_links' && !A.jobs.some(j => j.prospect_domain === 'citytop10-example.ae'), J([row.status, row.reason_code, row.fit_reason]));
+  });
+
+  await guard('BLB8 FX-E review fixes', async () => {
+    reset(); const SN = 'BLB8 (FX-E, review R-3 R-4 R-7 R-8 R-9 R-16) to-dos skip competitors and farms, template tokens held, edited drafts kept, the person\'s note kept, AI ranking order unchanged'; begin(SN); const check = mkCheck(SN);
+    const { DQ, LBV, OK } = kits();
+    // R-7: any template token other than exactly {{sender}} is held
+    const ctx = { facts: LBV.facts(tPlan()), signer: LBV.signer(tPlan()), brand: 'Tech&', brand_known: true, domain: TDOM, canonical_host: 'www.techand.ai', target_url: TH + '/dynamics-365-crm-uae-2', competitors: [], serp_rivals: [], ai_rivals: [], topics: tPlan().topics, accredited: false };
+    const base = PIXXI_SEQ.map((x, k) => ({ step: k, subject: k === 0 ? x.subject : '', body: LBV.migrate(x.body) }));
+    const d0 = { type: 'ai_source', to: 'editor@pixxicrm.com', prospect_domain: 'pixxicrm.com', page_url: pixxi.page_url, page_title: pixxi.page_title, evidence: pixxi.evidence };
+    const ok0 = DQ.check({ ...d0, steps: base }, ctx);
+    const tok = DQ.check({ ...d0, steps: base.map((x, k) => k === 0 ? { ...x, body: x.body.replace(/^Hello,/, 'Hi {{first_name}},') } : x) }, ctx);
+    const tok2 = DQ.check({ ...d0, steps: base.map((x, k) => k === 1 ? { ...x, body: x.body + '\n\nP.S. {{company}} readers may like it.' } : x) }, ctx);
+    check('R-7: the slot draft passes; "Hi {{first_name}}," and "{{company}}" are held for the person, {{sender}} is not', ok0.ok && !tok.ok && tok.held.some(h => /\{\{first_name\}\}/.test(h)) && !tok2.ok && tok2.held.some(h => /\{\{company\}\}/.test(h)) && !tok.held.some(h => /\{\{sender\}\}/.test(h)), J([ok0.held, tok.held, tok2.held]));
+    const prompt = fs.readFileSync(path.join(V5, 'prompts', 'link_outreach.txt'), 'utf8');
+    check('R-7: the prompt says no other template field in double curly braces (and writes no literal braces an expression would read)', /never use any other template field in double curly braces/.test(prompt) && !/\{\{\s*(first|company|name)/i.test(prompt), 'prompt');
+    // R-8: a bracket-held draft with no stored fingerprint, and one the person edited, are kept; a stored, different key still re-queues
+    const held = (d, ck, why) => ORow(TSID, TDOM, { prospect_domain: d, type: 'ai_source', status: 'needs_edit', page_url: 'https://' + d + '/blog/crm-uae', page_title: 'CRM in the UAE', target_url: TH + '/dynamics-365-crm-uae-2',
+      fit_reason: why || 'held for your edit: needs you: [Owner: confirm quote]', sequence_json: JSON.stringify(PIXXI_SEQ), contacts_json: contact(d), checks_json: JSON.stringify(ck) });
+    const noKey = held('nokey-example.ae', {}), edited = held('edited-example.ae', { facts_key: 'old-key', edited_at: '2026-12-09T10:00:00.000Z' }), changed = held('changed-example.ae', { facts_key: 'old-key' });
+    const r8 = await assemble({ plan: tPlan(), stored: [noKey, edited, changed], prospects: [noKey, edited, changed].map(o => PRow(TSID, TDOM, { prospect_domain: o.prospect_domain, type: o.type, origin: 'ai_visibility' })) });
+    const keptAs = (d, o) => r8.by(d).status === 'needs_edit' && r8.by(d).sequence_json === o.sequence_json;
+    check('R-8: empty facts key = unknown: kept; a draft the person edited: kept; a stored key that differs: re-queued', keptAs('nokey-example.ae', noKey) && keptAs('edited-example.ae', edited) && r8.by('changed-example.ae').status === 'ready' && !r8.by('changed-example.ae').sequence_json, J(r8.A.outreach_rows.map(o => [o.prospect_domain, o.status])));
+    // R-3 + R-4: competitor / platform / off-topic refusals and a farm in our own ledger are never to-dos
+    const gap = (d, title, why, code) => ORow(DSID, DDOM, { prospect_domain: d, type: 'gap', status: 'not_fit', page_url: '', page_title: title, fit_reason: why, reason_code: code });
+    const LISTW = 'a directory or list where companies are listed: add yourself to it instead (see Listings)';
+    const stored = [gap('hiredevelopersuae.com', 'Links to competenza.ae, carmatec.com (9 links), not to you', 'a competing provider: their own site (hiredevelopersuae.com/services) offers 3 of your services', 'competitor'),
+      gap('bestaiagencies.ae', 'Links to competenza.ae, carmatec.com (9 links), not to you', 'a competing site of yours (bestaiagencies.ae): its own list ranks itself', 'competitor_list'),
+      gap('softwarevendors.com', 'Links to competenza.ae, carmatec.com (9 links), not to you', 'off your topics (12% of your topic words)', 'off_topic'),
+      gap('saasreviews.io', 'Links to competenza.ae, carmatec.com (9 links), not to you', 'a platform page: a profile on a platform', 'platform'),
+      gap('linkfarmdirectory.xyz', 'Links to competenza.ae, carmatec.com (9 links), not to you', LISTW, 'listing'),
+      gap('b2bfirms.co', 'Links to competenza.ae, carmatec.com (9 links), not to you', LISTW, 'listing')];
+    const ledger = [{ site_id: DSID, domain: DDOM, ref_domain: 'linkfarmdirectory.xyz', link_type: 'spam', status: 'live', from_url: 'https://farm-directory-example.xyz/p/1', to_url: DH + '/', anchor: 'best ai company', kind: 'web' }];
+    const r34 = await assemble({ plan: dPlan(), stored, prospects: stored.map(o => PRow(DSID, DDOM, { prospect_domain: o.prospect_domain, type: 'gap', detail: o.page_title, origin: 'dfs', rank: 0, status: 'not_fit' })), ledger });   // judged on an earlier run: not re-read
+    const st = (d) => r34.by(d).status;
+    check('R-3: competitor, competitor_list, off_topic and platform refusals stay refused (never "claim your free profile")', ['hiredevelopersuae.com', 'bestaiagencies.ae', 'softwarevendors.com', 'saasreviews.io'].every(d => st(d) !== 'todo'), J(r34.A.outreach_rows.map(o => [o.prospect_domain, o.status, o.reason_code])));
+    check('R-4: a directory our own ledger labels spam is never a to-do; a clean directory still is', st('linkfarmdirectory.xyz') !== 'todo' && st('b2bfirms.co') === 'todo', J([st('linkfarmdirectory.xyz'), st('b2bfirms.co')]));
+    // R-9: the person's own note on a listing is kept as written; an accreditation list is "check / apply", never "create a free profile"
+    const L = await assemble({ plan: dPlan({ due: { listings: true } }), stored: [], prospects: [] });
+    const unk = (L.A.listing_rows || []).filter(l => l.status === 'unknown');
+    const acc = unk.filter(l => ['government', 'industry', 'chamber'].includes(l.category));
+    check('R-9: no auto text in note; the step is in why; accreditation / industry / chamber lists say apply, not "create a free profile"', unk.length > 0 && unk.every(l => l.note === '') && acc.every(l => !/create a free profile/i.test(l.why) && /apply/i.test(l.why)) && unk.filter(l => !acc.includes(l)).every(l => /Check and claim: open /.test(l.why)), J([unk.length, acc.map(l => [l.listing_id, l.why])]));
+    // R-16: AI ranking's own placements (origin ai_rank) keep their order: no AI-cited boost
+    check('R-16 kit: the boost exists for AI origins (so the exclusion matters)', OK.aiBoost('ai_rank', 'AI cites this review 14x') > 1, '');
+    const air = (d, score, detail) => ({ row: ORow(TSID, TDOM, { prospect_domain: d, type: 'resource', status: 'ready', target_url: TH + '/', contacts_json: contact(d), score, fit: 0.5 }), pr: PRow(TSID, TDOM, { prospect_domain: d, type: 'resource', origin: 'ai_rank', detail }) });
+    const a1 = air('air-high-example.ae', 50, 'AI ranking placement for "crm uae"'), a2 = air('air-cited-example.ae', 40, 'AI cites this review 14x');
+    const r16 = await assemble({ plan: tPlan({ budget: 1 }), stored: [a1.row, a2.row], prospects: [a1.pr, a2.pr] });
+    check('R-16: the higher-scored AI ranking placement goes first, the citation count does not reorder them', r16.A.jobs.length === 1 && r16.A.jobs[0].prospect_domain === 'air-high-example.ae', J(r16.A.jobs.map(j => j.prospect_domain)));
+    // orchestrator (with the app's to-do buttons): a to-do the client did stays done; a declined one never comes back as a to-do
+    const LISTW2 = 'a directory or list where companies are listed: add yourself to it instead (see Listings)';
+    const doneRow = ORow(DSID, DDOM, { prospect_domain: 'b2bvendors.co', type: 'gap', status: 'done', reason_code: 'gap_listing', page_title: 'Links to competenza.ae, carmatec.com (9 links), not to you', fit_reason: 'Claim or submit your free profile.' });
+    const declRow = ORow(DSID, DDOM, { prospect_domain: 'itfirms.co', type: 'gap', status: 'not_fit', reason_code: 'client_declined', page_title: 'Links to competenza.ae, carmatec.com (9 links), not to you', fit_reason: 'not a fit (marked in the app)' });
+    const lstRow = ORow(DSID, DDOM, { prospect_domain: 'saasfirms.co', type: 'ai_source', status: 'not_fit', reason_code: 'client_declined', fit_reason: LISTW2 });
+    const rd = await assemble({ plan: dPlan(), stored: [doneRow, declRow, lstRow], prospects: [doneRow, declRow, lstRow].map(o => PRow(DSID, DDOM, { prospect_domain: o.prospect_domain, type: o.type, detail: o.page_title, origin: 'dfs', rank: 0 })) });
+    const fin = (d) => { const n = rd.A.outreach_rows.find(o => o.prospect_domain === d); return n ? n.status : 'kept'; };
+    check('done stays done: a later run never re-qualifies it or turns it back into a to-do', ['kept', 'done'].includes(fin('b2bvendors.co')), J(rd.A.outreach_rows.filter(o => o.prospect_domain === 'b2bvendors.co')));
+    check('"Not for us" (client_declined) is never re-created as a to-do or re-opened', ['kept', 'not_fit'].includes(fin('itfirms.co')) && ['kept', 'not_fit'].includes(fin('saasfirms.co')) && !rd.A.outreach_rows.some(o => ['itfirms.co', 'saasfirms.co'].includes(o.prospect_domain) && o.reason_code !== 'client_declined'), J(rd.A.outreach_rows.filter(o => ['itfirms.co', 'saasfirms.co'].includes(o.prospect_domain))));
+    const LBF = new Function(fs.readFileSync(path.join(V5, 'code', '_lb_funnel.js'), 'utf8') + '\nreturn LBF;')();
+    const fz = LBF.count([{ prospect_domain: 'b2bvendors.co', type: 'gap', status: 'done', checks_json: '{}' }], [], []);
+    check('the funnel counts a done to-do as pitch_ready and contacted (the step was taken)', fz.total.pitch_ready === 1 && fz.total.contacted === 1 && fz.total.replied === 0, J(fz.total));
   });
 };

@@ -18,7 +18,7 @@ const bcreqs = all('Bing Requests'), bcresps = all('Fetch Bing Counts'), breqs =
 // failing (`auth_failed`), said as such, never the client's to fix.
 const bingBody = (r) => { if (!r) return {}; if (r.body && typeof r.body === 'object') return r.body; if (r.d || r.ErrorCode != null || r.Message) return r;
   const raw = r.body ?? r.data; if (raw && typeof raw === 'object') return raw; try { return JSON.parse(String(raw || '{}')); } catch (e) { return {}; } };
-const bingAuth = (j, r) => Number(j.ErrorCode) === 3 || /invalidapikey|unauthori[sz]ed|forbidden|api ?key/i.test(String(j.Message || j.message || '')) || [401, 403].includes(Number((r || {}).statusCode || ((r || {}).error || {}).httpCode || 0));
+const bingAuth = (j, r) => Number(j.ErrorCode) === 3 || /invalid ?api ?key|api ?key (is )?(invalid|not valid|revoked|expired|missing)|unauthori[sz]ed|forbidden/i.test(String(j.Message || j.message || '')) || [401, 403].includes(Number((r || {}).statusCode || ((r || {}).error || {}).httpCode || 0));
 const bingSites = (() => { try { const r = $('Fetch Bing Sites').first().json || {}; const j = bingBody(r); const err = String(j.Message || j.message || (r.error && (r.error.message || r.error)) || '').replace(/^ERROR!+\s*/i, '');
   return { ok: Array.isArray(j.d), urls: (j.d || []).map(x => String(x.Url || '')), error: err, auth_failed: !Array.isArray(j.d) && bingAuth(j, r) }; } catch (e) { return { ok: false, urls: [], error: '', auth_failed: false }; } })();
 const greqs = all('Referral Requests'), gresps = all('GA4 Referrals');

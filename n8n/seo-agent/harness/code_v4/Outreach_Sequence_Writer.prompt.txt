@@ -4,7 +4,7 @@ WHAT WE KNOW (use only these facts; put anything the owner must confirm in [brac
 {{ $json.facts }}
 Homepage: {{ $json.home }}
 Sign every e-mail exactly: {{ $json.signer }}
-Keep the signature word for word, including any part in double curly braces: that part is the sender's name, filled in from their mailbox when the e-mail is sent. Never replace it, never write a name of your own, never put it in [brackets].
+Keep the signature word for word, including any part in double curly braces: that part is the sender's name, filled in from their mailbox when the e-mail is sent. Never replace it, never write a name of your own, never put it in [brackets]. That signature part is the only one in double curly braces you may write: never use any other template field in double curly braces (no first name, company or other placeholder field). Write the real words, or leave the part out.
 
 PROSPECTS
 {{ ($json.jobs || []).map(j => j.n + '. ' + j.prospect_domain + ' [' + j.angle + ']\n   their page: ' + (j.page_url || '-') + (j.page_title ? ' — "' + j.page_title + '"' : '') + '\n   evidence: ' + (j.evidence || '-') + (j.dead ? '\n   dead link on their page: "' + (j.dead.anchor || '') + '" → ' + j.dead.url : '') + (j.competitors_named.length ? '\n   they name: ' + j.competitors_named.join(', ') : '') + '\n   writing to: ' + j.contact + (j.deadline ? '\n   deadline: ' + j.deadline : '') + '\n   our page to offer: ' + j.target_url + (j.target_title ? ' — "' + j.target_title + '"' : '') + ' (link text if they ask: ' + (j.anchor_text ? '"' + j.anchor_text + '"' : j.anchor_hint === 'as before' ? 'as it was' : 'the business name') + ')').join('\n\n') }}

@@ -192,4 +192,38 @@ module.exports = async (ctx) => {
     const to = (a) => ((wf.connections[a] || {}).main || []).flat().map(c => c.node);
     check('Fetch Linking Pages follows no redirect; the hop and the source alerts are wired', ((N['Fetch Linking Pages'].parameters.options.redirect || {}).redirect || {}).followRedirects === false && to('Fetch Linking Pages').includes('Link Hop Requests') && to('Fetch Link Hops').includes('Render Requests') && to('Save Backlinks').includes('Source Alert Rows') && to('Save Source Alert').includes('BL Snapshot Rows') && N['Save Source Alert'].parameters.dataTableId.value === 'seo_ops_alerts', J({ fl: to('Fetch Linking Pages'), sb: to('Save Backlinks') }));
   });
+
+  await guard('BLC9 FX-E walls, alert on change, source alert once', async () => {
+    reset(); const SN = 'BLC9 (FX-E, review R-1 R-2 R-10) a redirect to a bot check / sign-in / consent host is blocked (never a miss), the redirected-away alert fires on the change only, a refused source alerts once per refusal'; begin(SN); const check = mkCheck(SN);
+    const U = 'https://partners.example.org/list';
+    const walls = ['https://validate.perfdrive.com/?ssa=1&ssb=2', 'https://login.microsoftonline.com/common/oauth2/authorize?client_id=x', 'https://accounts.google.com/ServiceLogin?continue=x', 'https://consent.google.com/ml?continue=x',
+      'https://challenges.cloudflare.com/turnstile', 'https://bit.ly/3abc', 'https://elsewhere-example.com/cdn-cgi/challenge-platform/h/b', 'https://elsewhere-example.com/login?next=/list', 'https://consent.example-news.com/?return=x'];
+    const res = walls.map(w => LK.verify({ statusCode: 302, headers: { Location: w }, body: '' }, D, { url: U }));
+    check('R-1: a redirect to a bot check, sign-in, consent page or link shortener is blocked (not checked), never redirected_away', res.every(v => v.verify === 'blocked'), J(walls.map((w, i) => [w, res[i].verify])));
+    check('R-1: a redirect to another real site is still redirected_away', LK.verify({ statusCode: 301, headers: { location: 'https://cvgorilla.com/?src=partners' } }, D, { url: U }).verify === 'redirected_away', '');
+    const noLoc = LK.verify({ statusCode: 302, headers: {}, body: '' }, D, { url: U }), emptyLoc = LK.verify({ statusCode: 301, headers: { Location: '' } }, D, { url: U }), noHeaders = LK.verify({ statusCode: 307 }, D, { url: U });
+    check('R-1: a 3xx with no Location (or no headers at all) is "could not read" (error), never a miss', [noLoc, emptyLoc, noHeaders].every(v => v.verify === 'error'), J([noLoc, emptyLoc, noHeaders]));
+    // R-1 through Parse Backlinks: a wall twice is never lost
+    const wk = new Date(Date.now() - 7 * 864e5).toISOString();
+    const P1 = await parseWith([row('wallsite.example', { from_url: 'https://wallsite.example/partners', verify: 'blocked', verified_at: wk, miss_count: 0, seo_value: 60 })],
+      [{ ref_domain: 'wallsite.example', url: 'https://wallsite.example/partners', ...LK.verify({ statusCode: 302, headers: { location: 'https://validate.perfdrive.com/?ssa=1' } }, D, { url: 'https://wallsite.example/partners' }) }]);
+    const wr = (P1.R.ledger_rows || P1.R.rows || []).find(r => r.ref_domain === 'wallsite.example') || {};
+    check('R-1: the ledger row behind a wall is not lost and raises no alert', !(P1.R.lost || []).some(l => l.ref_domain === 'wallsite.example') && !(P1.R.link_alerts || []).some(a => a.domain === 'wallsite.example') && wr.status !== 'lost', J([wr.status, P1.R.link_alerts]));
+    // R-2: a won link already lost because its page redirects away raises nothing more the next week
+    const P2 = await parseWith([row('wonsite.com', { from_url: 'https://wonsite.com/partners', verify: 'redirected_away', verified_at: wk, miss_count: 2, status: 'lost', lost_reason: 'redirected_away', lost_at: wk, seo_value: 30 })],
+      [{ ref_domain: 'wonsite.com', url: 'https://wonsite.com/partners', verify: 'redirected_away', redirect_to: 'https://elsewhere.example/' }], [{ site_id: SID, prospect_domain: 'wonsite.com', type: 'gap', status: 'won', won_at: wk, contacted_at: wk, verified_at: wk }]);
+    check('R-2: no weekly repeat of the redirected-away alert once the link is lost for that reason', !(P2.R.link_alerts || []).some(a => a.domain === 'wonsite.com'), J(P2.R.link_alerts));
+    const P3 = await parseWith([row('wonsite.com', { from_url: 'https://wonsite.com/partners', verify: 'redirected_away', verified_at: wk, miss_count: 1, status: 'at_risk', seo_value: 30 })],
+      [{ ref_domain: 'wonsite.com', url: 'https://wonsite.com/partners', verify: 'redirected_away', redirect_to: 'https://elsewhere.example/' }], [{ site_id: SID, prospect_domain: 'wonsite.com', type: 'gap', status: 'won', won_at: wk, contacted_at: wk, verified_at: wk }]);
+    check('R-2: the second miss alerts once, as "lost" (the change), not as a second redirected-away alert', (P3.R.link_alerts || []).filter(a => a.domain === 'wonsite.com').map(a => a.change).join() === 'lost', J(P3.R.link_alerts));
+    // R-10: a refused source alerts when the refusal starts, not on every run day
+    const failing = [{ json: { site_id: SID, domain: D, coverage: { status: { bing: { enabled: true, auth_failed: true, error: 'our Bing access failed (on us): InvalidApiKey' } } }, dr_auth_failed: true, dr_error: '401 Unauthorized' } }];
+    const snap = (cov, at) => ({ json: { site_id: SID, domain: D, checked_at: at, coverage_json: JSON.stringify(cov) } });
+    mock('Load Backlink Snapshots', [snap({ status: { bing: { enabled: true, auth_failed: true } }, dr_auth_failed: true }, wk)]); mock('Parse Backlinks', failing);
+    const again = (await run('Source Alert Rows', store['Parse Backlinks'])).map(x => x.json);
+    check('R-10: still refused since the last run: no new alert row (the sweep does not repeat it every run day)', again.length === 1 && again[0].skip === true, J(again));
+    mock('Load Backlink Snapshots', [snap({ status: { bing: { enabled: true, auth_failed: false } }, dr_auth_failed: false }, wk), snap({ status: { bing: { enabled: true, auth_failed: true } }, dr_auth_failed: true }, new Date(Date.now() - 14 * 864e5).toISOString())]); mock('Parse Backlinks', failing);
+    const fresh = (await run('Source Alert Rows', store['Parse Backlinks'])).map(x => x.json);
+    check('R-10: it worked last time and is refused now: one row per source again', fresh.length === 2 && fresh.every(r => /^bl_source_auth \| (bing|ahrefs) \| /.test(r.alert_key)), J(fresh.map(r => r.alert_key)));
+  });
 };

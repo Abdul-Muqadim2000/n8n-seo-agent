@@ -135,12 +135,17 @@ const LK = (() => {
   const absUrl = (loc, from) => { const l = String(loc || '').trim(); if (!l) return ''; if (/^https?:\/\//i.test(l)) return l; if (/^\/\//.test(l)) return 'https:' + l;
     const o = (String(from || '').match(/^https?:\/\/[^\/?#]+/i) || [''])[0]; if (!o) return ''; if (l.startsWith('/')) return o + l;
     const base = String(from || '').replace(/[?#].*$/, '').replace(/[^\/]*$/, ''); return (base.length > o.length ? base : o + '/') + l; };
+  // FX-E (R-1): a redirect to a bot check, sign-in, consent or infrastructure host is a wall (blocked), never a miss
+  const WALL_H = /(^|\.)(perfdrive\.com|shieldsquare\.net|captcha-delivery\.com|hcaptcha\.com|recaptcha\.net|challenges\.cloudflare\.com|login\.(microsoftonline|live|microsoft)\.com|(accounts|consent)\.google\.com|consent\.(youtube|yahoo)\.com|guce\.[a-z0-9.-]+|okta(preview)?\.com|auth0\.com|onelogin\.com|duosecurity\.com|incapsula\.com|imperva\.com|perimeterx\.net|datadome\.co)$|^(log(in|on)|sign-?in|accounts?|auth|sso|idp|consent|cmp|captcha|challenge|validate|security-check)\./i;
+  const WALL_P = /^\/(cdn-cgi\/|captcha|challenge|log-?in|sign-?in|sso|auth|oauth|saml|adfs|account\/login|users?\/(login|sign_in)|wp-login|consent|cookie-?consent|gdpr|_incapsula)/i;
+  const isWall = (to) => { const h = hostOf(to); return !!h && (WALL_H.test(h) || isInfra(h) || WALL_P.test((String(to).match(/^https?:\/\/[^\/?#]+(\/[^?#]*)/i) || [])[1] || '')); };
   function hopOf(page, url, domain) {
     const status = Number((page || {}).statusCode || (page || {}).status || 0);
     if (!(status >= 300 && status < 400)) return { kind: 'none', to: '' };
     const to = absUrl(headerOf(page, 'location'), url); const th = hostOf(to);
     if (!to || !th) return { kind: 'none', to: '', status };
     if (domain && sameSite(th, domain)) return { kind: 'to_site', to, status };
+    if (isWall(to)) return { kind: 'wall', to, status };
     const fh = hostOf(url);
     if (fh && refKey(th) === refKey(fh)) return { kind: 'same', to, status };
     return { kind: 'away', to, status };
@@ -154,6 +159,7 @@ const LK = (() => {
     // link; the same site with no next hop read = not checked (an error, never a miss)
     if (status >= 300 && status < 400) { const h = hopOf(page, opts.url || '', domain);
       if (h.kind === 'away') return { verify: 'redirected_away', status, redirect_to: h.to.slice(0, 300) };
+      if (h.kind === 'wall') return { verify: 'blocked', status, error: 'redirect to a wall', redirect_to: h.to.slice(0, 300) };
       if (h.kind === 'to_site') return { verify: 'found', status, to_url: h.to.slice(0, 300), anchor: '', rel: 'redirect', placement: 'body', image: false, links_on_page: 1, context: '', redirect_to: h.to.slice(0, 300) };
       return { verify: 'error', status, error: 'redirect not followed', redirect_to: h.to.slice(0, 300) }; }
     if (status === 404 || status === 410) return { verify: 'gone', status };
@@ -2574,7 +2580,7 @@ return plans.map(p => {
     freshness, check: linkCheck,
     gsc_sample: gscSet.size, dfs_sees_google: gscSet.size ? Math.round(100 * [...gscSet].filter(d => dfsSet.has(d)).length / gscSet.size) : null, all_see_google: gscSet.size ? Math.round(100 * [...gscSet].filter(d => srcNow(liveRows.find(r => r.ref_domain === d)).length > 1).length / gscSet.size) : null,
     real_domains, raw_domains, unverified: unverified_domains,
-    verified: liveRows.filter(r => r.verify === 'found').length, checked_now: [...vLink.values()].length, blocked: [...vLink.values()].filter(v => v.verify === 'blocked' || v.verify === 'js').length, status: m.sources || {} };
+    verified: liveRows.filter(r => r.verify === 'found').length, checked_now: [...vLink.values()].length, blocked: [...vLink.values()].filter(v => v.verify === 'blocked' || v.verify === 'js').length, status: m.sources || {}, dr_auth_failed: dreqs.some(r => r.site_id === p.site_id && !r.skip) ? dr_auth_failed : null };   // FX-E (R-10): null = Ahrefs not asked this run
   // ---------------- anchors, pages, values ----------------
   // B10-3 (2026-10-15, benchmark area 10): the two halves of the anchor block were computed on different sets - the percentages
   // over the ledger, the table straight out of the index - so a link farm's anchor ("High Quality Dofollow Backlinks DA 50 PA 40
@@ -2615,7 +2621,7 @@ return plans.map(p => {
     const who = (w.won ? 'A link you won' : 'One of your best links') + ' (' + r.ref_domain + ')'; const url = (v && v.url) || r.from_url || '';
     const add = (change, level, text) => link_alerts.push({ domain: r.ref_domain, url, change, level, won: w.won, text });
     if (r.status === 'lost' && pv.status !== 'lost') add('lost', 'high', who + ' is lost (' + ({ link_removed: 'link removed', page_gone: 'page gone', domain_gone: 'site gone', redirected_away: 'the page now sends visitors to another site', not_seen: 'not seen by any index for 4 months and not on the page' }[r.lost_reason] || 'checked twice and not found') + ').');
-    else if (v && v.verify === 'redirected_away') add('redirected_away', 'high', who + ': the page now sends visitors to another site (' + LK.hostOf(v.redirect_to || '') + '), so the link is not there. We check it again next week.');
+    else if (v && v.verify === 'redirected_away' && pv.verify !== 'redirected_away' && pv.status !== 'lost') add('redirected_away', 'high', who + ': the page now sends visitors to another site (' + LK.hostOf(v.redirect_to || '') + '), so the link is not there. We check it again next week.');   // FX-E (review R-2): only on the change (the last read was not a redirect away and the row is not already lost), never every week
     else if (v && v.verify === 'found' && pv.verify === 'found' && (pv.rel || 'follow') === 'follow' && ['nofollow', 'sponsored', 'ugc'].includes(v.rel)) add(v.rel, 'medium', who + ' is now marked ' + v.rel + ': it passes little in search.');
     else if (v && v.verify === 'found' && pv.verify === 'found' && !(pv.noindex === true || pv.noindex === 'true') && v.noindex) add('noindex', 'medium', who + ': the page is now hidden from search engines (noindex).'); }
   const alerted = new Set(link_alerts.map(a => a.domain));
