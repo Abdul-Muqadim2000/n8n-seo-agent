@@ -1,0 +1,72 @@
+# 05. Test run: the upgraded pipeline on real production data, sending in dry-run mode
+
+Phase 5, 2026-12-10, branch `backlinks-upgrade`. **Nothing was sent, submitted, fetched from a client's prospect, written to production or
+paid for.** The production link rows were exported read-only (243 outreach rows, 195 prospects, 1,392 ledger rows, 36 listings; private
+folder, not in the repo) and replayed offline through the new code.
+
+## How it was run
+
+| Check | What it exercises | Command |
+|---|---|---|
+| App dry run | The review queue's new send-time rules: the sender name filled from a mailbox, the draft gate with the false-hold fix, holds no edit can clear | `docker run --rm -v "$PWD/app":/app -v <exports>:/data:ro -w /app node:22-bookworm-slim npx tsx scripts/dryrun/link_dryrun.ts /data` |
+| Engine dry run | The Link Builder's to-do routing, the ledger's real linking sites and unverified rows, the funnel per tactic | `docker run --rm -v "$PWD/n8n/seo-agent":/sa:ro -v <exports>:/data:ro node:22-bookworm-slim node /sa/dryrun/link_engine_dryrun.js /data` |
+| Engine harness | Every Code node against fixtures, including the new scenarios BLB1-BLB7 (Link Builder) and BLC1-BLC8 (Backlink Monitor) built on anonymised production cases | see "Test results" below |
+| App unit tests | shared / server / web, including the new review-queue, funnel and backlinks tests | see "Test results" below |
+
+The dry-run mailbox signs as "Sam Example". The production sites table could not be read during the run (Google's API host was
+unreachable from this machine), so the app dry run used each site's services and rivals as the audit recorded them (part 2C).
+
+## 1. The review queue: pitches a client can approve (app dry run)
+
+The 19 pitches the engine has written in production, replayed through the send-time gate:
+
+| | Before the upgrade | After the upgrade |
+|---|---|---|
+| Pitches that pass the send-time check | **3** | **8** |
+| Held only for the sender's name | 4 | 0 (filled from the mailbox) |
+| Held for a false "AI jargon" match (the client's own "Copilot Studio", a quoted page title) | 2 | 0 |
+| Held for a fact the owner must confirm ("[Owner: confirm: a client example]") | 11 | 11, now editable and saveable in the app |
+
+The 11 that remain held are correct: the writer asked for a real proof point (a client example, an office detail) that is not in the
+business facts on file. The client can now type it in, save, and approve; before the upgrade the app refused with no reason.
+
+Sample, anonymised to public facts (techand.ai, prospect pixxicrm.com, an AI-cited page): stored status `needs_edit`, hold
+`needs you: [Your name]`; after the upgrade the signature reads "Sam Example, Techand" and every check passes, so it appears as ready for
+approval. Nothing is sent until a person approves it (or the site is in automatic mode, which no production site is).
+
+One finding from this run fed back into the code: **dubaitop10.ae** (a "top 10" list in an AI answer) passed every check, but it charges
+companies to be listed. The Link Builder now refuses lists that charge for inclusion as selling links (scenario BLB7).
+
+## 2. Directories become to-dos, the ledger tells the truth (engine dry run)
+
+| | techand.ai | devaicon.com |
+|---|---|---|
+| Opportunities checked | 115 | 128 |
+| Directory / gap opportunities that become "do it yourself" to-dos (were "not a fit") | 2: partnerbase.com (links to intwo.cloud and visionet.com, not to us), softwaresuggest.com | 13: topsoftwarecompanies.co, appdevelopmentcompanies.co, hiredeveloper.ae (each links to 2-3 rivals, not to us), clutch.co, designrush.com, themanifest.com, techreviewer.co, topdevelopers.co, sortlist.com, selecthub.com, openedx.org, sap.com, brandmentions.pk |
+| Funnel: found / worth a pitch / in the review queue | 115 / 31 / 11 before; 115 / 33 / 13 after | 128 / 28 / 7 before; 128 / 41 / 20 after |
+| Sent / replied / won / live | 0 / 0 / 0 / 0 (nothing sent in a dry run) | 0 / 0 / 0 / 0 |
+| Ledger rows shown as live before | 50 | 1,328 |
+| Real linking sites (not spam, scraper or auto-report) | **5**: peppol.org, aocr.org, snnews.net, tracxn.com, vercel.com | **4**: crunchbase.com, zynbox.cloud (a sister site), five.co.in, github.com |
+| Rows with no source page, now "unverified" (never "live") | 4 | 773 |
+
+Two of devaicon's to-dos look doubtful to a person: **sap.com** (a partner directory devaicon is unlikely to belong to) and
+**brandmentions.pk**. Both come from rows the old engine had already labelled "a directory, add yourself to it instead". A to-do is only
+ever shown to the client to decide; the review queue in [review_queue/](review_queue/) is the better-qualified list for the first month.
+
+The funnel's "why nothing went out" line on the stored data reads: "Every pitch written waits for your edit (7 held; most often: fill in
+[Your name]). Open Link building to fix and approve them." On the next weekly run the engine migrates those holds to the sender slot and
+re-checks them, so that line moves on to the owner-fact holds.
+
+## 3. Test results
+
+| Suite | Baseline (`main` 6271fa7f) | After (`backlinks-upgrade`) |
+|---|---|---|
+| Engine harness | 21,543 passed, 2 failed (S56 G12 weekly-report date window; AD10 speed on a loaded machine) | **21,670 passed, 1 failed** (the same S56 G12 date-window test; the AD10 speed check passed this time) |
+| New engine scenarios | - | BLB1-BLB7 (Link Builder) and BLC1-BLC8 (Backlink Monitor): fail on `main`, pass on the branch (22 BLC assertions failed on the base) |
+| App typecheck (shared, server, web) | clean | clean |
+| App shared | 2,050 passed | 2,149 passed, 1 failed in the full run: `linear-text` (a linear-time check under load); run alone it passes 18 of 18, twice, on both `main` and the branch |
+| App server | `pagePlanRunDb` already fails on the base code | 2,507 passed, 46 skipped, 1 failed (the same `pagePlanRunDb` test) |
+| App web | 648 passed | 648 passed |
+
+Not run: `app/scripts/outreach_e2e.py` (needs the local GreenMail mail stack, which is not running on this machine); the 2026-10-11 run of
+it passed 31 of 31 and the send path itself did not change, only what reaches it.

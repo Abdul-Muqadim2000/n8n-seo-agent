@@ -1,0 +1,132 @@
+# Backlinks upgrade, 2026-12-10: read this first
+
+Branch **`backlinks-upgrade`** (pushed, not merged, not deployed). Nothing was sent, submitted, posted, paid for, deleted or written to
+production. Production was only read. The AEO / SEO / GEO engine was not changed (section 4 says how that was checked).
+
+| File | What it is |
+|---|---|
+| [01_current_system.md](01_current_system.md) | Phase 1: what we have, what it produced, where it breaks (5 audit parts in [parts/](parts/)) |
+| [02_world_class_playbook.md](02_world_class_playbook.md) | Phase 2: how the best link builders work, tactics ranked for our clients, links and AI search |
+| [03_gap_analysis.md](03_gap_analysis.md) | Phase 3: the gap table and the ranked root causes |
+| [05_test_run.md](05_test_run.md) | Phase 5: the upgraded pipeline replayed on real production rows, sending in dry-run mode; test results |
+| [parts/6_review.md](parts/6_review.md) | Phase 5: the independent review of the code, and what was fixed from it |
+| [review_queue/](review_queue/) | 74 opportunities to approve or reject (38 devaicon.com, 36 techand.ai) |
+| [disavow_candidates.txt](disavow_candidates.txt) | For reference only; every line commented out; recommendation: submit nothing |
+| [decisions.md](decisions.md) | Choices made while you were away |
+
+## 1. What we already had that works (keep)
+
+- A weekly link watch per site that runs reliably (15 of 15 weekly jobs each for the Backlink Monitor and the Link Builder since
+  2026-10-25) and costs little (about $0.10 a light run, $0.30-0.44 a full one, $0.28 in all for the Link Builder).
+- Our own check of a link on the linking page (present, rel, placement, noindex, canonical; lost only after two misses). It is right where
+  it runs: it caught DataForSEO calling a live peppol.org link lost.
+- A strict prospect filter (competitors, government sites, link sellers, job boards and off-topic pages refused, with a reason recorded),
+  contacts only on the prospect's own domain, a safe branded link text, and a pitch writer with a real quality gate.
+- Sending done properly in the app: the client's own mailbox, warm-up, daily caps, sending windows, opt-out and footer, consent rules by
+  country, two follow-ups then stop, an inbox reader for replies, bounces and out-of-office, approval per pitch by default.
+- Impact readings against a control group ("likely helped", never "caused").
+
+## 2. What was broken or weak, and why (evidence in 01 and parts/)
+
+1. **Nothing was ever sent, so nothing was ever won.** 0 outreach sequences, 0 messages, 0 links won, ever. Every pitch written since
+   2026-10-30 was held by our own check for "[Your name]": the writer signs with the business profile's person, and both profiles name a
+   company, not a person (12 of 12 sequences in executions 19164, 21574, 21986, 24354). The client already had a connected mailbox with a
+   sender name, but nothing used it.
+2. **The client could not push a held pitch through.** devaicon.com pressed approve twice on 2026-12-08 (14:52, 14:55 UTC) and got two
+   refusals with no reason shown or logged. Edits were never saved; "I sent it myself" refused held rows; held rows were never rewritten.
+3. **False holds.** A techand pitch was held as "AI jargon" for naming techand's own Copilot Studio service; a quoted page title
+   ("AI Visibility Score") was held too.
+4. **The best tactic for these clients was thrown away.** Their rivals get most links from directories, partner pages and "top companies in
+   Dubai" lists. Our system marked such rows "not a fit" (directory) and left 33 of 36 listings at "unknown" with no ask, so the clients
+   were never asked to claim a single profile.
+5. **The numbers misled everyone.** The ledger showed 1,338 "backlinks" for devaicon.com; about 4-5 are real. 98% is automated scraper and
+   link-farm noise Google ignores. 80% of rows had never been checked on the page; rows with no source page and pages that redirect to a
+   link-farm doorway were shown as live. Only 2 real dofollow indexable links exist across both sites (peppol.org to techand.ai,
+   zynbox.cloud to devaicon.com, the latter a sister site).
+6. **Nothing raised an alarm.** The Bing key on production has been invalid for weeks (rotated locally on 2026-11-28, never pushed), GDELT
+   answers its rate-limit text on every call, Common Crawl is switched off in production, and 13 weeks of zero approvable pitches: no ops
+   alert, and the report told the client to add a site to Bing that was already there.
+7. **Prospect quality.** 63% of checked opportunities were competitors or off-topic; the resource-page test let news items and vendor
+   product pages through; pages AI answers already cite were not ranked first.
+8. **Nothing to link to.** No client site has a data page, calculator or checker.
+
+## 3. What the best in the world do that we were not doing
+
+- **A person approves every pitch, and the tool makes that one click**, with the sender filled in and the reason for any hold shown.
+- **Directory, partner and marketplace profiles first** for small B2B service firms (Microsoft partner finder / AppSource, Open edX
+  marketplace, Clutch, GoodFirms, the UAE accredited e-invoicing provider list), then **inclusion in category lists** that name rivals,
+  which are also the pages AI answers cite.
+- **The funnel per tactic** (found, worth a pitch, ready, sent, replied, won, live), with their own reply and link rates rather than vendor
+  averages (published reply rates range from 0.85% to 8.5%).
+- **Honest link counts**: real referring domains apart from junk, verified on the page every week, alerts when a won link is lost or turns
+  nofollow.
+- **Journalist requests answered within the hour** (Qwoted reports about 9% success under 1 hour, 0.2% after 48 hours).
+- **Linkable assets** (benchmarks, calculators, checkers) that give outreach something worth linking to.
+- **Mentions count, not only links**: branded web mentions correlate 0.66-0.71 with AI visibility, backlinks about 0.22 (Ahrefs, 75k
+  brands; correlational).
+
+## 4. What I fixed, upgraded and added
+
+Four packages, each in its own worktree, then merged and rebuilt (sources: 62 files, +2,261 / -168 lines, generated workflow JSON excluded).
+
+| Package | What changed | Commits |
+|---|---|---|
+| **BL-A: the review queue works** (app) | The pitch is signed with the connected mailbox's name (`{{sender}}` or the old "[Your name]"), with a plain refusal when the mailbox has no name; an unfilled slot can never be sent. "Save changes" writes an edited pitch back and re-runs the check (ready when it passes). "I sent it myself" takes the edited text. A hold about the recipient (competitor, directory, government) survives any edit. Quoted words and the client's own service names are no longer "AI jargon" (app and engine twin). Every refusal is logged with its reason and an `outreach.refused` audit event. | 93ec57cb, e858c619, f58b0ad6, ef77437e |
+| **BL-B: the Link Builder** (engine) | Signs with `{{sender}}`; old held drafts are migrated and re-checked each run, and re-queued when the facts change. Directory rows and gap sites that link to 2+ rivals but not to us become **"do it yourself" to-dos** (free profile claim or list inclusion, with the address and steps); "unknown" listings become "check and claim". **Lists that charge to be included are refused as selling links.** Resource pages must link out to 3+ sites and cannot be news or product pages; farms never become prospects; pages AI already cites go first (up to 1.5x). Funnel per tactic and a plain "why nothing went out" line in the report and callback; one ops alert when 3 weekly runs in a row produce no approvable pitch. | e71695ed, 5694cead |
+| **BL-C: the ledger tells the truth** (engine + Backlinks page) | A linking page that redirects to another site is "redirected away" (a miss toward lost); a row with no source page is "unverified", never live; the rel read on the page wins over the index; sold-link adverts are labelled spam. **Real linking sites** next to the raw count in the snapshot, callback, report and app. Page checks by priority every run (won, pitched, best, then the oldest unread real rows; light-run budget 60 to 120 free page reads). Alerts when a won or best link is lost, turns nofollow / sponsored / ugc, gets noindex or redirects away. GDELT reads "unavailable this run" instead of zero; a refused Bing key reads "our Bing access failed" and raises one ops alert a day; Common Crawl is left out of the report while it has no data. | 77434013, cbee4c5a, 08600471 |
+| **BL-D: funnel reporting** (app) | One funnel rule (`app/shared/src/link-funnel.ts`) per tactic, shown on the Link building page with the one reason it stops ("12 pitches wait for your edit"); the "Do it yourself" list; two recommendations (`links:edit`, `links:todo`); marketing capability text and changelog 4.25; a tutorials backlog row (video-skills repo, committed locally, not pushed). | 92fa51b4, 8b25387b |
+| Audit, research, review queue, dry runs | `BACKLINK_AUDIT/`, `app/scripts/dryrun/link_dryrun.ts`, `n8n/seo-agent/dryrun/link_engine_dryrun.js` | d397efe4 ... 8527c6ff |
+
+**The AEO / SEO / GEO engine was not changed.** The outreach and link kits are inlined into the AI Growth, AI ranking and main workflows,
+so those generated files changed size. I checked the kit functions those nodes call (`accredited`, `badHost`, `homepageOnly`, `isGov`,
+`sellsSame`, `placementVet`): none changed. The packages changed only `sellSignals` and the resource-page test, which only Link Builder
+nodes call, and added new functions. The full harness (every engine scenario) passes as on `main`.
+
+**Results** (details in [05_test_run.md](05_test_run.md)): on the 19 pitches written in production, the ones a client can approve went
+from **3 to 8**; the other 11 wait for a real fact only the client has, which they can now type in and save. devaicon.com gets 13 new
+"do it yourself" to-dos, techand.ai 2. The ledger now reports **4** real linking sites for devaicon.com (was 1,328 "live") and **5** for
+techand.ai (was 50). Engine harness **21,670 passed, 1 failed** (the same date-window test that fails on `main`; baseline 21,543 / 2).
+App: typecheck clean; web 648 passed; shared 2,149 passed plus one timing test that passes alone; server 2,507 passed plus one test that
+already fails on `main`.
+
+REVIEW_SECTION
+
+## 5. What needs your approval
+
+1. **Merge and deploy** `backlinks-upgrade` (PR to `main`). Deploy order as usual: backup, API, web (Vercel via `main`), then the engine
+   with `deploy/gcp/deploy_engine.py --apply` after merging `origin/main` and a node diff against production. The engine deploy adds two
+   Data Table columns (`seo_backlink_snapshots.real_domains`, `link_alerts_json`) through `sync_tables.py`. The main workflow is now
+   15.47 MB against the 15.5 MB build guard (it inlines the link kits): the next engine change that grows it will need the guard raised or
+   the kits trimmed.
+2. **Push the rotated Bing Webmaster key to production** (it was rotated locally on 2026-11-28; production still answers `InvalidApiKey`).
+   Free. Then one free `GetUserSites` check.
+3. **The review queue** ([review_queue/](review_queue/)): 74 opportunities, every one "to review". Approve, reject or hand to the clients.
+   Two costs are flagged there for you: P@SHA and Dubai Chamber memberships. techand's Microsoft partner status and its UAE e-invoicing
+   accreditation (a 90-working-day process) need the client first.
+4. **After deploy, in the app:** each client sets a sender name on its mailbox (company settings, Mailboxes), then approves the 8 ready
+   pitches and fills the 11 owner facts. The first real send is your call (techand.ai or devaicon.com, a handful of pitches).
+5. **Two doubtful to-dos** the new routing produces for devaicon.com: sap.com and brandmentions.pk. A person decides every to-do, but you
+   may want them rejected once.
+6. **Disavow: submit nothing.** No manual action is known; 563 domains would only matter if one appeared. The list is commented out.
+7. **Optional paid or account items**, none needed for the fixes above:
+   - Journalist platforms: Qwoted, Featured, Help a B2B Writer (free tiers exist; accounts in the client's name; then forward their
+     daily digest to the connected mailbox, which the Link Builder already reads as "digest").
+   - Common Crawl graph on the VM: free data, but it streams about 11 GB a month and needs CPU / disk on the e2-medium; decide whether to
+     turn `SEO_LINKGRAPH` on.
+   - A paid backlink index with better coverage than DataForSEO (for example an Ahrefs API plan; price not checked in this work). Not
+     recommended yet: the problem was never coverage.
+8. **Tutorials backlog row** in the video-skills repo is committed locally, not pushed.
+
+## 6. Next steps and the metrics for 30 / 60 / 90 days
+
+The funnel the app now shows is the scoreboard. Per site:
+
+| By | Target | How to read it |
+|---|---|---|
+| **Day 30** | Every pitch in the review queue decided; 15-30 pitches sent; 5-10 directory / partner profiles claimed (Open edX marketplace, Microsoft partner finder, Clutch, GoodFirms, Crunchbase); 2-4 of them live; the Link building funnel shows no stage stuck for a week; zero "why nothing went out" lines caused by us | Sent > 0 is the first real proof the pipeline works |
+| **Day 60** | 40-60 pitches sent; reply rate measured (expect 3-10%); 2-5 links won from outreach and list inclusions; 1 linkable asset per site live (techand: an e-invoicing readiness checker or penalty table; devaicon: an Open edX hosting cost calculator); journalist answers sent within the hour on 2+ requests | Calibrate: drop tactics with 0 replies after 20 sends |
+| **Day 90** | 6-12 real linking sites added per site (from 4-5 today), all verified live and dofollow on the page; cost per won link known (target under $50 in tool cost); first impact readings against the control group ("likely helped" or "can't tell"); AI answers naming the client on at least one list we joined | Real linking sites, not raw counts, is the headline number |
+
+Next build steps, in order: (1) feed outcomes back into scoring once 50+ pitches are sent (reply and win rate by tactic and angle);
+(2) brand mentions per month next to links in the report (the strongest correlate of AI visibility); (3) read journalist-platform digests
+from the mailbox automatically, with a one-hour alert; (4) cost per won link in the report.
