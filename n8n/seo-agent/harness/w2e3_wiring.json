@@ -5478,6 +5478,20 @@
     "operation": "update",
     "table": "seo_ops_alerts"
    },
+   "Save LB Alert": {
+    "filters": {
+     "conditions": [
+      {
+       "condition": "eq",
+       "keyName": "alert_key",
+       "keyValue": "={{ $json.alert_key }}"
+      }
+     ]
+    },
+    "mapping": "autoMapInputData",
+    "operation": "upsert",
+    "table": "seo_ops_alerts"
+   },
    "Save LB Cache": {
     "filters": {
      "conditions": [

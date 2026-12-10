@@ -40,7 +40,7 @@ inputs.forEach((job, i) => {
       steps: v.steps.map((x, k) => ({ step: k, wait_days: waits[k], subject: k === 0 ? x.subject : '', body: x.body })) });
   }
   const writer_skip = (res.skip || []).map(sk => { const j = (job.jobs || []).find(x => x.n === Number(sk.n)); return j ? { n: j.n, prospect_domain: j.prospect_domain, type: j.type, reason: clean(sk.reason, 200) } : null; }).filter(Boolean);
-  out.push({ json: { site_id: job.site_id, domain: job.domain, verdicts, writer_skip, checked: verdicts.length, held: verdicts.filter(v => !v.ok).length,
+  out.push({ json: { site_id: job.site_id, domain: job.domain, facts_key: job.facts_key || '', verdicts, writer_skip, checked: verdicts.length, held: verdicts.filter(v => !v.ok).length,
     writer_error: o && o.error ? String(o.error.message || o.error).slice(0, 200) : '' } });
 });
 return out.length ? out : [{ json: { skip: true } }];

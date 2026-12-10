@@ -15504,7 +15504,7 @@ def _tr28d_checks():
     pr = open(os.path.join(HERE0, 'v5', 'prompts', 'answer_analyst.txt'), encoding='utf-8').read()
     assert 'services it does not list' not in pr and 'simply missing from the facts is unknown, never wrong' in pr, 'section 217: the Answer Analyst calls a service missing from the facts wrong'
     assert 'services: SM.services(site_model).slice(0, 30), business_facts:' in _rd0('code/AI_Plan.js'), 'section 217: the analyst sheet cuts the services at 20'
-    assert "p.services.slice(0, 30).join(', ')" in _rd0('code/LB_Writer_Input.js'), 'section 217: the outreach writer sees only the first 8 services'
+    assert "x.services.slice(0, 30).join(', ')" in _rd0('code/_lb_voice.js') and 'LBV.facts(p)' in _rd0('code/LB_Writer_Input.js'), 'section 217: the outreach writer sees only the first 8 services'   # BL-B: the facts live in _lb_voice.js (LBV)
     cq = code('Content QA')
     assert "const napClash = !!(phoneIso && PA.country_code" in cq and "...(napClash ? {} : { addressCountry:" in cq, 'section 217: the LocalBusiness schema prints a country its phone contradicts'
     _sz217 = os.path.getsize(os.path.join(HERE0, 'workflows', 'SEO_Agent_v4.json'))
@@ -15530,7 +15530,7 @@ _tr28k_checks()
 def _tr28g_checks():
     import json as _j220
     ok_src, lk_src = _rd0('code/_outreach_kit.js'), _rd0('code/_link_kit.js')
-    assert 'personNote, text, ent, attr,' in lk_src and 'cleanHref, webUrl, topicPhrase, brandIn, proseQuote, uniqContacts, RESOURCE_RE, isResourcePage };' in ok_src, 'section 220: the kits do not export the TR28-G rules'
+    assert 'personNote, text, ent, attr,' in lk_src and 'cleanHref, webUrl, topicPhrase, brandIn, proseQuote, uniqContacts, RESOURCE_RE, isResourcePage, ' in ok_src, 'section 220: the kits do not export the TR28-G rules'
     for f, needle in (('SEO_Agent_Link_Builder.json', 'OK.webUrl(href)'), ('SEO_Agent_Link_Builder.json', 'OK.proseQuote(s)'), ('SEO_Agent_Link_Builder.json', 'const clean = (t, n) => LK.ent(t)'),
                       ('SEO_Agent_Backlink_Monitor.json', 'OK.brandIn(v.context, brandNames, p.domain)')):
         assert needle in open(os.path.join(HERE0, 'workflows', f), encoding='utf-8').read().replace('\\"', '"'), 'section 220: ' + f + ' lacks ' + needle

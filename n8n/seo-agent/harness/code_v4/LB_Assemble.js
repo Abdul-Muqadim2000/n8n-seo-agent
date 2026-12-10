@@ -13,6 +13,62 @@
 // G12 (2026-10-13, FIX_PLAN): the control-group comparison that read what a won link did now also reads what a page CHANGE did
 // (section 5b). One implementation (CT, v5/code/_change_test.js), one set of graded verdicts, the same table (seo_link_impact, with a
 // `kind` column: link | page_change). Nothing in it ever says a change caused a move.
+// ---- JOBT: a placeholder author job title is no job title (F-29, production review 2026-11-12; build section 189) ----
+// An author job title of "User" was accepted and printed on every byline ("Name, User"), in the Person schema and in the author box. The
+// web app now refuses such a title; profile rows stored before that still carry it, so every engine node that PRINTS a job title reads it
+// through JOBT.real: a placeholder is '' (the line is left out), never printed. The placeholders are only these words, whole, case and
+// spacing aside: "User", "N/A", "-", "none", "test", "job title", "title" ("Owner", "Administrator", "Tester" are real titles). The content
+// readiness rule (_readiness.js, word for word app/shared/src/readiness.ts) is not changed. Inlined by build_v4.py / build_monitors.py
+// (marker JOB_TITLE in a block comment). Pure.
+const JOBT = (() => {
+  const LIST = ['user', 'n/a', '-', 'none', 'test', 'job title', 'title'];
+  const SET = new Set(LIST);
+  const norm = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase();
+  /** true for a job title that is not one; an empty title is missing, not a placeholder */
+  const isPlaceholder = (v) => SET.has(norm(v));
+  /** the job title to print: '' for a placeholder, else the title with its spacing collapsed */
+  const real = (v) => (isPlaceholder(v) ? '' : String(v == null ? '' : v).replace(/\s+/g, ' ').trim());
+  return { isPlaceholder, real, LIST };
+})();
+// ---- LBV: what a pitch may say and who signs it (the Link Builder's voice; BL-B 2026-12-10, contract 1 "SENDER SLOT") ----
+// One copy for LB Writer Input (the writer's facts and signature) and LB Rows (stored held drafts re-checked under today's rules), so the
+// re-check uses exactly the facts and the signature a new draft would get. Inlined by build_monitors.py (marker LB_VOICE in a block comment).
+// Needs JOBT (_job_title.js) inlined before it.
+// The signature: a pitch is signed by a PERSON. When the business profile names no person (an author that is the business, the domain, a
+// team or a placeholder), the engine signs with the literal slot {{sender}} ("{{sender}}, Devaicon"): the web app fills it from the chosen
+// mailbox's own name before its send-time gate, and both draft gates treat {{sender}} as a slot, not a bracket. "[Your name]" (the old
+// signature) held every pitch of four weeks in production (12 of 12): the sender is the mailbox, not the profile.
+const LBV = (() => {
+  const SENDER = '{{sender}}';
+  const LEGACY = '[Your name]';
+  const nrm = (x) => String(x || '').toLowerCase().replace(/&amp;/g, '&').replace(/[^a-z0-9&]+/g, ' ').trim();
+  const business = (p) => (p && p.brand_known ? p.brand : '[Confirm: the business name]');
+  // p: the LB Plan item of the site
+  const facts = (p) => { const x = p || {}; const pr = x.profile || {}; const b = business(x);
+    return ['Business: ' + b + ' (' + x.domain + ')' + (pr.business_type ? ', ' + pr.business_type : ''), (x.topics || []).length ? 'Topics: ' + x.topics.join(', ') : '',
+      (x.services || []).length ? 'What it sells: ' + x.services.slice(0, 30).join(', ') : '',   // TR28-D H16: the first 8 left out devaicon's Open edX services
+      pr.city || pr.country_code ? 'Based in: ' + [pr.city, pr.region, pr.country_code].filter(Boolean).join(', ') : '',
+      x.accreditation ? 'Accreditation on file: ' + x.accreditation : '',   // nothing on file -> the word does not appear at all: the draft gate checks every claim against these facts
+      x.brand_known ? '' : 'The business name is not on file: write [Confirm: the business name], never the website address',
+      (x.competitors || []).length ? 'Competitors (never praise or attack them): ' + x.competitors.join(', ') : ''].filter(Boolean).join('\n'); };
+  // CR17-E (section 195): a name that is the business, the domain or a team / department is not a person
+  const person = (p) => { const x = p || {}; const pr = x.profile || {}; const a = String(pr.author_name || '').trim(); if (!a) return '';
+    let rest = ' ' + nrm(a) + ' '; for (const b of [x.brand_known ? x.brand : '', x.domain, String(x.domain || '').split('.')[0]]) { const nb = nrm(b); if (nb) rest = rest.split(' ' + nb + ' ').join(' '); }
+    rest = rest.replace(/\b(team|teams|technical|tech|support|sales|marketing|admin|administrator|staff|company|group|office|department|dept|editorial|content|the|and|of|ltd|llc|inc|fze|fzco|fz|llp|pvt|private|limited|co|corp|user|owner|info|contact)\b/g, ' ').trim();
+    return rest && nrm(a) !== nrm(business(x)) ? a : ''; };
+  const signer = (p) => { const x = p || {}; const pr = x.profile || {}; const who = person(x);
+    return who ? who + (JOBT.real(pr.author_job_title) ? ', ' + JOBT.real(pr.author_job_title) : '') + ', ' + business(x) : SENDER + ', ' + business(x); };
+  // a stored draft signed with the old "[Your name]" gets the slot (exact text only; nothing else in the draft changes)
+  const migrate = (t) => String(t == null ? '' : t).split(LEGACY).join(SENDER);
+  // the holds a stored needs_edit row carries ("held for your edit: needs you: [Your name]; needs you: [Owner: …]")
+  const holdsOf = (fitReason) => String(fitReason || '').replace(/^held for your edit:\s*/i, '').split(/;\s+/).map(s => s.trim()).filter(Boolean);
+  const senderHold = (h) => /^needs you:\s*\[\s*your name\s*\]$/i.test(String(h || '').trim());
+  const bracketHold = (h) => /^needs you:\s*\[/i.test(String(h || '').trim());
+  // the fingerprint of what a draft may say: when it changes (the profile or the facts were edited), a draft held only for brackets is
+  // written again from the new facts
+  const factsKey = (p) => { const s = facts(p) + '|' + signer(p); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+  return { SENDER, LEGACY, business, facts, person, signer, migrate, holdsOf, senderHold, bracketHold, factsKey };
+})();
 // ---- link kit (v4.10, inlined by build_monitors.py): reads a fetched page the way a link checker does — the links to a site with their rel,
 // anchor and placement, page facts (noindex, canonical, outbound links, language) and contact e-mails. Regex only: the n8n sandbox has no URL
 // constructor and no DOM. Hosts are compared without "www." (crawls report www. URLs while canonicals often use the bare host).
@@ -1106,7 +1162,7 @@ const OK = (() => {
   const OFF_TOPIC = 0.25;   // gap / competitor / resource / broken prospects below this topic match are not pitched (live 2026-10-11: Navan, Stripe, WEF from the Common Crawl gap)
   const contactForm = (html, url) => /<form\b[\s\S]{0,4000}?<textarea\b/i.test(String(html || '')) && /contact|enquir|inquir|get-in-touch|reach|write-for-us|contribute/i.test(String(url || '')) ? url : '';
   // signs a site sells links or is a link farm (Google: "sites used for the purpose of passing outgoing links"; research 2026-10-10)
-  function sellSignals(html, facts) {
+  function sellSignals(html, facts, o) {
     const t = LK.text(html).toLowerCase().slice(0, 60000); const r = [];
     if (/(sponsored|guest) post[^.]{0,80}(\$|usd|eur|£|price|pricing|rate card|fee)|(\$|usd)\s?\d+[^.]{0,40}(per|a) (post|article|link)|dofollow (link|backlink)s? (guaranteed|included)|buy (a )?(guest post|backlink)|link insertion/.test(t)) r.push('sells posts or links');
     // LIVE1 (2026-11-07): read without the choices of a form's drop-down (<select>): code-brew.ae, a software firm, was refused as gambling
@@ -1115,7 +1171,33 @@ const OK = (() => {
     if (/\b(casino|betting|sportsbook|cbd oil|essay writing|payday loan|escort|replica watches)\b/.test(tg)) r.push('gambling / CBD / essay-mill topics');
     if (facts && facts.outbound_domains > 150) r.push(facts.outbound_domains + ' different sites linked from one page');
     if (/(write for us|guest post|sponsored post|contribute)[^.]{0,150}(\$\s?\d|usd\s?\d|€\s?\d|£\s?\d|\bfee\b|\bpaid\b|\bpricing\b)|(\$\s?\d+|\bfee\b)[^.]{0,80}(guest post|sponsored post|write for us)/.test(t)) r.push('paid guest posts');   // a price next to the offer (S30: "with prices and setup time" on an ordinary list page)
+    const pay = paysToList(html, o); if (pay && !r.length) r.push(pay);   // BL-B: a list that charges companies to be on it (Google's link-spam policy)
     return r; }
+  // BL-B (2026-12-10, orchestrator: dubaitop10.ae passed every draft check, but such "top 10" sites charge to list a company): a list page
+  // that charges for inclusion is a paid link. Signals, any one: a paid / featured listing offered for money; "get listed" / "list your
+  // company" next to a price (AED, USD, $, per year, /month); a link from the list page to its "get listed" / "list your company" / listing
+  // pricing page (never a bare "get listed": the big directories list for free); an "advertise" or "pricing" link only when the site itself is a list site (its name says top / best / list / directory),
+  // because ordinary news sites carry "Advertise with us" in every footer. Only list pages are judged (a news story or a blog post is not).
+  const LIST_SITE_RE = /(top|best)\d|\d(best|top)|^(top|best)[a-z]|(directory|directories|listings?|rankings?|toplist)/;
+  const OFFER_RE = /\b(get (?:your (?:company|business|firm|agency) )?listed|list your (?:company|business|firm|agency|brand)|add your (?:company|business|firm|agency|listing)|submit your (?:company|business|firm|agency|listing)|featured (?:listing|spot|placement)|claim (?:a|your) (?:featured |top )?(?:spot|position))\b/i;
+  const PRICE_RE = /(\$|usd|aed|€|£|pkr|sar|eur)\s?\d|\d[\d,.]*\s?(aed|usd|dirhams?|pkr|sar|eur)\b|\bper (year|month|annum)\b|\/\s?(year|yr|month|mo)\b|\b(annual|yearly|monthly) (fee|plan|package)\b/i;
+  function paysToList(html, o) {
+    const h = String(html || ''); if (!h) return '';
+    const x = o || {}; const title = String(x.title || (h.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '').replace(/\s+/g, ' ').trim(); const url = String(x.url || '');
+    const t = LK.text(h).slice(0, 60000);
+    const why = 'sells posts or links: a list that charges companies to be on it (a paid link breaks Google\'s rules)';
+    const listed = isRoundup({ title, url }) || /\b(top|best)\s+\d+\b|\b\d+\s+(best|top)\b/i.test(title);
+    if (!listed) return '';
+    if (PAID_LISTING_RE.test(t)) return why;
+    for (const m of t.matchAll(new RegExp(OFFER_RE.source, 'gi'))) { const win = t.slice(Math.max(0, m.index - 140), m.index + m[0].length + 140); if (PRICE_RE.test(win)) return why; }
+    const dom = String(x.domain || ((url.match(/^https?:\/\/([^\/?#]+)/i) || [])[1] || '')).toLowerCase().replace(/^www\./, '');
+    const listSite = LIST_SITE_RE.test(dom.split('.')[0] || '');
+    for (const a of h.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+      const href = ((a[1].match(/\bhref\s*=\s*["']?([^"'\s>]+)/i) || [])[1] || '').toLowerCase(); const txt = LK.text(a[2]).toLowerCase().trim();
+      if (/(featured-?listing|listing-?(pricing|plans?|packages?|fees?)|(pricing|plans?|packages?)-?(for-?)?listing)/.test(href) || /\b(featured listing|listing (plans?|packages?|pricing|fees?))\b/.test(txt)) return why;   // a free "get listed" link alone is not paid (Clutch, G2)
+      if (listSite && (/\/(advertise|advertising|advertise-with-us|pricing|plans|packages|sponsor(ship)?)(\/|$|\?|#|\.html?)/.test(href) || /^(advertise( with us)?|pricing|our packages|sponsorship)$/.test(txt))) return why;
+    }
+    return ''; }
   // the recipient's country from the top-level domain (else the site's own market) — for the consent rules the app applies
   const CC = { de: 'DE', at: 'AT', ch: 'CH', fr: 'FR', uk: 'GB', ie: 'IE', es: 'ES', it: 'IT', nl: 'NL', be: 'BE', se: 'SE', no: 'NO', dk: 'DK', fi: 'FI', pl: 'PL', pt: 'PT', cz: 'CZ', gr: 'GR', ro: 'RO', hu: 'HU',
     ae: 'AE', sa: 'SA', qa: 'QA', kw: 'KW', bh: 'BH', om: 'OM', eg: 'EG', jo: 'JO', in: 'IN', pk: 'PK', sg: 'SG', my: 'MY', au: 'AU', nz: 'NZ', ca: 'CA', us: 'US', za: 'ZA', ng: 'NG', ke: 'KE', br: 'BR', mx: 'MX', jp: 'JP', cn: 'CN', tr: 'TR' };
@@ -1533,11 +1615,740 @@ const OK = (() => {
     return caps / w.length < 0.45 && !(turns >= 2 && pairs >= 2); };   // menu items run together: "with ease Finance Tools Empower"
   // M31: a resource page names itself one (a links / resources / tools / reading list page, a guide or a list)
   const RESOURCE_RE = /\b(resources?|useful links|links|directory|tools|toolkit|reading list|further reading|bibliograph\w*|recommended|guides?|lists?|top \d+|best|vs\.?|versus|compar\w+)\b/i;
-  const isResourcePage = (title, url, text, outbound, blocked) => RESOURCE_RE.test(String(title || '') + ' ' + String(url || '')) || /\b(resource list|useful links|further reading|reading list|recommended (?:reading|resources|tools))\b/i.test(String(text || '').slice(0, 20000)) || (!blocked && Number(outbound) >= 8);
+  // BL-B (2026-12-10, P2-12): a resource page is a page that LINKS OUT to several third-party sites and calls itself a list / resources /
+  // guide. Production exec 24354: a news item ("Electra Announces Key Leadership Appointments", timesofdubai.ae) passed on its 8+ outbound
+  // links alone (ads, social, sister titles), and two vendor product pages passed on their titles. Now: at least RESOURCE_MIN_OUT other sites
+  // linked, never a news announcement, never a vendor's product / pricing page.
+  const RESOURCE_MIN_OUT = 3;
+  const NEWS_RE = /\b(announces?|announced|announcement|appoints?|appointed|appointments?|press release|acquires?|acquisition of|earnings|quarterly results|final results|succession|joins as|steps down|names new|launches|unveils?)\b/i;
+  const NEWS_PATH = /\/(?:news|press|press-releases?|newsroom|media-centre|media-center|pr)\/(?:\d{4}\/)?/i;
+  const PRODUCT_RE = /\b(pricing|price list|plans and pricing|free trial|request a demo|book a demo|buy now|add to cart|download now|product tour|features and benefits|datasheet|data sheet)\b/i;
+  const PRODUCT_TITLE = /\b(software|platform|solution|app|suite|edition|module|add-?on|plugin)\b\s*(?:[|–—-]|$)/i;
+  const isNewsItem = (title, url) => NEWS_RE.test(String(title || '')) || (NEWS_PATH.test(String(url || '').replace(/^https?:\/\/[^\/]+/i, '')) && !RESOURCE_RE.test(String(title || '')));
+  const isProductPage = (title, url, text) => PRODUCT_RE.test(String(title || '') + ' ' + String(url || '')) || (PRODUCT_TITLE.test(String(title || '')) && !RESOURCE_RE.test(String(title || '')))
+    || (PRODUCT_RE.test(String(text || '').slice(0, 4000)) && !RESOURCE_RE.test(String(title || '')));
+  const isResourcePage = (title, url, text, outbound, blocked) => !blocked && Number(outbound) >= RESOURCE_MIN_OUT && !isNewsItem(title, url) && !isProductPage(title, url, text)
+    && (RESOURCE_RE.test(String(title || '') + ' ' + String(url || '')) || /\b(resource list|useful links|further reading|reading list|recommended (?:reading|resources|tools))\b/i.test(String(text || '').slice(0, 20000)) || Number(outbound) >= 8);
+  // BL-B (research 2D): a prospect AI answers already cite for the site's questions is worth more than one nobody reads ("AI cites this
+  // review 4x", "Cited 3x in AI answers"): the citations multiply its place in the writer's queue, up to 1.5x. A tie-breaker, never a pass.
+  const aiCitations = (detail) => { const m = String(detail || '').match(/\b(?:cites? this[^0-9]{0,40}|cited\s+)(\d{1,4})\s*x\b/i); return m ? Number(m[1]) || 0 : 0; };
+  const aiBoost = (origin, detail) => { if (!/^ai_/.test(String(origin || ''))) return 1; const n = aiCitations(detail); return n ? 1 + Math.min(0.5, 0.1 * n) : 1; };
+  // ---- BL-B (2026-12-10, contract 2): directories and listings are the client's own to-dos, never "not a fit" ----------------------
+  // Production 2026-12-10: 11 outreach rows refused as "a directory ... add yourself to it instead" and 6 link-gap sites that link to 2 or 3
+  // competitors but not to us (topsoftwarecompanies.co, techreviewer.co, appdevelopmentcompanies.co, topdevelopers.co, hiredeveloper.ae,
+  // partnerbase.com) were left out, so nobody was ever asked to claim or submit the free profile. A directory / "top companies" list /
+  // company-profile site is a to-do (status `todo`) with its address and plain steps. A paid placement is never one: a page that shows a
+  // price, a "sponsored" or "featured" paid slot next to the listing stays refused.
+  const DIR_LABEL = /(directory|directories|listings?|reviews|reviewer|ratings|firms|companies|agencies|vendors)$|^partners?base$|^(top|best)[a-z]*(companies|firms|agencies|developers|vendors|partners)|^hire(developers?|devs?|talent|coders?|programmers?)/;
+  const DIR_TITLE = /\b(directory|marketplace|company profiles?|business listings?|find (?:a|the) (?:partner|provider|company|developer|agency))\b|\b(?:top|best|leading)\s+(?:\d+\s+)?[\w\s&.,-]{0,50}?\b(?:companies|firms|agencies|providers|developers|vendors|partners|consultants)\b|\bhire (?:top |the best )?(?:remote )?(?:developers?|talent|programmers?)\b/i;
+  /** OK.isDirectorySite(domain, title, url) -> '' or the kind ('directory' | 'list' | 'profile'): a place where companies are listed */
+  function isDirectorySite(domain, title, url) {
+    const d = domOf(domain); if (!d) return '';
+    const r = (typeof CMP === 'object' && CMP && CMP.role) ? CMP.role(d, {}) : null;
+    if (r && r.role === 'listing') return 'directory';
+    const lab = (LK.regDomain(d) || d).split('.')[0].replace(/[^a-z0-9]/g, '');
+    if (DIR_LABEL.test(lab)) return 'directory';
+    if (DIR_TITLE.test(String(title || ''))) return /\b(top|best|leading)\b/i.test(String(title || '')) ? 'list' : 'directory';
+    if (typeof CMP === 'object' && CMP && CMP.partnerDirectory && CMP.partnerDirectory(url || '')) return 'directory';
+    return '';
+  }
+  /** the competitors a link-gap prospect links to, read from its stored detail ("Links to a.com, b.com (16 links), not to you") */
+  const gapCompetitors = (detail) => { const m = String(detail || '').match(/links to ([^()]+?)\s*(?:\(\d[\d,]* links?\))?,?\s*not to you/i); if (!m) return [];
+    return [...new Set(m[1].split(/\s*,\s*|\s+and\s+/).map(x => domOf(x)).filter(x => /\./.test(x)))]; };
+  // a paid placement next to the listing: a price, a "sponsored" / "featured" / "premium" listing or a pay-to-be-listed offer
+  const PAID_LISTING_RE = /\b(sponsored|featured|premium|paid|promoted|boost(?:ed)?)\s+(listing|placement|profile|spot|position|slot)s?\b[^.]{0,100}(\$|usd|eur|€|£|aed|pkr|\bprice\b|per month|\/mo\b|a month|per year)|(\$|usd|aed|€|£)\s?\d[\d,.]*[^.]{0,60}\b(listing|placement|to be listed|to get listed|featured)\b|\bpay(?:ment)? (?:to|for) (?:be|get) listed\b|\blisting fee\b/i;
+  const paidPlacement = (html) => { const t = String(html || ''); if (!t) return ''; const x = LK.text(t).slice(0, 60000); return PAID_LISTING_RE.test(x) ? 'a paid placement: the page offers listings for money, and we never pay for a link' : ''; };
+  const SELLS_WHY_RE = /sells posts or links|paid guest posts|paid placement|offers links|link-farm|spam score|gambling|essay-mill|press-release wire|different sites linked from one page/i;
+  /** the plain steps of a to-do (claim / submit a free profile, or ask a list to include you through its own form) */
+  function todoSteps(kind, o) {
+    const x = o || {}; const url = String(x.url || '').trim() || ('https://' + domOf(x.domain) + '/'); const brand = String(x.brand || '').trim() || 'your business';
+    const where = domOf(x.domain) || url;
+    const steps = kind === 'list'
+      ? ['Open ' + url + ' and look for how companies are added (a "submit", "get listed" or contact form on the site).',
+        'Ask to be included with the facts a reader needs: what ' + brand + ' does, for whom and where.',
+        'Use the free route only. If they ask for money to list you, leave it.']
+      : ['Open ' + url + ' and search for ' + brand + '.',
+        'If a profile is there, claim it and add your website, services and location. If not, create a free profile.',
+        'Use the free listing only. If a paid or "featured" slot is the only way in, leave it.'];
+    return { url, where, steps, text: (kind === 'list' ? 'Ask ' + where + ' to include you: ' : 'Claim or submit your free profile on ' + where + ': ') + steps.join(' ') };
+  }
   // L22: one contact per address (the same address read on the article, /contact and /about was three contacts)
   const uniqContacts = (list) => { const seen = new Set(); return (list || []).filter(c => { const e = String(c && c.email || '').toLowerCase().trim(); if (!e || seen.has(e)) return false; seen.add(e); return true; }); };
   return { OFF_TOPIC, TOPIC_FLOOR, TOPIC_FLOOR_TYPES, MIN_RANK, lowAuthority, reasonCode, DOMAIN_CODES, requalify, domainVerdicts, PLATFORM_WHY, NO_PAGE, anchorText, stripBrand, isGov, words, stem, fit, contactsIn, placementVet, PLATFORM, rankContacts, authorUrl, contactForm, sellSignals, countryOf, pickTarget, kindOf,
-    badHost, isHomeUrl, homepageOnly, accreditedList, accredited, sellsSame, competitorCheck, siteOffer, rivalOf, isRoundup, LIST_TYPES, namesUs, nameRe, MIN_NAME_RUN, noPitch, gapTopic, SELLWORD, cleanHref, webUrl, topicPhrase, brandIn, proseQuote, uniqContacts, RESOURCE_RE, isResourcePage };
+    badHost, isHomeUrl, homepageOnly, accreditedList, accredited, sellsSame, competitorCheck, siteOffer, rivalOf, isRoundup, LIST_TYPES, namesUs, nameRe, MIN_NAME_RUN, noPitch, gapTopic, SELLWORD, cleanHref, webUrl, topicPhrase, brandIn, proseQuote, uniqContacts, RESOURCE_RE, isResourcePage, isDirectorySite, gapCompetitors, paidPlacement, PAID_LISTING_RE, SELLS_WHY_RE, todoSteps, isNewsItem, isProductPage, RESOURCE_MIN_OUT, aiCitations, aiBoost, paysToList };
+})();
+
+// ---- claims kit (D14, 2026-10-11; inlined by build_monitors.py): statements about the business that only the owner can vouch for. With no
+// facts on file the Reply Reader's suggested answer invented "we're not directly accredited by the Ministry, but we work with accredited
+// providers" (live 2026-10-11). A sentence that claims an accreditation, certification, partnership, licence, registration, approval, award,
+// membership, founding year, location, age, size, client count, percentage or price is kept only when the facts on file carry the same word
+// stem (or the same number); otherwise it is wrapped in [Owner: confirm — …] and the answer needs the owner. One list for every draft
+// (CL.CLAIM_RE; L2 reuses it for the outreach sequences). Regex only, no model.
+const CL = (() => {
+  const CLAIM_RE = /\b(?:accredit\w*|certif\w*|iso[ -]?\d{4,5}|partner\w*|authori[sz]ed|licen[cs]ed|registered|approved|award\w*|member(?:s|ship)? of|founded|since \d{4}|headquarter\w*|based in|offices? in|\d[\d,.]*\+? ?(?:years?|yrs|clients?|customers?|projects?|companies|countries|employees|staff|users|installations?|implementations?)|\d[\d,.]*\s?%|(?:aed|usd|eur|gbp|sar|inr|\$|€|£)\s?\d[\d,.]*|\d[\d,.]*\s?(?:aed|usd|eur|gbp|sar|dirhams?|dollars?)|pric(?:e|es|ed|ing)|fees?|free of charge|no charge|discount\w*)\b/gi;
+  const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9%$€£]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // the piece of a claim that the facts must carry: its number, else the first word's stem (7 letters: "accredited" → "accredi", "authorised" / "authorized" → "authori")
+  const keyOf = (m) => { const x = norm(m); const num = x.match(/\d[\d,.]*/); if (num) return num[0].replace(/[,.]+$/, '');
+    const w = x.split(' ')[0]; const st = w.replace(/(ations?|ation|ings?|ed|es|s|ship|ships)$/, ''); return (st.length >= 5 ? st : w).slice(0, 7); };
+  // L2 (2026-10-11): a claim is only ours when the sentence speaks about us -- "the date it was approved" on their own list says nothing
+  // about our business. The outreach draft gate passes { ours: true, brand }, so a sentence about the prospect's page is left alone; the
+  // Reply Reader checks every sentence (its whole answer is about us).
+  const OURS_RE = /\b(we|we.?re|we.?ve|our|ours|us|i|i.?m|i.?ve|my)\b/i;
+  // text: a draft; facts: what we know (any string); opts.skip: a string that is never a claim (the signature); opts.ours / opts.brand:
+  // see above. Returns the text with every unsupported claim sentence wrapped and the list of what was wrapped.
+  function check(text, facts, opts = {}) {
+    const t = String(text || ''); if (!t.trim()) return { text: t, flags: [] };
+    const F = norm(facts); const body = opts.skip ? t.split(String(opts.skip)).join(' ') : t;
+    const flags = []; let out = t;
+    for (const s0 of body.split(/(?<=[.!?])\s+|\n+/)) { const s = s0.trim(); if (s.length < 4 || /^\[[^\]]*\]$/.test(s)) continue;
+      if (opts.ours && !(OURS_RE.test(s) || (opts.brand && s.toLowerCase().includes(String(opts.brand).toLowerCase())))) continue;
+      let plain = s.replace(/\[[^\]]*\]/g, ' ').replace(/https?:\/\/\S+/g, ' ');   // a word in a URL is not a claim (our own slug says "accredited-service-providers")
+      if (opts.ours) plain = plain.replace(/["\u201c\u201d][^"\u201c\u201d]{3,200}["\u201c\u201d]/g, ' ');   // L2: words inside quotation marks are THEIR words (a pitch quotes their page title), never our claim
+      const bad = [...plain.matchAll(CLAIM_RE)].map(m => m[0]).filter(m => { const k = keyOf(m); return k && !F.includes(k); });
+      if (!bad.length) continue;
+      flags.push({ claim: bad[0], sentence: s.slice(0, 200) });
+      if (out.includes(s)) out = out.replace(s, '[Owner: confirm — ' + s + ']'); }
+    return { text: out, flags };
+  }
+  // ---- A-15 (2026-10-17, re-rating 2026-10-17): what a written PAGE says about the business's own terms and scope ----
+  // Live (exec 771, business facts and profile empty) the page told buyers "We charge for advice and delivery. Licences sit on a separate
+  // line of the quote, you can buy them through any channel …", "Some can, but Tech& does not [manage a complete office IT setup]" and
+  // "Tech& does not handle company formation" — none of it on any of the site's 33 pages, and the quality check listed none of it.
+  // CL.business(text, corpus, opts) reads every sentence that speaks about the business (we / our / us, or one of its names in
+  // opts.names) and holds three kinds of statement against `corpus` (the business facts, the profile, the site model and the site's own
+  // pages this run read):
+  //   * its commercial terms — what it charges, quotes, bills, licenses, guarantees, refunds, discounts, how it contracts or resells;
+  //   * its scope — what it does NOT do, NEVER or ONLY does ("Tech& does not handle company formation");
+  //   * its credentials — accreditation, certification, partnership, awards, founding year, a count of years / clients / staff.
+  // A statement is supported when ONE sentence of the corpus carries its trigger (the same number, the trigger's stem; for a scope
+  // statement, a negation) and at least half of its own content words. Anything else is returned as unsupported, with the sentence; the
+  // caller marks it [Confirm: …] for the owner. Sentences already holding a bracket are left alone (a note is never nested).
+  // The subject must be the business: "we …", "<name> …", "our <team / prices / quotes …>" — "configuration does not meet your needs" and
+  // "you can act on it with another partner" say nothing about it. Questions (a buyer's checklist) are never claims.
+  const BIZ_TERMS = /\b(?:charg(?:e|es|ed|ing)|quot(?:e|es|ed|ing)|bill(?:s|ed|ing)?|invoice (?:you|clients|customers)|pricing|priced|fixed[- ]price|flat[- ](?:fee|rate)|fees?|retainers?|contracts?|lock[- ]?in|refund\w*|money[- ]back|guarantee[sd]?|warrant(?:y|ies)|discount\w*|commissions?|mark-?ups?|resell(?:er|ers|s|ing)?|sells?|payment terms|free of charge|at no (?:extra )?cost|no (?:hidden )?(?:fees|charges|costs))\b/i;
+  const BIZ_CRED = /\b(?:accredit\w*|certified|certifications?|iso[ -]?\d{4,5}|(?:gold|silver|solutions|certified|official|premier|authori[sz]ed|preferred|cloud solution) partner(?:s|ship)?|partner of the year|award\w*|member(?:s|ship)? of|founded|since (?:19|20)\d\d|headquarter\w*|offices? in|\d[\d,.]*\+? ?(?:years?|yrs|clients?|customers?|projects?|employees|staff|consultants|engineers|implementations?))\b/i;
+  const BIZ_ADVICE = /\b(?:do|does|did|will|would|can|could)(?:\s+not|n['’]t)\s+(?:need|have to|recommend|suggest|advise|expect|know|mean|matter|depend|apply|require you|replace|guarantee you)\b/i;   // advice to the reader, not a statement of our scope
+  const OURS_PAGE = /\b(?:[Ww]e|[Ww]e['’](?:re|ve|ll|d)|[Oo]ur|[Oo]urs|us)\b/;
+  const escR = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const STOPW = new Set('the a an and or of for to in on with by at from as is are was were be been it its this that these those you your they them their there here can could will would should may might must do does did not no never only also just than then so such some any all each other more most very into over under about through which who whom what when where why how our we us ours has have had'.split(' '));
+  const stem = (w) => { let x = String(w).toLowerCase().replace(/licens/g, 'licenc'); if (x.length > 5) x = x.replace(/(?:ations?|ings?|ies|ed|es|s)$/, ''); else if (x.length > 3) x = x.replace(/s$/, ''); return x; };
+  const words = (s, drop) => norm(s).split(' ').filter(w => w.length > 2 && !STOPW.has(w) && !(drop || []).includes(w)).map(stem);
+  function business(text, corpus, opts = {}) {
+    const t = String(text || ''); const out = { flags: [], checked: 0 };
+    if (!t.trim()) return out;
+    const names = (opts.names || []).map(n => String(n || '').trim()).filter(n => n.length >= 3);
+    const nameWords = [...new Set(names.flatMap(n => norm(n).split(' ')).filter(Boolean))];
+    const SUBJ = '(?:\\b[Ww]e|\\b[Oo]ur (?:team|consultants|engineers|people|firm|company|prices|fees|quotes|contracts|recommendations)' + names.map(n => '|' + (/^\w/.test(n) ? '\\b' : '') + escR(n)).join('') + ')';
+    const SCOPE = new RegExp(SUBJ + '\\s+(?:(?:do|does|did|will|would|can|could)(?:\\s+not|n[\'’]t)\\b|(?:never|only)\\b)|(?:\\b[Ww]e[\'’]re|\\b[Ww]e are' + names.map(n => '|' + escR(n) + ' is').join('') + ')\\s+not\\s+an?\\b');
+    const SUBJ_RE = new RegExp(SUBJ);
+    const NEG_ANY = /\b(?:do|does|did|will|would|can|could)(?:\s+not|n['’]t)\b|\b(?:never|only)\b|\bnot an?\b/i;
+    const cs = String(corpus || '').split(/(?<=[.!?])\s+|\n+/).map(s => ({ n: norm(s), w: new Set(words(s, nameWords)), neg: NEG_ANY.test(s) })).filter(x => x.n.length > 3);
+    const lines = t.split('\n'); let prevLine = '';
+    for (const line of lines) {
+      const L = line.trim();
+      if (!L || /^#{1,6}\s/.test(L) || /^\|/.test(L) || /^(?:Title|Meta Description|Slug|Primary Keyword|Secondary Keywords):/i.test(L)) { if (L) prevLine = L.replace(/^#+\s*/, ''); continue; }
+      const sents = L.replace(/\*\*/g, '').split(/(?<=[.!?])\s+(?=[A-Z"“(])/);
+      for (let i = 0; i < sents.length; i++) {
+        const s = sents[i].trim().replace(/^[-*]\s+/, '');
+        if (s.length < 6 || /\?\s*$/.test(s) || /[\[\]]/.test(s.replace(/\[[^\[\]]*\]\([^)]*\)/g, ''))) continue;
+        const plain = s.replace(/\[([^\[\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '');
+        if (!(OURS_PAGE.test(plain) || SUBJ_RE.test(plain))) continue;
+        let kind = null, trig = null, m;
+        if ((m = plain.match(SCOPE)) && !BIZ_ADVICE.test(plain) && !/\b(?:what|whether|if)\s+$/i.test(plain.slice(0, m.index))) { kind = 'scope'; trig = m[0]; }
+        else if (SUBJ_RE.test(plain) && (m = plain.match(BIZ_TERMS))) { kind = 'terms'; trig = m[0]; }
+        else if (SUBJ_RE.test(plain) && (m = plain.match(BIZ_CRED)) && !(/^member/i.test(m[0]) && names.some(n => plain.slice(m.index + m[0].length).trim().toLowerCase().startsWith(n.toLowerCase())))) { kind = 'credential'; trig = m[0]; }   // CT-FIX: "membership of <the business>" is joining it, not a credential it holds
+        if (!kind) continue;
+        out.checked++;
+        // an elliptical sentence ("Some can, but Tech& does not.") is read with the sentence or heading before it
+        let W = words(plain, nameWords);
+        if (W.length < 2) W = [...new Set(W.concat(words(i > 0 ? sents[i - 1] : prevLine, nameWords)))];
+        const key = kind === 'credential' ? keyOf(trig) : stem((norm(trig).split(' ').filter(w => !STOPW.has(w) && !nameWords.includes(w))[0]) || norm(trig));
+        const supported = cs.some(c => {
+          if (kind === 'scope' ? !c.neg : !(key && c.n.includes(key))) return false;
+          if (kind === 'credential' && /\d/.test(key)) return true;   // the same number on the site's own pages: "20+ Years"
+          const hit = W.filter(w => c.w.has(w)).length; return W.length ? hit / W.length >= 0.5 : false;
+        });
+        if (!supported) out.flags.push({ kind, trigger: trig, sentence: s, rewrite: neutral(s, { kind, corpus, business: names[0] }) });   // CT-FIX: the whole sentence (Content QA finds and wraps it); a display cut is the reader's
+      }
+      prevLine = L;
+    }
+    return out;
+  }
+  // ---- E-CLAIM (2026-10-21, pre-launch run exec 42): what a page PROMISES in the business's name must be on file ----
+  // Live (exec 42, techand.ai "ai consultant") the page promised "You receive a prioritised use-case backlog, data readiness findings and
+  // an ROI case", "We test a proof of concept ... documented test results", "You receive a runbook and monitoring dashboards", a training
+  // plan and "a self-study pack", "document each decision for your audit team" and "we stop there". The client states none of it.
+  // CT-FIX (2026-10-22, labelled set harness/accuracy/claims.json): the first version listed commitment VERBS, so it missed every promise
+  // phrased another way ("we have delivered 150 projects", "our fixed fee starts at USD 15,000", "training is included at no extra cost",
+  // a verb-less deliverable under "What you get", every Arabic sentence) and flagged a page's own call to action and a guide's narration.
+  // It now decides by SUBJECT, not by verb. A sentence is a commitment of the business when:
+  //   * the business is its grammatical subject: "we / we'll / we're / we have", a sentence that opens with "our <anything>", the
+  //     business's name in the first words ("Every Azdan implementation takes ...", "As a Microsoft partner, Tech& implements ..."), the
+  //     name followed by a verb anywhere, or "with us / from us / by <name>";
+  //   * in a section about the business (its H2 group names it, speaks as we / our in a subject, or is headed by a phase on file): an offer
+  //     to the reader ("you will receive / your team gets ..."), a passive line ("is delivered / are included / are part of the service"),
+  //     a cost or duration line ("Membership costs EUR 2,500"), a phase or training line;
+  //   * a list item under a business lead-in ("Our engagement includes:", or a heading such as "What you get from Tech&"): each item
+  //     inherits the lead-in, verb or not. Table rows, headings and the meta description are read the same way (subject rules only).
+  // Never a commitment: a question; the page's call to action (an imperative in the closing / CTA section, "<imperative> and we will
+  // ...", "our team will reply ..."), unless it names a price, quote, fee or guarantee; guide narration ("in this guide we cover ...",
+  // "below we map ..."); words inside quotation marks; a worked example ("say we start with ..."); a sentence whose agent is a named third
+  // party ("you receive a TRN from the FTA"); "we" inside a relative clause ("most distributors we work with ...").
+  // Support: one corpus sentence (or two adjacent ones: a fact is often split over a line break) carries at least half of its content
+  // words, every number it states is on file as a whole number (number words are digits, "two decades" = 20 years, "round-the-clock" =
+  // 24/7), and every strong qualifier it uses (only, exclusive, platinum, gold, largest, leading, first ...) is on that same fact.
+  // Arabic: normalised like the keyword gate (alef forms, ta marbuta, alef maqsura, diacritics, tatweel, Arabic-Indic digits); a sentence
+  // in the first person plural ("نحن / نقدم / نضمن / لدينا / فريقنا ...") or an offer ("ستحصل") is a commitment; its business terms are
+  // read through a small bilingual lexicon and held against the same facts with the same rule (fewer than two terms read = cannot be
+  // checked = flagged for the owner).
+  const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, ninety: 90, hundred: 100 };
+  // the same meaning in the words a writer or a site uses: applied to the claim and to the facts before anything is compared
+  // CT-FIX2 (live page 2026-10-22, D1): the long and the short name of a place are one name ("United Arab Emirates" = "UAE")
+  const canon = (s) => String(s || '')
+    .replace(/\bthe united arab emirates\b|\bunited arab emirates\b/gi, 'UAE').replace(/\bkingdom of saudi arabia\b|\bsaudi arabia\b/gi, 'KSA').replace(/\bgulf cooperation council\b/gi, 'GCC')
+    .replace(/\b(?:a|one) decade\b/gi, '10 years').replace(/\b(two|three|four|five) decades\b/gi, (m, n) => (NUMW[n.toLowerCase()] * 10) + ' years')
+    .replace(/\b(?:a|one) dozen\b/gi, '12').replace(/\b(?:around|round)[- ]the[- ]clock\b|\b24\s*x\s*7\b|\b24 hours a day,? 7 days a week\b|\b24 hours a day\b/gi, '24/7')
+    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|ninety|hundred)\b/gi, (m) => String(NUMW[m.toLowerCase()]))
+    .replace(/(\d)\s*-\s*(day|week|month|year|hour|minute)s?\b/gi, '$1 $2s');
+  // whole numbers only: "within 10 days" is not supported by "2010", "100" or "10x"; a single digit counts only with its unit ("8 weeks")
+  const UNIT = '(?:days?|weeks?|months?|years?|hours?|minutes?|business days|working days)';
+  const numsOf = (s) => {
+    const t = canon(s); const out = [];
+    for (const m of t.matchAll(/(?<![\w.,])(\d[\d,]*(?:\.\d+)?)(?![\w])/g)) { const n = m[1].replace(/,/g, '').replace(/\.0+$/, '');
+      if (/^\d$/.test(n)) { const u = t.slice(m.index + m[0].length).match(new RegExp('^\\+?\\s+(?:to \\d+\\s+)?(' + UNIT + ')', 'i')); if (u) out.push(n + ' ' + stem(u[1].split(' ').pop())); }
+      else out.push(n); }
+    return out;
+  };
+  const STRONG = /\b(?:only|sole|exclusive\w*|platinum|gold|silver|diamond|elite|premier|largest|biggest|leading|first|#1|number one|best|official|award[- ]winning)\b/gi;
+  const ARABIC = /[؀-ۿ]/;
+  const arNorm = (s) => String(s || '').replace(/[ً-ْٰـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/٬/g, ',');
+  // business terms in Arabic (normalised, without the article) -> the English word the facts use; phrases first
+  const AR_LEX = [['على مدار الساعه', '24/7'], ['طوال ايام الاسبوع', '24/7'], ['المنطقه الحره', 'freezone'], ['دليل تشغيل', 'runbook'], ['لوحات متابعه', 'monitoring dashboards'],
+    ['نموذج تجريبي', 'pilot'], ['النموذج التجريبي', 'pilot'], ['نت سويت', 'netsuite'], ['ذكاء اصطناعي', 'ai'], ['عامين', '2 years'], ['سنتين', '2 years'],
+    ['دعم', 'support'], ['خبره', 'experience'], ['عام', 'years'], ['عاما', 'years'], ['اعوام', 'years'], ['سنه', 'years'], ['سنوات', 'years'], ['قطاع', 'industry'],
+    ['مكتب', 'office'], ['مقر', 'based'], ['مطار', 'airport'], ['دبي', 'dubai'], ['امارات', 'uae'], ['خليج', 'gcc'], ['سعوديه', 'ksa'], ['مصر', 'egypt'], ['شريك', 'partner'],
+    ['مايكروسوفت', 'microsoft'], ['اوراكل', 'oracle'], ['تنفيذ', 'implementation'], ['ضمان', 'guarantee'], ['نضمن', 'guarantee'], ['استرداد', 'refund'], ['اموال', 'money'],
+    ['شهاده', 'certification'], ['معتمد', 'certified'], ['رسوم', 'fee'], ['تكلفه', 'cost'], ['سعر', 'price'], ['درهم', 'aed'], ['تقييم', 'assessment'], ['جاهزيه', 'readiness'],
+    ['اطلاق', 'go-live'], ['تدريب', 'training'], ['اسبوع', 'weeks'], ['اسابيع', 'weeks'], ['شهر', 'months'], ['اشهر', 'months'], ['يوم', 'days'], ['ايام', 'days'], ['مجاني', 'free'],
+    ['مجانا', 'free'], ['خصم', 'discount'], ['مستشار', 'consultant'], ['مستشارون', 'consultants'], ['عملاء', 'clients'], ['مشروع', 'project'], ['مشاريع', 'projects'], ['ترخيص', 'licence'],
+    ['بيانات', 'data'], ['واحد', '1'], ['اثنان', '2'], ['ثلاثه', '3'], ['اربعه', '4'], ['خمسه', '5'], ['سته', '6'], ['سبعه', '7'], ['ثمانيه', '8'], ['تسعه', '9'], ['عشره', '10'], ['عشرين', '20']]
+    .map(([a, e]) => [arNorm(a).split(' ').map(w => w.replace(/^ال(?=\S{3,})/, '')).join(' '), e]);
+  const AR_WE = new Set(['نحن', 'لدينا', 'عندنا', 'نقدم', 'نوفر', 'نضمن', 'نلتزم', 'نتعهد', 'نعمل', 'نساعد', 'نبني', 'نصمم', 'ننفذ', 'نسلم', 'نتقاضى', 'نفرض', 'ندير', 'نخدم', 'نختبر', 'ندرب', 'نراجع', 'نرد', 'سنقوم', 'سنقدم', 'سنوفر', 'سنرسل', 'سنسلم'].map(arNorm));
+  const AR_OFFER = new Set(['ستحصل', 'تحصل', 'ستتلقى', 'تتلقى', 'ستستلم'].map(arNorm));
+  const AR_CTA = /^(?:احجز|تواصل|اتصل|اطلب|ابدا|سجل|راسلنا|ارسل|انضم|جرب|تحدث)/;
+  const AR_NOT_OURS = new Set(['هنا', 'احيانا', 'لنا'].map(arNorm));
+  const arTokens = (s) => arNorm(s).replace(/[^؀-ۿ0-9a-z%\s]/gi, ' ').split(/\s+/).filter(Boolean);
+  const arStrip = (w) => w.replace(/^(?:وال|بال|لل|فال|كال|ال|و|ب|ل|ف)(?=\S{3,})/, '');
+  const arOurs = (s) => { const T = arTokens(s); if (AR_CTA.test(T[0] || '')) return null;
+    if (T.some(w => AR_WE.has(w) || AR_WE.has(arStrip(w)) || (w.length >= 5 && /نا$/.test(w) && !AR_NOT_OURS.has(w)))) return 'we';
+    if (T.some(w => AR_OFFER.has(w))) return 'offer'; return null; };
+  const arToEnglish = (s) => { let t = ' ' + arTokens(s).map(arStrip).join(' ') + ' '; const hits = [];
+    for (const [a, e] of AR_LEX) { const re = new RegExp('(?:^|\\s)(?:ال)?' + a.replace(/\s+/g, '\\s+(?:ال)?') + '(?:نا|ها|كم|ك)?(?=\\s)', 'g'); if (re.test(t)) { hits.push(e); t = t.replace(re, ' '); } }
+    const digits = (s.match(/\d[\d,]*/g) || []).concat((arNorm(s).match(/\d[\d,]*/g) || []));
+    const lat = (String(s).match(/[A-Za-z][A-Za-z0-9&-]+/g) || []);
+    return { text: [...new Set(digits)].join(' ') + ' ' + lat.join(' ') + ' ' + hits.join(' '), terms: hits.length + lat.length };
+  };
+  const SAY_RE = /\b(?:says?|said|states?|stated|notes?|noted|told|according to|writes?|wrote|explains?|explained)\b/i;
+  const NARR_OPEN = /^(?:in this (?:guide|article|post|page|section|piece|checklist)|in the (?:next|following) sections?|in the sections? below|below|above|here|next|throughout this (?:guide|article|page)|as we (?:saw|said|noted|explained|mentioned)|later in this (?:guide|article))\b/i;
+  const NARR_VERB = /^(?:we|we['’]ll)\s+(?:will\s+)?(?:cover|explain|walk (?:you )?through|look at|outline|list|compare|answer|explore|discuss|break down|summari[sz]e|unpack|examine|describe|go through|show you)\s+(?:the|these|this|what|how|why|when|which|each|every|\d+|both|all)\b/i;
+  const EXAMPLE_RE = /^(?:say|suppose|imagine|assume|picture|let['’]?s say|for (?:example|instance), (?:say|suppose|imagine|if))\b/i;
+  const ADVICE_WE = /^(?:we|we['’]d)\s+(?:would\s+|always\s+|strongly\s+)?(?:recommend|suggest|advise|encourage|urge)\b/i;
+  const CTA_START = /^(?:book|call|contact|talk|email|e-mail|schedule|get in[- ]touch|arrange|request|get a|get your|get started|share|send|ask|tell us|reach|start|join|sign up|try|download|visit|speak|let['’]s|fill in|message|claim|see how|find out|learn more|ready to|read|see|explore|discover|check out|browse|compare)\b/i;
+  // CT-FIX2 (live page 2026-10-22, D2): "To test one use case first, [book a discovery call]" is an invitation behind a purpose clause
+  const PURPOSE_LEAD = /^(?:to|if you (?:want|need|would like) to|when you are ready to|for)\s+[^,]{3,80},\s+/i;
+  const CTA_HEAD = /\b(?:next steps?|get started|getting started with us|contact|talk to|book|ready to|let['’]s talk|work with us|request|speak to|get in touch|start (?:your|a|with))\b/i;
+  const CTA_FOLLOW = /\b(?:reply|replies|respond|responds|get back to you|call you back|be in touch|contact you|review (?:it|them|your|the details)|(?:confirm|check|tell you) (?:whether|which|if)|send (?:you )?(?:a |the )?(?:written )?(?:plan|proposal|summary|recommendation|outline|next steps)|prepare a (?:fixed-scope |short )?(?:proposal|plan)|set up a call|arrange a call)\b/i;
+  const CTA_TERMS = /\b(?:quotes?|quoted|price[sd]?|pricing|fees?|cost|guarantee\w*|refund\w*|money[- ]back|warrant\w*|discount\w*)\b|(?:aed|usd|eur|gbp|sar|\$|€|£)\s?\d/i;
+  // ---- H2 (2026-10-27, R1_PIPELINE_ANALYSIS.md: the four production pages 949 / 2195 / 2552 / 2575) ----
+  // Of 33 sentences flagged as unsupported statements about the client, 9 were generic advice to the reader and 4 calls to action. The
+  // shapes the rules read as commitments, and are not:
+  //   * an instruction to the reader, also as a list item under "We use five steps:" ("Inventory every customisation ...", "Map each
+  //     report ...", "Run a parallel close ...") or after a short label ("AED and multi-currency. Ask how ...");
+  //   * a buyer checklist item ("Why it matters: ... What to ask: ...") and an item of a readiness checklist ("One controls engineer and
+  //     one data owner are named to own the pilot." under "Is your plant ready? A readiness checklist");
+  //   * an invitation whose only promise is the conversation itself ("Book a consultation and we will test your shortlist against these
+  //     criteria"), "Get in-touch" written with a hyphen, and "We will confirm whether ..." in the closing section.
+  // An imperative under a lead-in that lists what the business delivers ("Our engagement includes:") is still read as a commitment.
+  const IMPER = /^(?:inventory|classify|map|cleanse|clean up|run|check|ask|confirm|test|review|agree|define|document|set|plan|choose|pick|list|compare|budget|train|measure|start|keep|make|use|write|build|decide|identify|assess|validate|verify|prepare|involve|name|assign|segment|fit|skip|shortlist|avoid|limit|track|record|collect|export|archive|retire|replace|rebuild|reconcile|complete|schedule|estimate|secure|protect|align|prioriti[sz]e|score|rank|interview|gather|capture|label|monitor|log|weigh|insist on|require|treat|give|separate|apply|bring|move|freeze|lock|switch|upgrade|migrate|connect|integrate|expect|look for|watch|note|read|tie|link|cut|drop|add|remove|split|group|sort|count)\s+(?:every|each|all|the|a|an|your|our|one|two|three|four|five|six|how|whether|what|which|who|when|where|any|this|these|those|it|them|only|no|master|data|for|on|in|with|at|up|down|out|off|vendors|partners|reports|systems|users|staff|people|teams?|both|several|key|critical|current|existing|legacy|old|new)\b/i;
+  const LABEL_LEAD = /^[A-Z][^.:!?]{1,50}[.:]\s+(?=[A-Z])/;   // "AED and multi-currency. Ask how ..." -> "Ask how ..."
+  const CHECK_ITEM = /\b(?:what to ask|why it matters|what to check|questions? to ask|ask (?:how|whether|which|who|what|if|for|about))\b/i;
+  const CHECKLIST_HEAD = /\b(?:checklist|check before|is your [^?]{1,40} ready|are you ready|readiness (?:check|test|questions)|self[- ]check|questions to ask|what to ask|before you (?:choose|buy|sign|start|shortlist|commit))\b/i;
+  const INVITE_AND = /^(?:book|request|schedule|arrange|get in[- ]touch|contact|call|talk to|speak to|ask for|start with)\b[^.]{0,80}?\b(?:consultation|call|meeting|session|demo|review|assessment|chat|conversation)\b[^.]{0,40}?\b(?:and|then|so)\s+(?:we|our team)(?:\s+will|['’]ll)?\s+(?:review|test|check|confirm|assess|discuss|answer|walk you through|look at|go through|map|compare)\b/i;
+  const TIME_TERM = /\b(?:within|in under|in less than)\s+\d|\b\d+\s*(?:hours?|days?|weeks?|months?|business days|working days)\b/i;
+  const STANCE_VERB = /^(?:say|says|believe|think|feel|know|mean|tell|note|see|find|prefer|like|love|value|care|treat|consider|admit|agree|disagree)\b/i;
+  const COMMIT_VERB = /\b(?:test|tests|build|builds|design|designs|deliver|delivers|provide|provides|offer|offers|document|documents|train|trains|run|runs|give|gives|hand|hands|include|includes|cover|covers|stop|stops|tell|tells|guarantee|guarantees|commit|commits|charge|charges|bill|bills|invoice|invoices|quote|quotes|set up|sets up|assign|assigns|monitor|monitors|support|supports|manage|manages|handle|handles|migrate|migrates|implement|implements|deploy|deploys|integrate|integrates|review|reviews|audit|audits|write|writes|create|creates|produce|produces|prepare|prepares|assess|assesses|track|tracks|measure|measures|refund|refunds|promise|promises|ensure|ensures|keep|keeps|work|works|serve|serves|start|starts|begin|begins|complete|completes|respond|responds|reply|replies|host|hosts|maintain|maintains|operate|operates|resell|resells|sell|sells|license|licenses|certif(?:y|ies)|has|have|had|is|are|was|were|holds?|employs?|costs?|takes?|lasts?|comes?|wins?|won)\b/;
+  const OFFER_RE = /\b(?:you|your (?:team|teams|staff|people|users|admins|organisation|organization|business|company))\s+(?:will\s+|['’]ll\s+|also\s+|then\s+|always\s+)?(?:receive|receives|get|gets|keep|keeps|walk away with|leave with|are given|are handed|can expect|will have)\b|\b(?:business users|users|admins|makers)\s+(?:will\s+)?(?:get|gets|receive)\b/i;
+  const TRAIN_RE = /^(?:admins|makers|(?:business )?users|staff|employees|your (?:team|staff|admins|users|people))\s+(?:learn|are trained|get trained|receive training)\b/i;
+  const PHASE_RE = /^(?:this|each|every|the)\s+(?:phase|stage|step|engagement|service|workstream|programme|program|package|plan)\s+(?:covers|includes|ends|delivers|starts|runs|takes|comes with)\b/i;
+  const PASSIVE_RE = /\b(?:is|are|will be|comes?|come)\s+(?:also\s+|always\s+)?(?:delivered|included|provided|offered|covered|handled|priced|billed|charged|backed|guaranteed|agreed|named|assigned|documented|defined|signed off|set up|tested|trained|reviewed|free of charge|at no (?:extra )?cost|part of (?:the|every|each|our|all)|available (?:to|for|with|at)|bundled|built in|supplied)\b/i;
+  const COSTTIME_RE = /\b(?:costs?|starts? at|is priced at|takes|lasts|runs for)\s+(?:about\s+|around\s+|from\s+|just\s+|only\s+)?(?:(?:aed|usd|eur|gbp|sar|\$|€|£)\s?)?\d/i;
+  const BILL_RE = /\b(?:quote|quotes|quoted|invoice\w*|billed|billing|line item|separate line|fees?|payment|deposit|retainer|hourly|day rate|licen[cs]es? (?:sit|are|is)|charged?)\b/i;
+  const LEAD_HEAD = /\b(?:what you get|you get|you receive|deliverables?|includes?|included|what (?:we|\S+) (?:deliver|delivers|does|do|handles?|offers?|covers?|provides?)|our (?:services|engagement|approach|offer|packages?|scope))\b/i;
+  // words that say nothing on their own about what is promised: they never count for or against support
+  const GENERIC = new Set('you your receive get gets keep give gives offer provide include includes cover covers phase stage step engagement service then also each every well real live new own way part make makes work business client clients team teams solution solutions reason scope sometimes have has more than over typical typically either before after'.split(' ').map(stem));
+  // a name that is only part of a fuller name of the business names something else ("peppol" is the network, "OpenPeppol" the
+  // organisation): only the full names are a subject
+  const fullNames = (list) => { const ns = (list || []).map(n => String(n || '').trim()).filter(n => n.length >= 3); const k = (n) => norm(String(n).replace(/&/g, 'and')).replace(/ /g, '');
+    return ns.filter(n => !ns.some(o => k(o) !== k(n) && k(o).includes(k(n)))); };
+  function commitments(text, corpus, opts = {}) {
+    const t = String(text || ''); const out = { flags: [], checked: 0 };
+    if (!t.trim()) return out;
+    const names = fullNames(opts.names);
+    const nameWords = [...new Set(names.flatMap(n => norm(n).split(' ')).filter(Boolean))];
+    const skip = new Set((opts.skip || []).map(s => norm(s)));
+    const NAMES = names.map(n => (/^\w/.test(n) ? '\\b' : '') + escR(n) + (/\w$/.test(n) ? '\\b' : '')).join('|');
+    const NAME_RE = NAMES ? new RegExp('(?:' + NAMES + ')', 'i') : null;
+    const NAME_VERB = NAMES ? new RegExp('(?:' + NAMES + ')(?:[\'’]s)?(?:\\s+(?:also|then|now|always|typically|usually|will|can|has|have))*\\s+' + COMMIT_VERB.source.slice(2), 'i') : null;
+    const NAME_BY = NAMES ? new RegExp('\\b(?:with|from|by|at)\\s+(?:' + NAMES + ')', 'i') : null;
+    // H2 (2026-10-27, exec 2195): "Nova& explains which edition suits UAE firms." says what the page explains, like "in this guide we cover ..."
+    const NAME_NARR = NAMES ? new RegExp('^(?:' + NAMES + ')(?:\\s*\\([^)]*\\))?\\s+(?:explains|describes|outlines|shows|covers|compares|walks you through|sets out|answers)\\s+(?:which|how|what|why|when|whether|the|each|every)\\b', 'i') : null;
+    const WE_SUBJ = /(?:^|[,;:]\s*|\b(?:and|but|so|then|that|because|where|when|if|once|after|before|until|while|which|or)\s+)(?:we|we['’](?:ll|re|ve|d))\s+(?!recommend|suggest|advise|encourage|urge)\S/i;
+    const OUR_SUBJ = /(?:^|\b(?:and|but|so|then|because|while)\s+|[;:]\s*)our\s+\S+(?:\s+\S+){0,5}?\s+(?:is|are|was|were|has|have|will|can|also|costs?|starts?|takes?|includes?|covers?|runs?|lets?|helps?|handles?|monitors?|provides?|delivers?|offers?|works?|holds?|builds?|designs?|comes?|begins?|ends?|means?|gives?|charges?|bills?|supports?|serves?|keeps?|treats?|does|did|consists?)\b/i;
+    const WITH_US = /\b(?:with|from|by)\s+us\b/i;
+    const lead = (s) => s.replace(/^(?:yes|no|in short|in practice|today|also|first|next|finally|then|so|and|but|instead|however|in addition|for that reason|as a result|on top of that|after go-live|unlike [^,]{3,60}|as an? [^,]{3,60}|for [^,]{3,40}|after [^,]{3,40}|once [^,]{3,40}|during [^,]{3,40}|in [^,]{3,40}|at [^,]{3,40}|with [^,]{3,40}|if [^,]{3,80}|when [^,]{3,60}|where [^,]{3,60}),\s+/i, '');
+    const nameFirst = (s) => { if (!NAME_RE) return false; const w = s.split(/\s+/).slice(0, 4).join(' '); const m = w.match(NAME_RE); if (!m) return false;
+      const before = w.slice(0, m.index).trim().toLowerCase(); return !/\b(?:of|for|to|with|from|about|by|at|than|like|on|in)$/.test(before); };
+    const bizSubject = (p) => { const s = lead(p);
+      if (WE_SUBJ.test(s) && !ADVICE_WE.test(s)) return 'we';
+      if (OUR_SUBJ.test(s)) return 'our';
+      if (nameFirst(s) || (NAME_VERB && NAME_VERB.test(s))) return 'name';
+      if (WITH_US.test(s) || (NAME_BY && NAME_BY.test(s))) return 'with';
+      return null; };
+    const quoteless = (s) => s.replace(/["“][^"“”]{3,300}["”]/g, ' ').replace(/\s+/g, ' ').trim();
+    // the third party who acts: "from the FTA", "issued by the Ministry", "<Org> says"
+    const thirdParty = (s) => { const m = s.match(/\b(?:from|by|issued by|with)\s+(?:the\s+)?([A-Z][\w&.-]*(?:\s+[A-Z][\w&.-]*)*)/); return !!(m && !(NAME_RE && NAME_RE.test(m[1])) && !/^(?:Us|Our|We)$/.test(m[1])); };
+    const cnorm = norm(canon(corpus));
+    const cnums = new Set(numsOf(corpus));
+    const csents = String(corpus || '').split(/(?<=[.!?])\s+|\n+/).map(s => canon(s)).filter(s => s.trim());
+    const cs = []; for (let i = 0; i < csents.length; i++) { const one = csents[i]; const two = i + 1 < csents.length ? one + ' ' + csents[i + 1] : one;
+      for (const x of (two === one ? [one] : [one, two])) { const w = new Set(words(x, nameWords)); if (w.size) cs.push({ w, low: x.toLowerCase() }); } }
+    // H2 (2026-10-27, exec 949): a site's own page states one phase as a paragraph of short sentences ("We at Nova& begin with business
+    // discovery ... translated into business requirements ... through gap-fit analysis ... with an ROI assessment"), and a page sentence
+    // that names the phase sums it up; no single sentence of the paragraph carries half of it. A whole paragraph (one line of the text on
+    // file, at most 1,200 characters) counts too, with a higher bar: 65% of the content words and at least three of them.
+    const PARA_MIN = 0.65;
+    const cpara = String(corpus || '').split(/\n+/).map(x => canon(x)).filter(x => x.length <= 1200 && (x.match(/[.!?](?:\s|$)/g) || []).length >= 2)
+      .map(x => ({ w: new Set(words(x, nameWords)), low: x.toLowerCase() })).filter(x => x.w.size);
+    const support = (plain, english) => {
+      const c0 = canon(english || plain);
+      const W = [...new Set(words(c0, nameWords))].filter(w => !GENERIC.has(w));
+      const nums = numsOf(c0);
+      const numsOk = nums.every(n => cnums.has(n) || (/ /.test(n) && cnorm.includes(n.split(' ')[0] + ' ' + n.split(' ')[1].slice(0, 4))));
+      const strong = [...new Set((c0.match(STRONG) || []).map(x => x.toLowerCase()))];
+      let best = 0, para = 0;
+      for (const c of cs) { const r = W.length ? W.filter(w => c.w.has(w)).length / W.length : 0; if (r > best && strong.every(q => c.low.includes(q))) best = r; }
+      if (W.length >= 3) for (const c of cpara) { const r = W.filter(w => c.w.has(w)).length / W.length; if (r > para && strong.every(q => c.low.includes(q))) para = r; }
+      const byPara = best < 0.5 && para >= PARA_MIN;
+      return { W, best: byPara ? para : best, numsOk, ok: numsOk && W.length > 0 && (best >= 0.5 || byPara), ...(byPara ? { paragraph: true } : {}) };
+    };
+    // H2 (2026-10-27, execs 949 / 2552 / 2575): "We work from Faisalabad as well as Ajman, so site visits ... are practical" and "We are a
+    // Microsoft partner, so weigh our view of SAP with that in mind" state one fact on file and draw a consequence from it. The fact is
+    // what is held against the file; the consequence is read only when it is itself a term (a price, a guarantee, a number not on file)
+    // or a commitment in the business's own voice ("..., so we deliver it in 4 weeks"); a stance ("so we also say where ...") is not. Only a
+    // head in the business's own voice (we / our / its name) is split, and a consequence that limits or ranks ("only", "first") is read whole.
+    const SO_RE = /^(.{8,}?),\s+so\s+(.{6,})$/i; const STRONG_ONE = new RegExp(STRONG.source, 'i');
+    const supportSo = (plain) => { const sp = supportJoined(plain); if (sp.ok) return sp; const m = plain.match(SO_RE); if (!m) return sp;
+      const tail = m[2]; const tn = numsOf(tail); const hb = bizSubject(m[1]);
+      if (!hb || hb === 'with' || STRONG_ONE.test(tail.replace(/\bnot (?:always )?(?:the|a)\s+(?:best|first|only|right)\b/gi, ' ')) || CTA_TERMS.test(tail) || TIME_TERM.test(canon(tail)) || !tn.every(n => cnums.has(n))) return sp;
+      const tw = tail.match(/^(?:we|we['’]ll|our team)\s+(?:(?:also|then|always|will|can|usually|typically)\s+)*(\S+)/i);
+      if (tw && !STANCE_VERB.test(tw[1]) && !supportJoined(tail).ok) return sp;
+      const hs = supportJoined(m[1]); return hs.ok ? { ...hs, so_split: true } : sp; };
+    // CT-FIX2 (live page 2026-10-22, D1): "We serve enterprises across the UAE and the GCC and bring 20+ years of industry experience" joins
+    // two facts that sit in two places on file; each half is held against the facts on its own, and the sentence is supported when both are
+    const JOIN_RE = /,?\s+and\s+(?=(?:we\s+|also\s+)?(?:bring|brings|have|has|hold|holds|serve|serves|offer|offers|deliver|delivers|run|runs|work|works|employ|employs|support|supports|operate|operates)\b)/i;
+    const supportJoined = (plain, english) => { const sp = support(plain, english); if (sp.ok || english || !JOIN_RE.test(plain)) return sp;
+      const parts = plain.split(JOIN_RE).map(x => x.trim()).filter(x => x.length >= 8); if (parts.length < 2) return sp;
+      const subj = (plain.match(/^(\S+(?:\s+\S+)?)\s/) || [])[1] || '';
+      const sps = parts.map((x, i) => support(i === 0 ? x : subj + ' ' + x));
+      return sps.every(x => x.ok) ? { ...sp, best: Math.min(...sps.map(x => x.best)), ok: true, joined: true } : sp; };
+    // the facts on file closest to a sentence (for the second reader): up to 3, the best word overlap first
+    const topFacts = (plain) => { const W = [...new Set(words(canon(plain), nameWords))].filter(w => !GENERIC.has(w)); if (!W.length) return [];
+      const sc = []; for (let i = 0; i < csents.length; i++) { const ws = new Set(words(csents[i], nameWords)); const r = W.filter(w => ws.has(w)).length / W.length; if (r > 0) sc.push([r, i]); }
+      sc.sort((a, b) => b[0] - a[0]); return sc.slice(0, 3).map(([, i]) => csents[i].trim().slice(0, 400)); };
+    // a phase or a service the business names on file, as the subject: "Run & Optimize covers ...", "Assess & Envision includes ..."
+    const PHASE_SUBJ = /^([A-Z][\w-]*(?:\s+(?:&|and)\s+[A-Z][\w-]*)+)\s+(?:also\s+|then\s+)?(?:covers?|includes?|adds?|extends?|delivers?|provides?|ends?|starts?|runs?|takes?|gives?|keeps?|sets?|handles?|brings?|is|are)\b/;
+    const phaseSubject = (s) => { const m = s.match(PHASE_SUBJ); return !!(m && norm(m[1]).length >= 6 && cnorm.includes(norm(m[1]))); };
+    const TITLE_SUBJ = /^((?:[A-Z][\w&-]*\s+){0,3}[A-Z][\w&-]*)\s+(?:also\s+)?[a-z]+s\b/;
+    const onFileSubject = (s) => { const m = s.match(TITLE_SUBJ); return !!(m && norm(m[1]).length >= 6 && cnorm.includes(norm(m[1]))); };
+    const cands = []; const seenC = new Set();
+    const addCand = (o) => { const k = norm(o.plain); if (!k || seenC.has(k)) return; seenC.add(k); cands.push(o); };
+    // sections: one H2 group = the H2 and the H3s under it; a list item remembers its lead-in
+    const groups = []; let g = null, para = [], lastLead = null, headLead = null;
+    const flushPara = () => { if (para.length && g) { const p = para.join(' '); g.items.push({ p, kind: 'para' }); lastLead = /:\s*$/.test(p) ? p : null; } para = []; };
+    for (const line of t.split('\n')) {
+      const L = line.trim();
+      const h = L.match(/^(#{1,6})\s+(.*)$/);
+      if (h) { flushPara(); if (h[1].length <= 2 || !g) { g = { heads: [], items: [] }; groups.push(g); } g.heads.push(h[2]); headLead = h[2]; lastLead = null; g.items.push({ p: h[2], kind: 'head' }); continue; }
+      if (!g) { g = { heads: [], items: [] }; groups.push(g); }
+      // W0-A (2026-10-29, page-quality PLAN Fix 1, R4 D1): the meta description is search-result copy written from the brief, not a
+      // statement on the page. Read as a claim, its call to action ("then book a consultation with ...") was wrapped, emptied and asked as a
+      // client question (production run 3299). It is skipped like the title and the slug; PF.meta (_page_fix.js) gives it one narrow field
+      // check (a price, a guarantee, a timeline or a number not on file is dropped) instead.
+      if (!L || /^\[[^\]]*\]$/.test(L) || /^(?:Title|Meta Description|Meta Title|Slug|Primary Keyword|Secondary Keywords)\s*:/i.test(L)) { flushPara(); if (!L) { /* a blank line keeps the lead-in for the list below it */ } continue; }
+      if (/^\|/.test(L)) { flushPara(); if (/^\|[\s:|-]+\|?$/.test(L)) { const hd = g.items[g.items.length - 1]; if (hd && hd.kind === 'table') g.items.pop(); continue; }   // the header row is labels, not a statement
+        g.items.push({ p: L.replace(/^\||\|$/g, '').split('|').map(x => x.trim()).filter(Boolean).join('; ') + '.', kind: 'table' }); continue; }
+      if (/^(?:[-*]|\d+[.)])\s+/.test(L)) { const leadIn = para.length ? para.join(' ') : null; flushPara(); g.items.push({ p: L.replace(/^(?:[-*]|\d+[.)])\s+/, ''), kind: 'li', lead: leadIn && /:\s*$/.test(leadIn) ? leadIn : lastLead, head: headLead }); continue; }
+      para.push(L);
+    }
+    flushPara();
+    // CT-FIX2 (live page 2026-10-22, D3): an image caption is read as a statement on the page (card 3 repeated the go / no-go promise)
+    for (const c of (opts.captions || [])) { const txt = String(c || '').trim(); if (txt) groups.push({ heads: [], items: [{ p: txt, kind: 'caption' }], captions: true }); }
+    const headOnFile = (hd) => { const pre = norm(String(hd).split(':')[0]); return pre.length >= 6 && cnorm.includes(pre); };
+    const clean = (s) => s.replace(/!?\[([^\[\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '').replace(/\s+/g, ' ').trim();
+    const sentsOf = (p) => p.replace(/\*\*/g, '').split(/(?<=[.!?])\s+(?=[A-Z"(\[“؀-ۿ])|(?<=[.!?؟])\s+/).map(s => s.trim()).filter(Boolean);
+    const isLast = (G) => groups.filter(x => x.heads.length).slice(-1)[0] === G && groups.filter(x => x.heads.length).length >= 2;
+    const ctaGroup = (G) => G.heads.some(hd => CTA_HEAD.test(hd) || /\?\s*$/.test(hd) && /\b(?:ready|want|need) to\b/i.test(hd)) || isLast(G);
+    for (const G of groups) {
+      const aboutBiz = !!G.captions || G.heads.some(hd => headOnFile(hd) || (NAME_RE && NAME_RE.test(hd)) || /\b(?:we|our|us)\b/i.test(hd))
+        || G.items.some(it => it.kind === 'para' && sentsOf(it.p).some(s => bizSubject(quoteless(clean(s)))));
+      const cta = ctaGroup(G);
+      for (const it of G.items) {
+        if (it.kind === 'head' && !(WE_SUBJ.test(lead(clean(it.p))) || (NAME_VERB && NAME_VERB.test(clean(it.p))))) continue;   // a heading is read only when it is a sentence with the business as subject ("Why Tech&" is a label)
+        const sents = (it.kind === 'li' || it.kind === 'table' || it.kind === 'head' || it.kind === 'caption') ? [it.p] : sentsOf(it.p); let lastBill = false;
+        for (const s of sents) {
+          const plain0 = clean(s);
+          const full = s.replace(/^[-*]\s+/, '');
+          if (plain0.length < 12 || /[?؟]\s*$/.test(plain0) || /[\[\]]/.test(s.replace(/!?\[[^\[\]]*\]\([^)]*\)/g, '')) || skip.has(norm(s))) { lastBill = skip.has(norm(s)) && BILL_RE.test(plain0); continue; }
+          if (ARABIC.test(plain0)) {   // Arabic: the first person plural or an offer; the same support rule through the lexicon
+            const why = arOurs(plain0); if (!why || (why === 'offer' && !aboutBiz)) continue;
+            out.checked++;
+            const en = arToEnglish(plain0); const sp = support(plain0, en.text);
+            if (opts.trace) out.trace = (out.trace || []).concat([{ s: plain0.slice(0, 90), why: 'ar-' + why, W: sp.W, best: Math.round(100 * sp.best), numsOk: sp.numsOk }]);
+            if (sp.ok && en.terms >= 2) { if (opts.collect) addCand({ sentence: full, plain: plain0, why: 'ar-' + why, rule_flag: false, support: Math.round(100 * sp.best), kind: 'process', where: it.kind, facts: topFacts(en.text) }); continue; }
+            const ek = en.text;
+            const akind = /guarantee|refund/.test(ek) ? 'guarantee' : /fee|cost|price|aed|discount|free/.test(ek) ? 'pricing' : /certif/.test(ek) ? 'credential' : /weeks|days|months/.test(ek) ? 'timeline' : why === 'offer' ? 'deliverable' : 'process';
+            out.flags.push({ kind: akind, sentence: full, support: Math.round(100 * sp.best), where: it.kind, rewrite: neutral(full, { kind: akind, corpus, business: names[0] }) });
+            if (opts.collect) addCand({ sentence: full, plain: plain0, why: 'ar-' + why, rule_flag: true, support: Math.round(100 * sp.best), kind: akind, where: it.kind, facts: topFacts(en.text) });
+            continue;
+          }
+          if (it.kind === 'para' && /:\s*$/.test(plain0)) { lastBill = false; continue; }   // a lead-in ("Our engagement includes:") introduces the list; its items are read
+          const hasQuote = /["“][^"“”]{3,300}["”]/.test(plain0);
+          const plain = quoteless(plain0);
+          if (hasQuote && SAY_RE.test(plain)) { lastBill = false; continue; }   // a quotation with its speaker: their words, not ours
+          const L0 = lead(plain);
+          if (ADVICE_WE.test(L0) && opts.collect && !NARR_OPEN.test(plain)) addCand({ sentence: full, plain, why: 'advice', rule_flag: false, support: 0, kind: 'process', where: it.kind, facts: topFacts(plain) });   // "we recommend a go / no-go review ...": the second reader decides
+          if (NARR_OPEN.test(plain) || NARR_VERB.test(L0) || EXAMPLE_RE.test(plain) || ADVICE_WE.test(L0)) { lastBill = false; continue; }
+          const pc = plain.replace(PURPOSE_LEAD, '');   // CT-FIX2 (D2): "To test one use case first, [book a call]" is the invitation itself
+          if (cta && (CTA_START.test(pc) || CTA_FOLLOW.test(pc)) && !CTA_TERMS.test(pc)) { lastBill = false; continue; }   // the call to action invites a conversation; a price or a guarantee in it is still a term
+          if (CTA_START.test(pc) && !/\b(?:and|then)\s+(?:we|our team)\b/i.test(pc) && !CTA_TERMS.test(pc)) { lastBill = false; continue; }   // an imperative on its own is advice or an invitation
+          // H2 (2026-10-27): advice to the reader, a buyer or readiness checklist item, an invitation to the conversation on file, the page's
+          // own narration in the business's name (see IMPER above); an imperative under a lead-in that lists deliverables is still read
+          const pcl = (it.kind === 'li' || it.kind === 'table') ? pc.replace(LABEL_LEAD, '') : pc;
+          const bizLead = it.kind === 'li' && !!it.lead && LEAD_HEAD.test(it.lead);
+          if (!bizLead && !CTA_TERMS.test(pc) && !/\b(?:and|then)\s+(?:we|our team)\b/i.test(pcl) && (IMPER.test(pc) || IMPER.test(pcl) || CTA_START.test(pcl))) { lastBill = false; continue; }
+          if (it.kind === 'li' && !bizLead && !bizSubject(plain) && (CHECK_ITEM.test(plain) || G.heads.some(hd => CHECKLIST_HEAD.test(hd)))) { lastBill = false; continue; }
+          if (INVITE_AND.test(pc) && !CTA_TERMS.test(pc) && !TIME_TERM.test(canon(pc))) { lastBill = false; continue; }
+          if (NAME_NARR && NAME_NARR.test(pc)) { lastBill = false; continue; }
+          let why = null; const subj = bizSubject(plain);
+          if (subj) why = subj;
+          else if (phaseSubject(plain)) why = 'phase';   // CT-FIX2 (D3): a phase on file as the subject is the business speaking
+          else if (it.kind === 'li' && ((it.lead && (bizSubject(clean(it.lead)) || (NAME_RE && NAME_RE.test(it.lead)) || LEAD_HEAD.test(it.lead) || /\b(?:we|our)\b/i.test(it.lead))) || (!it.lead && it.head && LEAD_HEAD.test(it.head) && (aboutBiz || (NAME_RE && NAME_RE.test(it.head)))))) why = 'list';
+          else if (aboutBiz && it.kind !== 'head' && !thirdParty(plain)) {
+            if (OFFER_RE.test(plain)) why = 'offer';
+            else if (TRAIN_RE.test(plain) || PHASE_RE.test(plain)) why = 'phase';
+            else if (PASSIVE_RE.test(plain) || COSTTIME_RE.test(plain)) why = 'passive';
+            else if (lastBill && BILL_RE.test(plain)) why = 'billing';
+          }
+          if (why && (why === 'offer' || why === 'with') && thirdParty(plain)) why = null;
+          lastBill = !!why && BILL_RE.test(plain);
+          if (!why) {   // not a commitment to the rules; a wider net for the second reader: a section about the business, a name on file as the subject, the business named
+            if (opts.collect && !thirdParty(plain) && ((aboutBiz && (COMMIT_VERB.test(plain.toLowerCase()) || OFFER_RE.test(plain) || PASSIVE_RE.test(plain))) || onFileSubject(plain) || (NAME_RE && NAME_RE.test(plain)) || /\b(?:we|our|us)\b/i.test(plain)))
+              addCand({ sentence: full, plain, why: 'wide', rule_flag: false, support: 0, kind: 'process', where: it.kind, facts: topFacts(plain) });
+            continue;
+          }
+          out.checked++;
+          const lab = why === 'list' && s.match(/^\s*\*\*([^*]{3,60}?):?\*\*:?\s+\S/);   // "**AI strategy:** candidate use cases ...": the label is the service the lead-in commits to
+          const sp0 = supportSo(plain); const sp = (!sp0.ok && lab && support(lab[1]).ok) ? support(lab[1]) : sp0;
+          if (opts.trace) out.trace = (out.trace || []).concat([{ s: plain.slice(0, 90), why, W: sp.W, best: Math.round(100 * sp.best), numsOk: sp.numsOk }]);
+          if (sp.ok || !sp.W.length) { if (opts.collect) addCand({ sentence: full, plain, why, rule_flag: false, support: Math.round(100 * sp.best), kind: 'process', where: it.kind, facts: topFacts(plain) }); continue; }   // nothing but generic words: nothing to hold against the facts
+          const kind = /\b(?:charg|bill|fee|price|pricing|quote|invoice|payment|licen[cs]es? (?:sit|are)|separate line|cost|free|discount)/i.test(plain) ? 'pricing'
+            : /\b(?:guarantee|warrant|refund|promise)/i.test(plain) ? 'guarantee'
+              : /\b(?:within|\d+\s*(?:days?|weeks?|months?|hours?|minutes?))\b|\b(?:days|weeks|months)\b/i.test(canon(plain)) ? 'timeline'
+                : /\b(?:certified|certif|accredit|partner|iso)/i.test(plain) ? 'credential'
+                  : /\b(?:stop|only|not|never|scope|covers|includes)\b/i.test(plain) ? 'scope'
+                    : (why === 'offer' || why === 'phase' || why === 'list' || why === 'passive' || /\b(?:deliver|provide|runbook|pack|report|dashboard|document)/i.test(plain)) ? 'deliverable' : 'process';
+          // E-CLAIM / CT-FIX: the WHOLE sentence is returned (Content QA finds and wraps it in the copy); a display cut belongs to the reader
+          out.flags.push({ kind, sentence: full, support: Math.round(100 * sp.best), where: it.kind, rewrite: neutral(full, { kind, corpus, business: names[0] }) });   // H2: what to do with it (additive)
+          if (opts.collect) addCand({ sentence: full, plain, why, rule_flag: true, support: Math.round(100 * sp.best), kind, where: it.kind, facts: topFacts(plain) });
+        }
+      }
+    }
+    if (opts.collect) out.candidates = cands;
+    return out;
+  }
+  // CT-FIX2 (2026-10-22): does ONE fact carry a sentence? Every number of the sentence is on that fact and at least 40% of its content
+  // words. The second reader's "supported by F3" is accepted only when this holds (evaluation run 2: Haiku named a fact for "Our
+  // fixed-price readiness assessment costs AED 25,000" that carries no price).
+  const backs = (sent, fact) => { const c0 = canon(sent); const nums = numsOf(c0); const fn = new Set(numsOf(fact));
+    if (!nums.every(n => fn.has(n))) return false;
+    const W = [...new Set(words(c0, []))].filter(w => !GENERIC.has(w)); if (!W.length) return true;
+    const F = new Set(words(canon(fact), [])); return W.filter(w => F.has(w)).length / W.length >= 0.4; };
+  // ---- H2 (2026-10-27): what to do with a flagged sentence (R1 §3.3 and recommendation 3 / 9) ----
+  // CL.neutral(sentence, { kind, corpus, business }) -> { action, neutral, needs_client_fact, question, suggestion, why }. Deterministic,
+  // no model. Three outcomes:
+  //   * reword: a method or step written in the business's voice keeps its value as advice to the reader, so it is rewritten without the
+  //     business as subject ("We use five steps:" -> "A five-step approach works well:", "In those projects, we check that every VAT
+  //     code ..." -> "Check that every VAT code ...", "As an ISO 27001 certified team, we give each AI service ..." -> "Give each AI
+  //     service ..."); needs_client_fact false;
+  //   * delete: a stance in the business's name with nothing to keep ("When Business Central is enough, we say so"); false as well;
+  //   * ask: a deliverable, term, price, time, guarantee, credential, location or number only the client can confirm. `question` is the
+  //     plain question to put to the client and `suggestion` the closest thing their own site and facts on file already say (empty when
+  //     nothing is close), so the answer can start from it. needs_client_fact true.
+  const NEUTRAL_KEEP = /^(?:are|is|was|were|have|has|had|hold|holds|employ|employs|serve|serves|work|works|bring|brings|deliver|delivers|offer|offers|provide|provides|charge|charges|guarantee|guarantees|promise|promises|send|sends|give you|hand)\b/i;
+  const NEUTRAL_STANCE = /^(?:say|says|believe|think|feel|know|mean|tell|note|admit|agree|disagree)\b/i;
+  const capFirst = (x) => x ? x.charAt(0).toUpperCase() + x.slice(1) : x;
+  function neutral(sentence, o = {}) {
+    const raw = String(sentence || '').replace(/^\[(?:Confirm|Owner)[^:]*:\s*/i, '').replace(/\]$/, '');
+    const s0 = raw.replace(/!?\[([^\[\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '').replace(/\s+/g, ' ').trim();
+    const biz = String(o.business || '').trim() || 'the business';
+    const kind = String(o.kind || '');
+    const out = { action: 'ask', neutral: '', needs_client_fact: true, question: '', suggestion: '', why: '' };
+    if (!s0) return out;
+    // the closest statement the business already makes about itself (its own pages, facts, profile)
+    const W = [...new Set(words(canon(s0), []))].filter(w => !GENERIC.has(w));
+    let best = 0, bestS = '';
+    if (W.length) for (const c of String(o.corpus || '').split(/(?<=[.!?])\s+|\n+/)) { const t = c.trim(); if (t.length < 20 || t.length > 400) continue;
+      const cw = new Set(words(canon(t), [])); const r = W.filter(w => cw.has(w)).length / W.length; if (r > best) { best = r; bestS = t; } }
+    const suggestion = best >= 0.25 ? bestS.slice(0, 300) : '';
+    let s = s0.replace(/^(?:in (?:those|these|our|such|all|most) (?:projects|engagements|cases|implementations|rollouts),?\s+|in practice,?\s+|as an? [^,]{3,60},\s+|before [^,]{3,60},\s+)/i, '');
+    // what is left once the lead is gone decides: "As an ISO 27001 certified team, we give ..." keeps only the method
+    const nums = numsOf(canon(s)).filter(n => !/^365$/.test(n));
+    const termy = CTA_TERMS.test(s) || TIME_TERM.test(canon(s)) || nums.length > 0 || OFFER_RE.test(s);
+    const kindNow = /\b(?:guarantee|warrant|refund)/i.test(s) ? 'guarantee' : /\b(?:certified|certif|accredit|partner|iso)\b/i.test(s) ? 'credential' : (kind === 'credential' || kind === 'guarantee') ? 'process' : kind;
+    const ownWork = /\b(?:consultations?|engagements?|our clients|with clients|client projects|projects we)\b/i;   // "We use this self-check in first consultations": the business's own practice, only it can say
+    if (/\b(?:we|our team)\s+(?:(?:also|will|always|simply)\s+)*(?:say so|tell you so|say where|admit|believe|think|feel)\b/i.test(s0) && !termy) {
+      out.action = 'delete'; out.needs_client_fact = false; out.why = 'a stance in the business\'s name that adds nothing the reader can use; delete it'; return out; }
+    // "We use five steps:" -> "A five-step approach works well:"
+    let m = s.match(/^(?:we|our team)\s+(?:use|follow|run|apply)\s+(?:a\s+)?([a-z0-9]+)[- ](?:steps?|stages?|phases?|checks?|questions?)\b\s*(.*)$/i);
+    if (m && !termy) { const tail = m[2].replace(/^[:.]\s*/, '');
+      out.neutral = 'A ' + m[1].toLowerCase() + '-step approach works well' + (tail ? ': ' + tail : ':'); out.action = 'reword'; out.needs_client_fact = false; out.why = 'a method, rewritten as advice to the reader'; return out; }
+    m = s.match(/^(?:we|we['’]ll|our team)\s+((?:(?:also|then|always|first|will|can|usually|typically|carefully|still)\s+)*)([a-z-]+)\b\s*(.*)$/i);
+    if (m && NEUTRAL_STANCE.test(m[2]) && !termy) { out.action = 'delete'; out.needs_client_fact = false; out.why = 'a stance in the business\'s name that adds nothing the reader can use; delete it'; return out; }
+    if (m && !termy && !ownWork.test(m[3]) && !NEUTRAL_KEEP.test(m[2]) && !['guarantee', 'credential'].includes(kindNow) && m[3].length >= 8) {
+      const verb = m[2].toLowerCase().replace(/^(\w+?)(?:ies)$/, '$1y');
+      const rest = m[3].replace(/,?\s+and\s+(?:we|our team)\s+(?:also\s+|then\s+|will\s+)*/gi, ', and ').replace(/\bour\b/gi, 'your').replace(/\bus\b/g, 'your team');
+      out.neutral = capFirst(verb) + ' ' + rest.replace(/\s+$/, ''); if (!/[.!?:]$/.test(out.neutral)) out.neutral += '.';
+      out.action = 'reword'; out.needs_client_fact = false; out.why = 'a method or step, rewritten as advice to the reader'; return out; }
+    // everything else needs the client: a question with the closest fact on file
+    const q = s0.length > 140 ? s0.slice(0, 137).replace(/\s+\S*$/, '') + ' ...' : s0;
+    const Q = { pricing: 'What does ' + biz + ' charge for this, and may the page say it?',
+      guarantee: 'Does ' + biz + ' offer this guarantee in writing, and may the page say it?',
+      timeline: 'How long does this take with ' + biz + ', and may the page give that time?',
+      credential: 'Which certification or partner status does ' + biz + ' hold for this, and may the page name it?',
+      deliverable: 'What does a client of ' + biz + ' receive at this step?',
+      scope: 'Does ' + biz + ' do this, and is it part of every engagement?' };
+    out.question = (Q[kindNow] || 'Is this true for ' + biz + '?') + ' The page says: "' + q + '"';
+    out.suggestion = suggestion;
+    out.why = suggestion ? 'only the client can confirm it; the closest thing on file is offered as a starting point' : 'only the client can confirm it; nothing on file is close';
+    return out;
+  }
+  // ---- FU-SV voice (2026-10-29, page-quality BEFORE run: 5 of 8 pages) ----
+  // The page is published on the client's own site, yet 5 of 8 delivered pages spoke about the client as an outsider would: "Its website
+  // states 20+ years of industry experience", "Devaicon's site reports 5 years of work", "its site states 5 years and 100+ projects",
+  // "Tech& lists Project Operations among its business applications". The business facts on file are often worded that way ("The website
+  // states ...") and the writer copied the frame. CL.voice(text, { names }) removes the frame and keeps the claim, said plainly with the
+  // business as its subject, so the claim check (CL.business, §9d) reads it as a statement in the business's name:
+  //   "<its | their | the | Name's> [own] website/site/homepage <states | says | reports | ...> that X"  ->  "X"
+  //   "... <states | reports | ...> <a figure>"            ->  "Name has <figure>"      (20+ years, 100+ projects; never a date)
+  //   "... <states | reports | ...> <services, support>"   ->  "Name offers <...>"
+  //   "according to <its | the | Name's> website, X"         ->  "X"
+  //   "Name lists X among its Y"                             ->  "Name's Y include X";   "Name lists X"  ->  "Name offers X"
+  // "its" / "their" / "the website" belong to the business only when the sentence starts with its name, or starts with "It" / "Its" /
+  // "The website" / "We" and the sentence before it does (up to four back, across paragraphs); and not when another organisation is
+  // named in between ("works with the FTA, and its website states ..."): that one is the FTA's, or unclear. Anything else in that shape,
+  // and "the company says / states", is returned in `flags` (whole sentences) for the editor; it is never guessed at.
+  // Headings, meta lines, table rows, block quotes and text inside double quotes are left alone.
+  function voice(text, opts = {}) {
+    const given = (opts.names || []).map(n => String(n || '').trim()).filter(n => n.length >= 3);
+    const names = [...new Set(given)].sort((a, b) => b.length - a.length);   // every name (not fullNames: "Nova&" inside "Nova& systems LLC" is still the business here)
+    const out = { text: String(text == null ? '' : text), fixed: [], flags: [] };
+    if (!names.length) return out;
+    const display = given.find(n => /[A-Z&]/.test(n) && !/\b(?:LLC|Ltd|Limited|Inc|FZ-?LLC|FZE|FZCO|GmbH|PLC|Corp)\b\.?/i.test(n)) || given.find(n => /[A-Z&]/.test(n)) || given[0];   // the name the business goes by, not its legal name
+    const NM = '(?<![\\w&])(?:' + names.map(escR).join('|') + ')(?![\\w&])';
+    const SITE = "(?:own\\s+)?(?:web\\s?site|site|homepage|home\\s+page|about(?:\\s+us)?\\s+page|services?\\s+page)";
+    const VERB = '(?:states|says|reports|claims|notes|mentions|cites|shows|highlights|describes|advertises|lists|names)';
+    const SUBJ = "(?:\\b(?:[Ii]ts|[Tt]heir|[Tt]he)\\s+|" + NM + "['’]s\\s+)" + SITE;
+    const POSS = new RegExp(NM + "['’]s", 'i');
+    const NM_START = new RegExp('^' + NM, 'i');
+    const CHAIN = /^(?:it|its|they|their|we|our|the\s+(?:web\s?site|site|company|team|firm|business))\b/i;
+    const OTHER_ORG = /\b(?:with|by|from|of|to|for|at|via|under)\s+(?:the\s+)?[A-Z][\w&.-]*/g;
+    const FIG = /^(?:over |more than |nearly |around |about |almost |up to |a |an )?\d/i;
+    const DATE = /^(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|(?:19|20)\d{2}\b|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4})/i;
+    const OFFER = /\b(?:support|services?|consult\w*|implementation|training|maintenance|integration|migration|development|audits?|assessments?)\b/i;
+    const atStart = (pre) => /(?:^|[.!?:]\s+|^\s*(?:[-*+]|\d+[.)])\s+|^[*_]+)$/.test(pre);
+    const inQuotes = (line, at) => ((line.slice(0, at).match(/["“”]/g) || []).length % 2) === 1;
+    const sentenceAt = (line, at) => { const a = Math.max(line.lastIndexOf('. ', at), line.lastIndexOf('! ', at), line.lastIndexOf('? ', at)); const b0 = line.slice(at).search(/[.!?](?:\s|$)/); return line.slice(a < 0 ? 0 : a + 2, b0 < 0 ? line.length : at + b0 + 1).trim(); };
+    const skipLine = (l) => !String(l || '').trim() || /^\s*(?:#|>|\||Title:|Meta Description:|Slug:|Primary Keyword:|Secondary Keywords:)/i.test(l);
+    const starts = (l) => { const st = [0]; for (const m of String(l).matchAll(/[.!?]["')\]*_]*\s+/g)) st.push(m.index + m[0].length); return st; };
+    const lead = (t) => String(t).replace(/^\s*(?:(?:[-*+]|\d+[.)])\s+)?[*_("\[\s]*/, '');
+    const lines = out.text.split('\n');
+    // does the "its / their / the website" at `off` of line `li` belong to the business?
+    const owner = (li, off) => {
+      let st = starts(lines[li]); let k = st.filter(x => x <= off).length - 1; let L = li;
+      const sent0 = lead(lines[li].slice(st[k]));
+      if (!NM_START.test(sent0) && !CHAIN.test(sent0)) return false;
+      // another organisation named between the start of the sentence and "its" ("works with the FTA, and its website ...")
+      const between = lead(lines[li].slice(st[k], off)).replace(NM_START, ''); const others = [...between.matchAll(OTHER_ORG)].filter(m => !new RegExp(NM, 'i').test(m[0]));
+      if (others.length) return false;
+      for (let step = 0; step < 5; step++) {
+        const s = lead(lines[L].slice(st[k]));
+        if (NM_START.test(s)) return true;
+        if (!CHAIN.test(s)) return false;
+        k--;
+        if (k < 0) { L--; while (L >= 0 && !String(lines[L]).trim()) L--; if (L < 0 || skipLine(lines[L])) return false; st = starts(lines[L]); k = st.length - 1; }
+      }
+      return false;
+    };
+    for (let i = 0; i < lines.length; i++) {
+      let line = lines[i];
+      if (skipLine(line)) continue;
+      const before = line;
+      // 1. "according to its website, X"
+      line = line.replace(new RegExp('\\b([Aa])ccording to (?:' + SUBJ + '|the company[\'’]s\\s+' + SITE + '),?\\s+', 'g'), (m, a, off, s) => {
+        const after = s.slice(off + m.length);   // "According to its website, Nova& ..." / "..., we ...": the clause that follows is the business's
+        if (inQuotes(s, off) || !(POSS.test(m) || NM_START.test(after) || /^(?:we|our)\b/i.test(after) || owner(i, off))) return m;
+        return a === 'A' ? '\u0000CAP' : ''; });
+      lines[i] = line;
+      // 2. "<subject> states that X" / "<subject> states <figure | services>"
+      line = line.replace(new RegExp('(' + SUBJ + ')(\\s+also)?\\s+(' + VERB + ')\\s+(that\\s+)?', 'g'), (m, subj, also, verb, that, off, s) => {
+        if (inQuotes(s, off)) return m;
+        const own = POSS.test(subj); if (!own && !owner(i, off)) return m;
+        const rest = s.slice(off + m.length);
+        const who = (own ? subj.match(new RegExp(NM, 'i'))[0] : display) + (also ? ' also' : '');
+        if (that) return atStart(s.slice(0, off)) ? '\u0000CAP' : '';
+        if (/^(?:lists|names)$/i.test(verb)) return m;
+        if (FIG.test(rest) && !DATE.test(rest)) return who + ' has ';
+        if (OFFER.test(rest.split(/[.!?](?:\s|$)/)[0])) return who + ' offers ';
+        return m; });
+      // 3. "Name lists X among its Y" / "Name (also) lists X"
+      line = line.replace(new RegExp('(' + NM + ')(\\s+also)?\\s+lists\\s+([^.;:\\n]{2,160}?)\\s+among\\s+its\\s+([^.;:\\n]{2,140}?)(?=[.;:]|$)', 'gi'), (m, nm, also, x, y, off, s) => inQuotes(s, off) ? m : nm + "'s " + y + (also ? ' also' : '') + ' include ' + x);
+      line = line.replace(new RegExp('(' + NM + ')(\\s+also)?\\s+lists\\s+(?!among\\b)', 'gi'), (m, nm, also, off, s) => inQuotes(s, off) ? m : nm + (also || '') + ' offers ');
+      line = line.replace(/\u0000CAP\s*(\S)/g, (m, c) => c.toUpperCase()).replace(/\u0000CAP/g, '');
+      lines[i] = line;
+      if (line !== before) out.fixed.push({ from: before.trim().slice(0, 400), to: line.trim().slice(0, 400) });
+      // what is still in that shape, and is the business's, is named for the editor
+      const left = new RegExp('(' + SUBJ + ')(?:\\s+also)?\\s+' + VERB + '\\b|\\bthe company\\s+(?:says|states|claims|reports)\\b', 'g');
+      for (const m of line.matchAll(left)) {
+        if (inQuotes(line, m.index)) continue;
+        if (!/the company/i.test(m[0]) && !POSS.test(m[0]) && !owner(i, m.index)) continue;
+        const sent = sentenceAt(line, m.index); if (sent && !out.flags.includes(sent)) out.flags.push(sent);
+      }
+    }
+    out.text = lines.join('\n');
+    return out;
+  }
+  return { CLAIM_RE, keyOf, check, business, commitments, canon, numsOf, arNorm, backs, neutral, voice };
+})();
+
+// ---- the draft gate (L2, system review 2026-10-11; inlined by the build next to the link kit, the outreach kit and the claims kit) ----
+// Every outreach e-mail passes the same deterministic checks before it is offered for approval: it says nothing about the business that the
+// facts do not carry (CL, D14), it leaves nothing for the owner to fill in, it writes to an address on the prospect's own domain, it quotes
+// something that is really on their page, it carries exactly one link — our chosen page on our canonical host —, it is short, it makes one
+// clear ask, it avoids the words we never use, and it writes the business name as the site model has it. A draft that fails is held
+// ("needs_edit") with its reasons instead of being offered; nothing is ever sent from here.
+// The app mirrors these rules in app/shared/src/draft-qa.ts (the approval queue refuses a held draft, automatic mode skips it): the two must
+// change together, as Cadence_Plan.js and app/server/src/services/cadence.ts do.
+const DQ = (() => {
+  const LIMITS = { first: 120, press_first: 200, followup: 60, subject: 70 };
+  const BANNED = [[/\bback\s?links?\b/i, 'the word "backlink"'], [/\b(do|no)-?follow\b/i, 'link jargon'], [/\blink (building|exchange|swap|juice)\b/i, 'link jargon'],
+    [/\b(seo|serps?)\b/i, 'SEO jargon'], [/\b(domain authority|domain rating|\bda\s?\d{1,3}\b|\bdr\s?\d{1,3}\b)/i, 'authority metrics'],
+    [/\b(ai (answers?|assistants?|search|overview|overviews|mode|visibility)|chatgpt|perplexity|copilot|gemini)\b/i, 'how we found them (AI answers)'],
+    [/\b(ranks?|ranking|rankings|rank higher|search rankings)\b/i, 'talk of rankings'],
+    [/\b(world.?class|best.in.class|revolutionary|cutting.edge|game.chang\w+|one.stop.shop|leading provider)\b/i, 'hype'],
+    [/i hope (this|you) (e-?mail |message )?(finds you well|are doing well)|i('ve| have) been (reading|following) (your|the) (blog|site|work|newsletter) for (years|a while|some time)/i, 'filler or fake familiarity'],
+    [/\b(guest post|sponsored post|paid (link|placement)|in exchange for a link)\b/i, 'an offer we never make']];
+  const STOPW = new Set('the and for with from your our you are was has have that this they their them will can into out about more most than then when what which who why how not but any one two all its also been being here there over under per via'.split(' '));
+  const S = (v) => String(v == null ? '' : v);
+  const wordCount = (t) => S(t).replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/).filter(Boolean).length;
+  const linksIn = (t) => [...S(t).matchAll(/https?:\/\/[^\s<>()"'\]]+/gi)].map(m => m[0].replace(/[.,;:!?)\]]+$/, ''));
+  const bracketsIn = (t) => [...S(t).matchAll(/\[[^\]\n]{1,160}\]/g)].map(m => m[0]);
+  const hostOf = (u) => S((S(u).match(/^https?:\/\/([^\/?#]+)/i) || [])[1]).toLowerCase().replace(/^www\./, '');   // the sandbox has no URL constructor
+  const pathKey = (u) => S(u).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  const grams = (t, n) => { const w = S(t).toLowerCase().replace(/[^a-z0-9\s]+/g, ' ').split(/\s+/).filter(x => x.length > 2 && !STOPW.has(x)); const out = [];
+    for (let i = 0; i + n <= w.length; i++) out.push(w.slice(i, i + n).join(' ')); return out; };
+  // something from their page really said back to them: three distinctive words in a row from the page title, the evidence we stored or the
+  // dead link's text / address (it is what makes a first line personal, and what the research says doubles replies)
+  const quotesThem = (body, cands) => { const B = new Set(grams(body, 3));
+    for (const c of cands) { for (const g of grams(c, 3)) if (B.has(g)) return g; } return ''; };
+  // BL-A (backlinks upgrade 2026-12-10, P2-3; the app's twin is the same): a quotation from their page ("AI Visibility Score", "Top 10 ...")
+  // and the site's own names from the facts ("Copilot Studio" for a Microsoft partner) are not tells; the other rules hold anyway. The
+  // sender slot {{sender}} (contract 1) is not a bracket: the app fills it from the mailbox before it sends, and refuses it unfilled.
+  const QUOTABLE = new Set(['how we found them (AI answers)', 'talk of rankings', 'hype']);
+  const QUOTED_RE = /["\u201c\u201d][^"\u201c\u201d\n]{2,200}["\u201c\u201d]|\u2018[^\u2018\u2019\n]{2,200}\u2019/g;
+  const normW = (t) => S(t).toLowerCase().replace(/[^a-z0-9&+]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const ownOf = (c) => ' ' + normW(S(c.facts).split('\n').filter(l => !/^competitors\b/i.test(l)).join(' ') + ' ' + S(c.own_text)) + ' ';
+  const tells = (text, re, own) => { const t = S(text).replace(QUOTED_RE, ' ');
+    const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+    for (const m of t.matchAll(g)) { const term = normW(m[0]);
+      const before = (t.slice(0, m.index).match(/([A-Za-z0-9&+]+)[ \t-]+$/) || [])[1] || ''; const after = (t.slice(m.index + m[0].length).match(/^[ \t-]+([A-Za-z0-9&+]+)/) || [])[1] || '';
+      const names = [before ? normW(before) + ' ' + term : '', after ? term + ' ' + normW(after) : ''].filter((x, i) => x && !STOPW.has(normW(i ? after : before)) && normW(i ? after : before).length > 1);
+      if (!(own.trim() && names.some(x => own.includes(' ' + x + ' ')))) return true; }
+    return false; };
+  const mask = (e) => { const [u = '', d = ''] = S(e).toLowerCase().split('@'); return u.slice(0, 1) + '***@' + d; };
+  /** d: { type, steps: [{ subject, body }], to, prospect_domain, page_url, page_title, evidence, dead }
+   *  ctx: { facts, signer, brand, brand_known, domain, canonical_host, target_url, competitors, accreditation / accredited } */
+  function check(d, ctx) {
+    const c = ctx || {}; const type = S(d.type); const press = type === 'press' || type === 'digest';   // L5: a request from a journalist digest is a press answer (its reply address is the digest's, and an answer may be longer than a pitch)
+    const steps = (d.steps || []).map(x => ({ step: Number(x.step) || 0, subject: S(x.subject), body: S(x.body) }));
+    const held = [], notes = [];
+    const add = (why) => { if (why && !held.includes(why)) held.push(why); };
+    if (!steps.length || !steps[0].body.trim()) { return { ok: false, held: ['no e-mail was written'], notes, steps }; }
+    if (!steps[0].subject.trim()) add('the first e-mail has no subject');
+    // 1. nothing left for the owner to fill in (a bracket is deliberate: the writer must not guess — but it cannot be sent as it stands)
+    for (const st of steps) for (const b of bracketsIn(st.body + ' ' + st.subject)) add('needs you: ' + b.slice(0, 80));
+    // 2. claims the facts on file do not carry are wrapped for the owner (CL, D14) and held
+    for (const st of steps) { const r = CL.check(st.body, c.facts, { skip: c.signer, ours: true, brand: c.brand }); st.body = r.text;
+      for (const f of r.flags) add('needs your confirmation: "' + S(f.claim).slice(0, 60) + '"'); }
+    // 3. the recipient is on the prospect's own domain (never an address found on their page that belongs to someone else)
+    const toDomain = S(d.to).toLowerCase().split('@')[1] || '';
+    // a journalist request is answered at the address in the request (the "prospect" is a post, not a website), so it is exempt
+    if (d.to && d.prospect_domain && !press && !d.prospect_domain.includes('/') && !(LK.sameSite(toDomain, d.prospect_domain) || LK.sameSite(d.prospect_domain, toDomain)))
+      add('the address ' + mask(d.to) + ' is not on ' + d.prospect_domain);
+    // 4. exactly one link per e-mail, ours, on our canonical host, and the page we chose
+    const host = S(c.canonical_host || c.domain).toLowerCase().replace(/^www\./, '');
+    steps.forEach((st, i) => { const ls = linksIn(st.body);
+      if (ls.length > 1) add((i ? 'follow-up ' + i : 'the first e-mail') + ' carries ' + ls.length + ' links (one, to your page)');
+      for (const u of ls) { const h = hostOf(u);
+        if (!LK.sameSite(h, c.domain) && !LK.sameSite(c.domain, h)) add((i ? 'follow-up ' + i : 'the first e-mail') + ' links to ' + (h || 'nowhere') + ', not to your site');
+        else if (host && h !== host) add('the link uses ' + h + '; your site is served on ' + host); } });
+    if (!linksIn(steps.map(x => x.body).join('\n')).length) add('no link to your page');
+    else if (c.target_url && !steps.some(st => linksIn(st.body).some(u => pathKey(u) === pathKey(c.target_url)))) add('none of the e-mails links to the page we chose (' + S(c.target_url).slice(0, 80) + ')');
+    // 5. who is being written to (a stored "ready" row from an older run can still be one of these)
+    add(OK.badHost(d.prospect_domain));
+    if (OK.isGov(d.prospect_domain)) add('a government site: it lists providers through accreditation or an application, never through a pitch');
+    add(OK.homepageOnly(type, d.page_url));
+    add(OK.sellsSame({ type, domain: d.prospect_domain, competitors: c.competitors || [], serp_rivals: c.serp_rivals || [], ai_rivals: c.ai_rivals || [], topics: c.topics || [], title: d.page_title, url: d.page_url }));   // R21
+    if (!(c.accredited === undefined ? OK.accredited(c.accreditation) : c.accredited) && OK.accreditedList(S(d.page_title) + ' ' + S(d.page_url)))
+      add('a list of accredited / approved providers: the facts on file do not say you hold that accreditation');
+    // 6. a real quote from their page (only when we have evidence to quote)
+    if (S(d.evidence).trim() || S(d.page_title).trim()) {
+      const cands = [d.page_title, d.evidence, (d.dead || {}).anchor, S((d.dead || {}).url).replace(/[\/_.-]+/g, ' ')].map(S).filter(Boolean);
+      if (!quotesThem(steps[0].body + ' ' + steps[0].subject, cands)) add('the first e-mail quotes nothing that is on their page');
+    }
+    // 7. length, subject, one clear ask
+    const w0 = wordCount(steps[0].body); const lim = press ? LIMITS.press_first : LIMITS.first;
+    if (w0 > lim) add('the first e-mail is ' + w0 + ' words (at most ' + lim + ')');
+    if (steps[0].subject.length > LIMITS.subject) add('the subject is ' + steps[0].subject.length + ' characters (at most ' + LIMITS.subject + ')');
+    steps.slice(1).forEach((st, i) => { const w = wordCount(st.body); if (w > LIMITS.followup) add('follow-up ' + (i + 1) + ' is ' + w + ' words (at most ' + LIMITS.followup + ')'); });
+    const asks = (steps[0].body.match(/\?/g) || []).length;
+    if (asks > 2) add('the first e-mail asks ' + asks + ' questions: make one clear ask');
+    if (!press && !asks && !/\b(would you|could you|can you|are you|let me know|happy to (send|share)|glad to send|glad to share|shall i|if (it|that|this) (helps|fits|is useful|would help))\b/i.test(steps[0].body))
+      add('the first e-mail makes no clear ask');
+    // 8. words we never use
+    const own = ownOf(c);
+    for (const st of steps) for (const [re, why] of BANNED) if (QUOTABLE.has(why) ? (tells(st.body, re, own) || tells(st.subject, re, own)) : (re.test(st.body) || re.test(st.subject))) add('uses ' + why);
+    // 9. the business name exactly as the site model has it (the domain label is not a brand: "techand" for Tech&)
+    const brandKey = S(c.brand).toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const label = S(c.domain).split('.')[0].toLowerCase();
+    if (c.brand_known && label.length >= 4 && !brandKey.includes(label)) {
+      const re = new RegExp('(^|[^a-z0-9.@/])' + label + '($|[^a-z0-9.@-])', 'i');
+      if (steps.some(st => re.test(st.body) || re.test(st.subject))) add('writes the business name as "' + label + '"; it is "' + c.brand + '"');
+    }
+    if (c.brand_known && !OK.namesUs(steps[0].body, [c.brand])) notes.push('the first e-mail never names the business');
+    return { ok: !held.length, held, notes, steps };
+  }
+  return { LIMITS, check, quotesThem, grams, linksIn, bracketsIn, wordCount, tells };
 })();
 
 // ---- the "links you can add yourself" checklist (v4.13, LINK_BUILDER_SPEC.md §4; inlined by the build) ----
@@ -1910,6 +2721,12 @@ for (const p of plans) {
   const airOn = airOnOf(sid, p.domain);   // AIR P6: false for every website that is not `on` (today's path)
   const myLedger = ledger.filter(l => l.site_id === sid); const linking = new Set(myLedger.filter(l => l.status !== 'lost').map(l => l.ref_domain));
   const myProspects = prospects.filter(x => x.site_id === sid); const myOutreach = outreach.filter(o => o.site_id === sid);
+  // BL-B (2026-12-10, research 2D / P2-12): a site our own link data labels spam, scraper or link farm is never a prospect (devaicon's ledger is
+  // 99% such rows: 774 scraper + 554 spam). The reason names a link farm, so its code is sells_links and it is a website-level verdict.
+  const junkFarms = LK.footprints(myLedger, { domain: p.domain, brands: p.brand_names || [] });
+  const junkSet = new Set(myLedger.filter(l => ['spam', 'scraper'].includes(String(l.link_type || '').toLowerCase()) || LK.isAutoReport(l.ref_domain, l)).map(l => LK.regDomain(String(l.ref_domain || '').toLowerCase().replace(/^www\./, ''))).filter(Boolean));
+  const junkWhy = (d) => { const r = LK.regDomain(String(d || '').toLowerCase().replace(/^www\./, '')); if (!r) return '';
+    if (junkSet.has(r) || junkFarms.has(r) || junkFarms.has(String(d || '').toLowerCase())) return 'a link-farm, scraper or spam site in your own link data: never a prospect'; return ''; };
   // IDF over our own pages: a site's topic words are everywhere; the rare shared words decide the topic match
   const df = new Map(); const docs = p.pages.map(x => [x.title, x.keyword].join(' ')); for (const d of docs) for (const w of new Set(OK.words(d).map(OK.stem))) df.set(w, (df.get(w) || 0) + 1);
   const topicText = [...p.topics, p.profile.business_type].join(' ');
@@ -1989,7 +2806,7 @@ for (const p of plans) {
     if ((!html && e) || st === 404 || st === 410) reasons.push(st ? 'their page answers ' + st : 'their site does not answer');
     const blocked = !!html && LK.challenge(st, html);
     const facts = html && !blocked ? LK.pageFacts(html, x.headers, r.url) : {};
-    if (html && !blocked) { reasons.push(...OK.sellSignals(html, facts));
+    if (html && !blocked) { reasons.push(...OK.sellSignals(html, facts, { title: r.title, url: r.url, domain: r.prospect_domain }));
       const lang = String(facts.lang || '').slice(0, 2).toLowerCase(); const L = String(p.language_code || 'en').slice(0, 2).toLowerCase();
       if (lang && lang !== L && !(lang === 'ar' && /^(AE|SA|QA|KW|BH|OM|EG|JO)$/.test(p.country_iso || ''))) reasons.push('page in another language (' + lang + ')'); }   // Arabic pages in Arab markets are fine for an English pitch
     const t = html && !blocked ? LK.text(html) : '';
@@ -2013,6 +2830,7 @@ for (const p of plans) {
     o.language = String(facts.lang || '').slice(0, 5);
     // ---- D13: who is never pitched (live 2026-10-11: competitors, bare homepages, mailbox providers and contact databases were) ----
     const bad = OK.badHost(r.prospect_domain); if (bad) reasons.push(bad);
+    const junk = junkWhy(r.prospect_domain); if (junk) reasons.push(junk);   // BL-B: a farm never becomes a prospect
     // CR17-E (195): a job listing, too little authority, the index's spam score (the data the run already has; nothing new is bought)
     if (r.type === 'resource' && html && !OK.isResourcePage(o.page_title, r.url, t, facts.outbound_domains, blocked)) reasons.push('not a resource page: it does not list other sites\' pages, so there is no list to add you to');   // TR28-G M31: news, jobs, a staff profile
     if (!bad && LK.isJobBoard(r.url, o.page_title)) reasons.push('a job listing (' + r.prospect_domain + '): nobody there adds a link');
@@ -2051,7 +2869,7 @@ for (const p of plans) {
   for (const x of myProspects.filter(x => (x.status || 'new') === 'new' && x.type !== 'reclaim' && !String(x.retired_at || '').trim()   // CR17-F: a prospect retired with its AI question is never offered
       && !outreach_rows.some(o => o.prospect_domain === x.prospect_domain && o.type === x.type)
       && !myOutreach.some(o => o.prospect_domain === x.prospect_domain && o.type === x.type && o.status === 'drafted'))) {
-    const why = OK.badHost(x.prospect_domain)
+    const why = OK.badHost(x.prospect_domain) || junkWhy(x.prospect_domain)   // BL-B: a farm in our own link data, refused without reading it
       || (OK.isGov(x.prospect_domain) ? 'government site: you get on its lists by applying or being accredited, not by a pitch (see the listings checklist)' : '')
       // CR17-E (195): a platform (a post there belongs to whoever wrote it: never "a competitor"), a job listing, too little authority, the index's spam score
       || (OK.PLATFORM.test(x.prospect_domain) ? OK.PLATFORM_WHY(LK.regDomain(x.prospect_domain) || x.prospect_domain) : '')
@@ -2218,8 +3036,18 @@ for (const p of plans) {
         status = old.status; profile_url = profile_url || old.profile_url || '';
         evidence = old.status + ' (checked ' + String(old.checked_at || '').slice(0, 10) + ')' + (blocked_now ? ' · the platform blocks checks now' : ' · nothing new could be read this week'); }
       if (['submitted', 'ignored'].includes(old.status) && !['linked', 'listed'].includes(status)) { status = old.status; }
-      listing_rows.push({ site_id: sid, domain: p.domain, listing_id: l.id, name: l.name, category: l.cat, status, profile_url: profile_url || old.profile_url || '', rel: status === 'linked' ? rel : l.link, competitors: comps.join(', '), submit_url: l.submit || '',
-        priority: l.prio + (comps.length ? -0.5 : 0), why: (evidence ? evidence + ' · ' : '') + l.why, checked_at: iso, submitted_at: old.submitted_at || '', note: old.note || '' });
+      // BL-B (2026-12-10, P2-9): "unknown" is never silent. Production: 33 of 36 listing rows unknown with an empty note, listings_missing 0 in
+      // every report, so nobody was ever asked to list anywhere. An unknown listing is a "check and claim" to-do: the address to open (the
+      // profile a search found, our guessed profile address, else the platform's own sign-up page) and a note in plain words.
+      let check_url = '';
+      if (status === 'unknown') {
+        const guessed = pagesRead.find(o => o.r.site_id === sid && o.r.listing_id === l.id && o.r.kind === 'listing_profile');
+        check_url = profile_url || old.profile_url || (guessed ? guessed.r.url : '') || l.submit || ('https://' + l.host + '/');
+        if (!evidence) evidence = 'we could not check it automatically';
+      }
+      const noteNow = String(old.note || '').trim() || (status === 'unknown' ? 'Check and claim: open ' + check_url + ' and search for ' + (brandText || p.domain) + '. If a profile is there, claim it and add your website. If not, create a free profile' + (l.submit && l.submit !== check_url ? ' at ' + l.submit : '') + '. Then mark it as submitted. Free listing only.' : '');
+      listing_rows.push({ site_id: sid, domain: p.domain, listing_id: l.id, name: l.name, category: l.cat, status, profile_url: profile_url || old.profile_url || check_url || '', rel: status === 'linked' ? rel : l.link, competitors: comps.join(', '), submit_url: l.submit || '',
+        priority: l.prio + (comps.length ? -0.5 : 0), why: (status === 'unknown' ? 'to check and claim: ' : '') + (evidence ? evidence + ' · ' : '') + l.why, checked_at: iso, submitted_at: old.submitted_at || '', note: noteNow });
     }
   }
   // ---- 4b. L6: what kind of page earns links in this market (the competitors' most-linked pages, DataForSEO domain_pages, monthly) ----
@@ -2360,22 +3188,97 @@ for (const p of plans) {
     const why = ('the same website is left out: ' + v.why.replace(/^the same website is left out: /, '')).slice(0, 600);
     put(again(o, { status: 'not_fit', fit_reason: why, reason_code: v.code, checks: { reasons: [why], domain_verdict: v.type } }));
   }
+  // ---- 6c. BL-B (2026-12-10, P2-1 / P2-7, contract 1 SENDER SLOT): stored held drafts healed, never left for ever ----
+  // Production: 18 needs_edit rows, 12 of 12 drafts of four weeks held for "[Your name]" (the profile names a team, not a person), and a row
+  // with a sequence was never written again (P2-7). Each run: (a) a draft held ONLY for the sender bracket gets the {{sender}} slot (the app
+  // fills it from the mailbox) and goes through the same draft gate again: `drafted` when it passes; (b) a draft held only for brackets
+  // ([Owner: confirm ...], [Your name]) whose facts or profile changed since it was written (or that predates the fingerprint) goes back to
+  // the writer's queue for a fresh draft from today's facts. Nothing in talks is touched; a free check rewrites nothing.
+  const fkNow = LBV.factsKey(p);
+  const gateCtx = { facts: LBV.facts(p), signer: LBV.signer(p), brand: p.brand, brand_known: !!p.brand_known, domain: p.domain, canonical_host: p.canonical_host || p.domain,
+    competitors: p.competitors || [], serp_rivals: rv || [], ai_rivals: p.ai_rivals || [], topics: p.topics || [], accredited: weAreAccredited };   // the gate's own call (LB Draft QA) with the same rivals (rv: section 6b)
+  const regated = [], requeued = new Set();
+  for (const o of finalRows()) {
+    if (String(o.status || '') !== 'needs_edit' || !String(o.sequence_json || '').trim() || SKIP_TYPES.has(o.type) && o.type !== 'press' && o.type !== 'digest' || IN_TALKS.has(String(prospectOf(o).status || ''))) continue;
+    const steps0 = jlq(o.sequence_json, []); if (!Array.isArray(steps0) || !steps0.length) continue;
+    const holds = LBV.holdsOf(o.fit_reason); const ck = jlq(o.checks_json, {});
+    if (holds.length && holds.every(LBV.senderHold)) {
+      const steps1 = steps0.map(x => ({ ...x, subject: LBV.migrate(x.subject), body: LBV.migrate(x.body), ...(x.subject_alt != null ? { subject_alt: LBV.migrate(x.subject_alt) } : {}) }));
+      const c0 = jlq(o.contacts_json, [])[0] || {};
+      const v = DQ.check({ type: o.type, steps: steps1.map((x, k) => ({ step: k, subject: k === 0 ? x.subject : '', body: x.body })), to: c0.email || o.contact_email || '', prospect_domain: o.prospect_domain,
+        page_url: o.page_url, page_title: o.page_title, evidence: o.evidence, dead: ck.dead || null }, { ...gateCtx, target_url: o.target_url });
+      const steps2 = steps1.map((x, k) => ({ ...x, body: v.steps[k] ? v.steps[k].body : x.body }));
+      put(again(o, { status: v.ok ? 'drafted' : 'needs_edit', sequence_json: JSON.stringify(steps2), reason_code: '',
+        fit_reason: v.ok ? 'passed the draft check: your name is added from your mailbox when it is sent' : ('held for your edit: ' + v.held.join('; ')).slice(0, 600),
+        checks: { regated: day, sender_slot: true } }));
+      regated.push({ prospect_domain: o.prospect_domain, type: o.type, ok: v.ok, held: v.held });
+      continue;
+    }
+    if (!p.free_only && holds.length && holds.every(LBV.bracketHold) && String(ck.facts_key || '') !== fkNow) {
+      const contacts = jlq(o.contacts_json, []);
+      put(again(o, { status: contacts.length || o.contact_form_url ? 'ready' : 'needs_contact', sequence_json: '', drafted_at: '', reason_code: '',
+        fit_reason: 'written again: the facts on file changed since this draft was held', checks: { requeued: day, was_held: holds.join('; ').slice(0, 300) } }));
+      requeued.add(kOf(o));
+    }
+  }
+  // ---- 6d. BL-B (2026-12-10, contract 2): directories and listings become the client's own to-dos ----
+  // A row refused as "a directory ... add yourself to it instead" (reason `listing`), and a link-gap site that links to 2 or more of the
+  // competitors but not to us and is a directory, a "top companies" list or a company-profile site, is a `todo` with the address and the plain
+  // steps (claim or submit the free profile; ask a list to include you through its own form). Never a paid placement: a row refused for selling
+  // links or a page that shows a paid slot stays refused; never a declared / AI-named / ranking competitor; nothing in talks is touched.
+  const rivalSet = new Set([...(p.competitors || []), ...(p.ai_rivals || []).map(r => r && typeof r === 'object' ? (r.domain || r.host) : r), ...(p.serp_rivals || []).map(r => r && typeof r === 'object' ? (r.domain || r.host) : r)]
+    .map(d => LK.regDomain(String(d || '').toLowerCase().replace(/^www\./, ''))).filter(Boolean));
+  const paidBy = new Map();
+  for (const { r, x } of pagesRead.filter(o => o.r.site_id === sid && o.r.kind === 'prospect')) { const why = OK.paidPlacement(htmlOf(x)); if (why) paidBy.set(r.prospect_domain, why); }
+  for (const o of finalRows()) {   // BL-B: a stored open row on a farm leaves the queue with the reason
+    if (!OPEN.has(String(o.status || '')) || SKIP_TYPES.has(o.type) || IN_TALKS.has(String(prospectOf(o).status || ''))) continue;
+    const jw = junkWhy(o.prospect_domain); if (jw) put(again(o, { status: 'not_fit', fit_reason: jw, reason_code: 'sells_links', checks: { reasons: [jw], requalified: day } }));
+  }
+  const NO_TODO = new Set(['government', 'job_board', 'not_a_site', 'sells_links', 'low_authority', 'client_declined', 'page_gone', 'language', 'accreditation']);
+  for (const o of finalRows()) {
+    if (String(o.status || '') !== 'not_fit' || SKIP_TYPES.has(o.type) || IN_TALKS.has(String(prospectOf(o).status || ''))) continue;
+    const why = String(o.fit_reason || ''); const code = String(o.reason_code || '') || OK.reasonCode(why);
+    if (OK.SELLS_WHY_RE.test(why) || NO_TODO.has(code) || paidBy.has(o.prospect_domain)) continue;
+    const reg = LK.regDomain(String(o.prospect_domain || '').toLowerCase().replace(/^www\./, ''));
+    let kind = '', dir = '';
+    if (code === 'listing') { kind = 'listing_todo'; dir = OK.isDirectorySite(o.prospect_domain, o.page_title, o.page_url) || 'directory'; }
+    else if (o.type === 'gap' && !rivalSet.has(reg)) {
+      const pr = prospectOf(o); const linked = OK.gapCompetitors(pr.detail || o.page_title || o.evidence);
+      dir = OK.isDirectorySite(o.prospect_domain, /^Links to /i.test(String(o.page_title || '')) ? '' : o.page_title, o.page_url);
+      if (linked.length >= 2 && dir) kind = 'gap_listing';
+    }
+    if (!kind) continue;
+    const pu = String(o.page_url || (myOutreach.find(m => kOf(m) === kOf(o)) || {}).page_url || '').trim();   // a website verdict clears the row's page; the stored row keeps it
+    const listPage = pu && !OK.isHomeUrl(pu) ? pu : '';
+    const t = OK.todoSteps(dir === 'list' && listPage ? 'list' : 'profile', { url: dir === 'list' && listPage ? listPage : ('https://' + reg + '/'), domain: reg, brand: brandText });   // a profile is claimed on the site; the list page is named beside it
+    const linked = kind === 'gap_listing' ? OK.gapCompetitors(prospectOf(o).detail || o.page_title || o.evidence) : [];
+    put(again(o, { status: 'todo', reason_code: kind, target_url: p.home, target_reason: 'a listing names the business: the homepage', anchor_hint: 'brand', anchor_text: brandText,
+      fit_reason: (t.text + (linked.length ? ' It already lists ' + linked.join(', ') + '.' : '') + (listPage && t.url !== listPage ? (o.type === 'ai_source' ? ' AI answers cite their page ' : ' Their page: ') + listPage + '.' : '')).slice(0, 600),
+      checks: { todo: { kind: dir === 'list' && listPage ? 'list' : 'profile', url: t.url, page: listPage || '', steps: t.steps, competitors: linked }, was: why.slice(0, 200) } }));
+  }
   const ready = [...outreach_rows.filter(o => o.status === 'ready'), ...myOutreach.filter(o => o.status === 'ready' && !o.sequence_json && !outreach_rows.some(n => n.prospect_domain === o.prospect_domain && n.type === o.type))]
-    .map(o => ({ ...o, rankv: (Number(o.score) || 0) * (0.5 + Number(o.fit || 0)) })).sort((a, b) => b.rankv - a.rankv);
+    .map(o => { const pr = prospectOf(o); return { ...o, rankv: (Number(o.score) || 0) * (0.5 + Number(o.fit || 0)) * OK.aiBoost(pr.origin, pr.detail || o.page_title) }; }).sort((a, b) => b.rankv - a.rankv);   // BL-B: pages AI already cites for your questions first
   // AIR (on only, RC-7): every ready row by expected value (rankv), AI ranking's placements included; at most AIR_PITCH_MAX of them a week, the
   // others wait for a later week (still `ready`). Off and shadow: `ready` exactly as it was.
   const isAirRow = (o) => airOn && o.type === 'ai_source' && myProspects.some(y => y.prospect_domain === o.prospect_domain && y.type === 'ai_source' && String(y.origin || '') === 'ai_rank');
   const readyOrdered = airOn ? (() => { let n = 0; return ready.filter(o => !isAirRow(o) || n++ < AIR_PITCH_MAX); })() : ready;
-  const jobs = p.free_only ? [] : readyOrdered.slice(0, p.budget).map(({ rankv, ...o }) => o);
-  const stillOld = (k) => !(myOutreach.find(o => o.prospect_domain + '|' + o.type === k) || {}).sequence_json;
+  // P2-10 (BL-B): a row whose stored draft is kept is never a job, and the budget is taken AFTER that filter (the report said to_draft 5
+  // while the writer got 2 jobs); a row re-queued in 6c is a job again
+  const stillOld = (k) => requeued.has(k) || !(myOutreach.find(o => o.prospect_domain + '|' + o.type === k) || {}).sequence_json;
+  const jobs = p.free_only ? [] : readyOrdered.filter(o => stillOld(o.prospect_domain + '|' + o.type)).slice(0, p.budget).map(({ rankv, ...o }) => o);
   out.push({ json: { site_id: sid, domain: p.domain, email: p.email, callback_url: p.callback_url, request_id: p.request_id, on_demand: p.on_demand, free_only: p.free_only, checked_at: iso,
-    outreach_rows, prospect_rows, listing_rows, impact_rows, jobs: jobs.filter(j => stillOld(j.prospect_domain + '|' + j.type)), fixes, asset_ideas, won_checks,
+    outreach_rows, prospect_rows, listing_rows, impact_rows, jobs, fixes, regated, facts_key: fkNow,
+    // BL-B (contract 3): what the report's funnel counts - every row of the site after this run's verdicts (the gates above ran on them), the
+    // prospects' own statuses, and the referring sites our own check found live (rel follow, no noindex); LB Report puts the writer's rows on top
+    funnel_base: { rows: finalRows().map(o => ({ prospect_domain: o.prospect_domain, type: o.type, status: o.status, reason_code: o.reason_code || '', fit_reason: String(o.fit_reason || '').slice(0, 300), checks_json: (() => { const c = jlq(o.checks_json, {}); return JSON.stringify({ won: c.won || undefined, todo: c.todo || undefined }); })(), page_url: o.page_url || '' })),
+      prospects: [...myProspects, ...prospect_rows].map(x => ({ prospect_domain: x.prospect_domain, type: x.type, status: x.status || '', contacted_at: x.contacted_at || '' })),
+      live: myLedger.filter(l => String(l.verify || '') === 'found' && !/\b(nofollow|ugc|sponsored)\b/i.test(String(l.rel || '')) && !(l.noindex === true || /^(true|1)$/i.test(String(l.noindex || ''))) && !/^(lost|gone)$/i.test(String(l.status || '')) && !junkWhy(l.ref_domain)).map(l => ({ ref_domain: l.ref_domain, verify: 'found', rel: l.rel || '', status: l.status || '' })) }, asset_ideas, won_checks,
     cache_row: { key: 'linkbld:' + sid, kind: 'linkbld', site_id: sid, value: JSON.stringify({ ...p.state, listings_at: p.due.listings ? iso : p.state.listings_at, resources_at: p.due.resources ? iso : p.state.resources_at, wayback_at: p.due.wayback ? iso : p.state.wayback_at, broken_at: p.due.broken ? iso : p.state.broken_at,
       podcasts_at: p.due.podcasts ? iso : p.state.podcasts_at, assets_at: p.due.assets ? iso : p.state.assets_at, last_run: iso }), updated_at: iso },
     summary: { press: press.length, digests: outreach_rows.filter(o => o.type === 'digest' && o.status !== 'not_fit').length,
       podcasts: outreach_rows.filter(o => o.type === 'podcast' && o.status !== 'not_fit').length, podcasts_read: second.filter(o => o.r.site_id === sid && o.r.kind === 'podcast_site').length,
       asset_ideas: asset_ideas.length, asset_pages: compPages.length, qualified: outreach_rows.filter(o => !['not_fit', 'fix'].includes(o.status)).length, not_fit: outreach_rows.filter(o => o.status === 'not_fit').length, needs_contact: outreach_rows.filter(o => o.status === 'needs_contact').length,
-      ready: ready.length, to_draft: jobs.length, redirects: fixes.length, listings_missing: listing_rows.filter(l => l.status === 'missing').length, listings_linked: listing_rows.filter(l => l.status === 'linked').length,
+      ready: ready.length, to_draft: jobs.length, redirects: fixes.length, listings_missing: listing_rows.filter(l => l.status === 'missing' || l.status === 'unknown').length, listings_to_check: listing_rows.filter(l => l.status === 'unknown').length,   /* BL-B P2-9: an unknown listing is a to-do too */ listings_linked: listing_rows.filter(l => l.status === 'linked').length,
       impact_reads: impact_rows.filter(r => r.kind === 'link' && !['too_early', 'cant_tell'].includes(r.verdict)).length,
       page_changes: impact_rows.filter(r => r.kind === 'page_change').length,
       change_reads: impact_rows.filter(r => r.kind === 'page_change' && !['too_early', 'cant_tell'].includes(r.verdict)).length,
@@ -2383,6 +3286,9 @@ for (const p of plans) {
       won_checked: won_checks.length, won_live: won_checks.filter(w => w.state === 'live').length, won_at_risk: won_checks.filter(w => w.state === 'at_risk').length,
       won_lost: won_checks.filter(w => w.state === 'lost').length, won_unchecked: won_checks.filter(w => w.state === 'not_checked').length,
       // CR17-E (195): new wins (a site we wrote to now links), "won" rows that were not wins, pitches waiting for a page of yours
-      won_new: won_checks.filter(w => w.new_win).length, won_corrected: won_checks.filter(w => w.state === 'not_won').length, no_page: outreach_rows.filter(o => o.status === 'held').length } } });
+      won_new: won_checks.filter(w => w.new_win).length, won_corrected: won_checks.filter(w => w.state === 'not_won').length, no_page: outreach_rows.filter(o => o.status === 'held').length,
+      // BL-B: the client's own to-dos (directories, lists), held drafts healed or re-queued, farms refused
+      todo: finalRows().filter(o => o.status === 'todo').length, todo_new: outreach_rows.filter(o => o.status === 'todo' && (myOutreach.find(m => kOf(m) === kOf(o)) || {}).status !== 'todo').length,
+      regated: regated.length, regated_drafted: regated.filter(x => x.ok).length, requeued: requeued.size, farms_refused: outreach_rows.filter(o => /link-farm, scraper or spam site in your own link data/.test(String(o.fit_reason || ''))).length } } });
 }
 return out.length ? out : [{ json: { skip: true } }];
