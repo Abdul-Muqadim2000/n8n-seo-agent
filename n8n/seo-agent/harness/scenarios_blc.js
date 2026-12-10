@@ -82,7 +82,11 @@ module.exports = async (ctx) => {
     check('farms never take a real row\'s slot; a lost farm and one read 3 days ago are not fetched', !vr.some(x => /farm/.test(x.ref_domain)) && !vr.some(x => x.ref_domain === 'lostfarm.shop'), J(vr.filter(x => /farm/.test(x.ref_domain)).map(x => x.ref_domain)));
     mock('Link Merge', [{ json: { site_id: SID, domain: D, mode: 'light', entries: entries.filter(e => !/^real/.test(e.ref_domain)), mention_pages: [], list_pages: [] } }]);
     const vr2 = (await run('Verify Requests', store['Link Merge'])).map(x => x.json).filter(x => x.purpose === 'link');
-    check('with budget left, the never-read farm pages are read too (a doorway redirect must be seen once); the farm read 3 days ago is not', vr2.filter(x => /^farm\d/.test(x.ref_domain)).length === 30 && !vr2.some(x => x.ref_domain === 'readfarm.shop' || x.ref_domain === 'lostfarm.shop') && vr2.find(x => /^farm/.test(x.ref_domain)).why === 'junk', J(vr2.map(x => x.ref_domain + ':' + x.why).slice(0, 8)));
+    check('with budget left, a labelled farm page is still never fetched (nothing to win back; D3 / 188)', !vr2.some(x => /farm/.test(x.ref_domain)) && vr2.some(x => x.ref_domain === 'wonsite.com'), J(vr2.map(x => x.ref_domain + ':' + x.why).slice(0, 8)));
+    const rot = E('readlong.ae', { status: 'live', verify: 'found', verified_at: old(40), seo_value: 10 }, { prev: { status: 'live', verify: 'found', verified_at: old(40), seo_value: 10 } });
+    mock('Link Merge', [{ json: { site_id: SID, domain: D, mode: 'light', entries: [rot], mention_pages: [], list_pages: [] } }]);
+    const vrL = (await run('Verify Requests', store['Link Merge'])).map(x => x.json).filter(x => x.purpose === 'link');
+    check('a row read 40 days ago (the rotation) waits for the monthly full run, never a light run\'s budget', !vrL.length, J(vrL));
   });
 
   // one Parse Backlinks run on a plan built from the S28 fixtures, with the ledger rows and page readings of these cases

@@ -6,8 +6,8 @@
 //    BL-C (backlinks upgrade 2026-12-10): 80% of the ledger had never been read by us (1,109 of 1,392 rows `unchecked`). The free page checks
 //    are now spent by priority on EVERY run (light runs too): won links and links we pitched (contacted) first, then the best links, the ones
 //    missed once / reported lost / silent, new referrers, the valuable ones, then the real (non-spam) rows never read by us, oldest first, then
-//    the rest by oldest check; link-farm and automatic pages last and only when never read or not read for 30 days (a farm page that redirects
-//    to a doorway must still be read once, or it stays "live" for ever: techand.ai, 46 of 50). 120 pages on light runs, 260 on full runs, at
+//    the rest by oldest check (full runs only); a labelled farm / automatic page is never fetched, an unlabelled footprint page last and on full
+//    runs only (D3). 120 pages on light runs, 260 on full runs, at
 //    the same polite pace (*Fetch Linking Pages*: 8 at a time, 250 ms apart, 20 s each);
 // 2. pages that name the brand (news, web search, Content Analysis): with a link they join the ledger, without one they are the warmest
 //    outreach (15 / 40);
@@ -44,19 +44,15 @@ for (const m of merged) {
     const dormant = pv.status === 'at_risk' && pv.lost_reason === 'not_seen';
     // client reports 2026-11-11 (188): a farm or automatic report page is never fetched again (nothing to win back; a farm page missed once used to
     // take the first slot of every run): only a row with no label yet is read, so the footprint gate still sees new farms
-    // BL-C: a farm / automatic page is read once (a farm page that now redirects to a doorway is no link at all), then again only after 30 days;
-    // never one that is already lost. Always after every real row, so it never takes a real link's slot.
-    if (e.footprint || ['spam', 'scraper'].includes(String(pv.link_type || ''))) {
-      const due = pv.status !== 'lost' && (!pv.verified_at || days(pv.verified_at) >= 30);
-      return { e, url: due ? urlOf(e) : '', prio: -100 + Math.min(99, days(pv.verified_at) / 10), why: 'junk' };
-    }
+    if (['spam', 'scraper'].includes(String(pv.link_type || ''))) return { e, url: '', prio: -9, why: 'junk' };
+    if (e.footprint) return { e, url: urlOf(e), prio: -1, why: 'footprint' };   // link-farm pages (D3): last, full runs only
     const wonOrPitched = won.has(e.ref_domain) || pitched.has(e.ref_domain);
     const best = Number(pv.seo_value) >= 50;
     const neverRead = !pv.verified_at && (!pv.verify || pv.verify === 'unchecked');
     const prio = wonOrPitched ? (won.has(e.ref_domain) ? 1250 : 1200) : miss > 0 ? 1000 : e.dfs_lost ? 900 : dormant ? 850 : best ? 800 + val : !e.prev ? 700 + Math.min(99, (e.authority || 0) / 10) : (val >= 40 || e.visits > 0) ? 500 + val
       : neverRead ? 300 + Math.min(99, days(pv.first_seen || e.first_seen) / 10) : Math.min(299, days(pv.verified_at));
     return { e, url: urlOf(e), prio, why: wonOrPitched ? (won.has(e.ref_domain) ? 'won' : 'pitched') : miss > 0 ? 'missed_once' : e.dfs_lost ? 'reported_lost' : dormant ? 'dormant' : best ? 'best' : !e.prev ? 'new' : (val >= 40 || e.visits > 0) ? 'valuable' : neverRead ? 'never_read' : 'rotation' };
-  }).filter(x => /^https?:\/\//i.test(x.url) && !DOC.test(x.url)).sort((a, b) => b.prio - a.prio).slice(0, full ? 260 : 120);
+  }).filter(x => /^https?:\/\//i.test(x.url) && !DOC.test(x.url) && (full || (x.why !== 'footprint' && x.why !== 'rotation'))).sort((a, b) => b.prio - a.prio).slice(0, full ? 260 : 120);
   for (const x of links) add({ purpose: 'link', ref_domain: x.e.ref_domain, url: x.url, why: x.why, located: located.get(x.e.ref_domain) === x.url, authority: x.e.authority || 0, spam: x.e.spam || 0 });
   const fetched = new Set(links.map(x => x.url));
   for (const mp of (m.mention_pages || []).filter(x => !fetched.has(x.url)).sort((a, b) => ((b.source === 'news') - (a.source === 'news')) || ((b.authority || 0) - (a.authority || 0))).slice(0, full ? 40 : 15)) { add({ purpose: 'mention', ref_domain: mp.domain, url: mp.url, source: mp.source, title: mp.title, date: mp.date || '' }); fetched.add(mp.url); }
