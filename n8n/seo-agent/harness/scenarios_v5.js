@@ -5169,6 +5169,50 @@ await guard('draft gate', async () => {
 });
 
 // ===================================================================================
+// S45b BL-A (backlinks upgrade 2026-12-10, contract 1 + P2-3): the sender slot {{sender}} passes the engine's draft gate (the app fills it
+// from the mailbox and refuses it unfilled at send time); a quotation from their page and the site's own service names are not "AI tells"
+// or ranking talk. Anonymised from production: techand's own "Copilot Studio" service and a quoted page title "AI Visibility Score" held two
+// pitches (exec 24354 and a devaicon row). The rule still holds a real tell.
+// ===================================================================================
+await guard('BL-A draft gate sender slot and false tells', async () => {
+  const SN = 'S45b BL-A — the draft gate: {{sender}} is a slot, quotes and own service names are not AI tells, real tells still held';
+  reset(); begin(SN);
+  const check = (label, ok, detail) => { H.results.push({ scenario: SN, node: 'assert ' + label, ok: !!ok, ms: 0, error: ok ? '' : String(detail || 'assertion failed').slice(0, 600), items: [] }); console.log('   ' + (ok ? 'ok   ' : 'FAIL ') + label + (ok ? '' : ' -> ' + String(detail || '').slice(0, 400))); };
+  const SITE = 'site_techand-ai', D = 'techand.ai', HOME = 'https://www.techand.ai/';
+  const FACTS = 'Business: Tech& (techand.ai), Microsoft Dynamics 365 partner\nTopics: dynamics 365 crm\nWhat it sells: Dynamics 365 Customer Service, Copilot Studio AI agents, CRM implementation\nCompetitors (never praise or attack them): rival-erp.example';
+  const plan = { site_id: SITE, domain: D, canonical_host: 'www.techand.ai', brand: 'Tech&', brand_known: true, competitors: ['rival-erp.example'], accreditation: '', home: HOME, pages: [], topics: ['dynamics 365 crm'], profile: {} };
+  const TITLE = 'The best customer support software in the UAE';
+  const job = (n, dom, title) => ({ n, prospect_domain: dom, type: 'ai_source', angle: 'ai_source', page_url: 'https://' + dom + '/best-support-software-uae', page_title: title || TITLE,
+    evidence: '3CX supports integration with CRM systems, enhancing customer service', dead: null, competitors_named: [], contact: 'editorial on their site', to: 'editor@' + dom, deadline: '', target_url: HOME, target_title: '', anchor_hint: 'brand' });
+  const body = (sign, extra) => 'Hello,\n\nYour comparison of the best customer support software in the UAE says that "3CX supports integration with CRM systems". ' + (extra || '')
+    + 'Tech& is a Dubai-based Microsoft Dynamics 365 partner. Our homepage is here: ' + HOME + '\n\nWould it make sense to mention us for readers who need the CRM side set up?\n\n' + sign;
+  const SCORE = 'AI Visibility Score: how brands show up';
+  const cases = [
+    ['slot', job(1, 'slot.example'), body('{{sender}}, Tech&')],
+    ['legacy', job(2, 'legacy.example'), body('[Your name], Tech&')],
+    ['own', job(3, 'own.example'), body('{{sender}}, Tech&', 'We also build Copilot Studio AI agents. ')],
+    ['quoted', job(4, 'quoted.example', SCORE), 'Hello, your page "' + SCORE + '" explains the score well. Our page adds a worked example for CRM teams: ' + HOME + ' Would it help your readers?\n\n{{sender}}, Tech&'],
+    ['tell', job(5, 'tell.example'), body('{{sender}}, Tech&', 'We found you in ChatGPT answers. ')],
+    ['copilot', job(6, 'copilot.example'), body('{{sender}}, Tech&', 'Copilot told us about your page. ')],
+    ['rank', job(7, 'rank.example'), body('{{sender}}, Tech&', 'It will help you rank higher. ')],
+  ];
+  mock('LB Plan', [{ json: plan }]);
+  mock('LB Writer Input', [{ json: { site_id: SITE, domain: D, business: 'Tech&', facts: FACTS, signer: '{{sender}}, Tech&', home: HOME, jobs: cases.map(c => c[1]) } }]);
+  mock('Outreach Sequence Writer', [{ json: { output: { sequences: cases.map(([, j, b]) => ({ n: j.n, steps: [{ step: 0, subject: 'CRM integration in your UAE comparison', body: b }, { step: 1, body: 'One more detail: we can send a short description of the CRM side. Happy to share it as plain text.\n\n{{sender}}, Tech&' }] })), skip: [] } } }]);
+  const QA = (await run('LB Draft QA', [{ json: {} }]))[0].json;
+  const V = (name) => QA.verdicts[cases.findIndex(c => c[0] === name)] || {};
+  const why = (name) => (V(name).held || []).join(' | ');
+  console.log('   verdicts ->', JSON.stringify(QA.verdicts.map((v, i) => [cases[i][0], v.ok, v.held])));
+  check('a pitch signed with the {{sender}} slot passes, and keeps the slot for the app to fill', V('slot').ok === true && /\{\{sender\}\}, Tech&$/.test(V('slot').steps[0].body), why('slot'));
+  check('the legacy [Your name] is still held as a bracket', V('legacy').ok === false && /needs you: \[Your name\]/.test(why('legacy')), why('legacy'));
+  check('the site\'s own service "Copilot Studio" is not "how we found them"', V('own').ok === true, why('own'));
+  check('a quoted title of their page ("AI Visibility Score") is their words', V('quoted').ok === true, why('quoted'));
+  check('a real tell (found you in ChatGPT) is still held', V('tell').ok === false && /how we found them/.test(why('tell')), why('tell'));
+  check('"Copilot told us" is held although the site sells Copilot Studio', V('copilot').ok === false && /how we found them/.test(why('copilot')), why('copilot'));
+  check('talk of rankings outside a quotation is still held', V('rank').ok === false && /talk of rankings/.test(why('rank')), why('rank'));
+});
+
+// ===================================================================================
 // S46 (2026-10-12, Phase 2 live check — `docs/system-review-2026-10-11/LIVE_CHECK_phase2_2026-10-12.md` §3) — the seven defects the live
 // runs on techand.ai left behind. Every one of them passed the harness before and failed in the real run, so every check here is written
 // the way it would have failed then: P2-1 the describer read the homepage alone although the model held the real 12-entry menu; P2-2

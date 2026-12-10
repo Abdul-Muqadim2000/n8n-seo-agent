@@ -28,6 +28,20 @@ const DQ = (() => {
   // dead link's text / address (it is what makes a first line personal, and what the research says doubles replies)
   const quotesThem = (body, cands) => { const B = new Set(grams(body, 3));
     for (const c of cands) { for (const g of grams(c, 3)) if (B.has(g)) return g; } return ''; };
+  // BL-A (backlinks upgrade 2026-12-10, P2-3; the app's twin is the same): a quotation from their page ("AI Visibility Score", "Top 10 ...")
+  // and the site's own names from the facts ("Copilot Studio" for a Microsoft partner) are not tells; the other rules hold anyway. The
+  // sender slot {{sender}} (contract 1) is not a bracket: the app fills it from the mailbox before it sends, and refuses it unfilled.
+  const QUOTABLE = new Set(['how we found them (AI answers)', 'talk of rankings', 'hype']);
+  const QUOTED_RE = /["\u201c\u201d][^"\u201c\u201d\n]{2,200}["\u201c\u201d]|\u2018[^\u2018\u2019\n]{2,200}\u2019/g;
+  const normW = (t) => S(t).toLowerCase().replace(/[^a-z0-9&+]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const ownOf = (c) => ' ' + normW(S(c.facts).split('\n').filter(l => !/^competitors\b/i.test(l)).join(' ') + ' ' + S(c.own_text)) + ' ';
+  const tells = (text, re, own) => { const t = S(text).replace(QUOTED_RE, ' ');
+    const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+    for (const m of t.matchAll(g)) { const term = normW(m[0]);
+      const before = (t.slice(0, m.index).match(/([A-Za-z0-9&+]+)[ \t-]+$/) || [])[1] || ''; const after = (t.slice(m.index + m[0].length).match(/^[ \t-]+([A-Za-z0-9&+]+)/) || [])[1] || '';
+      const names = [before ? normW(before) + ' ' + term : '', after ? term + ' ' + normW(after) : ''].filter((x, i) => x && !STOPW.has(normW(i ? after : before)) && normW(i ? after : before).length > 1);
+      if (!(own.trim() && names.some(x => own.includes(' ' + x + ' ')))) return true; }
+    return false; };
   const mask = (e) => { const [u = '', d = ''] = S(e).toLowerCase().split('@'); return u.slice(0, 1) + '***@' + d; };
   /** d: { type, steps: [{ subject, body }], to, prospect_domain, page_url, page_title, evidence, dead }
    *  ctx: { facts, signer, brand, brand_known, domain, canonical_host, target_url, competitors, accreditation / accredited } */
@@ -79,7 +93,8 @@ const DQ = (() => {
     if (!press && !asks && !/\b(would you|could you|can you|are you|let me know|happy to (send|share)|glad to send|glad to share|shall i|if (it|that|this) (helps|fits|is useful|would help))\b/i.test(steps[0].body))
       add('the first e-mail makes no clear ask');
     // 8. words we never use
-    for (const st of steps) for (const [re, why] of BANNED) if (re.test(st.body) || re.test(st.subject)) add('uses ' + why);
+    const own = ownOf(c);
+    for (const st of steps) for (const [re, why] of BANNED) if (QUOTABLE.has(why) ? (tells(st.body, re, own) || tells(st.subject, re, own)) : (re.test(st.body) || re.test(st.subject))) add('uses ' + why);
     // 9. the business name exactly as the site model has it (the domain label is not a brand: "techand" for Tech&)
     const brandKey = S(c.brand).toLowerCase().replace(/[^a-z0-9]+/g, '');
     const label = S(c.domain).split('.')[0].toLowerCase();
@@ -90,5 +105,5 @@ const DQ = (() => {
     if (c.brand_known && !OK.namesUs(steps[0].body, [c.brand])) notes.push('the first e-mail never names the business');
     return { ok: !held.length, held, notes, steps };
   }
-  return { LIMITS, check, quotesThem, grams, linksIn, bracketsIn, wordCount };
+  return { LIMITS, check, quotesThem, grams, linksIn, bracketsIn, wordCount, tells };
 })();
