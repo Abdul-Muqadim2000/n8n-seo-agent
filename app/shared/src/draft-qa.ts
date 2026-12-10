@@ -83,6 +83,13 @@ export function onlySenderHeld(fitReason: string): boolean {
   const parts = m[1]!.split(/;\s*/).map((x) => x.trim()).filter(Boolean);
   return parts.length > 0 && parts.every((x) => /^needs you: \[\s*your name\s*\]$/i.test(x));
 }
+/** BL-A (P2-2): the engine's holds no edit of the text can clear (who the recipient is: a competitor, a directory, a government site, a
+ *  homepage only, an accredited list, a host nobody edits). A held row with one of these never goes out, edited or not. */
+const UNEDITABLE = /^(a competing|a competitor|a directory|the platform you|a software maker|a platform page|a job|a government site|government site|only their homepage|a list of accredited|a mailbox provider|a contact \/ company database|infrastructure|an automatically generated statistics page)/i;
+export function uneditableHolds(fitReason: string): string[] {
+  const m = String(fitReason ?? '').match(/^held for your edit: (.*)$/s);
+  return m ? m[1]!.split(/;\s*/).map((x) => x.trim()).filter((x) => UNEDITABLE.test(x)) : [];
+}
 export const SENDER_NAME_MISSING = 'Add your name to the mailbox in company settings > Mailboxes: every pitch is signed with it.';
 
 export const DRAFT_LIMITS = { first: 120, pressFirst: 200, followup: 60, subject: 70 } as const;

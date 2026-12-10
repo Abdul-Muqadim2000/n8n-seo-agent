@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { draftGate, fillSender, fillSenderSteps, hasSenderSlot, onlySenderHeld, SENDER_SLOT, senderLine, toSenderSlot } from './draft-qa';
+import { draftGate, uneditableHolds, fillSender, fillSenderSteps, hasSenderSlot, onlySenderHeld, SENDER_SLOT, senderLine, toSenderSlot } from './draft-qa';
 
 // BL-A (backlinks upgrade 2026-12-10, P2-1 / P2-3): the sender slot and the false "AI tell" holds. Cases are anonymised from production:
 // techand's own "Copilot Studio" service held a pitch for "how we found them", and a quoted page title "AI Visibility Score" held another.
@@ -48,6 +48,10 @@ describe('the sender slot (contract 1)', () => {
     expect(onlySenderHeld('held for your edit: needs you: [Your name]')).toBe(true);
     expect(onlySenderHeld('held for your edit: needs you: [Your name]; uses how we found them (AI answers)')).toBe(false);
     expect(onlySenderHeld('topic match 60%')).toBe(false);
+  });
+  it('a hold about who the recipient is cannot be edited away', () => {
+    expect(uneditableHolds('held for your edit: needs you: [Your name]; a competing provider: their page sells what you sell (crm)')).toEqual(['a competing provider: their page sells what you sell (crm)']);
+    expect(uneditableHolds('held for your edit: needs you: [Your name]; uses talk of rankings')).toEqual([]);
   });
 });
 

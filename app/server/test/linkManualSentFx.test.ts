@@ -69,7 +69,7 @@ beforeAll(async () => {
   const [s] = await db.insert(schema.sites).values({ orgId, domain: DOMAIN, country: 'Pakistan', verificationToken: 't', verifiedAt: new Date(), trackingStatus: 'active' }).returning();
   siteId = s!.id;
   st.tables.linkOutreach = [
-    row('ok.example'), row('german.example', { country: 'DE' }), row('held.example', { status: 'needs_edit' }), row('blocked.example', { contacts_json: '[]' }),
+    row('ok.example'), row('german.example', { country: 'DE' }), row('held.example', { status: 'needs_edit', fit_reason: 'held for your edit: a competing provider: their page sells what you sell (open edx)' }), row('blocked.example', { contacts_json: '[]' }),
     row('rest.example'), row('bracket.example', { sequence_json: JSON.stringify([{ step: 0, subject: 'Hello', body: `Hi [Name], see https://${DOMAIN}/open-edx-services about "Open edX hosting guide". Would you add it?` }]) }),
     row('race1.example'), row('race2.example'), row('claim.example'),
   ];
@@ -94,6 +94,8 @@ describe('"I sent it myself" follows the approve path\'s rules (M4)', () => {
     expect(ok.status).toBe(200);
     expect((await db.query.outreachSequences.findFirst({ where: eq(schema.outreachSequences.id, ok.body.id) }))!.consent).toBe(true);
   });
+  // BL-A (P2-2, 2026-12-10): a held row whose text holds were cleared may be recorded now (linkReviewQueue.test.ts); a hold about the
+  // recipient (a competitor) still refuses it, edited or not
   it('refuses a pitch held for an edit, and a text the draft gate holds (a bracket left to fill in)', async () => {
     expect((await send('held.example')).body.code).toBe('draft_held');
     expect((await send('bracket.example')).body.code).toBe('draft_held');
