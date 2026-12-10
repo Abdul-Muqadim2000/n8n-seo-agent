@@ -3,11 +3,11 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { CircleSlash, Clock, Copy, ExternalLink as ExternalIcon, FileText, Mail, MailCheck, Send, ShieldCheck, UserRound } from 'lucide-react';
-import { addWorkingDays, consentGate, footerLines, leftOutWords, manualConsentGate, replySubject, type LinkBuildingData, type MailboxView, type OutreachDraft, type OutreachStep } from '@seo/shared';
+import { addWorkingDays, consentGate, fillSender, fillSenderSteps, footerLines, hasSenderSlot, leftOutWords, manualConsentGate, replySubject, senderLine, type LinkBuildingData, type MailboxView, type OutreachDraft, type OutreachStep } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { errorMessage, toastError } from '@/lib/api';
 import { paths } from '@/lib/paths';
-import { useApproveOutreach, useDismissOutreach, useManualSent } from '@/lib/queries';
+import { useApproveOutreach, useDismissOutreach, useManualSent, useSaveDraft } from '@/lib/queries';
 import { useCycleDay } from '@/lib/cycle-day';
 import { fmtDate } from '@/lib/utils';
 import { Collapsible, IconTile, InfoTip } from '@/components/insight';
@@ -110,8 +110,11 @@ function DraftStatus({ x }: { x: OutreachDraft }) {
 
 /** CR17-E (C4a): the pitch as a person sends it from their own mail: the first e-mail with the lines the law asks for, the parts only
  *  they know left in brackets (the app adds these itself when it sends from a connected mailbox) */
-export function manualText(x: OutreachDraft, d: Pick<LinkBuildingData, 'brand'>): { subject: string; body: string } {
-  const first = x.steps[0];
+export function manualText(x: OutreachDraft, d: Pick<LinkBuildingData, 'brand'> & Partial<Pick<LinkBuildingData, 'mailboxes' | 'settings'>>): { subject: string; body: string } {
+  // BL-A (contract 1): the pitch is signed with the sending mailbox's name; with none on file the person fills in [Your name]
+  const name = d.mailboxes && d.settings ? senderLine(sendingMailbox(d as LinkBuildingData)) : '';
+  const first0 = x.steps[0];
+  const first = first0 ? { ...first0, subject: fillSender(first0.subject, name || '[Your name]'), body: fillSender(first0.body, name || '[Your name]') } : first0;
   const lines = footerLines({ name: '[Your name]', title: '', company: d.brand || '[Your company]', postalAddress: '[Your postal address]' }, { firstEmail: true, country: x.country, foundOn: x.contacts[0]?.sourceUrl ?? '' });
   return { subject: first?.subject ?? '', body: [(first?.body ?? '').trim(), ...lines].join('\n') };
 }
@@ -157,7 +160,7 @@ function ManualSend({ x, d }: { x: OutreachDraft; d: LinkBuildingData }) {
         <Checkbox className="basis-full" checked={consent} onChange={(e) => setConsent(e.target.checked)} label="I have their consent or we already work together" />
       )}
       {held ? (
-        <span className="basis-full text-xs text-ink-3">Fix what this pitch says before you send it.</span>
+        <span className="basis-full text-xs text-ink-3">Fix what this pitch says in the pitch window before you send it.</span>
       ) : (
         <Button size="sm" variant="ghost" icon={<MailCheck className="size-3.5" />} loading={sent.isPending} disabled={gate.needed && !consent} onClick={mark}>
           I sent it myself
@@ -295,7 +298,11 @@ function DraftCard({ x, d, onOpen }: { x: OutreachDraft; d: LinkBuildingData; on
         )}
         {!pitch && x.state === 'to_write' && <span className="text-xs text-ink-3">The pitch is written in a coming weekly run (up to 10 a week, best first).</span>}
         {x.state === 'no_page' && <span className="text-xs text-ink-3">When a page of yours covers their topic, this pitch is aimed at it and written. We check every week.</span>}
-        {x.state === 'needs_edit' && <span className="text-xs text-warning-text">Every pitch is checked before it goes out: edit it and the checks run again on approval. Sending it yourself? Fill in the [brackets] first.</span>}
+        {x.state === 'needs_edit' && (
+          <span className="basis-full text-xs text-warning-text">
+            {x.held.length ? `Held: ${x.held.join('; ')}. ` : ''}Open it to fix what it says: the checks run again when you save or approve.
+          </span>
+        )}
         {x.draftedAt && <span className="ml-auto text-xs text-ink-3">drafted {fmtDate(x.draftedAt)}</span>}
       </div>
       {!d.canSend.ok && pitch && member && <p className="mt-2 text-xs text-ink-3">{d.canSend.why} Or send it yourself: copy it, send it from your own e-mail and press "I sent it myself". We remind you of the follow-ups and check their page for your link.</p>}
@@ -327,7 +334,14 @@ function ApproveDialog({ x, d, onClose }: { x: OutreachDraft; d: LinkBuildingDat
   const [mailboxId, setMailboxId] = useState<string | null>(sendingMailbox(d)?.id ?? null);
   const mb = active.find((m) => m.id === mailboxId) ?? sendingMailbox(d);
   const [toEmail, setToEmail] = useState(x.contacts[0]?.email ?? '');
-  const [steps, setSteps] = useState<OutreachStep[]>(() => x.steps.map((s) => ({ ...s })));
+  // BL-A (contract 1): the pitch is signed with the sending mailbox's name, filled in here so the person reads what goes out
+  const signer = senderLine(mb);
+  const [steps, setSteps] = useState<OutreachStep[]>(() => fillSenderSteps(x.steps.map((s) => ({ ...s })), signer).steps);
+  const [senderName, setSenderName] = useState('');
+  const save = useSaveDraft(org.id, site.id);
+  const manual = useManualSent(org.id, site.id);
+  const [held, setHeld] = useState<string[]>(x.held ?? []);
+  const unsigned = steps.some((s) => hasSenderSlot(s.body) || hasSenderSlot(s.subject));
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const contact = x.contacts.find((c) => c.email === toEmail);
@@ -337,6 +351,34 @@ function ApproveDialog({ x, d, onClose }: { x: OutreachDraft; d: LinkBuildingDat
   const invalid = !toEmail || !first?.subject.trim() || steps.some((s) => !s.body.trim());
   const blocked = !d.canSend.ok || (gate.needed && !consent);
   const setStep = (i: number, patch: Partial<OutreachStep>) => setSteps((all) => all.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const trimmed = () => steps.map((s) => ({ ...s, subject: s.subject.trim(), body: s.body.trim() }));
+  const saveEdit = () =>
+    save.mutate(
+      { prospectDomain: x.prospectDomain, type: x.type, steps: trimmed() },
+      {
+        onSuccess: (r) => {
+          setHeld(r.held);
+          if (r.status === 'drafted') toast.success('Saved: every check passes, the pitch is ready to approve');
+          else toast.warning('Saved, still held: see what to fix');
+        },
+        onError: (e) => toastError(e),
+      },
+    );
+  const manualGate = manualConsentGate(x.country, toEmail);
+  const sentMyself = () =>
+    manual.mutate(
+      { prospectDomain: x.prospectDomain, type: x.type, toEmail, steps: trimmed(), ...(senderName.trim() ? { senderName: senderName.trim() } : {}), ...(manualGate.needed ? { consent } : {}) },
+      {
+        onSuccess: () => {
+          toast.success('Recorded: we remind you of the follow-ups and check their page for your link.');
+          onClose();
+        },
+        onError: (e) => {
+          setError(errorMessage(e));
+          toastError(e);
+        },
+      },
+    );
 
   const submit = () => {
     setError(null);
@@ -382,7 +424,13 @@ function ApproveDialog({ x, d, onClose }: { x: OutreachDraft; d: LinkBuildingDat
             <Button variant="secondary" onClick={onClose}>
               Cancel
             </Button>
-            <Button icon={<MailCheck className="size-4" />} loading={approve.isPending} disabled={invalid || blocked} onClick={submit}>
+            <Button variant="secondary" loading={save.isPending} disabled={invalid} onClick={saveEdit}>
+              Save changes
+            </Button>
+            <Button variant="secondary" icon={<MailCheck className="size-4" />} loading={manual.isPending} disabled={invalid || (unsigned && !senderName.trim() && !signer) || (manualGate.needed && !consent)} onClick={sentMyself}>
+              I sent it myself
+            </Button>
+            <Button icon={<MailCheck className="size-4" />} loading={approve.isPending} disabled={invalid || blocked || (unsigned && !signer)} onClick={submit}>
               Approve and schedule
             </Button>
           </>
@@ -394,6 +442,22 @@ function ApproveDialog({ x, d, onClose }: { x: OutreachDraft; d: LinkBuildingDat
       }
     >
       <div className="space-y-5">
+        {held.length > 0 && (
+          <Callout tone="warning" title="Fix these before it goes out">
+            <ul className="list-disc space-y-0.5 pl-4">
+              {held.map((h) => (
+                <li key={h}>{h}</li>
+              ))}
+            </ul>
+            <p className="mt-1.5">Edit the text below, then save or approve: the checks run again.</p>
+          </Callout>
+        )}
+        {unsigned && !signer && member && (
+          <Callout tone="warning" title="Who signs this pitch?">
+            <p>Add your name to the mailbox in company settings, Mailboxes: every pitch is signed with it. Sending it yourself? Write the name you signed with.</p>
+            <Input className="mt-2" aria-label="Your name" placeholder="Your name" maxLength={120} value={senderName} onChange={(e) => setSenderName(e.target.value)} />
+          </Callout>
+        )}
         {!d.canSend.ok && (
           <Callout
             tone="warning"
