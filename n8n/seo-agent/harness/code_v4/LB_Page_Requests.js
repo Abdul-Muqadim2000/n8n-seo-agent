@@ -1095,7 +1095,7 @@ const OK = (() => {
   const OFF_TOPIC = 0.25;   // gap / competitor / resource / broken prospects below this topic match are not pitched (live 2026-10-11: Navan, Stripe, WEF from the Common Crawl gap)
   const contactForm = (html, url) => /<form\b[\s\S]{0,4000}?<textarea\b/i.test(String(html || '')) && /contact|enquir|inquir|get-in-touch|reach|write-for-us|contribute/i.test(String(url || '')) ? url : '';
   // signs a site sells links or is a link farm (Google: "sites used for the purpose of passing outgoing links"; research 2026-10-10)
-  function sellSignals(html, facts) {
+  function sellSignals(html, facts, o) {
     const t = LK.text(html).toLowerCase().slice(0, 60000); const r = [];
     if (/(sponsored|guest) post[^.]{0,80}(\$|usd|eur|£|price|pricing|rate card|fee)|(\$|usd)\s?\d+[^.]{0,40}(per|a) (post|article|link)|dofollow (link|backlink)s? (guaranteed|included)|buy (a )?(guest post|backlink)|link insertion/.test(t)) r.push('sells posts or links');
     // LIVE1 (2026-11-07): read without the choices of a form's drop-down (<select>): code-brew.ae, a software firm, was refused as gambling
@@ -1104,7 +1104,33 @@ const OK = (() => {
     if (/\b(casino|betting|sportsbook|cbd oil|essay writing|payday loan|escort|replica watches)\b/.test(tg)) r.push('gambling / CBD / essay-mill topics');
     if (facts && facts.outbound_domains > 150) r.push(facts.outbound_domains + ' different sites linked from one page');
     if (/(write for us|guest post|sponsored post|contribute)[^.]{0,150}(\$\s?\d|usd\s?\d|€\s?\d|£\s?\d|\bfee\b|\bpaid\b|\bpricing\b)|(\$\s?\d+|\bfee\b)[^.]{0,80}(guest post|sponsored post|write for us)/.test(t)) r.push('paid guest posts');   // a price next to the offer (S30: "with prices and setup time" on an ordinary list page)
+    const pay = paysToList(html, o); if (pay && !r.length) r.push(pay);   // BL-B: a list that charges companies to be on it (Google's link-spam policy)
     return r; }
+  // BL-B (2026-12-10, orchestrator: dubaitop10.ae passed every draft check, but such "top 10" sites charge to list a company): a list page
+  // that charges for inclusion is a paid link. Signals, any one: a paid / featured listing offered for money; "get listed" / "list your
+  // company" next to a price (AED, USD, $, per year, /month); a link from the list page to its "get listed" / "list your company" / listing
+  // pricing page (never a bare "get listed": the big directories list for free); an "advertise" or "pricing" link only when the site itself is a list site (its name says top / best / list / directory),
+  // because ordinary news sites carry "Advertise with us" in every footer. Only list pages are judged (a news story or a blog post is not).
+  const LIST_SITE_RE = /(top|best)\d|\d(best|top)|^(top|best)[a-z]|(directory|directories|listings?|rankings?|toplist)/;
+  const OFFER_RE = /\b(get (?:your (?:company|business|firm|agency) )?listed|list your (?:company|business|firm|agency|brand)|add your (?:company|business|firm|agency|listing)|submit your (?:company|business|firm|agency|listing)|featured (?:listing|spot|placement)|claim (?:a|your) (?:featured |top )?(?:spot|position))\b/i;
+  const PRICE_RE = /(\$|usd|aed|€|£|pkr|sar|eur)\s?\d|\d[\d,.]*\s?(aed|usd|dirhams?|pkr|sar|eur)\b|\bper (year|month|annum)\b|\/\s?(year|yr|month|mo)\b|\b(annual|yearly|monthly) (fee|plan|package)\b/i;
+  function paysToList(html, o) {
+    const h = String(html || ''); if (!h) return '';
+    const x = o || {}; const title = String(x.title || (h.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '').replace(/\s+/g, ' ').trim(); const url = String(x.url || '');
+    const t = LK.text(h).slice(0, 60000);
+    const why = 'sells posts or links: a list that charges companies to be on it (a paid link breaks Google\'s rules)';
+    const listed = isRoundup({ title, url }) || /\b(top|best)\s+\d+\b|\b\d+\s+(best|top)\b/i.test(title);
+    if (!listed) return '';
+    if (PAID_LISTING_RE.test(t)) return why;
+    for (const m of t.matchAll(new RegExp(OFFER_RE.source, 'gi'))) { const win = t.slice(Math.max(0, m.index - 140), m.index + m[0].length + 140); if (PRICE_RE.test(win)) return why; }
+    const dom = String(x.domain || ((url.match(/^https?:\/\/([^\/?#]+)/i) || [])[1] || '')).toLowerCase().replace(/^www\./, '');
+    const listSite = LIST_SITE_RE.test(dom.split('.')[0] || '');
+    for (const a of h.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+      const href = ((a[1].match(/\bhref\s*=\s*["']?([^"'\s>]+)/i) || [])[1] || '').toLowerCase(); const txt = LK.text(a[2]).toLowerCase().trim();
+      if (/(featured-?listing|listing-?(pricing|plans?|packages?|fees?)|(pricing|plans?|packages?)-?(for-?)?listing)/.test(href) || /\b(featured listing|listing (plans?|packages?|pricing|fees?))\b/.test(txt)) return why;   // a free "get listed" link alone is not paid (Clutch, G2)
+      if (listSite && (/\/(advertise|advertising|advertise-with-us|pricing|plans|packages|sponsor(ship)?)(\/|$|\?|#|\.html?)/.test(href) || /^(advertise( with us)?|pricing|our packages|sponsorship)$/.test(txt))) return why;
+    }
+    return ''; }
   // the recipient's country from the top-level domain (else the site's own market) — for the consent rules the app applies
   const CC = { de: 'DE', at: 'AT', ch: 'CH', fr: 'FR', uk: 'GB', ie: 'IE', es: 'ES', it: 'IT', nl: 'NL', be: 'BE', se: 'SE', no: 'NO', dk: 'DK', fi: 'FI', pl: 'PL', pt: 'PT', cz: 'CZ', gr: 'GR', ro: 'RO', hu: 'HU',
     ae: 'AE', sa: 'SA', qa: 'QA', kw: 'KW', bh: 'BH', om: 'OM', eg: 'EG', jo: 'JO', in: 'IN', pk: 'PK', sg: 'SG', my: 'MY', au: 'AU', nz: 'NZ', ca: 'CA', us: 'US', za: 'ZA', ng: 'NG', ke: 'KE', br: 'BR', mx: 'MX', jp: 'JP', cn: 'CN', tr: 'TR' };
@@ -1522,11 +1548,67 @@ const OK = (() => {
     return caps / w.length < 0.45 && !(turns >= 2 && pairs >= 2); };   // menu items run together: "with ease Finance Tools Empower"
   // M31: a resource page names itself one (a links / resources / tools / reading list page, a guide or a list)
   const RESOURCE_RE = /\b(resources?|useful links|links|directory|tools|toolkit|reading list|further reading|bibliograph\w*|recommended|guides?|lists?|top \d+|best|vs\.?|versus|compar\w+)\b/i;
-  const isResourcePage = (title, url, text, outbound, blocked) => RESOURCE_RE.test(String(title || '') + ' ' + String(url || '')) || /\b(resource list|useful links|further reading|reading list|recommended (?:reading|resources|tools))\b/i.test(String(text || '').slice(0, 20000)) || (!blocked && Number(outbound) >= 8);
+  // BL-B (2026-12-10, P2-12): a resource page is a page that LINKS OUT to several third-party sites and calls itself a list / resources /
+  // guide. Production exec 24354: a news item ("Electra Announces Key Leadership Appointments", timesofdubai.ae) passed on its 8+ outbound
+  // links alone (ads, social, sister titles), and two vendor product pages passed on their titles. Now: at least RESOURCE_MIN_OUT other sites
+  // linked, never a news announcement, never a vendor's product / pricing page.
+  const RESOURCE_MIN_OUT = 3;
+  const NEWS_RE = /\b(announces?|announced|announcement|appoints?|appointed|appointments?|press release|acquires?|acquisition of|earnings|quarterly results|final results|succession|joins as|steps down|names new|launches|unveils?)\b/i;
+  const NEWS_PATH = /\/(?:news|press|press-releases?|newsroom|media-centre|media-center|pr)\/(?:\d{4}\/)?/i;
+  const PRODUCT_RE = /\b(pricing|price list|plans and pricing|free trial|request a demo|book a demo|buy now|add to cart|download now|product tour|features and benefits|datasheet|data sheet)\b/i;
+  const PRODUCT_TITLE = /\b(software|platform|solution|app|suite|edition|module|add-?on|plugin)\b\s*(?:[|–—-]|$)/i;
+  const isNewsItem = (title, url) => NEWS_RE.test(String(title || '')) || (NEWS_PATH.test(String(url || '').replace(/^https?:\/\/[^\/]+/i, '')) && !RESOURCE_RE.test(String(title || '')));
+  const isProductPage = (title, url, text) => PRODUCT_RE.test(String(title || '') + ' ' + String(url || '')) || (PRODUCT_TITLE.test(String(title || '')) && !RESOURCE_RE.test(String(title || '')))
+    || (PRODUCT_RE.test(String(text || '').slice(0, 4000)) && !RESOURCE_RE.test(String(title || '')));
+  const isResourcePage = (title, url, text, outbound, blocked) => !blocked && Number(outbound) >= RESOURCE_MIN_OUT && !isNewsItem(title, url) && !isProductPage(title, url, text)
+    && (RESOURCE_RE.test(String(title || '') + ' ' + String(url || '')) || /\b(resource list|useful links|further reading|reading list|recommended (?:reading|resources|tools))\b/i.test(String(text || '').slice(0, 20000)) || Number(outbound) >= 8);
+  // BL-B (research 2D): a prospect AI answers already cite for the site's questions is worth more than one nobody reads ("AI cites this
+  // review 4x", "Cited 3x in AI answers"): the citations multiply its place in the writer's queue, up to 1.5x. A tie-breaker, never a pass.
+  const aiCitations = (detail) => { const m = String(detail || '').match(/\b(?:cites? this[^0-9]{0,40}|cited\s+)(\d{1,4})\s*x\b/i); return m ? Number(m[1]) || 0 : 0; };
+  const aiBoost = (origin, detail) => { if (!/^ai_/.test(String(origin || ''))) return 1; const n = aiCitations(detail); return n ? 1 + Math.min(0.5, 0.1 * n) : 1; };
+  // ---- BL-B (2026-12-10, contract 2): directories and listings are the client's own to-dos, never "not a fit" ----------------------
+  // Production 2026-12-10: 11 outreach rows refused as "a directory ... add yourself to it instead" and 6 link-gap sites that link to 2 or 3
+  // competitors but not to us (topsoftwarecompanies.co, techreviewer.co, appdevelopmentcompanies.co, topdevelopers.co, hiredeveloper.ae,
+  // partnerbase.com) were left out, so nobody was ever asked to claim or submit the free profile. A directory / "top companies" list /
+  // company-profile site is a to-do (status `todo`) with its address and plain steps. A paid placement is never one: a page that shows a
+  // price, a "sponsored" or "featured" paid slot next to the listing stays refused.
+  const DIR_LABEL = /(directory|directories|listings?|reviews|reviewer|ratings|firms|companies|agencies|vendors)$|^partners?base$|^(top|best)[a-z]*(companies|firms|agencies|developers|vendors|partners)|^hire(developers?|devs?|talent|coders?|programmers?)/;
+  const DIR_TITLE = /\b(directory|marketplace|company profiles?|business listings?|find (?:a|the) (?:partner|provider|company|developer|agency))\b|\b(?:top|best|leading)\s+(?:\d+\s+)?[\w\s&.,-]{0,50}?\b(?:companies|firms|agencies|providers|developers|vendors|partners|consultants)\b|\bhire (?:top |the best )?(?:remote )?(?:developers?|talent|programmers?)\b/i;
+  /** OK.isDirectorySite(domain, title, url) -> '' or the kind ('directory' | 'list' | 'profile'): a place where companies are listed */
+  function isDirectorySite(domain, title, url) {
+    const d = domOf(domain); if (!d) return '';
+    const r = (typeof CMP === 'object' && CMP && CMP.role) ? CMP.role(d, {}) : null;
+    if (r && r.role === 'listing') return 'directory';
+    const lab = (LK.regDomain(d) || d).split('.')[0].replace(/[^a-z0-9]/g, '');
+    if (DIR_LABEL.test(lab)) return 'directory';
+    if (DIR_TITLE.test(String(title || ''))) return /\b(top|best|leading)\b/i.test(String(title || '')) ? 'list' : 'directory';
+    if (typeof CMP === 'object' && CMP && CMP.partnerDirectory && CMP.partnerDirectory(url || '')) return 'directory';
+    return '';
+  }
+  /** the competitors a link-gap prospect links to, read from its stored detail ("Links to a.com, b.com (16 links), not to you") */
+  const gapCompetitors = (detail) => { const m = String(detail || '').match(/links to ([^()]+?)\s*(?:\(\d[\d,]* links?\))?,?\s*not to you/i); if (!m) return [];
+    return [...new Set(m[1].split(/\s*,\s*|\s+and\s+/).map(x => domOf(x)).filter(x => /\./.test(x)))]; };
+  // a paid placement next to the listing: a price, a "sponsored" / "featured" / "premium" listing or a pay-to-be-listed offer
+  const PAID_LISTING_RE = /\b(sponsored|featured|premium|paid|promoted|boost(?:ed)?)\s+(listing|placement|profile|spot|position|slot)s?\b[^.]{0,100}(\$|usd|eur|€|£|aed|pkr|\bprice\b|per month|\/mo\b|a month|per year)|(\$|usd|aed|€|£)\s?\d[\d,.]*[^.]{0,60}\b(listing|placement|to be listed|to get listed|featured)\b|\bpay(?:ment)? (?:to|for) (?:be|get) listed\b|\blisting fee\b/i;
+  const paidPlacement = (html) => { const t = String(html || ''); if (!t) return ''; const x = LK.text(t).slice(0, 60000); return PAID_LISTING_RE.test(x) ? 'a paid placement: the page offers listings for money, and we never pay for a link' : ''; };
+  const SELLS_WHY_RE = /sells posts or links|paid guest posts|paid placement|offers links|link-farm|spam score|gambling|essay-mill|press-release wire|different sites linked from one page/i;
+  /** the plain steps of a to-do (claim / submit a free profile, or ask a list to include you through its own form) */
+  function todoSteps(kind, o) {
+    const x = o || {}; const url = String(x.url || '').trim() || ('https://' + domOf(x.domain) + '/'); const brand = String(x.brand || '').trim() || 'your business';
+    const where = domOf(x.domain) || url;
+    const steps = kind === 'list'
+      ? ['Open ' + url + ' and look for how companies are added (a "submit", "get listed" or contact form on the site).',
+        'Ask to be included with the facts a reader needs: what ' + brand + ' does, for whom and where.',
+        'Use the free route only. If they ask for money to list you, leave it.']
+      : ['Open ' + url + ' and search for ' + brand + '.',
+        'If a profile is there, claim it and add your website, services and location. If not, create a free profile.',
+        'Use the free listing only. If a paid or "featured" slot is the only way in, leave it.'];
+    return { url, where, steps, text: (kind === 'list' ? 'Ask ' + where + ' to include you: ' : 'Claim or submit your free profile on ' + where + ': ') + steps.join(' ') };
+  }
   // L22: one contact per address (the same address read on the article, /contact and /about was three contacts)
   const uniqContacts = (list) => { const seen = new Set(); return (list || []).filter(c => { const e = String(c && c.email || '').toLowerCase().trim(); if (!e || seen.has(e)) return false; seen.add(e); return true; }); };
   return { OFF_TOPIC, TOPIC_FLOOR, TOPIC_FLOOR_TYPES, MIN_RANK, lowAuthority, reasonCode, DOMAIN_CODES, requalify, domainVerdicts, PLATFORM_WHY, NO_PAGE, anchorText, stripBrand, isGov, words, stem, fit, contactsIn, placementVet, PLATFORM, rankContacts, authorUrl, contactForm, sellSignals, countryOf, pickTarget, kindOf,
-    badHost, isHomeUrl, homepageOnly, accreditedList, accredited, sellsSame, competitorCheck, siteOffer, rivalOf, isRoundup, LIST_TYPES, namesUs, nameRe, MIN_NAME_RUN, noPitch, gapTopic, SELLWORD, cleanHref, webUrl, topicPhrase, brandIn, proseQuote, uniqContacts, RESOURCE_RE, isResourcePage };
+    badHost, isHomeUrl, homepageOnly, accreditedList, accredited, sellsSame, competitorCheck, siteOffer, rivalOf, isRoundup, LIST_TYPES, namesUs, nameRe, MIN_NAME_RUN, noPitch, gapTopic, SELLWORD, cleanHref, webUrl, topicPhrase, brandIn, proseQuote, uniqContacts, RESOURCE_RE, isResourcePage, isDirectorySite, gapCompetitors, paidPlacement, PAID_LISTING_RE, SELLS_WHY_RE, todoSteps, isNewsItem, isProductPage, RESOURCE_MIN_OUT, aiCitations, aiBoost, paysToList };
 })();
 
 // ---- the "links you can add yourself" checklist (v4.13, LINK_BUILDER_SPEC.md §4; inlined by the build) ----

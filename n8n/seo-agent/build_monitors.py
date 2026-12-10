@@ -44,7 +44,7 @@ def src(p):   # a Code node source with the shared snippets inlined
     s = seo_events.inline(rd('code/' + p))
     s = s.replace('/*__MONITOR_SITES__*/', rd('code/_monitor_sites.js')).replace('/*__REPORT_KIT__*/', rd('code/_report_kit.js')).replace('/*__AI_STATS__*/', rd('code/_ai_stats.js'))
     s = s.replace('/*__SITE_TIME__*/', site_time_src())   # 2026-10-19 (SCHEDULING_KEYWORDS_PLAN.md §4.8): the website's calendar and the cycle run (ST), inside _monitor_sites.js or on its own
-    s = s.replace('/*__JOB_TITLE__*/', rd('code/_job_title.js').rstrip('\n'))   # section 189 (F-29): a placeholder job title is never printed
+    s = s.replace('/*__JOB_TITLE__*/', rd('code/_job_title.js').rstrip('\n')).replace('/*__LB_VOICE__*/', rd('code/_lb_voice.js').rstrip('\n')).replace('/*__LB_FUNNEL__*/', rd('code/_lb_funnel.js').rstrip('\n'))   # BL-B (2026-12-10): the Link Builder's facts + signature ({{sender}} slot), after JOBT   # section 189 (F-29): a placeholder job title is never printed
     s = s.replace('/*__GONE__*/', rd('code/_gone.js').rstrip('\n'))   # RV-1 (2026-10-21): the pages that no longer answer, one message in every report
     s = s.replace('/*__SITE_MODEL__*/', rd('code/_site_model.js').rstrip('\n'))   # G19 (SITE_MODEL_SPEC.md): the one site model, one copy per node that asks for it
     s = s.replace('/*__FIT_GATE__*/', rd('code/_fit_gate.js').rstrip('\n'))   # B-G1 / B-G2 (2026-10-15): the fit gate, on the READ path too (FITR, INVARIANTS rule 2)
@@ -1034,6 +1034,9 @@ l_rows('Listing Rows', 'The listings checklist (seo_listings, upsert by site + l
 L.node('Save Listings', DT_TYPE, DT_VERSION, dt_upsert_params_keys(LISTINGS_TABLE, LISTINGS_COLS, ['site_id', 'listing_id']), at(42, -1), onError='continueRegularOutput')
 l_rows('Impact Rows', 'What each won link and each page change did for its page (seo_link_impact, kind link | page_change, upsert by site + linking site + page)', 'impact_rows', LINK_IMPACT_COLS, at(43, 0)); L.iff('Any Impact Rows?', '{{ !$json.skip }}', at(44, 0))
 L.node('Save Link Impact', DT_TYPE, DT_VERSION, dt_upsert_params_keys(LINK_IMPACT_TABLE, LINK_IMPACT_COLS, ['site_id', 'ref_domain', 'target_url']), at(45, -1), onError='continueRegularOutput')
+from ladder_common import OPS_ALERTS_TABLE as _OAT_LB, OPS_ALERTS_COLS as _OAC_LB
+l_rows('LB Alert Rows', 'BL-B: one ops alert when three runs wrote pitches and none was approvable (seo_ops_alerts, upsert by alert_key)', 'alert_rows', _OAC_LB, at(48, 2), keys=['alert_key']); L.iff('Any LB Alert?', '{{ !$json.skip }}', at(48, 3))
+L.node('Save LB Alert', DT_TYPE, DT_VERSION, dt_upsert_params(_OAT_LB, _OAC_LB, 'alert_key'), at(48, 4), onError='continueRegularOutput')
 l_rows('LB Cache Rows', 'When the monthly searches last ran (seo_cache linkbld:<site>)', 'cache_rows', CACHE_COLS, at(46, 0)); L.iff('Any LB Cache?', '{{ !$json.skip }}', at(47, 0))
 L.node('Save LB Cache', DT_TYPE, DT_VERSION, dt_upsert_params_keys(CACHE_TABLE, CACHE_COLS, ['key']), at(48, -1), onError='continueRegularOutput')
 L.code('LB Report', 'LB_Report.js', at(49, 0))
@@ -1062,7 +1065,10 @@ lstep('Outreach Rows', 'Any Outreach Rows?', 'Save Link Outreach', 'LB Prospect 
 lstep('LB Prospect Rows', 'Any LB Prospects?', 'Save LB Prospects', 'Listing Rows')
 lstep('Listing Rows', 'Any Listing Rows?', 'Save Listings', 'Impact Rows')
 lstep('Impact Rows', 'Any Impact Rows?', 'Save Link Impact', 'LB Cache Rows')
-lstep('LB Cache Rows', 'Any LB Cache?', 'Save LB Cache', 'LB Report')
+lstep('LB Cache Rows', 'Any LB Cache?', 'Save LB Cache', 'LB Alert Rows')
+# BL-B (2026-12-10): no silent stall - three runs that wrote pitches and none came out approvable record ONE ops alert (seo_ops_alerts,
+# delivered by this execution's own alert sweep behind the ledger settle, as the AI Visibility Tracker's run alerts are)
+lstep('LB Alert Rows', 'Any LB Alert?', 'Save LB Alert', 'LB Report')
 L.chain('LB Report', 'LB Doc', 'Prepare PDF LB', 'Render PDF LB', 'Attach PDF LB')   # L3
 L.link('Attach PDF LB', 'Has Email (LB)?'); L.link('Attach PDF LB', 'Build LB Callback'); L.link('Build LB Callback', 'Has Callback (LB)?')
 # R82 (2026-10-16, re-rating C-6): the Link Builder settled its $0.05 reservation "ESTIMATED" while *Run LB DFS* reported $0.0498. Its

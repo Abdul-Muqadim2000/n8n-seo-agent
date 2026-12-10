@@ -1,0 +1,4 @@
+// BL-B: one ops alert when three runs wrote pitches and none was approvable (seo_ops_alerts, upsert by alert_key) (exact columns)
+const COLS = ["alert_key", "workflow", "node", "message", "execution_id", "execution_url", "mode", "severity", "first_seen_at", "last_seen_at", "count", "channels", "delivered", "notes", "attempts", "last_attempt_at", "next_attempt_at", "attempt_log"];
+const rows = $('LB Rows').all().flatMap(i => i.json.alert_rows || []).map(r => Object.fromEntries(COLS.map(c => [c, r[c] === undefined ? null : r[c]]))).filter(r => String(r.alert_key ?? '').trim() !== '');
+return rows.length ? rows.map(r => ({ json: r })) : [{ json: { skip: true } }];

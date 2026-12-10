@@ -121,7 +121,7 @@ module.exports = async (ctx) => {
       ORow({ prospect_domain: 'sparkixtech.com', type: 'ai_source', status: 'needs_contact', page_url: 'https://sparkixtech.com/top-10-ai-development-companies-pakistan', page_title: 'Top 10 AI Development Companies in Pakistan: AI automation services', target_url: D + '/ai-automation-services-pakistan', target_reason: 'not ranking yet', anchor_hint: 'title' }),   // 316: aimed at a 301
     ];
     const prospects = stored.map(o => P({ prospect_domain: o.prospect_domain, type: o.type, status: 'new', rank: o.prospect_domain === 'u.ae' ? 0 : 200 }));
-    const page = (title, body, email) => ({ statusCode: 200, headers: { 'content-type': 'text/html' }, data: '<html lang="en"><head><title>' + title + '</title></head><body><main><h1>' + title + '</h1><p>' + body + '</p>' + (email ? '<p>Write to <a href="mailto:' + email + '">' + email + '</a></p>' : '') + '</main></body></html>' });
+    const page = (title, body, email) => ({ statusCode: 200, headers: { 'content-type': 'text/html' }, data: '<html lang="en"><head><title>' + title + '</title></head><body><main><h1>' + title + '</h1><p>' + body + '</p>' + (email ? '<p>Write to <a href="mailto:' + email + '">' + email + '</a></p>' : '') + '<ul><li><a href="https://openedx.org/">Open edX</a></li><li><a href="https://moodle.org/">Moodle</a></li><li><a href="https://www.educause.edu/">EDUCAUSE</a></li></ul></main></body></html>' });   /* BL-B P2-12: a resource page links out to several sites */
     const reqs = [{ site_id: SID, kind: 'prospect', prospect_domain: 'lms-compare.example', type: 'resource', url: 'https://lms-compare.example/open-edx-vs-moodle', title: 'Open edX vs Moodle' },
       { site_id: SID, kind: 'prospect', prospect_domain: 'edu-research.example', type: 'resource', url: 'https://edu-research.example/ml-consulting-hospitals', title: 'Machine learning consulting for hospitals' }];
     mock('LB Plan', [{ json: plan }]);
@@ -153,11 +153,11 @@ module.exports = async (ctx) => {
     // the writer: the company is not a person, so the draft is signed [Your name] (the draft gate holds it until the client edits it)
     mock('LB Assemble', [{ json: { ...A, jobs: [{ ...lms, checks_json: '{}', contacts_json: '[{"email":"editor@lms-compare.example","kind":"editorial","own":true}]' }] } }]);
     const W = (await run('LB Writer Input', [{ json: {} }]))[0].json;
-    check('the signer is a person or [Your name], never "Devaicon, Software Developer, Devaicon"', W.signer === '[Your name], Devaicon', W.signer);
+    check('the signer is a person or the {{sender}} slot (BL-B contract 1), never "Devaicon, Software Developer, Devaicon"', W.signer === '{{sender}}, Devaicon', W.signer);
     check('the writer gets the link text itself', W.jobs[0].anchor_text === 'Open edX Services', J(W.jobs[0]));
     mock('LB Plan', [{ json: { ...plan, profile: { ...plan.profile, author_name: 'Tech& Technical Team', author_job_title: 'Microsoft Dynamics 365 and AI Consulting Team' }, brand: 'Tech&', domain: 'techand.ai' } }]);
     const W2 = (await run('LB Writer Input', [{ json: {} }]))[0].json;
-    check('techand.ai\'s "Tech& Technical Team" is a team, not a person: [Your name]', W2.signer === '[Your name], Tech&', W2.signer);
+    check('techand.ai\'s "Tech& Technical Team" is a team, not a person: the {{sender}} slot', W2.signer === '{{sender}}, Tech&', W2.signer);
     mock('LB Plan', [{ json: { ...plan, profile: { ...plan.profile, author_name: 'Sara Example', author_job_title: 'Head of Delivery' } } }]);
     check('a real person signs with the title', (await run('LB Writer Input', [{ json: {} }]))[0].json.signer === 'Sara Example, Head of Delivery, Devaicon', '');
     check('the prompt offers the link text itself when they ask', /j\.anchor_text \? '"' \+ j\.anchor_text \+ '"'/.test(fs.readFileSync(path.join(__dirname, '..', 'v5', 'prompts', 'link_outreach.txt'), 'utf8')), '');

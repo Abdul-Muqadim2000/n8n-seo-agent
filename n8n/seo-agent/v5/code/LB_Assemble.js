@@ -13,8 +13,12 @@
 // G12 (2026-10-13, FIX_PLAN): the control-group comparison that read what a won link did now also reads what a page CHANGE did
 // (section 5b). One implementation (CT, v5/code/_change_test.js), one set of graded verdicts, the same table (seo_link_impact, with a
 // `kind` column: link | page_change). Nothing in it ever says a change caused a move.
+/*__JOB_TITLE__*/
+/*__LB_VOICE__*/
 /*__LINK_KIT__*/
 /*__OUTREACH_KIT__*/
+/*__CLAIMS__*/
+/*__DRAFT_QA__*/
 /*__LISTINGS__*/
 /*__CHANGE_TEST__*/
 /*__PODCAST__*/
@@ -66,6 +70,12 @@ for (const p of plans) {
   const airOn = airOnOf(sid, p.domain);   // AIR P6: false for every website that is not `on` (today's path)
   const myLedger = ledger.filter(l => l.site_id === sid); const linking = new Set(myLedger.filter(l => l.status !== 'lost').map(l => l.ref_domain));
   const myProspects = prospects.filter(x => x.site_id === sid); const myOutreach = outreach.filter(o => o.site_id === sid);
+  // BL-B (2026-12-10, research 2D / P2-12): a site our own link data labels spam, scraper or link farm is never a prospect (devaicon's ledger is
+  // 99% such rows: 774 scraper + 554 spam). The reason names a link farm, so its code is sells_links and it is a website-level verdict.
+  const junkFarms = LK.footprints(myLedger, { domain: p.domain, brands: p.brand_names || [] });
+  const junkSet = new Set(myLedger.filter(l => ['spam', 'scraper'].includes(String(l.link_type || '').toLowerCase()) || LK.isAutoReport(l.ref_domain, l)).map(l => LK.regDomain(String(l.ref_domain || '').toLowerCase().replace(/^www\./, ''))).filter(Boolean));
+  const junkWhy = (d) => { const r = LK.regDomain(String(d || '').toLowerCase().replace(/^www\./, '')); if (!r) return '';
+    if (junkSet.has(r) || junkFarms.has(r) || junkFarms.has(String(d || '').toLowerCase())) return 'a link-farm, scraper or spam site in your own link data: never a prospect'; return ''; };
   // IDF over our own pages: a site's topic words are everywhere; the rare shared words decide the topic match
   const df = new Map(); const docs = p.pages.map(x => [x.title, x.keyword].join(' ')); for (const d of docs) for (const w of new Set(OK.words(d).map(OK.stem))) df.set(w, (df.get(w) || 0) + 1);
   const topicText = [...p.topics, p.profile.business_type].join(' ');
@@ -145,7 +155,7 @@ for (const p of plans) {
     if ((!html && e) || st === 404 || st === 410) reasons.push(st ? 'their page answers ' + st : 'their site does not answer');
     const blocked = !!html && LK.challenge(st, html);
     const facts = html && !blocked ? LK.pageFacts(html, x.headers, r.url) : {};
-    if (html && !blocked) { reasons.push(...OK.sellSignals(html, facts));
+    if (html && !blocked) { reasons.push(...OK.sellSignals(html, facts, { title: r.title, url: r.url, domain: r.prospect_domain }));
       const lang = String(facts.lang || '').slice(0, 2).toLowerCase(); const L = String(p.language_code || 'en').slice(0, 2).toLowerCase();
       if (lang && lang !== L && !(lang === 'ar' && /^(AE|SA|QA|KW|BH|OM|EG|JO)$/.test(p.country_iso || ''))) reasons.push('page in another language (' + lang + ')'); }   // Arabic pages in Arab markets are fine for an English pitch
     const t = html && !blocked ? LK.text(html) : '';
@@ -169,6 +179,7 @@ for (const p of plans) {
     o.language = String(facts.lang || '').slice(0, 5);
     // ---- D13: who is never pitched (live 2026-10-11: competitors, bare homepages, mailbox providers and contact databases were) ----
     const bad = OK.badHost(r.prospect_domain); if (bad) reasons.push(bad);
+    const junk = junkWhy(r.prospect_domain); if (junk) reasons.push(junk);   // BL-B: a farm never becomes a prospect
     // CR17-E (195): a job listing, too little authority, the index's spam score (the data the run already has; nothing new is bought)
     if (r.type === 'resource' && html && !OK.isResourcePage(o.page_title, r.url, t, facts.outbound_domains, blocked)) reasons.push('not a resource page: it does not list other sites\' pages, so there is no list to add you to');   // TR28-G M31: news, jobs, a staff profile
     if (!bad && LK.isJobBoard(r.url, o.page_title)) reasons.push('a job listing (' + r.prospect_domain + '): nobody there adds a link');
@@ -207,7 +218,7 @@ for (const p of plans) {
   for (const x of myProspects.filter(x => (x.status || 'new') === 'new' && x.type !== 'reclaim' && !String(x.retired_at || '').trim()   // CR17-F: a prospect retired with its AI question is never offered
       && !outreach_rows.some(o => o.prospect_domain === x.prospect_domain && o.type === x.type)
       && !myOutreach.some(o => o.prospect_domain === x.prospect_domain && o.type === x.type && o.status === 'drafted'))) {
-    const why = OK.badHost(x.prospect_domain)
+    const why = OK.badHost(x.prospect_domain) || junkWhy(x.prospect_domain)   // BL-B: a farm in our own link data, refused without reading it
       || (OK.isGov(x.prospect_domain) ? 'government site: you get on its lists by applying or being accredited, not by a pitch (see the listings checklist)' : '')
       // CR17-E (195): a platform (a post there belongs to whoever wrote it: never "a competitor"), a job listing, too little authority, the index's spam score
       || (OK.PLATFORM.test(x.prospect_domain) ? OK.PLATFORM_WHY(LK.regDomain(x.prospect_domain) || x.prospect_domain) : '')
@@ -374,8 +385,18 @@ for (const p of plans) {
         status = old.status; profile_url = profile_url || old.profile_url || '';
         evidence = old.status + ' (checked ' + String(old.checked_at || '').slice(0, 10) + ')' + (blocked_now ? ' · the platform blocks checks now' : ' · nothing new could be read this week'); }
       if (['submitted', 'ignored'].includes(old.status) && !['linked', 'listed'].includes(status)) { status = old.status; }
-      listing_rows.push({ site_id: sid, domain: p.domain, listing_id: l.id, name: l.name, category: l.cat, status, profile_url: profile_url || old.profile_url || '', rel: status === 'linked' ? rel : l.link, competitors: comps.join(', '), submit_url: l.submit || '',
-        priority: l.prio + (comps.length ? -0.5 : 0), why: (evidence ? evidence + ' · ' : '') + l.why, checked_at: iso, submitted_at: old.submitted_at || '', note: old.note || '' });
+      // BL-B (2026-12-10, P2-9): "unknown" is never silent. Production: 33 of 36 listing rows unknown with an empty note, listings_missing 0 in
+      // every report, so nobody was ever asked to list anywhere. An unknown listing is a "check and claim" to-do: the address to open (the
+      // profile a search found, our guessed profile address, else the platform's own sign-up page) and a note in plain words.
+      let check_url = '';
+      if (status === 'unknown') {
+        const guessed = pagesRead.find(o => o.r.site_id === sid && o.r.listing_id === l.id && o.r.kind === 'listing_profile');
+        check_url = profile_url || old.profile_url || (guessed ? guessed.r.url : '') || l.submit || ('https://' + l.host + '/');
+        if (!evidence) evidence = 'we could not check it automatically';
+      }
+      const noteNow = String(old.note || '').trim() || (status === 'unknown' ? 'Check and claim: open ' + check_url + ' and search for ' + (brandText || p.domain) + '. If a profile is there, claim it and add your website. If not, create a free profile' + (l.submit && l.submit !== check_url ? ' at ' + l.submit : '') + '. Then mark it as submitted. Free listing only.' : '');
+      listing_rows.push({ site_id: sid, domain: p.domain, listing_id: l.id, name: l.name, category: l.cat, status, profile_url: profile_url || old.profile_url || check_url || '', rel: status === 'linked' ? rel : l.link, competitors: comps.join(', '), submit_url: l.submit || '',
+        priority: l.prio + (comps.length ? -0.5 : 0), why: (status === 'unknown' ? 'to check and claim: ' : '') + (evidence ? evidence + ' · ' : '') + l.why, checked_at: iso, submitted_at: old.submitted_at || '', note: noteNow });
     }
   }
   // ---- 4b. L6: what kind of page earns links in this market (the competitors' most-linked pages, DataForSEO domain_pages, monthly) ----
@@ -516,22 +537,97 @@ for (const p of plans) {
     const why = ('the same website is left out: ' + v.why.replace(/^the same website is left out: /, '')).slice(0, 600);
     put(again(o, { status: 'not_fit', fit_reason: why, reason_code: v.code, checks: { reasons: [why], domain_verdict: v.type } }));
   }
+  // ---- 6c. BL-B (2026-12-10, P2-1 / P2-7, contract 1 SENDER SLOT): stored held drafts healed, never left for ever ----
+  // Production: 18 needs_edit rows, 12 of 12 drafts of four weeks held for "[Your name]" (the profile names a team, not a person), and a row
+  // with a sequence was never written again (P2-7). Each run: (a) a draft held ONLY for the sender bracket gets the {{sender}} slot (the app
+  // fills it from the mailbox) and goes through the same draft gate again: `drafted` when it passes; (b) a draft held only for brackets
+  // ([Owner: confirm ...], [Your name]) whose facts or profile changed since it was written (or that predates the fingerprint) goes back to
+  // the writer's queue for a fresh draft from today's facts. Nothing in talks is touched; a free check rewrites nothing.
+  const fkNow = LBV.factsKey(p);
+  const gateCtx = { facts: LBV.facts(p), signer: LBV.signer(p), brand: p.brand, brand_known: !!p.brand_known, domain: p.domain, canonical_host: p.canonical_host || p.domain,
+    competitors: p.competitors || [], serp_rivals: rv || [], ai_rivals: p.ai_rivals || [], topics: p.topics || [], accredited: weAreAccredited };   // the gate's own call (LB Draft QA) with the same rivals (rv: section 6b)
+  const regated = [], requeued = new Set();
+  for (const o of finalRows()) {
+    if (String(o.status || '') !== 'needs_edit' || !String(o.sequence_json || '').trim() || SKIP_TYPES.has(o.type) && o.type !== 'press' && o.type !== 'digest' || IN_TALKS.has(String(prospectOf(o).status || ''))) continue;
+    const steps0 = jlq(o.sequence_json, []); if (!Array.isArray(steps0) || !steps0.length) continue;
+    const holds = LBV.holdsOf(o.fit_reason); const ck = jlq(o.checks_json, {});
+    if (holds.length && holds.every(LBV.senderHold)) {
+      const steps1 = steps0.map(x => ({ ...x, subject: LBV.migrate(x.subject), body: LBV.migrate(x.body), ...(x.subject_alt != null ? { subject_alt: LBV.migrate(x.subject_alt) } : {}) }));
+      const c0 = jlq(o.contacts_json, [])[0] || {};
+      const v = DQ.check({ type: o.type, steps: steps1.map((x, k) => ({ step: k, subject: k === 0 ? x.subject : '', body: x.body })), to: c0.email || o.contact_email || '', prospect_domain: o.prospect_domain,
+        page_url: o.page_url, page_title: o.page_title, evidence: o.evidence, dead: ck.dead || null }, { ...gateCtx, target_url: o.target_url });
+      const steps2 = steps1.map((x, k) => ({ ...x, body: v.steps[k] ? v.steps[k].body : x.body }));
+      put(again(o, { status: v.ok ? 'drafted' : 'needs_edit', sequence_json: JSON.stringify(steps2), reason_code: '',
+        fit_reason: v.ok ? 'passed the draft check: your name is added from your mailbox when it is sent' : ('held for your edit: ' + v.held.join('; ')).slice(0, 600),
+        checks: { regated: day, sender_slot: true } }));
+      regated.push({ prospect_domain: o.prospect_domain, type: o.type, ok: v.ok, held: v.held });
+      continue;
+    }
+    if (!p.free_only && holds.length && holds.every(LBV.bracketHold) && String(ck.facts_key || '') !== fkNow) {
+      const contacts = jlq(o.contacts_json, []);
+      put(again(o, { status: contacts.length || o.contact_form_url ? 'ready' : 'needs_contact', sequence_json: '', drafted_at: '', reason_code: '',
+        fit_reason: 'written again: the facts on file changed since this draft was held', checks: { requeued: day, was_held: holds.join('; ').slice(0, 300) } }));
+      requeued.add(kOf(o));
+    }
+  }
+  // ---- 6d. BL-B (2026-12-10, contract 2): directories and listings become the client's own to-dos ----
+  // A row refused as "a directory ... add yourself to it instead" (reason `listing`), and a link-gap site that links to 2 or more of the
+  // competitors but not to us and is a directory, a "top companies" list or a company-profile site, is a `todo` with the address and the plain
+  // steps (claim or submit the free profile; ask a list to include you through its own form). Never a paid placement: a row refused for selling
+  // links or a page that shows a paid slot stays refused; never a declared / AI-named / ranking competitor; nothing in talks is touched.
+  const rivalSet = new Set([...(p.competitors || []), ...(p.ai_rivals || []).map(r => r && typeof r === 'object' ? (r.domain || r.host) : r), ...(p.serp_rivals || []).map(r => r && typeof r === 'object' ? (r.domain || r.host) : r)]
+    .map(d => LK.regDomain(String(d || '').toLowerCase().replace(/^www\./, ''))).filter(Boolean));
+  const paidBy = new Map();
+  for (const { r, x } of pagesRead.filter(o => o.r.site_id === sid && o.r.kind === 'prospect')) { const why = OK.paidPlacement(htmlOf(x)); if (why) paidBy.set(r.prospect_domain, why); }
+  for (const o of finalRows()) {   // BL-B: a stored open row on a farm leaves the queue with the reason
+    if (!OPEN.has(String(o.status || '')) || SKIP_TYPES.has(o.type) || IN_TALKS.has(String(prospectOf(o).status || ''))) continue;
+    const jw = junkWhy(o.prospect_domain); if (jw) put(again(o, { status: 'not_fit', fit_reason: jw, reason_code: 'sells_links', checks: { reasons: [jw], requalified: day } }));
+  }
+  const NO_TODO = new Set(['government', 'job_board', 'not_a_site', 'sells_links', 'low_authority', 'client_declined', 'page_gone', 'language', 'accreditation']);
+  for (const o of finalRows()) {
+    if (String(o.status || '') !== 'not_fit' || SKIP_TYPES.has(o.type) || IN_TALKS.has(String(prospectOf(o).status || ''))) continue;
+    const why = String(o.fit_reason || ''); const code = String(o.reason_code || '') || OK.reasonCode(why);
+    if (OK.SELLS_WHY_RE.test(why) || NO_TODO.has(code) || paidBy.has(o.prospect_domain)) continue;
+    const reg = LK.regDomain(String(o.prospect_domain || '').toLowerCase().replace(/^www\./, ''));
+    let kind = '', dir = '';
+    if (code === 'listing') { kind = 'listing_todo'; dir = OK.isDirectorySite(o.prospect_domain, o.page_title, o.page_url) || 'directory'; }
+    else if (o.type === 'gap' && !rivalSet.has(reg)) {
+      const pr = prospectOf(o); const linked = OK.gapCompetitors(pr.detail || o.page_title || o.evidence);
+      dir = OK.isDirectorySite(o.prospect_domain, /^Links to /i.test(String(o.page_title || '')) ? '' : o.page_title, o.page_url);
+      if (linked.length >= 2 && dir) kind = 'gap_listing';
+    }
+    if (!kind) continue;
+    const pu = String(o.page_url || (myOutreach.find(m => kOf(m) === kOf(o)) || {}).page_url || '').trim();   // a website verdict clears the row's page; the stored row keeps it
+    const listPage = pu && !OK.isHomeUrl(pu) ? pu : '';
+    const t = OK.todoSteps(dir === 'list' && listPage ? 'list' : 'profile', { url: dir === 'list' && listPage ? listPage : ('https://' + reg + '/'), domain: reg, brand: brandText });   // a profile is claimed on the site; the list page is named beside it
+    const linked = kind === 'gap_listing' ? OK.gapCompetitors(prospectOf(o).detail || o.page_title || o.evidence) : [];
+    put(again(o, { status: 'todo', reason_code: kind, target_url: p.home, target_reason: 'a listing names the business: the homepage', anchor_hint: 'brand', anchor_text: brandText,
+      fit_reason: (t.text + (linked.length ? ' It already lists ' + linked.join(', ') + '.' : '') + (listPage && t.url !== listPage ? (o.type === 'ai_source' ? ' AI answers cite their page ' : ' Their page: ') + listPage + '.' : '')).slice(0, 600),
+      checks: { todo: { kind: dir === 'list' && listPage ? 'list' : 'profile', url: t.url, page: listPage || '', steps: t.steps, competitors: linked }, was: why.slice(0, 200) } }));
+  }
   const ready = [...outreach_rows.filter(o => o.status === 'ready'), ...myOutreach.filter(o => o.status === 'ready' && !o.sequence_json && !outreach_rows.some(n => n.prospect_domain === o.prospect_domain && n.type === o.type))]
-    .map(o => ({ ...o, rankv: (Number(o.score) || 0) * (0.5 + Number(o.fit || 0)) })).sort((a, b) => b.rankv - a.rankv);
+    .map(o => { const pr = prospectOf(o); return { ...o, rankv: (Number(o.score) || 0) * (0.5 + Number(o.fit || 0)) * OK.aiBoost(pr.origin, pr.detail || o.page_title) }; }).sort((a, b) => b.rankv - a.rankv);   // BL-B: pages AI already cites for your questions first
   // AIR (on only, RC-7): every ready row by expected value (rankv), AI ranking's placements included; at most AIR_PITCH_MAX of them a week, the
   // others wait for a later week (still `ready`). Off and shadow: `ready` exactly as it was.
   const isAirRow = (o) => airOn && o.type === 'ai_source' && myProspects.some(y => y.prospect_domain === o.prospect_domain && y.type === 'ai_source' && String(y.origin || '') === 'ai_rank');
   const readyOrdered = airOn ? (() => { let n = 0; return ready.filter(o => !isAirRow(o) || n++ < AIR_PITCH_MAX); })() : ready;
-  const jobs = p.free_only ? [] : readyOrdered.slice(0, p.budget).map(({ rankv, ...o }) => o);
-  const stillOld = (k) => !(myOutreach.find(o => o.prospect_domain + '|' + o.type === k) || {}).sequence_json;
+  // P2-10 (BL-B): a row whose stored draft is kept is never a job, and the budget is taken AFTER that filter (the report said to_draft 5
+  // while the writer got 2 jobs); a row re-queued in 6c is a job again
+  const stillOld = (k) => requeued.has(k) || !(myOutreach.find(o => o.prospect_domain + '|' + o.type === k) || {}).sequence_json;
+  const jobs = p.free_only ? [] : readyOrdered.filter(o => stillOld(o.prospect_domain + '|' + o.type)).slice(0, p.budget).map(({ rankv, ...o }) => o);
   out.push({ json: { site_id: sid, domain: p.domain, email: p.email, callback_url: p.callback_url, request_id: p.request_id, on_demand: p.on_demand, free_only: p.free_only, checked_at: iso,
-    outreach_rows, prospect_rows, listing_rows, impact_rows, jobs: jobs.filter(j => stillOld(j.prospect_domain + '|' + j.type)), fixes, asset_ideas, won_checks,
+    outreach_rows, prospect_rows, listing_rows, impact_rows, jobs, fixes, regated, facts_key: fkNow,
+    // BL-B (contract 3): what the report's funnel counts - every row of the site after this run's verdicts (the gates above ran on them), the
+    // prospects' own statuses, and the referring sites our own check found live (rel follow, no noindex); LB Report puts the writer's rows on top
+    funnel_base: { rows: finalRows().map(o => ({ prospect_domain: o.prospect_domain, type: o.type, status: o.status, reason_code: o.reason_code || '', fit_reason: String(o.fit_reason || '').slice(0, 300), checks_json: (() => { const c = jlq(o.checks_json, {}); return JSON.stringify({ won: c.won || undefined, todo: c.todo || undefined }); })(), page_url: o.page_url || '' })),
+      prospects: [...myProspects, ...prospect_rows].map(x => ({ prospect_domain: x.prospect_domain, type: x.type, status: x.status || '', contacted_at: x.contacted_at || '' })),
+      live: myLedger.filter(l => String(l.verify || '') === 'found' && !/\b(nofollow|ugc|sponsored)\b/i.test(String(l.rel || '')) && !(l.noindex === true || /^(true|1)$/i.test(String(l.noindex || ''))) && !/^(lost|gone)$/i.test(String(l.status || '')) && !junkWhy(l.ref_domain)).map(l => ({ ref_domain: l.ref_domain, verify: 'found', rel: l.rel || '', status: l.status || '' })) }, asset_ideas, won_checks,
     cache_row: { key: 'linkbld:' + sid, kind: 'linkbld', site_id: sid, value: JSON.stringify({ ...p.state, listings_at: p.due.listings ? iso : p.state.listings_at, resources_at: p.due.resources ? iso : p.state.resources_at, wayback_at: p.due.wayback ? iso : p.state.wayback_at, broken_at: p.due.broken ? iso : p.state.broken_at,
       podcasts_at: p.due.podcasts ? iso : p.state.podcasts_at, assets_at: p.due.assets ? iso : p.state.assets_at, last_run: iso }), updated_at: iso },
     summary: { press: press.length, digests: outreach_rows.filter(o => o.type === 'digest' && o.status !== 'not_fit').length,
       podcasts: outreach_rows.filter(o => o.type === 'podcast' && o.status !== 'not_fit').length, podcasts_read: second.filter(o => o.r.site_id === sid && o.r.kind === 'podcast_site').length,
       asset_ideas: asset_ideas.length, asset_pages: compPages.length, qualified: outreach_rows.filter(o => !['not_fit', 'fix'].includes(o.status)).length, not_fit: outreach_rows.filter(o => o.status === 'not_fit').length, needs_contact: outreach_rows.filter(o => o.status === 'needs_contact').length,
-      ready: ready.length, to_draft: jobs.length, redirects: fixes.length, listings_missing: listing_rows.filter(l => l.status === 'missing').length, listings_linked: listing_rows.filter(l => l.status === 'linked').length,
+      ready: ready.length, to_draft: jobs.length, redirects: fixes.length, listings_missing: listing_rows.filter(l => l.status === 'missing' || l.status === 'unknown').length, listings_to_check: listing_rows.filter(l => l.status === 'unknown').length,   /* BL-B P2-9: an unknown listing is a to-do too */ listings_linked: listing_rows.filter(l => l.status === 'linked').length,
       impact_reads: impact_rows.filter(r => r.kind === 'link' && !['too_early', 'cant_tell'].includes(r.verdict)).length,
       page_changes: impact_rows.filter(r => r.kind === 'page_change').length,
       change_reads: impact_rows.filter(r => r.kind === 'page_change' && !['too_early', 'cant_tell'].includes(r.verdict)).length,
@@ -539,6 +635,9 @@ for (const p of plans) {
       won_checked: won_checks.length, won_live: won_checks.filter(w => w.state === 'live').length, won_at_risk: won_checks.filter(w => w.state === 'at_risk').length,
       won_lost: won_checks.filter(w => w.state === 'lost').length, won_unchecked: won_checks.filter(w => w.state === 'not_checked').length,
       // CR17-E (195): new wins (a site we wrote to now links), "won" rows that were not wins, pitches waiting for a page of yours
-      won_new: won_checks.filter(w => w.new_win).length, won_corrected: won_checks.filter(w => w.state === 'not_won').length, no_page: outreach_rows.filter(o => o.status === 'held').length } } });
+      won_new: won_checks.filter(w => w.new_win).length, won_corrected: won_checks.filter(w => w.state === 'not_won').length, no_page: outreach_rows.filter(o => o.status === 'held').length,
+      // BL-B: the client's own to-dos (directories, lists), held drafts healed or re-queued, farms refused
+      todo: finalRows().filter(o => o.status === 'todo').length, todo_new: outreach_rows.filter(o => o.status === 'todo' && (myOutreach.find(m => kOf(m) === kOf(o)) || {}).status !== 'todo').length,
+      regated: regated.length, regated_drafted: regated.filter(x => x.ok).length, requeued: requeued.size, farms_refused: outreach_rows.filter(o => /link-farm, scraper or spam site in your own link data/.test(String(o.fit_reason || ''))).length } } });
 }
 return out.length ? out : [{ json: { skip: true } }];

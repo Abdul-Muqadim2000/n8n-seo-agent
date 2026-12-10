@@ -2997,7 +2997,7 @@ await guard('link builder', async () => {
   // the business name: no profile row, the name from the site model (the homepage's og:site_name / Organization name, stored by the Site Tracker)
   const D13b = await pass({ sites: F.sites({ business_name: 'Tech&' }), profiles: [] });
   check('D13: with no business profile the pitches are signed with the name from the site model ("Tech&"), never the domain label ("techand")',
-    D13b.P.brand === 'Tech&' && D13b.P.brand_known === true && D13b.WI.business === 'Tech&' && D13b.WI.signer === '[Your name], Tech&' && !/Accreditation/.test(D13b.WI.facts), JSON.stringify([D13b.P.brand, D13b.WI.signer, D13b.WI.facts]));   // nothing on file: the word never appears in the facts, so the gate cannot be fooled into passing a claim
+    D13b.P.brand === 'Tech&' && D13b.P.brand_known === true && D13b.WI.business === 'Tech&' && D13b.WI.signer === '{{sender}}, Tech&' && !/Accreditation/.test(D13b.WI.facts), JSON.stringify([D13b.P.brand, D13b.WI.signer, D13b.WI.facts]));   // nothing on file: the word never appears in the facts, so the gate cannot be fooled into passing a claim
   const D13c = await pass({ sites: F.sites({ business_name: '' }), profiles: [] });
   check('D13: with no name anywhere the e-mails carry a bracket for the owner, never the website address as a name',
     D13c.P.brand === 'techand.ai' && D13c.P.brand_known === false && D13c.WI.business === '[Confirm: the business name]' && /business name is not on file/.test(D13c.WI.facts), JSON.stringify([D13c.P.brand, D13c.WI.business]));
@@ -19857,5 +19857,6 @@ await require('./scenarios_tr28_e')({ H, run, mock, store, guard, reset, begin }
 await require('./scenarios_tr28_i')({ H, run, mock, store, guard, reset, begin });   // TR28I1 (tester report 2026-11-28, integrator, H20): a search the research answers by getting listed is never a ladder page
 await require('./scenarios_cr1201_claim')({ H, run, mock, store, guard, reset, begin });   // CR1201CLAIM1-CR1201CLAIM4 (client report 2026-12-01, issues 2 and 4, section 222): one claim judge (AIC); unknown or true is never wrong; a monthly claim lives until that engine answers again
 await require('./scenarios_cr1201_cov')({ H, run, mock, store, guard, reset, begin });   // CR1201COV1-3 (client report 2026-12-01, issue 3, section 223): the owner chooses which topics the AI questions measure; covered = 2+ questions after the plan
+await require('./scenarios_bl_b')({ H, run, mock, store, guard, reset, begin });   // BLB1-BLB6 (backlinks upgrade 2026-12-10, Link Builder): sender slot, held drafts healed, directories as to-dos, prospect quality, funnel per tactic, stall alert
 H.report();
 })();
