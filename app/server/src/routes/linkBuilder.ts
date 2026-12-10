@@ -6,6 +6,7 @@ import {
   outreachItemId,
   approveSchema,
   draftDismissSchema,
+  linkTodoSchema,
   draftSaveSchema,
   manualSentSchema,
   linkBuilderRunSchema,
@@ -33,7 +34,7 @@ import { db, schema } from '../db';
 import { badRequest, forbidden, HttpError, notFound, parse } from '../lib/errors';
 import { secretsReady, seal, unseal } from '../lib/secretBox';
 import { invalidateSite, linkBuilderRun, upsertRow } from '../n8n/client';
-import { approve, linkBuildingData, linkSettingsOf, mailboxView, manualFollowupSent, manualSent, saveDraft, sequenceFor, setProspectStatus, suppress, updateSequence } from '../services/linkBuilder';
+import { approve, linkBuildingData, linkSettingsOf, mailboxView, manualFollowupSent, manualSent, markTodo, saveDraft, sequenceFor, setProspectStatus, suppress, updateSequence } from '../services/linkBuilder';
 import type { FastifyRequest } from 'fastify';
 import type { OrgRow, SiteRow } from '../db/schema';
 import { testMailbox } from '../services/mail';
@@ -299,6 +300,17 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
     await setProspectStatus(site.domain, b.prospectDomain, b.type, 'rejected', 'not a fit (marked in the app)', req.log);
     invalidateSite(site.domain);   // the board reads the prospects again: the draft disappears at once
     return { ok: true };
+  });
+
+  // FX-A (review R-5): a "do it yourself" step marked done or not for us (written to the engine's row, as a saved edit is)
+  app.post('/api/orgs/:orgId/sites/:siteId/link-building/todo', async (req) => {
+    const p = req.params as P; const { org, site } = await siteAccess(req, p.orgId, p.siteId, 'member');
+    requireVerified(site);
+    const b = parse(linkTodoSchema, req.body);
+    const r = await markTodo(site, b);
+    invalidateSite(site.domain);
+    await audit(req, org.id, { action: 'outreach.todo_marked', target: { type: 'site', id: site.id, label: site.domain }, details: { prospectDomain: b.prospectDomain, type: b.type, marked: b.action } });
+    return { ok: true, status: r.status };
   });
 
   app.patch('/api/orgs/:orgId/sites/:siteId/link-building/sequences/:id', async (req) => {

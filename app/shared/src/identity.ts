@@ -561,6 +561,7 @@ export const AUDIT_ACTIONS = {
   'mailbox.removed': { label: 'Removed a mailbox', category: 'settings' },
   'outreach.refused': { label: 'A pitch was refused before it went out', category: 'settings' },
   'outreach.draft_edited': { label: 'Edited a pitch', category: 'settings' },
+  'outreach.todo_marked': { label: 'Marked a do-it-yourself step', category: 'settings' },
   'share.created': { label: 'Shared a report by link', category: 'data' },
   'share.revoked': { label: 'Revoked a share link', category: 'data' },
   'audit.exported': { label: 'Exported the audit log', category: 'data' },

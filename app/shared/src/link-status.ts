@@ -125,6 +125,7 @@ function outreachState(o: LinkStatusOutreach): LinkState | null {
     case 'needs_edit': return 'needs_edit';
     case 'drafted': return hasSteps(o.sequence_json) ? 'to_review' : 'to_write';
     case 'recheck': return 'found';
+    case 'done': return 'sent';   // FX-A (review R-5): a "do it yourself" step the client marked done: their part is sent, the link counts once a check finds it
     case 'fix': return null;
     default: return 'found';
   }

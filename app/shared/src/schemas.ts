@@ -890,6 +890,8 @@ export const sequencePatchSchema = z.object({ steps: z.array(stepSchema).min(1).
 export const sequenceReplySchema = z.object({ body: z.string().trim().min(2).max(6000) });
 export const sequenceOutcomeSchema = z.object({ status: z.enum(['won', 'rejected']) });
 export const draftDismissSchema = z.object({ prospectDomain: z.string().trim().min(3).max(200), type: z.string().trim().min(2).max(30) });
+/** FX-A (review R-5): a "do it yourself" step marked done, or not for us */
+export const linkTodoSchema = z.object({ prospectDomain: z.string().trim().min(3).max(200), type: z.string().trim().min(2).max(30), action: z.enum(['done', 'not_for_us']) });
 // CR17-E (client report 2026-11-17, C4a): "I sent it myself" - a pitch a person sent from their own mail (no mailbox connected). The address is
 // optional (a contact form has none); nothing is sent by the app, the follow-ups become reminders and the won check reads their page.
 export const manualSentSchema = z.object({ prospectDomain: z.string().trim().min(3).max(200), type: z.string().trim().min(2).max(30), toEmail: z.union([z.literal(''), z.string().trim().toLowerCase().email().max(200)]).default(''),

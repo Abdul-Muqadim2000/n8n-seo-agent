@@ -41,6 +41,7 @@ import {
   SENDER_NAME_MISSING,
   toSenderSlot,
   uneditableHolds,
+  EDITED_BY_YOU,
 } from '@seo/shared';
 import { db, schema } from '../db';
 import type { MailboxRow, OrgRow, OutreachSequenceRow, SiteRow } from '../db/schema';
@@ -297,9 +298,12 @@ export function heldReasons(fitReason: string, signer: string): string[] {
   if (!m) return [];
   return m[1]!.split(/;\s*/).map((x) => x.trim()).filter((x) => x && !(signer && /^needs you: \[\s*your name\s*\]$/i.test(x)));
 }
-/** what the gate knows about the site: its address, the page the pitch offers, and its own words (services, facts) for P2-3 */
-export const gateContext = (site: Pick<SiteRow, 'domain' | 'services' | 'businessFacts' | 'business' | 'competitors'>, row: Pick<LinkOutreachRow, 'target_url'>, sending: boolean) =>
-  ({ domain: site.domain, targetUrl: s(row.target_url), competitors: site.competitors ?? [], ownText: [(site.services ?? []).join(', '), s(site.businessFacts), s(site.business)].filter(Boolean).join('\n'), sending });
+/** what the gate knows about the site: its address, the page the pitch offers, and its own words (services, facts) for P2-3.
+ *  FX-A (review R-6): also the business facts (claims outside them are held), the business name (the domain label is not the name) and
+ *  the signer (a job title in the signature is not a claim), the same context on every path: save, approve, "I sent it myself". */
+export const gateContext = (site: Pick<SiteRow, 'domain' | 'services' | 'businessFacts' | 'business' | 'competitors'>, row: Pick<LinkOutreachRow, 'target_url'>, sending: boolean, who: { brand?: string; signer?: string } = {}) =>
+  ({ domain: site.domain, targetUrl: s(row.target_url), competitors: site.competitors ?? [], ownText: [(site.services ?? []).join(', '), s(site.businessFacts), s(site.business)].filter(Boolean).join('\n'), sending,
+    facts: s(site.businessFacts), ...(who.brand ? { brand: who.brand, brandKnown: true } : {}), ...(who.signer ? { signer: who.signer } : {}) });
 /** a held row whose hold is about the recipient (a competitor, a directory, ...): no edit clears it, so it is never sent or marked ready */
 function refuseUneditable(row: LinkOutreachRow): void {
   if (s(row.status) !== 'needs_edit') return;
@@ -339,14 +343,29 @@ export async function saveDraft(site: SiteRow, a: DraftSaveInput): Promise<{ sta
   const steps = cleanSteps(a.steps).map((x, i) => ({ ...x, subject: toSenderSlot(x.subject), body: toSenderSlot(x.body), ...(stored[i]?.subjectAlt && !x.subjectAlt ? { subjectAlt: stored[i]!.subjectAlt } : {}), ...(stored[i]?.variant && !x.variant ? { variant: stored[i]!.variant } : {}) }));
   if (!steps.length || !steps[0]!.subject) throw badRequest('The first e-mail needs a subject and a text.');
   const to = contactsOf(row)[0]?.email ?? `editor@${a.prospectDomain}`;
-  const verdict = draftGate(gateInput(row, a.type, a.prospectDomain, to, steps), gateContext(site, row, false));
+  const verdict = draftGate(gateInput(row, a.type, a.prospectDomain, to, steps), gateContext(site, row, false, { brand: await brandOf(site.domain) }));
   const held = [...new Set([...(s(row.status) === 'needs_edit' ? uneditableHolds(s(row.fit_reason)) : []), ...verdict.held])];
   const qa = { ok: !held.length, held };
   const status = qa.ok ? 'drafted' as const : 'needs_edit' as const;
   const sequence = steps.map((x) => ({ step: x.step, wait_days: x.waitDays, subject: x.subject, body: x.body, ...(x.subjectAlt ? { subject_alt: x.subjectAlt } : {}), ...(x.variant ? { variant: x.variant } : {}) }));
   await updateRows('linkOutreach', [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(site.domain) }, { columnName: 'prospect_domain', condition: 'eq', value: a.prospectDomain }, { columnName: 'type', condition: 'eq', value: a.type }],
-    { sequence_json: JSON.stringify(sequence), status, fit_reason: qa.ok ? 'edited by you: every check passes' : ('held for your edit: ' + qa.held.join('; ')).slice(0, 420) });
+    // FX-A (review R-6): an edited pitch is marked so the automatic mode never sends it: it goes out when a person presses Approve
+    { sequence_json: JSON.stringify(sequence), status, fit_reason: qa.ok ? EDITED_BY_YOU : ('held for your edit: ' + qa.held.join('; ')).slice(0, 420) });
   return { status, held: qa.held };
+}
+
+// ---- FX-A (review R-5): a "do it yourself" step (status todo) marked done, or not for us ----
+export interface TodoMarkInput { prospectDomain: string; type: string; action: 'done' | 'not_for_us' }
+/** Done: the step is the client's own and is recorded as done (the funnel counts it sent; the link counts once a check finds it).
+ *  Not for us: left out with the client's own reason, so the weekly run never offers it again. Written to the engine's row. */
+export async function markTodo(site: SiteRow, a: TodoMarkInput): Promise<{ status: 'done' | 'not_fit' }> {
+  const row = await outreachRow(site, a.prospectDomain, a.type);
+  if (s(row.status) !== 'todo') throw new HttpError(409, 'This step is not open any more.', 'not_todo');
+  const data = a.action === 'done'
+    ? { status: 'done' as const, fit_reason: 'done by you (marked in the app)' }
+    : { status: 'not_fit' as const, reason_code: 'client_declined', fit_reason: 'not for us (marked in the app)' };
+  await updateRows('linkOutreach', [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(site.domain) }, { columnName: 'prospect_domain', condition: 'eq', value: a.prospectDomain }, { columnName: 'type', condition: 'eq', value: a.type }], data);
+  return { status: data.status };
 }
 
 // ---- actions ----
@@ -362,6 +381,8 @@ export async function approve(org: OrgRow, site: SiteRow, userId: string | null,
   if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(to)) throw badRequest('Choose a valid e-mail address.');
   const supp = (await isSuppressed(org.id, to)) ?? (await isDomainSuppressed(org.id, a.prospectDomain)); if (supp) throw new HttpError(409, `Not sent: ${supp}.`, 'suppressed');
   const row = await outreachRow(site, a.prospectDomain, a.type);
+  // FX-A (review R-17): only a written pitch is approved (a to-do, a site left out or one with no address never is, whatever text is sent)
+  if (!['drafted', 'needs_edit'].includes(s(row.status))) throw new HttpError(409, s(row.status) === 'not_fit' ? 'This site was left out: there is nothing to approve.' : s(row.status) === 'todo' ? 'This site takes a profile or a form, not an e-mail: do the steps on their site.' : 'The pitch for this site is not written yet.', 'not_written');
   refuseUneditable(row);
   const gate = consentGate(s(row.country), to);
   if (gate.needed && !a.consent) throw new HttpError(409, gate.why + ' Tick "I have their consent or we already work together" to send.', 'consent_needed');
@@ -370,7 +391,7 @@ export async function approve(org: OrgRow, site: SiteRow, userId: string | null,
   if (!steps.length || !steps[0]!.subject) throw badRequest('The first e-mail needs a subject and a text.');
   // L2: the same gate the engine ran when it drafted, on the text as it stands now (a person may have edited it in the dialog). The engine
   // checked the claims against the business facts and left anything unproven in brackets, so here a leftover bracket is enough to hold it.
-  const qa = draftGate(gateInput(row, a.type, a.prospectDomain, to, steps), gateContext(site, row, true));
+  const qa = draftGate(gateInput(row, a.type, a.prospectDomain, to, steps), gateContext(site, row, true, { brand: await brandOf(site.domain), signer: senderLine(mb) }));
   if (!qa.ok) throw heldError(`This pitch cannot go out yet: ${qa.held.join('; ')}.`, qa.held);
   // L1: an address whose domain has no mail server would only bounce, and bounces cost the mailbox its reputation
   const mx = await mxCheck(to);
@@ -466,7 +487,7 @@ export async function manualSent(org: OrgRow, site: SiteRow, userId: string | nu
   const supp = (to ? await isSuppressed(org.id, to) : null) ?? (await isDomainSuppressed(org.id, a.prospectDomain));
   if (supp) throw new HttpError(409, `Not recorded: ${supp}.`, 'suppressed');
   // the draft gate on the text as written (a contact form has no address: the address checks are the form's, on their own site)
-  const qa = draftGate(gateInput(row, a.type, a.prospectDomain, to || `editor@${a.prospectDomain}`, steps), gateContext(site, row, true));
+  const qa = draftGate(gateInput(row, a.type, a.prospectDomain, to || `editor@${a.prospectDomain}`, steps), gateContext(site, row, true, { brand: await brandOf(site.domain), signer: senderLine(mb) || s(a.senderName).trim() }));
   if (!qa.ok) throw heldError(`This pitch is held: ${qa.held.join('; ')}.`, qa.held);
   const q = await db.transaction(async (tx) => {
     await outreachLock(tx, org.id);
