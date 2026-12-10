@@ -2,6 +2,7 @@
 // server (sender, inbox poller) and the web app (what the page explains). Rules come from the research of 2026-10-10: low, steady volume
 // from the customer's own mailbox, 3 e-mails at most in one thread, stop on any reply, plain text, identity + postal address + a working
 // opt-out in every e-mail, consent where the law asks for it (Germany, Austria, Saudi Arabia, named people in the UAE).
+import type { LinkFunnel, LinkTodoItem } from './link-funnel';
 import type { DtRow } from './tables';
 import type { LinkState, LinkStatusCounts } from './link-status';
 
@@ -128,6 +129,10 @@ export interface LinkBuildingData {
   brand: string;
   /** CR17-E: first e-mails sent by hand this week and the weekly limit they count against (owner decision: the same limit as the app's sender) */
   manualWeek: { sent: number; limit: number };
+  /** BL-D: found -> live per opportunity type and in total, with the one reason it stops */
+  funnel: LinkFunnel;
+  /** BL-D: steps the client does on another site (no e-mail) */
+  todo: LinkTodoItem[];
 }
 
 // ---- L7: subject-line A/B (mirrors n8n/seo-agent/v5/code/_ab.js, the two must change together) ----

@@ -112,7 +112,7 @@ export interface SiteBundle {
   /** the engine tracks the site but its weekly reports go to another address (an older setup): they never reach this app */
   reportsElsewhere: boolean;
   /** v4.13 Link Builder: pitches waiting, a mailbox, replies waiting, listings competitors have */
-  links?: { drafted: number; mailbox: boolean; repliesWaiting: number; listingsMissing: { name: string; competitors: string[] }[]; counts: LinkStatusCounts | null;
+  links?: { drafted: number; mailbox: boolean; repliesWaiting: number; listingsMissing: { name: string; competitors: string[] }[]; counts: LinkStatusCounts | null; todo?: number;
     /** CR26-R: the Link Builder's verdicts (site -> reason code of its not_fit rows) and the sites it wrote a pitch for */
     refused?: Record<string, string>; pitched?: string[] };
   /** keyword-first: when the website's latest keyword research arrived (null: none yet) */
@@ -432,6 +432,11 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
       action: { label: 'See the pitches', page: 'links' } });
   else if (L && L.drafted)
     add({ id: 'links:approve', category: 'backlinks', priority: 'high', title: `${L.drafted} link-building pitch${L.drafted === 1 ? '' : 'es'} ready for your approval`, detail: 'Each one is written for one site (a dead link to replace, a list that leaves you out, a mention without a link) with the right page of yours and the right person. Read, edit and approve: they go out from your mailbox, a few a day.', action: { label: 'Review the pitches', page: 'links' } });
+  // BL-D: pitches held for the client's edit (no pitch is ready to approve, so the rule above is silent) and steps on other sites (no e-mail)
+  if (L && !L.drafted && L.mailbox && L.counts && L.counts.needsEdit)
+    add({ id: 'links:edit', category: 'backlinks', priority: 'high', title: `${L.counts.needsEdit} link-building pitch${L.counts.needsEdit === 1 ? ' needs' : 'es need'} your edit`, detail: 'The pitch is written but one check stopped it, for example a name or a claim we could not prove. Open it, fix the marked part and approve it.', action: { label: 'Edit the pitches', page: 'links' } });
+  if (L && L.todo)
+    add({ id: 'links:todo', category: 'backlinks', priority: 'medium', title: `${L.todo} link${L.todo === 1 ? '' : 's'} you can add yourself`, detail: 'These sites take a profile or a suggestion through a form, not an e-mail. The Link building page lists each one with its address and the steps. We check every week whether your link is there.', action: { label: 'Open the list', page: 'links' } });
   for (const l of (L?.listingsMissing ?? []).slice(0, 2))
     add({ id: `links:listing:${l.name}`, category: 'backlinks', priority: 'medium', title: `Get listed on ${l.name}`, detail: `${l.competitors.join(' and ')} ${l.competitors.length === 1 ? 'is' : 'are'} there and you are not. You add this listing yourself. The submission page and a ready description are on the Link building page.`, action: { label: 'Open the checklist', page: 'links' } });
   if (!x.backlinks.snapshots.length && !auto.backlinks)

@@ -34,6 +34,20 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 
 export const changelog: ChangelogEntry[] = [
   {
+    date: '2026-12-10',
+    version: '4.25',
+    title: 'Link building shows where it stops',
+    summary:
+      'The Link building page now shows every kind of opening from found to a live link, says in one sentence where the work stops, and lists the steps you do yourself on other sites.',
+    highlights: [
+      'A funnel per kind of opening and in total: found, worth a pitch, ready for you, sent, replied, link won, and live and counted. A link is live only when our own check finds it on their page, it passes value and the page can be indexed.',
+      'When the funnel stops, one plain reason is shown, for example how many pitches wait for your edit, or what your mailbox still needs.',
+      'A Do it yourself list for directories and lists that take a profile or a form instead of an e-mail, with the address and the steps for each.',
+      'Recommendations now also tell you when pitches wait for your edit and when there are steps you can do yourself.',
+    ],
+    features: ['link-building'],
+  },
+  {
     date: '2026-12-02',
     version: '4.24',
     title: 'Pages Google does not have, named with the reason, and AI advice you can act on',
