@@ -894,7 +894,13 @@ export const draftDismissSchema = z.object({ prospectDomain: z.string().trim().m
 // optional (a contact form has none); nothing is sent by the app, the follow-ups become reminders and the won check reads their page.
 export const manualSentSchema = z.object({ prospectDomain: z.string().trim().min(3).max(200), type: z.string().trim().min(2).max(30), toEmail: z.union([z.literal(''), z.string().trim().toLowerCase().email().max(200)]).default(''),
   /** FX-LINKS (review R2 M4): the same consent tick as approve (Germany, Austria, Saudi Arabia, a named person in the UAE) */
-  consent: z.boolean().optional() });
+  consent: z.boolean().optional(),
+  /** BL-A (P2-2): the text as the person sent it (edited in the dialog); without it the stored pitch is recorded */
+  steps: z.array(stepSchema).min(1).max(3).optional(),
+  /** BL-A (contract 1): the name the person signed with, when no mailbox carries one */
+  senderName: z.string().trim().max(120).optional() });
+/** BL-A (P2-2): an edited pitch saved back to the SEO engine's row (the draft gate runs again on it) */
+export const draftSaveSchema = z.object({ prospectDomain: z.string().trim().min(3).max(200), type: z.string().trim().min(2).max(30), steps: z.array(stepSchema).min(1).max(3) });
 export const listingStatusSchema = z.object({ status: z.enum(['submitted', 'listed', 'ignored', 'missing']), note: z.string().trim().max(300).optional() });
 export const suppressionSchema = z.object({ value: z.string().trim().toLowerCase().min(3).max(200), kind: z.enum(['email', 'domain']).default('email') });
 export const linkBuilderRunSchema = z.object({ freeOnly: z.boolean().default(false) });

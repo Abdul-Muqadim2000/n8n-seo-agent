@@ -6,6 +6,7 @@ import {
   outreachItemId,
   approveSchema,
   draftDismissSchema,
+  draftSaveSchema,
   manualSentSchema,
   linkBuilderRunSchema,
   linkSettingsSchema,
@@ -32,7 +33,9 @@ import { db, schema } from '../db';
 import { badRequest, forbidden, HttpError, notFound, parse } from '../lib/errors';
 import { secretsReady, seal, unseal } from '../lib/secretBox';
 import { invalidateSite, linkBuilderRun, upsertRow } from '../n8n/client';
-import { approve, linkBuildingData, linkSettingsOf, mailboxView, manualFollowupSent, manualSent, sequenceFor, setProspectStatus, suppress, updateSequence } from '../services/linkBuilder';
+import { approve, linkBuildingData, linkSettingsOf, mailboxView, manualFollowupSent, manualSent, saveDraft, sequenceFor, setProspectStatus, suppress, updateSequence } from '../services/linkBuilder';
+import type { FastifyRequest } from 'fastify';
+import type { OrgRow, SiteRow } from '../db/schema';
 import { testMailbox } from '../services/mail';
 import { exchangeMailCode, isOauthMailbox, MAIL_PROVIDERS, mailAuthUrl, mailProviderInfo, oauthProviderOf, revokeMailTokens, testOauthMailbox } from '../services/mailOauth';
 import { sendManual } from '../services/outreachJobs';
@@ -42,6 +45,24 @@ import { requireClientApproval } from '../services/approvals';
 // pausing sequences, answering replies in the thread, opt-outs, the listings checklist and "find opportunities now".
 
 type P = { orgId: string; siteId: string; id: string };
+
+/**
+ * BL-A (P2-8): a link-building action refused with a 4xx leaves a trace: one log line (the route, the code, the held reasons; no address or
+ * name, the gate masks an address it names) and an `outreach.refused` audit event. Production's two refused approvals of 2026-12-08 left none.
+ */
+export async function refusalLogged<T>(req: FastifyRequest, org: OrgRow, site: SiteRow, route: string, prospectDomain: string, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof HttpError && e.statusCode >= 400 && e.statusCode < 500) {
+      const held = Array.isArray(e.extra?.held) ? (e.extra!.held as unknown[]).map(String).slice(0, 20) : [];
+      const code = e.code ?? String(e.statusCode);
+      req.log.warn({ route, code, status: e.statusCode, held, site: site.id, prospect: prospectDomain }, 'link building action refused');
+      await audit(req, org.id, { action: 'outreach.refused', outcome: 'failure', target: { type: 'site', id: site.id, label: site.domain }, details: { route, refusal: code, status: e.statusCode, held, prospectDomain } });   // `refusal`: a key named like a code is left out of audit details as a secret
+    }
+    throw e;
+  }
+}
 /** L4: the short-lived cookies of the OAuth round trip (sent to the callback path only) */
 const MB_COOKIE = { path: '/api/mailbox-oauth', httpOnly: true, sameSite: 'lax' as const, secure: config.cookieSecure, maxAge: 900 };
 const mailboxErr = (t: Awaited<ReturnType<typeof testMailbox>>) => [!t.smtp.ok ? `Sending (SMTP) failed: ${t.smtp.error}` : '', !t.imap.ok ? `Reading replies (IMAP) failed: ${t.imap.error}` : ''].filter(Boolean).join(' · ');
@@ -232,9 +253,11 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
     const p = req.params as P; const { org, site, user } = await siteAccess(req, p.orgId, p.siteId, 'member');
     requireVerified(site);
     const body = parse(approveSchema, req.body);
-    // G5: a client workspace that approves outreach first: this draft needs the client's approval
-    await requireClientApproval(org, 'outreach', outreachItemId(body.prospectDomain, body.type));
-    const q = await approve(org, site, user.id, body);
+    const q = await refusalLogged(req, org, site, 'approve', body.prospectDomain, async () => {
+      // G5: a client workspace that approves outreach first: this draft needs the client's approval
+      await requireClientApproval(org, 'outreach', outreachItemId(body.prospectDomain, body.type));
+      return approve(org, site, user.id, body);
+    });
     return { ok: true, id: q.id };
   });
 
@@ -244,10 +267,24 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
     const p = req.params as P; const { org, site, user } = await siteAccess(req, p.orgId, p.siteId, 'member');
     requireVerified(site);
     const body = parse(manualSentSchema, req.body);
-    await requireClientApproval(org, 'outreach', outreachItemId(body.prospectDomain, body.type));
-    const q = await manualSent(org, site, user.id, body, req.log);
+    const q = await refusalLogged(req, org, site, 'manual-sent', body.prospectDomain, async () => {
+      await requireClientApproval(org, 'outreach', outreachItemId(body.prospectDomain, body.type));
+      return manualSent(org, site, user.id, body, req.log);
+    });
     invalidateSite(site.domain);
     return { ok: true, id: q.id };
+  });
+
+  // BL-A (P2-2): an edited pitch is saved back to the engine's row; the draft gate runs again (passes -> ready for approval, else held with
+  // the new reasons). Nothing is sent here.
+  app.patch('/api/orgs/:orgId/sites/:siteId/link-building/drafts', { config: { rateLimit: { max: 120, timeWindow: '1 hour' } } }, async (req) => {
+    const p = req.params as P; const { org, site } = await siteAccess(req, p.orgId, p.siteId, 'member');
+    requireVerified(site);
+    const body = parse(draftSaveSchema, req.body);
+    const r = await refusalLogged(req, org, site, 'draft-save', body.prospectDomain, () => saveDraft(site, body));
+    invalidateSite(site.domain);
+    await audit(req, org.id, { action: 'outreach.draft_edited', target: { type: 'site', id: site.id, label: site.domain }, details: { prospectDomain: body.prospectDomain, type: body.type, status: r.status, held: r.held.length } });
+    return { ok: true, status: r.status, held: r.held };
   });
   app.post('/api/orgs/:orgId/sites/:siteId/link-building/sequences/:id/followup-sent', async (req) => {
     const p = req.params as P; const { org, site } = await siteAccess(req, p.orgId, p.siteId, 'member');

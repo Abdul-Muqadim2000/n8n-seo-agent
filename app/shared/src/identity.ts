@@ -559,6 +559,8 @@ export const AUDIT_ACTIONS = {
   'company.admin_changed': { label: 'Platform administrator changed the company', category: 'settings' },
   'mailbox.connected': { label: 'Connected a mailbox', category: 'settings' },
   'mailbox.removed': { label: 'Removed a mailbox', category: 'settings' },
+  'outreach.refused': { label: 'A pitch was refused before it went out', category: 'settings' },
+  'outreach.draft_edited': { label: 'Edited a pitch', category: 'settings' },
   'share.created': { label: 'Shared a report by link', category: 'data' },
   'share.revoked': { label: 'Revoked a share link', category: 'data' },
   'audit.exported': { label: 'Exported the audit log', category: 'data' },

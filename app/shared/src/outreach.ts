@@ -69,6 +69,9 @@ export interface OutreachDraft {
   anchorText: string;
   /** CR17-E: the one link-building state (shared link-status.ts) and the verdict's code */
   state: LinkState; reasonCode: string;
+  /** BL-A (P2-2): why a pitch is held for an edit, one reason each (empty when it may go out); the missing name is left out when the
+   *  sending mailbox carries one (the app signs with it) */
+  held: string[];
 }
 export interface OutreachMessageView { id: string; direction: 'out' | 'in'; step: number; kind: string; subject: string; body: string; from: string; to: string; at: string; error: string | null }
 export interface OutreachSequence {

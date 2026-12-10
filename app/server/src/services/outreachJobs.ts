@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
-import { addWorkingDays, consentGate, digestOpen, digestProspect, emailDomain, inSendWindow, isDigestEmail, n8nSiteId, parseDigest, parseReturnDate, realJobTitle, sendGap, warmupCap, type DnsCheck, type LinkOutreachRow, type ProfileRow, type ProspectRow } from '@seo/shared';
+import { addWorkingDays, consentGate, hasSenderSlot, onlySenderHeld, digestOpen, digestProspect, emailDomain, inSendWindow, isDigestEmail, n8nSiteId, parseDigest, parseReturnDate, realJobTitle, sendGap, warmupCap, type DnsCheck, type LinkOutreachRow, type ProfileRow, type ProspectRow } from '@seo/shared';
 import { db, schema } from '../db';
 import type { MailboxRow, OutreachSequenceRow, SiteRow } from '../db/schema';
 import { replyRead, siteRows, upsertRow } from '../n8n/client';
@@ -37,6 +37,12 @@ async function prospectStatusNow(site: SiteRow, q: OutreachSequenceRow): Promise
 /** one e-mail of one sequence, now */
 async function sendStep(mb: MailboxRow, q: OutreachSequenceRow, site: SiteRow, log: Log): Promise<void> {
   const st = q.steps[q.step]!; const now = new Date();
+  // BL-A (contract 1): approve() signed the pitch; a sender slot still in the text (an older row, an edit) never goes out
+  if (hasSenderSlot(st.body) || hasSenderSlot(st.subject)) {
+    await db.update(schema.outreachSequences).set({ status: 'paused', error: 'The pitch has no name to sign with: add your name to the mailbox and edit the pitch.', nextAt: null, updatedAt: now }).where(eq(schema.outreachSequences.id, q.id));
+    log.warn({ sequence: q.id, code: 'sender_name_missing' }, 'outreach e-mail not sent: unfilled sender');
+    return;
+  }
   const prev = await db.select({ messageId: schema.outreachMessages.messageId }).from(schema.outreachMessages).where(and(eq(schema.outreachMessages.sequenceId, q.id), eq(schema.outreachMessages.direction, 'out'))).orderBy(schema.outreachMessages.at);
   const mail = compose(mb, { sequenceId: q.id, step: q.step, to: q.toEmail, subject: st.subject, body: st.body, firstSubject: q.steps[0]!.subject, country: q.country, foundOn: q.contactUrl, previousIds: prev.map((p) => p.messageId) });
   const oauth = isOauthMailbox(mb);   // L4: no password to read, and the provider's API sends
@@ -278,11 +284,14 @@ export async function autoApproveTick(log: Log): Promise<number> {
       const today = await db.select({ c: sql<number>`count(*)::int` }).from(schema.outreachSequences).where(and(eq(schema.outreachSequences.siteId, site.id), sql`${schema.outreachSequences.approvedAt} > now() - interval '1 day'`));
       let left = ls.autoDailyMax - (today[0]?.c ?? 0); if (left <= 0) continue;
       const org = await db.query.organizations.findFirst({ where: eq(schema.organizations.id, site.orgId) }); if (!org) continue;
-      const rows = await siteRows<LinkOutreachRow>('linkOutreach', site.domain, { extra: [{ columnName: 'status', condition: 'eq', value: 'drafted' }], fresh: true });
+      // BL-A (P2-1): a pitch the engine held only for the missing name is taken too: approve() signs it with the mailbox's name (refused with
+      // none on file) and runs the send-time gate, so nothing held for another reason goes out
+      const rows = [...await siteRows<LinkOutreachRow>('linkOutreach', site.domain, { extra: [{ columnName: 'status', condition: 'eq', value: 'drafted' }], fresh: true }),
+        ...(await siteRows<LinkOutreachRow>('linkOutreach', site.domain, { extra: [{ columnName: 'status', condition: 'eq', value: 'needs_edit' }], fresh: true })).filter((r) => onlySenderHeld(String(r.fit_reason ?? '')))];
       const taken = new Set((await db.select({ d: schema.outreachSequences.prospectDomain }).from(schema.outreachSequences).where(eq(schema.outreachSequences.orgId, site.orgId))).map((x) => x.d));
       for (const r of rows.sort((a, b) => Number(b.score) * (0.5 + Number(b.fit)) - Number(a.score) * (0.5 + Number(a.fit)))) {
         if (left <= 0) break; if (taken.has(String(r.prospect_domain)) || Number(r.fit) < 0.6 || r.type === 'press') continue;   // journalist answers always wait for a person
-        if (String(r.status) !== 'drafted') continue;   // L2: a draft the gate held ("needs_edit") waits for a person, never for the automatic mode
+        if (String(r.status) !== 'drafted' && !onlySenderHeld(String(r.fit_reason ?? ''))) continue;   // L2: a draft the gate held ("needs_edit") waits for a person, never for the automatic mode (the missing name alone aside: BL-A)
         const to = String(r.contact_email || ''); if (!to || consentGate(String(r.country), to).needed || (await isSuppressed(site.orgId, to))) continue;
         let steps; try { steps = (JSON.parse(String(r.sequence_json || '[]')) as { wait_days: number; subject: string; body: string }[]).map((x, i) => ({ step: i, waitDays: Number(x.wait_days) || 0, subject: x.subject || '', body: x.body || '' })); } catch { continue; }
         try { await approve(org, site, null, { prospectDomain: String(r.prospect_domain), type: String(r.type), toEmail: to, steps }); done++; left--; taken.add(String(r.prospect_domain)); } catch (e) { log.warn({ err: short(e), prospect: r.prospect_domain }, 'automatic approval skipped'); }
