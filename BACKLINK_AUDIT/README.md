@@ -82,40 +82,60 @@ so those generated files changed size. I checked the kit functions those nodes c
 `sellsSame`, `placementVet`): none changed. The packages changed only `sellSignals` and the resource-page test, which only Link Builder
 nodes call, and added new functions. The full harness (every engine scenario) passes as on `main`.
 
-**Results** (details in [05_test_run.md](05_test_run.md)): on the 19 pitches written in production, the ones a client can approve went
-from **3 to 8**; the other 11 wait for a real fact only the client has, which they can now type in and save. devaicon.com gets 13 new
-"do it yourself" to-dos, techand.ai 2. The ledger now reports **4** real linking sites for devaicon.com (was 1,328 "live") and **5** for
-techand.ai (was 50). Engine harness **21,670 passed, 1 failed** (the same date-window test that fails on `main`; baseline 21,543 / 2).
-App: typecheck clean; web 648 passed; shared 2,149 passed plus one timing test that passes alone; server 2,507 passed plus one test that
-already fails on `main`.
+**Results** (details in [05_test_run.md](05_test_run.md)): of the 18 pitches production offers the clients, the ones they can approve
+go from **1 to 6**; one more (dubaitop10.ae) is now refused because it charges to be listed; the other 11 wait for a real fact only the
+client has, which they can now type in and save. devaicon.com gets 11 new "do it yourself" to-dos, techand.ai 2. The ledger now reports **4** real linking sites for devaicon.com (was 1,328 "live") and **5** for
+techand.ai (was 50). Engine harness **21,702 passed, 2 failed**: the same two that fail on `main` (baseline 21,543 / 2).
+App: typecheck clean; shared **2,156 passed**; web **650 passed**; server **2,514 passed**, 46 skipped, 1 failed (`pagePlanRunDb`, the page-plan "Write now" run, which this work does not touch; two agents saw it fail on the base code; my own check on `main` could not load the suite in isolation, so that is not independently confirmed).
 
-REVIEW_SECTION
+**Independent review** ([parts/6_review.md](parts/6_review.md)): a reviewer that wrote none of the code found **no High** issues, 8
+Medium and 10 Low. It confirmed that nothing can be sent without a person's approval (outside automatic mode, which no production site
+uses), that no unfilled `{{sender}}`, "[Your name]" or "[Owner: confirm ...]" can reach a recipient, and that the save route cannot write
+another site's row or extra fields. **All 8 Medium and 7 of the Low findings are fixed** (merges e0808958 and d5fd84cc):
+
+| Finding | Fix |
+|---|---|
+| R-1 A won link behind a bot check or sign-in redirect would turn "lost" | Redirects to bot-check, sign-in, consent and infrastructure hosts are "could not read", never a miss |
+| R-2 / R-10 Alerts repeating every week | Alerts fire on the change only (redirected away; a refused data source) |
+| R-3 / R-4 A competitor or a link farm could become a "free profile" to-do | Refused codes and our own junk labels are checked before any to-do |
+| R-5 "We check every week" was not true for to-dos | "Done" and "Not for us" buttons; the copy no longer promises a check; the engine keeps both answers |
+| R-6 In automatic mode, a saved edit could go out with no Approve click | A pitch a person edited goes out only after that person presses Approve; the gate gets the business facts |
+| R-7 Other template tokens ("{{first_name}}") could reach a recipient | Any `{{...}}` other than `{{sender}}` is held, in both gates and at send time |
+| R-8 The first run after deploy would rewrite drafts the client had edited | Edited drafts and drafts from before the change are kept |
+| R-9, R-11, R-16, R-17 | The listing note stays the person's; switching mailbox re-signs; AI ranking order unchanged; approve refuses rows that are not pitches |
+
+Left as Low and not fixed: R-12 (the own-name exemption is generous), R-13 (engine and app read "live" from slightly different checks),
+R-14 (the app builds a to-do's steps itself), R-15 (one spam label on a shared host like a blogspot subdomain marks the whole domain),
+R-18 (the Link building page reads up to 3,000 ledger rows to count live won links).
 
 ## 5. What needs your approval
 
 1. **Merge and deploy** `backlinks-upgrade` (PR to `main`). Deploy order as usual: backup, API, web (Vercel via `main`), then the engine
    with `deploy/gcp/deploy_engine.py --apply` after merging `origin/main` and a node diff against production. The engine deploy adds two
    Data Table columns (`seo_backlink_snapshots.real_domains`, `link_alerts_json`) through `sync_tables.py`. The main workflow is now
-   15.47 MB against the 15.5 MB build guard (it inlines the link kits): the next engine change that grows it will need the guard raised or
+   15.49 MB against the 15.5 MB build guard (it inlines the link kits): the next engine change that grows it will need the guard raised or
    the kits trimmed.
 2. **Push the rotated Bing Webmaster key to production** (it was rotated locally on 2026-11-28; production still answers `InvalidApiKey`).
    Free. Then one free `GetUserSites` check.
 3. **The review queue** ([review_queue/](review_queue/)): 74 opportunities, every one "to review". Approve, reject or hand to the clients.
    Two costs are flagged there for you: P@SHA and Dubai Chamber memberships. techand's Microsoft partner status and its UAE e-invoicing
    accreditation (a 90-working-day process) need the client first.
-4. **After deploy, in the app:** each client sets a sender name on its mailbox (company settings, Mailboxes), then approves the 8 ready
+4. **After deploy, in the app:** each client sets a sender name on its mailbox (company settings, Mailboxes), then approves the 6 ready
    pitches and fills the 11 owner facts. The first real send is your call (techand.ai or devaicon.com, a handful of pitches).
-5. **Two doubtful to-dos** the new routing produces for devaicon.com: sap.com and brandmentions.pk. A person decides every to-do, but you
+5. **The shared competitor classifier labels two real directories as competitors** (topsoftwarecompanies.co and
+   appdevelopmentcompanies.co, each linking to 3 of devaicon's rivals), so they are not to-dos. It is part of the AEO engine, so I left it
+   alone; both are in the manual review queue. Worth a look when the AEO side is next changed.
+6. **Two doubtful to-dos** the new routing produces for devaicon.com: sap.com and brandmentions.pk. A person decides every to-do, but you
    may want them rejected once.
-6. **Disavow: submit nothing.** No manual action is known; 563 domains would only matter if one appeared. The list is commented out.
-7. **Optional paid or account items**, none needed for the fixes above:
+7. **Disavow: submit nothing.** No manual action is known; 563 domains would only matter if one appeared. The list is commented out.
+8. **Optional paid or account items**, none needed for the fixes above:
    - Journalist platforms: Qwoted, Featured, Help a B2B Writer (free tiers exist; accounts in the client's name; then forward their
      daily digest to the connected mailbox, which the Link Builder already reads as "digest").
    - Common Crawl graph on the VM: free data, but it streams about 11 GB a month and needs CPU / disk on the e2-medium; decide whether to
      turn `SEO_LINKGRAPH` on.
    - A paid backlink index with better coverage than DataForSEO (for example an Ahrefs API plan; price not checked in this work). Not
      recommended yet: the problem was never coverage.
-8. **Tutorials backlog row** in the video-skills repo is committed locally, not pushed.
+9. **Tutorials backlog row** in the video-skills repo is committed locally, not pushed.
 
 ## 6. Next steps and the metrics for 30 / 60 / 90 days
 

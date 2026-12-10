@@ -11,8 +11,13 @@ for (const domain of ['techand.ai', 'devaicon.com']) {
   const O = outreach.filter(o => o.domain === domain), P = prospects.filter(p => p.domain === domain), L = ledger.filter(l => l.domain === domain);
   // 1. directories / gap lists that the upgraded Link Builder turns into "do it yourself" to-dos instead of "not a fit"
   const todo = [];
+  const NO_TODO = new Set(['government', 'job_board', 'not_a_site', 'sells_links', 'low_authority', 'client_declined', 'page_gone', 'language', 'accreditation',
+    'competitor', 'competitor_list', 'platform', 'your_platform', 'software', 'off_topic']);
+  const junk = new Set(L.filter(r => ['spam', 'scraper'].includes(r.link_type)).map(r => LK.regDomain(String(r.ref_domain || '').replace(/^www\./, ''))));
   for (const o of O) {
-    if (o.status !== 'not_fit') continue; const code = o.reason_code || OK.reasonCode(o.fit_reason || '');
+    if (o.status !== 'not_fit') continue; const why = o.fit_reason || ''; const code = o.reason_code || OK.reasonCode(why);
+    // mirrors LB_Assemble 6d after the review fixes (R-3 / R-4): refused codes never become to-dos, nor a site our ledger labels junk
+    if (OK.SELLS_WHY_RE.test(why) || NO_TODO.has(code) || NO_TODO.has(OK.reasonCode(why)) || junk.has(LK.regDomain(String(o.prospect_domain || '').replace(/^www\./, '')))) continue;
     if (code === 'listing') todo.push({ prospect: o.prospect_domain, kind: 'listing_todo', dir: OK.isDirectorySite(o.prospect_domain, o.page_title, o.page_url) || 'directory' });
     else if (o.type === 'gap') { const pr = P.find(p => p.prospect_domain === o.prospect_domain) || {}; const linked = OK.gapCompetitors(pr.detail || o.page_title || o.evidence);
       const d = OK.isDirectorySite(o.prospect_domain, /^Links to /i.test(o.page_title || '') ? '' : o.page_title, o.page_url); if (linked.length >= 2 && d) todo.push({ prospect: o.prospect_domain, kind: 'gap_listing', dir: d, competitors: linked }); }

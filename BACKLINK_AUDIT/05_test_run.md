@@ -18,14 +18,15 @@ unreachable from this machine), so the app dry run used each site's services and
 
 ## 1. The review queue: pitches a client can approve (app dry run)
 
-The 19 pitches the engine has written in production, replayed through the send-time gate:
+The engine has written 19 pitches in production; 18 of them are offered to the client (status drafted or held for an edit; one was later
+refused as not a fit). Replayed through the new send-time rules, against the verdicts production holds today:
 
-| | Before the upgrade | After the upgrade |
+| | Production today | After the upgrade |
 |---|---|---|
-| Pitches that pass the send-time check | **3** | **8** |
-| Held only for the sender's name | 4 | 0 (filled from the mailbox) |
-| Held for a false "AI jargon" match (the client's own "Copilot Studio", a quoted page title) | 2 | 0 |
-| Held for a fact the owner must confirm ("[Owner: confirm: a client example]") | 11 | 11, now editable and saveable in the app |
+| Pitches a client can approve as they stand | **1** (theadroit.in) | **6** (theadroit.in, akii.com, ziwo.io, pixxicrm.com, digitalz.ae, phantomcore.io) |
+| Held only for the sender's name | 4 | 0 (signed with the mailbox name); one of the four, dubaitop10.ae, is now refused before drafting because it charges to be listed |
+| Held for a false "AI jargon" match (techand's own "Copilot Studio"; a quoted page title "AI Visibility Score") | 2 (akii.com, ziwo.io) | 0 |
+| Held for a fact only the owner has ("[Owner: confirm: a client example]") or a missing quote of their page | 11 | 11, now editable, saveable and then approvable in the app |
 
 The 11 that remain held are correct: the writer asked for a real proof point (a client example, an office detail) that is not in the
 business facts on file. The client can now type it in, save, and approve; before the upgrade the app refused with no reason.
@@ -42,14 +43,16 @@ companies to be listed. The Link Builder now refuses lists that charge for inclu
 | | techand.ai | devaicon.com |
 |---|---|---|
 | Opportunities checked | 115 | 128 |
-| Directory / gap opportunities that become "do it yourself" to-dos (were "not a fit") | 2: partnerbase.com (links to intwo.cloud and visionet.com, not to us), softwaresuggest.com | 13: topsoftwarecompanies.co, appdevelopmentcompanies.co, hiredeveloper.ae (each links to 2-3 rivals, not to us), clutch.co, designrush.com, themanifest.com, techreviewer.co, topdevelopers.co, sortlist.com, selecthub.com, openedx.org, sap.com, brandmentions.pk |
-| Funnel: found / worth a pitch / in the review queue | 115 / 31 / 11 before; 115 / 33 / 13 after | 128 / 28 / 7 before; 128 / 41 / 20 after |
+| Directory / gap opportunities that become "do it yourself" to-dos (were "not a fit") | 2: partnerbase.com (links to intwo.cloud and visionet.com, not to us), softwaresuggest.com | 11: hiredeveloper.ae (links to 2 rivals, not to us), clutch.co, designrush.com, themanifest.com, techreviewer.co, topdevelopers.co, sortlist.com, selecthub.com, openedx.org, sap.com, brandmentions.pk |
+| Funnel: found / worth a pitch / in the review queue | 115 / 31 / 11 before; 115 / 33 / 13 after | 128 / 28 / 7 before; 128 / 39 / 18 after |
 | Sent / replied / won / live | 0 / 0 / 0 / 0 (nothing sent in a dry run) | 0 / 0 / 0 / 0 |
 | Ledger rows shown as live before | 50 | 1,328 |
 | Real linking sites (not spam, scraper or auto-report) | **5**: peppol.org, aocr.org, snnews.net, tracxn.com, vercel.com | **4**: crunchbase.com, zynbox.cloud (a sister site), five.co.in, github.com |
 | Rows with no source page, now "unverified" (never "live") | 4 | 773 |
 
-Two of devaicon's to-dos look doubtful to a person: **sap.com** (a partner directory devaicon is unlikely to belong to) and
+topsoftwarecompanies.co and appdevelopmentcompanies.co (each links to 3 rivals, not to us) are NOT to-dos after the review fixes: the
+shared competitor classifier, part of the AEO engine and left unchanged, labels them "a competing provider". They stay in the manual
+[review_queue/](review_queue/devaicon.com.md). Two of devaicon's to-dos look doubtful to a person: **sap.com** (a partner directory devaicon is unlikely to belong to) and
 **brandmentions.pk**. Both come from rows the old engine had already labelled "a directory, add yourself to it instead". A to-do is only
 ever shown to the client to decide; the review queue in [review_queue/](review_queue/) is the better-qualified list for the first month.
 
@@ -61,12 +64,12 @@ re-checks them, so that line moves on to the owner-fact holds.
 
 | Suite | Baseline (`main` 6271fa7f) | After (`backlinks-upgrade`) |
 |---|---|---|
-| Engine harness | 21,543 passed, 2 failed (S56 G12 weekly-report date window; AD10 speed on a loaded machine) | **21,670 passed, 1 failed** (the same S56 G12 date-window test; the AD10 speed check passed this time) |
+| Engine harness | 21,543 passed, 2 failed (S56 G12 weekly-report date window; AD10 speed on a loaded machine) | **21,702 passed, 2 failed**: exactly the two that fail on `main` (S56 G12 date window, AD10 speed); after the review fixes |
 | New engine scenarios | - | BLB1-BLB7 (Link Builder) and BLC1-BLC8 (Backlink Monitor): fail on `main`, pass on the branch (22 BLC assertions failed on the base) |
 | App typecheck (shared, server, web) | clean | clean |
-| App shared | 2,050 passed | 2,149 passed, 1 failed in the full run: `linear-text` (a linear-time check under load); run alone it passes 18 of 18, twice, on both `main` and the branch |
-| App server | `pagePlanRunDb` already fails on the base code | 2,507 passed, 46 skipped, 1 failed (the same `pagePlanRunDb` test) |
-| App web | 648 passed | 648 passed |
+| App shared | 2,050 passed | **2,156 passed** (an earlier run had one timing failure in `linear-text`; alone it passes 18 of 18 on both `main` and the branch) |
+| App server | `pagePlanRunDb` reported failing on the base code by two agents (not independently confirmed) | **2,514 passed**, 46 skipped, 1 failed (`pagePlanRunDb`, page-plan "Write now" run, not touched by this work) |
+| App web | 648 passed | **650 passed** |
 
 Not run: `app/scripts/outreach_e2e.py` (needs the local GreenMail mail stack, which is not running on this machine); the 2026-10-11 run of
 it passed 31 of 31 and the send path itself did not change, only what reaches it.
