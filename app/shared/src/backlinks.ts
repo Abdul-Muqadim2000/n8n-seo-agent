@@ -119,11 +119,11 @@ export function linkBreakdown(refs: readonly (RefLike & { status?: string })[]):
 }
 
 /** The Check column for a row our crawler did not read: say why, instead of "Not checked yet" for ever. */
-export function checkNote(r: RefLike): string {
+export function checkNote(r: RefLike & { status?: string }): string {
   if (r.verify && r.verify !== 'unchecked') return '';
   const k = linkKindOf(r);
   if (k === 'auto' || k === 'farm') return 'Not checked: Google ignores these';
-  if (!r.fromUrl) return 'No page to open yet';
+  if (!r.fromUrl || r.status === 'unverified') return 'No page to open yet';   // BL-C: a row with no page address is never live
   return 'Checked on a coming run';
 }
 
@@ -181,7 +181,7 @@ export interface BingCheck {
 
 /** The Sources card's Bing line, from the latest engine check or a fresh "Check Bing now". */
 export function bingSourceText(
-  st: { enabled: boolean; connected: boolean; inAccount: boolean | null; error: string; links: number } | null,
+  st: { enabled: boolean; connected: boolean; inAccount: boolean | null; error: string; links: number; authFailed?: boolean } | null,
   live: BingCheck | null,
   shareWith = '',
 ): { ok: boolean | null; text: string } {
@@ -197,6 +197,8 @@ export function bingSourceText(
   }
   if (!st) return { ok: null, text: 'After the next full check' };
   if (!st.enabled) return { ok: null, text: 'Not set up on this server yet' };
+  // BL-C (P2-5): Bing refused our own key. That is on us, never a step for the client
+  if (st.authFailed) return { ok: false, text: 'Our Bing access failed on the last check. This is on us: nothing for you to do, we are fixing it.' };
   if (st.connected) return { ok: true, text: st.links > 0 ? `${st.links} links read` : 'Connected. Bing reports no links to your site yet (new sites take a few weeks).' };
   if (st.inAccount === false) return { ok: false, text: `Not readable yet. Adding the site to your own Bing account is the first half; we read Bing through our own account, so it needs your permission too. ${share}` };
   return { ok: false, text: st.error || 'Not connected' };
@@ -218,6 +220,8 @@ export interface BacklinkFigures {
   lost: number;
   /** sites that count, missed once and checked again on the next run */
   atRisk: number;
+  /** BL-C: sites that count with no page to open yet (a source named the site without the page) */
+  unverified: number;
   /** the latest check's new referring sites that count, and the automatic / spam ones it also found */
   newSites: number;
   newIgnored: number;
@@ -235,6 +239,7 @@ export function backlinkFigures(refs: readonly (RefLike & { status?: string })[]
     ignored: open.length - counted.length,
     lost: web.filter((r) => r.status === 'lost' && linkCounts(r)).length,
     atRisk: counted.filter((r) => r.status === 'at_risk').length,
+    unverified: counted.filter((r) => r.status === 'unverified').length,
     newSites: fresh.counted.length,
     newIgnored: fresh.ignored.length,
     sources: sourcesFromLedger(counted),
@@ -291,3 +296,26 @@ export function anchorShares(top: readonly AnchorRow[]): { shares: { kind: strin
   const shares = [...by].map(([kind, n]) => ({ kind, sites: n, pct: sites ? (100 * n) / sites : 0 })).sort((a, b) => b.sites - a.sites);
   return { shares, sites, farmSites: top.filter((a) => a.farm).reduce((n, a) => n + a.referringDomains, 0) };
 }
+
+// ---- BL-C (backlinks upgrade 2026-12-10): the weekly check of the links the client won and its best links --------------------------
+// The engine reads those pages every week and raises one alert per change (Parse Backlinks `link_alerts`: { domain, url, change }).
+/** What each change means, in the client's words, and how serious it is. */
+export const LINK_CHANGES: Record<string, { label: string; tone: 'serious' | 'warning'; todo: string }> = {
+  lost: { label: 'Link gone', tone: 'serious', todo: 'Ask the site to put the link back, or win a link elsewhere.' },
+  redirected_away: { label: 'Page sends visitors to another site', tone: 'serious', todo: 'The page that carried your link now goes to another site. We check it again next week.' },
+  nofollow: { label: 'Now marked nofollow', tone: 'warning', todo: 'The link stays but passes little in search. Ask the site to remove the mark if you earned the link.' },
+  sponsored: { label: 'Now marked sponsored', tone: 'warning', todo: 'The link stays but passes little in search.' },
+  ugc: { label: 'Now marked as user content', tone: 'warning', todo: 'The link stays but passes little in search.' },
+  noindex: { label: 'Page hidden from search', tone: 'warning', todo: 'The page asks search engines not to show it, so the link counts for little.' },
+};
+export const linkChangeOf = (change: string) => LINK_CHANGES[change] ?? { label: 'Changed', tone: 'warning' as const, todo: '' };
+
+/** The latest check's link alerts: from the check itself, else from the latest report's alerts that name a site and a change. */
+export function linkAlertsOf(
+  latest: readonly { domain: string; url: string; change: string; level: string; won: boolean; text: string }[] | undefined,
+  reportAlerts: readonly { level: string; text: string; domain?: string; url?: string; change?: string }[] = [],
+): { domain: string; url: string; change: string; level: string; won: boolean; text: string }[] {
+  if (latest && latest.length) return [...latest];
+  return reportAlerts.filter((a) => a.domain && a.change).map((a) => ({ domain: a.domain!, url: a.url ?? '', change: a.change!, level: a.level, won: /^A link you won/.test(a.text), text: a.text }));
+}
+

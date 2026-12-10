@@ -75,6 +75,7 @@ import {
   type AuditRow,
   type BacklinkLink,
   type BacklinkSnapshot,
+  type BacklinkLinkAlert,
   type BacklinkSnapshotRow,
   type BacklinksData,
   type BacklinkRef,
@@ -1978,7 +1979,11 @@ const toSnapshot = (r: BacklinkSnapshotRow, cs: CreditSettings): BacklinkSnapsho
   atRisk: nn(r.at_risk),
   confirmedLost: nn(r.confirmed_lost),
   referralVisits: nn(r.referral_visits),
+  realDomains: r.real_domains == null || (r.real_domains as unknown) === '' ? null : n(r.real_domains),   // BL-C: null on checks before 2026-12-10
 });
+
+/** BL-C (2026-12-10): one link alert of the weekly check of the won and best links (engine Parse Backlinks `link_alerts`). */
+const toLinkAlert = (a: P): BacklinkLinkAlert => ({ domain: s(a.domain), url: s(a.url), change: s(a.change), level: s(a.level) || 'medium', won: b(a.won), text: s(a.text) });
 
 const toRef = (r: BacklinkRow): BacklinkRef => ({
   refDomain: s(r.ref_domain),
@@ -2034,9 +2039,12 @@ const toCoverage = (c: P | null): BacklinkCoverage | null => {
     verified: n(c.verified),
     checkedNow: n(c.checked_now),
     blocked: n(c.blocked),
+    realDomains: nn(c.real_domains),
+    rawDomains: nn(c.raw_domains),
+    unverified: nn(c.unverified),
     status: st
       ? {
-          bing: { enabled: b(sub('bing').enabled), connected: b(sub('bing').connected), inAccount: sub('bing').in_account == null ? null : b(sub('bing').in_account), error: s(sub('bing').error), pages: n(sub('bing').pages), links: n(sub('bing').links) },
+          bing: { enabled: b(sub('bing').enabled), connected: b(sub('bing').connected), inAccount: sub('bing').in_account == null ? null : b(sub('bing').in_account), error: s(sub('bing').error), pages: n(sub('bing').pages), links: n(sub('bing').links), ...(b(sub('bing').auth_failed) ? { authFailed: true } : {}) },
           gsc: { rows: n(sub('gsc').rows), domains: n(sub('gsc').domains), uploadedAt: s(sub('gsc').uploaded_at) },
           ga4: { connected: b(sub('ga4').connected), error: s(sub('ga4').error), property: s(sub('ga4').property), sources: n(sub('ga4').sources), visits: n(sub('ga4').visits), excluded: arr<string>(sub('ga4').excluded).map(String) },
           cc: { release: s(sub('cc').release), links: n(sub('cc').links), checkedAt: s(sub('cc').checked_at) },
@@ -2101,6 +2109,7 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
           relChanged: arr(values.rel_changed).map((r) => ({ refDomain: s(r.ref_domain), url: s(r.url), rel: s(r.rel), was: s(r.was) })),
           compNew: arr(values.comp_new).map((c) => ({ domain: s(c.domain), competitor: s(c.competitor), url: s(c.url), firstSeen: s(c.first_seen), domainRank: n(c.domain_rank), title: s(c.title) })),
           lists: arr(values.lists).map((l) => ({ domain: s(l.domain), url: s(l.url), title: s(l.title), topic: s(l.topic), competitors: arr<string>(l.competitors).map(String), named: b(l.named), linked: b(l.linked) })),
+          linkAlerts: arr(safeJson(last.link_alerts_json, [])).map(toLinkAlert).filter((a) => a.domain && a.change),
         }
       : null,
     refs: refs.map(toRef).sort((a, c) => c.seoValue - a.seoValue || c.referralValue - a.referralValue),
@@ -2144,7 +2153,8 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
     report: rp
       ? {
           receivedAt: report!.report.receivedAt,
-          alerts: arr(rp.alerts).map((a) => ({ level: s(a.level), text: s(a.text) })),
+          // BL-C: a link alert keeps the site, the page and the change
+          alerts: arr(rp.alerts).map((a) => ({ level: s(a.level), text: s(a.text), ...(s(a.domain) && s(a.change) ? { domain: s(a.domain), url: s(a.url), change: s(a.change) } : {}) })),
           gap: arr(rp.gap).map((g) => ({ domain: s(g.domain), rank: n(g.rank), spam: n(g.spam), linksTo: arr<string>(g.links_to).map(String), backlinks: n(g.backlinks), source: s(g.source) || 'dfs', ccRank: nn(g.cc_rank) })),
           spammy: arr(rp.spammy).map(toLink),
           disavowFileId: fileId('disavow'),

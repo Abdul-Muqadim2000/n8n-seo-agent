@@ -3,7 +3,7 @@ import { PRICES } from '@/lib/prices';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ArrowUpDown, AtSign, BarChart3, BellRing, Bot, CalendarRange, CheckCircle2, Clock, Download, ExternalLink as ExternalIcon, FileText, FileUp, Globe, Link2, ListOrdered, Mail, Network, Plug, Quote, Send, ShieldAlert, Sparkles, Swords, Target, TriangleAlert, Trophy, Unlink, Wrench } from 'lucide-react';
-import { fixPlurals, LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, anchorShares, backlinkFigures, bingSourceText, farmAlertText, newLinksThatCount, checkNote, clientText, compactNumber, linkBreakdown, linkCounts, linkKindOf, onlyHereText, openProspectCount, spamScoreReading, titleCase, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type ProspectStatus } from '@seo/shared';
+import { fixPlurals, LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, anchorShares, backlinkFigures, bingSourceText, farmAlertText, newLinksThatCount, checkNote, clientText, linkAlertsOf, linkChangeOf, compactNumber, linkBreakdown, linkCounts, linkKindOf, onlyHereText, openProspectCount, spamScoreReading, titleCase, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type ProspectStatus } from '@seo/shared';
 import { useMutation } from '@tanstack/react-query';
 import { GuideButton } from '@/components/guide';
 import { api, fileUrl, toastError } from '@/lib/api';
@@ -31,13 +31,14 @@ import { ChartTitle, DashSkeleton, HeroChip, HeroEyebrow } from './_components/v
 
 const SOURCE_LABEL: Record<string, string> = { dfs: 'DataForSEO', bing: 'Bing', gsc: 'Search Console', ga4: 'GA4 visits', cc: 'Common Crawl', wiki: 'Wikipedia', hn: 'Hacker News', news: 'News', web: 'Web search', import: 'Upload' };
 const sourceLabel = (s: string) => SOURCE_LABEL[s] ?? titleCase(s);
-const REASON_LABEL: Record<string, string> = { link_removed: 'Link removed', page_gone: 'Page gone', domain_gone: 'Site gone', not_seen: 'Not seen for 4 months', reported_lost: 'Reported lost, being checked' };
+const REASON_LABEL: Record<string, string> = { link_removed: 'Link removed', page_gone: 'Page gone', domain_gone: 'Site gone', redirected_away: 'Page sends visitors to another site', not_seen: 'Not seen for 4 months', reported_lost: 'Reported lost, being checked' };
 /** How bad a loss is: a removed link or a gone page is serious, a whole site gone critical, not seen for months a warning. */
-const REASON_TONE: Record<string, Tone> = { link_removed: 'serious', page_gone: 'serious', domain_gone: 'critical', not_seen: 'warning', reported_lost: 'neutral' };
+const REASON_TONE: Record<string, Tone> = { link_removed: 'serious', page_gone: 'serious', redirected_away: 'serious', domain_gone: 'critical', not_seen: 'warning', reported_lost: 'neutral' };
 const VERIFY: Record<string, { tone: Tone; label: string }> = {
   found: { tone: 'good', label: 'On the page' },
   missing: { tone: 'warning', label: 'Not on the page' },
   gone: { tone: 'serious', label: 'Page gone' },
+  redirected_away: { tone: 'warning', label: 'Sends visitors to another site' },   // BL-C: the page redirects to another site, so the link is not there
   blocked: { tone: 'neutral', label: 'Bot-blocked' },
   js: { tone: 'neutral', label: 'Needs JavaScript' },
   error: { tone: 'neutral', label: 'Error' },
@@ -136,13 +137,23 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
   const lc = d.linkCounts;
   const openProspects = lc ? openProspectCount(lc) : d.prospects.filter((p) => statusOf(p) === 'new').length;
   const perSource = d.refs.length ? fig.sources.perSource : (d.latest?.coverage?.perSource ?? {});
+  // BL-C (2026-12-10): the weekly check of the won and best links, shown on their own; the general alerts leave those lines out
+  const linkAlerts = linkAlertsOf(d.latest?.linkAlerts, d.report?.alerts ?? []);
+  const otherAlerts = (d.report?.alerts ?? []).filter((a) => !(a.domain && a.change));
+  // BL-C: real linking sites against every linking site (raw), from the ledger when it is here, else the check's own counts
+  const cov = d.latest?.coverage;
+  const realN = d.refs.length ? fig.sites : (L?.realDomains ?? cov?.realDomains ?? null);
+  const rawN = d.refs.length ? fig.sites + fig.ignored : (cov?.rawDomains ?? null);
+  const unverifiedN = d.refs.length ? fig.unverified : (cov?.unverified ?? 0);
 
   return (
     <Stagger className="space-y-6">
-      {d.report && d.report.alerts.length > 0 && (
+      {linkAlerts.length > 0 && <LinkAlerts alerts={linkAlerts} />}
+
+      {otherAlerts.length > 0 && (
         <Panel title="Alerts from the latest check" icon={<BellRing />} iconTone="warning" flush>
           <ul className="divide-y divide-line border-t border-line">
-            {d.report.alerts.map((a, i) => (
+            {otherAlerts.map((a, i) => (
               // LT-G2: the engine's link-farm line counts its own rows; here it reads the page's own figure (the headline's "automatic or spam pages")
               <InsightItem key={i} tone={SEV_TONE[severityTone(a.level)]} meta={<StatusBadge tone={severityTone(a.level)}>{titleCase(a.level)}</StatusBadge>} title={fixPlurals(farmAlertText(a.text, d.refs.length ? fig.ignored : undefined))} />
             ))}
@@ -156,7 +167,7 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
           eyebrow={<HeroEyebrow tag="Backlinks">{L.mode === 'free' ? `Free-sources check of ${fmtDate(L.checkedAt)} (no DataForSEO, no credits used); changes ${since}.` : `${titleCase(L.mode || 'light')} check of ${fmtDate(L.checkedAt)}; changes ${since}.`}</HeroEyebrow>}
           title={
             ignoredShown
-              ? `${compactNumber(breakdown.counted)} referring ${breakdown.counted === 1 ? 'site' : 'sites'} that count, plus ${compactNumber(breakdown.ignored)} automatic or spam ${breakdown.ignored === 1 ? 'page' : 'pages'} Google ignores`
+              ? `${compactNumber(breakdown.counted)} real linking ${breakdown.counted === 1 ? 'site' : 'sites'}, out of ${compactNumber(breakdown.total)} in all. The other ${compactNumber(breakdown.ignored)} are automatic or spam pages Google ignores`
               : `${compactNumber(referring)} referring ${referring === 1 ? 'site' : 'sites'}: ${compactNumber(L.newLinks)} new, ${compactNumber(L.lostLinks)} lost since the last check`
           }
           description={union != null ? `Merged from every source we can read, each important link checked on its page. DataForSEO's own count of referring domains: ${D ? compactNumber(D.referringDomains) : '-'}${D && D !== L ? ` (check of ${fmtDate(D.checkedAt)})` : ''}, from its index alone.` : `${compactNumber(D?.referringDomainsNofollow ?? 0)} of them nofollow only.`}
@@ -177,11 +188,12 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
           stats={
             <>
               <HeroStat
-                label="Referring sites"
-                value={<CountUp value={referring} format={compactNumber} />}
+                label={realN != null && rawN != null && rawN > realN ? 'Real linking sites' : 'Referring sites'}
+                info="Real linking sites leave out automatic report pages, link farms and your own sites. Tools make those for every website and Google ignores them"
+                value={<CountUp value={realN ?? referring} format={compactNumber} />}
                 delta={d.refs.length ? undefined : <Delta value={union != null ? diff(union, prevUnion) : diff(D?.referringDomains, DP?.referringDomains)} suffix="" digits={0} />}
                 trend={<Sparkline data={sparkUnion} dataKey="v" />}
-                hint={ignoredShown ? `that count · ${compactNumber(fig.ignored)} automatic or spam pages left out · DataForSEO's own count: ${D ? compactNumber(D.referringDomains) : '-'}` : union != null ? `all sources · DataForSEO: ${D ? compactNumber(D.referringDomains) : '-'}${D && D !== L ? ` (check of ${fmtDate(D.checkedAt)})` : ''}` : `${compactNumber(D?.referringDomainsNofollow ?? 0)} nofollow only`}
+                hint={realN != null && rawN != null && rawN > realN ? [`${compactNumber(rawN)} linking sites in all, ${compactNumber(rawN - realN)} of them automatic or spam pages Google ignores`, unverifiedN ? `${compactNumber(unverifiedN)} with no page to open yet` : '', `DataForSEO's own count: ${D ? compactNumber(D.referringDomains) : '-'}`].filter(Boolean).join(' · ') : union != null ? `all sources · DataForSEO: ${D ? compactNumber(D.referringDomains) : '-'}${D && D !== L ? ` (check of ${fmtDate(D.checkedAt)})` : ''}` : `${compactNumber(D?.referringDomainsNofollow ?? 0)} nofollow only`}
               />
               <HeroStat label="Best links" info="SEO value 50+ (authority, relevance, placement, follow, checked live)" value={d.refs.length ? <CountUp value={bestCount} /> : L.bestLinks != null ? <CountUp value={L.bestLinks} /> : '-'} hint="SEO value 50+, automatic pages and link farms left out" />
               <HeroStat label="Checked on the page" value={L.verifiedLive != null ? <CountUp value={L.verifiedLive} /> : '-'} hint={L.atRisk ? `${L.atRisk} missed once and will be checked again on the next weekly run` : 'links our crawler found where they should be'} />
@@ -283,6 +295,37 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
         </Card>
       </section>
     </Stagger>
+  );
+}
+
+/** BL-C (2026-12-10): the weekly check of the links you won and your best links: one line per change, with the page and what to do. */
+function LinkAlerts({ alerts }: { alerts: ReturnType<typeof linkAlertsOf> }) {
+  return (
+    <Panel title="Changes to your won and best links" icon={<BellRing />} iconTone="warning" flush>
+      <ul className="divide-y divide-line border-t border-line">
+        {alerts.map((a, i) => {
+          const c = linkChangeOf(a.change);
+          return (
+            <InsightItem
+              key={`${a.domain}-${a.change}-${i}`}
+              tone={SEV_TONE[c.tone]}
+              meta={<StatusBadge tone={c.tone}>{c.label}</StatusBadge>}
+              title={
+                <span>
+                  {a.won ? 'A link you won' : 'One of your best links'}: <span className="font-medium">{a.domain}</span>
+                </span>
+              }
+              description={
+                <span className="flex flex-col gap-0.5">
+                  {a.url && <ExternalLink href={a.url} className="max-w-full truncate text-xs">{urlPath(a.url) || a.url}</ExternalLink>}
+                  {c.todo && <span>{c.todo}</span>}
+                </span>
+              }
+            />
+          );
+        })}
+      </ul>
+    </Panel>
   );
 }
 

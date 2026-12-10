@@ -970,6 +970,20 @@ export interface BacklinkSnapshot {
   atRisk: number | null;
   confirmedLost: number | null;
   referralVisits: number | null;
+  /** BL-C (2026-12-10): referring sites that are real (not link farms, automatic report pages or the client's own sites); null before */
+  realDomains?: number | null;
+}
+
+/** BL-C (2026-12-10): a change to a link the client won or one of its best links, found by the weekly check of that page. */
+export interface BacklinkLinkAlert {
+  domain: string;
+  url: string;
+  /** lost | redirected_away | nofollow | sponsored | ugc | noindex */
+  change: string;
+  /** high | medium */
+  level: string;
+  won: boolean;
+  text: string;
 }
 
 /** v4.10: one referring site in the link ledger (every source merged, checked on the linking page; n8n/seo-agent/BACKLINKS_SPEC.md) */
@@ -995,12 +1009,12 @@ export interface BacklinkRef {
   sources: string[];
   firstSeen: string;
   lastSeen: string;
-  /** live | at_risk (missed once) | lost (two misses, with the reason) */
+  /** live | at_risk (missed once) | lost (two misses, with the reason) | unverified (no page address: nobody can open the page yet) */
   status: string;
   lostAt: string;
-  /** link_removed | page_gone | domain_gone | not_seen */
+  /** link_removed | page_gone | domain_gone | redirected_away | not_seen */
   lostReason: string;
-  /** found | missing | gone | blocked | js | error | unchecked */
+  /** found | missing | gone | redirected_away (the page sends visitors to another site) | blocked | js | error | unchecked */
   verify: string;
   verifiedAt: string;
   noindex: boolean;
@@ -1024,7 +1038,8 @@ export interface BacklinkRef {
 }
 
 export interface BacklinkSourceStatus {
-  bing: { enabled: boolean; connected: boolean; inAccount: boolean | null; error: string; pages: number; links: number };
+  /** authFailed (BL-C): Bing refused our own access key, which is on us, not the client */
+  bing: { enabled: boolean; connected: boolean; inAccount: boolean | null; error: string; pages: number; links: number; authFailed?: boolean };
   gsc: { rows: number; domains: number; uploadedAt: string };
   ga4: { connected: boolean; error: string; property: string; sources: number; visits: number; excluded: string[] };
   cc: { release: string; links: number; checkedAt: string };
@@ -1049,6 +1064,10 @@ export interface BacklinkCoverage {
   verified: number;
   checkedNow: number;
   blocked: number;
+  /** BL-C (2026-12-10): real linking sites, every linking site (raw) and the ones with no page to open yet; null before */
+  realDomains?: number | null;
+  rawDomains?: number | null;
+  unverified?: number | null;
   status: BacklinkSourceStatus | null;
 }
 
@@ -1096,6 +1115,8 @@ export interface BacklinksData {
     relChanged: { refDomain: string; url: string; rel: string; was: string }[];
     compNew: { domain: string; competitor: string; url: string; firstSeen: string; domainRank: number; title: string }[];
     lists: { domain: string; url: string; title: string; topic: string; competitors: string[]; named: boolean; linked: boolean }[];
+    /** BL-C: changes to the won and best links found by the latest check */
+    linkAlerts?: BacklinkLinkAlert[];
   } | null;
   /** v4.10: the link ledger (every referring site, every source, checked on the page) */
   refs: BacklinkRef[];
@@ -1111,7 +1132,8 @@ export interface BacklinksData {
   /** from the latest backlink report delivered to the app */
   report: {
     receivedAt: string;
-    alerts: { level: string; text: string }[];
+    /** BL-C: a link alert also names the site, the page and the change (domain / url / change) */
+    alerts: { level: string; text: string; domain?: string; url?: string; change?: string }[];
     gap: { domain: string; rank: number; spam: number; linksTo: string[]; backlinks: number; source: string; ccRank: number | null }[];
     spammy: BacklinkLink[];
     disavowFileId: string | null;
