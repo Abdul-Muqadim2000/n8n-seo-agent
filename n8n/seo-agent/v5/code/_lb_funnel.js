@@ -23,7 +23,7 @@ const LBF = (() => {
       const ck = jp(o.checks_json); const w = ck.won || {};
       const won = ps === 'won' || (w.state === 'live' && !!w.won_at);
       const replied = won || ps === 'replied';
-      const contacted = replied || ps === 'contacted' || !!S(pr.contacted_at) || ['contacted', 'replied', 'won', 'lost'].includes(st);
+      const contacted = replied || ps === 'contacted' || !!S(pr.contacted_at) || ['contacted', 'replied', 'won', 'lost', 'done'].includes(st);   // FX-E: a to-do the client did (done) is a step taken, as in the app's linkFunnel
       const ready = contacted || st === 'drafted' || st === 'needs_edit' || st === 'todo';
       const qualified = ready || st !== 'not_fit';
       const isLive = won && ((w.state === 'live' && follow(w.rel) && !w.noindex) || live.has(S(o.prospect_domain).toLowerCase().replace(/^www\./, '')));

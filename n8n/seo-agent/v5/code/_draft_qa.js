@@ -20,6 +20,7 @@ const DQ = (() => {
   const wordCount = (t) => S(t).replace(/\[[^\]]*\]/g, ' ').trim().split(/\s+/).filter(Boolean).length;
   const linksIn = (t) => [...S(t).matchAll(/https?:\/\/[^\s<>()"'\]]+/gi)].map(m => m[0].replace(/[.,;:!?)\]]+$/, ''));
   const bracketsIn = (t) => [...S(t).matchAll(/\[[^\]\n]{1,160}\]/g)].map(m => m[0]);
+  const tokensIn = (t) => [...S(t).matchAll(/\{\{[^{}\n]{0,60}\}\}/g)].map(m => m[0]).filter(m => !/^\{\{sender\}\}$/.test(m));   // FX-E (R-7): only {{sender}} exactly
   const hostOf = (u) => S((S(u).match(/^https?:\/\/([^\/?#]+)/i) || [])[1]).toLowerCase().replace(/^www\./, '');   // the sandbox has no URL constructor
   const pathKey = (u) => S(u).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
   const grams = (t, n) => { const w = S(t).toLowerCase().replace(/[^a-z0-9\s]+/g, ' ').split(/\s+/).filter(x => x.length > 2 && !STOPW.has(x)); const out = [];
@@ -54,6 +55,9 @@ const DQ = (() => {
     if (!steps[0].subject.trim()) add('the first e-mail has no subject');
     // 1. nothing left for the owner to fill in (a bracket is deliberate: the writer must not guess — but it cannot be sent as it stands)
     for (const st of steps) for (const b of bracketsIn(st.body + ' ' + st.subject)) add('needs you: ' + b.slice(0, 80));
+    // FX-E (review R-7): a template token other than exactly the sender slot ("Hi {{first_name}},", "{{company}}") is never filled by anyone
+    // and would reach the recipient as it stands: held like a bracket
+    for (const st of steps) for (const t of tokensIn(st.body + ' ' + st.subject)) add('needs you: ' + t.slice(0, 80));
     // 2. claims the facts on file do not carry are wrapped for the owner (CL, D14) and held
     for (const st of steps) { const r = CL.check(st.body, c.facts, { skip: c.signer, ours: true, brand: c.brand }); st.body = r.text;
       for (const f of r.flags) add('needs your confirmation: "' + S(f.claim).slice(0, 60) + '"'); }
@@ -105,5 +109,5 @@ const DQ = (() => {
     if (c.brand_known && !OK.namesUs(steps[0].body, [c.brand])) notes.push('the first e-mail never names the business');
     return { ok: !held.length, held, notes, steps };
   }
-  return { LIMITS, check, quotesThem, grams, linksIn, bracketsIn, wordCount, tells };
+  return { LIMITS, check, quotesThem, grams, linksIn, bracketsIn, tokensIn, wordCount, tells };
 })();
