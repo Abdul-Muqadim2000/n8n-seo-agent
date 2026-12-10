@@ -1039,6 +1039,8 @@ export const features: Feature[] = [
       'A checklist of the directories and marketplaces worth being on, what we found on each and a ready description to paste. You submit, we check',
       'What each won link did: the page compared with your other pages over the same weeks ("likely helped", never "caused"), and the whole week as one PDF',
       'A link counts as won only when you wrote to the site and our own check finds your link on their page',
+      'A funnel for every kind of opening, from found to a live link: worth a pitch, ready for you, sent, replied, won, and live and counted. When it stops, the page names the one reason, such as pitches waiting for your edit',
+      'Directories and lists that take a profile or a form, not an e-mail, shown as a Do it yourself list with the address and the steps for each; we check every week whether your link is there',
       'No mailbox needed: copy a pitch or open it in your own e-mail, press I sent it myself, and we remind you of the follow-ups',
       'Sites left out once stay left out for every kind of pitch; government portals, job boards and platforms are never pitched, and every count on every page comes from one place',
     ],

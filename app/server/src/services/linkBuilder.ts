@@ -42,6 +42,7 @@ import type { MailboxRow, OrgRow, OutreachSequenceRow, SiteRow } from '../db/sch
 import { sha256 } from '../lib/crypto';
 import { badRequest, conflict, HttpError, notFound } from '../lib/errors';
 import { siteAdmin, siteRows } from '../n8n/client';
+import { funnelPart } from './linkFunnelView';
 import { mxCheck } from './mail';
 import { isOauthMailbox } from './mailOauth';
 
@@ -232,6 +233,7 @@ export async function linkBuildingData(org: OrgRow, site: SiteRow, role: Role): 
     db.select({ c: sql<number>`count(*)::int` }).from(schema.suppressions).where(eq(schema.suppressions.orgId, org.id)),
     brandOf(d), firstEmailsThisWeek(org.id),
   ]);
+  const ledger = await siteRows<Record<string, unknown>>('backlinks', d, { max: 3000 }).catch(() => []);   // BL-D: the funnel's last stage
   const seqs = await settleWonSequences(seqs0, prospects).catch(() => seqs0);
   const settings = linkSettingsOf(site);
   const statusOf = new Map(prospects.map((p) => [s(p.prospect_domain) + '|' + s(p.type), s(p.status) || 'new']));
@@ -277,6 +279,7 @@ export async function linkBuildingData(org: OrgRow, site: SiteRow, role: Role): 
       pageChange: r.page_change == null ? null : n(r.page_change), controlChange: r.control_change == null ? null : n(r.control_change), effect: r.effect == null ? null : n(r.effect), verdict: s(r.verdict), note: s(r.note), keyword: s(r.keyword) }))
       .sort((a, b) => b.t0.localeCompare(a.t0)),
     lastRun: outreach.map((r) => s(r.checked_at)).sort().pop() || null, suppressed: supp[0]?.c ?? 0, canSend,
+    ...funnelPart(outreach, prospects, seqs, ledger, canSend),   // BL-D
   };
 }
 
@@ -338,7 +341,7 @@ export async function updateSequence(q: OutreachSequenceRow, patch: Partial<Outr
  *  CR17-E (F9): the pitch numbers come from the one status model (`counts`, shared link-status.ts). `drafted` is kept for the
  *  recommendation that reads it and is now the pitches READY for the client (written, every check passed, not sent, not left out),
  *  never all-time drafted rows; package H words the recommendation from `counts` (see HANDOFF_E.md). */
-export async function linkSummary(org: OrgRow, site: SiteRow): Promise<{ drafted: number; mailbox: boolean; repliesWaiting: number; listingsMissing: { name: string; competitors: string[] }[]; refused?: Record<string, string>; pitched?: string[]; counts: LinkStatusCounts | null }> {
+export async function linkSummary(org: OrgRow, site: SiteRow): Promise<{ drafted: number; mailbox: boolean; repliesWaiting: number; listingsMissing: { name: string; competitors: string[] }[]; refused?: Record<string, string>; pitched?: string[]; counts: LinkStatusCounts | null; todo?: number }> {
   try {
     const [outreach, prospects, listings, mbs, seqs] = await Promise.all([
       siteRows<LinkOutreachRow>('linkOutreach', site.domain, { max: 1500 }), siteRows<ProspectRow>('prospects', site.domain, { max: 1500 }), siteRows<ListingRow>('listings', site.domain, { max: 200 }),
@@ -350,6 +353,7 @@ export async function linkSummary(org: OrgRow, site: SiteRow): Promise<{ drafted
     const waiting = seqs.filter((q) => q.status === 'replied' && ['interested', 'question', 'says_linked', 'wrong_person', 'not_now', 'other'].includes(s(q.replyClass)));
     const answered = waiting.length ? new Set((await db.select({ seq: schema.outreachMessages.sequenceId }).from(schema.outreachMessages).where(and(inArray(schema.outreachMessages.sequenceId, waiting.map((q) => q.id)), eq(schema.outreachMessages.kind, 'manual')))).map((x) => x.seq)) : new Set<string>();
     return { drafted: counts.toReview, mailbox: mbs.length > 0, repliesWaiting: waiting.filter((q) => !answered.has(q.id)).length,
+      todo: outreach.filter((r) => s(r.status) === 'todo').length,   // BL-D
       listingsMissing: listings.filter((l) => s(l.status) === 'missing' && s(l.competitors)).map((l) => ({ name: s(l.name), competitors: s(l.competitors).split(/,\s*/).filter(Boolean) })), counts,
       // CR26-R (client report 2026-11-26, I4): the sites the Link Builder read and left out (their reason code), and the ones it wrote a pitch for,
       // so the AI visibility items never send the client to a site it refused and point to the pitch it wrote (ai-source-items.ts)

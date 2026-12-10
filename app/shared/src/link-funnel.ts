@@ -22,6 +22,8 @@ export interface FunnelOptions {
 }
 export interface FunnelBlock { stage: FunnelStage; code: string; text: string }
 export interface TacticFunnel { type: string; counts: FunnelCounts; block: FunnelBlock | null }
+/** a step the client does on another site (claim or submit a profile, ask for inclusion through a form): no e-mail involved */
+export interface LinkTodoItem { prospectDomain: string; type: string; reasonCode: 'listing_todo' | 'gap_listing'; url: string; title: string; why: string; steps: string[]; targetUrl: string }
 export interface LinkFunnel { total: FunnelCounts; byType: TacticFunnel[]; block: FunnelBlock | null; todo: number }
 
 const s = (v: unknown) => (v == null ? '' : String(v));
