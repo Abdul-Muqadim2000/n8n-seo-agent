@@ -195,8 +195,8 @@ module.exports = async (ctx) => {
     await run('LB Rows', [{ json: {} }]);
     const R = (await run('LB Report', [{ json: {} }]))[0].json;
     const f = R.funnel || {};
-    check('funnel by tactic with the seven stages; a won and live resource counts in every stage; a to-do is pitch_ready; a held pitch is found + qualified only',
-      f.resource && f.resource.found === 1 && f.resource.live === 1 && f.resource.won === 1 && f.resource.contacted === 1 && f.gap && f.gap.pitch_ready === 1 && f.ai_source && f.ai_source.found === 2 && f.ai_source.qualified === 1 && f.ai_source.pitch_ready === 0, J(f));
+    check('funnel by tactic with the seven stages; a won and live resource counts in every stage; a to-do is pitch_ready; a held pitch is pitch_ready too (it sits in the review queue, as in the app)',
+      f.resource && f.resource.found === 1 && f.resource.live === 1 && f.resource.won === 1 && f.resource.contacted === 1 && f.gap && f.gap.pitch_ready === 1 && f.ai_source && f.ai_source.found === 2 && f.ai_source.qualified === 1 && f.ai_source.pitch_ready === 1 && f.ai_source.contacted === 0, J(f));
     check('the stages never grow from left to right', Object.values(f).every(c => ['found', 'qualified', 'pitch_ready', 'contacted', 'replied', 'won', 'live'].every((k, i, a) => i === 0 || c[k] <= c[a[i - 1]])), J(f));
     check('why nothing went out: every pitch waits for your edit, with the most common hold', /^Every pitch written waits for your edit \(1 held; most often: fill in \[Owner: confirm quote\]\)/.test(R.why_nothing) && /Why nothing went out/.test(R.html) && /Your link funnel/.test(R.html), R.why_nothing);
     check('the report shows the do-it-yourself step', /Do it yourself: free profiles and lists/.test(R.html), 'todo section');

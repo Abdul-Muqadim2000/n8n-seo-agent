@@ -1,10 +1,10 @@
 // ---- LBF: the link-building funnel per tactic (BL-B 2026-12-10, contract 3) ----
 // The engine's report and callback count the same stages, with the same names, as the app's linkFunnel() (app/shared/src/link-funnel.ts):
-// found -> qualified (not left out) -> pitch_ready (an approvable pitch: drafted, or a "do it yourself" to-do) -> contacted (prospect contacted
+// found -> qualified (not left out) -> pitch_ready (in the client's review queue: drafted, held for the client's edit, or a "do it yourself" to-do) -> contacted (prospect contacted
 // or later) -> replied -> won -> live (our own check found the link on the page, rel follow, no noindex). A later stage counts toward every
 // earlier one, so the numbers never grow from left to right. Tactic = the outreach row's type (redirect rows are fixes on our own site, not
-// a tactic). The one difference from the app: a pitch held for the client's edit is NOT pitch_ready here (it cannot be approved as it stands),
-// which is exactly what "why nothing went out" explains. Inlined by build_monitors.py (marker LB_FUNNEL in a block comment). Pure.
+// a tactic). As in the app, a pitch held for the client's edit IS pitch_ready (the app lets the client edit, save and approve it); the
+// held count is reported apart ("why nothing went out"), and the stall alert counts approvable drafts, not this stage. Inlined by build_monitors.py (marker LB_FUNNEL in a block comment). Pure.
 const LBF = (() => {
   const STAGES = ['found', 'qualified', 'pitch_ready', 'contacted', 'replied', 'won', 'live'];
   const S = (v) => String(v == null ? '' : v);
@@ -24,7 +24,7 @@ const LBF = (() => {
       const won = ps === 'won' || (w.state === 'live' && !!w.won_at);
       const replied = won || ps === 'replied';
       const contacted = replied || ps === 'contacted' || !!S(pr.contacted_at) || ['contacted', 'replied', 'won', 'lost'].includes(st);
-      const ready = contacted || st === 'drafted' || st === 'todo';
+      const ready = contacted || st === 'drafted' || st === 'needs_edit' || st === 'todo';
       const qualified = ready || st !== 'not_fit';
       const isLive = won && ((w.state === 'live' && follow(w.rel) && !w.noindex) || live.has(S(o.prospect_domain).toLowerCase().replace(/^www\./, '')));
       if (st === 'drafted' && !contacted) open++;   // a draft not sent yet (a won row may still read drafted)
