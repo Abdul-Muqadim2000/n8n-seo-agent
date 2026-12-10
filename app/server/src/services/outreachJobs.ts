@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
-import { addWorkingDays, consentGate, hasSenderSlot, onlySenderHeld, digestOpen, digestProspect, emailDomain, inSendWindow, isDigestEmail, n8nSiteId, parseDigest, parseReturnDate, realJobTitle, sendGap, warmupCap, type DnsCheck, type LinkOutreachRow, type ProfileRow, type ProspectRow } from '@seo/shared';
+import { addWorkingDays, consentGate, editedByPerson, hasSenderSlot, onlySenderHeld, templateTokens, digestOpen, digestProspect, emailDomain, inSendWindow, isDigestEmail, n8nSiteId, parseDigest, parseReturnDate, realJobTitle, sendGap, warmupCap, type DnsCheck, type LinkOutreachRow, type ProfileRow, type ProspectRow } from '@seo/shared';
 import { db, schema } from '../db';
 import type { MailboxRow, OutreachSequenceRow, SiteRow } from '../db/schema';
 import { replyRead, siteRows, upsertRow } from '../n8n/client';
@@ -38,8 +38,8 @@ async function prospectStatusNow(site: SiteRow, q: OutreachSequenceRow): Promise
 async function sendStep(mb: MailboxRow, q: OutreachSequenceRow, site: SiteRow, log: Log): Promise<void> {
   const st = q.steps[q.step]!; const now = new Date();
   // BL-A (contract 1): approve() signed the pitch; a sender slot still in the text (an older row, an edit) never goes out
-  if (hasSenderSlot(st.body) || hasSenderSlot(st.subject)) {
-    await db.update(schema.outreachSequences).set({ status: 'paused', error: 'The pitch has no name to sign with: add your name to the mailbox and edit the pitch.', nextAt: null, updatedAt: now }).where(eq(schema.outreachSequences.id, q.id));
+  if (hasSenderSlot(st.body) || hasSenderSlot(st.subject) || templateTokens(`${st.subject} ${st.body}`).length) {   // FX-A (R-7): nor a {{token}} nobody fills
+    await db.update(schema.outreachSequences).set({ status: 'paused', error: hasSenderSlot(st.body) || hasSenderSlot(st.subject) ? 'The pitch has no name to sign with: add your name to the mailbox and edit the pitch.' : 'The pitch has a placeholder nobody filled in: edit the pitch.', nextAt: null, updatedAt: now }).where(eq(schema.outreachSequences.id, q.id));
     log.warn({ sequence: q.id, code: 'sender_name_missing' }, 'outreach e-mail not sent: unfilled sender');
     return;
   }
@@ -291,7 +291,8 @@ export async function autoApproveTick(log: Log): Promise<number> {
       const taken = new Set((await db.select({ d: schema.outreachSequences.prospectDomain }).from(schema.outreachSequences).where(eq(schema.outreachSequences.orgId, site.orgId))).map((x) => x.d));
       for (const r of rows.sort((a, b) => Number(b.score) * (0.5 + Number(b.fit)) - Number(a.score) * (0.5 + Number(a.fit)))) {
         if (left <= 0) break; if (taken.has(String(r.prospect_domain)) || Number(r.fit) < 0.6 || r.type === 'press') continue;   // journalist answers always wait for a person
-        if (String(r.status) !== 'drafted' && !onlySenderHeld(String(r.fit_reason ?? ''))) continue;   // L2: a draft the gate held ("needs_edit") waits for a person, never for the automatic mode (the missing name alone aside: BL-A)
+        if (String(r.status) !== 'drafted' && !onlySenderHeld(String(r.fit_reason ?? ''))) continue;
+        if (editedByPerson(String(r.fit_reason ?? ''))) continue;   // FX-A (review R-6): a pitch a person edited goes out when that person presses Approve, never by itself   // L2: a draft the gate held ("needs_edit") waits for a person, never for the automatic mode (the missing name alone aside: BL-A)
         const to = String(r.contact_email || ''); if (!to || consentGate(String(r.country), to).needed || (await isSuppressed(site.orgId, to))) continue;
         let steps; try { steps = (JSON.parse(String(r.sequence_json || '[]')) as { wait_days: number; subject: string; body: string }[]).map((x, i) => ({ step: i, waitDays: Number(x.wait_days) || 0, subject: x.subject || '', body: x.body || '' })); } catch { continue; }
         try { await approve(org, site, null, { prospectDomain: String(r.prospect_domain), type: String(r.type), toEmail: to, steps }); done++; left--; taken.add(String(r.prospect_domain)); } catch (e) { log.warn({ err: short(e), prospect: r.prospect_domain }, 'automatic approval skipped'); }

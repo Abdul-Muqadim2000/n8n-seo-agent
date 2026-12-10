@@ -1,9 +1,9 @@
 // Link building, "Ready to send": the drafted pitches waiting for a person (LINK_BUILDER_SPEC.md §2), each with why this site, our page
 // and the link text to ask for, the contact, and the review dialog (edit, consent, footer preview, approve).
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CircleSlash, Clock, Copy, ExternalLink as ExternalIcon, FileText, Mail, MailCheck, Send, ShieldCheck, UserRound } from 'lucide-react';
-import { addWorkingDays, consentGate, fillSender, fillSenderSteps, footerLines, hasSenderSlot, leftOutWords, manualConsentGate, replySubject, senderLine, type LinkBuildingData, type MailboxView, type OutreachDraft, type OutreachStep } from '@seo/shared';
+import { addWorkingDays, consentGate, fillSender, fillSenderSteps, footerLines, hasSenderSlot, leftOutWords, manualConsentGate, refillSender, replySubject, senderLine, type LinkBuildingData, type MailboxView, type OutreachDraft, type OutreachStep } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { errorMessage, toastError } from '@/lib/api';
 import { paths } from '@/lib/paths';
@@ -337,6 +337,14 @@ function ApproveDialog({ x, d, onClose }: { x: OutreachDraft; d: LinkBuildingDat
   // BL-A (contract 1): the pitch is signed with the sending mailbox's name, filled in here so the person reads what goes out
   const signer = senderLine(mb);
   const [steps, setSteps] = useState<OutreachStep[]>(() => fillSenderSteps(x.steps.map((s) => ({ ...s })), signer).steps);
+  // FX-A (review R-11): another mailbox signs with its own name (the text keeps the slot when the new mailbox has none)
+  const signedWith = useRef(signer);
+  useEffect(() => {
+    const was = signedWith.current;
+    if (was === signer) return;
+    signedWith.current = signer;
+    setSteps((all) => all.map((s) => ({ ...s, subject: refillSender(s.subject, was, signer), body: refillSender(s.body, was, signer) })));
+  }, [signer]);
   const [senderName, setSenderName] = useState('');
   const save = useSaveDraft(org.id, site.id);
   const manual = useManualSent(org.id, site.id);
@@ -354,11 +362,12 @@ function ApproveDialog({ x, d, onClose }: { x: OutreachDraft; d: LinkBuildingDat
   const trimmed = () => steps.map((s) => ({ ...s, subject: s.subject.trim(), body: s.body.trim() }));
   const saveEdit = () =>
     save.mutate(
-      { prospectDomain: x.prospectDomain, type: x.type, steps: trimmed() },
+      // FX-A (review R-11): the engine row keeps the slot, not this mailbox's name, so any mailbox can sign it later
+      { prospectDomain: x.prospectDomain, type: x.type, steps: trimmed().map((s) => ({ ...s, subject: refillSender(s.subject, signer, ''), body: refillSender(s.body, signer, '') })) },
       {
         onSuccess: (r) => {
           setHeld(r.held);
-          if (r.status === 'drafted') toast.success('Saved: every check passes, the pitch is ready to approve');
+          if (r.status === 'drafted') toast.success('Saved: every check passes. It goes out only when you press Approve');
           else toast.warning('Saved, still held: see what to fix');
         },
         onError: (e) => toastError(e),

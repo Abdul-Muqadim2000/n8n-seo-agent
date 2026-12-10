@@ -90,6 +90,19 @@ export function uneditableHolds(fitReason: string): string[] {
   const m = String(fitReason ?? '').match(/^held for your edit: (.*)$/s);
   return m ? m[1]!.split(/;\s*/).map((x) => x.trim()).filter((x) => UNEDITABLE.test(x)) : [];
 }
+/** FX-A (review R-11): the text with one signer's name put back as the slot and then signed by another (the Approve dialog's mailbox
+ *  switch). `from` '' = the text still carries the slot; `to` '' = it keeps the slot (no name on the new mailbox). */
+export function refillSender(t: string, from: string, to: string): string {
+  const old = from.trim();
+  const slotted = old ? String(t ?? '').split(old).join(SENDER_SLOT) : String(t ?? '');
+  return fillSender(slotted, to);
+}
+/** FX-A (review R-7): a template token other than the sender slot ("{{first_name}}", "{{company}}"): nobody fills it, so it never goes out */
+const TOKEN_RE = /\{\{(?!\s*sender\s*\}\})[^{}\n]{1,40}\}\}/gi;
+export const templateTokens = (t: string): string[] => [...String(t ?? '').matchAll(TOKEN_RE)].map((m) => m[0]);
+/** FX-A (review R-6): what saveDraft writes on a pitch a person edited: it waits for that person's Approve, never for the automatic mode */
+export const EDITED_BY_YOU = 'edited by you: every check passes, waits for your approval';
+export const editedByPerson = (fitReason: string | null | undefined): boolean => /^edited by you\b/i.test(String(fitReason ?? '').trim());
 export const SENDER_NAME_MISSING = 'Add your name to the mailbox in company settings > Mailboxes: every pitch is signed with it.';
 
 export const DRAFT_LIMITS = { first: 120, pressFirst: 200, followup: 60, subject: 70 } as const;
@@ -184,6 +197,7 @@ export function draftGate(d: DraftInput, ctx: DraftContext): DraftVerdict {
   if (!steps[0]!.subject.trim()) add('the first e-mail has no subject');
   // 1. nothing left for the owner to fill in
   for (const st of steps) for (const b of bracketsIn(st.body + ' ' + st.subject)) add(`needs you: ${b.slice(0, 80)}`);
+  for (const st of steps) for (const b of templateTokens(st.body + ' ' + st.subject)) add(`needs you: ${b.slice(0, 60)} is never filled in`);   // FX-A (R-7)
   // 2. claims the facts do not carry (only when the facts are at hand; the engine wraps them in [Owner: confirm, ...] while drafting)
   if (s(ctx.facts).trim()) {
     const F = s(ctx.facts).toLowerCase().replace(/[^a-z0-9%$€£]+/g, ' ');
