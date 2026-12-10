@@ -4804,6 +4804,12 @@
     "operation": "create",
     "table": null
    },
+   "Ensure Ops Alerts Table (BL)": {
+    "filters": null,
+    "mapping": null,
+    "operation": "create",
+    "table": null
+   },
    "Ensure Profiles Table": {
     "filters": null,
     "mapping": null,
@@ -5123,6 +5129,20 @@
     },
     "mapping": "defineBelow",
     "operation": "update",
+    "table": "seo_ops_alerts"
+   },
+   "Save Source Alert": {
+    "filters": {
+     "conditions": [
+      {
+       "condition": "eq",
+       "keyName": "alert_key",
+       "keyValue": "={{ $json.alert_key }}"
+      }
+     ]
+    },
+    "mapping": "autoMapInputData",
+    "operation": "upsert",
     "table": "seo_ops_alerts"
    },
    "Settle Run Ledger (BL)": {

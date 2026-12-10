@@ -19857,5 +19857,6 @@ await require('./scenarios_tr28_e')({ H, run, mock, store, guard, reset, begin }
 await require('./scenarios_tr28_i')({ H, run, mock, store, guard, reset, begin });   // TR28I1 (tester report 2026-11-28, integrator, H20): a search the research answers by getting listed is never a ladder page
 await require('./scenarios_cr1201_claim')({ H, run, mock, store, guard, reset, begin });   // CR1201CLAIM1-CR1201CLAIM4 (client report 2026-12-01, issues 2 and 4, section 222): one claim judge (AIC); unknown or true is never wrong; a monthly claim lives until that engine answers again
 await require('./scenarios_cr1201_cov')({ H, run, mock, store, guard, reset, begin });   // CR1201COV1-3 (client report 2026-12-01, issue 3, section 223): the owner chooses which topics the AI questions measure; covered = 2+ questions after the plan
+await require('./scenarios_blc')({ H, run, mock, store, guard, reset, begin });   // BLC1-BLC8 (backlinks upgrade 2026-12-10, package BL-C, contract 4): ledger truth (redirected away, unverified, rel from the page), sold-link adverts, check priorities, real domains, link alerts, refused sources
 H.report();
 })();
