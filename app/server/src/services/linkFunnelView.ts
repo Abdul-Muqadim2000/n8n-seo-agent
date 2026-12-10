@@ -4,8 +4,9 @@ import { linkFunnel, mailText, type LinkFunnel, type LinkOutreachRow, type LinkS
 const s = (v: unknown) => (v == null ? '' : String(v));
 
 const STEPS: Record<string, string[]> = {
-  listing_todo: ['Open the page below.', 'Claim your business there, or create a profile if there is none.', 'Add your website address, a short description and your logo.', 'Save it. We check the page every week and mark it done once your link is there.'],
-  gap_listing: ['Open the page below.', 'Find the form or button to suggest a company for the list.', 'Name your business and the page of yours that fits the list.', 'Send it. We check every week whether you are on the list.'],
+  // FX-A (review R-5): no promise of a weekly check of this page (nothing reads it); the person marks the step Done or Not for us
+  listing_todo: ['Open the page below.', 'Claim your business there, or create a profile if there is none.', 'Add your website address, a short description and your logo.', 'Save it, then press Done here. Your link counts once our backlink check finds it.'],
+  gap_listing: ['Open the page below.', 'Find the form or button to suggest a company for the list.', 'Name your business and the page of yours that fits the list.', 'Send it, then press Done here. Your link counts once our backlink check finds it.'],
 };
 const DEFAULT_STEPS = STEPS.listing_todo!;
 

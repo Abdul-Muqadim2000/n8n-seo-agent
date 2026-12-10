@@ -32,6 +32,12 @@ describe('linkFunnel', () => {
     expect(f.todo).toBe(3);
     expect(f.block!.code).toBe('todo');
   });
+  // FX-A (review R-5): "Done" and "Not for us" on a to-do clear it from the open steps
+  it('a to-do the client marked done counts as sent; one marked not for us is left out; neither waits for the client', () => {
+    const f = linkFunnel([...mk(1, 'listing', 'todo'), ...mk(1, 'listing', 'done'), ...mk(1, 'gap', 'not_fit', { reason_code: 'client_declined', fit_reason: 'not for us (marked in the app)' })], [], [], []);
+    expect(f.total).toMatchObject({ found: 3, qualified: 2, pitch_ready: 2, contacted: 1 });
+    expect(f.todo).toBe(1);
+  });
   it('walks one pitch from sent to a live link, and only a followed, indexable, found link is live', () => {
     const o: FunnelOutreach[] = [{ prospect_domain: 'blog.partner.com', type: 'resource', status: 'drafted', sequence_json: steps }, { prospect_domain: 'other.example.net', type: 'resource', status: 'drafted', sequence_json: steps }];
     const seq = (d: string, extra: Partial<LinkStatusSequence>): LinkStatusSequence => ({ prospectDomain: d, type: 'resource', status: 'active', startedAt: '2026-12-01T09:00:00Z', approvedAt: '2026-12-01T08:00:00Z', replyAt: null, replyClass: null, wonAt: null, ...extra });

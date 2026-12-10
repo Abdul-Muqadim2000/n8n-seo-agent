@@ -354,6 +354,20 @@ export async function saveDraft(site: SiteRow, a: DraftSaveInput): Promise<{ sta
   return { status, held: qa.held };
 }
 
+// ---- FX-A (review R-5): a "do it yourself" step (status todo) marked done, or not for us ----
+export interface TodoMarkInput { prospectDomain: string; type: string; action: 'done' | 'not_for_us' }
+/** Done: the step is the client's own and is recorded as done (the funnel counts it sent; the link counts once a check finds it).
+ *  Not for us: left out with the client's own reason, so the weekly run never offers it again. Written to the engine's row. */
+export async function markTodo(site: SiteRow, a: TodoMarkInput): Promise<{ status: 'done' | 'not_fit' }> {
+  const row = await outreachRow(site, a.prospectDomain, a.type);
+  if (s(row.status) !== 'todo') throw new HttpError(409, 'This step is not open any more.', 'not_todo');
+  const data = a.action === 'done'
+    ? { status: 'done' as const, fit_reason: 'done by you (marked in the app)' }
+    : { status: 'not_fit' as const, reason_code: 'client_declined', fit_reason: 'not for us (marked in the app)' };
+  await updateRows('linkOutreach', [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(site.domain) }, { columnName: 'prospect_domain', condition: 'eq', value: a.prospectDomain }, { columnName: 'type', condition: 'eq', value: a.type }], data);
+  return { status: data.status };
+}
+
 // ---- actions ----
 export interface ApproveInput { prospectDomain: string; type: string; toEmail: string; steps: OutreachStep[]; consent?: boolean; mailboxId?: string | null }
 /** A person (or the automatic mode) approves a drafted sequence: checks, then it waits for the sender (sending window, daily limits). */

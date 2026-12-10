@@ -46,6 +46,7 @@ const { db, schema } = await import('../src/db');
 const { signUp } = await import('./helpers/client');
 const { setMxLookup } = await import('../src/services/mail');
 const { autoApproveTick } = await import('../src/services/outreachJobs');
+const { linkSummary } = await import('../src/services/linkBuilder');
 vi.setConfig({ testTimeout: 30_000 });
 
 const DOMAIN = 'fxaqueue.test';
@@ -152,3 +153,26 @@ describe('only a written pitch is approved (R-17)', () => {
   });
 });
 
+describe('a "do it yourself" step is marked done or not for us (R-5)', () => {
+  const mark = (d: string, action: string) => c.post(`${base()}/todo`, { prospectDomain: d, type: 'gap', action });
+  it('the steps promise no weekly check of their page', async () => {
+    const lb = (await c.get(base())).body;
+    expect(lb.todo.map((x: { prospectDomain: string }) => x.prospectDomain).sort()).toEqual(['list1.example', 'list2.example', 'list3.example']);
+    expect(JSON.stringify(lb.todo)).not.toMatch(/check (the page )?every week/i);
+    expect(JSON.stringify(lb.todo)).toMatch(/press Done/);
+  });
+  it('Done and Not for us leave the list, the funnel and the recommendation count; a second mark is refused', async () => {
+    expect((await mark('list1.example', 'done')).body).toMatchObject({ ok: true, status: 'done' });
+    expect((await mark('list2.example', 'not_for_us')).body).toMatchObject({ ok: true, status: 'not_fit' });
+    const l2 = st.tables.linkOutreach!.find((x) => x.prospect_domain === 'list2.example')!;
+    expect(l2).toMatchObject({ status: 'not_fit', reason_code: 'client_declined' });
+    expect((await mark('list1.example', 'done')).body.code).toBe('not_todo');
+    expect((await mark('list3.example', 'later')).status).toBe(400);
+    const lb = (await c.get(base())).body;
+    expect(lb.todo.map((x: { prospectDomain: string }) => x.prospectDomain)).toEqual(['list3.example']);
+    expect(lb.funnel.todo).toBe(1);
+    const org = (await db.query.organizations.findFirst({ where: eq(schema.organizations.id, orgId) }))!;
+    const site = (await db.query.sites.findFirst({ where: eq(schema.sites.id, siteId) }))!;
+    expect((await linkSummary(org, site)).todo).toBe(1);
+  });
+});

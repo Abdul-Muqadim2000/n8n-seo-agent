@@ -962,6 +962,10 @@ export const useSequenceReply = (orgId: string, siteId: string) =>
 export const useSequenceOutcome = (orgId: string, siteId: string) =>
   useLinkMutation<{ id: string; status: 'won' | 'rejected' }>(orgId, siteId, ({ id, status }) => ({ method: 'POST', path: `/sequences/${id}/outcome`, body: { status } }));
 
+/** FX-A (review R-5): a "do it yourself" step marked done, or not for us. */
+export const useMarkTodo = (orgId: string, siteId: string) =>
+  useLinkMutation<{ prospectDomain: string; type: string; action: 'done' | 'not_for_us' }, { ok: boolean; status: 'done' | 'not_fit' }>(orgId, siteId, (body) => ({ method: 'POST', path: '/todo', body }));
+
 /** A listing the person handles themselves: submitted / listed / not relevant / missing again. */
 export const useListingStatus = (orgId: string, siteId: string) =>
   useLinkMutation<{ listingId: string; status: 'submitted' | 'listed' | 'ignored' | 'missing'; note?: string }>(orgId, siteId, ({ listingId, ...body }) => ({ method: 'POST', path: `/listings/${encodeURIComponent(listingId)}`, body }));
