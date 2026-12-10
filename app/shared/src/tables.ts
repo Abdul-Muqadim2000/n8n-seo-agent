@@ -255,6 +255,8 @@ export interface BacklinkSnapshotRow extends DtRow {
   /** v4.10 (n8n/seo-agent/BACKLINKS_SPEC.md): every source merged + the link check */
   union_domains: number | null; best_links: number | null; verified_live: number | null; at_risk: number | null; confirmed_lost: number | null;
   referral_visits: number | null; referral_key_events: number | null; coverage_json: string; anchors_json: string; pages_json: string; values_json: string;
+  /** BL-C (2026-12-10, absent before sync_tables adds them): real linking sites, and the weekly alerts on the won and best links */
+  real_domains?: number | null; link_alerts_json?: string;
 }
 export interface ProspectRow extends DtRow {
   site_id: string; domain: string; prospect_domain: string; type: string; rank: number; spam_score: number; detail: string;

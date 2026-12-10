@@ -718,7 +718,8 @@ B = WF('SEOagentBacklnk1', 'SEO Agent — Backlink Monitor', 'blmon', 3600)
 B.node('Manual Run', 'n8n-nodes-base.executeWorkflowTrigger', 1.2, {'inputSource': 'passthrough'}, at(0, 1))
 ens = [('Ensure Monitors Table', MONITORS_TABLE, MONITORS_COLS), ('Ensure Snapshots Table', BL_SNAP_TABLE, BL_SNAP_COLS), ('Ensure Prospects Table', PROSPECT_TABLE, PROSPECT_COLS), ('Ensure Sites Table', SITES_TABLE, SITES_COLS),
        ('Ensure Profiles Table', PROFILE_TABLE, PROFILE_COLS), ('Ensure Case Table', CASE_TABLE, CASE_COLS), ('Ensure Log Table', LOG_TABLE, LOG_COLS),
-       ('Ensure Backlinks Table', LINKS_TABLE, LINKS_COLS), ('Ensure Link Imports Table', LINK_IMPORTS_TABLE, LINK_IMPORTS_COLS), ('Ensure Link Graph Table', LINK_GRAPH_TABLE, LINK_GRAPH_COLS)]
+       ('Ensure Backlinks Table', LINKS_TABLE, LINKS_COLS), ('Ensure Link Imports Table', LINK_IMPORTS_TABLE, LINK_IMPORTS_COLS), ('Ensure Link Graph Table', LINK_GRAPH_TABLE, LINK_GRAPH_COLS),
+       ('Ensure Ops Alerts Table (BL)', OPS_ALERTS_TABLE, OPS_ALERTS_COLS)]   # BL-C (P2-6): a refused free source records an ops alert
 for i, (nm, t, c) in enumerate(ens): B.ensure(nm, t, c, at(1 + i, 0))
 loads = [('Load Sites', SITES_TABLE), ('Load Ladders', LADDER_TABLE), ('Load Monitors', MONITORS_TABLE), ('Load Profiles', PROFILE_TABLE), ('Load Backlink Snapshots', BL_SNAP_TABLE), ('Load Link Prospects', PROSPECT_TABLE), ('Load Content Log', LOG_TABLE), ('Load Case Studies', CASE_TABLE),
          ('Load Backlinks', LINKS_TABLE), ('Load Link Imports', LINK_IMPORTS_TABLE), ('Load Link Graph', LINK_GRAPH_TABLE), ('Load AI Visibility (BL)', AI_VIS_TABLE), ('Load KI Competitors (Mon)', KI_COMP_TABLE)]   # C-2 (2026-10-17): the AI-named rivals
@@ -743,7 +744,7 @@ BING = ('httpQueryAuth', 'SEOcredBingWebm', 'Bing Webmaster API')
 AHREFS = ('httpHeaderAuth', 'SEOcredAhrefsDR', 'Ahrefs (free Domain Rating)')
 JINA = ('httpHeaderAuth', 'SEOcredJinaReade', 'Jina Reader')
 B.code('Source Requests', 'Source_Requests.js', at(19, 0)); B.iff('Any Sources?', '{{ !$json.skip }}', at(20, 0)); get_http('Fetch Sources', at(21, -1), headers={'User-Agent': BOT_UA, 'Accept': 'application/json'})
-B.code('News Requests', 'News_Requests.js', at(22, 0)); B.iff('Any News?', '{{ !$json.skip }}', at(23, 0)); get_http('Fetch News', at(24, -1), interval=5500, headers={'User-Agent': BOT_UA})
+B.code('News Requests', 'News_Requests.js', at(22, 0)); B.iff('Any News?', '{{ !$json.skip }}', at(23, 0)); get_http('Fetch News', at(24, -1), interval=6500, headers={'User-Agent': BOT_UA})
 B.code('Bing Sites', 'Bing_Sites.js', at(25, 0)); B.iff('Any Bing Sites?', '{{ !$json.skip }}', at(26, 0)); get_http('Fetch Bing Sites', at(27, -1), cred=BING)
 B.code('Bing Requests', 'Bing_Requests.js', at(28, 0)); B.iff('Any Bing?', '{{ !$json.skip }}', at(29, 0)); get_http('Fetch Bing Counts', at(30, -1), interval=400, cred=BING)
 B.code('Bing Link Requests', 'Bing_Link_Requests.js', at(31, 0)); B.iff('Any Bing Links?', '{{ !$json.skip }}', at(32, 0)); get_http('Fetch Bing', at(33, -1), interval=400, cred=BING)
@@ -755,6 +756,11 @@ B.code('Link Merge', 'Link_Merge.js', at(37, 0))
 B.code('Locate Requests', 'Locate_Requests.js', at(38, 0)); B.iff('Any Locate?', '{{ !$json.skip }}', at(39, 0)); get_http('Fetch Locate', at(40, -1), batch=2, interval=500)
 B.code('Verify Requests', 'Verify_Requests.js', at(41, 0)); B.iff('Any Verify?', '{{ !$json.skip }}', at(42, 0))
 get_http('Fetch Linking Pages', at(43, -1), batch=8, interval=250, timeout=20000, text=True, headers={'User-Agent': BROWSER_UA, 'Accept': 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.8'})
+# BL-C (backlinks upgrade 2026-12-10, contract 4): the linking page is read WITHOUT following redirects, so a page that sends visitors to another
+# site is `redirected_away` (our link is not there), never "live"; a redirect on the same site is read once more (*Link Hop Requests*)
+B.N[-1]['parameters']['options']['redirect'] = {'redirect': {'followRedirects': False}}
+B.code('Link Hop Requests', 'Link_Hop_Requests.js', at(43, 1)); B.iff('Any Link Hops?', '{{ !$json.skip }}', at(43, 2))
+get_http('Fetch Link Hops', at(43, 3), batch=4, interval=300, timeout=20000, text=True, headers={'User-Agent': BROWSER_UA, 'Accept': 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.8'})
 B.code('Render Requests', 'Render_Requests.js', at(44, 0)); B.iff('Any Render?', '{{ !$json.skip }}', at(45, 0))
 get_http('Render Pages', at(46, -1), url='={{ $json.render_url }}', batch=2, interval=500, timeout=60000, out_prop='data', cred=JINA, headers={'X-Return-Format': 'html', 'X-Timeout': '25'})
 B.code('Verify Links', 'Verify_Links.js', at(47, 0))
@@ -772,6 +778,9 @@ B.code('Prospect Rows', 'Prospect_Rows.js', at(65, 0)); B.iff('Any Prospect Rows
 B.node('Save Prospects', DT_TYPE, DT_VERSION, dt_upsert_params_keys(PROSPECT_TABLE, PROSPECT_COLS, ['site_id', 'prospect_domain', 'type']), at(67, -1), onError='continueRegularOutput')
 B.code('Ledger Rows', 'Ledger_Rows.js', at(68, 0)); B.iff('Any Ledger Rows?', '{{ !$json.skip }}', at(69, 0))
 B.node('Save Backlinks', DT_TYPE, DT_VERSION, dt_upsert_params_keys(LINKS_TABLE, LINKS_COLS, ['site_id', 'ref_domain']), at(70, -1), onError='continueRegularOutput')
+# BL-C (P2-6): one ops alert per refused free source (Bing, Ahrefs), recorded before the settle so this run's own alert sweep delivers it
+B.code('Source Alert Rows', 'Source_Alert_Rows.js', at(71, 0)); B.iff('Any Source Alerts?', '{{ !$json.skip }}', at(72, 0))
+B.node('Save Source Alert', DT_TYPE, DT_VERSION, dt_upsert_params(OPS_ALERTS_TABLE, OPS_ALERTS_COLS, 'alert_key'), at(73, -1), onError='continueRegularOutput', alwaysOutputData=True)
 B.code('BL Snapshot Rows', 'BL_Snapshot_Rows.js', at(14, 3)); B.node('Save BL Snapshot', DT_TYPE, DT_VERSION, dt_insert_params(BL_SNAP_TABLE, BL_SNAP_COLS), at(15, 3), onError='continueRegularOutput')
 B.code('BL Report', 'BL_Report.js', at(16, 3)); B.pdf_chain('BL', at(17, 3))
 B.code('Build BL Callback', 'Build_BL_Callback.js', at(20, 4)); B.deliver('BL', at(20, 3), "={{ ['pdf', 'prospects_csv', 'disavow_txt'].filter(k => $binary[k]).join(',') || 'data' }}")
@@ -790,7 +799,8 @@ step('Bing Link Requests', 'Any Bing Links?', 'Fetch Bing', 'Referral Requests')
 step('Referral Requests', 'Any GA4 (BL)?', 'GA4 Referrals', 'Link Merge')
 B.link('Link Merge', 'Locate Requests')
 step('Locate Requests', 'Any Locate?', 'Fetch Locate', 'Verify Requests')
-step('Verify Requests', 'Any Verify?', 'Fetch Linking Pages', 'Render Requests')
+step('Verify Requests', 'Any Verify?', 'Fetch Linking Pages', 'Link Hop Requests')
+step('Link Hop Requests', 'Any Link Hops?', 'Fetch Link Hops', 'Render Requests')
 step('Render Requests', 'Any Render?', 'Render Pages', 'Verify Links')
 B.link('Verify Links', 'Authority Requests')
 step('Authority Requests', 'Any Authority?', 'Run Authority', 'DR Requests')
@@ -800,7 +810,8 @@ B.chain('Parse Backlinks', 'Outreach Jobs', 'Contact Requests')
 step('Contact Requests', 'Any Contacts?', 'Fetch Contacts', 'Outreach Input')
 step('Outreach Input', 'Any Outreach?', 'Outreach Writer', 'Prospect Rows')
 step('Prospect Rows', 'Any Prospect Rows?', 'Save Prospects', 'Ledger Rows')
-step('Ledger Rows', 'Any Ledger Rows?', 'Save Backlinks', 'BL Snapshot Rows')
+step('Ledger Rows', 'Any Ledger Rows?', 'Save Backlinks', 'Source Alert Rows')
+step('Source Alert Rows', 'Any Source Alerts?', 'Save Source Alert', 'BL Snapshot Rows')
 B.chain('BL Snapshot Rows', 'Save BL Snapshot', 'BL Report', 'Prepare PDF BL', 'Render PDF BL', 'Attach PDF BL', 'Has Email (BL)?'); B.link('Attach PDF BL', 'Build BL Callback'); B.link('Build BL Callback', 'Has Callback (BL)?')
 # client reports 2026-11-11 (N7): BL Report returns nothing on a quiet week (no site to deliver), so a settle hung only on it never ran and the
 # weekly watch left its cost row reserved every week (dispatcher alarms 10-29 and 11-05). The snapshot save always answers for a site the run

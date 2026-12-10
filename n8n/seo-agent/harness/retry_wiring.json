@@ -3105,6 +3105,17 @@
    {
     "allowed": false,
     "maxTries": 3,
+    "name": "Fetch Link Hops",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 20000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
     "name": "Render Pages (reader)",
     "onError": "continueRegularOutput",
     "paid": false,

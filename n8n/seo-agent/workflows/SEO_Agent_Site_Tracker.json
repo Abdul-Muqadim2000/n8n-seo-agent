@@ -1298,6 +1298,14 @@
               {
                 "name": "values_json",
                 "type": "string"
+              },
+              {
+                "name": "real_domains",
+                "type": "number"
+              },
+              {
+                "name": "link_alerts_json",
+                "type": "string"
               }
             ]
           },

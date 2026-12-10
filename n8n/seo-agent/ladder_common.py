@@ -448,7 +448,10 @@ BL_SNAP_COLS = [('site_id', 'string'), ('domain', 'string'), ('checked_at', 'str
                 ('spam_score', 'number'), ('broken_backlinks', 'number'), ('new_links', 'number'), ('lost_links', 'number'), ('important_lost', 'number'), ('spammy_new', 'number'), ('lost_json', 'string'), ('new_json', 'string'),
                 ('competitors_json', 'string'), ('timeseries_json', 'string'), ('cost_usd', 'number'),
                 ('union_domains', 'number'), ('best_links', 'number'), ('verified_live', 'number'), ('at_risk', 'number'), ('confirmed_lost', 'number'), ('referral_visits', 'number'),
-                ('referral_key_events', 'number'), ('coverage_json', 'string'), ('anchors_json', 'string'), ('pages_json', 'string'), ('values_json', 'string')]   # v4.10 (BACKLINKS_SPEC.md): all sources merged + verified
+                ('referral_key_events', 'number'), ('coverage_json', 'string'), ('anchors_json', 'string'), ('pages_json', 'string'), ('values_json', 'string'),   # v4.10 (BACKLINKS_SPEC.md): all sources merged + verified
+                # BL-C (backlinks upgrade 2026-12-10, contract 4): the real linking domains (not farm / spam / automatic / own or sister) next to
+                # union_domains (the raw count), and the won / best links that changed this week (sync_tables.py adds them to the live table)
+                ('real_domains', 'number'), ('link_alerts_json', 'string')]
 PROSPECT_COLS = [('site_id', 'string'), ('domain', 'string'), ('prospect_domain', 'string'), ('type', 'string'), ('rank', 'number'), ('spam_score', 'number'), ('detail', 'string'), ('source_url', 'string'), ('target_url', 'string'),
                  ('status', 'string'), ('first_seen', 'string'), ('last_seen', 'string'), ('won_at', 'string'), ('outreach_subject', 'string'), ('outreach_body', 'string'), ('note', 'string'),
                  ('score', 'number'), ('origin', 'string'), ('contact_email', 'string'), ('contact_url', 'string'), ('contacted_at', 'string'), ('followup_step', 'number'),
