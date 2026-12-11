@@ -12,6 +12,8 @@ import type { RecommendationScore } from './queue';
 import type { AiPanelInfo, AiSegments } from './ai-panel';
 import type { AiRankPlanData, AiRankSettings } from './ai-rank';
 import type { LinkState, LinkStatusCounts } from './link-status';
+import type { AnchorMix } from './anchor-mix';
+import type { ScorecardWeek } from './backlink-scorecard';
 import type { AiAnswerDetail, AiEngineRate, AiLatestExtras, AiSovPoint } from './ai-detail';
 import type { AiFilter, AiFilterDim } from './ai-trends';
 import type { FindingLive } from './technical-live';
@@ -946,6 +948,8 @@ export interface BacklinkLink {
   firstSeen: string;
   lastSeen: string;
   title: string;
+  /** R3-P4 (contract 11): the rel our check read ('' = not read; older rows: from the dofollow flag) */
+  rel?: string;
 }
 
 export interface BacklinkSnapshot {
@@ -1109,7 +1113,7 @@ export interface BacklinksData {
     timeseries: { month: string; backlinks: number; referringDomains: number; rank: number }[];
     /** v4.10 (null before) */
     coverage: BacklinkCoverage | null;
-    anchors: { kinds: Record<string, number>; top: { anchor: string; referringDomains: number; backlinks: number; kind: string; farm?: boolean }[] } | null;
+    anchors: { kinds: Record<string, number>; top: { anchor: string; referringDomains: number; backlinks: number; kind: string; farm?: boolean }[]; /** R3-P4 (item 10): the live links' mix (null before the release) */ mix?: AnchorMix | null } | null;
     pages: { url: string; referringDomains: number; backlinks: number; status: number | null }[];
     wins: { refDomain: string; url: string; why: string; seo: number; linkType: string }[];
     relChanged: { refDomain: string; url: string; rel: string; was: string }[];
@@ -1120,6 +1124,10 @@ export interface BacklinksData {
   } | null;
   /** v4.10: the link ledger (every referring site, every source, checked on the page) */
   refs: BacklinkRef[];
+  /** R3-P4 (contract 12): the last 8 weekly scorecard rows, oldest first */
+  scorecard?: ScorecardWeek[];
+  /** R3-P4 (item 10): the site's exact-keyword limit (percent of linking sites, link settings) */
+  anchorLimit?: number;
   /** v4.10: the uploads (latest per kind) */
   imports: { source: string; rows: number; importedAt: string }[];
   /** N45 (2026-11-11): the e-mail address of the Bing account the engine reads, to add as a Read only user ('' = not set) */
