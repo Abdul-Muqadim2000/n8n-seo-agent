@@ -888,6 +888,7 @@ function LandingPanel({ pages }: { pages: BacklinkedPage[] }) {
               </ExternalLink>
               <span className="shrink-0 tabular text-ink-3">{backlinkedCountText(p)}</span>
             </div>
+            {p.fewerWhy && <p className="mt-1 text-ink-3">{p.fewerWhy}</p>}
             {p.links.length > 0 && (
               <ul className="mt-2 space-y-2 border-l border-line pl-3">
                 {p.links.map((l) => (

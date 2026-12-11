@@ -793,7 +793,7 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
       category: 'backlinks',
       priority: 'medium',
       title: `Add links from ${path} to the pages that sell`,
-      detail: `${backlinkedCountText(p)}. Add ${p.links.length === 1 ? 'a link' : `up to ${p.links.length} links`} from it to ${p.links.slice(0, 3).map((l) => blInternalPath(l.target)).join(', ')}, with the suggested text, in the text of the page (a menu or footer link does not count). We tick this off once one of them is there.`,
+      detail: `${backlinkedCountText(p)}. Add ${p.links.length === 1 ? 'a link' : `up to ${p.links.length} links`} from it to ${p.links.slice(0, 3).map((l) => blInternalPath(l.target)).join(', ')}, with the suggested text, in the text of the page (a menu or footer link does not count). We tick this off once one of them is there.${p.fewerWhy ? ` ${p.fewerWhy}` : ''}`,
       evidence: p.links.slice(0, 2).map((l) => `"${l.anchor}"`).join(', '),
       action: { label: 'Open backlinks', page: 'backlinks' },
     });

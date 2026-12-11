@@ -27,6 +27,8 @@ export interface BacklinkedPage {
   /** of them, how many links are dofollow */
   dofollow: number;
   links: BacklinkedLink[];
+  /** why fewer than 3 links are suggested ('' when 3 or more): the engine's plain reason (R3-9) */
+  fewerWhy?: string;
 }
 
 /** The engine's reading: when it was made and the pages with suggestions (null: no reading yet). */
@@ -77,6 +79,7 @@ export function backlinkedPagesOf(v: unknown): BacklinkedPagesReading | null {
         .map((l) => ({ target: str(l?.target), targetTitle: str(l?.target_title ?? l?.targetTitle), anchor: str(l?.anchor), sentence: str(l?.sentence) }))
         .filter((l) => isUrl(l.target) && l.anchor)
         .slice(0, BL_INTERNAL_LINKS_MAX),
+      fewerWhy: str(p?.fewer_why ?? p?.fewerWhy),
     }))
     .filter((p) => isUrl(p.url) && p.domains > 0)
     .slice(0, BL_INTERNAL_PAGES_MAX);

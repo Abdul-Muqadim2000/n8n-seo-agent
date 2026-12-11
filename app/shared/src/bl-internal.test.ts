@@ -169,3 +169,15 @@ describe('R3-P3 home page as a source', () => {
     expect(pageLinksTo(page('', '<!-- <a href="/services/ai-development">x</a> --><script>var a = \'<a href="/services/ai-development">\';</script>'), 'https://linkworks-demo.com/', T, { mainOnly: true })).toBe(false);
   });
 });
+
+describe('R3-9: the reason fewer than 3 links are suggested reaches the app', () => {
+  it('reads fewer_why from the engine and leaves it empty when the engine sent none', () => {
+    const why = 'This page already links to 2 of your pages that sell in its main text, so only 1 more link is suggested.';
+    const r = backlinkedPagesOf({ at: '2026-12-11', pages: [
+      { url: 'https://linkworks-demo.com/blog/a', title: 'A', domains: 2, dofollow: 1, fewer_why: why, links: [{ target: 'https://linkworks-demo.com/services/x', anchor: 'X', sentence: 'See X.' }] },
+      { url: 'https://linkworks-demo.com/blog/b', title: 'B', domains: 1, dofollow: 0, links: [{ target: 'https://linkworks-demo.com/services/y', anchor: 'Y', sentence: 'See Y.' }] },
+    ] })!;
+    expect(r.pages[0]!.fewerWhy).toBe(why);
+    expect(r.pages[1]!.fewerWhy).toBe('');
+  });
+});
