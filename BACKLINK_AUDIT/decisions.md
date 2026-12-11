@@ -49,3 +49,21 @@ Choices made while the owner was away. Each says what was unclear, what was chos
 16. **No new journalist source.** Bluesky works; its zero matches are topic misses. Mastodon's #journorequest is near dead. Accounts on
     journalist platforms stay the owner's item.
 17. **aragtibile.com stays out of scope.** It is not verified in the app, so the engine has never run for it.
+
+## Round 3 (2026-12-11/12, the owner's 11-item "Best Version Plan")
+
+18. **Internal links go from backlinked pages to the pages that sell** (the spec's "link strength must reach the pages that sell"). The
+    home page counts as a source because every live link of both clients lands on it; only a link in the page content resolves the card.
+    In the content engine the "same rule" is only the publish check's "add a link from" list preferring backlinked pages: no page text
+    the engine writes changes.
+19. **No global Friday.** Each site already runs weekly on its own day (devaicon's is Friday). The scorecard is written by every weekly
+    run, keyed by site and week, so "every Friday" holds for devaicon and the same weekly reading exists for every other site.
+20. **Data report and free tool plan stay drafts**, one of each a month, with method and sample sizes shown: more would look like scaled
+    content to Google. They reach a CMS only as a draft, after approval.
+21. **Bluesky journalist replies are copied by hand.** Posting from the client's account would need their login and would publish
+    without a person, both outside the limits.
+22. **The business profile hold is narrow.** A profile that disagrees with itself (devaicon: Sharjah, country Pakistan, a UAE phone)
+    holds only what copies it: brand texts, address listings, pitches quoting the address or phone. Holding every job (the first build)
+    would have stopped all link work for a client because of one field.
+23. **The gap-page request is built from the documentation.** Probing the live API would have cost money; the first run after deploy is
+    the check (README owner item).

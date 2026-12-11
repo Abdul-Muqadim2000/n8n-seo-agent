@@ -14,7 +14,67 @@ production. Production was only read. The AEO / SEO / GEO engine was not changed
 | [review_queue/](review_queue/) | 86 opportunities to approve or reject (46 devaicon.com, 40 techand.ai; the last 12 added in round 2) |
 | [assets/](assets/) | Round 2: build briefs for the pages these clients could earn links with, and the real pages that link to such pages today |
 | [disavow_candidates.txt](disavow_candidates.txt) | For reference only; every line commented out; recommendation: submit nothing |
-| [decisions.md](decisions.md) | Choices made while you were away (12-17 are round 2) |
+| [08_spec_rnd.md](08_spec_rnd.md) | Round 3: your 11-item "Best Version Plan", what we had and what was missing, before the build |
+| [parts/9_review_round3.md](parts/9_review_round3.md) | Round 3: the third independent review (18 findings) |
+| [decisions.md](decisions.md) | Choices made while you were away (12-17 round 2, 18-23 round 3) |
+
+## Round 3 (2026-12-12): the "Best Version Plan", item by item
+
+You sent an 11-item spec and asked which parts we already had. The research is in [08_spec_rnd.md](08_spec_rnd.md): before this round,
+1 item was mostly there (broken-link replacement), 8 were partly there and 2 were missing (internal links to backlinked pages, the data
+report). This round built the gaps on the same branch, under the same limits: nothing sent, posted, published, paid for or deleted, and
+the AEO / SEO / GEO engine's own logic unchanged.
+
+| # | Item | What it does now | Where |
+|---|---|---|---|
+| 1 | Internal links to backlinked pages | A Recommendations card lists the pages other sites link to (the home page counts as a source) and suggests a link from each to a page that sells. It is ticked off by itself once our check finds the link in the page content (a menu or footer link does not count). In the content engine only the publish check's "add a link from" list changed: it now puts pages with backlinks first | engine `_bl_internal.js`, `BL_Internal_Links.js`, `build_v4.py` section 225; app site task `bl_internal` |
+| 2 | Lost links | Each lost link says why (page gone, link removed, moved, site down, or our own target page gone) and offers one action: Ask for it back, Ask where it moved, Add a redirect, Dismiss. Lost rows and their target pages are re-read every run (capped) so a link that comes back is found. Old addresses of ours that held links appear in "Redirects to add", also from the Wayback record | engine `_lb_lost.js`, `Verify_Requests.js`; app `shared/lost-links.ts`, `redirect-plan.ts` |
+| 3 | Unlinked mentions | The owner's name is searched besides the brand and domain; job boards, spam and link farms are removed; the pitch names the exact page that mentions us. Each row has Approve or Make a pitch | engine `Parse_Backlinks.js`; app pitch route |
+| 4 | Broken-link replacement | A pitch needs a real topic match (35%) between the dead link and our page, never falls back to the home page, and the draft must name both pages or it is held | engine `_lb_lost.js`, `_draft_qa.js` (twins in the app) |
+| 5 | Backlink gap | Only sites linking to 2 or more competitors (up to 5 competitors read), with the competitor page they link from; "Make a pitch" on each row | engine Gap Page Requests; app pitch route |
+| 6 | Data report | Once a month, a draft report from the site's own data (Search Console, AI answers, competitors) with method and sample sizes, five charts, a press summary and pitch lines that each quote one number. A draft only: it can be pushed to the CMS as a draft after approval | new workflow `SEOagentLinkAst1`, kit `_link_assets.js`, table `seo_data_reports`; app `linkAssets.ts` |
+| 7 | Expert quote alerts | Journalist requests carry a real deadline date and a countdown; expired ones are dropped; a new one raises an alert; a Bluesky request with no e-mail gets a reply draft in the owner's name to copy by hand. Topics to watch are settable | engine `_lb_brand.js`; app link settings `pressTopics` |
+| 8 | Free tool plan | One plan a month: the search, its monthly searches, an outline, a single-file code draft with its assumptions in brackets, the pages that rank and the sites likely to link. Never built or published by us | same workflow as item 6 |
+| 9 | Link to impressions | Each won link compares the linked page's Search Console impressions in the 28 days before and after. "Likely helped" only when impressions rose, nothing else changed on the page and the site's other pages rose less | engine `_lb_impact.js`, `LB_Impact_Requests.js` |
+| 10 | Anchor mix | Brand / address / page title / generic / exact keyword, with a warning when one keyword passes a set share (default 10%, in link settings) | engine `_bl_anchor.js` |
+| 11 | Brand profiles | One "Brand links" group: GitHub, Chrome Web Store (off unless relevant), Medium, Hashnode, Substack, Linktree added to Crunchbase, G2, Capterra, Product Hunt, LinkedIn and the rest; tagline, description and bio to copy; dofollow / nofollow on each; "I'm listed" makes us check the link; AI "Named" share before listing and 4+ weeks after the link is found | engine `_listings.js`, `_lb_brand.js`; app `brand-links.ts`, `brandLinks.ts` |
+
+The rules: approval first and no paid or spam links were already in place. **Dofollow / nofollow** now shows on every link (one shared
+label, plus "brand" for profile links). **The weekly scorecard** (referring sites, impressions of linked pages, links won, AI "Named")
+is written by every weekly run, on each site's own day (devaicon's is Friday; there is no global Friday), and shown as an 8-week strip.
+**The business profile first:** while a profile disagrees with itself (devaicon's: Sharjah, country Pakistan, a UAE phone), brand texts,
+address listings and any pitch that quotes the address or phone wait, with the one step to fix it. Everything else keeps working.
+
+### What the deploy needs (round 3 on top of round 2)
+
+- Data Table columns (`sync_tables.py` adds them): `seo_link_impact` 8 (base_impressions, impressions, window_days, other_changes,
+  page_lift, control_lift, basis, rel), `seo_listings` 6 (listed_at, linked_at, named_before, named_before_at, named_after,
+  named_after_at), `seo_profiles` 2 (tagline, description), plus round 2's `seo_backlinks.checked_at`.
+- New tables: `seo_backlink_scorecard`, `seo_data_reports` (created on first use and by `sync_tables.py`).
+- New workflow **`SEOagentLinkAst1`** (Link Assets, started by the Link Builder): `deploy_engine.py --apply --create-missing`, then publish.
+- No app migration (link settings are a JSON field). Main workflow 15.25 MB, about 250 KB under the guard.
+
+### New running costs
+
+| What | Cost |
+|---|---|
+| Data report + tool plan (item 6, 8) | about $0.23 a website a month (two Claude Sonnet calls, up to three paid backlink reads), counted in the ledger as `link_assets` |
+| Gap pages (item 5) | about $0.04 a website a month |
+| Make a pitch on demand (items 3, 5) | about $0.01 to $0.03 each, only when a person clicks it (20 an hour per company) |
+| Items 1, 2, 4, 7, 9, 10, 11 | $0 (our own reading and Search Console) |
+
+### Owner items from round 3
+
+1. **devaicon's business profile**: city Sharjah with country Pakistan and a UAE phone. Until the client fixes it, brand texts and
+   pitches that quote the address wait (the app shows the step).
+2. **First live run checks**: the gap-page request fields (`one_per_domain` and the `in` filter) were built from the documentation and
+   are not proven live; the first Link Builder run after deploy shows whether gap rows carry the competitor page.
+3. **Internal links card** appears only after links are re-read by the first run (the home page is now a source, so both clients
+   should get it).
+4. Not built: a separate "URL changed" label in report renderers, and creating a site-task step straight from a Wayback address
+   (they appear in "Redirects to add").
+
+Round 3 test results: TBD
 
 ## Round 2 (2026-12-11): the second pass
 
