@@ -117,6 +117,8 @@ export interface ProfileRow extends DtRow {
   /** G31: the stored style guide, the brand's written form, wrong forms to catch, the spelling variant, words to avoid, the tone, other rules */
   style_brand_form: string; style_legal_name?: string; style_brand_wrong: string; style_spelling: string; style_avoid: string; style_tone: string; style_notes: string;
   updated_at: string; request_id: string;
+  /** R3-P5 (item 11): the brand profile texts (tagline <= 80, description <= 300), written by the app, absent before sync_tables ran */
+  tagline?: string; description?: string;
 }
 export interface CaseStudyRow extends DtRow {
   case_id: string; site_id: string; domain: string; keyword: string; title: string; client_name: string; client_public: boolean;

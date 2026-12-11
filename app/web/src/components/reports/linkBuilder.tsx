@@ -2,7 +2,7 @@
 // journalist requests (on Bluesky and from the digests in your own mailbox), podcast shows that take guests, the kinds of page that earn
 // links in your market, listings to add, redirects for old URLs that 404, and what won links did. The work happens on the Link building page.
 import { ArrowRight, BarChart3, ClipboardList, CornerDownRight, Handshake, Lightbulb, Mail, Mic } from 'lucide-react';
-import { OPPORTUNITY_LABEL, titleCase, type ReportDetail } from '@seo/shared';
+import { BRAND_LINKS_WHY, isBrandLink, OPPORTUNITY_LABEL, titleCase, type ReportDetail } from '@seo/shared';
 import { useOrgCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
 import { Badge, StatusBadge, type Tone } from '@/components/ui/badge';
@@ -36,6 +36,9 @@ export function LinkBuilderReport({ report }: { report: ReportDetail }) {
   const s = obj(p.summary);
   const drafted = objs(p.drafted);
   const listings = objs(p.listings);
+  // R3-P5 (item 11): brand links (profiles people and AI assistants read) are their own group
+  const brandRows = listings.filter((l) => isBrandLink({ id: str(l.listing_id) || str(l.id), category: str(l.category) }));
+  const otherRows = listings.filter((l) => !brandRows.includes(l));
   const redirects = objs(p.redirects);
   const impact = objs(p.impact);
   const podcasts = objs(p.podcasts);   // L5
@@ -141,10 +144,29 @@ export function LinkBuilderReport({ report }: { report: ReportDetail }) {
         </Block>
       )}
 
-      {listings.length > 0 && (
-        <Block title="Links you can add yourself" icon={<ClipboardList />} description="Directories and platforms worth being on; we check every week whether your listing is live" flush>
+      {str(p.profile_step) && (
+        <Callout tone="warning" title="Fix your business profile first">
+          {str(p.profile_step)}
+        </Callout>
+      )}
+
+      {brandRows.length > 0 && (
+        <Block title="Brand links" icon={<ClipboardList />} description={BRAND_LINKS_WHY} flush>
           <ul className="divide-y divide-line text-[13px]">
-            {listings.slice(0, 25).map((l, i) => (
+            {brandRows.slice(0, 25).map((l, i) => (
+              <li key={i} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
+                <span className="text-ink">{str(l.name) || str(l.listing_id)}</span>
+                {tag(LISTING[str(l.status)] ?? { label: titleCase(str(l.status) || 'unknown'), tone: 'neutral' })}
+              </li>
+            ))}
+          </ul>
+        </Block>
+      )}
+
+      {otherRows.length > 0 && (
+        <Block title="Links you can add yourself" icon={<ClipboardList />} description="Directories and lists worth being on; we check every week whether your listing is live" flush>
+          <ul className="divide-y divide-line text-[13px]">
+            {otherRows.slice(0, 25).map((l, i) => (
               <li key={i} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
                 <span className="text-ink">{str(l.name) || str(l.listing_id)}</span>
                 {tag(LISTING[str(l.status)] ?? { label: titleCase(str(l.status) || 'unknown'), tone: 'neutral' })}

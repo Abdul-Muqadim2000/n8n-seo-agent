@@ -24,9 +24,9 @@ export const LINK_KINDS: Record<LinkKind, { label: string; what: string; todo: s
     counts: true,
   },
   listing: {
-    label: 'Listings and profiles',
+    label: 'Brand links',
     what: 'Your company, job or member pages on directories and networks (for example Crunchbase, GitHub, LinkedIn).',
-    todo: 'Keep them up to date. They pass little in search but help people and AI answers find you.',
+    todo: 'Keep them up to date. They help trust and AI answers, not your rankings.',
     counts: true,
   },
   unknown: {

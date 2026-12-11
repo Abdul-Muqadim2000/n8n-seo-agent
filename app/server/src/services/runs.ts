@@ -513,6 +513,13 @@ export async function createRunWithMeta(a: OrgAccess, input: RunInput, opts: Cre
   // ladder page, the ladder row (no longer "planned"), the same bookkeeping the cadence and the ladder runs do inside n8n
   if (input.mode === 'keyword' && input.receiveContent && site) await recordPageInEngine(site, input, accepted.requestId ?? '', pagePlan?.plan ?? null).catch(() => undefined);
 
+  // R3-P5 (item 11): the tagline and the description for brand profiles go straight onto the engine's profile row (the profile run's own
+  // step maps its columns one by one and leaves these two alone, so a later run never wipes them); a write that fails is logged
+  if (input.mode === 'profile' && site) {
+    const pi = input as { tagline?: string; description?: string };
+    await import('./brandLinks').then((m) => m.saveProfileBrandTexts(site.domain, { tagline: pi.tagline, description: pi.description })).catch((err) => console.error(JSON.stringify({ level: 'error', msg: 'brand texts not saved', site: site.domain, err: String(err).slice(0, 200) })));
+  }
+
   // a ladder started outside its proposal closes the website's waiting proposal, so the autopilot does not start a second one on top
   if (input.mode === 'ladder' && site && !opts.proposalId) await closeProposalsForLadder(site.id, input.keyword, accepted.id, user.id).catch(() => undefined);
 
@@ -1209,6 +1216,8 @@ export async function ingestCallback(
   if (site?.verifiedAt) void afterCallback(org, site, stage, payload, reportId).catch((err) => deliveryLog.error({ err: String(err), stage }, 'keyword-first follow-up failed'));
   // site tasks (app/docs/SITE_TASKS.md): new engine readings of the website's steps (IndexNow file, AI crawlers, broken pages) are stored
   if (site?.verifiedAt) void import('./siteTasks').then((m) => (m.SITE_TASK_STAGES.has(stage) ? m.afterSiteTaskCallback(org, site, { warn: deliveryLog.error }) : undefined)).catch((err) => deliveryLog.error({ err: String(err), stage }, 'site tasks could not be stored'));
+  // R3-P5 (item 7): a new journalist request on the website's topics raises one alert per request (never twice for the same request)
+  if (site?.verifiedAt && stage === 'link_builder' && !trial) void import('./brandLinks').then((m) => m.afterLinkBuilderCallback(site, payload)).catch((err) => deliveryLog.error({ err: String(err), stage }, 'journalist request alerts could not be stored'));
   return { reportId, runId: run?.id ?? null, stage, ...(ladderWon !== undefined ? { ladderWon } : {}), ...(prefsApplied !== undefined ? { prefsApplied } : {}) };
 }
 

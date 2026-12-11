@@ -34,6 +34,23 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 
 export const changelog: ChangelogEntry[] = [
   {
+    date: '2026-12-11',
+    version: '4.26',
+    title: 'Brand links and journalist requests with deadlines',
+    summary:
+      'Your profiles on platforms people and AI assistants read are now their own group, Brand links, and journalist requests on your topics show their deadline with a countdown.',
+    highlights: [
+      'Brand links: GitHub, Medium, Hashnode, Substack, Linktree, G2, Capterra, Product Hunt, Crunchbase and LinkedIn in one group with its own count. A browser extension store is shown only when you have an extension.',
+      'Each profile is marked dofollow or nofollow. Brand links help trust and AI answers, not your rankings.',
+      'Your tagline (up to 80 characters), description (up to 300) and bio are ready to copy, so every profile uses the same words. Add the first two in the business profile.',
+      'Press I\'m listed and give the profile address: we read it every week and mark it linked once it links to your website. The share of AI answers that name you is noted before the profile and four weeks after it linked.',
+      'Journalist requests on your topics show the deadline as a date and a countdown, past deadlines are dropped, and a new request raises an alert. Choose the topics in the Link building settings.',
+      'A request on Bluesky with no e-mail gets a short reply drafted in your name. You copy it and post it yourself; nothing is posted for you.',
+      'Pitches and profile texts wait while your business profile disagrees with itself, with the one step to fix it.',
+    ],
+    features: ['link-building'],
+  },
+  {
     date: '2026-12-10',
     version: '4.25',
     title: 'Link building shows where it stops',

@@ -452,6 +452,9 @@ export const profileFields = z.object({
   serviceAreas: stringList(20, 80),
   mapUrl: optUrl,
   logoUrl: optUrl,
+  // R3-P5 (item 11): the short texts a person copies into brand profiles (stored by the app on the engine's profile row, never sent in the run)
+  tagline: z.string().trim().max(80, 'At most 80 characters').optional(),
+  description: z.string().trim().max(300, 'At most 300 characters').optional(),
   // G31: the house style every page follows, stored on the same profile row, applied in the writing prompts and checked before delivery
   style: z
     .object({
@@ -881,7 +884,9 @@ export type MailboxInput = z.output<typeof mailboxSchema>;
 export const mailboxPatchSchema = patchOf(mailboxSchema).extend({ password: z.string().min(4).max(400).optional() });
 /** L4: start the OAuth flow for one provider (the settings a password mailbox asks for are filled in afterwards) */
 export const mailboxOauthStartSchema = z.object({ provider: z.enum(['gmail_oauth', 'ms_graph']), label: z.string().trim().max(60).default('') });
-export const linkSettingsSchema = z.object({ mode: z.enum(['approve', 'auto']).optional(), mailboxId: z.string().uuid().nullable().optional(), autoDailyMax: z.number().int().min(1).max(30).optional() });
+export const linkSettingsSchema = z.object({ mode: z.enum(['approve', 'auto']).optional(), mailboxId: z.string().uuid().nullable().optional(), autoDailyMax: z.number().int().min(1).max(30).optional(),
+  /** R3-P5 (item 7): the topics journalist requests are matched to (empty = from the website's services and market) */
+  pressTopics: z.array(z.string().trim().max(40)).max(8).optional() });
 const stepSchema = z.object({ step: z.number().int().min(0).max(2), waitDays: z.number().int().min(0).max(30), subject: z.string().max(140).default(''), body: z.string().min(1).max(6000),
   subjectAlt: z.string().max(140).optional(), variant: z.enum(['A', 'B']).optional() });   // L7: the other subject style, and which one this pitch carries
 export const approveSchema = z.object({ prospectDomain: z.string().trim().min(3).max(200), type: z.string().trim().min(2).max(30), toEmail: z.string().trim().toLowerCase().email().max(200),
@@ -903,6 +908,8 @@ export const manualSentSchema = z.object({ prospectDomain: z.string().trim().min
   senderName: z.string().trim().max(120).optional() });
 /** BL-A (P2-2): an edited pitch saved back to the SEO engine's row (the draft gate runs again on it) */
 export const draftSaveSchema = z.object({ prospectDomain: z.string().trim().min(3).max(200), type: z.string().trim().min(2).max(30), steps: z.array(stepSchema).min(1).max(3) });
-export const listingStatusSchema = z.object({ status: z.enum(['submitted', 'listed', 'ignored', 'missing']), note: z.string().trim().max(300).optional() });
+export const listingStatusSchema = z.object({ status: z.enum(['submitted', 'listed', 'ignored', 'missing']), note: z.string().trim().max(300).optional(),
+  /** R3-P5 (item 11): "I'm listed" with the profile address: our crawler reads it on the next Link Builder run */
+  profileUrl: z.union([z.literal(''), urlField]).optional() });
 export const suppressionSchema = z.object({ value: z.string().trim().toLowerCase().min(3).max(200), kind: z.enum(['email', 'domain']).default('email') });
 export const linkBuilderRunSchema = z.object({ freeOnly: z.boolean().default(false) });

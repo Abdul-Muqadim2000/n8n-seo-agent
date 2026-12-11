@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CircleSlash, Clock, Copy, ExternalLink as ExternalIcon, FileText, Mail, MailCheck, Send, ShieldCheck, UserRound } from 'lucide-react';
-import { addWorkingDays, consentGate, fillSender, fillSenderSteps, footerLines, hasSenderSlot, leftOutWords, manualConsentGate, refillSender, replySubject, senderLine, type LinkBuildingData, type MailboxView, type OutreachDraft, type OutreachStep } from '@seo/shared';
+import { addWorkingDays, deadlineInfo, PROFILE_FIRST, consentGate, fillSender, fillSenderSteps, footerLines, hasSenderSlot, leftOutWords, manualConsentGate, refillSender, replySubject, senderLine, type LinkBuildingData, type MailboxView, type OutreachDraft, type OutreachStep } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { errorMessage, toastError } from '@/lib/api';
 import { paths } from '@/lib/paths';
@@ -126,12 +126,19 @@ function ManualSend({ x, d }: { x: OutreachDraft; d: LinkBuildingData }) {
   const { org, site } = useSitePage();
   const sent = useManualSent(org.id, site.id);
   const [consent, setConsent] = useState(false);
-  const to = x.contacts[0]?.email ?? '';
+  // R3-P5 (item 7): a journalist request on Bluesky with no e-mail is answered by a reply the person copies and posts by hand
+  const bsky = x.replyBy === 'bluesky';
+  const to = bsky ? '' : (x.contacts[0]?.email ?? '');
   const gate = manualConsentGate(x.country, to);
   const held = x.status === 'needs_edit';
+  const profileHeld = !!d.brandCopy?.held;   // R3-P5 (rules): the business profile comes first
   const t = manualText(x, d);
+  const reply = (x.steps[0]?.body ?? '').trim();
   const copy = async () => {
-    try { await navigator.clipboard.writeText(`Subject: ${t.subject}\n\n${t.body}`); toast.success('Pitch copied: fill in the [brackets] before you send it'); } catch { toast.error('Copying is blocked in this browser: open it in your e-mail instead'); }
+    try {
+      if (bsky) { await navigator.clipboard.writeText(reply); toast.success('Reply copied: paste it as a reply to their post on Bluesky'); return; }
+      await navigator.clipboard.writeText(`Subject: ${t.subject}\n\n${t.body}`); toast.success('Pitch copied: fill in the [brackets] before you send it');
+    } catch { toast.error('Copying is blocked in this browser: select the text and copy it'); }
   };
   const mailto = `mailto:${to}?subject=${encodeURIComponent(t.subject)}&body=${encodeURIComponent(t.body)}`;
   const mark = () =>
@@ -148,8 +155,14 @@ function ManualSend({ x, d }: { x: OutreachDraft; d: LinkBuildingData }) {
   return (
     <>
       <Button size="sm" variant="secondary" icon={<Copy className="size-3.5" />} onClick={copy}>
-        Copy
+        {bsky ? 'Copy the reply' : 'Copy'}
       </Button>
+      {bsky && x.contactFormUrl && (
+        <a href={x.contactFormUrl} target="_blank" rel="noopener noreferrer" className={buttonClass('secondary', 'sm')}>
+          <ExternalIcon className="size-3.5" aria-hidden />
+          Open the post on Bluesky
+        </a>
+      )}
       {to && (
         <a href={mailto} className={buttonClass('secondary', 'sm')}>
           <Mail className="size-3.5" aria-hidden />
@@ -159,11 +172,13 @@ function ManualSend({ x, d }: { x: OutreachDraft; d: LinkBuildingData }) {
       {!held && gate.needed && (
         <Checkbox className="basis-full" checked={consent} onChange={(e) => setConsent(e.target.checked)} label="I have their consent or we already work together" />
       )}
-      {held ? (
+      {profileHeld ? (
+        <span className="basis-full text-xs text-warning-text">{PROFILE_FIRST} Then send it.</span>
+      ) : held ? (
         <span className="basis-full text-xs text-ink-3">Fix what this pitch says in the pitch window before you send it.</span>
       ) : (
         <Button size="sm" variant="ghost" icon={<MailCheck className="size-3.5" />} loading={sent.isPending} disabled={gate.needed && !consent} onClick={mark}>
-          I sent it myself
+          {bsky ? 'I replied' : 'I sent it myself'}
         </Button>
       )}
     </>
@@ -175,7 +190,9 @@ function DraftCard({ x, d, onOpen }: { x: OutreachDraft; d: LinkBuildingData; on
   const dismiss = useDismissOutreach(org.id, site.id);
   const member = can('member');
   const pitch = (x.status === 'drafted' || x.status === 'needs_edit') && x.steps.length > 0;   // a held pitch is shown so a person can fix it; it cannot be sent until every check passes
-  const press = x.type === 'press';
+  const press = x.type === 'press' || x.type === 'digest';
+  const bsky = x.replyBy === 'bluesky';
+  const dl = press ? deadlineInfo(x.deadline) : null;
   const noEmail = !x.contacts.length;
   const notFit = () =>
     dismiss.mutate(
@@ -209,10 +226,10 @@ function DraftCard({ x, d, onOpen }: { x: OutreachDraft; d: LinkBuildingData; on
         </div>
       </div>
 
-      {press && x.deadline && (
+      {dl && (
         <p className="mt-3 flex items-center gap-2 rounded-lg bg-warning-soft px-3 py-2 text-sm font-medium text-warning-text">
           <Clock className="size-4 shrink-0" aria-hidden />
-          Deadline: {x.deadline}
+          {dl.date ? `Deadline ${fmtDate(dl.date)} · ${dl.label}` : dl.label}
         </p>
       )}
 
@@ -251,7 +268,9 @@ function DraftCard({ x, d, onOpen }: { x: OutreachDraft; d: LinkBuildingData; on
         </dd>
         <dt className="text-ink-3">Contact</dt>
         <dd className="min-w-0">
-          {noEmail ? (
+          {bsky ? (
+            <span className="text-ink-2">No e-mail: answer with a reply to their post on Bluesky. Copy the reply and post it yourself. Nothing is posted for you.</span>
+          ) : noEmail ? (
             <span className="text-ink-2">{x.contactFormUrl ? 'No e-mail on their site: they take messages through a contact form.' : 'No address found yet.'}</span>
           ) : (
             <ul className="space-y-1">
@@ -280,7 +299,7 @@ function DraftCard({ x, d, onOpen }: { x: OutreachDraft; d: LinkBuildingData; on
           </Button>
         )}
         {pitch && member && <ManualSend x={x} d={d} />}
-        {noEmail && x.contactFormUrl && (
+        {noEmail && !bsky && x.contactFormUrl && (
           <a href={x.contactFormUrl} target="_blank" rel="noopener noreferrer" className={buttonClass('secondary', 'sm')}>
             <ExternalIcon className="size-3.5" aria-hidden />
             Open their contact form
@@ -288,7 +307,7 @@ function DraftCard({ x, d, onOpen }: { x: OutreachDraft; d: LinkBuildingData; on
         )}
         {pitch && noEmail && (
           <Button size="sm" variant="ghost" icon={<FileText className="size-3.5" />} onClick={onOpen}>
-            Read the pitch
+            {bsky ? 'Read the reply' : 'Read the pitch'}
           </Button>
         )}
         {member && (
@@ -485,9 +504,19 @@ function ApproveDialog({ x, d, onClose }: { x: OutreachDraft; d: LinkBuildingDat
             {d.canSend.why}
           </Callout>
         )}
-        {x.type === 'press' && x.deadline && (
-          <Callout tone="warning" title={`Journalist deadline: ${x.deadline}`}>
-            Requests close fast: approve today so the answer goes out in the next sending window.
+        {d.brandCopy?.held && (
+          <Callout tone="warning" title={PROFILE_FIRST}>
+            {d.brandCopy.problems[0]} Pitches wait until it agrees: open Website settings, Business profile.
+          </Callout>
+        )}
+        {x.replyBy === 'bluesky' && (
+          <Callout tone="info" title="A reply on Bluesky, not an e-mail">
+            They gave no e-mail. Copy the reply, open their post and post it yourself, then press "I replied". Nothing is posted for you.
+          </Callout>
+        )}
+        {(x.type === 'press' || x.type === 'digest') && x.deadline && (
+          <Callout tone="warning" title={`Journalist deadline: ${(() => { const dl = deadlineInfo(x.deadline); return dl?.date ? `${fmtDate(dl.date)}, ${dl.label.toLowerCase()}` : x.deadline; })()}`}>
+            Requests close fast: answer today.
           </Callout>
         )}
 

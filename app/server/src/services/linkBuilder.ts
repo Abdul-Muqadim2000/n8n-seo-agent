@@ -42,6 +42,11 @@ import {
   toSenderSlot,
   uneditableHolds,
   EDITED_BY_YOU,
+  brandCopyOf,
+  cleanPressTopics,
+  profileRowProblems,
+  PROFILE_FIRST,
+  replyByOf,
 } from '@seo/shared';
 import { db, schema } from '../db';
 import type { MailboxRow, OrgRow, OutreachSequenceRow, SiteRow } from '../db/schema';
@@ -57,6 +62,7 @@ import { isOauthMailbox } from './mailOauth';
 
 const s = (v: unknown) => (v == null ? '' : String(v));
 const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const numOrNull = (v: unknown): number | null => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
 const json = <T>(t: unknown, d: T): T => { try { const v = JSON.parse(s(t) || 'null'); return (v ?? d) as T; } catch { return d; } };
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
@@ -105,7 +111,7 @@ export async function setProspectStatus(domain: string, prospectDomain: string, 
 
 export function linkSettingsOf(site: SiteRow): LinkSettings {
   const ls = site.linkSettings ?? {};
-  return { mode: ls.mode === 'auto' ? 'auto' : 'approve', mailboxId: ls.mailboxId ?? null, autoDailyMax: Math.min(30, Math.max(1, n(ls.autoDailyMax) || DEFAULT_LINK_SETTINGS.autoDailyMax)) };
+  return { mode: ls.mode === 'auto' ? 'auto' : 'approve', mailboxId: ls.mailboxId ?? null, autoDailyMax: Math.min(30, Math.max(1, n(ls.autoDailyMax) || DEFAULT_LINK_SETTINGS.autoDailyMax)), pressTopics: cleanPressTopics(ls.pressTopics) };
 }
 
 export async function sentCounts(mailboxId: string, since: Date): Promise<{ first: number; total: number }> {
@@ -212,6 +218,15 @@ export async function firstEmailsThisWeek(orgId: string, now = new Date(), tx?: 
     .where(and(eq(schema.outreachMessages.orgId, orgId), eq(schema.outreachMessages.direction, 'out'), eq(schema.outreachMessages.step, 0), eq(schema.outreachMessages.kind, 'step'), gte(schema.outreachMessages.at, since), sql`${schema.outreachMessages.error} is null`));
   return r[0]?.c ?? 0;
 }
+/** R3-P5 (rules): the engine's profile row, read once for the brand link texts and the one-office gate ('null' when it cannot be read) */
+async function profileRowOf(domain: string): Promise<(ProfileRow & { tagline?: string; description?: string }) | null> {
+  try { return (await siteRows<ProfileRow>('profiles', domain, { max: 5 }))[0] ?? null; } catch { return null; }
+}
+/** R3-P5 (rules): a pitch signs with the business profile, so none is approved or recorded while the profile disagrees with itself */
+export async function requireConsistentProfile(domain: string): Promise<void> {
+  const problems = profileRowProblems(await profileRowOf(domain));
+  if (problems.length) throw new HttpError(409, `${PROFILE_FIRST} ${problems[0]}`, 'profile_inconsistent', undefined, { problems });
+}
 /** the business name the pitches carry (the business profile), '' when none is on file */
 async function brandOf(domain: string): Promise<string> {
   try { const p = (await siteRows<ProfileRow>('profiles', domain, { max: 5 }))[0]; const b = s(p?.business_name).trim(); return b && b.toLowerCase() !== 'home' ? b : ''; } catch { return ''; }
@@ -239,6 +254,7 @@ export async function linkBuildingData(org: OrgRow, site: SiteRow, role: Role): 
     db.select({ c: sql<number>`count(*)::int` }).from(schema.suppressions).where(eq(schema.suppressions.orgId, org.id)),
     brandOf(d), firstEmailsThisWeek(org.id),
   ]);
+  const brandCopy = brandCopyOf(await profileRowOf(d));   // R3-P5 (item 11 / rules)
   // BL-D: the funnel's last stage. R2-APP (R-18): only links our check found (verify = found), and only when a won link exists to confirm;
   // a failed read is null ("not checked"), never an empty ledger that reads as 0 live
   const hasWon = prospects.some((p) => s(p.status) === 'won') || seqs0.some((q) => q.status === 'won');
@@ -263,7 +279,7 @@ export async function linkBuildingData(org: OrgRow, site: SiteRow, role: Role): 
         fitReason: st!.state === 'left_out' && st!.reason ? st!.reason : s(r.fit_reason),
         pageUrl: s(r.page_url), pageTitle: mailText(s(r.page_title)), evidence: mailText(s(r.evidence)), contacts, contactFormUrl: s(r.contact_form_url), country: s(r.country), language: s(r.language), targetUrl: s(r.target_url), targetReason: s(r.target_reason),
         anchorHint: a.kind, anchorText: a.text, steps: stepsOf(r), deadline: s(r.deadline), draftedAt: s(r.drafted_at), checkedAt: s(r.checked_at), deadLink: ck.dead?.url ? { url: s(ck.dead.url), anchor: s(ck.dead.anchor) } : null,
-        consent: consentGate(s(r.country), contacts[0]?.email ?? ''), state: st!.state, reasonCode: st!.reasonCode, held: st!.state === 'needs_edit' ? heldReasons(s(r.fit_reason), signer) : [] }; })
+        consent: consentGate(s(r.country), contacts[0]?.email ?? ''), state: st!.state, reasonCode: st!.reasonCode, held: st!.state === 'needs_edit' ? heldReasons(s(r.fit_reason), signer) : [], replyBy: replyByOf(r.checks_json) }; })
     .sort((a, b) => (DRAFT_ORDER[a.state] ?? 9) - (DRAFT_ORDER[b.state] ?? 9) || b.score * (0.5 + b.fit) - a.score * (0.5 + a.fit))
     // B8 (pre-launch run 2026-10-21): the page rendered two cards for one prospect and kind (a React duplicate-key error): the best one stays
     .filter(firstOf((x) => `${x.prospectDomain}|${x.type}`));
@@ -279,7 +295,9 @@ export async function linkBuildingData(org: OrgRow, site: SiteRow, role: Role): 
   return {
     settings, mailboxes, drafts, sequences: seqs, kpis: kpisOf(seqs, counts), subjectAb: subjectAbStats(seqs), counts, brand, manualWeek: { sent: weekFirst, limit: MANUAL_WEEKLY_LIMIT },
     listings: listings.map((l) => ({ id: s(l.listing_id), name: s(l.name), category: s(l.category), status: s(l.status), profileUrl: s(l.profile_url), rel: s(l.rel), competitors: s(l.competitors).split(/,\s*/).filter(Boolean), submitUrl: s(l.submit_url),
-      priority: n(l.priority), why: s(l.why), checkedAt: s(l.checked_at), submittedAt: s(l.submitted_at), note: s(l.note) })).sort((a, b) => a.priority - b.priority),
+      priority: n(l.priority), why: s(l.why), checkedAt: s(l.checked_at), submittedAt: s(l.submitted_at), note: s(l.note),
+      listedAt: s(l.listed_at), linkedAt: s(l.linked_at), namedBefore: numOrNull(l.named_before), namedBeforeAt: s(l.named_before_at), namedAfter: numOrNull(l.named_after), namedAfterAt: s(l.named_after_at) })).sort((a, b) => a.priority - b.priority),
+    brandCopy,
     redirects: outreach.filter((r) => s(r.type) === 'redirect').map((r) => ({ from: s(r.page_url), to: s(r.target_url), reason: s(r.target_reason) })).filter(firstOf((r) => r.from)),
     // G12 (2026-10-13): the table now holds two kinds of reading, won links and page changes. They are never mixed: a page that went
     // live is not a link. Rows written before the `kind` column exist are link readings (they all had a linking site).
@@ -389,6 +407,7 @@ export async function approve(org: OrgRow, site: SiteRow, userId: string | null,
   // FX-A (review R-17): only a written pitch is approved (a to-do, a site left out or one with no address never is, whatever text is sent)
   if (!['drafted', 'needs_edit'].includes(s(row.status))) throw new HttpError(409, s(row.status) === 'not_fit' ? 'This site was left out: there is nothing to approve.' : s(row.status) === 'todo' ? 'This site takes a profile or a form, not an e-mail: do the steps on their site.' : 'The pitch for this site is not written yet.', 'not_written');
   refuseUneditable(row);
+  await requireConsistentProfile(site.domain);   // R3-P5 (rules): fix the business profile first
   const gate = consentGate(s(row.country), to);
   if (gate.needed && !a.consent) throw new HttpError(409, gate.why + ' Tick "I have their consent or we already work together" to send.', 'consent_needed');
   // BL-A (contract 1): signed by the person whose mailbox sends it ({{sender}} / [Your name] filled here, refused with no name on file)
@@ -479,6 +498,7 @@ export async function manualSent(org: OrgRow, site: SiteRow, userId: string | nu
   // BL-A (P2-2): a pitch held for an edit may be recorded once the person cleared its holds: the gate below decides on the text they sent
   if (!['drafted', 'needs_edit'].includes(s(row.status))) throw new HttpError(409, s(row.status) === 'not_fit' ? 'This site was left out: there is nothing to send.' : 'The pitch for this site is not written yet.', 'not_written');
   refuseUneditable(row);
+  await requireConsistentProfile(site.domain);   // R3-P5 (rules): fix the business profile first
   const written = a.steps?.length ? cleanSteps(a.steps) : stepsOf(row).slice(0, 3);
   if (!written.length) throw new HttpError(409, 'The pitch for this site is not written yet.', 'not_written');
   // contract 1: the name the pitch was signed with: the company's sending mailbox, else the name the person gave

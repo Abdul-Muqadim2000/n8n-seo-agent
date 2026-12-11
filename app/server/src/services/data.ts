@@ -958,6 +958,8 @@ export function profileFromRow(r: ProfileRow | null | undefined): ProfileFields 
     serviceAreas: splitList(r.service_areas),
     mapUrl: s(r.map_url),
     logoUrl: s(r.logo_url),
+    tagline: s(r.tagline).slice(0, 80),   // R3-P5 (item 11): brand profile texts, written by the app on the same row
+    description: s(r.description).slice(0, 300),
     // G31: the stored style guide. The variant is stored as free text by the engine, so anything else reads as "follow your market".
     style: {
       // H2 (2026-10-27): a brand stored as "Nova& (legal name: Novaand systems LLC)" is read as the brand and the legal name
