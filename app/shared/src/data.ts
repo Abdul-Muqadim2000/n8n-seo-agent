@@ -1134,16 +1134,40 @@ export interface BacklinksData {
     receivedAt: string;
     /** BL-C: a link alert also names the site, the page and the change (domain / url / change) */
     alerts: { level: string; text: string; domain?: string; url?: string; change?: string }[];
-    gap: { domain: string; rank: number; spam: number; linksTo: string[]; backlinks: number; source: string; ccRank: number | null }[];
+    /** R3-P2 (item 5): only sites that link to 2+ of your competitors and not to you; `pageUrl` is their page that links to one of them,
+     *  `refused` why it will not be pitched ('' = it may be), `pitch` what the Link Builder made of it (contract 9) */
+    gap: { domain: string; rank: number; spam: number; linksTo: string[]; backlinks: number; source: string; ccRank: number | null; pageUrl?: string; refused?: string; pitch?: BacklinkPitch }[];
+    /** R3-P2: how many sites linked to only one competitor (left out of the gap) */
+    gapSingle?: number;
     spammy: BacklinkLink[];
     disavowFileId: string | null;
     prospectsCsvFileId: string | null;
     /** v4.10 */
-    mentions: { domain: string; url: string; title: string; source: string; verified: boolean; context: string }[];
+    /** R3-P2 (item 3): `who` owner = the page names the business owner by name; `pitch` the draft (excerpt, our page) or what became of it */
+    mentions: { domain: string; url: string; title: string; source: string; verified: boolean; context: string; who?: 'brand' | 'owner'; pitch?: BacklinkPitch }[];
+    /** R3-P2 (item 3): pages taken off the mention list (a job listing, spam, a link farm), with the reason */
+    mentionsRemoved?: { domain: string; url: string; why: string }[];
     atRisk: { refDomain: string; url: string; verify: string }[];
     reclaim: { brokenUrl: string; status: number | null; links: number; domains: string[]; redirectTo: string }[];
     drEnabled: boolean;
   } | null;
+}
+
+/**
+ * R3-P2 (contract 9): what the Link Builder made of one prospect, read from its review queue. `draft`: a pitch is written (Approve opens the
+ * review dialog); `queued`: judged fit, the pitch is being written or waits for a contact; `refused`: left out, with the reason; `todo`: a
+ * step on their site; `talks`: a conversation is under way; `none`: nothing yet ("Make a pitch").
+ */
+export interface BacklinkPitch {
+  state: 'none' | 'queued' | 'draft' | 'refused' | 'todo' | 'talks';
+  type: string;
+  /** the first e-mail's opening lines (draft only) */
+  excerpt?: string;
+  subject?: string;
+  /** our page the pitch asks them to link to */
+  targetUrl?: string;
+  /** why it was left out or held */
+  reason?: string;
 }
 
 export interface ConsoleAlert {

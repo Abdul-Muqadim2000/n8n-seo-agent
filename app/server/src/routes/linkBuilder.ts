@@ -10,6 +10,7 @@ import {
   draftSaveSchema,
   manualSentSchema,
   linkBuilderRunSchema,
+  pitchRequestSchema,
   linkSettingsSchema,
   listingStatusSchema,
   isOauthProvider,
@@ -34,7 +35,7 @@ import { db, schema } from '../db';
 import { badRequest, forbidden, HttpError, notFound, parse } from '../lib/errors';
 import { secretsReady, seal, unseal } from '../lib/secretBox';
 import { invalidateSite, linkBuilderRun, upsertRow } from '../n8n/client';
-import { approve, linkBuildingData, linkSettingsOf, mailboxView, manualFollowupSent, manualSent, markTodo, saveDraft, sequenceFor, setProspectStatus, suppress, updateSequence } from '../services/linkBuilder';
+import { approve, pitchRequest, linkBuildingData, linkSettingsOf, mailboxView, manualFollowupSent, manualSent, markTodo, saveDraft, sequenceFor, setProspectStatus, suppress, updateSequence } from '../services/linkBuilder';
 import type { FastifyRequest } from 'fastify';
 import type { OrgRow, SiteRow } from '../db/schema';
 import { testMailbox } from '../services/mail';
@@ -374,6 +375,22 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
     const r = await linkBuilderRun({ domain: site.domain, free_only: b.freeOnly, callback_url: `${config.callbackBaseUrl}/api/hooks/n8n/${org.hookToken}`, request_id: `app-lb-${Date.now().toString(36)}` });
     if (!r.ok) throw new HttpError(502, r.error || 'The Link Builder did not start.');
     return { ok: true, requestId: r.requestId };
+  });
+
+  // R3-P2 (contract 9, PITCH ON DEMAND): "Make a pitch" for one prospect (a mention, a backlink gap site, a lost link, a data report outlet).
+  // The Link Builder reads that page, judges it and writes ONE pitch into the review queue (drafted / held for an edit / left out with the
+  // reason); nothing is sent. No callback: the board reads the queue. Members may ask; one pitch at a time per site and type.
+  app.post('/api/orgs/:orgId/sites/:siteId/link-building/pitch', { config: { rateLimit: { max: 20, timeWindow: '1 hour' } } }, async (req) => {
+    const p = req.params as P; const { org, site } = await siteAccess(req, p.orgId, p.siteId, 'member');
+    requireVerified(site);
+    const body = parse(pitchRequestSchema, req.body ?? {});
+    const { only } = await refusalLogged(req, org, site, 'pitch', body.prospectDomain, () => pitchRequest(org, site, body));
+    const requestId = `app-pitch-${Date.now().toString(36)}`;
+    const r = await linkBuilderRun({ domain: site.domain, free_only: false, callback_url: '', request_id: requestId, only });
+    if (!r.ok) throw new HttpError(502, 'The pitch could not be started. Try again in a few minutes.');
+    await audit(req, org.id, { action: 'outreach.pitch_requested', target: { type: 'site', id: site.id, label: site.domain }, details: { prospectDomain: only.prospect_domain, type: only.type, pageUrl: only.page_url, targetUrl: only.target_url } });
+    invalidateSite(site.domain);
+    return { ok: true, requestId: r.requestId ?? requestId };
   });
 
 }

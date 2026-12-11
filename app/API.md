@@ -361,6 +361,7 @@ Pitches go out from the company's own mailbox, after a person approves them (or 
 | POST | …/link-building/sequences/:id/outcome | `{ status: won \| rejected }` (member). CR17-E: `won` is a claim ("they say it is live"): the conversation becomes replied / `says_linked` and the prospect `replied`; the engine counts it won when its own check finds the link | `{ ok }` |
 | POST | …/link-building/listings/:listingId | `{ status: submitted \| listed \| ignored \| missing, note? }` (member) → `seo_listings` | `{ ok }` |
 | POST | …/link-building/run | `{ freeOnly }` (admin; 6 an hour): "Find opportunities now" → n8n `POST /webhook/seo-link-builder`; the report arrives through the callback (stage `link_builder`) | `{ ok, requestId }` |
+| POST | …/link-building/pitch | `{ prospectDomain, type, pageUrl?, targetUrl? }` (member; 20 an hour; R3-P2 contract 9): "Make a pitch" for one site → n8n Link Builder with `only` = `{ prospect_domain, type, page_url, target_url }`: reads and drafts that one prospect into the review queue, never sends, no callback. 400 own site / their page off their domain / our page off ours; 409 `suppressed`, `in_talks`, `draft_waiting`; 502 plain error. Audit `outreach.pitch_requested` | `{ ok, requestId }` |
 
 ## Choosing the keyword of a new ladder (verified sites; PIPELINE_FEATURE_SPEC.md §5)
 | Method | Path | Body | Returns |

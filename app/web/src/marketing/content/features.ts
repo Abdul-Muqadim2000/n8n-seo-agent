@@ -970,6 +970,7 @@ export const features: Feature[] = [
       'Link-farm pages and search-results pages are written off, so your best links are the ones that really help',
       'Upload Google\'s own export of your links, or a backlink file from another tool, and it joins the ledger, with a guide for the export',
       'The link gap, unlinked mentions of your name and broken links pointing at you, scored as prospects with their contacts',
+      'Make a pitch from any unlinked mention or link gap site: Alaventra reads their page and writes a pitch for your review, and nothing is sent until you approve it',
       'A competitor\'s own sister domains and sites off your topics stay out of the prospect list, with the reason shown',
       'Prospects go straight to link building, which drafts the pitch and sends it from your own mailbox once you approve it',
       'A free-sources mode that uses no credits',

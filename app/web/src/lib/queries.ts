@@ -982,6 +982,20 @@ export function useRunLinkBuilder(orgId: string, siteId: string) {
   });
 }
 
+/** R3-P2 (contract 9): "Make a pitch" for one site on the Backlinks page; the Link Builder reads it and writes a pitch for review, never sends. */
+export function useMakePitch(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { prospectDomain: string; type: string; pageUrl?: string; targetUrl?: string }) =>
+      api<{ ok: boolean; requestId: string | null }>(`/api/orgs/${orgId}/sites/${siteId}/link-building/pitch`, { method: 'POST', body }),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['org', orgId, 'runs'] });
+      qc.invalidateQueries(anyLinkBuilding);
+      qc.invalidateQueries({ queryKey: qk.siteData(siteId, 'backlinks') });
+    },
+  });
+}
+
 // mailboxes (company settings: members read, admins change)
 export const useMailboxes = (orgId: string, enabled = true) =>
   useQuery({ queryKey: mailboxesKey(orgId), queryFn: () => api<MailboxView[]>(`/api/orgs/${orgId}/mailboxes`), enabled, retry: noRetryOn4xx });

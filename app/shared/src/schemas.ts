@@ -906,3 +906,21 @@ export const draftSaveSchema = z.object({ prospectDomain: z.string().trim().min(
 export const listingStatusSchema = z.object({ status: z.enum(['submitted', 'listed', 'ignored', 'missing']), note: z.string().trim().max(300).optional() });
 export const suppressionSchema = z.object({ value: z.string().trim().toLowerCase().min(3).max(200), kind: z.enum(['email', 'domain']).default('email') });
 export const linkBuilderRunSchema = z.object({ freeOnly: z.boolean().default(false) });
+/**
+ * R3-P2 (backlinks round 3, contract 9 PITCH ON DEMAND): "Make a pitch" for ONE prospect (a mention, a backlink gap site, a lost link, a data
+ * report outlet...). The Link Builder reads that page, judges it and writes one pitch into the review queue; nothing is ever sent from here.
+ * The same shape and the same engine path for every caller (mentions, gap rows, lost links, data reports).
+ */
+const PITCH_TYPE = /^[a-z][a-z_]{1,23}$/;
+const httpUrl = z.string().trim().max(500).refine((u) => /^https?:\/\/[^\s"<>]+$/i.test(u), 'Use a full web address (https://...).');
+export const pitchRequestSchema = z.object({
+  prospectDomain: z.string().trim().min(3).max(200).transform(cleanDomain).refine(domainOk, 'Use the site\'s domain, for example news-site.com.'),
+  type: z.string().trim().toLowerCase().refine((t) => PITCH_TYPE.test(t), 'Not a pitch type.'),
+  pageUrl: httpUrl.optional(),
+  targetUrl: httpUrl.optional(),
+});
+export type PitchRequest = z.infer<typeof pitchRequestSchema>;
+/** what the Link Builder API takes as `only` (snake_case, exactly the engine's LBP.onlyOf shape) */
+export function pitchOnly(r: PitchRequest): { prospect_domain: string; type: string; page_url: string; target_url: string } {
+  return { prospect_domain: r.prospectDomain, type: r.type, page_url: r.pageUrl ?? '', target_url: r.targetUrl ?? '' };
+}

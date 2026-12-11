@@ -24,6 +24,7 @@ import { DataTable, type Column } from '@/components/ui/table';
 import { Chips, DataGate, FilterChips, MetricSwitch, Kind, Panel, SectionHeading, ToolButton, useSitePage } from './_components/kit';
 import { countBy, diff, fmtMonthShort, lastTwo, plural, sortByDate, timeAxisFormat, urlPath } from './_components/format';
 import { ChartTitle, DashSkeleton, HeroChip, HeroEyebrow } from './_components/visuals';
+import { PitchPart } from './_components/links/pitch';
 
 // v4.10 (n8n/seo-agent/BACKLINKS_SPEC.md): DataForSEO is one source among several, Bing Webmaster Tools, the Search Console export you
 // upload, GA4 referrals, the Common Crawl web graph, Wikipedia, Hacker News, news and web search, and every important link is checked on
@@ -784,13 +785,18 @@ function Opportunities({ d }: { d: BacklinksData }) {
                         </ExternalLink>
                         <span className="text-xs text-ink-3">{m.domain}</span>
                         {m.verified ? <StatusBadge tone="good">Checked: names you, no link</StatusBadge> : <Badge>Not checked</Badge>}
+                        {m.who === 'owner' && <Badge>Names your founder</Badge>}
                       </div>
-                      {m.context && <p className="mt-1 line-clamp-2 text-xs text-ink-3">...{m.context}...</p>}
+                      {m.context && <p className="mt-1 line-clamp-2 text-xs text-ink-3">&quot;{m.context}&quot;</p>}
+                      <PitchPart pitch={m.pitch} domain={m.domain} type="mention" pageUrl={m.url} />
                     </li>
                   ))}
                 </ul>
               ) : (
                 <EmptyState className="py-8" title="No unlinked mentions found" description="The full check searches news (GDELT), the web and DataForSEO's content index for pages that name you, then reads each page." />
+              )}
+              {(d.report?.mentionsRemoved?.length ?? 0) > 0 && (
+                <p className="mt-2 text-xs text-ink-3">{plural(d.report?.mentionsRemoved?.length ?? 0, 'page')} left out: job boards, spam and link farms.</p>
               )}
               {mentions.some((m) => m.source === 'news') && (
                 <p className="mt-2 text-xs text-ink-3">
@@ -829,6 +835,7 @@ function Opportunities({ d }: { d: BacklinksData }) {
             </TabPanel>
             <TabPanel value="gap">
               <GapTable rows={gap} />
+              {(d.report?.gapSingle ?? 0) > 0 && <p className="mt-2 text-xs text-ink-3">Shown: sites that link to two or more of your competitors and not to you. {plural(d.report?.gapSingle ?? 0, 'site')} linking to only one competitor left out.</p>}
             </TabPanel>
           </Tabs>
         </Card>
@@ -937,7 +944,19 @@ function LinkTable({ rows, empty }: { rows: BacklinkLink[]; empty: string }) {
 type Gap = NonNullable<BacklinksData['report']>['gap'][number];
 function GapTable({ rows }: { rows: Gap[] }) {
   const columns: Column<Gap>[] = [
-    { key: 'domain', header: 'Domain', sortValue: (g) => g.domain, cell: (g) => <ExternalLink href={`https://${g.domain}`} className="font-medium">{g.domain}</ExternalLink> },
+    {
+      key: 'domain',
+      header: 'Domain',
+      sortValue: (g) => g.domain,
+      cell: (g) => (
+        <div className="min-w-[12rem] max-w-[22rem]">
+          <ExternalLink href={`https://${g.domain}`} className="font-medium">{g.domain}</ExternalLink>
+          {g.pageUrl && <p className="truncate text-xs text-ink-3" title={g.pageUrl}>Their page: {urlPath(g.pageUrl)}</p>}
+          {g.refused && !g.pitch?.reason && <p className="text-xs text-ink-3">Not pitched: {g.refused}</p>}
+          <PitchPart pitch={g.pitch} domain={g.domain} type="gap" pageUrl={g.pageUrl} compact />
+        </div>
+      ),
+    },
     { key: 'rank', header: 'Authority', align: 'right', sortValue: (g) => g.rank, cell: (g) => g.rank || '-' },
     { key: 'spam', header: 'Spam', align: 'right', sortValue: (g) => g.spam, cell: (g) => (g.spam >= 50 ? <StatusBadge tone="serious">{g.spam}</StatusBadge> : g.spam) },
     { key: 'linksTo', header: 'Links to', cell: (g) => <Chips items={g.linksTo} max={3} /> },
