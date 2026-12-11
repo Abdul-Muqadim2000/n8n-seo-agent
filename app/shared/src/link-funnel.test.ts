@@ -65,3 +65,14 @@ describe('linkFunnel', () => {
     expect(funnelBlock({ found: 9, qualified: 0, pitch_ready: 0, contacted: 0, replied: 0, won: 0, live: 0 })!.code).toBe('all_left_out');
   });
 });
+
+// R2-APP (R-13): the live stage and the to-do state match the engine
+describe('R-13 live stage and todo state', () => {
+  it('a won row whose own won check is live with a followed link is live, before the ledger has read it', () => {
+    const o: FunnelOutreach[] = [{ prospect_domain: 'won.example', type: 'resource', status: 'contacted', checks_json: JSON.stringify({ won: { state: 'live', rel: '', noindex: false } }) },
+      { prospect_domain: 'nofollow.example', type: 'resource', status: 'contacted', checks_json: JSON.stringify({ won: { state: 'live', rel: 'nofollow' } }) }];
+    const p: LinkStatusProspect[] = o.map((x) => ({ prospect_domain: x.prospect_domain, type: x.type, status: 'won', contacted_at: '2026-12-01', won_at: '2026-12-05', verified_at: '2026-12-05' }));
+    const f = linkFunnel(o, p, [], []);
+    expect(f.total).toMatchObject({ won: 2, live: 1 });
+  });
+});

@@ -14,7 +14,7 @@ export const FUNNEL_LABEL: Record<FunnelStage, string> = {
   found: 'Found', qualified: 'Worth a pitch', pitch_ready: 'Ready for you', contacted: 'Sent', replied: 'Replied', won: 'Link won', live: 'Live and counted',
 };
 
-export interface FunnelOutreach extends LinkStatusOutreach { reason_code?: string | null }
+export interface FunnelOutreach extends LinkStatusOutreach { reason_code?: string | null; checks_json?: string | null }
 export interface FunnelLedgerRow { ref_domain?: string | null; from_url?: string | null; verify?: string | null; rel?: string | null; noindex?: boolean | string | null; status?: string | null }
 export interface FunnelOptions {
   /** the app's own sender state: why nothing can go out (mailbox missing, no name on the mailbox ...) */
@@ -24,7 +24,9 @@ export interface FunnelBlock { stage: FunnelStage; code: string; text: string }
 export interface TacticFunnel { type: string; counts: FunnelCounts; block: FunnelBlock | null }
 /** a step the client does on another site (claim or submit a profile, ask for inclusion through a form): no e-mail involved */
 export interface LinkTodoItem { prospectDomain: string; type: string; reasonCode: 'listing_todo' | 'gap_listing'; url: string; title: string; why: string; steps: string[]; targetUrl: string }
-export interface LinkFunnel { total: FunnelCounts; byType: TacticFunnel[]; block: FunnelBlock | null; todo: number }
+export interface LinkFunnel { total: FunnelCounts; byType: TacticFunnel[]; block: FunnelBlock | null; todo: number;
+  /** R2-APP (R-18): false when the backlink ledger could not be read, so the live column says "not checked" instead of 0 */
+  liveChecked?: boolean }
 
 const s = (v: unknown) => (v == null ? '' : String(v));
 const zero = (): FunnelCounts => ({ found: 0, qualified: 0, pitch_ready: 0, contacted: 0, replied: 0, won: 0, live: 0 });
@@ -56,6 +58,8 @@ export function linkFunnel(
     if (s(p.contacted_at)) contactedKeys.add(k);
     if (s(p.status) === 'replied') { repliedKeys.add(k); contactedKeys.add(k); }
   }
+  // R2-APP (R-13): a won row whose own won check is live with a followed link is live, as in the engine's _lb_funnel.js
+  const ownLive = new Set(outreach.filter((o) => { try { const w = (JSON.parse(s(o.checks_json) || '{}') as { won?: { state?: string; rel?: string; noindex?: unknown } }).won; return !!w && w.state === 'live' && followRel(s(w.rel)) && !bool(w.noindex); } catch { return false; } }).map((o) => keyOf(o.prospect_domain, o.type)));
   const liveSites = new Set(ledger.filter(ledgerLive).map((r) => siteOf(s(r.ref_domain) || s(r.from_url).replace(/^https?:\/\//i, '').split('/')[0] || '')));
   const per = new Map<string, FunnelCounts>();
   let todo = 0;
@@ -73,7 +77,7 @@ export function linkFunnel(
     if (ready) c.pitch_ready++;
     if (contacted) c.contacted++;
     if (replied) c.replied++;
-    if (won) { c.won++; if (liveSites.has(r.site)) c.live++; }
+    if (won) { c.won++; if (liveSites.has(r.site) || ownLive.has(r.key)) c.live++; }
     if (isTodo && !contacted) todo++;
   }
   const byType = [...per.entries()].map(([type, counts]) => ({ type, counts, block: funnelBlock(counts, opts) })).sort((a, b) => b.counts.found - a.counts.found || a.type.localeCompare(b.type));
