@@ -11,7 +11,10 @@ const plans = $('LB Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 const enc = encodeURIComponent; const out = [];
 const add = (p, kind, url, extra = {}) => out.push({ json: { site_id: p ? p.site_id : '', kind, url, ...extra } });
 add(null, 'press', 'https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=' + enc('#journorequest') + '&sort=latest&limit=100');
+// R3-P2 (contract 9): a pitch for one prospect searches nothing new; the shared journalist-request read above stays (one free request, and the
+// fetch node after this one needs an item), LB Assemble leaves its posts alone on such a run
 for (const p of plans) {
+  if (p.only) continue;
   for (const t of p.topics.slice(0, 3)) { const w = t.split(/\s+/).filter(x => x.length > 3).slice(0, 2).join(' '); if (w) add(p, 'press', 'https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=' + enc('journorequest ' + w) + '&sort=latest&limit=50', { topic: t }); }
   if (p.due.resources) for (const t of p.topics.slice(0, 2)) {
     add(p, 'resource_search', 'http://searxng:8080/search?format=json&q=' + enc('"' + t + '" "useful links"'), { topic: t });

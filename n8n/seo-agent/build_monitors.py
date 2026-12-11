@@ -46,6 +46,7 @@ def src(p):   # a Code node source with the shared snippets inlined
     s = s.replace('/*__SITE_TIME__*/', site_time_src())   # 2026-10-19 (SCHEDULING_KEYWORDS_PLAN.md §4.8): the website's calendar and the cycle run (ST), inside _monitor_sites.js or on its own
     s = s.replace('/*__JOB_TITLE__*/', rd('code/_job_title.js').rstrip('\n')).replace('/*__LB_VOICE__*/', rd('code/_lb_voice.js').rstrip('\n')).replace('/*__LB_FUNNEL__*/', rd('code/_lb_funnel.js').rstrip('\n'))   # BL-B (2026-12-10): the Link Builder's facts + signature ({{sender}} slot), after JOBT   # section 189 (F-29): a placeholder job title is never printed
     s = s.replace('/*__LB_DIR__*/', rd('code/_lb_directory.js').rstrip('\n'))   # R2-E1 (2026-12-11): Link Builder-only rules (junk keys R-15, directory evidence contract 7, unproven asset ideas contract 6); never in main (contract 5)
+    s = s.replace('/*__LB_PITCH__*/', rd('code/_lb_pitch.js').rstrip('\n'))   # R3-P2 (2026-12-11): pitch on demand (contract 9), owner-name mentions + mention targets (item 3), the 2+ competitor gap + its pages (item 5); Link Builder / Backlink Monitor only, never main (contract 5)
     s = s.replace('/*__GONE__*/', rd('code/_gone.js').rstrip('\n'))   # RV-1 (2026-10-21): the pages that no longer answer, one message in every report
     s = s.replace('/*__SITE_MODEL__*/', rd('code/_site_model.js').rstrip('\n'))   # G19 (SITE_MODEL_SPEC.md): the one site model, one copy per node that asks for it
     s = s.replace('/*__FIT_GATE__*/', rd('code/_fit_gate.js').rstrip('\n'))   # B-G1 / B-G2 (2026-10-15): the fit gate, on the READ path too (FITR, INVARIANTS rule 2)
@@ -730,6 +731,7 @@ B.code('BL Plan', 'BL_Plan.js', at(12, 1)); B.iff('Any Sites (BL)?', '{{ !$json.
 # DataForSEO (as before + v4.10 link details, anchors, most-linked pages, competitors' new links)
 B.code('BL Requests', 'BL_Requests.js', at(14, 0)); B.dfs_http('Run BL Requests', at(15, 0), batch=4, interval=300, timeout=120000)
 B.code('Gap Requests', 'Gap_Requests.js', at(16, 0)); B.iff('Any Gap?', '{{ !$json.skip }}', at(17, 0)); B.dfs_http('Run Gap Requests', at(18, -1), timeout=120000)
+B.code('Gap Page Requests', 'Gap_Page_Requests.js', at(18, 1)); B.iff('Any Gap Pages?', '{{ !$json.skip }}', at(18, 2)); B.dfs_http('Run Gap Pages', at(18, 3), timeout=120000)   # R3-P2 (item 5): the page that links to a competitor, for the gap sites (quarterly, capped)
 # v4.10 free sources (BACKLINKS_SPEC.md §3): Wikipedia, Hacker News, web search, GDELT news, Bing Webmaster Tools, GA4 referrals
 BOT_UA = 'SEOAgentLinkMonitor/4.10 (' + BRAND + '; backlink monitor; mailto:' + OPS_EMAIL + ')'
 BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'
@@ -791,7 +793,8 @@ def step(code, iff, http, nxt):   # code -> IF -> (http) -> next; the IF's false
     B.link(code, iff); B.link(iff, http, 0); B.link(iff, nxt, 1); B.link(http, nxt)
 B.iff('Any BL Requests?', '{{ !$json.skip }}', at(15, 1))   # v4.10: none on a free-sources-only check
 step('BL Requests', 'Any BL Requests?', 'Run BL Requests', 'Gap Requests')
-step('Gap Requests', 'Any Gap?', 'Run Gap Requests', 'Source Requests')
+step('Gap Requests', 'Any Gap?', 'Run Gap Requests', 'Gap Page Requests')
+step('Gap Page Requests', 'Any Gap Pages?', 'Run Gap Pages', 'Source Requests')   # R3-P2 (item 5)
 step('Source Requests', 'Any Sources?', 'Fetch Sources', 'News Requests')
 step('News Requests', 'Any News?', 'Fetch News', 'Bing Sites')
 step('Bing Sites', 'Any Bing Sites?', 'Fetch Bing Sites', 'Bing Requests')
@@ -824,6 +827,7 @@ B.run_ledger('backlinks', 'BL', 'BL Plan', ['BL Report', 'Save BL Snapshot'], at
 # when the first failed (a failed task is billed 0), and `result()` prices both attempts, each task once.
 B.in200_gate('Run BL Requests', 'the link profile this check is built on', 'pull')
 B.in200_gate('Run Gap Requests', 'the sites linking to competitors but not to you', 'pull')
+B.in200_gate('Run Gap Pages', 'the pages on those sites that link to your competitors', 'pull')   # R3-P2 (item 5)
 B.in200_gate('Run Authority', "the referring sites' authority and spam scores", 'pull')
 B.sticky(f"""## SEO Agent — Backlink Monitor (v4.5; v4.10 every source merged + our own link check — BACKLINKS_SPEC.md)
 **Once a week in each website's own cycle** (job 2; *Manual Run* {CYCLE_ENTRY} plus `light`): a light watch (links lost / new since the last check, spam, the valuable links re-checked on their pages) that e-mails only when an **important link was lost** (two misses in a row) or spam arrived; the website's **monthly cycle** (`monthly: true`) is the full report. On demand: *Manual Run* `{{ domain | site_id, light?, email?, callback_url? }}`; form option "Check my backlinks" / API `mode: backlinks`.
@@ -1139,7 +1143,7 @@ LA = WF('SEOagentLinkBAPI', 'SEO Agent — Link Builder API', 'linkbapi', 120)
 LA.node('Link Builder API', 'n8n-nodes-base.webhook', 2, {'httpMethod': 'POST', 'path': 'seo-link-builder', 'authentication': 'headerAuth', 'responseMode': 'responseNode', 'options': {}}, at(0, 4), webhookId=str(uuid.uuid5(NS, 'linkbapi:webhook')), credentials=API_KEY_CRED)
 LA.code('LB API Validate', 'LB_API_Validate.js', at(1, 4)); LA.iff('LB API OK?', '{{ $json.ok }}', at(2, 4))
 LA.node('Respond LB Accepted', 'n8n-nodes-base.respondToWebhook', 1.1, {'respondWith': 'json', 'responseBody': "={{ JSON.stringify({ ok: true, status: 'accepted', stage: 'link_builder_started', request_id: $json.request_id, domain: $json.domain }) }}", 'options': {'responseCode': 202}}, at(3, 3))
-LA.code('LB Payload', "// The run's input (Manual Run of the Link Builder): only the fields it reads.\nconst v = $('LB API Validate').first().json;\nreturn [{ json: { domain: v.domain, site_id: v.site_id, free_only: v.free_only, callback_url: v.callback_url, email: '', request_id: v.request_id } }];", at(4, 3))
+LA.code('LB Payload', "// The run's input (Manual Run of the Link Builder): only the fields it reads.\nconst v = $('LB API Validate').first().json;\nreturn [{ json: { domain: v.domain, site_id: v.site_id, free_only: v.free_only, callback_url: v.callback_url, email: '', request_id: v.request_id, only: v.only || null } }];", at(4, 3))   # R3-P2 (contract 9): the one prospect of a pitch on demand
 LA.node('Start Link Builder', 'n8n-nodes-base.executeWorkflow', 1.2, {'source': 'database', 'workflowId': {'__rl': True, 'mode': 'id', 'value': 'SEOagentLinkBld1'}, 'mode': 'once', 'options': {'waitForSubWorkflow': False}}, at(5, 3))
 LA.node('Respond LB Bad Request', 'n8n-nodes-base.respondToWebhook', 1.1, {'respondWith': 'json', 'responseBody': '={{ JSON.stringify({ ok: false, error: $json.error }) }}', 'options': {'responseCode': 400}}, at(3, 5))
 # answer first, then start the run (the API entry's order): a sub-workflow started before the webhook answers ran no node (live 2026-10-11, executions 295 / 297)

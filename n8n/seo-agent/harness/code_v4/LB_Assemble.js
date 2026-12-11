@@ -2530,6 +2530,128 @@ const LBD = (() => {
   }
   return { junkKeys, junkHit, platformHost, directory, evidenceOf, ideas, CATALOGUE };
 })();
+// ---- LBP: pitch on demand, unlinked mentions and the backlink gap (round 3 of the backlinks upgrade, 2026-12-11, package R3-P2) ----
+// Inlined (marker LB_PITCH in a block comment, build_monitors.py) into the Link Builder (LB API Validate, LB Plan, LB Page Requests,
+// LB Assemble) and the Backlink Monitor (BL Plan, Source Requests, Verify Links, Gap Page Requests, Parse Backlinks), after LK / OK where
+// those nodes have them. Never in the main workflow (round-2 contract 5): the shared kits are wrapped here, not edited.
+//  1. contract 9 PITCH ON DEMAND: `trigger.only = { prospect_domain, type, page_url, target_url }` asks the Link Builder to read, qualify and
+//     draft ONE prospect (a person pressed "Make a pitch"); the result lands in the review queue, nothing is sent.
+//  2. item 3 unlinked mentions: the owner's own name (the business profile's author when it is a person's name of 2+ words) is searched with
+//     the brand and a topic; job boards, spam and farms leave the mention list itself; the pitch asks for OUR page the mention is about.
+//  3. item 5 backlink gap: a site counts only when it links to 2+ tracked competitors and not to us; the page that links to a competitor is
+//     looked up (one capped paid call per competitor, quarterly) so the pitch is never refused as "only their homepage".
+const LBP = (() => {
+  const low = (x) => String(x || '').toLowerCase().trim();
+  const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+  const TYPE = /^[a-z][a-z_]{1,23}$/;
+  const http = (u) => /^https?:\/\/[^\s"<>]+$/i.test(String(u || '').trim()) ? String(u).trim().slice(0, 500) : '';
+  const normD = (x) => low(x).replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, '').replace(/\.$/, '');
+  // ---- 1. contract 9: the one prospect a person asked a pitch for (null when the run is a normal one) ----
+  function onlyOf(t) {
+    let o = t && t.only; if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { o = null; } }
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+    const prospect_domain = normD(o.prospect_domain || o.prospectDomain); const type = low(o.type);
+    if (!DOMAIN.test(prospect_domain) || !TYPE.test(type)) return null;
+    return { prospect_domain, type, page_url: http(o.page_url || o.pageUrl), target_url: http(o.target_url || o.targetUrl) };
+  }
+  // the reason an `only` request is refused before the run starts ('' = fine): the API answers 400 with it
+  function onlyError(o) {
+    if (o == null || o === '') return '';
+    let x = o; if (typeof x === 'string') { try { x = JSON.parse(x); } catch (e) { return 'only must be an object'; } }
+    if (typeof x !== 'object' || Array.isArray(x)) return 'only must be an object';
+    if (!DOMAIN.test(normD(x.prospect_domain || x.prospectDomain))) return 'only.prospect_domain must be a domain';
+    if (!TYPE.test(low(x.type))) return 'only.type is not a pitch type';
+    for (const k of ['page_url', 'target_url']) if (x[k] && !http(x[k])) return 'only.' + k + ' must be an http(s) URL';
+    return '';
+  }
+  // ---- 2. the owner's name: a person's name of two words or more, never a team, a role or the business itself ----
+  const NOT_PERSON = /\b(team|staff|editorial|editor|editors|admin|administrator|support|sales|marketing|company|ltd|llc|inc|fzco|fze|fz|group|technical|department|desk|office|official|founder|ceo|owner|manager|the)\b/i;
+  function ownerName(author, brand) {
+    const n = String(author || '').replace(/\s+/g, ' ').trim();
+    const words = n.split(' ').filter(Boolean);
+    if (words.length < 2 || words.length > 4 || n.length > 60 || NOT_PERSON.test(n) || /[@\d&\/|]/.test(n)) return '';
+    if (!words.every(w => /^[\p{L}][\p{L}'.-]*$/u.test(w))) return '';
+    const b = low(brand).replace(/[^a-z0-9]+/g, ''); if (b && low(n).replace(/[^a-z0-9]+/g, '') === b) return '';
+    return n;
+  }
+  const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // the regex source a page is searched with (the same shape as the brand regexes BL Plan builds: words joined by any whitespace)
+  const ownerRe = (name) => name ? String(name).trim().split(/\s+/).map(esc).join('\\s+') : '';
+  // the free web searches for the owner: with the business name (or the domain) and with the site's first topic
+  function ownerQueries(owner, brand, topic, domain) {
+    if (!owner) return [];
+    const q = ['"' + owner + '" "' + String(brand || domain || '').replace(/"/g, '') + '"'];
+    const t = String(topic || '').replace(/"/g, '').trim(); if (t) q.push('"' + owner + '" ' + t);
+    return [...new Set(q)].map(x => x + (domain ? ' -site:' + domain : ''));
+  }
+  // a page that names the owner is a mention of the business only when it also carries the business name or a topic word near it:
+  // a common name alone ("Ali Khan") is somebody else as often as not
+  function ownerMention(text, owner, ctx = {}) {
+    const re = owner ? new RegExp(ownerRe(owner), 'i') : null; const t = String(text || '');
+    if (!re) return null; const at = t.search(re); if (at < 0) return null;
+    const near = t.slice(Math.max(0, at - 600), at + 600);
+    const brandHit = (ctx.brand_res || []).some(s => { try { return new RegExp(s, 'i').test(near); } catch (e) { return false; } });
+    const stems = (ctx.topics || []).flatMap(x => String(x).toLowerCase().split(/[^a-z0-9]+/)).filter(w => w.length >= 5 && !/^(services?|solutions?|company|companies|software|business)$/.test(w));
+    const topicHit = stems.some(w => near.toLowerCase().includes(w));
+    if (!brandHit && !topicHit) return null;
+    return { at, context: t.slice(Math.max(0, at - 160), at + 200), by: brandHit ? 'owner_brand' : 'owner_topic' };
+  }
+  // ---- job boards, spam and farms never stay on the mention list (item 3: "skip job boards and spam") ----
+  // m: { domain, url, title }; ctx: { junk: Set of ref_domains our own link data labels spam / scraper, farms: the footprint map of our own ledger }
+  function mentionJunk(m, ctx = {}) {
+    const d = normD(m.domain || LK.hostOf(m.url));
+    if (!d) return 'no address';
+    if (ctx.junk && (ctx.junk.has(d) || ctx.junk.has(LK.refKey(d)))) return 'a link-farm, scraper or spam site in your own link data';
+    const k = LK.refKey(d);
+    if (ctx.farms && ctx.farms.has && (ctx.farms.has(k) || ctx.farms.has(d))) return 'a link-farm or spam page';
+    if (LK.isScraper(d) || LK.isAutoReport(d, { from_url: m.url || '' })) return 'an automatic report page';
+    if (LK.isJobBoard(m.url || d, m.title || '')) return 'a job listing';
+    if (LK.SPAM_RE && LK.SPAM_RE.test(String(m.title || '') + ' ' + String(m.url || ''))) return 'a page that sells links';
+    return '';
+  }
+  // ---- the page of ours a mention is about (item 3): by the words around the mention, a 40% topic match, else the homepage ----
+  // fitFn(a, b) -> 0..1 (OK.fit with the run's IDF); pages: LB Plan's pages ({ url, title, keyword, kind })
+  const MENTION_FIT = 0.4;
+  function mentionTarget(context, pages, fitFn, home) {
+    const probe = String(context || '').replace(/\s+/g, ' ').trim();
+    const inner = (pages || []).filter(x => x && x.url && x.kind !== 'home');
+    let best = null;
+    if (probe) for (const x of inner) { const f = fitFn(probe, [x.title, x.keyword, String(x.url).replace(/^https?:\/\/[^\/]+/, '').replace(/[\/_.-]+/g, ' ')].join(' ')); if (!best || f > best.f) best = { x, f }; }
+    if (best && best.f >= MENTION_FIT) return { url: best.x.url, title: best.x.title || '', fit: Math.round(100 * best.f) / 100, home: false, reason: 'their mention is about what this page covers (topic match ' + Math.round(best.f * 100) + '%)' };
+    return { url: home, title: '', fit: best ? Math.round(100 * best.f) / 100 : 0, home: true, reason: 'their mention names the business, and no single page of yours matches it closely: the homepage' };
+  }
+  // ---- 3. the backlink gap ----
+  const GAP_MIN = 2, GAP_MAX_COMPETITORS = 5, GAP_PAGE_DOMAINS = 30, GAP_PAGE_CALLS = 5;
+  const gapKeep = (g) => !!g && Array.isArray(g.links_to) && new Set(g.links_to.map(low).filter(Boolean)).size >= GAP_MIN;
+  // the competitors one gap call compares (declared / chosen first, then the ones the last full report kept), up to 5
+  const gapCompetitors = (declared, kept, own) => [...new Set([...(declared || []), ...(kept || [])].map(normD).filter(d => d && d !== normD(own)))].slice(0, GAP_MAX_COMPETITORS);
+  // which competitor each gap domain is looked up under: as few calls as possible (the competitor with the most uncovered domains first)
+  function gapPagePlan(gap) {
+    const want = (gap || []).filter(gapKeep).slice(0, GAP_PAGE_DOMAINS);
+    const left = new Set(want.map(g => g.domain)); const calls = [];
+    while (left.size && calls.length < GAP_PAGE_CALLS) {
+      const tally = new Map(); for (const g of want) if (left.has(g.domain)) for (const c of g.links_to) tally.set(c, (tally.get(c) || 0) + 1);
+      const top = [...tally.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))[0]; if (!top) break;
+      const doms = want.filter(g => left.has(g.domain) && g.links_to.includes(top[0])).map(g => g.domain);
+      for (const d of doms) left.delete(d); calls.push({ competitor: top[0], domains: doms });
+    }
+    return calls;
+  }
+  // one DataForSEO request: the pages of those domains that link to the competitor (one per domain, the strongest first)
+  const gapPageBody = (competitor, domains) => [{ target: competitor, mode: 'one_per_domain', backlinks_status_type: 'live', include_subdomains: true,
+    filters: [['domain_from', 'in', domains.slice(0, GAP_PAGE_DOMAINS)], 'and', ['is_broken', '=', false]], order_by: ['domain_from_rank,desc'], limit: Math.min(100, Math.max(10, domains.length * 2)) }];
+  // the answers -> Map(gap domain -> { url, competitor, anchor, title })
+  function gapPagesOf(pairs) {
+    const m = new Map();
+    for (const { req, res } of pairs || []) {
+      const items = ((((res || {}).tasks || [])[0] || {}).result || []).flatMap(r => (r || {}).items || []);
+      for (const it of items) { const d = LK.refKey(normD(it.domain_from)); const u = http(it.url_from); if (!d || !u || m.has(d)) continue;
+        m.set(d, { url: u, competitor: String(req.competitor || ''), anchor: String(it.anchor || '').slice(0, 120), title: String(it.page_from_title || '').slice(0, 160) }); }
+    }
+    return m;
+  }
+  return { onlyOf, onlyError, ownerName, ownerRe, ownerQueries, ownerMention, mentionJunk, mentionTarget, MENTION_FIT, GAP_MIN, GAP_MAX_COMPETITORS, GAP_PAGE_CALLS, GAP_PAGE_DOMAINS, gapKeep, gapCompetitors, gapPagePlan, gapPageBody, gapPagesOf, normD };
+})();
 // ---- the "links you can add yourself" checklist (v4.13, LINK_BUILDER_SPEC.md §4; inlined by the build) ----
 // Research 2026-10-10 (fetched profiles, platform docs): most big directories block automated checks (G2 DataDome, Capterra, Clutch, TrustRadius,
 // Product Hunt, Crunchbase → 403 / challenge), so detection uses what can be seen: the site's own and its competitors' links and sameAs to
@@ -2899,7 +3021,10 @@ for (const p of plans) {
   const sid = p.site_id; const comp = p.competitors.map(c => LK.regDomain(c));
   const airOn = airOnOf(sid, p.domain);   // AIR P6: false for every website that is not `on` (today's path)
   const myLedger = ledger.filter(l => l.site_id === sid); const linking = new Set(myLedger.filter(l => l.status !== 'lost').map(l => l.ref_domain));
-  const myProspects = prospects.filter(x => x.site_id === sid); const myOutreach = outreach.filter(o => o.site_id === sid);
+  // R3-P2 (contract 9, PITCH ON DEMAND): a run for ONE prospect reads, judges and drafts that site only; every stored-row pass below (re-judging,
+  // healing, to-dos) sees that site's rows only, so a pitch run never rewrites anything else
+  const only = p.only || null; const onlyMine = (x) => !only || LK.sameSite(x.prospect_domain, only.prospect_domain);
+  const myProspects = prospects.filter(x => x.site_id === sid && onlyMine(x)); const myOutreach = outreach.filter(o => o.site_id === sid && onlyMine(o));
   // BL-B (2026-12-10, research 2D / P2-12): a site our own link data labels spam, scraper or link farm is never a prospect (devaicon's ledger is
   // 99% such rows: 774 scraper + 554 spam). The reason names a link farm, so its code is sells_links and it is a website-level verdict.
   const junkFarms = LK.footprints(myLedger, { domain: p.domain, brands: p.brand_names || [] });
@@ -2930,7 +3055,7 @@ for (const p of plans) {
     status: 'new', first_seen: iso, last_seen: iso, won_at: '', outreach_subject: '', outreach_body: '', note: '', score: o.score || 0, origin: o.origin || 'link_builder', contact_email: (o.contacts || [])[0] ? o.contacts[0].email : '', contact_url: (o.contacts || [])[0] ? o.contacts[0].source_url || '' : '',
     contacted_at: '', followup_step: 0, followup_subject: '', followup_body: '', verified_at: '', drafted_at: '', retired_at: '' });   // CR17-F: a new prospect is not retired   // the Link Builder's own sequence lives in seo_link_outreach; this row never carries a draft
   // ---- 1. journalist requests (Bluesky #journorequest): recent, on our topics, deadline not obviously past ----
-  const press = [...posts.values()].filter(x => (!x.site_id || x.site_id === sid) && (now.getTime() - new Date(x.at).getTime()) / 864e5 <= 10)
+  const press = [...posts.values()].filter(x => !only && (!x.site_id || x.site_id === sid) && (now.getTime() - new Date(x.at).getTime()) / 864e5 <= 10)
     .map(x => ({ ...x, f: OK.fit(x.text, topicText + ' ' + p.topics.join(' '), df, docs.length) })).filter(x => x.f >= 0.34).sort((a, b) => b.f - a.f).slice(0, 3);
   for (const x of press) { if (myOutreach.some(o => o.type === 'press' && o.page_url === x.url)) continue;
     const em = (String(x.text).match(/[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/i) || [])[0];
@@ -2981,7 +3106,9 @@ for (const p of plans) {
     const html = htmlOf(x); const st = statusOf(x); const e = errOf(x);
     const o = { prospect_domain: r.prospect_domain, type: r.type, page_url: r.url, score: Number(stored.score) || 0, checks: {}, country: OK.countryOf(r.prospect_domain) };
     const isNew = !stored.prospect_domain;
-    if (linking.has(LK.refKey(r.prospect_domain))) continue;   // already links to us (the Backlink Monitor marks it won)
+    if (linking.has(LK.refKey(r.prospect_domain)) && !(r.only && r.type === 'lost')) {   // already links to us (the Backlink Monitor marks it won)
+      if (r.only) outreach_rows.push(base({ ...o, status: 'not_fit', fit_reason: 'this site already links to you: there is nothing to ask', reason_code: 'already_linked', page_title: r.title || '', checks: { reasons: ['already links to you'], only: true } }));   // R3-P2: the person who asked gets the reason
+      continue; }
     let reasons = [];
     if (OK.isGov(r.prospect_domain)) reasons.push('government site: you get on its lists by applying or being accredited, not by a pitch (see the listings checklist)');
     if ((!html && e) || st === 404 || st === 410) reasons.push(st ? 'their page answers ' + st : 'their site does not answer');
@@ -3000,7 +3127,9 @@ for (const p of plans) {
     const dead = (deadBy.get(r.prospect_domain) || []).filter(d => !LK.sameSite(LK.hostOf(d.url), p.domain));
     if (dead.length && !o.checks.dead) { o.checks.dead = dead[0]; if (['resource', 'gap', 'comp_new'].includes(r.type) && !evidence) { evidence = 'Dead link on their page: "' + (dead[0].anchor || dead[0].url) + '" → ' + dead[0].url + ' (' + dead[0].status + ')'; o.checks.angle = 'broken'; } }   // on a list or a mention the ask stays "add us"
     if (!evidence && r.type === 'mention' && t) { const bn = OK.brandIn(t, p.brand_names, p.domain); const i = bn ? t.search(OK.nameRe(bn)) : -1;   // TR28-G M31: a short name (Tech&) never names you alone
-      if (i < 0 && !blocked) reasons.push('the page does not name you: only a phrase like your name, or a scan error, matched'); if (i >= 0) evidence = 'They name you: "…' + t.slice(Math.max(0, i - 140), i + 160).trim() + '…"'; }
+      const om = i < 0 ? LBP.ownerMention(t, p.owner_name, { brand_res: (p.brand_names || []).map(b => OK.nameRe(b).source), topics: [...(p.topics || []), ...(p.services || [])] }) : null;   // R3-P2 (item 3): the owner named by name, with the business or a topic beside it
+      if (i < 0 && !om && !blocked) reasons.push('the page does not name you: only a phrase like your name, or a scan error, matched'); if (i >= 0) evidence = 'They name you: "…' + t.slice(Math.max(0, i - 140), i + 160).trim() + '…"';
+      if (om) { evidence = 'They name ' + p.owner_name + ': "…' + om.context.trim() + '…"'; o.checks.mention_by = om.by; } o.checks.mention_context = i >= 0 ? t.slice(Math.max(0, i - 300), i + 300) : om ? om.context : ''; }
     if (!evidence && t) { const named = comp.filter(c => t.toLowerCase().includes(c.split('.')[0])); const sent = t.split(/(?<=[.!?])\s+/).find(s => s.length > 40 && s.length < 400 && OK.proseQuote(s) && OK.fit(s, topicText, df, docs.length) >= 0.3);   // TR28-G L22: never a menu
       evidence = [named.length ? 'Names ' + named.join(', ') : '', sent ? '"' + sent.trim().slice(0, 300) + '"' : ''].filter(Boolean).join(' — '); o.checks.competitors_named = named; }
     if (!evidence) evidence = stored.detail || '';
@@ -3034,6 +3163,13 @@ for (const p of plans) {
     const toCanon = (u) => { const hit = (p.pages || []).find(x => pathKey(x.url) === pathKey(u)); return hit ? hit.url : u; };   // D13 / D15: the page we ask them to link to is the one on our canonical host, not the host an old ledger row stored
     const tg = OK.pickTarget({ type: r.type === 'ai_source' && /list|best|top/i.test(o.page_title) ? 'ai_list' : (o.checks.angle === 'broken' ? 'broken' : r.type), text: o.page_title + ' ' + evidence, topics: p.topics.slice(0, 2).join(' '), dead_text: o.checks.dead ? [o.checks.dead.anchor, String(o.checks.dead.url).replace(/[\/_.-]+/g, ' ')].join(' ') : '', to_url: lostRow ? toCanon(lostRow.to_url) : '' }, p.pages, df, docs.length, p.home, brandText, p.domain);
     o.target_url = tg.url; o.target_reason = tg.reason; o.anchor_hint = tg.anchor; o.anchor_text = tg.anchor_text || '';
+    // R3-P2 (item 3): a mention asks for OUR page it is about (the words around it, a 40% topic match), else the homepage; the link text stays the brand
+    if (r.type === 'mention' && t) { const mt = LBP.mentionTarget(o.checks.mention_context || evidence, p.pages, (a, b) => OK.fit(a, b, df, docs.length), p.home);
+      const pg = (p.pages || []).find(x => x.url === mt.url) || { url: mt.url, title: mt.title }; const a = OK.anchorText('brand', pg, brandText, p.domain);
+      o.target_url = mt.url; o.target_reason = mt.reason; o.anchor_hint = a.kind; o.anchor_text = a.text; o.checks.mention_fit = mt.fit; }
+    // R3-P2 (contract 9): the page of ours the person chose, when it is one of our pages
+    if (r.only && only && only.target_url) { const pg = (p.pages || []).find(x => pathKey(x.url) === pathKey(only.target_url));
+      if (pg) { const a = OK.anchorText(o.anchor_hint && o.anchor_hint !== 'as before' ? o.anchor_hint : 'brand', pg, brandText, p.domain); o.target_url = pg.url; o.target_reason = 'the page you chose'; o.anchor_hint = a.kind; o.anchor_text = a.text; tg.hold = ''; } }
     // CR17-E (195): the topic floor for "link to our page" pitches is 40% of the site's topics or one of its services (a list page asks
     // "add us", so it keeps no floor); a dead-link pitch keeps 15%
     const floor = r.type === 'broken' ? 0.15 : (OK.TOPIC_FLOOR_TYPES.has(r.type) && !(r.type === 'ai_source' && OK.isRoundup({ title: o.page_title, url: r.url }))) ? OK.TOPIC_FLOOR : 0;
@@ -3515,7 +3651,11 @@ for (const p of plans) {
   const stillOld = (k) => requeued.has(k) || !(myOutreach.find(o => o.prospect_domain + '|' + o.type === k) || {}).sequence_json;
   const jobs = p.free_only ? [] : readyOrdered.filter(o => stillOld(o.prospect_domain + '|' + o.type)).slice(0, p.budget).map(({ rankv, ...o }) => o);
   out.push({ json: { site_id: sid, domain: p.domain, email: p.email, callback_url: p.callback_url, request_id: p.request_id, on_demand: p.on_demand, free_only: p.free_only, checked_at: iso,
-    outreach_rows, prospect_rows, listing_rows, impact_rows, jobs, fixes, regated, facts_key: fkNow,
+    outreach_rows, prospect_rows, listing_rows, impact_rows: only ? [] : impact_rows, jobs, fixes, regated, facts_key: fkNow, only,
+    // R3-P2 (contract 9): what became of the one prospect a person asked a pitch for (the row itself is what the app shows)
+    pitch: only ? (() => { const k = (o) => LK.sameSite(o.prospect_domain, only.prospect_domain) && o.type === only.type; const row = finalRows().find(k) || null; const was = outreach.find(o => o.site_id === sid && k(o)) || {};
+      const state = jobs.some(k) ? 'to_draft' : row && !outreach_rows.some(k) && (row.sequence_json || IN_TALKS.has(String(row.status || ''))) ? 'exists' : row ? String(row.status || '') : 'not_read';
+      return { prospect_domain: only.prospect_domain, type: only.type, state, reason: row && state !== 'to_draft' ? String(row.fit_reason || '').slice(0, 300) : '', target_url: row ? String(row.target_url || '') : '', had_draft: !!was.sequence_json }; })() : null,
     // BL-B (contract 3): what the report's funnel counts - every row of the site after this run's verdicts (the gates above ran on them), the
     // prospects' own statuses, and the referring sites our own check found live (rel follow, no noindex); LB Report puts the writer's rows on top
     funnel_base: { rows: finalRows().map(o => ({ prospect_domain: o.prospect_domain, type: o.type, status: o.status, reason_code: o.reason_code || '', fit_reason: String(o.fit_reason || '').slice(0, 300), checks_json: (() => { const c = jlq(o.checks_json, {}); return JSON.stringify({ won: c.won || undefined, todo: c.todo || undefined }); })(), page_url: o.page_url || '' })),

@@ -12,6 +12,7 @@
 /*__COUNTRIES__*/
 /*__SITE_MODEL__*/
 /*__RIVALS__*/
+/*__LB_PITCH__*/
 const CONFIG = { max_sites_per_run: 15, first_lookback_days: 30, gap_every_days: 85, bing: __BING_ENABLED__ };   // v4.6: the link gap changes slowly: refreshed quarterly; bing: set at build time when SEO_BING_WEBMASTER_API_KEY is in n8n/.env
 const { list, on_demand, want, total, cycle, cycle_why } = monitorSites('backlinks');   // `trigger` comes from the shared snippet
 if (!list.length) return [{ json: { nothing_to_do: true, cycle, reason: cycle ? (cycle_why || 'nothing to run for this cycle') : on_demand ? 'no site matches "' + want + '"' : (total ? 'the backlink monitor is switched off for every site' : 'no sites yet (register one through "Track my site" or plan a keyword ladder)') } }];
@@ -65,6 +66,11 @@ return list.slice(0, CONFIG.max_sites_per_run).map(s => {
   const site_model = SM.stored(s) || { domain: s.domain, canonical_host: s.domain };
   return { json: { site_id: s.site_id, domain: s.domain, canonical_host: site_model.canonical_host || s.domain, country: s.country || c.name || '', country_name: c.name || s.country || '', country_iso: c.iso, location_code: Number(s.location_code) || 2840, language_code: s.language_code || 'en', email: s.email || '', callback_url: s.callback_url || '', request_id: s.request_id || '',
     on_demand, adhoc: !!s.adhoc, free_only, mode, since, since_full, stored_timeseries, gap_due, stored_gap, competitors, ai_rivals, accreditation: SM.facts(site_model).accreditation,   /* P34-1: an accredited-provider list is never pitched without the accreditation on file */ need_competitors: mode === 'full' && !competitors.length && !/^(true|1|yes|on)$/i.test(String(trigger.free_only ?? '')), business_name: s.business_name || '', brand_names: brand, assets,
+    // R3-P2 (item 5): the one gap call compares every tracked competitor (up to 5: declared first, then the ones the last full report kept);
+    // item 3: the owner's own name (the profile's author, a person's name of 2+ words), searched with the business name and the first topic
+    gap_competitors: LBP.gapCompetitors(s.settings.competitors, kept, s.domain), owner_name: LBP.ownerName(s.profile.author_name, bn || s.domain.split('.')[0]),
+    owner_res: (() => { const o = LBP.ownerName(s.profile.author_name, bn || s.domain.split('.')[0]); return o ? [LBP.ownerRe(o)] : []; })(),
+    owner_queries: LBP.ownerQueries(LBP.ownerName(s.profile.author_name, bn || s.domain.split('.')[0]), distinctive ? bn : '', topics[0] || '', s.domain),
     brand_query, brand_res, label, topics, ga4_property_id: String(s.ga4_property_id || '').replace(/^properties\//, ''), gsc_property: s.gsc_property || '', bing: CONFIG.bing, link_builder: !!(s.settings || {}).link_builder, import_info,
     ledger_size: myLedger.length, ledger_live: myLedger.filter(x => x.status !== 'lost').length,
     previous: last ? { checked_at: last.checked_at, mode: last.mode, rank: Number(last.rank) || 0, backlinks: Number(last.backlinks) || 0, referring_domains: Number(last.referring_domains) || 0, spam_score: Number(last.spam_score) || 0, broken_backlinks: Number(last.broken_backlinks) || 0,

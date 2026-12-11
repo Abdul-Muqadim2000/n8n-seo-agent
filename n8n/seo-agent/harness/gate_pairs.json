@@ -116,6 +116,7 @@
    "read": "LK.footprints",
    "readers": {
     "SEO Agent \u2014 Backlink Monitor / BL Plan": false,
+    "SEO Agent \u2014 Backlink Monitor / Gap Page Requests": true,
     "SEO Agent \u2014 Backlink Monitor / Ledger Rows": false,
     "SEO Agent \u2014 Backlink Monitor / Link Merge": true,
     "SEO Agent \u2014 Link Builder / LB Assemble": true,
@@ -126,6 +127,7 @@
    "why": "a link-farm or scraper page already in the ledger is read back as one of the best links (D3)",
    "write": "LK.footprints",
    "writers": [
+    "SEO Agent \u2014 Backlink Monitor / Gap Page Requests",
     "SEO Agent \u2014 Backlink Monitor / Link Merge",
     "SEO Agent \u2014 Backlink Monitor / Parse Backlinks"
    ]

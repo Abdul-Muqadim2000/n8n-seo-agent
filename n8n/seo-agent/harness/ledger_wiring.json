@@ -1085,7 +1085,7 @@
      "node": "Outreach Sequence Writer",
      "ref": "$('Any LB Writing?').item.json",
      "streaming": true,
-     "template_chars": 7039,
+     "template_chars": 7261,
      "think_model": "seen"
     }
    ],
