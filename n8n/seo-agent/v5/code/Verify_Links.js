@@ -4,6 +4,7 @@
 // competitors it names or links, and whether it names you. Own pages: their status (a linked page that answers 404 loses its links).
 // Rendered copies (Jina) replace a blocked / JavaScript-only fetch. One item per fetched page.
 /*__LINK_KIT__*/
+/*__LB_PITCH__*/
 const reqs = $('Verify Requests').all().map(i => i.json); let resps = []; try { resps = $('Fetch Linking Pages').all().map(i => i.json || {}); } catch (e) {}
 // BL-C: a same-site redirect was read once more (*Link Hop Requests* / *Fetch Link Hops*): that answer stands for the page
 let hreqs = [], hresps = []; try { hreqs = $('Link Hop Requests').all().map(i => i.json).filter(h => !h.skip); hresps = $('Fetch Link Hops').all().map(i => i.json || {}); } catch (e) {}
@@ -18,7 +19,11 @@ reqs.forEach((r, i) => {
   if (rendered.has(i)) { page = rendered.get(i); via = 'render'; }
   const base = { site_id: r.site_id, domain: r.domain, purpose: r.purpose, ref_domain: r.ref_domain, url: r.url, why: r.why || '', source: r.source || '', via, checked_at: p.checked_at || new Date().toISOString() };
   if (r.purpose === 'target') { const st = Number(page.statusCode) || 0; out.push({ json: { ...base, status: st, broken: st === 404 || st === 410 || (!st && !!page.error), referring: r.referring || 0 } }); return; }
-  if (r.purpose === 'mention') { const res = LK.mention(page, r.domain, (p.brand_res || []).map(s => new RegExp(s, 'i')), r.url); out.push({ json: { ...base, ...res, title: res.title || r.title || '', date: r.date || '' } }); return; }
+  if (r.purpose === 'mention') { const res = LK.mention(page, r.domain, (p.brand_res || []).map(s => new RegExp(s, 'i')), r.url);
+    // R3-P2 (item 3): a page that names the owner (with the business name or a topic beside it) mentions the business too
+    if (!res.named && res.verify === 'missing' && p.owner_name) { const om = LBP.ownerMention(LK.text(String(page.body ?? page.data ?? '')), p.owner_name, { brand_res: p.brand_res || [], topics: p.topics || [] });
+      if (om) Object.assign(res, { named: true, context: om.context, who: 'owner', by: om.by }); }
+    out.push({ json: { ...base, ...res, title: res.title || r.title || '', date: r.date || '' } }); return; }
   if (r.purpose === 'list') {
     const html = String(page.body ?? page.data ?? ''); const v = LK.verify(page, r.domain, { url: r.url }); const t = LK.text(html).toLowerCase();
     const comps = (p.competitors || []).filter(c => LK.linksTo(html, c).length || (c.split('.')[0].length >= 5 && t.includes(c.split('.')[0].toLowerCase())));

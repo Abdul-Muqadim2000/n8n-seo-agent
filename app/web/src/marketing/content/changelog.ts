@@ -35,7 +35,7 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 export const changelog: ChangelogEntry[] = [
   {
     date: '2026-12-11',
-    version: '4.26',
+    version: '4.27',
     title: 'Brand links and journalist requests with deadlines',
     summary:
       'Your profiles on platforms people and AI assistants read are now their own group, Brand links, and journalist requests on your topics show their deadline with a countdown.',
@@ -46,9 +46,23 @@ export const changelog: ChangelogEntry[] = [
       'Press I\'m listed and give the profile address: we read it every week and mark it linked once it links to your website. The share of AI answers that name you is noted before the profile and four weeks after it linked.',
       'Journalist requests on your topics show the deadline as a date and a countdown, past deadlines are dropped, and a new request raises an alert. Choose the topics in the Link building settings.',
       'A request on Bluesky with no e-mail gets a short reply drafted in your name. You copy it and post it yourself; nothing is posted for you.',
-      'Pitches and profile texts wait while your business profile disagrees with itself, with the one step to fix it.',
+      'While your business profile disagrees with itself, your profile texts, listings that show your address and pitches that quote your address or phone wait, with the one step to fix it. Other pitches go on as usual.',
     ],
     features: ['link-building'],
+  },
+  {
+    date: '2026-12-11',
+    version: '4.26',
+    title: 'Pass the value of your links to the pages that sell',
+    summary:
+      'The Backlinks page shows the pages other websites link to, and suggests links from them to your service pages, each with the link text and a sentence to add.',
+    highlights: [
+      'Pages your links land on: your pages ranked by the real websites that link to them, counting only live links we found on their pages, without link farms and without your home page.',
+      'For the top pages, 3 to 5 suggested links to the pages that sell, on the same subject, each with plain link text and a short sentence you can copy.',
+      'Each page is also a step in Recommendations, ticked off once our own check finds one of the suggested links on it.',
+      'When a new page is written, the list of pages to link to it from now starts with your pages that other websites link to.',
+    ],
+    features: ['backlinks'],
   },
   {
     date: '2026-12-10',
@@ -64,6 +78,9 @@ export const changelog: ChangelogEntry[] = [
       'Directories and top company lists that name your competitors become steps you can do yourself, free listings only.',
       'Every real link to your site is checked on its page at least once every four weeks, and the backlinks report counts the brand mentions found in the last 30 days.',
       'When no competitor page proves what kind of page earns links in your market, ideas from your own services are shown and marked as not yet proven.',
+      'Make a pitch: any unlinked mention or link gap site on the Backlinks page gets a pitch on request. We read their page and write the pitch for your review; nothing is sent until you approve it.',
+      'Unlinked mentions also find pages that name your founder, leave out job boards, spam and link farms, and the pitch asks for a link to the page of yours the mention is about. Each row shows their page, the sentence, the opening lines of the pitch and an Approve button.',
+      'The link gap lists only sites that link to two or more of your competitors and not to you, with the page that links to them, and says why a site was not pitched.',
     ],
     features: ['link-building', 'backlinks'],
   },

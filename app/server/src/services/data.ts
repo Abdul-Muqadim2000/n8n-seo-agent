@@ -190,7 +190,7 @@ import {
   engineAlertsOf,
   sinceReport,
 } from '@seo/shared';
-import { aiAnswerNamesYou, fixPlurals } from '@seo/shared';   // TR28-E (H10): one names-you rule
+import { aiAnswerNamesYou, backlinkPitchOf, backlinkedPagesOfSnapshots, fixPlurals } from '@seo/shared';   // TR28-E (H10): one names-you rule
 import { redirectsToAdd } from '@seo/shared';   // R3-P1 (item 2): the one "Redirects to add" list
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
@@ -2119,6 +2119,7 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
           compNew: arr(values.comp_new).map((c) => ({ domain: s(c.domain), competitor: s(c.competitor), url: s(c.url), firstSeen: s(c.first_seen), domainRank: n(c.domain_rank), title: s(c.title) })),
           lists: arr(values.lists).map((l) => ({ domain: s(l.domain), url: s(l.url), title: s(l.title), topic: s(l.topic), competitors: arr<string>(l.competitors).map(String), named: b(l.named), linked: b(l.linked) })),
           linkAlerts: arr(safeJson(last.link_alerts_json, [])).map(toLinkAlert).filter((a) => a.domain && a.change),
+          internal: backlinkedPagesOfSnapshots(snaps),
         }
       : null,
     refs: refs.map(toRef).sort((a, c) => c.seoValue - a.seoValue || c.referralValue - a.referralValue),
@@ -2172,11 +2173,16 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
           receivedAt: report!.report.receivedAt,
           // BL-C: a link alert keeps the site, the page and the change
           alerts: arr(rp.alerts).map((a) => ({ level: s(a.level), text: s(a.text), ...(s(a.domain) && s(a.change) ? { domain: s(a.domain), url: s(a.url), change: s(a.change) } : {}) })),
-          gap: arr(rp.gap).map((g) => ({ domain: s(g.domain), rank: n(g.rank), spam: n(g.spam), linksTo: arr<string>(g.links_to).map(String), backlinks: n(g.backlinks), source: s(g.source) || 'dfs', ccRank: nn(g.cc_rank) })),
+          // R3-P2 (item 5): the competitors each site links to, the page that links to one of them, why it will not be pitched, the pitch itself
+          gap: arr(rp.gap).map((g) => ({ domain: s(g.domain), rank: n(g.rank), spam: n(g.spam), linksTo: arr<string>(g.links_to).map(String), backlinks: n(g.backlinks), source: s(g.source) || 'dfs', ccRank: nn(g.cc_rank),
+            ...(s(g.page_url) ? { pageUrl: s(g.page_url) } : {}), refused: s(g.refused) || (b(g.off_topic) ? s(g.topic_reason) || 'Off topic for you.' : s(g.no_pitch)), pitch: backlinkPitchOf(linkRows, outreach, s(g.domain), 'gap') })),
+          ...(rp.gap_single != null ? { gapSingle: n(rp.gap_single) } : {}),
           spammy: arr(rp.spammy).map(toLink),
           disavowFileId: fileId('disavow'),
           prospectsCsvFileId: fileId('prospects'),
-          mentions: arr(rp.mentions).map((m) => ({ domain: s(m.domain), url: s(m.url), title: s(m.title), source: s(m.source), verified: b(m.verified), context: s(m.context) })),
+          // R3-P2 (item 3): who is named (the business or its owner), the pitch written for the mention or "Make a pitch"; removed pages listed apart
+          mentions: arr(rp.mentions).map((m) => ({ domain: s(m.domain), url: s(m.url), title: s(m.title), source: s(m.source), verified: b(m.verified), context: s(m.context), who: s(m.who) === 'owner' ? 'owner' as const : 'brand' as const, pitch: backlinkPitchOf(linkRows, outreach, s(m.domain), 'mention') })),
+          ...(Array.isArray(rp.mentions_removed) ? { mentionsRemoved: arr(rp.mentions_removed).map((x) => ({ domain: s(x.domain), url: s(x.url), why: s(x.why) })) } : {}),
           atRisk: arr(rp.at_risk).map((a) => ({ refDomain: s(a.ref_domain), url: s(a.url), verify: s(a.verify) })),
           reclaim: arr(rp.reclaim).map((r) => ({ brokenUrl: s(r.broken_url), status: nn(r.status), links: n(r.links), domains: arr<string>(r.domains).map(String), redirectTo: s(r.redirect_to) })),
           drEnabled: b(rp.dr_enabled),

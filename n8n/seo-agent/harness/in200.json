@@ -187,6 +187,8 @@
    "Run Authority (Retry)",
    "Run BL Requests",
    "Run BL Requests (Retry)",
+   "Run Gap Pages",
+   "Run Gap Pages (Retry)",
    "Run Gap Requests",
    "Run Gap Requests (Retry)"
   ],

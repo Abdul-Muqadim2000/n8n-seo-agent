@@ -26,6 +26,7 @@ export * from './link-import';
 export * from './link-funnel';   // BL-D (backlinks upgrade 2026-12-10): the one funnel rule (found -> live) per tactic
 export * from './backlinks';   // client report 2026-11-11 (N45): what each referring site is (real, listing, automatic report page, farm), Bing check
 export * from './outreach';
+export * from './backlink-pitch';   // R3-P2 (contract 9): what the Link Builder made of one mention / gap site (Backlinks page rows)
 export * from './rel-label';   // R3-P4 (backlinks round 3, contract 11): dofollow / nofollow on every link row
 export * from './anchor-mix';   // R3-P4 (item 10): the anchor mix of the live links, the per-keyword warning
 export * from './backlink-scorecard';   // R3-P4 (contract 12): the weekly backlink scorecard
@@ -99,5 +100,6 @@ export * from './rec-family';   // CR26-W (client report 2026-11-26, I3): recomm
 export * from './page-update';   // CR26 (client report 2026-11-26): a page run that improves a live page is a new version of it ("New version of <path>")
 export * from './redirect-plan';   // TR28-F H17 (tester report 2026-11-28): one redirect plan per website, checked for loops and chains
 export * from './report-since';   // LT-TR-F2 / F1 (launch test 2026-12-01): a stored report's alerts and steps read against the newest page reading
+export * from './bl-internal';   // R3-P3 (backlinks spec item 1): internal links from the pages other websites link to (step bl_internal, card bl:internal)
 export * from './lost-links';   // R3-P1 (backlinks round 3, 2026-12-11, item 2): a reason and one action per Lost row; one "Redirects to add" list (reclaim + Wayback)
 export * from './link-assets';   // R3-P6 (backlinks round 3, items 6 and 8): the monthly data report and the free tool plan, reviewed and approved in Link building

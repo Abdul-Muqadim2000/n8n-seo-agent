@@ -342,7 +342,8 @@ function FooterPreview({ mb, first, country, foundOn }: { mb: MailboxView | null
   );
 }
 
-function ApproveDialog({ x, d, onClose }: { x: OutreachDraft; d: LinkBuildingData; onClose: () => void }) {
+/** R3-P2: also opened from the Backlinks page rows (a mention or gap site with a written pitch) */
+export function ApproveDialog({ x, d, onClose }: { x: OutreachDraft; d: LinkBuildingData; onClose: () => void }) {
   const { org, site, can } = useSitePage();
   const approve = useApproveOutreach(org.id, site.id);
   const dismiss = useDismissOutreach(org.id, site.id);

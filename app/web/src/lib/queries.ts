@@ -1,4 +1,4 @@
-import type { KiCompStatus, KiGapStatus, KiMode } from '@seo/shared';
+import type { KiCompStatus, KiGapStatus, KiMode, PitchRequestBody } from '@seo/shared';
 import { kiCompetitorsOf, kiGapsOf, kiKeywordsOf, kiOverviewOf, kiWithStatus, type KiCompetitors } from './ki';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import type {
@@ -943,7 +943,7 @@ export function useDismissOutreach(orgId: string, siteId: string) {
 export function useLostLinkAction(orgId: string, siteId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (a: { kind: 'pitch'; body: { prospectDomain: string; type: 'lost'; pageUrl: string; targetUrl: string } } | { kind: 'dismiss'; body: { prospectDomain: string; type: 'lost' } }) =>
+    mutationFn: (a: { kind: 'pitch'; body: PitchRequestBody & { type: 'lost'; pageUrl: string; targetUrl: string } } | { kind: 'dismiss'; body: { prospectDomain: string; type: 'lost' } }) =>
       api<{ ok: boolean }>(`/api/orgs/${orgId}/sites/${siteId}/link-building/${a.kind === 'pitch' ? 'pitch' : 'dismiss'}`, { method: 'POST', body: a.body }),
     onSettled: () => qc.invalidateQueries({ queryKey: linkBuildingKey(siteId) }),
   });
@@ -1002,8 +1002,8 @@ export const useLinkAssetPublished = (orgId: string, siteId: string) =>
 export const useLinkAssetCmsDraft = (orgId: string, siteId: string) =>
   useAssetMutation<{ key: string; connectionId: string }, { ok: boolean; message: string; notes: string[]; asset: LinkAssetView }>(orgId, siteId, 'cms-draft');
 /** Contract 9 (PITCH ON DEMAND, package P2): a pitch drafted on request for one known site, of a given type (here data_report / tool).
- *  The body is typed here until the shared `pitchRequestSchema` lands; the drafted pitch then waits on the board for approval. */
-export interface PitchOnDemandBody { prospectDomain: string; type: 'data_report' | 'tool'; pageUrl?: string; targetUrl?: string }
+ *  The body is the shared `pitchRequestSchema`'s input; the drafted pitch then waits on the board for approval. */
+export type PitchOnDemandBody = PitchRequestBody & { type: 'data_report' | 'tool' };
 export const usePitchOnDemand = (orgId: string, siteId: string) =>
   useLinkMutation<PitchOnDemandBody, { ok: boolean }>(orgId, siteId, (body) => ({ method: 'POST', path: '/pitch', body }));
 
@@ -1019,6 +1019,20 @@ export function useRunLinkBuilder(orgId: string, siteId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org', orgId, 'runs'] });
       qc.invalidateQueries({ queryKey: [...qk.org(orgId), 'usage'] });
+    },
+  });
+}
+
+/** R3-P2 (contract 9): "Make a pitch" for one site on the Backlinks page; the Link Builder reads it and writes a pitch for review, never sends. */
+export function useMakePitch(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: PitchRequestBody) =>
+      api<{ ok: boolean; requestId: string | null }>(`/api/orgs/${orgId}/sites/${siteId}/link-building/pitch`, { method: 'POST', body }),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['org', orgId, 'runs'] });
+      qc.invalidateQueries(anyLinkBuilding);
+      qc.invalidateQueries({ queryKey: qk.siteData(siteId, 'backlinks') });
     },
   });
 }

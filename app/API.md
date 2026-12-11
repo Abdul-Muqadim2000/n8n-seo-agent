@@ -361,6 +361,7 @@ Pitches go out from the company's own mailbox, after a person approves them (or 
 | POST | …/link-building/sequences/:id/outcome | `{ status: won \| rejected }` (member). CR17-E: `won` is a claim ("they say it is live"): the conversation becomes replied / `says_linked` and the prospect `replied`; the engine counts it won when its own check finds the link | `{ ok }` |
 | POST | …/link-building/listings/:listingId | `{ status: submitted \| listed \| ignored \| missing, note? }` (member) → `seo_listings` | `{ ok }` |
 | POST | …/link-building/run | `{ freeOnly }` (admin; 6 an hour): "Find opportunities now" → n8n `POST /webhook/seo-link-builder`; the report arrives through the callback (stage `link_builder`) | `{ ok, requestId }` |
+| POST | …/link-building/pitch | `{ prospectDomain, type, pageUrl?, targetUrl? }` (member; 20 an hour; R3-P2 contract 9): "Make a pitch" for one site → n8n Link Builder with `only` = `{ prospect_domain, type, page_url, target_url }`: reads and drafts that one prospect into the review queue, never sends, no callback. 400 own site / their page off their domain / our page off ours; 409 `suppressed`, `in_talks`, `draft_waiting`; 502 plain error. Audit `outreach.pitch_requested` | `{ ok, requestId }` |
 | GET | …/link-building/assets | (everyone; verified) R3-P6: the monthly link assets from `seo_data_reports` (written by n8n's Link Assets workflow `SEOagentLinkAst1`, started by the Link Builder): the newest data report (datasets with sample size and method, figures, page draft, press summary, pitch lines with the sites each goes to) and free tool plan (search, monthly searches, outline, one-file code draft, bracketed values, sites likely to link) | `LinkAssetsData` `{ report, tool, history }` |
 | POST | …/link-building/assets/action | `linkAssetActionSchema` `{ key, action: approve \| dismiss \| reopen, confirmReviewed? }` (member; 60 an hour; audited `link_asset.<action>`). A draft held with reasons (`needs_edit`) is approved only with `confirmReviewed: true` (409 `needs_review` otherwise); a key of another website is 404 | `{ ok, asset }` |
 | POST | …/link-building/assets/published | `{ key, url }` (member; 30 an hour): the address it went live at, on the website itself (400 otherwise), after an approval (409 `not_approved`); status becomes `published` and Link building pitches of type `data_report` / `tool` quote it | `{ ok, asset }` |
@@ -942,6 +943,12 @@ was last done and a skip; a website with no row still shows its steps (derived f
 - `POST …/tasks/skip` / `POST …/tasks/restore` (member) `{ key }` → `{ task }`; audit `site_task.skipped` / `site_task.restored`.
 - Recommendations: `ai:indexnow` and `bl:reclaim:*` are left out once their step is done or skipped and carry `taskKey` while open;
   `ai:crawlers` is new (a blocked AI answer crawler).
+- R3-P3 (2026-12-11, backlinks spec item 1; `shared/src/bl-internal.ts`): `bl_internal:<path>` = add links from a page other websites link
+  to (live, checked links, distinct referring sites; home page, link farms and pages that do not open left out), to the pages that sell. The
+  Backlink Monitor (`v5/code/_bl_internal.js`) stores the top 3 pages with 3-5 links each (target, link text, template sentence) in the
+  snapshot's `values_json.internal` (`GET …/data/backlinks` → `latest.internal`, the newest snapshot that carries it). Checked by the links
+  step's check on the page; done once **one** suggested link is there; the links stay as first listed; a stored step the newest reading no
+  longer lists closes as not needed. Card `bl:internal:<path>` (taskKey, while to do, at most 3), rule `bl:internal` (check: site task).
 - Background (`SITE_TASK_JOBS`, default on, every 30 minutes): stores the steps of up to 5 tracked websites a tick that nobody opened in a
   day (and on every `ai_growth` / `ai_visibility` / `backlinks` callback), then checks up to 60 stored steps whose last check is a day old.
   A website that does not answer changes nothing; a done step found missing is looked at again an hour later and reopened only on the

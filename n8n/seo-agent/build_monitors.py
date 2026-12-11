@@ -50,6 +50,7 @@ def src(p):   # a Code node source with the shared snippets inlined
     s = s.replace('/*__LB_IMPACT__*/', rd('code/_lb_impact.js').rstrip('\n')).replace('/*__BL_ANCHOR__*/', rd('code/_bl_anchor.js').rstrip('\n'))   # R3-P4 (2026-12-11): link -> impressions + weekly scorecard (LBI, Link Builder only); anchor mix (BLA, Backlink Monitor only); never in main
     s = s.replace('/*__LB_DIR__*/', rd('code/_lb_directory.js').rstrip('\n')).replace('/*__LB_LOST__*/', rd('code/_lb_lost.js').rstrip('\n'))   # R3-P1 (2026-12-11): lost links + dead-link pitches (LBL), Link Builder only   # R2-E1 (2026-12-11): Link Builder-only rules (junk keys R-15, directory evidence contract 7, unproven asset ideas contract 6); never in main (contract 5)
     s = s.replace('/*__LB_BRAND__*/', rd('code/_lb_brand.js').rstrip('\n'))   # R3-P5 (2026-12-11, items 7 + 11): brand links, the business-profile gate, journalist request deadlines and topics (LBB); Link Builder only, never in main
+    s = s.replace('/*__LB_PITCH__*/', rd('code/_lb_pitch.js').rstrip('\n'))   # R3-P2 (2026-12-11): pitch on demand (contract 9), owner-name mentions + mention targets (item 3), the 2+ competitor gap + its pages (item 5); Link Builder / Backlink Monitor only, never main (contract 5)
     s = s.replace('/*__GONE__*/', rd('code/_gone.js').rstrip('\n'))   # RV-1 (2026-10-21): the pages that no longer answer, one message in every report
     s = s.replace('/*__SITE_MODEL__*/', rd('code/_site_model.js').rstrip('\n'))   # G19 (SITE_MODEL_SPEC.md): the one site model, one copy per node that asks for it
     s = s.replace('/*__FIT_GATE__*/', rd('code/_fit_gate.js').rstrip('\n'))   # B-G1 / B-G2 (2026-10-15): the fit gate, on the READ path too (FITR, INVARIANTS rule 2)
@@ -61,6 +62,7 @@ def src(p):   # a Code node source with the shared snippets inlined
     s = s.replace('/*__PODCAST__*/', rd('code/_podcast.js').rstrip('\n'))   # L5: podcast guest opportunities (free directory, the show's own feed and site)
     s = s.replace('/*__AB__*/', rd('code/_ab.js').rstrip('\n'))   # L7: two subjects a batch, and no verdict under 30 sends per variant
     s = s.replace('/*__DFS_RETRY__*/', rd('code/_dfs_retry.js').rstrip('\n'))   # R18 / R19 / B-L4 / B-L5: the in-200 retry rule and the two like-for-like guards (RT.comparable, RT.likeForLike)
+    s = s.replace('/*__BL_INTERNAL__*/', rd('code/_link_pick.js').rstrip('\n') + '\n' + rd('code/_bl_internal.js').rstrip('\n'))   # R3-P3 (round 3, item 1): the one link rule (LP) + the backlinked pages' internal links (BLI); Backlink Monitor only
     s = s.replace('/*__LINK_KIT__*/', rd('code/_link_kit.js')).replace('/*__OUTREACH_KIT__*/', rd('code/_outreach_kit.js')).replace('/*__LISTINGS__*/', rd('code/_listings.js')).replace('/*__CLAIMS__*/', rd('code/_claims.js')).replace('/*__DRAFT_QA__*/', rd('code/_draft_qa.js')).replace('__BING_ENABLED__', 'true' if BING_ON else 'false').replace('__AHREFS_ENABLED__', 'true' if AHREFS_ON else 'false')
     s = s.replace('/*__AI_ENTITIES__*/', rd('code/_ai_entities.js').rstrip('\n'))   # F1a (2026-10-23): who an AI answer names - one entity per business, its role, the client's position (ENGINE_AUDIT E3 E4 E5 E8 E10 E16)
     s = s.replace('/*__AI_ANSWER_DATA__*/', rd('code/_ai_answer_data.js').rstrip('\n'))   # W2-E1 (2026-10-23): the answer-level data (full text, cited / read pages, fan-out, product / ad / local cards, source types)
@@ -728,13 +730,14 @@ ens = [('Ensure Monitors Table', MONITORS_TABLE, MONITORS_COLS), ('Ensure Snapsh
 for i, (nm, t, c) in enumerate(ens): B.ensure(nm, t, c, at(1 + i, 0))
 loads = [('Load Sites', SITES_TABLE), ('Load Ladders', LADDER_TABLE), ('Load Monitors', MONITORS_TABLE), ('Load Profiles', PROFILE_TABLE), ('Load Backlink Snapshots', BL_SNAP_TABLE), ('Load Link Prospects', PROSPECT_TABLE), ('Load Content Log', LOG_TABLE), ('Load Case Studies', CASE_TABLE),
          ('Load Backlinks', LINKS_TABLE), ('Load Link Imports', LINK_IMPORTS_TABLE), ('Load Link Graph', LINK_GRAPH_TABLE), ('Load AI Visibility (BL)', AI_VIS_TABLE), ('Load KI Competitors (Mon)', KI_COMP_TABLE),   # C-2 (2026-10-17): the AI-named rivals
-         ('Load Pages (BL)', __import__('ladder_common').PAGES_TABLE)]   # R3-P4 (item 10): our pages' titles, so a link text that is a page title is its own anchor group
+         ('Load Pages (BL)', __import__('ladder_common').PAGES_TABLE)]   # R3-P4 (item 10): our pages' titles, so a link text that is a page title is its own anchor group; R3-P3 (item 1): the inventory (titles, statuses) for the internal links from backlinked pages
 for i, (nm, t) in enumerate(loads): vis_scoped(B, nm, at(1 + i, 1), 60) if nm == 'Load AI Visibility (BL)' else B.load(nm, t, at(1 + i, 1))   # W2-E3: scoped (F2 'Not fixed')
 B.node('Load Cache (BL Rivals)', DT_TYPE, DT_VERSION, dt_get_where_params(CACHE_TABLE, 'kind', 'eq', 'ai'), at(12, 2), **LOAD)   # C-2: the Answer Analyst's learned names (ai_brands:)
 B.code('BL Plan', 'BL_Plan.js', at(12, 1)); B.iff('Any Sites (BL)?', '{{ !$json.nothing_to_do }}', at(13, 1)); B.node('Nothing To Do (BL)', 'n8n-nodes-base.noOp', 1, {}, at(14, 2))
 # DataForSEO (as before + v4.10 link details, anchors, most-linked pages, competitors' new links)
 B.code('BL Requests', 'BL_Requests.js', at(14, 0)); B.dfs_http('Run BL Requests', at(15, 0), batch=4, interval=300, timeout=120000)
 B.code('Gap Requests', 'Gap_Requests.js', at(16, 0)); B.iff('Any Gap?', '{{ !$json.skip }}', at(17, 0)); B.dfs_http('Run Gap Requests', at(18, -1), timeout=120000)
+B.code('Gap Page Requests', 'Gap_Page_Requests.js', at(18, 1)); B.iff('Any Gap Pages?', '{{ !$json.skip }}', at(18, 2)); B.dfs_http('Run Gap Pages', at(18, 3), timeout=120000)   # R3-P2 (item 5): the page that links to a competitor, for the gap sites (quarterly, capped)
 # v4.10 free sources (BACKLINKS_SPEC.md §3): Wikipedia, Hacker News, web search, GDELT news, Bing Webmaster Tools, GA4 referrals
 BOT_UA = 'SEOAgentLinkMonitor/4.10 (' + BRAND + '; backlink monitor; mailto:' + OPS_EMAIL + ')'
 BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'
@@ -787,6 +790,14 @@ B.node('Save Backlinks', DT_TYPE, DT_VERSION, dt_upsert_params_keys(LINKS_TABLE,
 # BL-C (P2-6): one ops alert per refused free source (Bing, Ahrefs), recorded before the settle so this run's own alert sweep delivers it
 B.code('Source Alert Rows', 'Source_Alert_Rows.js', at(71, 0)); B.iff('Any Source Alerts?', '{{ !$json.skip }}', at(72, 0))
 B.node('Save Source Alert', DT_TYPE, DT_VERSION, dt_upsert_params(OPS_ALERTS_TABLE, OPS_ALERTS_COLS, 'alert_key'), at(73, -1), onError='continueRegularOutput', alwaysOutputData=True)
+# R3-P3 (backlinks round 3, 2026-12-11, item 1): the pages other websites link to (real, live, verified) and 3-5 internal links on each to the
+# pages that sell (BLI + LP, free); one seo_cache row per website (`bl_pages:<site_id>`) for the main workflow's publish check, the snapshot's
+# values_json `internal` for the app's card (bl:internal:<path>) and Backlinks panel
+# home page as a source (orchestrator 2026-12-11): one free GET of the site's own home page, read for the links its main content already has
+B.code('Home Requests (BL)', 'Home_Requests_BL.js', at(73, 1)); B.iff('Any Home (BL)?', '{{ !$json.skip }}', at(73, 3))
+get_http('Fetch Home (BL)', at(73, 4), batch=2, interval=300, timeout=20000, text=True, headers={'User-Agent': BROWSER_UA, 'Accept': 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.8'})
+B.code('BL Internal Links', 'BL_Internal_Links.js', at(73, 2)); B.iff('Any BL Pages?', '{{ !$json.skip }}', at(74, 2))
+B.node('Save BL Pages (Cache)', DT_TYPE, DT_VERSION, dt_upsert_params(CACHE_TABLE, CACHE_COLS, 'key'), at(75, 1), onError='continueRegularOutput', alwaysOutputData=True)
 B.code('BL Snapshot Rows', 'BL_Snapshot_Rows.js', at(14, 3)); B.node('Save BL Snapshot', DT_TYPE, DT_VERSION, dt_insert_params(BL_SNAP_TABLE, BL_SNAP_COLS), at(15, 3), onError='continueRegularOutput')
 B.code('BL Report', 'BL_Report.js', at(16, 3)); B.pdf_chain('BL', at(17, 3))
 B.code('Build BL Callback', 'Build_BL_Callback.js', at(20, 4)); B.deliver('BL', at(20, 3), "={{ ['pdf', 'prospects_csv', 'disavow_txt'].filter(k => $binary[k]).join(',') || 'data' }}")
@@ -796,7 +807,8 @@ def step(code, iff, http, nxt):   # code -> IF -> (http) -> next; the IF's false
     B.link(code, iff); B.link(iff, http, 0); B.link(iff, nxt, 1); B.link(http, nxt)
 B.iff('Any BL Requests?', '{{ !$json.skip }}', at(15, 1))   # v4.10: none on a free-sources-only check
 step('BL Requests', 'Any BL Requests?', 'Run BL Requests', 'Gap Requests')
-step('Gap Requests', 'Any Gap?', 'Run Gap Requests', 'Source Requests')
+step('Gap Requests', 'Any Gap?', 'Run Gap Requests', 'Gap Page Requests')
+step('Gap Page Requests', 'Any Gap Pages?', 'Run Gap Pages', 'Source Requests')   # R3-P2 (item 5)
 step('Source Requests', 'Any Sources?', 'Fetch Sources', 'News Requests')
 step('News Requests', 'Any News?', 'Fetch News', 'Bing Sites')
 step('Bing Sites', 'Any Bing Sites?', 'Fetch Bing Sites', 'Bing Requests')
@@ -817,7 +829,9 @@ step('Contact Requests', 'Any Contacts?', 'Fetch Contacts', 'Outreach Input')
 step('Outreach Input', 'Any Outreach?', 'Outreach Writer', 'Prospect Rows')
 step('Prospect Rows', 'Any Prospect Rows?', 'Save Prospects', 'Ledger Rows')
 step('Ledger Rows', 'Any Ledger Rows?', 'Save Backlinks', 'Source Alert Rows')
-step('Source Alert Rows', 'Any Source Alerts?', 'Save Source Alert', 'BL Snapshot Rows')
+step('Source Alert Rows', 'Any Source Alerts?', 'Save Source Alert', 'Home Requests (BL)')
+step('Home Requests (BL)', 'Any Home (BL)?', 'Fetch Home (BL)', 'BL Internal Links')   # R3-P3: home page as a source
+step('BL Internal Links', 'Any BL Pages?', 'Save BL Pages (Cache)', 'BL Snapshot Rows')   # R3-P3 (item 1)
 B.chain('BL Snapshot Rows', 'Save BL Snapshot', 'BL Report', 'Prepare PDF BL', 'Render PDF BL', 'Attach PDF BL', 'Has Email (BL)?'); B.link('Attach PDF BL', 'Build BL Callback'); B.link('Build BL Callback', 'Has Callback (BL)?')
 # client reports 2026-11-11 (N7): BL Report returns nothing on a quiet week (no site to deliver), so a settle hung only on it never ran and the
 # weekly watch left its cost row reserved every week (dispatcher alarms 10-29 and 11-05). The snapshot save always answers for a site the run
@@ -829,6 +843,7 @@ B.run_ledger('backlinks', 'BL', 'BL Plan', ['BL Report', 'Save BL Snapshot'], at
 # when the first failed (a failed task is billed 0), and `result()` prices both attempts, each task once.
 B.in200_gate('Run BL Requests', 'the link profile this check is built on', 'pull')
 B.in200_gate('Run Gap Requests', 'the sites linking to competitors but not to you', 'pull')
+B.in200_gate('Run Gap Pages', 'the pages on those sites that link to your competitors', 'pull')   # R3-P2 (item 5)
 B.in200_gate('Run Authority', "the referring sites' authority and spam scores", 'pull')
 B.sticky(f"""## SEO Agent — Backlink Monitor (v4.5; v4.10 every source merged + our own link check — BACKLINKS_SPEC.md)
 **Once a week in each website's own cycle** (job 2; *Manual Run* {CYCLE_ENTRY} plus `light`): a light watch (links lost / new since the last check, spam, the valuable links re-checked on their pages) that e-mails only when an **important link was lost** (two misses in a row) or spam arrived; the website's **monthly cycle** (`monthly: true`) is the full report. On demand: *Manual Run* `{{ domain | site_id, light?, email?, callback_url? }}`; form option "Check my backlinks" / API `mode: backlinks`.
@@ -1235,7 +1250,7 @@ LA = WF('SEOagentLinkBAPI', 'SEO Agent — Link Builder API', 'linkbapi', 120)
 LA.node('Link Builder API', 'n8n-nodes-base.webhook', 2, {'httpMethod': 'POST', 'path': 'seo-link-builder', 'authentication': 'headerAuth', 'responseMode': 'responseNode', 'options': {}}, at(0, 4), webhookId=str(uuid.uuid5(NS, 'linkbapi:webhook')), credentials=API_KEY_CRED)
 LA.code('LB API Validate', 'LB_API_Validate.js', at(1, 4)); LA.iff('LB API OK?', '{{ $json.ok }}', at(2, 4))
 LA.node('Respond LB Accepted', 'n8n-nodes-base.respondToWebhook', 1.1, {'respondWith': 'json', 'responseBody': "={{ JSON.stringify({ ok: true, status: 'accepted', stage: 'link_builder_started', request_id: $json.request_id, domain: $json.domain }) }}", 'options': {'responseCode': 202}}, at(3, 3))
-LA.code('LB Payload', "// The run's input (Manual Run of the Link Builder): only the fields it reads.\nconst v = $('LB API Validate').first().json;\nreturn [{ json: { domain: v.domain, site_id: v.site_id, free_only: v.free_only, callback_url: v.callback_url, email: '', request_id: v.request_id } }];", at(4, 3))
+LA.code('LB Payload', "// The run's input (Manual Run of the Link Builder): only the fields it reads.\nconst v = $('LB API Validate').first().json;\nreturn [{ json: { domain: v.domain, site_id: v.site_id, free_only: v.free_only, callback_url: v.callback_url, email: '', request_id: v.request_id, only: v.only || null } }];", at(4, 3))   # R3-P2 (contract 9): the one prospect of a pitch on demand
 LA.node('Start Link Builder', 'n8n-nodes-base.executeWorkflow', 1.2, {'source': 'database', 'workflowId': {'__rl': True, 'mode': 'id', 'value': 'SEOagentLinkBld1'}, 'mode': 'once', 'options': {'waitForSubWorkflow': False}}, at(5, 3))
 LA.node('Respond LB Bad Request', 'n8n-nodes-base.respondToWebhook', 1.1, {'respondWith': 'json', 'responseBody': '={{ JSON.stringify({ ok: false, error: $json.error }) }}', 'options': {'responseCode': 400}}, at(3, 5))
 # answer first, then start the run (the API entry's order): a sub-workflow started before the webhook answers ran no node (live 2026-10-11, executions 295 / 297)

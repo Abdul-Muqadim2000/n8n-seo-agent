@@ -136,6 +136,7 @@ export const RULE_SCORES: Record<string, { impact: number; effort: EffortBand; b
   'links:mailbox': { impact: 6, effort: 'hour', basis: 'the pitches cannot leave without a mailbox of your own' },
   'links:listing': { impact: 4, effort: 'hour', basis: 'a listing a competitor holds and you do not' },
   'bl:reclaim': { impact: 5, effort: 'hour', basis: 'links already point at a page that answers 404' },
+  'bl:internal': { impact: 4, effort: 'minutes', basis: 'other websites link to this page; a link from it to a page that sells passes some of that value on' },
   'bl:lists': { impact: 4, effort: 'hour', basis: 'a "best of" list that names competitors and not you' },
   'bl:outreach': { impact: 4, effort: 'hour', basis: 'prospects with a ready message and a contact' },
   'bl:followup': { impact: 3, effort: 'minutes', basis: 'a first follow-up roughly doubles the replies' },

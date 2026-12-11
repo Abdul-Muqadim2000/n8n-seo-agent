@@ -227,7 +227,10 @@ const plans = $('LB Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 const enc = encodeURIComponent; const out = [];
 const add = (p, kind, url, extra = {}) => out.push({ json: { site_id: p ? p.site_id : '', kind, url, ...extra } });
 add(null, 'press', 'https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=' + enc('#journorequest') + '&sort=latest&limit=100');
+// R3-P2 (contract 9): a pitch for one prospect searches nothing new; the shared journalist-request read above stays (one free request, and the
+// fetch node after this one needs an item), LB Assemble leaves its posts alone on such a run
 for (const p of plans) {
+  if (p.only) continue;
   // R3-P5 (item 7): the website's topic watch list (LB Plan press_topics: the link settings, else its services / topics and market), up to 4
   // searches; a short topic ("ai", "uae") is searched as it is (the old 4-letter floor dropped exactly the words a watch list holds)
   const watch = (Array.isArray(p.press_topics) && p.press_topics.length ? p.press_topics : p.topics).slice(0, 4);

@@ -19,10 +19,12 @@
 /*__DFS_RETRY__*/
 /*__OUTREACH_KIT__*/
 /*__SITE_MODEL__*/
+/*__LB_PITCH__*/
 const plans = $('BL Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 const all = (n) => { try { return $(n).all().map(i => i.json || {}); } catch (e) { return []; } };
 const reqs = all('BL Requests'), resps = all('Run BL Requests');
 const greqs = all('Gap Requests'), gresps = all('Run Gap Requests');
+const gpreqs = all('Gap Page Requests').filter(r => !r.skip), gpresps = all('Run Gap Pages');   // R3-P2 (item 5): the page on each gap site that links to a competitor
 const areqs = all('Authority Requests'), aresps = all('Run Authority');
 const dreqs = all('DR Requests'), dresps = all('Fetch DR');
 const merged = all('Link Merge').filter(m => !m.skip);
@@ -49,7 +51,7 @@ return plans.map(p => {
   const get = (kind) => { const out = []; reqs.forEach((r, i) => { if (r.site_id === p.site_id && r.kind === kind) out.push({ ...result(resps, i), req: r }); }); return out; };
   const one = (kind) => get(kind)[0] || { ok: false, res: null, cost: 0, error: 'not requested' };
   const costOf = (rq, rs) => rq.reduce((s, r, i) => s + (r.site_id === p.site_id ? result(rs, i).cost : 0), 0);
-  const cost = costOf(reqs, resps) + costOf(greqs, gresps) + costOf(areqs, aresps);
+  const cost = costOf(reqs, resps) + costOf(greqs, gresps) + costOf(gpreqs, gpresps) + costOf(areqs, aresps);   // R3-P2: + the gap pages (capped, quarterly)
   const m = merged.find(x => x.site_id === p.site_id) || { entries: [], mention_pages: [], list_pages: [], cc_gap: [], sources: {} };
   const now = p.checked_at; const today = now.slice(0, 10);
   // ---------------- DataForSEO view (as before) ----------------
@@ -213,6 +215,8 @@ return plans.map(p => {
   const real_domains = ledger.filter(realOf).length;
   const raw_domains = ledger.filter(r => r.status !== 'lost' && r.kind === 'web').length;
   const unverified_domains = ledger.filter(r => r.status === 'unverified' && r.kind === 'web').length;
+  // R3-P3 (round 3, item 1): the pages other websites link to, by the same real rule, live and read on the page by our own check (BLI ranks them)
+  const landing = ledger.filter(r => realOf(r) && r.status === 'live' && r.verify === 'found' && r.to_url).map(r => ({ to_url: r.to_url, ref_domain: r.ref_domain, rel: r.rel }));
   const farms = ledger.filter(r => spamSet.has(r.ref_domain)).map(r => ({ ref_domain: r.ref_domain, from_url: r.from_url, status: r.status, reason: fp.get(r.ref_domain) || 'labelled spam by the Link Analyst', authority: r.authority, spam: r.spam_score }));
   const liveRows = ledger.filter(r => r.status !== 'lost' && r.kind === 'web');
   const importantOf = (r) => Number(r.spam_score || r.spam) < 40 && !['spam', 'scraper'].includes(r.link_type) && (Number(r.seo_value) >= 35 || r.authority >= 150 || r.dr >= 40 || Number(r.visits) >= 5 || ['editorial', 'press'].includes(r.link_type));   // spam links are never "important", whatever their authority
@@ -234,10 +238,13 @@ return plans.map(p => {
   const linking = new Set(liveRows.map(r => r.ref_domain));
   const mentions = [];
   const brandNames = (p.brand_res || []).map(x => String(x).replace(/\\s\+/g, ' ').replace(/\\(.)/g, '$1'));   // TR28-G M31: the names the check searched for (an OCR scan's "deVaicon-" is not your name)
-  for (const v of vMention) { if (!v.named || v.verify === 'found' || linking.has(v.ref_domain) || mentions.some(x => x.domain === v.ref_domain) || (v.context && !OK.brandIn(v.context, brandNames, p.domain))) continue; mentions.push({ domain: v.ref_domain, url: v.url, title: String(v.title || '').slice(0, 140), source: v.source, date: v.date || '', context: String(v.context || '').slice(0, 300), verified: true, domain_rank: rankOf.get(v.ref_domain) || 0, dr: drOf.get(v.ref_domain) || 0 }); }
+  for (const v of vMention) { if (!v.named || v.verify === 'found' || linking.has(v.ref_domain) || mentions.some(x => x.domain === v.ref_domain) || (v.who !== 'owner' && v.context && !OK.brandIn(v.context, brandNames, p.domain))) continue; mentions.push({ domain: v.ref_domain, url: v.url, title: String(v.title || '').slice(0, 140), source: v.source, date: v.date || '', context: String(v.context || '').slice(0, 300), verified: true, who: v.who === 'owner' ? 'owner' : 'brand', domain_rank: rankOf.get(v.ref_domain) || 0, dr: drOf.get(v.ref_domain) || 0 }); }
   const fetchedMention = new Set(vMention.map(v => v.url));
   for (const mp of (m.mention_pages || []).filter(x => x.source === 'dfs_mention' && !fetchedMention.has(x.url))) { if (linking.has(mp.domain) || mentions.some(x => x.domain === mp.domain)) continue; mentions.push({ domain: mp.domain, url: mp.url, title: mp.title, source: mp.source, verified: false, domain_rank: mp.authority || rankOf.get(mp.domain) || 0, dr: drOf.get(mp.domain) || 0 }); }
   mentions.sort((a, b) => (b.verified - a.verified) || ((b.dr || 0) - (a.dr || 0)) || ((b.domain_rank || 0) - (a.domain_rank || 0)));   // checked on the page first, then by authority
+  // R3-P2 (item 3): job boards, spam and link farms leave the mention list itself (they were shown and only refused later, in the Link Builder)
+  const mentions_removed = [];
+  for (let i = mentions.length - 1; i >= 0; i--) { const why = LBP.mentionJunk(mentions[i], { junk: junkSet, farms: fp }); if (why) { mentions_removed.push({ domain: mentions[i].domain, url: mentions[i].url, why }); mentions.splice(i, 1); } }
   // ---- R2-E2 (round 2 contract 8, MENTIONS): brand mentions found in the last 30 days, with a link to you and without ----
   // Branded web mentions track AI visibility more closely than links do (Ahrefs, 75k brands: 0.66-0.71 against about 0.22, correlational),
   // and the monitor already reads them: news (GDELT, every run), web search, Wikipedia and Hacker News (full runs), and the pages an index
@@ -311,6 +318,11 @@ return plans.map(p => {
   const ccGap = (m.cc_gap || []).filter(g => !linking.has(g.domain) && !BIG.test(g.domain) && !LK.isInfra(g.domain) && !LK.isWire(g.domain) && !sibling(g.domain) && (spamOfD.get(g.domain) || 0) < 30).map(g => ({ domain: g.domain, rank: rankOf.get(g.domain) || 0, spam: spamOfD.get(g.domain) || 0, links_to: g.links_to, backlinks: 0, cc_rank: g.cc_rank, source: 'cc' }));
   const gapBase = gi >= 0 ? freshGap : (p.stored_gap || []).filter(g => !linking.has(g.domain) && !LK.isWire(g.domain)).map(g => ({ ...g, source: 'dfs' }));
   const gap = [...gapBase]; for (const g of ccGap) { const x = gap.find(y => y.domain === g.domain); if (x) { x.source = 'both'; x.cc_rank = g.cc_rank; x.links_to = [...new Set([...x.links_to, ...g.links_to])]; } else gap.push(g); }
+  // R3-P2 (item 5): a gap site counts only when it links to 2+ of your competitors (and not to you); link farms and spam out
+  const gap_single = gap.filter(g => !LBP.gapKeep(g)).length;
+  for (let i = gap.length - 1; i >= 0; i--) if (!LBP.gapKeep(gap[i]) || junkSet.has(gap[i].domain) || fp.has(gap[i].domain)) gap.splice(i, 1);
+  const gapPages = LBP.gapPagesOf(gpreqs.map((r, i) => ({ r, res: gpresps[i] })).filter(o => o.r.site_id === p.site_id).map(o => ({ req: o.r, res: o.res })));
+  for (const g of gap) { const pg = gapPages.get(g.domain); if (pg) { g.page_url = pg.url; g.page_competitor = pg.competitor; g.page_title = pg.title; } }
   gap.sort((a, b) => (b.links_to.length - a.links_to.length) || ((b.source === 'both') - (a.source === 'both')) || (b.rank - a.rank) || ((a.cc_rank || 9e9) - (b.cc_rank || 9e9)));
   const weAreAccredited = OK.accredited(p.accreditation);
   for (const g of gap) { const v = onTopic(g.domain); g.off_topic = !v.ok; g.topic_reason = v.why;
@@ -511,16 +523,18 @@ return plans.map(p => {
     ...lists.filter(l => !l.named && l.competitors.length).slice(0, 8).map(l => ({ prospect_domain: l.domain, type: 'list', origin: 'web', rank: l.domain_rank, spam_score: 0, score: scoreOf('list', { authority: l.domain_rank, dr: l.dr }, (1 + 0.15 * (l.competitors.length - 1)) * localOf(l.domain)), detail: '"' + String(l.title).slice(0, 90) + '" lists ' + l.competitors.join(', ') + ', not you', source_url: l.url, target_url: targetFor([l.title, l.topic].filter(Boolean).join(' ')) })),
     ...lists.filter(l => l.named && !l.linked).slice(0, 4).map(l => ({ prospect_domain: l.domain, type: 'mention', origin: 'web', rank: l.domain_rank, spam_score: 0, score: scoreOf('mention', { authority: l.domain_rank, dr: l.dr }), detail: 'Lists you without a link: ' + String(l.title).slice(0, 100), source_url: l.url, target_url: home })),
     ...compNew.filter(c => !c.off_topic).slice(0, 10).map(c => ({ prospect_domain: c.domain, type: 'comp_new', origin: 'dfs', rank: c.domain_rank, spam_score: 0, score: scoreOf('comp_new', { authority: c.domain_rank, dr: c.dr }, localOf(c.domain)), detail: 'Linked to ' + c.competitor + ' on ' + c.first_seen + (c.title ? ': ' + c.title : ''), source_url: c.url, target_url: targetFor([c.title, c.anchor].filter(Boolean).join(' ')) })),
-    ...gap.filter(g => !g.off_topic && !g.no_pitch && (g.source !== 'cc' ? gi >= 0 : true)).slice(0, 25).map(g => ({ prospect_domain: g.domain, type: 'gap', origin: g.source, rank: g.rank, spam_score: g.spam, score: scoreOf('gap', { authority: g.rank, dr: drOf.get(g.domain) || 0, cc_rank: g.cc_rank }, (1 + 0.6 * (g.links_to.length - 1)) * localOf(g.domain)),   /* links to several competitors: the strongest intent signal; on the market's own domain ending: more relevant */ detail: 'Links to ' + g.links_to.join(', ') + (g.backlinks ? ' (' + g.backlinks + ' links)' : '') + ', not to you' + (g.source === 'cc' ? ' (Common Crawl)' : ''), source_url: '', target_url: targetFor(titleOfD.get(LK.refKey(g.domain)) || '') }))];
+    ...gap.filter(g => !g.off_topic && !g.no_pitch && (g.source !== 'cc' ? gi >= 0 : true)).slice(0, 25).map(g => ({ prospect_domain: g.domain, type: 'gap', origin: g.source, rank: g.rank, spam_score: g.spam, score: scoreOf('gap', { authority: g.rank, dr: drOf.get(g.domain) || 0, cc_rank: g.cc_rank }, (1 + 0.6 * (g.links_to.length - 1)) * localOf(g.domain)),   /* links to several competitors: the strongest intent signal; on the market's own domain ending: more relevant */ detail: 'Links to ' + g.links_to.join(', ') + (g.backlinks ? ' (' + g.backlinks + ' links)' : '') + ', not to you' + (g.source === 'cc' ? ' (Common Crawl)' : ''), source_url: g.page_url || '', target_url: targetFor(titleOfD.get(LK.refKey(g.domain)) || '') }))];
   // C-2: the rival gate on everything we would pitch (a lost link and a reclaim are our own links: never refused here)
   const rival_refused = [];
   for (let i = candidates.length - 1; i >= 0; i--) { const c = candidates[i]; if (['lost', 'reclaim'].includes(c.type)) continue;
     const why = rivalWhy(c.prospect_domain, String(c.detail || ''), c.source_url); if (why) { rival_refused.push({ domain: c.prospect_domain, type: c.type, why: why.slice(0, 200) }); candidates.splice(i, 1); } }
+  // R3-P2 (item 5): each gap row says why it will not be pitched, when it will not (off topic, nobody to pitch, a rival)
+  for (const g of gap) { const rv = rival_refused.find(x => x.type === 'gap' && x.domain === g.domain); g.refused = g.off_topic ? String(g.topic_reason || 'off topic for you') : g.no_pitch ? String(g.no_pitch) : rv ? rv.why : ''; }
   const ledger_rows = ledger.map(({ visits_28d, _prev_status, _new, _dfs_new, _sources_now, _found_new, _url, ...r }) => r);
   const new_links = [...news.map(n => ({ ...n, verified: (vLink.get(LK.refKey(n.from_domain)) || {}).verify || '' })),
     ...ledger.filter(r => r._new && !r._dfs_new && r.kind === 'web' && r.status !== 'lost').map(r => ({ from_domain: r.ref_domain, from_url: r.from_url, to_url: r.to_url, anchor: r.anchor, dofollow: r.rel === 'follow', rel: r.rel || '', domain_rank: r.authority, dr: r.dr, page_rank: 0, spam: r.spam_score, first_seen: r.first_seen, last_seen: r.last_seen, title: r.page_title, spammy: r.link_type === 'spam', sources: r.sources, verified: r.verify }))]
     .filter((x, i, a) => a.findIndex(y => LK.refKey(y.from_domain) === LK.refKey(x.from_domain)) === i);
   return { json: { ...p, competitors, summary, lost, important_lost, new_links, spammy, reclaim, refdomains: [...linking].slice(0, 2000), timeseries: ts, mentions, gap, gap_off_topic, gap_stored: gi < 0 && gapBase.length > 0, gap_checked: gi < 0 ? ((p.stored_gap || [])[0] || {}).last_seen || '' : p.checked_at.slice(0, 10),
-    lists, comp_new: compNew.slice(0, 20), coverage, anchors, pages, values, best_links, referral, dormant: dormant.slice(0, 25), wins: wins.filter(w => !spamSet.has(w.ref_domain)), at_risk: atRiskOut.map(({ e, v }) => ({ ref_domain: e.ref_domain, url: v.url, verify: v.verify })), rel_changed: relChanged.filter(r => !spamSet.has(r.ref_domain)), farms, dr_enabled: drOf.size > 0, dr_error, dr_auth_failed,
-    ledger_rows, alerts, link_alerts, real_domains, raw_domains, unverified_domains, mentions_month, not_compared, deliver, disavow_text, candidates, rival_refused, gap_error: G && !G.ok ? G.error : null, cost_usd: +cost.toFixed(4) } };
+    lists, comp_new: compNew.slice(0, 20), mentions_removed: mentions_removed.slice(0, 30), gap_single, coverage, anchors, pages, values, best_links, referral, dormant: dormant.slice(0, 25), wins: wins.filter(w => !spamSet.has(w.ref_domain)), at_risk: atRiskOut.map(({ e, v }) => ({ ref_domain: e.ref_domain, url: v.url, verify: v.verify })), rel_changed: relChanged.filter(r => !spamSet.has(r.ref_domain)), farms, dr_enabled: drOf.size > 0, dr_error, dr_auth_failed,
+    ledger_rows, landing, alerts, link_alerts, real_domains, raw_domains, unverified_domains, mentions_month, not_compared, deliver, disavow_text, candidates, rival_refused, gap_error: G && !G.ok ? G.error : null, cost_usd: +cost.toFixed(4) } };
 });

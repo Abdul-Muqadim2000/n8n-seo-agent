@@ -6,6 +6,7 @@
 /*__OUTREACH_KIT__*/
 /*__LISTINGS__*/
 /*__PODCAST__*/
+/*__LB_PITCH__*/
 const plans = $('LB Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 const rows = (n) => { try { return $(n).all().map(i => i.json).filter(r => r && typeof r === 'object' && Object.keys(r).length && !r.error); } catch (e) { return []; } };
 const prospects = rows('Load Link Prospects'), outreach = rows('Load Link Outreach'), ledger = rows('Load Backlinks');
@@ -23,6 +24,16 @@ for (const p of plans) {
   const known = new Set([...outreach.filter(o => o.site_id === p.site_id && o.status !== 'recheck').map(o => o.prospect_domain + '|' + o.type)]);   // CR17-E: a stored verdict whose rule no longer holds is read again
   const comp = new Set([...p.competitors, ...(p.ai_rivals || []).map(r => r.domain)].map(c => LK.regDomain(c)));   // C-2: the businesses AI recommends instead of you are not read either - LB Assemble refuses them with the reason (2b)
   const skipD = (d) => !d || LK.sameSite(d, p.domain) || comp.has(LK.regDomain(d)) || BIG.test(d) || LK.isWire(d) || !!OK.badHost(d) || linking.has(LK.refKey(d));   // D13: badHost covers infrastructure, statistics pages, mailbox providers and contact databases (outlook.com, zoominfo.com were read and pitched live)
+  // R3-P2 (contract 9, PITCH ON DEMAND): the one page a person asked a pitch for, whatever the queue holds (a stored verdict is read again:
+  // they asked now), and nothing else this run. LB Assemble gives the verdict, a refusal with its reason included.
+  if (p.only) { const o = p.only; const d = o.prospect_domain;
+    const st = prospects.find(x => x.site_id === p.site_id && x.prospect_domain === d && x.type === o.type) || {};
+    const ow = outreach.find(x => x.site_id === p.site_id && x.prospect_domain === d && x.type === o.type) || {};
+    const ok = (u) => /^https?:\/\//i.test(u || '') && !DOC.test(u) && LK.sameSite(LK.hostOf(u), d);
+    const url = ok(o.page_url) ? o.page_url : ok(st.source_url) ? st.source_url : ok(ow.page_url) ? ow.page_url : 'https://' + o.prospect_domain + '/';
+    const talks = ['contacted', 'replied', 'won'].includes(String(st.status || '')) || (!!String(ow.sequence_json || '').trim() && ['drafted', 'needs_edit', 'contacted', 'replied', 'won'].includes(String(ow.status || '')));   // a draft or a conversation is never rewritten (LB Assemble says "exists")
+    if (!LK.sameSite(d, p.domain) && !talks && !['press', 'digest', 'reclaim', 'redirect'].includes(o.type)) add('prospect', url, { prospect_domain: d, type: o.type, only: true, rank: Number(st.rank) || 0 });
+    continue; }
   // 1. prospects to qualify: new, not yet qualified, best score first (reclaims are fixed on our own site)
   const todo = prospects.filter(x => x.site_id === p.site_id && (x.status || 'new') === 'new' && !String(x.retired_at || '').trim() && !['reclaim', 'digest'].includes(x.type) && !known.has(x.prospect_domain + '|' + x.type) && !skipD(x.prospect_domain))
     .sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0)).slice(0, p.qualify_max);
