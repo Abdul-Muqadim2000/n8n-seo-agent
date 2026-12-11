@@ -27,6 +27,7 @@ const dreqs = all('DR Requests'), dresps = all('Fetch DR');
 const merged = all('Link Merge').filter(m => !m.skip);
 const ver = all('Verify Links').filter(v => !v.skip);
 const ljobs = all('Link Analyst Jobs').filter(j => !j.skip), louts = all('Link Analyst');
+const sreqs = all('Source Requests').filter(r => !r.skip), snaps = all('Load Backlink Snapshots').filter(x => x && x.site_id);   // R2-E2: which mention sources ran; the mentions found by earlier runs
 const SPAM_WORDS = LK.SPAM_RE;   // one list of link-selling words for new links, the ledger gate and the Link Builder (D3)
 const BIG = /(^|\.)(google|youtube|facebook|linkedin|wikipedia|amazon|apple|microsoft|reddit|quora|instagram|twitter|x|tiktok|medium|github|pinterest|blogspot|wordpress|tumblr)\.[a-z.]+$/i;
 // B-A10 / R28 (2026-10-15): the cost is both attempts of the in-200 gate, each task counted once by its own id — the gate
@@ -73,7 +74,11 @@ return plans.map(p => {
   const labels = new Map(); ljobs.forEach((j, k) => { if (j.site_id !== p.site_id) return; const o = louts[k] || {}; const parsed = o.error ? null : parseJ(o.output); for (const a of ((parsed || {}).links || [])) { const d = j.ids[Number(a.n) - 1]; if (d) labels.set(d, { link_type: String(a.type || 'other').toLowerCase(), relevance: Math.max(0, Math.min(3, Number(a.relevance) || 0)) / 3, note: String(a.note || '').slice(0, 140) }); } });
   // ---------------- the link check results ----------------
   const vLink = new Map(), vMention = [], vList = [], vTarget = [];
-  for (const v of ver) { if (v.site_id !== p.site_id) continue; if (v.purpose === 'link') vLink.set(v.ref_domain, v); else if (v.purpose === 'mention') vMention.push(v); else if (v.purpose === 'list') vList.push(v); else if (v.purpose === 'target') vTarget.push(v); }
+  // R2-E2 (URL-LESS ROWS): a page *Locate Requests* found for a row with no address is a candidate, not the row's page: when the link is not
+  // on it, nothing is recorded (no miss, no "not on the page"); the row stays `unverified` and another page may be found on a later run
+  const locNoLink = (v) => !!v.located && v.verify !== 'found' && !m.entries.some(e => e.ref_domain === v.ref_domain && (e.from_url || (e.prev || {}).from_url));
+  const located = { asked: 0, found: 0 };
+  for (const v of ver) { if (v.site_id !== p.site_id) continue; if (v.purpose === 'link' && v.located) { located.asked++; if (v.verify === 'found') located.found++; } if (v.purpose === 'link' && locNoLink(v)) continue; if (v.purpose === 'link') vLink.set(v.ref_domain, v); else if (v.purpose === 'mention') vMention.push(v); else if (v.purpose === 'list') vList.push(v); else if (v.purpose === 'target') vTarget.push(v); }
   // mention pages that link: they join the entries as a new referrer (source news / web)
   const entries = [...m.entries];
   for (const v of vMention) if (v.verify === 'found' && v.ref_domain && !entries.some(e => e.ref_domain === v.ref_domain)) { entries.push({ ref_domain: v.ref_domain, kind: 'web', sources: [v.source === 'news' ? 'news' : 'web'], from_url: v.url, to_url: v.to_url || '', anchor: v.anchor || '', first_seen: today, last_seen: today, authority: 0, visits: 0, visits_28d: 0, key_events: 0, pages: [{ url: v.url }], prev: null, ai_cited: false }); vLink.set(v.ref_domain, v); }
@@ -217,6 +222,33 @@ return plans.map(p => {
   const fetchedMention = new Set(vMention.map(v => v.url));
   for (const mp of (m.mention_pages || []).filter(x => x.source === 'dfs_mention' && !fetchedMention.has(x.url))) { if (linking.has(mp.domain) || mentions.some(x => x.domain === mp.domain)) continue; mentions.push({ domain: mp.domain, url: mp.url, title: mp.title, source: mp.source, verified: false, domain_rank: mp.authority || rankOf.get(mp.domain) || 0, dr: drOf.get(mp.domain) || 0 }); }
   mentions.sort((a, b) => (b.verified - a.verified) || ((b.dr || 0) - (a.dr || 0)) || ((b.domain_rank || 0) - (a.domain_rank || 0)));   // checked on the page first, then by authority
+  // ---- R2-E2 (round 2 contract 8, MENTIONS): brand mentions found in the last 30 days, with a link to you and without ----
+  // Branded web mentions track AI visibility more closely than links do (Ahrefs, 75k brands: 0.66-0.71 against about 0.22, correlational),
+  // and the monitor already reads them: news (GDELT, every run), web search, Wikipedia and Hacker News (full runs), and the pages an index
+  // reports naming you (full runs), each news / web / index page checked on the page. A mention counts when a run of the last 30 days found
+  // it: this run's finds plus the ones earlier snapshots kept (coverage_json.mentions_found, by page address; this run's reading wins). A
+  // dated find (a news article, a Hacker News story) counts only when its own date is inside the 30 days. Leaves out a page that is the
+  // site's own, an automatic report page, a farm, and an unlinked page whose text around the name is not the name (TR28-G M31). Omitted
+  // (undefined) when no mention source ran this run, so "0 mentions" is never said for a week nobody looked.
+  const MONTH_DAYS = 30; const nowT = Date.parse(now) || Date.now();
+  const inMonth = (d) => { if (!d) return true; const t = Date.parse(String(d).slice(0, 10) + 'T00:00:00Z'); return !Number.isFinite(t) || (nowT - t) / 864e5 <= MONTH_DAYS; };
+  const MSRC = { news: 'news', web: 'web', dfs_mention: 'index', wiki: 'wikipedia', hn: 'hacker_news' };
+  const ranM = new Set();
+  if (Number(((m.sources || {}).news || {}).answered) > 0) ranM.add('news');
+  for (const r of sreqs) if (r.site_id === p.site_id) { if (r.kind === 'searx_mention') ranM.add('web'); if (r.kind === 'wiki') ranM.add('wikipedia'); if (r.kind === 'hn') ranM.add('hacker_news'); }
+  if (one('mentions').ok) ranM.add('index');
+  const junkM = (d) => !d || LK.sameSite(d, p.domain) || LK.isScraper(d) || LK.isAutoReport(d, {}) || junkSet.has(d);
+  const foundNow = new Map();
+  const putM = (x) => { if (!x.url || junkM(x.domain) || !inMonth(x.date)) return; const k = LK.cleanUrl(x.url); const was = foundNow.get(k); foundNow.set(k, { url: k, domain: x.domain, linked: !!(x.linked || (was && was.linked)), source: x.source, date: x.date || '', found_at: today }); };
+  for (const v of vMention) { if (!v.named) continue; const linkedM = v.verify === 'found'; if (!linkedM && v.context && !OK.brandIn(v.context, brandNames, p.domain)) continue; putM({ url: v.url, domain: v.ref_domain, linked: linkedM, source: MSRC[v.source] || 'web', date: v.date || '' }); }
+  for (const e of entries) for (const pg of (e.pages || [])) if (pg && (pg.src === 'wiki' || pg.src === 'hn')) putM({ url: pg.url, domain: e.ref_domain, linked: true, source: MSRC[pg.src], date: pg.date || '' });
+  const keptM = new Map();
+  for (const sn of snaps) { if (sn.site_id !== p.site_id || String(sn.checked_at || '') >= String(now)) continue; let cj = {}; try { cj = typeof sn.coverage_json === 'string' ? JSON.parse(sn.coverage_json || '{}') : (sn.coverage_json || {}); } catch (e) { cj = {}; }
+    for (const x of (cj.mentions_found || [])) { if (!x || !x.url || !inMonth(x.found_at) || !inMonth(x.date) || junkM(x.domain)) continue; const was = keptM.get(x.url); if (!was || String(x.found_at) < String(was.found_at)) keptM.set(x.url, { ...x, found_at: was && String(was.found_at) < String(x.found_at) ? was.found_at : x.found_at }); } }
+  const monthList = [...keptM.values()].filter(x => !foundNow.has(x.url)).concat([...foundNow.values()].map(x => keptM.has(x.url) ? { ...x, found_at: keptM.get(x.url).found_at } : x))
+    .sort((a, b) => String(b.found_at).localeCompare(String(a.found_at))).slice(0, 200);
+  const mentions_month = ranM.size ? (() => { const bySrc = {}; for (const k of ranM) bySrc[k] = 0; for (const x of monthList) bySrc[x.source] = (bySrc[x.source] || 0) + 1;
+    const linkedN = monthList.filter(x => x.linked).length; return { linked: linkedN, unlinked: monthList.length - linkedN, total: monthList.length, sources: bySrc }; })() : undefined;
   const lists = vList.filter(v => v.verify !== 'gone' && v.verify !== 'error').map(v => ({ domain: v.ref_domain, url: v.url, title: v.title, topic: v.topic, competitors: v.competitors_named || [], named: !!v.named, linked: !!v.linked, domain_rank: rankOf.get(v.ref_domain) || 0, dr: drOf.get(v.ref_domain) || 0 }));
   // D23 (2026-10-11 system review): a competitor's sister domain is never a prospect. Comparing the first label missed clear.in next to
   // cleartax.com, so a shared brand stem of at least 5 characters counts too (clear ~ cleartax), and so does a page that canonicalises or
@@ -304,8 +336,13 @@ return plans.map(p => {
   const liveSet = new Set(liveRows.map(r => r.ref_domain));
   const idxAges = sorted(entries.filter(e => e.dfs_last_seen && liveSet.has(e.ref_domain)).map(e => ageOf(e.dfs_last_seen)));
   const ownAges = sorted(liveRows.filter(r => r.verify === 'found' && r.verified_at).map(r => ageOf(r.verified_at)));
+  const ROLL_WEEKS = 4;   // R2-E2: the same N as Verify Requests (build_monitors.py asserts both files say 4)
+  const rollRows = ledger.filter(r => realOf(r) && r.from_url && /^https?:\/\//i.test(r.from_url));
   const freshness = {
-    own: { checked_this_run: [...vLink.values()].length, median_days: median(ownAges), oldest_days: ownAges.length ? ownAges[ownAges.length - 1] : null, never_checked: liveRows.filter(r => !r.verified_at).length, rows: ownAges.length },
+    own: { checked_this_run: [...vLink.values()].length, median_days: median(ownAges), oldest_days: ownAges.length ? ownAges[ownAges.length - 1] : null, never_checked: liveRows.filter(r => !r.verified_at).length, rows: ownAges.length,
+      // R2-E2 (ROLLING VERIFICATION): every real row with a page address is read at least every ROLL_WEEKS weeks (Verify Requests); `overdue`
+      // counts the real rows with an address whose last reading is older than that after this run (more were due than one run could read)
+      rolling_weeks: ROLL_WEEKS, rolling_rows: rollRows.length, overdue: rollRows.filter(r => { const a = ageOf(r.verified_at); return a == null || a > ROLL_WEEKS * 7; }).length, located },
     index: { rows: idxAges.length, newest_days: idxAges.length ? idxAges[0] : null, median_days: median(idxAges), oldest_days: idxAges.length ? idxAges[idxAges.length - 1] : null },
     gsc_days: ageOf((((m.sources || {}).gsc) || {}).uploaded_at), cc_release: String((((m.sources || {}).cc) || {}).release || ''), cc_days: ageOf((((m.sources || {}).cc) || {}).checked_at) };
   // ---- B10-2: live precision, measured by us, with a refusal path ----
@@ -328,7 +365,7 @@ return plans.map(p => {
   const coverage = { union: liveRows.length, social: ledger.filter(r => r.status !== 'lost' && r.kind === 'social').length, per_source: per, only_in: only, dfs_share: liveRows.length ? Math.round(100 * dfsSet.size / liveRows.length) : 0,
     freshness, check: linkCheck,
     gsc_sample: gscSet.size, dfs_sees_google: gscSet.size ? Math.round(100 * [...gscSet].filter(d => dfsSet.has(d)).length / gscSet.size) : null, all_see_google: gscSet.size ? Math.round(100 * [...gscSet].filter(d => srcNow(liveRows.find(r => r.ref_domain === d)).length > 1).length / gscSet.size) : null,
-    real_domains, raw_domains, unverified: unverified_domains,
+    real_domains, raw_domains, unverified: unverified_domains, mentions_found: monthList, mentions_month,   // R2-E2: the 30-day list travels in the snapshot's coverage_json
     verified: liveRows.filter(r => r.verify === 'found').length, checked_now: [...vLink.values()].length, blocked: [...vLink.values()].filter(v => v.verify === 'blocked' || v.verify === 'js').length, status: m.sources || {}, dr_auth_failed: dreqs.some(r => r.site_id === p.site_id && !r.skip) ? dr_auth_failed : null };   // FX-E (R-10): null = Ahrefs not asked this run
   // ---------------- anchors, pages, values ----------------
   // B10-3 (2026-10-15, benchmark area 10): the two halves of the anchor block were computed on different sets - the percentages
@@ -440,5 +477,5 @@ return plans.map(p => {
     .filter((x, i, a) => a.findIndex(y => LK.refKey(y.from_domain) === LK.refKey(x.from_domain)) === i);
   return { json: { ...p, competitors, summary, lost, important_lost, new_links, spammy, reclaim, refdomains: [...linking].slice(0, 2000), timeseries: ts, mentions, gap, gap_off_topic, gap_stored: gi < 0 && gapBase.length > 0, gap_checked: gi < 0 ? ((p.stored_gap || [])[0] || {}).last_seen || '' : p.checked_at.slice(0, 10),
     lists, comp_new: compNew.slice(0, 20), coverage, anchors, pages, values, best_links, referral, dormant: dormant.slice(0, 25), wins: wins.filter(w => !spamSet.has(w.ref_domain)), at_risk: atRiskOut.map(({ e, v }) => ({ ref_domain: e.ref_domain, url: v.url, verify: v.verify })), rel_changed: relChanged.filter(r => !spamSet.has(r.ref_domain)), farms, dr_enabled: drOf.size > 0, dr_error, dr_auth_failed,
-    ledger_rows, alerts, link_alerts, real_domains, raw_domains, unverified_domains, not_compared, deliver, disavow_text, candidates, rival_refused, gap_error: G && !G.ok ? G.error : null, cost_usd: +cost.toFixed(4) } };
+    ledger_rows, alerts, link_alerts, real_domains, raw_domains, unverified_domains, mentions_month, not_compared, deliver, disavow_text, candidates, rival_refused, gap_error: G && !G.ok ? G.error : null, cost_usd: +cost.toFixed(4) } };
 });
