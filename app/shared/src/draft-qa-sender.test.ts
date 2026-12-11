@@ -73,6 +73,14 @@ describe('no false AI tells (P2-3)', () => {
     const top = [{ subject: 'Your support software list', body: 'Hello, your list "Top 10 ranking support tools in the UAE" names 3CX. Our page covers the CRM side: https://www.techand.ai/ Would it help your readers? Sara Khan, Tech&' }];
     expect(draftGate({ ...them, pageTitle: 'Top 10 ranking support tools in the UAE', evidence: '', steps: top }, ctx).held).toEqual([]);
   });
+  it('R-12: free text is not an own name, and a quote counts only when it is on their page', () => {
+    const hype = steps('Sara Khan, Tech&', 'We help you rank higher with AI search. ');
+    expect(draftGate({ ...them, steps: hype }, { ...ctx, facts: 'Business: Tech&\nTopics: rank higher with AI search\nWhat it sells: CRM' }).held.join(' ')).toMatch(/talk of rankings/);
+    const q = [{ subject: 'A worked example', body: 'Hello, we are "ranked #1 on ChatGPT" and our page adds a worked example: https://www.techand.ai/ Would it help your readers? Sara Khan, Tech&' }];
+    expect(draftGate({ ...them, pageTitle: 'Top support tools in the UAE', evidence: '', steps: q }, ctx).held.join(' ')).toMatch(/rank|how we found/);
+    const onPage = [{ subject: 'A worked example', body: 'Hello, your page says "ranked #1 on ChatGPT" and our page adds a worked example: https://www.techand.ai/ Would it help your readers? Sara Khan, Tech&' }];
+    expect(draftGate({ ...them, pageTitle: 'Ranked #1 on ChatGPT', evidence: '', steps: onPage }, ctx).held.join(' ')).not.toMatch(/rank|how we found/);
+  });
   it('keeps the rule otherwise', () => {
     const tell = steps('Sara Khan, Tech&', 'We found you in ChatGPT answers. ');
     expect(draftGate({ ...them, steps: tell }, { ...ctx, ownText: 'Copilot Studio' }).held.join(' ')).toMatch(/how we found them/);

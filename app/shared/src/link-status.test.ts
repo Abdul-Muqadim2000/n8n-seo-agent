@@ -133,3 +133,11 @@ describe('CR17-E link status (F9 / C4)', () => {
     expect(src.includes("'Your brand name'")).toBe(false);
   });
 });
+
+describe('R2-APP R-13: a to-do is its own state', () => {
+  it('is not counted as a found site', () => {
+    const c = linkStatusCounts({ outreach: [{ prospect_domain: 'dir.example', type: 'listing', status: 'todo' }, { prospect_domain: 'new.example', type: 'gap', status: 'recheck' }] });
+    expect(c.todo).toBe(1);
+    expect(c.found).toBe(1);
+  });
+});

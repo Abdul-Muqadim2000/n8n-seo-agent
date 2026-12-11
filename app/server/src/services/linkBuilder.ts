@@ -239,7 +239,11 @@ export async function linkBuildingData(org: OrgRow, site: SiteRow, role: Role): 
     db.select({ c: sql<number>`count(*)::int` }).from(schema.suppressions).where(eq(schema.suppressions.orgId, org.id)),
     brandOf(d), firstEmailsThisWeek(org.id),
   ]);
-  const ledger = await siteRows<Record<string, unknown>>('backlinks', d, { max: 3000 }).catch(() => []);   // BL-D: the funnel's last stage
+  // BL-D: the funnel's last stage. R2-APP (R-18): only links our check found (verify = found), and only when a won link exists to confirm;
+  // a failed read is null ("not checked"), never an empty ledger that reads as 0 live
+  const hasWon = prospects.some((p) => s(p.status) === 'won') || seqs0.some((q) => q.status === 'won');
+  const ledger: Record<string, unknown>[] | null = !hasWon ? []
+    : await siteRows<Record<string, unknown>>('backlinks', d, { max: 3000, extra: [{ columnName: 'verify', condition: 'eq', value: 'found' }] }).catch(() => null);
   const seqs = await settleWonSequences(seqs0, prospects).catch(() => seqs0);
   const settings = linkSettingsOf(site);
   const statusOf = new Map(prospects.map((p) => [s(p.prospect_domain) + '|' + s(p.type), s(p.status) || 'new']));
@@ -302,7 +306,8 @@ export function heldReasons(fitReason: string, signer: string): string[] {
  *  FX-A (review R-6): also the business facts (claims outside them are held), the business name (the domain label is not the name) and
  *  the signer (a job title in the signature is not a claim), the same context on every path: save, approve, "I sent it myself". */
 export const gateContext = (site: Pick<SiteRow, 'domain' | 'services' | 'businessFacts' | 'business' | 'competitors'>, row: Pick<LinkOutreachRow, 'target_url'>, sending: boolean, who: { brand?: string; signer?: string } = {}) =>
-  ({ domain: site.domain, targetUrl: s(row.target_url), competitors: site.competitors ?? [], ownText: [(site.services ?? []).join(', '), s(site.businessFacts), s(site.business)].filter(Boolean).join('\n'), sending,
+  ({ domain: site.domain, targetUrl: s(row.target_url), competitors: site.competitors ?? [], ownText: (site.services ?? []).join(', '), sending,   // R2-APP (R-12): the service names only, not free text
+   
     facts: s(site.businessFacts), ...(who.brand ? { brand: who.brand, brandKnown: true } : {}), ...(who.signer ? { signer: who.signer } : {}) });
 /** a held row whose hold is about the recipient (a competitor, a directory, ...): no edit clears it, so it is never sent or marked ready */
 function refuseUneditable(row: LinkOutreachRow): void {
