@@ -24,6 +24,7 @@ import { Impact, Listings, Redirects } from './_components/links/listings';
 import { LinkSettingsCard, RunDialog } from './_components/links/settings';
 import { jumpTo, typeLabel } from './_components/links/common';
 import { DoItYourself, Funnel } from './_components/links/funnel';
+import { LinkAssets } from './_components/links/assets';
 
 export default function LinkBuildingPage() {
   const { org, site, can } = useSitePage();
@@ -258,6 +259,7 @@ function LinkBuilding({ d, onRun }: { d: LinkBuildingData; onRun?: () => void })
       <InProgress d={d} />
       <Replies d={d} />
       <DoItYourself d={d} />
+      <LinkAssets />
       <Listings d={d} />
       <Redirects d={d} />
       <Impact d={d} />

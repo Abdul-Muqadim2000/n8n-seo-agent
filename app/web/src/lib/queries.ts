@@ -28,6 +28,8 @@ import type {
   LadderCard,
   LadderDetail,
   LinkBuildingData,
+  LinkAssetsData,
+  LinkAssetView,
   LinkImportSummary,
   LinkSettings,
   MailboxView,
@@ -965,6 +967,32 @@ export const useSequenceOutcome = (orgId: string, siteId: string) =>
 /** FX-A (review R-5): a "do it yourself" step marked done, or not for us. */
 export const useMarkTodo = (orgId: string, siteId: string) =>
   useLinkMutation<{ prospectDomain: string; type: string; action: 'done' | 'not_for_us' }, { ok: boolean; status: 'done' | 'not_fit' }>(orgId, siteId, (body) => ({ method: 'POST', path: '/todo', body }));
+
+// ---- R3-P6 (items 6 and 8): the monthly data report and the free tool plan ----
+const linkAssetsKey = (siteId: string) => qk.siteData(siteId, 'link-assets');
+export const useLinkAssets = (orgId: string, siteId: string) =>
+  useQuery({ queryKey: linkAssetsKey(siteId), queryFn: () => api<LinkAssetsData>(`/api/orgs/${orgId}/sites/${siteId}/link-building/assets`), placeholderData: keepPreviousData, retry: noRetryOn4xx, staleTime: 30_000 });
+function useAssetMutation<TBody, TRes>(orgId: string, siteId: string, path: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: TBody) => api<TRes>(`/api/orgs/${orgId}/sites/${siteId}/link-building/assets/${path}`, { method: 'POST', body }),
+    onSettled: () => qc.invalidateQueries({ queryKey: linkAssetsKey(siteId) }),
+  });
+}
+/** Approve (a held draft with confirmReviewed), dismiss, or bring back a dismissed draft. 409 codes: needs_review, not_open. */
+export const useLinkAssetAction = (orgId: string, siteId: string) =>
+  useAssetMutation<{ key: string; action: 'approve' | 'dismiss' | 'reopen'; confirmReviewed?: boolean }, { ok: boolean; asset: LinkAssetView }>(orgId, siteId, 'action');
+/** The address the owner published the report or tool at (on the website): pitches can then quote it. */
+export const useLinkAssetPublished = (orgId: string, siteId: string) =>
+  useAssetMutation<{ key: string; url: string }, { ok: boolean; asset: LinkAssetView }>(orgId, siteId, 'published');
+/** The approved data report to the CMS as a draft (never live). */
+export const useLinkAssetCmsDraft = (orgId: string, siteId: string) =>
+  useAssetMutation<{ key: string; connectionId: string }, { ok: boolean; message: string; notes: string[]; asset: LinkAssetView }>(orgId, siteId, 'cms-draft');
+/** Contract 9 (PITCH ON DEMAND, package P2): a pitch drafted on request for one known site, of a given type (here data_report / tool).
+ *  The body is typed here until the shared `pitchRequestSchema` lands; the drafted pitch then waits on the board for approval. */
+export interface PitchOnDemandBody { prospectDomain: string; type: 'data_report' | 'tool'; pageUrl?: string; targetUrl?: string }
+export const usePitchOnDemand = (orgId: string, siteId: string) =>
+  useLinkMutation<PitchOnDemandBody, { ok: boolean }>(orgId, siteId, (body) => ({ method: 'POST', path: '/pitch', body }));
 
 /** A listing the person handles themselves: submitted / listed / not relevant / missing again. */
 export const useListingStatus = (orgId: string, siteId: string) =>
