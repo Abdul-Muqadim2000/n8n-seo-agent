@@ -34,6 +34,24 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 
 export const changelog: ChangelogEntry[] = [
   {
+    date: '2026-12-12',
+    version: '4.28',
+    title: 'Lost links you can win back, what each link did, and a monthly data report',
+    summary:
+      'Every lost link says why and offers one action, each new link shows what happened to its page in Google, and a monthly report from your own data gives writers a number to quote.',
+    highlights: [
+      'Lost links: each one says why (page removed, link taken out, their page moved, site down) and offers one action: ask for it back, ask where it moved, add the redirect, or dismiss. Lost links are checked again on every weekly run.',
+      'When your own page behind a link is gone, the 301 redirect to add is in one Redirects to add list, together with old addresses of yours that other sites still use.',
+      'A pitch about a dead link on their page is written only when one of your pages covers the same subject, and it names both the dead link and your page.',
+      'What your new links did: impressions, clicks and position of the page for 28 days before and after the link. A link is marked as likely helped only when impressions rose and nothing else changed on that page.',
+      'Anchor mix: the words other sites use to link to you, grouped into your brand, your address, page titles, generic words and exact keywords, with a warning when one keyword passes the share you set.',
+      'Every link shows dofollow or nofollow, and a weekly scorecard follows linking sites, impressions of your linked pages, links won and how often AI answers name you.',
+      'Monthly data report: a draft page, five charts and a press summary from your own search and AI answer data, with the method and the sample sizes. Nothing is published until you approve it, and pitches that quote one number wait for you in Link building.',
+      'Free tool plan: one tool idea from what your buyers search, with the monthly searches, an outline, a code draft with the figures left for you to fill in, and the sites likely to link to it.',
+    ],
+    features: ['link-building', 'backlinks'],
+  },
+  {
     date: '2026-12-11',
     version: '4.27',
     title: 'Brand links and journalist requests with deadlines',
@@ -57,9 +75,9 @@ export const changelog: ChangelogEntry[] = [
     summary:
       'The Backlinks page shows the pages other websites link to, and suggests links from them to your service pages, each with the link text and a sentence to add.',
     highlights: [
-      'Pages your links land on: your pages ranked by the real websites that link to them, counting only live links we found on their pages, without link farms and without your home page.',
+      'Pages your links land on: your pages ranked by the real websites that link to them, counting only live links we found on their pages, without link farms. Your home page counts too, as a page to link from.',
       'For the top pages, 3 to 5 suggested links to the pages that sell, on the same subject, each with plain link text and a short sentence you can copy.',
-      'Each page is also a step in Recommendations, ticked off once our own check finds one of the suggested links on it.',
+      'Each page is also a step in Recommendations, ticked off once our own check finds one of the suggested links in the page content. A link in the menu or footer does not count.',
       'When a new page is written, the list of pages to link to it from now starts with your pages that other websites link to.',
     ],
     features: ['backlinks'],
