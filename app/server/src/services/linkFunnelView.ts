@@ -10,6 +10,15 @@ const STEPS: Record<string, string[]> = {
 };
 const DEFAULT_STEPS = STEPS.listing_todo!;
 
+/** the engine's own to-do details for a row (all optional; malformed JSON reads as nothing) */
+function todoOf(checksJson: unknown): { url: string; page: string; steps: string[]; competitors: string[]; whyDirectory: string } {
+  let td: Record<string, unknown> = {};
+  try { const c = JSON.parse(s(checksJson) || '{}') as { todo?: Record<string, unknown> }; if (c && typeof c.todo === 'object' && c.todo) td = c.todo; } catch { /* no details */ }
+  const list = (v: unknown) => (Array.isArray(v) ? v.map((x) => s(x).trim()).filter(Boolean) : []);
+  const http = (v: unknown) => (/^https?:\/\//i.test(s(v)) ? s(v) : '');
+  return { url: http(td.url), page: http(td.page), steps: list(td.steps).slice(0, 8), competitors: list(td.competitors), whyDirectory: s(td.why_directory) };
+}
+
 /** the rows waiting for the client to act on another site, no e-mail involved (status `todo`) */
 export function todoItemsOf(outreach: readonly LinkOutreachRow[]): LinkTodoItem[] {
   const seen = new Set<string>();
@@ -19,14 +28,19 @@ export function todoItemsOf(outreach: readonly LinkOutreachRow[]): LinkTodoItem[
     const key = `${s(r.prospect_domain).toLowerCase()}|${s(r.type)}`;
     if (seen.has(key)) continue; seen.add(key);
     const code = s(r.reason_code) === 'gap_listing' ? 'gap_listing' : 'listing_todo';
-    out.push({ prospectDomain: s(r.prospect_domain), type: s(r.type), reasonCode: code, url: s(r.contact_form_url) || s(r.page_url) || `https://${s(r.prospect_domain)}`,
-      title: mailText(s(r.page_title)) || s(r.prospect_domain), why: mailText(s(r.evidence)).slice(0, 240), steps: STEPS[code] ?? DEFAULT_STEPS, targetUrl: s(r.target_url) });
+    // R2-APP (R-14): what the engine decided (checks_json.todo: url, page, steps, competitors, why_directory) comes first; today's rule is the fallback
+    const td = todoOf(r.checks_json);
+    const steps = td.steps.length ? td.steps : STEPS[code] ?? DEFAULT_STEPS;
+    const lists = td.competitors.length ? ` It already lists ${td.competitors.slice(0, 5).join(', ')}.` : '';
+    const why = mailText(td.whyDirectory || s(r.evidence)).slice(0, 240);
+    out.push({ prospectDomain: s(r.prospect_domain), type: s(r.type), reasonCode: code, url: td.url || td.page || s(r.contact_form_url) || s(r.page_url) || `https://${s(r.prospect_domain)}`,
+      title: mailText(s(r.page_title)) || s(r.prospect_domain), why: (td.whyDirectory && why.includes('It already lists') ? why : why + lists).trim(), steps, targetUrl: s(r.target_url) });
   }
   return out;
 }
 
-export function funnelPart(outreach: readonly LinkOutreachRow[], prospects: readonly LinkStatusProspect[], sequences: readonly LinkStatusSequence[], ledger: readonly object[], canSend: { ok: boolean; why: string }): { funnel: LinkFunnel; todo: LinkTodoItem[] } {
-  const ledgerRows = ledger as Parameters<typeof linkFunnel>[3];
-  return { funnel: linkFunnel(outreach.map((r) => ({ prospect_domain: s(r.prospect_domain), type: s(r.type), status: s(r.status), fit_reason: s(r.fit_reason), reason_code: s(r.reason_code), sequence_json: s(r.sequence_json), checked_at: s(r.checked_at) })),
-    prospects, sequences, ledgerRows, { canSend }), todo: todoItemsOf(outreach) };
+export function funnelPart(outreach: readonly LinkOutreachRow[], prospects: readonly LinkStatusProspect[], sequences: readonly LinkStatusSequence[], ledger: readonly object[] | null, canSend: { ok: boolean; why: string }): { funnel: LinkFunnel; todo: LinkTodoItem[] } {
+  const ledgerRows = (ledger ?? []) as Parameters<typeof linkFunnel>[3];
+  return { funnel: { ...linkFunnel(outreach.map((r) => ({ prospect_domain: s(r.prospect_domain), type: s(r.type), status: s(r.status), fit_reason: s(r.fit_reason), reason_code: s(r.reason_code), sequence_json: s(r.sequence_json), checked_at: s(r.checked_at), checks_json: s(r.checks_json) })),
+    prospects, sequences, ledgerRows, { canSend }), liveChecked: ledger !== null }, todo: todoItemsOf(outreach) };
 }
