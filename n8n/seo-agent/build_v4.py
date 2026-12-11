@@ -15679,7 +15679,15 @@ def _r2e2_checks():
     js = {n['name']: ((n.get('parameters') or {}).get('jsCode') or '') for n in wf['nodes']}
     assert len(lk_nodes) >= 17 and all(lk_lean in js[n] and lk_raw not in js[n] for n in lk_nodes), 'section 224: a main-workflow node inlines the link kit with its comments: ' + str([n for n in lk_nodes if lk_lean not in js[n] or lk_raw in js[n]])
     assert ok_nodes and all(ok_lean in js[n] and ok_raw not in js[n] for n in ok_nodes), 'section 224: a main-workflow node inlines the outreach kit with its comments'
+    # R2-11 (round 2 review): the strip fails closed at build time. A slash after `)` / `]` / `}` / `++` / `--` followed on its line by a
+    # backtick, `${`, `/*` or `*/` could be a regular expression read as a division (or the reverse) and move the template state: refused.
+    for _t in ('if (ok) /`/.test(s);\nconst t = `a\n// in template\nb`;\nif (ok) /`/.test(s);', 'if (ok) /`/.test(s);\nconst t = `a\n// in template\nb`;', 'const a = (b) / 2 + `x`;\n// c', 'i++ / 2; const s = `x\n// y\n`;',
+               'const r = xs[0] /`/.test(s) ? 1 : 2;\n// c', 'const o = { a: 1 } / `${x}`;'):
+        assert _kin.code_lines(_t) is None, 'section 224: kit_inline guessed an ambiguous slash before a template / comment mark: ' + repr(_t)
+    assert _kin.code_lines('const a = (b) / 2;\n// c\nconst d = `e`;') == 'const a = (b) / 2;\nconst d = `e`;', 'section 224: kit_inline refused a plain division'
+    assert _kin.code_lines('const t = `a\n// kept\n`;\n// dropped\nconst r = /`/.test(t);') == 'const t = `a\n// kept\n`;\nconst r = /`/.test(t);', 'section 224: kit_inline lost a template line'
     sz = os.path.getsize(os.path.join(HERE0, 'workflows', 'SEO_Agent_v4.json'))
     assert sz < 15_500_000, 'section 224: the main workflow is too close to n8n\'s 16 MiB limit: ' + str(sz)
+    assert sz <= 15_350_000, 'section 224: contract 5 wants at least 150 KB of headroom under the guard: ' + str(sz)
     print('R2-E2 (section 224): the main workflow inlines the link kit (%d nodes) and the outreach kit (%d) without comment lines; %d bytes, %d under the guard' % (len(lk_nodes), len(ok_nodes), sz, 15_500_000 - sz))
 _r2e2_checks()
