@@ -3,11 +3,12 @@ import { PRICES } from '@/lib/prices';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ArrowUpDown, AtSign, BarChart3, BellRing, Bot, CalendarRange, CheckCircle2, Clock, Download, ExternalLink as ExternalIcon, FileText, FileUp, Globe, Link2, ListOrdered, Mail, Network, Plug, Quote, Send, ShieldAlert, Sparkles, Swords, Target, TriangleAlert, Trophy, Unlink, Wrench } from 'lucide-react';
-import { backlinkedCountText, fixPlurals, LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, anchorShares, backlinkFigures, bingSourceText, farmAlertText, newLinksThatCount, checkNote, clientText, linkAlertsOf, linkChangeOf, compactNumber, linkBreakdown, linkCounts, linkKindOf, onlyHereText, openProspectCount, spamScoreReading, titleCase, type BacklinkedPage, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type ProspectStatus } from '@seo/shared';
+import { backlinkedCountText, fixPlurals, LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, anchorShares, backlinkFigures, bingSourceText, farmAlertText, newLinksThatCount, checkNote, clientText, linkAlertsOf, linkChangeOf, compactNumber, linkBreakdown, linkCounts, linkKindOf, onlyHereText, openProspectCount, spamScoreReading, titleCase, type BacklinkedPage, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type LostRowAction, type RedirectToAdd, lostReasonOf, lostRowAction, type ProspectStatus } from '@seo/shared';
 import { useMutation } from '@tanstack/react-query';
 import { GuideButton } from '@/components/guide';
 import { api, fileUrl, toastError } from '@/lib/api';
-import { useLinkImport, useSiteAdmin, useSiteData } from '@/lib/queries';
+import { useLinkImport, useLostLinkAction, useSiteAdmin, useSiteData } from '@/lib/queries';
+import { Redirects } from './_components/links/listings';
 import { cn, fmtDate } from '@/lib/utils';
 import { BarsChart, ChartCard, ShareBars, Sparkline, TimeSeriesChart, type Series } from '@/components/charts';
 import { Badge, StatusBadge, severityTone, type Tone } from '@/components/ui/badge';
@@ -31,9 +32,6 @@ import { ChartTitle, DashSkeleton, HeroChip, HeroEyebrow } from './_components/v
 
 const SOURCE_LABEL: Record<string, string> = { dfs: 'DataForSEO', bing: 'Bing', gsc: 'Search Console', ga4: 'GA4 visits', cc: 'Common Crawl', wiki: 'Wikipedia', hn: 'Hacker News', news: 'News', web: 'Web search', import: 'Upload' };
 const sourceLabel = (s: string) => SOURCE_LABEL[s] ?? titleCase(s);
-const REASON_LABEL: Record<string, string> = { link_removed: 'Link removed', page_gone: 'Page gone', domain_gone: 'Site gone', redirected_away: 'Page sends visitors to another site', not_seen: 'Not seen for 4 months', reported_lost: 'Reported lost, being checked' };
-/** How bad a loss is: a removed link or a gone page is serious, a whole site gone critical, not seen for months a warning. */
-const REASON_TONE: Record<string, Tone> = { link_removed: 'serious', page_gone: 'serious', redirected_away: 'serious', domain_gone: 'critical', not_seen: 'warning', reported_lost: 'neutral' };
 const VERIFY: Record<string, { tone: Tone; label: string }> = {
   found: { tone: 'good', label: 'On the page' },
   missing: { tone: 'warning', label: 'Not on the page' },
@@ -584,7 +582,12 @@ export function LinkTabs({ d, live }: { d: BacklinksData; live: BacklinkRef[] })
             {atRisk.length > 8 ? ` and ${atRisk.length - 8} more` : ''}.
           </Callout>
         )}
-        <LostTable rows={lost} />
+        <LostTable rows={lost} prospects={d.prospects} redirects={d.redirects ?? []} />
+        {(d.redirects?.length ?? 0) > 0 && (
+          <div className="mt-4">
+            <Redirects items={d.redirects ?? []} />
+          </div>
+        )}
       </TabPanel>
       <TabPanel value="new">
         <LinkTable rows={fresh.counted} empty="No new links since the previous check." />
@@ -680,13 +683,73 @@ function RefTable({ rows, empty, search, sortKey = 'seo' }: { rows: BacklinkRef[
   return <DataTable rows={rows} columns={columns} rowKey={(x) => x.refDomain} initialSort={{ key: sortKey, dir: 'desc' }} dense pageSize={12} empty={empty} searchable={search} searchText={(x) => `${x.refDomain} ${x.pageTitle} ${x.anchor} ${x.note}`} />;
 }
 
-function LostTable({ rows }: { rows: BacklinkRef[] }) {
+// R3-P1 (item 2): every lost link says why (shared lost-links.ts) and has one action: ask for it back (link taken out), ask where it
+// moved (their page gone), add the redirect (your page gone) or dismiss (site down, or not worth asking). A pitch is drafted for
+// approval; nothing is sent from here.
+function LostTable({ rows, prospects, redirects }: { rows: BacklinkRef[]; prospects: Prospect[]; redirects: readonly RedirectToAdd[] }) {
+  const { org, site, can } = useSitePage();
+  const act = useLostLinkAction(org.id, site.id);
+  const [done, setDone] = useState<Record<string, 'asked' | 'dismissed'>>({});
+  const lostProspect = useMemo(() => new Map(prospects.filter((p) => p.type === 'lost').map((p) => [p.prospectDomain.toLowerCase(), p])), [prospects]);
+  const actionOf = (x: BacklinkRef) => {
+    const p = lostProspect.get(x.refDomain.toLowerCase());
+    return lostRowAction(
+      { refDomain: x.refDomain, fromUrl: x.fromUrl, toUrl: x.toUrl, lostReason: x.lostReason, linkType: x.linkType, spamScore: x.spamScore, pageTitle: x.pageTitle },
+      { prospect: p ? { status: p.status, linkState: p.linkState } : null, redirects },
+    );
+  };
+  const run = (x: BacklinkRef, a: LostRowAction) => {
+    if (a.kind === 'redirect') {
+      document.getElementById('redirects')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    const body = a.pitch ?? { prospectDomain: x.refDomain, type: 'lost' as const };
+    act.mutate(a.pitch ? { kind: 'pitch', body: a.pitch } : { kind: 'dismiss', body: { prospectDomain: body.prospectDomain, type: 'lost' } }, {
+      onSuccess: () => {
+        setDone((m) => ({ ...m, [x.refDomain]: a.pitch ? 'asked' : 'dismissed' }));
+        toast.success(a.pitch ? 'We are writing the pitch. It will wait in Link building for your approval.' : 'Dismissed. We will not suggest asking this site.');
+      },
+      onError: (e) => toastError(e),
+    });
+  };
   const columns: Column<BacklinkRef>[] = [
     { key: 'from', header: 'From', sortValue: (x) => x.refDomain, cell: (x) => <ExternalLink href={x.fromUrl || `https://${x.refDomain}`} className="font-medium">{x.refDomain}</ExternalLink> },
-    { key: 'reason', header: 'Why', sortValue: (x) => x.lostReason, cell: (x) => <StatusBadge tone={REASON_TONE[x.lostReason] ?? 'serious'}>{REASON_LABEL[x.lostReason] ?? (x.lostReason || 'Lost')}</StatusBadge> },
+    {
+      key: 'reason',
+      header: 'Why',
+      sortValue: (x) => x.lostReason,
+      cell: (x) => {
+        const r = lostReasonOf(x.lostReason);
+        return (
+          <span className="inline-flex items-center gap-1">
+            <StatusBadge tone={r.tone}>{r.label}</StatusBadge>
+            {r.text && <InfoTip>{r.text}</InfoTip>}
+          </span>
+        );
+      },
+    },
     { key: 'to', header: 'Pointed to', hideOnMobile: true, cell: (x) => <span className="text-[13px] text-ink-2">{urlPath(x.toUrl)}</span> },
-    { key: 'authority', header: 'Authority', align: 'right', sortValue: (x) => x.authority, cell: (x) => x.authority || '-' },
+    { key: 'authority', header: 'Authority', align: 'right', hideOnMobile: true, sortValue: (x) => x.authority, cell: (x) => x.authority || '-' },
     { key: 'when', header: 'Lost', sortValue: (x) => x.lostAt, cell: (x) => <span className="whitespace-nowrap text-xs text-ink-3">{fmtDate(x.lostAt)}</span> },
+    {
+      key: 'action',
+      header: 'What to do',
+      cell: (x) => {
+        const a = actionOf(x);
+        const st = done[x.refDomain] ?? a.state;
+        if (st) return <span className="text-xs text-ink-3" title={a.why}>{st === 'dismissed' ? 'Dismissed' : 'Pitch in Link building'}</span>;
+        if (a.kind === 'none') return <span className="text-xs text-ink-3">{a.why}</span>;
+        const canRun = a.kind === 'redirect' ? true : can('member');
+        return (
+          <span className="inline-flex items-center gap-1">
+            <Button size="sm" variant={a.kind === 'dismiss' ? 'ghost' : 'secondary'} disabled={!canRun || act.isPending} onClick={() => run(x, a)}>
+              {a.label}
+            </Button>
+            <InfoTip>{a.redirect ? `${a.why} Rule: ${a.redirect.rule}` : a.why}</InfoTip>
+          </span>
+        );
+      },
+    },
   ];
   return <DataTable rows={rows} columns={columns} rowKey={(x) => x.refDomain} initialSort={{ key: 'when', dir: 'desc' }} dense pageSize={10} empty="No link lost: every link checked twice is still there." />;
 }

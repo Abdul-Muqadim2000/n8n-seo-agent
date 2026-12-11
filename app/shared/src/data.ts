@@ -16,6 +16,7 @@ import type { LinkState, LinkStatusCounts } from './link-status';
 import type { AiAnswerDetail, AiEngineRate, AiLatestExtras, AiSovPoint } from './ai-detail';
 import type { AiFilter, AiFilterDim } from './ai-trends';
 import type { FindingLive } from './technical-live';
+import type { RedirectToAdd } from './lost-links';
 
 export interface MetricsPoint {
   periodStart: string;
@@ -1130,6 +1131,8 @@ export interface BacklinksData {
   bingShareWith?: string;
   /** v4.10: the Common Crawl graph rows written for this site (monthly job) */
   linkGraph: { release: string; checkedAt: string; counts: Record<string, number> } | null;
+  /** R3-P1 (backlinks round 3, item 2): the one "Redirects to add" list (reclaim + Wayback, through the redirect plan) */
+  redirects?: RedirectToAdd[];
   prospects: Prospect[];
   /** CR17-E (F9): the link-building counts from the one status model (shared link-status.ts): the Backlinks page and the Pipeline read these */
   linkCounts?: LinkStatusCounts;

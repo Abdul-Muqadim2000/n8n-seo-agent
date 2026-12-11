@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { ArrowRight, BarChart3, ClipboardList, CornerDownRight, ExternalLink as ExternalIcon, Undo2 } from 'lucide-react';
-import type { LinkBuildingData } from '@seo/shared';
+import type { LinkBuildingData, RedirectToAdd } from '@seo/shared';
 import { toastError } from '@/lib/api';
 import { useListingStatus } from '@/lib/queries';
 import { fmtDate } from '@/lib/utils';
@@ -153,34 +153,41 @@ function ListingRow({ l }: { l: Listing }) {
   );
 }
 
-export function Redirects({ d }: { d: LinkBuildingData }) {
-  const list = d.redirects.map((r) => `${r.from} ${r.to}`).join('\n');
+/** R3-P1 (item 2): the one "Redirects to add" list (the backlink check's broken addresses that sites link to, then the old addresses
+ *  found in the Wayback Machine), each with the 301 rule to give a developer. Shown on Link building and on the Backlinks Lost tab. */
+export function Redirects({ items }: { items: readonly RedirectToAdd[] }) {
+  const list = items.map((r) => r.rule).join('\n');
   return (
     <section id="redirects" className="scroll-mt-20">
       <Panel
         title="Redirects to add"
         icon={<CornerDownRight />}
-        description={d.redirects.length ? `${d.redirects.length} old ${d.redirects.length === 1 ? 'URL of yours answers' : 'URLs of yours answer'} 404` : 'Old URLs of yours that now answer 404'}
-        info="Old addresses of your site (from the Wayback Machine and links other sites still point at) that now answer 404. A 301 redirect to the closest live page keeps the value of the links that point at them."
-        actions={d.redirects.length > 1 ? <CopyButton text={list} label="Copy the list" /> : undefined}
+        description={items.length ? `${items.length} old ${items.length === 1 ? 'address of yours answers' : 'addresses of yours answer'} "page not found"` : 'Old addresses of yours that now answer "page not found"'}
+        info="Old addresses of your site that now answer 404: some still have links from other sites, others we found in the Wayback Machine. A permanent (301) redirect to the closest live page keeps the value of the links that point at them."
+        actions={items.length > 1 ? <CopyButton text={list} label="Copy the list" /> : undefined}
         flush
       >
-        {d.redirects.length ? (
+        {items.length ? (
           <ul className="divide-y divide-line border-t border-line">
-            {d.redirects.map((r, i) => (
+            {items.map((r, i) => (
               <li key={`${r.from}|${r.to}|${i}`} className="px-5 py-3 text-[13px]">
                 <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
                   <code className="min-w-0 font-mono text-xs text-ink-2 [overflow-wrap:anywhere]">{r.from}</code>
                   <ArrowRight className="hidden size-3.5 shrink-0 text-ink-3 sm:block" aria-hidden />
                   <span className="text-xs text-ink-3 sm:hidden">redirect to</span>
                   {r.to ? <ExternalLink href={r.to}>{urlPath(r.to)}</ExternalLink> : <span className="text-ink-3">no close page found</span>}
+                  <Badge tone={r.source === 'reclaim' ? 'warning' : 'neutral'} className="sm:ml-auto">{r.source === 'reclaim' ? 'Linked from other sites' : 'Old address'}</Badge>
                 </div>
                 {r.reason && <p className="mt-1 text-xs text-ink-3 [overflow-wrap:anywhere]">{r.reason}</p>}
+                <div className="mt-1.5 flex items-center gap-2">
+                  <code className="min-w-0 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-ink-2 [overflow-wrap:anywhere]">{r.rule}</code>
+                  <CopyButton text={r.rule} label="Copy" />
+                </div>
               </li>
             ))}
           </ul>
         ) : (
-          <EmptyState className="border-t border-line py-8" icon={<CornerDownRight className="size-5" />} title="No redirects needed" description="None of your old URLs that we know of answers 404. The weekly run checks again." />
+          <EmptyState className="border-t border-line py-8" icon={<CornerDownRight className="size-5" />} title="No redirects needed" description="None of your old addresses that we know of answers 404. The weekly run checks again." />
         )}
       </Panel>
     </section>

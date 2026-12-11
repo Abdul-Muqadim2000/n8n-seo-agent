@@ -96,3 +96,4 @@ export * from './page-update';   // CR26 (client report 2026-11-26): a page run 
 export * from './redirect-plan';   // TR28-F H17 (tester report 2026-11-28): one redirect plan per website, checked for loops and chains
 export * from './report-since';   // LT-TR-F2 / F1 (launch test 2026-12-01): a stored report's alerts and steps read against the newest page reading
 export * from './bl-internal';   // R3-P3 (backlinks spec item 1): internal links from the pages other websites link to (step bl_internal, card bl:internal)
+export * from './lost-links';   // R3-P1 (backlinks round 3, 2026-12-11, item 2): a reason and one action per Lost row; one "Redirects to add" list (reclaim + Wayback)
