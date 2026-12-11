@@ -18,6 +18,15 @@ production. Production was only read. The AEO / SEO / GEO engine was not changed
 | [parts/9_review_round3.md](parts/9_review_round3.md) | Round 3: the third independent review (18 findings) |
 | [decisions.md](decisions.md) | Choices made while you were away (12-17 round 2, 18-23 round 3) |
 
+## Deployed 2026-12-11 (owner merged PR #85, main cb1d87f9)
+- 22:31 UTC backup `gs://alaventra-prod-backups/pg/2026-12-11/{app,n8n}-2026-12-11T223140Z.dump`.
+- Production == the previous `main` (6271fa7f) before the deploy (fingerprints, 0 differences).
+- sync_tables added 19 columns (seo_link_impact 8, seo_listings 6, seo_profiles 2, seo_backlink_snapshots 2, seo_backlinks.checked_at).
+- API on the VM at cb1d87f9 (git bundle), healthy, migration 0029 applied; rollback image `alaventra-app:rollback-52f61c5c`.
+- Engine `deploy_engine.py --no-build --create-missing --apply`, run twice (the first refused the Link Builder until the new Link Assets
+  workflow was published): SEOagentLinkAst1 imported and active, 30 published; production == build after (0 differences).
+- Web: Vercel built the merge; the live bundle carries release 4.28.
+
 ## Round 3 (2026-12-12): the "Best Version Plan", item by item
 
 You sent an 11-item spec and asked which parts we already had. The research is in [08_spec_rnd.md](08_spec_rnd.md): before this round,
