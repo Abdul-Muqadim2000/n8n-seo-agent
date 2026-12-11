@@ -834,6 +834,15 @@ Prospects (`{PROSPECT_TABLE}`): lost / mention (checked on the page) / list / co
 # key and otherwise stays unread ("not checked", never "missing"): a render has no plain-HTML stand-in (the plain fetch already failed)
 _rfb_w07 = {'id': B.wid, 'name': B.name, 'nodes': B.N, 'connections': B.C}
 _rf_w07.apply(_rfb_w07, {'Render Pages': {'label': 'linking pages after their scripts ran (link check)', 'target': "q.url || q.render_url"}})
+# R2-E2 (round 2, 2026-12-11): rolling verification (every real row with a page read at least every N weeks), the URL-less rows looked up by
+# value (junk never), the located page read the same run (no miss when the link is not on it) and the 30-day mention counts (contract 8)
+_vr2 = rd('code/Verify_Requests.js'); _pb2 = rd('code/Parse_Backlinks.js'); _lr2 = rd('code/Locate_Requests.js')
+_n2 = re.search(r'const ROLL_WEEKS = (\d+)', _vr2); _m2 = re.search(r'const ROLL_WEEKS = (\d+)', _pb2)
+assert _n2 and _m2 and _n2.group(1) == _m2.group(1), 'R2-E2: Verify Requests and Parse Backlinks disagree on ROLL_WEEKS'
+assert "due ? 'due'" in _vr2 and "loc ? 'located'" in _vr2, 'R2-E2: Verify Requests has no due / located rows'
+assert '/*__LINK_KIT__*/' in _lr2 and "LK.isAutoReport(e.ref_domain, pv)" in _lr2 and 'sources.some' not in _lr2, 'R2-E2: Locate Requests still asks only for this run\'s URL-less sources, or looks up junk'
+assert 'locNoLink(v)' in _pb2 and 'mentions_month' in _pb2 and 'mentions_found: monthList' in _pb2, 'R2-E2: Parse Backlinks lacks the located guard or the mention counts'
+assert 'mentions_month' in rd('code/BL_Report.js'), 'R2-E2: the report does not print the mention counts'
 B.write('SEO_Agent_Backlink_Monitor.json')
 
 # =============================================================================

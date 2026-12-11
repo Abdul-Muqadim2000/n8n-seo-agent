@@ -3371,9 +3371,17 @@ log('A fix list a customer can act on (2026-10-12, FIX_PLAN G18-2, measured in A
 #       and `heavy`). release_stale_runs.py clears rows left over from before this deploy (--dry-run by default).
 # =============================================================================
 LK_SRC = _rd0('code/_link_kit.js').rstrip('\n'); OK_SRC = _rd0('code/_outreach_kit.js').rstrip('\n')
+# R2-E2 (2026-12-11, contract 5 MAIN-WORKFLOW SIZE): every copy of the link kit and the outreach kit INLINED INTO THE MAIN WORKFLOW leaves
+# out its whole-line // comments and blank lines (kit_inline.code_lines, the rule build_ki.py uses; lines inside a template literal or a
+# block comment and the /*__MARKERS__*/ are kept). The kit files keep every comment; the harness shim below and every other workflow
+# inline them as written. Harness R2M-1 parses both forms with acorn and requires the same syntax tree.
+import kit_inline as _kin
+LK_LEAN, OK_LEAN = _kin.code_lines(LK_SRC), _kin.code_lines(OK_SRC)
+assert LK_LEAN and OK_LEAN and len(LK_LEAN) < len(LK_SRC) and len(OK_LEAN) < len(OK_SRC), 'R2-E2: a kit could not be inlined without its comment lines'
+assert '/*__RIVALS__*/' in OK_LEAN, 'R2-E2: the lean outreach kit lost its /*__RIVALS__*/ marker'
 assert 'function noPitch' in OK_SRC and 'function gapTopic' in OK_SRC, 'the outreach kit has no gap gate (P34-4)'
 assert 'const LK = (() => {' not in code('Analyze Backlinks'), 'Analyze Backlinks: the link kit is already inlined'
-setcode('Analyze Backlinks', LK_SRC + '\n' + OK_SRC + '\n' + code('Analyze Backlinks'))
+setcode('Analyze Backlinks', LK_LEAN + '\n' + OK_LEAN + '\n' + code('Analyze Backlinks'))   # R2-E2: lean kits in main
 patch('Analyze Backlinks', """const gapItems = gapRes.tasks?.[0]?.result?.[0]?.items || [];
 const gap = gapItems.map(it => {
   const vals = Object.values(it.domain_intersection || {});
@@ -4648,7 +4656,7 @@ log('Two small lies from the re-rating ("Also seen", 2026-10-13): a ladder row s
 #     CONFIG.render_diff_pages (5) pages per audit; both carry the G1 retry rule.
 # =============================================================================
 import retry_lint as _rl54
-LK_SRC54 = _rd0('code/_link_kit.js').rstrip('\n')
+LK_SRC54 = LK_LEAN   # R2-E2: the main workflow's copy without comment lines (Render Diff, Client Render Plan / More, Collect Client Pages)
 
 # how many key pages are read twice (free; the cap travels with the run like every other limit)
 patch('Normalize Input', "  live_serp_checks: 16,\n",
@@ -6932,7 +6940,7 @@ assert [t['node'] for l in conns['Ladder Pool']['main'] for t in l] == ['Ladder 
 assert [t['node'] for l in conns['Ladder Clusters']['main'] for t in l] == ['Ladder Relevance Chunks'], 'B2-4: the clusters do not reach the relevance screen'
 # B2-5: the registrable-domain helper the competitor gate uses (R21), in the node that counts the SERP's owners
 if 'const LK = (() => {' not in code('Ladder Plan'):
-    patch('Ladder Plan', "const base = $('Parse Verdict').first().json;", LK_SRC + "\nconst base = $('Parse Verdict').first().json;")
+    patch('Ladder Plan', "const base = $('Parse Verdict').first().json;", LK_LEAN + "\nconst base = $('Parse Verdict').first().json;")
 assert 'const LK = (() => {' in code('Ladder Plan') and 'LK.regDomain(' in code('Ladder Plan'), 'B2-5: the registrable-domain helper is not in Ladder Plan'
 # the kits each new node needs, and no placeholder left behind
 for _n70, _needs70 in (('Ladder Cluster Requests', ('const KWI = (() => {', 'const RAD = (() => {', 'KWI.ladderChecks(')),
@@ -13648,7 +13656,7 @@ _specs179 = {
     'Fetch Refresh Sources': {'label': 'the sources a refreshed page cites'},
     'Render Key Pages': {'label': 'key pages after their scripts ran (audit render check)'},
 }
-_wiring179 = _rf179.apply(_wf179, _specs179)
+_wiring179 = _rf179.apply(_wf179, _specs179, lean_kits=True)   # R2-E2: the main workflow inlines the link kit without comment lines
 nodes.clear(); nodes.update({n['name']: n for n in _wf179['nodes']})
 for _n179 in _specs179:
     _h179 = nodes[_n179 + _rf179.SUFFIX]
@@ -15654,3 +15662,24 @@ def _cr1201cov_checks():
     assert all(v < 15_500_000 for v in _sz.values()), 'section 223: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
     print('CR1201-COV (section 223): the owner chooses which topics the AI questions measure (pick / skip), covered = 2+ questions after the plan, the panel size that covers them; sizes ' + str(_sz))
 _cr1201cov_checks()
+# 224. MAIN-WORKFLOW HEADROOM (R2-E2, backlinks upgrade round 2, contract 5, 2026-12-11): the main workflow stood at 15,491,676 bytes against
+#      the 15,500,000 guard. Every copy of the link kit (17 nodes: Analyze Backlinks, Ladder Plan, Render Diff, the client-render nodes and the
+#      11 page-reader fallbacks) and of the outreach kit (Analyze Backlinks) inlined in it now leaves out its whole-line comments and blank
+#      lines (kit_inline.code_lines; the kit files and every other workflow keep them). The lints cut this form too (kit_inline.forms).
+#      Harness: scenarios_r2e2.js R2M-1 (same syntax tree by acorn, same keys, same answers, 150 KB+ under the guard).
+# =============================================================================
+def _r2e2_checks():
+    import json as _j224
+    wf = _j224.load(open(os.path.join(HERE0, 'workflows', 'SEO_Agent_v4.json'), encoding='utf-8')); wf = wf[0] if isinstance(wf, list) else wf
+    lk_raw, ok_raw = _rd0('code/_link_kit.js').rstrip('\n'), _rd0('code/_outreach_kit.js').rstrip('\n')
+    lk_lean, ok_lean = _kin.code_lines(lk_raw), _kin.code_lines(ok_raw)
+    assert lk_lean in _kin.forms(_rd0('code/_link_kit.js')) and ok_lean in _kin.forms(_rd0('code/_outreach_kit.js')), 'section 224: the lints would not recognise the lean kits'
+    lk_nodes = [n['name'] for n in wf['nodes'] if 'const LK = (() => {' in ((n.get('parameters') or {}).get('jsCode') or '')]
+    ok_nodes = [n['name'] for n in wf['nodes'] if 'const OK = (() => {' in ((n.get('parameters') or {}).get('jsCode') or '')]
+    js = {n['name']: ((n.get('parameters') or {}).get('jsCode') or '') for n in wf['nodes']}
+    assert len(lk_nodes) >= 17 and all(lk_lean in js[n] and lk_raw not in js[n] for n in lk_nodes), 'section 224: a main-workflow node inlines the link kit with its comments: ' + str([n for n in lk_nodes if lk_lean not in js[n] or lk_raw in js[n]])
+    assert ok_nodes and all(ok_lean in js[n] and ok_raw not in js[n] for n in ok_nodes), 'section 224: a main-workflow node inlines the outreach kit with its comments'
+    sz = os.path.getsize(os.path.join(HERE0, 'workflows', 'SEO_Agent_v4.json'))
+    assert sz < 15_500_000, 'section 224: the main workflow is too close to n8n\'s 16 MiB limit: ' + str(sz)
+    print('R2-E2 (section 224): the main workflow inlines the link kit (%d nodes) and the outreach kit (%d) without comment lines; %d bytes, %d under the guard' % (len(lk_nodes), len(ok_nodes), sz, 15_500_000 - sz))
+_r2e2_checks()

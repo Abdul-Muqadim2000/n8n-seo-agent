@@ -86,7 +86,8 @@ module.exports = async (ctx) => {
     const rot = E('readlong.ae', { status: 'live', verify: 'found', verified_at: old(40), seo_value: 10 }, { prev: { status: 'live', verify: 'found', verified_at: old(40), seo_value: 10 } });
     mock('Link Merge', [{ json: { site_id: SID, domain: D, mode: 'light', entries: [rot], mention_pages: [], list_pages: [] } }]);
     const vrL = (await run('Verify Requests', store['Link Merge'])).map(x => x.json).filter(x => x.purpose === 'link');
-    check('a row read 40 days ago (the rotation) waits for the monthly full run, never a light run\'s budget', !vrL.length, J(vrL));
+    // R2-E2 (round 2, rolling verification): a real row last read 40 days ago is past the 4-week rule, so a light run reads it (it no longer waits for the monthly full run)
+    check('a row read 40 days ago is due under the 4-week rule and read on a light run (R2-E2)', vrL.length === 1 && vrL[0].why === 'due', J(vrL));
   });
 
   // one Parse Backlinks run on a plan built from the S28 fixtures, with the ledger rows and page readings of these cases
