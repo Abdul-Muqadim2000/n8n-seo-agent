@@ -331,8 +331,8 @@ async function outreachRow(site: SiteRow, prospectDomain: string, type: string):
   return row;
 }
 const gateInput = (row: LinkOutreachRow, type: string, prospectDomain: string, to: string, steps: readonly OutreachStep[]) => {
-  const ck = json<{ dead?: { url?: string; anchor?: string } }>(row.checks_json, {}) || {};
-  return { type, steps: steps.map((x) => ({ subject: x.subject, body: x.body })), to, prospectDomain, pageUrl: s(row.page_url), pageTitle: s(row.page_title), evidence: s(row.evidence), deadAnchor: s(ck.dead?.anchor), deadUrl: s(ck.dead?.url) };
+  const ck = json<{ dead?: { url?: string; anchor?: string }; heads?: unknown }>(row.checks_json, {}) || {};
+  return { heads: Array.isArray(ck.heads) ? ck.heads.map(s).slice(0, 12) : [], type, steps: steps.map((x) => ({ subject: x.subject, body: x.body })), to, prospectDomain, pageUrl: s(row.page_url), pageTitle: s(row.page_title), evidence: s(row.evidence), deadAnchor: s(ck.dead?.anchor), deadUrl: s(ck.dead?.url) };
 };
 
 export interface DraftSaveInput { prospectDomain: string; type: string; steps: OutreachStep[] }
