@@ -620,6 +620,8 @@ export async function annotatePublishNeeds(orgId: string, siteId: string, items:
 // R3-P6 (backlinks round 3, item 6): an approved data report sent to the CMS as a DRAFT. Never live: the owner publishes it there. A page
 // already live in the CMS under the same slug is never touched (in WordPress an update of a live post is live at once).
 // ---------------------------------------------------------------------------------------------------------------------------
+/** R3-3: the one answer when the CMS already holds a page at the report's address that this report did not create, or ours went live */
+export const assetAddressTaken = (where: string) => `A page with this address is already in ${where}. Nothing was changed. Rename the report title, or change that page there yourself.`;
 export interface AssetDraftResult { ok: boolean; message: string; connectionId: string; connectionLabel: string; remoteId: string; remoteUrl: string; status: CmsRemoteStatus | ''; notes: string[] }
 export async function pushAssetDraft(a: SiteAccess, connectionId: unknown, page: CmsPage, opts: { key: string; remoteId?: string; appUrl: string }, log?: Log): Promise<AssetDraftResult> {
   requireVerified(a.site);
@@ -635,12 +637,15 @@ export async function pushAssetDraft(a: SiteAccess, connectionId: unknown, page:
   }
   try {
     const ctx = ctxOf(conn);
+    // review of round 3 (R3-3): only the item this report created (its id kept in the report's cms_json) is ever updated, and only while it
+    // is not live. Any other item at the address, live, scheduled, private or a draft of the owner's, is never touched: WordPress reads a
+    // scheduled or private post as a draft, so "not published" alone would overwrite a client's own page and unschedule it.
     let remote: RemoteItem | null = null;
     if (opts.remoteId && conn.kind !== 'webhook') remote = await connector.status(ctx, opts.remoteId);
-    if (!remote && conn.kind !== 'webhook') remote = await connector.find(ctx, page);
-    if (remote?.status === 'published') {
-      return { ok: false, message: `A page with this address is already live in ${label(conn)}. Nothing was changed. Rename the report title, or update the live page there yourself.`, ...base, remoteId: remote.id, remoteUrl: remote.url, status: 'published', notes: [] };
-    }
+    const other = conn.kind !== 'webhook' ? await connector.find(ctx, page) : null;
+    const taken = (item: RemoteItem) => ({ ok: false, message: assetAddressTaken(label(conn)), ...base, remoteId: '', remoteUrl: item.url, status: item.status, notes: [] as string[] });
+    if (remote?.status === 'published') return taken(remote);
+    if (other && (!remote || other.id !== remote.id)) return taken(other);
     const result = await connector.push(ctx, page, {
       mode: 'draft',
       remote,

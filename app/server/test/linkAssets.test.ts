@@ -154,13 +154,41 @@ describe('the approved report to the CMS as a draft only (R3-P6)', () => {
     expect(JSON.parse(String(row(k).cms_json))).toMatchObject({ connection_label: 'Our blog', status: 'draft' });
     expect(row(k).status).toBe('approved');
   });
+  it('R3-3: sending again updates the draft this report created (its id in cms_json), never a new page', async () => {
+    expect(JSON.parse(String(row(k).cms_json)).remote_id).toBe('50');
+    sent.length = 0;
+    const r = await c.post(`${base()}/cms-draft`, { key: k, connectionId: connId });
+    expect(r.body.ok).toBe(true);
+    expect(sent.some((x) => x.method === 'POST' && /\/wp\/v2\/posts\/50$/.test(x.url))).toBe(true);
+    expect(sent.some((x) => x.method === 'POST' && /\/wp\/v2\/posts$/.test(x.url))).toBe(false);
+  });
+  it('R3-3: a scheduled, private, pending or owner draft page at that address is never touched (only our own item is updated)', async () => {
+    const slug = 'how-ai-assistants-answer-buyer-questions';
+    for (const status of ['future', 'private', 'pending', 'draft']) {
+      posts.clear();
+      posts.set(slug, { id: 8, slug, status });   // the client's own page (our draft 50 was deleted in WordPress)
+      sent.length = 0;
+      const r = await c.post(`${base()}/cms-draft`, { key: k, connectionId: connId });
+      expect(r.body.ok).toBe(false);
+      expect(r.body.message).toBe('A page with this address is already in Our blog. Nothing was changed. Rename the report title, or change that page there yourself.');
+      expect(sent.some((x) => x.method === 'POST')).toBe(false);
+      expect(posts.get(slug)!.status).toBe(status);
+    }
+    // no id of ours on file (a report sent before, or to another connection): the same refusal
+    st.tables.dataReports!.find((x) => x.key === k)!.cms_json = '';
+    sent.length = 0;
+    const r = await c.post(`${base()}/cms-draft`, { key: k, connectionId: connId });
+    expect(r.body.ok).toBe(false);
+    expect(sent.some((x) => x.method === 'POST')).toBe(false);
+    posts.clear();
+  });
   it('a page already live under that slug is never touched', async () => {
     posts.set('how-ai-assistants-answer-buyer-questions', { id: 7, slug: 'how-ai-assistants-answer-buyer-questions', status: 'publish' });
     await db.update(schema.cmsConnections).set({ settings: {} }).where(eq(schema.cmsConnections.id, connId));
     st.tables.dataReports!.find((x) => x.key === k)!.cms_json = '';
     sent.length = 0;
     const r = await c.post(`${base()}/cms-draft`, { key: k, connectionId: connId });
-    expect(r.status).toBe(200); expect(r.body.ok).toBe(false); expect(r.body.message).toMatch(/already live/);
+    expect(r.status).toBe(200); expect(r.body.ok).toBe(false); expect(r.body.message).toMatch(/already in Our blog\. Nothing was changed/);
     expect(sent.some((x) => x.method === 'POST')).toBe(false);
   });
   it('a connection of another website is not found', async () => {
