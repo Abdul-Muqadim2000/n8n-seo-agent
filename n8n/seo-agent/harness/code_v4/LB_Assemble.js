@@ -2398,6 +2398,115 @@ const DQ = (() => {
   return { LIMITS, check, quotesThem, grams, linksIn, bracketsIn, tokensIn, wordCount, tells };
 })();
 
+// ---- LBD: Link Builder-only rules (round 2 of the backlinks upgrade, 2026-12-11, package R2-E1) ----
+// Inlined into LB Assemble only (marker LB_DIR in a block comment, build_monitors.py), after LK and OK. Never in the main workflow (contract 5).
+//  1. junk keys (review R-15): a spam / scraper label in our own link data refuses the prospects of the SITE it belongs to. On a shared-hosting
+//     platform (x.wordpress.com, x.blogspot.com, x.substack.com: LK.refKey keeps the whole host) that site is the exact host, and a scraper or
+//     report page on a subdomain of a single-owner domain (feeds.publisher.com) is that subdomain only. Every other label keeps today's rule:
+//     the registrable domain.
+//  2. directory evidence (contract 7): the shared competitor test reads "sells software development" on a directory that LISTS software
+//     companies. A page with many company profiles on its own domain and a route for companies to get listed is a directory, whatever the
+//     competitor test said; the to-do routing in LB Assemble decides what to do with it (never for a declared, AI-named or ranking rival).
+//  3. unproven asset ideas (contract 6): when the competitors' pages prove no kind of linkable page, up to 2 ideas from a fixed catalogue
+//     matched to what the business sells, marked proven:false, with no examples and a basis that says so. Nothing is ever written.
+const LBD = (() => {
+  const low = (x) => String(x || '').toLowerCase().trim().replace(/^www\./, '').replace(/\.$/, '');
+  // ---- 1. junk keys ----
+  const platformHost = (h) => { const x = low(h); return !!x && LK.refKey(x) !== LK.regDomain(x); };
+  // rows: the site's backlink ledger rows; isJunk(row) -> true for a spam / scraper / report label. Returns { hosts, regs }.
+  function junkKeys(rows, isJunk) {
+    const hosts = new Set(), regs = new Set();
+    for (const l of rows || []) {
+      if (!l || !isJunk(l)) continue;
+      const ref = low(l.ref_domain); const host = low(LK.hostOf(l.from_url)) || ref; if (!host) continue;
+      const kind = String(l.link_type || '').toLowerCase();
+      // a row whose source page sits on another site than its ref_domain (index data that disagrees with itself): the labelled ref_domain counts too
+      if (ref && LK.regDomain(ref) !== LK.regDomain(host)) { if (platformHost(ref)) hosts.add(LK.refKey(ref)); else if (LK.regDomain(ref)) regs.add(LK.regDomain(ref)); }
+      if (platformHost(host) || platformHost(ref)) { hosts.add(LK.refKey(platformHost(host) ? host : ref)); continue; }   // the blog on the platform, never the platform
+      const reg = LK.regDomain(host);
+      if (kind !== 'spam' && host !== reg) { hosts.add(host); continue; }   // a scraper / report page on a subdomain: that subdomain only
+      if (reg) regs.add(reg);
+    }
+    return { hosts, regs };
+  }
+  // true when the prospect domain belongs to a junk site: its exact host, or its registrable domain unless it lives on a platform
+  const junkHit = (keys, d) => { const x = low(d); if (!x || !keys) return false; if (keys.hosts.has(x) || keys.hosts.has(LK.refKey(x))) return true;
+    return !platformHost(x) && keys.regs.has(LK.regDomain(x)); };
+  // ---- 2. directory evidence ----
+  const PROFILE_SEG = /^(firms?|compan(?:y|ies)|profiles?|company-profiles?|agency-profiles?|vendors?|providers?|suppliers?|businesses|members?)$/;   // one company's page
+  const CATEGORY_SEG = /^(agencies|local-agencies|listings?|directory|directories|rankings?|categories|category|reviews?)$/;   // a list of companies (by service, city, industry)
+  const ROUTE_HREF = /(get-?listed|list-?your-?(company|business|agency|firm)|add-?(your-?)?(company|business|agency|firm|listing)|submit-?(your-?)?(company|business|agency|firm|listing)|claim-?(your-?)?(profile|listing|business)|register-?(your-?)?company|#listing\b)/i;
+  const ROUTE_TEXT = /^(get listed|list your (company|business|agency|firm)|add your (company|business|agency|firm)|submit your (company|business|agency|firm|listing)|claim (your )?(profile|listing|business)|register (your )?company)\b/i;
+  const LIST_WORDS = /\b(get listed|list your (?:company|business|agency|firm)|add your (?:company|business|agency|firm)|submit your (?:company|business|agency|firm)|claim your (?:profile|listing)|view profile|visit profile|verified (?:firms|companies|reviews)|client reviews|write a review|compare (?:the )?(?:top )?(?:companies|firms|agencies))\b/gi;
+  const FREE_ROUTE = /\b(create a free (?:account|profile|listing)|free (?:profile|listing|account)|list(?:ed)? (?:your company )?for free|free of charge to list|free to list|free to join)\b/i;
+  // a price next to a listing offer (the same idea as the paid-placement rules, read again here so the override never passes a priced listing)
+  const OFFER = /\b(get (?:your (?:company|business|firm|agency) )?listed|list your (?:company|business|firm|agency)|featured (?:listing|spot|placement)|premium (?:listing|profile)|paid (?:listing|profile))\b/gi;
+  const PRICE = /(\$|usd|aed|€|£|pkr|sar|eur)\s?\d|\d[\d,.]*\s?(aed|usd|dirhams?|pkr|sar|eur)\b|\bper (year|month|annum)\b|\/\s?(year|yr|month|mo)\b/i;
+  // html: the page we read; o: { domain, url }. -> { ok, entries (company profiles), lists (company lists), route, words, free, priced, why, sample }
+  function directory(html, o) {
+    const h = String(html || ''); const x = o || {}; const reg = LK.regDomain(low(x.domain) || low(LK.hostOf(x.url)));
+    const res = { ok: false, entries: 0, lists: 0, route: false, words: 0, free: false, priced: false, why: '', sample: [] };
+    if (!h || !reg) return res;
+    const slugs = new Map(), lists = new Set();
+    for (const a of h.slice(0, 600000).matchAll(/<a\b([^>]{0,600})>([\s\S]{0,400}?)<\/a>/gi)) {
+      const href = String(LK.attr(a[1], 'href') || '').trim(); const txt = LK.text(a[2]).replace(/\s+/g, ' ').trim();
+      if (ROUTE_HREF.test(href) || ROUTE_TEXT.test(txt)) res.route = true;
+      const host = /^https?:\/\//i.test(href) ? LK.hostOf(href) : (href.startsWith('/') && !href.startsWith('//') ? reg : '');
+      if (!host || LK.regDomain(host) !== reg) continue;
+      const seg = href.replace(/^https?:\/\/[^\/?#]+/i, '').replace(/[?#].*$/, '').split('/').filter(Boolean).map(s => s.toLowerCase());
+      if (seg.length >= 2 && seg.length <= 4 && CATEGORY_SEG.test(seg[0]) && seg.slice(1).every(x => /^[a-z0-9][a-z0-9-]{1,80}$/.test(x))) { lists.add(seg.join('/')); continue; }
+      if (seg.length !== 2 || !PROFILE_SEG.test(seg[0]) || !/^[a-z0-9][a-z0-9-]{2,80}$/.test(seg[1])) continue;
+      if (!slugs.has(seg[1])) slugs.set(seg[1], '/' + seg.join('/'));
+    }
+    const t = LK.text(h).slice(0, 80000);
+    res.entries = slugs.size; res.lists = lists.size; res.sample = [...slugs.values()].slice(0, 3);
+    res.words = new Set((t.match(LIST_WORDS) || []).map(w => w.toLowerCase())).size;
+    res.free = FREE_ROUTE.test(t);
+    for (const m of t.matchAll(OFFER)) { if (PRICE.test(t.slice(Math.max(0, m.index - 140), m.index + m[0].length + 140))) { res.priced = true; break; } }
+    if (!res.priced && OK.PAID_LISTING_RE.test(t)) res.priced = true;
+    // many companies: 5+ profiles of other companies on their own site and 12+ profiles and company lists together, plus a way in for companies
+    res.ok = res.entries >= 5 && res.entries + res.lists >= 12 && (res.route || res.words >= 2) && !res.priced;
+    if (res.ok) res.why = 'their page links to ' + res.entries + ' company profiles and ' + res.lists + ' lists of companies on their own site and lets companies get listed' + (res.free ? ' for free' : '') + ': a directory, not a competitor';
+    return res;
+  }
+  // the directory evidence on an outreach row (this run's checks, else the stored row's), at most 90 days old
+  const evidenceOf = (cks, now) => { for (const c of cks || []) { const d = c && c.directory; if (!d || !d.why) continue;
+    const at = Date.parse(String(d.at || '')); if (!Number.isFinite(at) || (now.getTime() - at) / 864e5 <= 90) return d; } return null; };
+  // ---- 3. unproven asset ideas ----
+  const CATALOGUE = [
+    { id: 'rules', kind: 'guide', re: /\b(e[- ]?invoic\w*|vat|tax\w*|complian\w*|regulat\w*|laws?|legal|gdpr|zatca|peppol|licen[cs]\w*|visas?|permits?|deadlines?|rules?|mandat\w*)\b/i,
+      idea: (s, c) => 'The ' + s + ' rules and deadlines' + (c ? ' in ' + c : '') + ', in one table you keep up to date', how: 'one dated table of the rules, the dates and who they apply to, with a link to each official source' },
+    { id: 'calculator', kind: 'tool', re: /\b(implement\w*|develop\w*|migrat\w*|licen[cs]\w*|hosting|software|erp|crm|apps?|automat\w*|cloud|subscriptions?|integrat\w*|platforms?|lms|consult\w*)\b/i,
+      idea: (s) => 'A free cost calculator for ' + s, how: 'one page that works out the cost your buyers now estimate by hand: a few questions in, a price range out' },
+    { id: 'readiness', kind: 'tool', re: /\b(implement\w*|migrat\w*|complian\w*|e[- ]?invoic\w*|security|ai|automat\w*|erp|crm|cloud|integrat\w*|upgrad\w*|adoption|transformation)\b/i,
+      idea: (s) => 'A readiness checker: are you ready for ' + s + '?', how: 'ten plain questions a buyer can answer in two minutes, with a score and what to do next' },
+    { id: 'benchmark', kind: 'data', re: /\b(implement\w*|develop\w*|services?|consult\w*|hosting|licen[cs]\w*|support|software|solutions?)\b/i,
+      idea: (s, c) => 'What ' + s + ' costs' + (c ? ' in ' + c : '') + ': a price benchmark', how: 'the price ranges you see in your own quotes, grouped by project size, with how many projects each range is based on' },
+    { id: 'survey', kind: 'data', re: /./,
+      idea: (s) => 'A short survey of your customers about ' + s, how: 'five questions to your own customers, then one page with the answers and the numbers behind them' },
+    { id: 'glossary', kind: 'guide', re: /./,
+      idea: (s) => 'A plain glossary of ' + s + ' terms', how: 'every term your buyers meet, each explained in two sentences, kept on one page' },
+  ];
+  const tidy = (s) => String(s || '').replace(/\s+/g, ' ').replace(/[|:;,.\s-]+$/g, '').trim();
+  // p: the LB Plan item (services, topics, profile, country). -> up to `max` ideas, each proven:false
+  function ideas(p, max) {
+    const x = p || {}; const lim = Math.max(0, Math.min(2, Number(max == null ? 2 : max) || 0));
+    const sells = [...(x.services || []), ...(x.topics || []), (x.profile || {}).business_type].map(tidy).filter(s => s && s.length >= 3 && s.length <= 60);
+    if (!sells.length || !lim) return [];
+    const country = String(x.country || '').trim();
+    const out = []; const used = new Set();
+    for (const C of CATALOGUE) {
+      if (out.length >= lim) break;
+      const s = sells.find(v => C.re.test(v) && !used.has(v.toLowerCase())) || (C.re.source === '.' ? sells.find(v => !used.has(v.toLowerCase())) || sells[0] : '');
+      if (!s) continue;
+      used.add(s.toLowerCase());
+      out.push({ kind: C.kind, catalogue: C.id, idea: C.idea(s, country), how: C.how, rds: 0, pages_seen: 0, proven: false,
+        basis: 'Not yet proven in your market: no competitor page of this kind has enough links to show it works. Suggested from what you sell (' + s + ').', examples: [] });
+    }
+    return out;
+  }
+  return { junkKeys, junkHit, platformHost, directory, evidenceOf, ideas, CATALOGUE };
+})();
 // ---- the "links you can add yourself" checklist (v4.13, LINK_BUILDER_SPEC.md §4; inlined by the build) ----
 // Research 2026-10-10 (fetched profiles, platform docs): most big directories block automated checks (G2 DataDome, Capterra, Clutch, TrustRadius,
 // Product Hunt, Crunchbase → 403 / challenge), so detection uses what can be seen: the site's own and its competitors' links and sameAs to
@@ -2771,9 +2880,11 @@ for (const p of plans) {
   // BL-B (2026-12-10, research 2D / P2-12): a site our own link data labels spam, scraper or link farm is never a prospect (devaicon's ledger is
   // 99% such rows: 774 scraper + 554 spam). The reason names a link farm, so its code is sells_links and it is a website-level verdict.
   const junkFarms = LK.footprints(myLedger, { domain: p.domain, brands: p.brand_names || [] });
-  const junkSet = new Set(myLedger.filter(l => ['spam', 'scraper'].includes(String(l.link_type || '').toLowerCase()) || LK.isAutoReport(l.ref_domain, l)).map(l => LK.regDomain(String(l.ref_domain || '').toLowerCase().replace(/^www\./, ''))).filter(Boolean));
-  const junkWhy = (d) => { const r = LK.regDomain(String(d || '').toLowerCase().replace(/^www\./, '')); if (!r) return '';
-    if (junkSet.has(r) || junkFarms.has(r) || junkFarms.has(String(d || '').toLowerCase())) return 'a link-farm, scraper or spam site in your own link data: never a prospect'; return ''; };
+  // R2-E1 (review R-15): the label belongs to a SITE: the exact host on a shared-hosting platform (x.wordpress.com) and for a scraper / report page
+  // on a subdomain (feeds.publisher.com), the registrable domain otherwise (LBD.junkKeys); one bad blog never refuses its platform's other blogs
+  const junkKeys = LBD.junkKeys(myLedger, (l) => ['spam', 'scraper'].includes(String(l.link_type || '').toLowerCase()) || LK.isAutoReport(l.ref_domain, l));
+  const junkWhy = (d) => { const x = String(d || '').toLowerCase().replace(/^www\./, ''); if (!LK.regDomain(x)) return '';
+    if (LBD.junkHit(junkKeys, x) || junkFarms.has(LK.refKey(x)) || junkFarms.has(x)) return 'a link-farm, scraper or spam site in your own link data: never a prospect'; return ''; };
   // IDF over our own pages: a site's topic words are everywhere; the rare shared words decide the topic match
   const df = new Map(); const docs = p.pages.map(x => [x.title, x.keyword].join(' ')); for (const d of docs) for (const w of new Set(OK.words(d).map(OK.stem))) df.set(w, (df.get(w) || 0) + 1);
   const topicText = [...p.topics, p.profile.business_type].join(' ');
@@ -2886,6 +2997,8 @@ for (const p of plans) {
     const onlyHome = OK.homepageOnly(r.type, r.url); if (onlyHome) reasons.push(onlyHome);
     const competing = OK.sellsSame({ type: r.type, domain: r.prospect_domain, competitors: p.competitors, serp_rivals: p.serp_rivals, ai_rivals: p.ai_rivals || [], topics: p.topics || [], title: o.page_title, text: t, terms: sellTerms, url: r.url, fit: o.fit, page_html: html && !blocked ? html : '', ...siteOf(r.prospect_domain) });   /* C-8 leftover (F-L): the page itself, for its own menu and sales buttons */   // R4: a SERP rival counts as a competitor; R21: the page's URL and the topic match it just measured
     if (competing) reasons.push(competing);
+    // R2-E1 (contract 7): the page evidence that the "competitor" is a directory listing companies like the client (read here, decided in 6d)
+    if (competing && html && !blocked) { const dv = LBD.directory(html, { domain: r.prospect_domain, url: r.url }); if (dv.ok) o.checks.directory = { why: dv.why, entries: dv.entries, free: dv.free, sample: dv.sample, at: iso }; }
     if (!weAreAccredited && OK.accreditedList(o.page_title + ' ' + r.url))   // the page IS such a list (its title / address says so); a page that merely names accredited providers is fine
       reasons.push('a list of accredited / approved providers: you get on it by applying with the accreditation, and the facts on file do not say you hold one (asking to be added claims it)');
     // contacts: the page itself + author / contact / about pages
@@ -3123,11 +3236,14 @@ for (const p of plans) {
     const rds = hits.reduce((n, x) => n + x.rds, 0);
     if (!hits.length || rds < ASSET_MIN_TOTAL) continue;
     const who = [...new Set(hits.map(h => h.competitor))];
-    asset_ideas.push({ kind: K.kind, idea: K.label + ' — ' + (p.topics[0] || p.profile.business_type || 'your topic'), how: K.how, rds, pages_seen: hits.length,
+    asset_ideas.push({ kind: K.kind, idea: K.label + ' — ' + (p.topics[0] || p.profile.business_type || 'your topic'), how: K.how, rds, pages_seen: hits.length, proven: true,
       basis: hits.length + ' page' + (hits.length === 1 ? '' : 's') + ' of this kind on ' + who.join(', ') + ' hold ' + rds + ' referring domain' + (rds === 1 ? '' : 's') + ' between them',
       examples: hits.map(h => ({ url: h.url, title: h.title, competitor: h.competitor, rds: h.rds })) });
   }
   asset_ideas.sort((a, b) => b.rds - a.rds); asset_ideas.splice(4);   // at most a handful, the best-evidenced first
+  // R2-E1 (contract 6): the monthly check ran and no competitor page proves a kind (their pages hold too few linking sites): at most 2 ideas from
+  // what the client sells, proven:false, rds 0, no examples, a basis that says no competitor page proves it yet. Never a page written for them.
+  if (!asset_ideas.length && p.due && p.due.assets && !p.free_only) asset_ideas.push(...LBD.ideas(p, 2));
   // ---- 5. what each won link did for its page (Search Console positions, control group of the site's other pages) ----
   const myQ = queries.filter(q => q.site_id === sid && q.page);
   const periods = [...new Set(myQ.map(q => String(q.period_end || '')))].filter(Boolean).sort();
@@ -3300,9 +3416,33 @@ for (const p of plans) {
   // never a "claim your profile" to-do
   const NO_TODO = new Set(['government', 'job_board', 'not_a_site', 'sells_links', 'low_authority', 'client_declined', 'page_gone', 'language', 'accreditation',
     'competitor', 'competitor_list', 'platform', 'your_platform', 'software', 'off_topic']);
+  // R2-E1: the only refusals a directory may carry: the competitor verdict, "only their homepage", "a directory", and the list-site
+  // "sponsorship / advertise" signal when the page shows a FREE route to get listed and no price next to a listing (the to-do says free only)
+  const DIR_OK = new Set(['competitor', 'homepage_only', 'listing']);
+  const PAYS_SIGNAL = /^sells posts or links: a list that charges companies to be on it/;
+  const dirOverride = (o, why, code) => {
+    if (code !== 'competitor' && OK.reasonCode(why) !== 'competitor') return null;
+    const stored = myOutreach.find(m => kOf(m) === kOf(o)) || {};
+    const ev = LBD.evidenceOf([jlq(o.checks_json, {}), jlq(stored.checks_json, {})], now); if (!ev) return null;
+    const reg = LK.regDomain(String(o.prospect_domain || '').toLowerCase().replace(/^www\./, ''));
+    if (!reg || rivalSet.has(reg) || paidBy.has(o.prospect_domain) || junkWhy(o.prospect_domain)) return null;
+    const rs = jlq(o.checks_json, {}).reasons; const list = (Array.isArray(rs) && rs.length ? rs : why.replace(/^the same website is left out: /, '').split(/;\s+/)).map(x => String(x || '').trim()).filter(Boolean);
+    if (!list.every(x => DIR_OK.has(OK.reasonCode(x)) || (ev.free && PAYS_SIGNAL.test(x)))) return null;
+    const t = OK.todoSteps('profile', { url: 'https://' + reg + '/', domain: reg, brand: brandText });
+    const linked = OK.gapCompetitors(prospectOf(o).detail || o.page_title || o.evidence);
+    const wd = String(ev.why).replace(/: a directory, not a competitor$/, '').slice(0, 200);
+    return again(o, { status: 'todo', reason_code: 'gap_listing', target_url: p.home, target_reason: 'a listing names the business: the homepage', anchor_hint: 'brand', anchor_text: brandText,
+      fit_reason: (t.text + ' A directory, not a competitor: ' + wd + '.' + (linked.length ? ' It already lists ' + linked.join(', ') + '.' : '')).slice(0, 600),
+      checks: { directory: ev, todo: { kind: 'profile', url: t.url, page: '', steps: t.steps, competitors: linked, why_directory: wd }, was: why.slice(0, 200) } });
+  };
   for (const o of finalRows()) {
     if (String(o.status || '') !== 'not_fit' || SKIP_TYPES.has(o.type) || IN_TALKS.has(String(prospectOf(o).status || ''))) continue;
     const why = String(o.fit_reason || ''); const code = String(o.reason_code || '') || OK.reasonCode(why);
+    // R2-E1 (contract 7, DIRECTORY OVERRIDE): a row the shared test calls a competitor becomes a listing to-do only with the page evidence of a
+    // directory (LBD.directory, read in section 2 this run or stored by an earlier one), and only when nothing else refuses it: never a declared,
+    // AI-named or ranking rival, a rival's own list, a link farm, a priced listing or any other refusal
+    const dirTodo = dirOverride(o, why, code);
+    if (dirTodo) { put(dirTodo); continue; }
     if (OK.SELLS_WHY_RE.test(why) || NO_TODO.has(code) || NO_TODO.has(OK.reasonCode(why)) || paidBy.has(o.prospect_domain)) continue;   // FX-E (R-3): the stored code or the verdict's own words
     // FX-E (review R-4): the link-farm / junk check runs on every row it converts (the farm sweep above covers open rows only), so a stored
     // refusal on a site our own ledger labels spam, scraper or farm never becomes a "create a free profile" to-do
