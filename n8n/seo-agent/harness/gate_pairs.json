@@ -6,6 +6,7 @@
    "readers": {
     "SEO Agent \u2014 AI Growth / AI Rank Plan": true,
     "SEO Agent \u2014 AI Visibility Tracker / AI Metrics": false,
+    "SEO Agent \u2014 Link Assets / Assets Plan": true,
     "SEO Agent \u2014 Link Builder / LB Assemble": true,
     "SEO Agent \u2014 Link Builder / LB Page Requests": false,
     "SEO Agent \u2014 Link Builder / LB Plan": false
@@ -32,6 +33,7 @@
     "SEO Agent \u2014 Backlink Monitor / Outreach Jobs": false,
     "SEO Agent \u2014 Backlink Monitor / Prospect Rows": false,
     "SEO Agent \u2014 Backlink Monitor / Verify Requests": false,
+    "SEO Agent \u2014 Link Assets / Assets Plan": true,
     "SEO Agent \u2014 Link Builder / LB Assemble": true,
     "SEO Agent \u2014 Link Builder / LB Page Requests": false,
     "SEO Agent \u2014 Link Builder / LB Plan": false,
@@ -51,7 +53,8 @@
    "gate": "keyword fit (KI)",
    "read": "KI.readable(",
    "readers": {
-    "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / KI Pool (Ladder)": true
+    "SEO Agent v4 \u2014 Audit, Keywords, Verdict & Content / KI Pool (Ladder)": true,
+    "SEO Agent \u2014 Link Assets / Assets Plan": true
    },
    "table": "seo_ki_keywords",
    "why": "a stored keyword is another company's brand, a job or another market's search, or the site is switched Off or killed (CONTRACTS.md section 1)",

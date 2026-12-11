@@ -297,6 +297,14 @@
    "Run Assess Requests (Retry)",
    "Run Assess Requests Answers"
   ],
+  "SEO Agent \u2014 Link Assets": [
+   "Run Tool Links DFS",
+   "Run Tool Links DFS Retry Plan",
+   "Any Run Tool Links DFS Retries?",
+   "Wait Before Run Tool Links DFS Retry",
+   "Run Tool Links DFS (Retry)",
+   "Run Tool Links DFS Answers"
+  ],
   "SEO Agent \u2014 Link Builder": [
    "Run LB DFS",
    "Run LB DFS Retry Plan",
@@ -3751,6 +3759,118 @@
     "retryOnFail": false,
     "timeout": 8000,
     "waitBetweenTries": null
+   }
+  ],
+  "SEO Agent \u2014 Link Assets": [
+   {
+    "allowed": false,
+    "maxTries": null,
+    "name": "Run Tool Links DFS",
+    "onError": "continueRegularOutput",
+    "paid": true,
+    "per_item": true,
+    "retryOnFail": false,
+    "timeout": 90000,
+    "waitBetweenTries": null
+   },
+   {
+    "allowed": false,
+    "maxTries": null,
+    "name": "Run Tool Links DFS (Retry)",
+    "onError": "continueRegularOutput",
+    "paid": true,
+    "per_item": true,
+    "retryOnFail": false,
+    "timeout": 90000,
+    "waitBetweenTries": null
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "Count Prompt (Data Report Writer)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 20000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "Count Answer (Data Report Writer)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 20000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "Count Prompt (Tool Plan Writer)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 20000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "Count Answer (Tool Plan Writer)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 20000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "DFS Balance (LA)",
+    "onError": "continueRegularOutput",
+    "paid": true,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 15000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "Post Refusal (LA)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 30000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "DFS Balance End (LA)",
+    "onError": "continueRegularOutput",
+    "paid": true,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 15000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "Post Alert Retry (LA)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 15000,
+    "waitBetweenTries": 5000
    }
   ],
   "SEO Agent \u2014 Link Builder": [
