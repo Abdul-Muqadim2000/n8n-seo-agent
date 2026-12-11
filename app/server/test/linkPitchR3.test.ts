@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 // checks that need no engine (own site, their page on their site, our page on ours, a pitch already waiting); members only; an audit event;
 // plain errors; nothing is sent. Real Postgres (PGlite); the engine is an in-memory fake.
 
-const st = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]>, runs: [] as Record<string, unknown>[], fail: false }));
+const st = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]>, runs: [] as Record<string, unknown>[], fail: false, land: true }));
 vi.hoisted(() => {
   process.env.APP_URL = 'http://localhost:5173';
   process.env.LINK_BUILDER_JOBS = 'false';
@@ -33,7 +33,14 @@ vi.mock('../src/n8n/client', async (orig) => {
     upsertRow: vi.fn(async () => true),
     invalidateSite: vi.fn(),
     executions: vi.fn(async () => []),
-    linkBuilderRun: vi.fn(async (b: Record<string, unknown>) => (st.runs.push(b), st.fail ? { ok: false, requestId: null, error: 'n8n answered 500' } : { ok: true, requestId: 'lb_1', error: null })),
+    // the engine answers at once; its row lands only when `st.land` (the default) says so (review of round 3, R3-2: one pitch at a time)
+    linkBuilderRun: vi.fn(async (b: Record<string, unknown>) => {
+      st.runs.push(b);
+      if (st.fail) return { ok: false, requestId: null, error: 'n8n answered 500' };
+      const o = b.only as { prospect_domain: string; type: string };
+      if (st.land) (st.tables.linkOutreach ??= []).push({ domain: b.domain, prospect_domain: o.prospect_domain, type: o.type, status: 'not_fit', sequence_json: '', request_id: b.request_id, checked_at: new Date().toISOString() });
+      return { ok: true, requestId: 'lb_1', error: null };
+    }),
   };
 });
 
@@ -97,6 +104,12 @@ describe('Make a pitch (contract 9)', () => {
     expect(w.body.code).toBe('draft_waiting');
     expect((await pitch({ prospectDomain: 'not a domain', type: 'mention' })).status).toBe(400);
     expect((await pitch({ prospectDomain: 'x-site.com', type: 'Gap Site!' })).status).toBe(400);
+    // R3-13: only a type the Link Builder drafts (a journalist request, a broken page of yours or a redirect would write nothing)
+    for (const type of ['press', 'digest', 'reclaim', 'redirect', 'anything']) {
+      const r = await pitch({ prospectDomain: 'x-site.com', type });
+      expect(r.status).toBe(400);
+      expect(JSON.stringify(r.body)).toContain('A pitch on demand is written for');
+    }
     expect(st.runs.length).toBe(before);
   });
   it('an engine that cannot start answers in plain words (no internal names)', async () => {

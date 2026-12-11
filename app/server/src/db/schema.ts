@@ -790,6 +790,29 @@ export const outreachSequences = pgTable(
   (t) => [index('outreach_seq_site_idx').on(t.siteId, t.prospectDomain), index('outreach_seq_due_idx').on(t.status, t.nextAt), index('outreach_seq_org_to_idx').on(t.orgId, t.toEmail)],
 );
 
+/**
+ * R3-1 / R3-2 (review of backlinks round 3): one row per "Make a pitch" a person pressed (contract 9). It caps the pitches a website asks
+ * for in a day, refuses a second one while the first is still being written (`doneAt` null: no result row from the engine yet), and marks
+ * the pitch the engine writes for that site and type as the person's own: the automatic mode never sends it, a person presses Approve.
+ */
+export const linkPitchRequests = pgTable(
+  'link_pitch_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id').notNull().references(() => organizations.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    prospectDomain: text('prospect_domain').notNull(),
+    prospectType: text('prospect_type').notNull(),
+    /** the request id the Link Builder run was started with (its rows carry it in `request_id`) */
+    requestId: text('request_id').notNull(),
+    /** when the engine's row for this pitch was first seen (null: still being written, or never answered) */
+    doneAt: ts('done_at'),
+    createdAt: created(),
+  },
+  (t) => [index('link_pitch_site_idx').on(t.siteId, t.createdAt), index('link_pitch_prospect_idx').on(t.siteId, t.prospectDomain, t.prospectType)],
+);
+
 /** Every e-mail sent and every reply received in a sequence (Message-IDs for threading and reply matching). */
 export const outreachMessages = pgTable(
   'outreach_messages',
@@ -1784,6 +1807,7 @@ export type LogIngestRow = typeof logIngests.$inferSelect;
 export type ApiKeyRow = typeof apiKeys.$inferSelect;
 export type MailboxRow = typeof mailboxes.$inferSelect;
 export type OutreachSequenceRow = typeof outreachSequences.$inferSelect;
+export type LinkPitchRequestRow = typeof linkPitchRequests.$inferSelect;
 export type OutreachMessageRow = typeof outreachMessages.$inferSelect;
 export type UserRow = typeof users.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;

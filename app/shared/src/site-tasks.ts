@@ -139,7 +139,7 @@ export interface SiteTaskInputs {
   access: { checkedAt: string; bots: { bot: string; owner: string; group: 'answer' | 'training'; allowed: boolean; rule: string; blockedPaths: string[] }[] } | null;
   /** the latest FULL backlink report's broken pages that other sites link to (the weekly light watch does not look for broken pages,
    *  so its silence says nothing; the server passes only a full report) */
-  reclaim: { receivedAt: string; items: { brokenUrl: string; redirectTo: string; links: number; domains: string[] }[] } | null;
+  reclaim: { receivedAt: string; items: { brokenUrl: string; redirectTo: string; links: number; domains: string[]; /** R3-5: what the address answered (absent: 404) */ status?: number | null }[] } | null;
   /** Index coverage (2026-10-29): the engine's daily index check, its pages grouped by the cause only the client can fix (absent or null:
    *  the check has not run for this website, or could not be read; a step already stored keeps its last state then) */
   indexing?: {
@@ -404,14 +404,21 @@ function mergeDraft(m: SiteTaskInputs['merges'], stored: StoredSiteTask | undefi
  * TR28-F H17: the one redirect plan of the website's steps (`redirect-plan.ts`): the merge step's pairs (as read, or as stored), then the
  * broken-page steps, against the redirects the website serves (Index coverage's readings and the merge pairs our daily check found done).
  */
-export function siteRedirectPlan(inputs: Pick<SiteTaskInputs, 'merges' | 'reclaim' | 'served'>, stored: readonly StoredSiteTask[]): RedirectPlan {
+export function siteRedirectPlan(inputs: Pick<SiteTaskInputs, 'merges' | 'reclaim' | 'served'>, stored: readonly StoredSiteTask[], extra: readonly RedirectAdvice[] = []): RedirectPlan {
   const st = stored.find((x) => x.key === INDEXING_MERGE_KEY);
   const fresh = inputs.merges?.pairs?.length ? inputs.merges.pairs : Array.isArray(st?.payload?.pairs) ? (st!.payload.pairs as Record<string, unknown>[]) : [];
   const advice: RedirectAdvice[] = [
     ...fresh.map((x) => ({ from: str(x.from), to: str(x.to), source: 'merge' as const })),
     ...(inputs.reclaim?.items ?? []).map((x) => ({ from: x.brokenUrl, to: x.redirectTo, source: 'reclaim' as const })),
+    // review of backlinks round 3 (R3-5): the Link Builder's Wayback addresses join the SAME plan ("Redirects to add" reads it). Their source
+    // is the last authority, so they never change what the plan decides for the merge step or the broken-page steps.
+    ...extra,
   ];
-  return redirectPlan(advice, [...(inputs.served ?? []), ...mergedPairsOf(st)]);
+  return redirectPlan(advice, siteServedRedirects(inputs, stored));
+}
+/** R3-5: the redirects the website serves today as the plan reads them (Index coverage's readings, and the merge pairs our check found done) */
+export function siteServedRedirects(inputs: Pick<SiteTaskInputs, 'served'>, stored: readonly StoredSiteTask[]): { from: string; to: string }[] {
+  return [...(inputs.served ?? []), ...mergedPairsOf(stored.find((x) => x.key === INDEXING_MERGE_KEY))];
 }
 /** One pair of the merge step. CR23 (client report 2026-11-23): `why` / `keyword` / `also` from searchDuplicatesOf (absent on a step stored
  *  before, which keeps its old words). */

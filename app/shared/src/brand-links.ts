@@ -9,6 +9,7 @@ import { profileLocationProblems } from './profile';
 import type { ProfileRow } from './tables';
 import { relLabel } from './rel-label';
 import { countryOf } from './markets';
+import { publicUrlHost } from './domain';
 
 // ---------------- contract 11: the dofollow label ----------------
 // P4's relLabel (rel-label.ts) on every brand profile. A listing stores the platform's usual link kind; 'website' (a website field on the
@@ -30,13 +31,17 @@ export function listingRelText(l: { status: string; rel: string }): string {
   return lab === 'not checked' ? '' : `usually ${lab}`;
 }
 
-/** The profile address the person gives with "I'm listed": a full https link on the platform, never the website itself. */
+/** The profile address the person gives with "I'm listed": a full https link on the platform, never the website itself.
+ *  Review of round 3 (R3-4): the engine reads it on every Link Builder run, so it passes the safe fetcher's rules (`publicUrlHost`: no IP
+ *  address, no private or local name, no user name or password, port 80 or 443 only). */
+export const PROFILE_URL_NOT_PUBLIC = 'Enter the public address of your profile on the platform, for example https://github.com/your-company. A numeric or private address, a user name or password, or a port is not accepted.';
 export function profileUrlProblem(url: string, siteDomain: string): string {
   const u = String(url ?? '').trim();
   if (!u) return '';
-  const m = /^https?:\/\/([^/?#:@\s]+)/i.exec(u);
-  if (!m) return 'Enter the full address of your profile, starting with https://';
-  const host = m[1]!.toLowerCase().replace(/^www\./, '');
+  if (!/^https?:\/\/[^/?#\s]+/i.test(u)) return 'Enter the full address of your profile, starting with https://';
+  const parsed = publicUrlHost(u, { http: true, ports: [80, 443] });
+  if (!parsed) return PROFILE_URL_NOT_PUBLIC;
+  const host = parsed.replace(/^www\./, '');
   const own = String(siteDomain ?? '').toLowerCase().replace(/^www\./, '');
   if (own && (host === own || host.endsWith('.' + own))) return 'This is your own website: enter the address of your profile on the platform.';
   return '';

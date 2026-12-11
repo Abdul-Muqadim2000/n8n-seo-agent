@@ -12,11 +12,13 @@
  * A row the person dismissed (the lost prospect marked not a fit) or already asked (a pitch in progress) says so instead.
  *
  * "Redirects to add" is ONE list: the redirects the backlink check found for our pages that answer 404 behind links (reclaim) and the old
- * addresses of ours the Link Builder found in the Wayback Machine that now answer 404 (wayback), passed through the one redirect plan
- * (`redirect-plan.ts`: one target per address, no loops, chains resolved), the backlink check first. Pure.
+ * addresses of ours the Link Builder found in the Wayback Machine that now answer 404 (wayback), read from the website's one redirect plan
+ * (`siteRedirectPlan`: the Pipeline's merge step first, one target per address, no loops, chains resolved, the redirects the site serves).
+ * Pure.
  */
 import { junkLinkSite } from './link-status';
-import { redirectKey, redirectPlan, type RedirectSource } from './redirect-plan';
+import { redirectKey, type RedirectAdvice } from './redirect-plan';
+import { siteRedirectPlan, siteServedRedirects, type SiteTaskInputs, type StoredSiteTask } from './site-tasks';
 
 export type LostReason = 'link_removed' | 'page_gone' | 'redirected_away' | 'domain_gone' | 'not_seen' | 'target_gone' | 'reported_lost';
 export const LOST_REASONS: Record<LostReason, { label: string; tone: 'critical' | 'serious' | 'warning' | 'neutral'; text: string }> = {
@@ -47,28 +49,46 @@ const pathOf = (u: string) => {
 };
 export const redirectRule = (from: string, to: string) => `301 ${pathOf(from)} -> ${to}`;
 
-/** The one list: reclaim (the backlink check) first, then the Wayback addresses, through the redirect plan. */
-export function redirectsToAdd(
-  reclaim: readonly { brokenUrl: string; redirectTo: string; links?: number; domains?: readonly string[]; status?: number | null }[],
-  wayback: readonly { from: string; to: string; reason?: string }[],
-  served: readonly { from: string; to: string }[] = [],
-): RedirectToAdd[] {
+/** R3-5: what "Redirects to add" is built from: the inputs of the website's one redirect plan (`siteRedirectPlan`, TR28 H17) and the
+ *  Link Builder's Wayback addresses */
+export interface RedirectsToAddInputs extends Pick<SiteTaskInputs, 'merges' | 'reclaim' | 'served'> {
+  /** the website's stored steps (the merge step as stored and the pairs our daily check found done) */
+  stored?: readonly StoredSiteTask[];
+  /** the old addresses of ours the Link Builder found in the Wayback Machine that now answer 404 */
+  wayback?: readonly { from: string; to: string; reason?: string }[];
+}
+/**
+ * The one list, read from the website's ONE redirect plan (review of backlinks round 3, R3-5): the plan the Pipeline's merge step and
+ * broken-page steps come from (`siteRedirectPlan`: merge first, then the broken pages the backlink check found, against the redirects the
+ * website serves), with the Wayback addresses added last. So a pair here never contradicts a Pipeline step (no B -> A while the merge step
+ * says A -> B: that would loop), and a redirect the website already serves is not asked again. Broken pages first, then Wayback. Pure.
+ */
+export function redirectsToAdd(i: RedirectsToAddInputs): RedirectToAdd[] {
+  const stored = i.stored ?? [];
   const meta = new Map<string, { links: number; domains: string[]; reason: string }>();
-  const advice: { from: string; to: string; source: RedirectSource }[] = [];
-  for (const r of reclaim) {
+  for (const r of i.reclaim?.items ?? []) {
     if (!String(r.brokenUrl ?? '').trim() || !String(r.redirectTo ?? '').trim()) continue;
-    advice.push({ from: r.brokenUrl, to: r.redirectTo, source: 'reclaim' });
     const n = Number(r.links) || 0;
-    meta.set(`reclaim|${redirectKey(r.brokenUrl)}`, { links: n, domains: [...(r.domains ?? [])].slice(0, 8), reason: `${n === 1 ? '1 site links' : `${n} sites link`} to this address and it answers ${r.status || 404}.` });
+    if (!meta.has(`reclaim|${redirectKey(r.brokenUrl)}`)) meta.set(`reclaim|${redirectKey(r.brokenUrl)}`, { links: n, domains: [...(r.domains ?? [])].slice(0, 8), reason: `${n === 1 ? '1 site links' : `${n} sites link`} to this address and it answers ${r.status || 404}.` });
   }
-  for (const w of wayback) {
+  const wayback: RedirectAdvice[] = [];
+  for (const w of i.wayback ?? []) {
     if (!String(w.from ?? '').trim() || !String(w.to ?? '').trim()) continue;
-    advice.push({ from: w.from, to: w.to, source: 'wayback' });
+    wayback.push({ from: w.from, to: w.to, source: 'wayback' });
     if (!meta.has(`wayback|${redirectKey(w.from)}`)) meta.set(`wayback|${redirectKey(w.from)}`, { links: 0, domains: [], reason: String(w.reason ?? '').trim() || 'An old address of yours that now answers 404.' });
   }
-  const plan = redirectPlan(advice, served);
+  const plan = siteRedirectPlan(i, stored, wayback);
+  // a redirect the website already serves (from this address, ending on the advised page) is done: never asked again
+  const live = new Map<string, string>();
+  for (const s of siteServedRedirects(i, stored)) { const k = redirectKey(s.from); if (k && !live.has(k)) live.set(k, s.to); }
+  const servedTo = (from: string): string => {
+    let cur = from; const seen = new Set<string>([redirectKey(from)]);
+    for (let n = 0; n < 20; n++) { const nx = live.get(redirectKey(cur)); if (!nx || seen.has(redirectKey(nx))) break; seen.add(redirectKey(nx)); cur = nx; }
+    return seen.size > 1 ? cur : '';
+  };
   return plan.advised
     .filter((a): a is typeof a & { source: 'reclaim' | 'wayback' } => a.source === 'reclaim' || a.source === 'wayback')
+    .filter((a) => { const end = servedTo(a.from); return !end || (redirectKey(end) !== redirectKey(a.to) && (!a.via || redirectKey(end) !== redirectKey(a.via))); })
     .map((a) => {
       const m = meta.get(`${a.source}|${redirectKey(a.from)}`) ?? { links: 0, domains: [], reason: '' };
       return { from: a.from, to: a.to, source: a.source, links: m.links, domains: m.domains, reason: m.reason, rule: redirectRule(a.from, a.to) };

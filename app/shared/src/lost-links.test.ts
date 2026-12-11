@@ -5,6 +5,8 @@ import { draftGate, deadNamed } from './draft-qa';
 // R3-P1 (round 3, spec items 2 and 4): every lost link says why and has one action; one "Redirects to add" list; a dead-link pitch names
 // the dead link.
 
+// R3-5: the backlink check's broken pages in the shape of the site plan's inputs
+const rc = (items: { brokenUrl: string; redirectTo: string; links?: number; domains?: string[]; status?: number }[]) => ({ receivedAt: '2026-12-01T00:00:00.000Z', items: items.map((x) => ({ links: 0, domains: [], ...x })) });
 const row = (lostReason: string, over: Partial<Parameters<typeof lostRowAction>[0]> = {}) => ({
   refDomain: 'erp-guide.example', fromUrl: 'https://erp-guide.example/best-erp', toUrl: 'https://queue.test/erp', lostReason, linkType: 'editorial', spamScore: 0, pageTitle: 'Best ERP tools', ...over,
 });
@@ -49,13 +51,13 @@ describe('one action per lost row (item 2)', () => {
     }
   });
   it('our own page gone: Add the redirect, with the rule from the one list', () => {
-    const redirects = redirectsToAdd([{ brokenUrl: 'https://queue.test/erp', redirectTo: 'https://queue.test/erp-services', links: 2, domains: ['erp-guide.example'], status: 404 }], []);
+    const redirects = redirectsToAdd({ reclaim: rc([{ brokenUrl: 'https://queue.test/erp', redirectTo: 'https://queue.test/erp-services', links: 2, domains: ['erp-guide.example'], status: 404 }]) });
     const a = lostRowAction(row('target_gone'), { redirects });
     expect(a.kind).toBe('redirect');
     expect(a.redirect?.rule).toBe('301 /erp -> https://queue.test/erp-services');
   });
   it('a link taken out from a page whose target we moved is asked back to the new address', () => {
-    const redirects = redirectsToAdd([{ brokenUrl: 'https://queue.test/erp', redirectTo: 'https://queue.test/erp-services', links: 1 }], []);
+    const redirects = redirectsToAdd({ reclaim: rc([{ brokenUrl: 'https://queue.test/erp', redirectTo: 'https://queue.test/erp-services', links: 1 }]) });
     expect(lostRowAction(row('link_removed'), { redirects }).pitch?.targetUrl).toBe('https://queue.test/erp-services');
   });
   it('dismissed or already asked: no button', () => {
@@ -68,22 +70,22 @@ describe('one action per lost row (item 2)', () => {
 
 describe('one "Redirects to add" list (item 2)', () => {
   it('reclaim (linked from other sites) first, then the Wayback addresses, each with its 301 rule', () => {
-    const r = redirectsToAdd(
-      [{ brokenUrl: 'https://queue.test/old-crm', redirectTo: 'https://queue.test/crm', links: 3, domains: ['a.example', 'b.example'], status: 404 }],
-      [{ from: 'https://queue.test/2019/pricing', to: 'https://queue.test/pricing', reason: 'An old address that now answers 404.' }],
-    );
+    const r = redirectsToAdd({
+      reclaim: rc([{ brokenUrl: 'https://queue.test/old-crm', redirectTo: 'https://queue.test/crm', links: 3, domains: ['a.example', 'b.example'], status: 404 }]),
+      wayback: [{ from: 'https://queue.test/2019/pricing', to: 'https://queue.test/pricing', reason: 'An old address that now answers 404.' }],
+    });
     expect(r.map((x) => x.source)).toEqual(['reclaim', 'wayback']);
     expect(r[0]!.links).toBe(3);
     expect(r[0]!.reason).toMatch(/3 sites link/);
     expect(r[1]!.rule).toBe('301 /2019/pricing -> https://queue.test/pricing');
   });
   it('the same old address from both sources is listed once, as reclaim', () => {
-    const r = redirectsToAdd([{ brokenUrl: 'https://queue.test/old', redirectTo: 'https://queue.test/new', links: 1 }], [{ from: 'https://www.queue.test/old/', to: 'https://queue.test/new' }]);
+    const r = redirectsToAdd({ reclaim: rc([{ brokenUrl: 'https://queue.test/old', redirectTo: 'https://queue.test/new', links: 1 }]), wayback: [{ from: 'https://www.queue.test/old/', to: 'https://queue.test/new' }] });
     expect(r).toHaveLength(1);
     expect(r[0]!.source).toBe('reclaim');
   });
   it('an entry with no target is left out', () => {
-    expect(redirectsToAdd([{ brokenUrl: 'https://queue.test/x', redirectTo: '' }], [{ from: 'https://queue.test/y', to: '' }])).toEqual([]);
+    expect(redirectsToAdd({ reclaim: rc([{ brokenUrl: 'https://queue.test/x', redirectTo: '' }]), wayback: [{ from: 'https://queue.test/y', to: '' }] })).toEqual([]);
   });
   it('the rule keeps the query', () => {
     expect(redirectRule('https://queue.test/a?b=1', 'https://queue.test/c')).toBe('301 /a?b=1 -> https://queue.test/c');

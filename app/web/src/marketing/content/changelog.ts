@@ -48,6 +48,8 @@ export const changelog: ChangelogEntry[] = [
       'Every link shows dofollow or nofollow, and a weekly scorecard follows linking sites, impressions of your linked pages, links won and how often AI answers name you.',
       'Monthly data report: a draft page, five charts and a press summary from your own search and AI answer data, with the method and the sample sizes. Nothing is published until you approve it, and pitches that quote one number wait for you in Link building.',
       'Free tool plan: one tool idea from what your buyers search, with the monthly searches, an outline, a code draft with the figures left for you to fill in, and the sites likely to link to it.',
+      'A pitch you ask for with Make a pitch, and every pitch about a lost link, a mention, links to competitors, a data report or a free tool, waits for your Approve, also in automatic mode. A website can ask for up to 10 pitches a day, one at a time.',
+      'Redirects to add follows the same plan as your Pipeline steps: it never asks for a redirect that would send visitors in a circle, or for one your website already has.',
     ],
     features: ['link-building', 'backlinks'],
   },

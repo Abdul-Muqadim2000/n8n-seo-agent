@@ -192,6 +192,7 @@ import {
 } from '@seo/shared';
 import { aiAnswerNamesYou, backlinkPitchOf, backlinkedPagesOfSnapshots, fixPlurals } from '@seo/shared';   // TR28-E (H10): one names-you rule
 import { redirectsToAdd } from '@seo/shared';   // R3-P1 (item 2): the one "Redirects to add" list
+import { redirectPlanInputs } from './siteTasks';   // R3-5: the inputs of the one redirect plan
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { config } from '../config';
@@ -2164,10 +2165,10 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
     linkCounts: linkStatusCounts(linkRows),
     // R3-P1 (item 2): one "Redirects to add" list: the backlink check's broken addresses of yours that sites link to, then the Link
     // Builder's old addresses (Wayback) that now answer 404, each with its 301 rule
-    redirects: redirectsToAdd(
-      arr(rp?.reclaim).map((r) => ({ brokenUrl: s(r.broken_url), redirectTo: s(r.redirect_to), links: n(r.links), domains: arr<string>(r.domains).map(String), status: nn(r.status) })),
-      outreach.filter((r) => s(r.type) === 'redirect').map((r) => ({ from: s(r.page_url), to: s(r.target_url), reason: s(r.target_reason) })),
-    ),
+    // review of round 3 (R3-5): read from the website's ONE redirect plan (siteRedirectPlan, TR28 H17: the Pipeline's merge step, the broken
+    // pages of the latest full backlink check, the redirects the website serves), the Wayback addresses added last
+    redirects: redirectsToAdd({ ...(await redirectPlanInputs(org, site).catch(() => ({ merges: null, reclaim: null, served: null, stored: [] }))),
+      wayback: outreach.filter((r) => s(r.type) === 'redirect').map((r) => ({ from: s(r.page_url), to: s(r.target_url), reason: s(r.target_reason) })) }),
     report: rp
       ? {
           receivedAt: report!.report.receivedAt,

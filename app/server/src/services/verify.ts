@@ -2,7 +2,7 @@ import { promises as dns } from 'node:dns';
 import type { IncomingHttpHeaders } from 'node:http';
 import { request } from 'node:https';
 import { isIP } from 'node:net';
-import { cleanDomain, domainOk, plural, VERIFICATION_META_NAME, VERIFICATION_TXT_PREFIX, type VerificationMethod } from '@seo/shared';
+import { cleanDomain, plural, publicUrlHost, VERIFICATION_META_NAME, VERIFICATION_TXT_PREFIX, type VerificationMethod } from '@seo/shared';
 import { publicLookup } from '../lib/netGuard';
 
 // Proof that a company owns a domain before it sees the domain's data: a DNS TXT record or a meta tag on the homepage (this
@@ -71,16 +71,9 @@ function getOnce(url: string, maxBytes: number, opts: FetchOpts = {}): Promise<O
  * user name or password, or an IP literal, is refused outright (site tasks, 2026-10-28: a client's own Location header reaches here).
  */
 export function publicHttpsHost(url: string): string | null {
-  let u: URL;
-  try {
-    u = new URL(url);
-  } catch {
-    return null;
-  }
-  if (u.protocol !== 'https:' || u.username || u.password) return null;
-  const host = u.hostname.replace(/^\[|\]$/g, '');
-  if (!host || isIP(host)) return null;
-  return domainOk(cleanDomain(host)) ? host : null;
+  // the rules live in shared/src/domain.ts (publicUrlHost) so the forms refuse the same addresses (R3-4); Node's own isIP stays as a second look
+  const host = publicUrlHost(url);
+  return host && !isIP(host.replace(/^\[|\]$/g, '')) ? host : null;
 }
 
 /**

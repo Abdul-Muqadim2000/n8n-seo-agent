@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CircleSlash, Clock, Copy, ExternalLink as ExternalIcon, FileText, Mail, MailCheck, Send, ShieldCheck, UserRound } from 'lucide-react';
-import { addWorkingDays, deadlineInfo, consentGate, fillSender, fillSenderSteps, footerLines, hasSenderSlot, leftOutWords, manualConsentGate, refillSender, replySubject, senderLine, type LinkBuildingData, type MailboxView, type OutreachDraft, type OutreachStep } from '@seo/shared';
+import { addWorkingDays, BLUESKY_REPLY_MAX, deadlineInfo, consentGate, fillSender, fillSenderSteps, footerLines, hasSenderSlot, leftOutWords, manualConsentGate, refillSender, replySubject, senderLine, type LinkBuildingData, type MailboxView, type OutreachDraft, type OutreachStep } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { errorMessage, toastError } from '@/lib/api';
 import { paths } from '@/lib/paths';
@@ -181,6 +181,12 @@ function ManualSend({ x, d }: { x: OutreachDraft; d: LinkBuildingData }) {
     </>
   );
 }
+
+/** R3-11: a Bluesky reply takes 300 characters at most; the count is the one the draft check uses (the sender slot read as a name) */
+const blueskyHint = (body: string) => {
+  const n = [...body.replace(/\{\{sender\}\}/g, 'A sender name')].length;
+  return n > BLUESKY_REPLY_MAX ? `${n} characters: Bluesky takes ${BLUESKY_REPLY_MAX} at most, shorten it` : `${n} of ${BLUESKY_REPLY_MAX} characters`;
+};
 
 function DraftCard({ x, d, onOpen }: { x: OutreachDraft; d: LinkBuildingData; onOpen: () => void }) {
   const { org, site, can } = useSitePage();
@@ -576,7 +582,7 @@ export function ApproveDialog({ x, d, onClose }: { x: OutreachDraft; d: LinkBuil
                       Subject: <span className="text-ink-2">{subject}</span>
                     </p>
                   )}
-                  <Field label="Text" hint={`${w} ${w === 1 ? 'word' : 'words'} · ${target}`}>
+                  <Field label="Text" hint={x.replyBy === 'bluesky' && i === 0 ? blueskyHint(s.body) : `${w} ${w === 1 ? 'word' : 'words'} · ${target}`}>
                     {(f) => <Textarea {...f} rows={i === 0 ? 8 : 5} maxLength={6000} value={s.body} readOnly={!member} onChange={(e) => setStep(i, { body: e.target.value })} />}
                   </Field>
                   <FooterPreview mb={mb} first={i === 0} country={x.country} foundOn={contact?.sourceUrl ?? ''} />
