@@ -44,8 +44,18 @@ const DQ = (() => {
       const names = [before ? normW(before) + ' ' + term : '', after ? term + ' ' + normW(after) : ''].filter((x, i) => x && !STOPW.has(normW(i ? after : before)) && normW(i ? after : before).length > 1);
       if (!(own.trim() && names.some(x => own.includes(' ' + x + ' ')))) return true; }
     return false; };
+  // R3-P1 (round 3, spec item 4; the app's twin is the same): a dead-link pitch names the dead link in its first e-mail, by its link text or by
+  // its address (the path, or host + path; written without https:// it is no second link). A generic link text ("here", "read more") does not
+  // name anything; a dead link with no text and no address on file cannot be named at all.
+  const GENERIC_ANCHOR = new Set(['here', 'click here', 'this', 'link', 'this link', 'read more', 'more', 'learn more', 'website', 'source', 'this page', 'page']);
+  const deadNamed = (text, dead) => { const t = ' ' + normW(text) + ' '; const low = S(text).toLowerCase(); const dd = dead || {};
+    const a = normW(dd.anchor); if (a.length >= 4 && !GENERIC_ANCHOR.has(a) && t.includes(' ' + a + ' ')) return true;
+    const u = S(dd.url).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, ''); const path = u.replace(/^[^\/]+/, '');
+    return (path.length >= 4 && low.includes(path)) || (!!u && low.includes(u)); };
+  const deadLabel = (dead) => { const dd = dead || {}; const a = normW(dd.anchor); if (a.length >= 4 && !GENERIC_ANCHOR.has(a)) return '"' + S(dd.anchor).trim().slice(0, 60) + '"';
+    return S(dd.url).replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/[?#].*$/, '').slice(0, 80) || 'the dead link'; };
   const mask = (e) => { const [u = '', d = ''] = S(e).toLowerCase().split('@'); return u.slice(0, 1) + '***@' + d; };
-  /** d: { type, steps: [{ subject, body }], to, prospect_domain, page_url, page_title, evidence, dead }
+  /** d: { type, steps: [{ subject, body }], to, prospect_domain, page_url, page_title, evidence, dead, angle }
    *  ctx: { facts, signer, brand, brand_known, domain, canonical_host, target_url, competitors, accreditation / accredited } */
   function check(d, ctx) {
     const c = ctx || {}; const type = S(d.type); const press = type === 'press' || type === 'digest';   // L5: a request from a journalist digest is a press answer (its reply address is the digest's, and an answer may be longer than a pitch)
@@ -88,6 +98,10 @@ const DQ = (() => {
       const cands = [d.page_title, d.evidence, (d.dead || {}).anchor, S((d.dead || {}).url).replace(/[\/_.-]+/g, ' ')].map(S).filter(Boolean);
       if (!quotesThem(steps[0].body + ' ' + steps[0].subject, cands)) add('the first e-mail quotes nothing that is on their page');
     }
+    // 6b. R3-P1: a dead-link pitch names the dead link (its text or its address) in the first e-mail
+    if (type === 'broken' || S(d.angle) === 'broken') { const dd = d.dead || {};
+      if (!S(dd.url).trim() && !S(dd.anchor).trim()) add('a dead-link pitch with no dead link on file: there is nothing to point them to');
+      else if (!deadNamed(steps[0].subject + '\n' + steps[0].body, dd)) add('the first e-mail does not name the dead link on their page (' + deadLabel(dd) + ')'); }
     // 7. length, subject, one clear ask
     const w0 = wordCount(steps[0].body); const lim = press ? LIMITS.press_first : LIMITS.first;
     if (w0 > lim) add('the first e-mail is ' + w0 + ' words (at most ' + lim + ')');
@@ -111,5 +125,5 @@ const DQ = (() => {
     if (c.brand_known && !OK.namesUs(steps[0].body, [c.brand])) notes.push('the first e-mail never names the business');
     return { ok: !held.length, held, notes, steps };
   }
-  return { LIMITS, check, quotesThem, grams, linksIn, bracketsIn, tokensIn, wordCount, tells };
+  return { LIMITS, check, quotesThem, grams, linksIn, bracketsIn, tokensIn, wordCount, tells, deadNamed };
 })();

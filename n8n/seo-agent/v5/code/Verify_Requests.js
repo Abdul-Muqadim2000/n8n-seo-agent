@@ -35,6 +35,13 @@ const days = (d) => d ? (Date.now() - new Date(d).getTime()) / 864e5 : 1e4;
 const DOC = /\.(pdf|docx?|xlsx?|pptx?|odt|rtf|zip|rar|7z|gz|csv|mp4|mp3|mov|jpe?g|png|gif|webp|svg)(?:[?#]|$)/i;   // documents and media are not fetched (a 16 MB PDF stalled the live run)
 const ROLL_WEEKS = 4, ROLL_DUE_DAYS = ROLL_WEEKS * 7 - 7.5;   // R2-E2: due when the next weekly run would pass N weeks (half a day of slack for the run's own clock)
 const BACKOFF_DUE_DAYS = 2 * ROLL_WEEKS * 7 - 7.5;   // R2-5: a page that refused us (blocked / needs a browser) is tried again after twice that
+// R3-P1 (round 3, spec item 2, LOST LINKS): a lost link whose page answered without it (link taken out) or whose page is gone is read again on
+// EVERY run (light runs too), at most LOST_MAX a run, the most valuable and the most recently lost first: a link a site puts back after "Ask for
+// it back" is seen within a week. Before this, a confirmed loss kept its miss count and took the "missed once" slot of every run without a cap,
+// a site that is down or a page that now sends visitors elsewhere included. Those other lost rows now follow the rolling rule (every N weeks).
+// The pages of ours that lost / best / won links point to are status-checked on every run too (TARGET_WATCH_MAX): a page of ours that answers
+// 404 behind a link is a Lost-row reason (target_gone) and a redirect to add, not a monthly discovery.
+const LOST_RECHECK = new Set(['link_removed', 'page_gone']), LOST_MAX = 20, TARGET_WATCH_MAX = 15;
 const out = [];
 for (const m of merged) {
   const full = m.mode === 'full'; const add = (x) => out.push({ json: { site_id: m.site_id, domain: m.domain, ...x } });
@@ -42,6 +49,9 @@ for (const m of merged) {
   const won = new Set(prospects.filter(x => x.site_id === m.site_id && x.status === 'won').map(x => x.prospect_domain));
   // BL-C: the sites we pitched (contacted, by our sender or "I sent it myself"): their page is read every run, so a link they add is seen at once
   const pitched = new Set(prospects.filter(x => x.site_id === m.site_id && x.status !== 'won' && (x.status === 'contacted' || String(x.contacted_at || '').trim())).map(x => x.prospect_domain));
+  // R3-P1: the lost rows read again this run (real ones only: never a farm, an automatic page or a labelled spam row)
+  const lostPick = new Set(m.entries.filter(e => { const pv = e.prev || {}; return pv.status === 'lost' && LOST_RECHECK.has(String(pv.lost_reason || '')) && !e.footprint && !['spam', 'scraper'].includes(String(pv.link_type || '')); })
+    .sort((a, b) => (Number((b.prev || {}).seo_value) || 0) - (Number((a.prev || {}).seo_value) || 0) || String((b.prev || {}).lost_at || '').localeCompare(String((a.prev || {}).lost_at || ''))).slice(0, LOST_MAX).map(e => e.ref_domain));
   const urlOf = (e) => (e.dfs_lost && e.dfs_lost.url) || (e.prev && e.prev.verify === 'found' && e.prev.from_url) || located.get(e.ref_domain) || e.from_url || (e.pages[0] || {}).url || '';
   // B10-4 (2026-10-15, benchmark area 10): `[].every()` is TRUE, so a carried row that NO source reported this run was dropped
   // from the check queue entirely - and that is precisely the population the 120-day rule went on to call lost. The Wikipedia /
@@ -68,19 +78,30 @@ for (const m of merged) {
     const neverRead = !pv.verified_at && !pv.checked_at && (!pv.verify || pv.verify === 'unchecked');
     const due = !neverRead && days(lastTry) >= (shut ? BACKOFF_DUE_DAYS : ROLL_DUE_DAYS);   // R2-E2: read again before its last reading is N weeks old
     const loc = !e.from_url && !pv.from_url && located.has(e.ref_domain);   // R2-E2: a page found this run for a row that had none
-    const prio = wonOrPitched ? (won.has(e.ref_domain) ? 1250 : 1200) : miss > 0 ? 1000 : e.dfs_lost ? 900 : dormant ? 850 : best ? 800 + val : loc ? 750 : !e.prev ? 700 + Math.min(99, (e.authority || 0) / 10) : (val >= 40 || e.visits > 0) ? 500 + val
+    const lostRe = lostPick.has(e.ref_domain);   // R3-P1: a real lost row, read again this run
+    const wasLost = pv.status === 'lost';   // R3-P1: a confirmed loss keeps its miss count; it is no "missed once" row (that tier is for the second reading)
+    const prio = wonOrPitched ? (won.has(e.ref_domain) ? 1250 : 1200) : lostRe ? 780 + Math.min(19, val / 5) : miss > 0 && !wasLost ? 1000 : e.dfs_lost ? 900 : dormant ? 850 : best ? 800 + val : loc ? 750 : !e.prev ? 700 + Math.min(99, (e.authority || 0) / 10) : (val >= 40 || e.visits > 0) ? 500 + val
       : neverRead ? 400 + Math.min(99, days(pv.first_seen || e.first_seen) / 10) : due && !shut ? 300 + Math.min(99, days(lastTry) / 10) : due ? 250 + Math.min(49, days(lastTry) / 100) : Math.min(249, days(lastTry));
-    return { e, url: urlOf(e), prio, why: wonOrPitched ? (won.has(e.ref_domain) ? 'won' : 'pitched') : miss > 0 ? 'missed_once' : e.dfs_lost ? 'reported_lost' : dormant ? 'dormant' : best ? 'best' : loc ? 'located' : !e.prev ? 'new' : (val >= 40 || e.visits > 0) ? 'valuable' : neverRead ? 'never_read' : due ? (shut ? 'due_blocked' : 'due') : 'rotation' };
+    return { e, url: urlOf(e), prio, why: wonOrPitched ? (won.has(e.ref_domain) ? 'won' : 'pitched') : lostRe ? 'lost_recheck' : miss > 0 && !wasLost ? 'missed_once' : e.dfs_lost ? 'reported_lost' : dormant ? 'dormant' : best ? 'best' : loc ? 'located' : !e.prev ? 'new' : (val >= 40 || e.visits > 0) ? 'valuable' : neverRead ? 'never_read' : due ? (shut ? 'due_blocked' : 'due') : 'rotation' };
   }).filter(x => /^https?:\/\//i.test(x.url) && !DOC.test(x.url) && (full || (x.why !== 'footprint' && x.why !== 'rotation'))).sort((a, b) => b.prio - a.prio).slice(0, full ? 260 : 120);
   for (const x of links) add({ purpose: 'link', ref_domain: x.e.ref_domain, url: x.url, why: x.why, located: located.get(x.e.ref_domain) === x.url, authority: x.e.authority || 0, spam: x.e.spam || 0 });
   const fetched = new Set(links.map(x => x.url));
   for (const mp of (m.mention_pages || []).filter(x => !fetched.has(x.url)).sort((a, b) => ((b.source === 'news') - (a.source === 'news')) || ((b.authority || 0) - (a.authority || 0))).slice(0, full ? 40 : 15)) { add({ purpose: 'mention', ref_domain: mp.domain, url: mp.url, source: mp.source, title: mp.title, date: mp.date || '' }); fetched.add(mp.url); }
   if (full) for (const lp of (m.list_pages || []).filter(x => !fetched.has(x.url)).slice(0, 8)) { add({ purpose: 'list', ref_domain: lp.domain, url: lp.url, title: lp.title, topic: lp.topic }); fetched.add(lp.url); }
-  if (full) {   // own pages with links: DataForSEO's most-linked pages + the targets the sources named
-    const targets = new Map();
+  // own pages with links: DataForSEO's most-linked pages + the targets the sources named (full runs); R3-P1: on every run, the pages our lost,
+  // best and won links point to and the ones a lost row already says are gone (to see the fix)
+  const targets = new Map();
+  if (full) {
     dreqs.forEach((r, i) => { if (r.site_id !== m.site_id || r.kind !== 'pages') return; const t = (((dresps[i] || {}).tasks || [])[0] || {}); for (const it of (((t.result || [])[0] || {}).items || [])) if (it.page) targets.set(it.page, Math.max(targets.get(it.page) || 0, Number((it.page_summary || {}).referring_domains) || 0)); });
     for (const e of m.entries) if (e.to_url && same(host(e.to_url), m.domain)) targets.set(e.to_url, (targets.get(e.to_url) || 0) + 1);
     for (const [u, n] of [...targets].sort((a, b) => b[1] - a[1]).slice(0, 30)) if (/^https?:\/\//.test(u)) add({ purpose: 'target', ref_domain: m.domain, url: u, referring: n });
   }
+  const tk = (u) => String(u || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  const askedT = new Set(); for (const o of out) if (o.json.site_id === m.site_id && o.json.purpose === 'target') askedT.add(tk(o.json.url));
+  const watchT = new Map();
+  for (const e of m.entries) { const pv = e.prev || {}; const tu = String(pv.to_url || e.to_url || ''); if (!/^https?:\/\//i.test(tu) || !same(host(tu), m.domain) || e.footprint || ['spam', 'scraper'].includes(String(pv.link_type || ''))) continue;
+    const w = /^target_/.test(String(pv.lost_reason || '')) ? 4 : won.has(e.ref_domain) ? 3 : pv.status === 'lost' ? 2 : Number(pv.seo_value) >= 50 ? 1 : 0;
+    if (w && !askedT.has(tk(tu))) watchT.set(tk(tu), { url: tu, w: Math.max(w, (watchT.get(tk(tu)) || {}).w || 0), n: ((watchT.get(tk(tu)) || {}).n || 0) + 1 }); }
+  for (const t of [...watchT.values()].sort((a, b) => b.w - a.w || b.n - a.n).slice(0, TARGET_WATCH_MAX)) add({ purpose: 'target', ref_domain: m.domain, url: t.url, referring: t.n, why: 'watch' });
 }
 return out.length ? out : [{ json: { skip: true } }];

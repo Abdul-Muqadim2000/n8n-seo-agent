@@ -47,6 +47,7 @@ import {
   profileRowProblems,
   PROFILE_FIRST,
   replyByOf,
+  redirectsToAdd,
 } from '@seo/shared';
 import { db, schema } from '../db';
 import type { MailboxRow, OrgRow, OutreachSequenceRow, SiteRow } from '../db/schema';
@@ -54,6 +55,7 @@ import { sha256 } from '../lib/crypto';
 import { badRequest, conflict, HttpError, notFound } from '../lib/errors';
 import { siteAdmin, siteRows, updateRows } from '../n8n/client';
 import { funnelPart } from './linkFunnelView';
+import { latestReport } from './runs';
 import { mxCheck } from './mail';
 import { isOauthMailbox } from './mailOauth';
 
@@ -198,6 +200,10 @@ function kpisOf(seqs: OutreachSequence[], counts: LinkStatusCounts): LinkBuildin
 }
 
 /** A filter that keeps the first item of each key (lists are sorted best first before it runs). */
+/** R3-P1 (item 2): the backlink report's reclaim plan in the shape the one redirects list reads (no report: none). */
+const reclaimOf = (rep: { payload?: Record<string, unknown> | null } | null) =>
+  (Array.isArray(rep?.payload?.reclaim) ? (rep!.payload!.reclaim as Record<string, unknown>[]) : [])
+    .map((r) => ({ brokenUrl: s(r.broken_url), redirectTo: s(r.redirect_to), links: n(r.links), domains: Array.isArray(r.domains) ? r.domains.map(String) : [], status: Number.isFinite(Number(r.status)) && r.status != null ? Number(r.status) : null }));
 export const firstOf = <T,>(key: (x: T) => string) => {
   const seen = new Set<string>();
   return (x: T): boolean => {
@@ -248,6 +254,7 @@ export function linkStatusOf(outreach0: readonly LinkOutreachRow[], prospects0: 
 
 export async function linkBuildingData(org: OrgRow, site: SiteRow, role: Role): Promise<LinkBuildingData> {
   const d = site.domain;
+  const reclaimP = latestReport(org.id, site.id, ['backlinks']).catch(() => null);
   const [outreach, prospects, listings, impact, mbs, seqs0, supp, brand, weekFirst] = await Promise.all([
     siteRows<LinkOutreachRow>('linkOutreach', d, { max: 1500 }), siteRows<ProspectRow>('prospects', d, { max: 1500 }), siteRows<ListingRow>('listings', d, { max: 200 }), siteRows<LinkImpactRow>('linkImpact', d, { max: 300 }),
     db.select().from(schema.mailboxes).where(eq(schema.mailboxes.orgId, org.id)), sequencesOf(site.id),
@@ -298,7 +305,8 @@ export async function linkBuildingData(org: OrgRow, site: SiteRow, role: Role): 
       priority: n(l.priority), why: s(l.why), checkedAt: s(l.checked_at), submittedAt: s(l.submitted_at), note: s(l.note),
       listedAt: s(l.listed_at), linkedAt: s(l.linked_at), namedBefore: numOrNull(l.named_before), namedBeforeAt: s(l.named_before_at), namedAfter: numOrNull(l.named_after), namedAfterAt: s(l.named_after_at) })).sort((a, b) => a.priority - b.priority),
     brandCopy,
-    redirects: outreach.filter((r) => s(r.type) === 'redirect').map((r) => ({ from: s(r.page_url), to: s(r.target_url), reason: s(r.target_reason) })).filter(firstOf((r) => r.from)),
+    // R3-P1 (item 2): the same one list as the Backlinks page (the backlink check's reclaim plan first, then the Wayback addresses)
+    redirects: redirectsToAdd(reclaimOf(await reclaimP), outreach.filter((r) => s(r.type) === 'redirect').map((r) => ({ from: s(r.page_url), to: s(r.target_url), reason: s(r.target_reason) }))),
     // G12 (2026-10-13): the table now holds two kinds of reading, won links and page changes. They are never mixed: a page that went
     // live is not a link. Rows written before the `kind` column exist are link readings (they all had a linking site).
     // TR28-G M35: a new link from a site checker / WHOIS page (scamadviser) is not a link anyone placed: never followed as one
@@ -349,8 +357,8 @@ async function outreachRow(site: SiteRow, prospectDomain: string, type: string):
   return row;
 }
 const gateInput = (row: LinkOutreachRow, type: string, prospectDomain: string, to: string, steps: readonly OutreachStep[]) => {
-  const ck = json<{ dead?: { url?: string; anchor?: string }; heads?: unknown }>(row.checks_json, {}) || {};
-  return { heads: Array.isArray(ck.heads) ? ck.heads.map(s).slice(0, 12) : [], type, steps: steps.map((x) => ({ subject: x.subject, body: x.body })), to, prospectDomain, pageUrl: s(row.page_url), pageTitle: s(row.page_title), evidence: s(row.evidence), deadAnchor: s(ck.dead?.anchor), deadUrl: s(ck.dead?.url) };
+  const ck = json<{ dead?: { url?: string; anchor?: string }; heads?: unknown; angle?: string }>(row.checks_json, {}) || {};
+  return { heads: Array.isArray(ck.heads) ? ck.heads.map(s).slice(0, 12) : [], type, angle: s(ck.angle), steps: steps.map((x) => ({ subject: x.subject, body: x.body })), to, prospectDomain, pageUrl: s(row.page_url), pageTitle: s(row.page_title), evidence: s(row.evidence), deadAnchor: s(ck.dead?.anchor), deadUrl: s(ck.dead?.url) };
 };
 
 export interface DraftSaveInput { prospectDomain: string; type: string; steps: OutreachStep[] }

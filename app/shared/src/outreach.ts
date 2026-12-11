@@ -5,6 +5,7 @@
 import type { LinkFunnel, LinkTodoItem } from './link-funnel';
 import type { DtRow } from './tables';
 import type { LinkState, LinkStatusCounts } from './link-status';
+import type { RedirectToAdd } from './lost-links';
 
 // ---- n8n Data Tables written by the Link Builder workflow (SEOagentLinkBld1) ----
 export interface LinkOutreachRow extends DtRow {
@@ -128,7 +129,7 @@ export interface LinkBuildingData {
     /** R3-P5 (item 11) */ listedAt?: string; linkedAt?: string; namedBefore?: number | null; namedBeforeAt?: string; namedAfter?: number | null; namedAfterAt?: string }[];
   /** R3-P5 (item 11 / rules): the texts to copy into brand profiles, held while the business profile disagrees with itself */
   brandCopy?: import('./brand-links').BrandCopy;
-  redirects: { from: string; to: string; reason: string }[];
+  redirects: RedirectToAdd[];
   impact: { refDomain: string; fromUrl: string; targetUrl: string; t0: string; weeks: number; basePosition: number | null; position: number | null; pageChange: number | null; controlChange: number | null; effect: number | null; verdict: string; note: string; keyword: string }[];
   /** G12 (2026-10-13): the same control-group reading for a page that went live or was rewritten (never mixed into the link readings) */
   pageChanges: { targetUrl: string; change: string; t0: string; weeks: number; basePosition: number | null; position: number | null; pageChange: number | null; controlChange: number | null; effect: number | null; verdict: string; note: string; keyword: string }[];
