@@ -524,14 +524,18 @@ const LBP = (() => {
     while (left.size && calls.length < GAP_PAGE_CALLS) {
       const tally = new Map(); for (const g of want) if (left.has(g.domain)) for (const c of g.links_to) tally.set(c, (tally.get(c) || 0) + 1);
       const top = [...tally.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))[0]; if (!top) break;
-      const doms = want.filter(g => left.has(g.domain) && g.links_to.includes(top[0])).map(g => g.domain);
-      for (const d of doms) left.delete(d); calls.push({ competitor: top[0], domains: doms });
+      const hit = want.filter(g => left.has(g.domain) && g.links_to.includes(top[0])); const doms = hit.map(g => g.domain);
+      for (const d of doms) left.delete(d); calls.push({ competitor: top[0], domains: doms, hosts: [...new Set(hit.flatMap(g => Array.isArray(g.hosts) ? g.hosts : []))] });
     }
     return calls;
   }
   // one DataForSEO request: the pages of those domains that link to the competitor (one per domain, the strongest first)
-  const gapPageBody = (competitor, domains) => [{ target: competitor, mode: 'one_per_domain', backlinks_status_type: 'live', include_subdomains: true,
-    filters: [['domain_from', 'in', domains.slice(0, GAP_PAGE_DOMAINS)], 'and', ['is_broken', '=', false]], order_by: ['domain_from_rank,desc'], limit: Math.min(100, Math.max(10, domains.length * 2)) }];
+  // R3-10 (review of round 3): domain_from is the linking HOST (www.example.com, blog.example.com), so the filter carries every host the gap
+  // read reported for those sites plus each site's bare and www. form; the answer is matched back by registrable domain (gapPagesOf). Same
+  // row cap as before (the cost cap): one page per site is all that is kept.
+  const fromHosts = (domains, hosts) => [...new Set([...domains.slice(0, GAP_PAGE_DOMAINS).flatMap(d => [low(d), 'www.' + low(d)]), ...(hosts || []).map(low)].filter(h => DOMAIN.test(h)))].slice(0, GAP_PAGE_DOMAINS * 3);
+  const gapPageBody = (competitor, domains, hosts) => [{ target: competitor, mode: 'one_per_domain', backlinks_status_type: 'live', include_subdomains: true,
+    filters: [['domain_from', 'in', fromHosts(domains, hosts)], 'and', ['is_broken', '=', false]], order_by: ['domain_from_rank,desc'], limit: Math.min(100, Math.max(10, domains.length * 2)) }];
   // the answers -> Map(gap domain -> { url, competitor, anchor, title })
   function gapPagesOf(pairs) {
     const m = new Map();
@@ -542,7 +546,7 @@ const LBP = (() => {
     }
     return m;
   }
-  return { onlyOf, onlyError, ownerName, ownerRe, ownerQueries, ownerMention, mentionJunk, mentionTarget, MENTION_FIT, GAP_MIN, GAP_MAX_COMPETITORS, GAP_PAGE_CALLS, GAP_PAGE_DOMAINS, gapKeep, gapCompetitors, gapPagePlan, gapPageBody, gapPagesOf, normD };
+  return { onlyOf, onlyError, ownerName, ownerRe, ownerQueries, ownerMention, mentionJunk, mentionTarget, MENTION_FIT, GAP_MIN, GAP_MAX_COMPETITORS, GAP_PAGE_CALLS, GAP_PAGE_DOMAINS, gapKeep, gapCompetitors, gapPagePlan, gapPageBody, gapPagesOf, normD, fromHosts };
 })();
 const API = 'https://api.dataforseo.com/v3/';
 const plans = $('BL Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
@@ -560,9 +564,10 @@ for (const p of plans) {
   const farms = LK.footprints(mine, { domain: p.domain });   // a site our own link data shows is a farm is never paid for
   const junk = new Set(mine.filter(l => l.link_type === 'spam' || l.link_type === 'scraper').map(l => l.ref_domain));
   const gap = (((t.result || [])[0] || {}).items || []).map(it => { const vals = Object.entries(it.domain_intersection || {}); const f = (vals[0] || [])[1] || {};
-    return { domain: LK.refKey(String(f.target || '').replace(/^www\./, '')), rank: Number(f.rank) || 0, spam: Number(f.backlinks_spam_score) || 0, links_to: vals.map(([k]) => comps[Number(k) - 1]).filter(Boolean) }; })
+    const raw = String(f.target || '').toLowerCase().replace(/^www\./, '').replace(/\.$/, '');   // R3-10: the linking host itself (blog.example.com), for the page lookup's filter
+    return { domain: LK.refKey(raw), hosts: raw ? [raw] : [], rank: Number(f.rank) || 0, spam: Number(f.backlinks_spam_score) || 0, links_to: vals.map(([k]) => comps[Number(k) - 1]).filter(Boolean) }; })
     .filter(g => g.domain && g.spam < 30 && !BIG.test(g.domain) && !LK.isInfra(g.domain) && !LK.isWire(g.domain) && !linking.has(g.domain) && !farms.has(g.domain) && !junk.has(g.domain) && !LK.sameSite(g.domain, p.domain) && LBP.gapKeep(g))
     .sort((a, b) => (b.links_to.length - a.links_to.length) || (b.rank - a.rank));
-  for (const c of LBP.gapPagePlan(gap)) out.push({ json: { site_id: p.site_id, domain: p.domain, kind: 'gap_pages', competitor: c.competitor, domains: c.domains, endpoint: API + 'backlinks/backlinks/live', body: LBP.gapPageBody(c.competitor, c.domains) } });
+  for (const c of LBP.gapPagePlan(gap)) out.push({ json: { site_id: p.site_id, domain: p.domain, kind: 'gap_pages', competitor: c.competitor, domains: c.domains, endpoint: API + 'backlinks/backlinks/live', body: LBP.gapPageBody(c.competitor, c.domains, c.hosts) } });
 }
 return out.length ? out : [{ json: { skip: true } }];

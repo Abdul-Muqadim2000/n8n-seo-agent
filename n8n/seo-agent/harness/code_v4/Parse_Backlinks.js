@@ -2425,14 +2425,18 @@ const LBP = (() => {
     while (left.size && calls.length < GAP_PAGE_CALLS) {
       const tally = new Map(); for (const g of want) if (left.has(g.domain)) for (const c of g.links_to) tally.set(c, (tally.get(c) || 0) + 1);
       const top = [...tally.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))[0]; if (!top) break;
-      const doms = want.filter(g => left.has(g.domain) && g.links_to.includes(top[0])).map(g => g.domain);
-      for (const d of doms) left.delete(d); calls.push({ competitor: top[0], domains: doms });
+      const hit = want.filter(g => left.has(g.domain) && g.links_to.includes(top[0])); const doms = hit.map(g => g.domain);
+      for (const d of doms) left.delete(d); calls.push({ competitor: top[0], domains: doms, hosts: [...new Set(hit.flatMap(g => Array.isArray(g.hosts) ? g.hosts : []))] });
     }
     return calls;
   }
   // one DataForSEO request: the pages of those domains that link to the competitor (one per domain, the strongest first)
-  const gapPageBody = (competitor, domains) => [{ target: competitor, mode: 'one_per_domain', backlinks_status_type: 'live', include_subdomains: true,
-    filters: [['domain_from', 'in', domains.slice(0, GAP_PAGE_DOMAINS)], 'and', ['is_broken', '=', false]], order_by: ['domain_from_rank,desc'], limit: Math.min(100, Math.max(10, domains.length * 2)) }];
+  // R3-10 (review of round 3): domain_from is the linking HOST (www.example.com, blog.example.com), so the filter carries every host the gap
+  // read reported for those sites plus each site's bare and www. form; the answer is matched back by registrable domain (gapPagesOf). Same
+  // row cap as before (the cost cap): one page per site is all that is kept.
+  const fromHosts = (domains, hosts) => [...new Set([...domains.slice(0, GAP_PAGE_DOMAINS).flatMap(d => [low(d), 'www.' + low(d)]), ...(hosts || []).map(low)].filter(h => DOMAIN.test(h)))].slice(0, GAP_PAGE_DOMAINS * 3);
+  const gapPageBody = (competitor, domains, hosts) => [{ target: competitor, mode: 'one_per_domain', backlinks_status_type: 'live', include_subdomains: true,
+    filters: [['domain_from', 'in', fromHosts(domains, hosts)], 'and', ['is_broken', '=', false]], order_by: ['domain_from_rank,desc'], limit: Math.min(100, Math.max(10, domains.length * 2)) }];
   // the answers -> Map(gap domain -> { url, competitor, anchor, title })
   function gapPagesOf(pairs) {
     const m = new Map();
@@ -2443,7 +2447,7 @@ const LBP = (() => {
     }
     return m;
   }
-  return { onlyOf, onlyError, ownerName, ownerRe, ownerQueries, ownerMention, mentionJunk, mentionTarget, MENTION_FIT, GAP_MIN, GAP_MAX_COMPETITORS, GAP_PAGE_CALLS, GAP_PAGE_DOMAINS, gapKeep, gapCompetitors, gapPagePlan, gapPageBody, gapPagesOf, normD };
+  return { onlyOf, onlyError, ownerName, ownerRe, ownerQueries, ownerMention, mentionJunk, mentionTarget, MENTION_FIT, GAP_MIN, GAP_MAX_COMPETITORS, GAP_PAGE_CALLS, GAP_PAGE_DOMAINS, gapKeep, gapCompetitors, gapPagePlan, gapPageBody, gapPagesOf, normD, fromHosts };
 })();
 const plans = $('BL Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 const all = (n) => { try { return $(n).all().map(i => i.json || {}); } catch (e) { return []; } };
@@ -2914,8 +2918,11 @@ return plans.map(p => {
   // the farm pages that were live at the last check are taken off it too; the alert says so when any were.
   const farmLiveNow = ledger.filter(r => spamSet.has(r.ref_domain) && r.kind === 'web' && r.status !== 'lost').length;
   const farmLivePrev = ledger.filter(r => spamSet.has(r.ref_domain) && r.kind === 'web' && !r._new && r._prev_status !== 'lost').length;
-  const tgtGone = ledger.filter(r => r.status === 'lost' && r.lost_reason === 'target_gone' && r.kind === 'web' && !spamSet.has(r.ref_domain)).length;   // R3P1: their link still stands, our page is the fix
-  const cleanNow = liveRows.length + tgtGone - farmLiveNow, cleanPrev = Math.max(0, (prev ? Number(prev.union_domains) || 0 : 0) - farmLivePrev);
+  // R3P1: a link to our page that is gone still stands (the fix is the redirect), so it counts. R3-12 (review of round 3): farms are taken off
+  // BEFORE it is added: the clean count is one filter over the live and target_gone rows, never a farm (the footprint gate's spam label)
+  const farmOf = (r) => spamSet.has(r.ref_domain) || fp.has(r.ref_domain);
+  const tgtGone = ledger.filter(r => r.status === 'lost' && r.lost_reason === 'target_gone' && r.kind === 'web' && !farmOf(r)).length;
+  const cleanNow = liveRows.filter(r => !farmOf(r)).length + tgtGone, cleanPrev = Math.max(0, (prev ? Number(prev.union_domains) || 0 : 0) - farmLivePrev);
   if (prev && !sameUnion.comparable && cleanPrev >= 10) not_compared.push('Referring sites (' + cleanPrev + ' then, ' + cleanNow + ' now): ' + sameUnion.why + '.');
   if (prev && sameUnion.comparable && cleanPrev >= 10 && cleanNow < cleanPrev * 0.9) alerts.push({ level: 'medium', text: 'Referring sites (all sources) fell from ' + cleanPrev + ' to ' + cleanNow + '.' + (farmLivePrev || farmLiveNow ? ' (Link-farm pages are not counted.)' : '') });
   else if (prev && sameSources.comparable && !prev.union_domains && summary.available && prev.referring_domains >= 10 && summary.referring_domains < prev.referring_domains * 0.9) alerts.push({ level: 'medium', text: 'Referring domains fell from ' + prev.referring_domains + ' to ' + summary.referring_domains + '.' });

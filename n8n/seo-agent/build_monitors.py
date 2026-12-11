@@ -1170,7 +1170,10 @@ for _lst in L.C[_feeds_kill[0]]['main']:
 L.link('Load Data Reports (LB)', 'Load AIR Kill (LB)')
 L.code('Link Assets Starts', "// R3-P6: one start of SEO Agent - Link Assets per website this run covered (not for a free-only run). Only the fields it reads: never the\n"
        "// cycle fields (the assets run has its own ledger row) and never a parent run id (this run settles its own money).\n"
-       "const plans = $('LB Plan').all().map(i => i.json).filter(p => p && !p.nothing_to_do && p.site_id && !p.free_only);\n"
+       "// R3-8 (review of round 3): never from a pitch on demand (`only`), and once per site and ISO week: LB Rows decides (la_start) and keeps the\n"
+       "// week in the site's seo_cache linkbld: row, so two runs in one week cannot both start (and pay for) the assets run.\n"
+       "const starts = new Set((() => { try { return $('LB Rows').all().map(i => i.json || {}).filter(r => r.la_start === true).map(r => r.site_id); } catch (e) { return []; } })());\n"
+       "const plans = $('LB Plan').all().map(i => i.json).filter(p => p && !p.nothing_to_do && p.site_id && !p.free_only && !p.only && starts.has(p.site_id));\n"
        "return plans.map(p => ({ json: { domain: p.domain, site_id: p.site_id, trigger: 'link_builder', request_id: 'lb-assets-' + String($execution.id) } }));\n", at(50, 3))
 L.node('Start Link Assets', 'n8n-nodes-base.executeWorkflow', 1.2, {'source': 'database', 'workflowId': {'__rl': True, 'mode': 'id', 'value': 'SEOagentLinkAst1'}, 'mode': 'each', 'options': {'waitForSubWorkflow': False}}, at(51, 3), onError='continueRegularOutput')
 L.link('LB Report', 'Link Assets Starts'); L.link('Link Assets Starts', 'Start Link Assets')

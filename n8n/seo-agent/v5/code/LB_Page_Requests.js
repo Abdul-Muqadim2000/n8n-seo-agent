@@ -7,6 +7,7 @@
 /*__LISTINGS__*/
 /*__PODCAST__*/
 /*__LB_PITCH__*/
+/*__LB_BRAND__*/
 const plans = $('LB Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 const rows = (n) => { try { return $(n).all().map(i => i.json).filter(r => r && typeof r === 'object' && Object.keys(r).length && !r.error); } catch (e) { return []; } };
 const prospects = rows('Load Link Prospects'), outreach = rows('Load Link Outreach'), ledger = rows('Load Backlinks');
@@ -77,13 +78,18 @@ for (const p of plans) {
   const picked = []; let nLost = 0;
   for (const w of wonQueue) { if (picked.length >= LB_WON_MAX) break; if (w.lost && nLost >= LB_LOST_MAX) continue; if (w.lost) nLost++; picked.push(w); }
   for (const w of picked) add(w.won ? 'won' : 'claim', w.url, { prospect_domain: w.x.prospect_domain, type: w.x.type, won_at: String(w.x.won_at || ''), contacted_at: String(w.x.contacted_at || ''), url_source: /^https?:\/\//i.test(String(w.x.source_url || '')) && w.age > 9000 ? 'the page we pitched' : 'where the link was last found' });
-  // 1c. R3-P5 (item 11): a brand link the person marked "I'm listed" or "I've submitted" with its profile address is read EVERY run (a free
-  // GET), not only on the monthly checklist: our own reading says whether the profile links to the website and with which rel (LK.verify)
+  // 1c. R3-P5 (item 11): a brand link the person marked "I'm listed" or "I've submitted" with its profile address is read by us (a free GET):
+  // our own reading says whether the profile links to the website and with which rel (LK.verify). R3-18 (review of round 3): once a month
+  // per listing (LBB.recheckDue: never read, marked after our last reading, or 30+ days since it), every marked profile on the monthly
+  // checklist run; newly marked rows first, then the oldest reading. R3-4: an address that is not a public web address (an IP literal, a
+  // private / local host, credentials, a port other than 80 / 443) is never requested; LB Assemble gives the listing the plain why.
   const LB_PROFILE_MAX = 15;
   let nProf = 0;
-  for (const l of rows('Load Listings').filter(y => y.site_id === p.site_id && ['listed', 'submitted', 'linked'].includes(String(y.status || '')) && /^https?:\/\//i.test(String(y.profile_url || '')))) {
-    if (nProf >= LB_PROFILE_MAX) break; if (LK.sameSite(LK.hostOf(l.profile_url), p.domain)) continue;
-    nProf++; add('listing_recheck', l.profile_url, { listing_id: l.listing_id }); }
+  const marked = rows('Load Listings').filter(y => y.site_id === p.site_id && ['listed', 'submitted', 'linked'].includes(String(y.status || '')) && /^https?:\/\//i.test(String(y.profile_url || '')))
+    .filter(y => !LK.sameSite(LK.hostOf(y.profile_url), p.domain) && !LBB.profileUrlProblem(y.profile_url) && (p.due.listings || LBB.recheckDue(y, new Date())))
+    .map(y => ({ y, fresh: [y.listed_at, y.submitted_at].some(x => String(x || '') > String(y.checked_at || '')) ? 0 : 1 }))
+    .sort((a, b) => (a.fresh - b.fresh) || String(a.y.checked_at || '').localeCompare(String(b.y.checked_at || ''))).map(o => o.y);
+  for (const l of marked) { if (nProf >= LB_PROFILE_MAX) break; nProf++; add('listing_recheck', l.profile_url, { listing_id: l.listing_id }); }
   // 2. resource pages found by search (monthly)
   let nRes = 0;
   sreqs.forEach((r, i) => { if (r.site_id !== p.site_id || r.kind !== 'resource_search') return; const j = body(sresps[i]) || {};
