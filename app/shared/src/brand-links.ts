@@ -8,6 +8,7 @@
 import { profileLocationProblems } from './profile';
 import type { ProfileRow } from './tables';
 import { relLabel } from './rel-label';
+import { countryOf } from './markets';
 
 // ---------------- contract 11: the dofollow label ----------------
 // P4's relLabel (rel-label.ts) on every brand profile. A listing stores the platform's usual link kind; 'website' (a website field on the
@@ -57,6 +58,24 @@ export function profileRowProblems(r: Pick<ProfileRow, 'city' | 'region' | 'coun
   return profileLocationProblems({ address: { city: String(r.city ?? ''), region: String(r.region ?? ''), country: String(r.country_code ?? '') }, phone: String(r.phone ?? '') }).map((p) => p.message);
 }
 export const PROFILE_FIRST = 'Fix your business profile first: the city, the country and the phone must be one office.';
+/** R3-P5 (rules, narrowed 2026-12-12; the engine's LBB.usesProfile): the part of the business profile a pitch text quotes (its street, city,
+ *  country or phone; '' = none). Only such a pitch waits while the profile disagrees with itself: other pitches sign with the mailbox sender. */
+export function pitchUsesProfile(text: string, r: Pick<ProfileRow, 'street_address' | 'city' | 'country_code' | 'phone'> | null | undefined): '' | 'phone' | 'address' | 'city' | 'country' {
+  const t = String(text ?? ''); if (!r || !t.trim()) return '';
+  const digits = String(r.phone ?? '').replace(/\D/g, ''); if (digits.length >= 7 && t.replace(/\D/g, '').includes(digits.slice(-7))) return 'phone';
+  const street = String(r.street_address ?? '').trim(); if (street.length >= 6 && t.toLowerCase().includes(street.toLowerCase())) return 'address';
+  const word = (w: string) => {
+    const v = w.trim(); if (v.length < 3) return false;
+    const safe = v.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
+    return new RegExp('(^|[^\\p{L}])' + safe + '($|[^\\p{L}])', 'iu').test(t);
+  };
+  if (word(String(r.city ?? ''))) return 'city';
+  const name = countryOf(String(r.country_code ?? '').toUpperCase())?.name ?? '';
+  return name && word(name) ? 'country' : '';
+}
+export const PITCH_PROFILE_HELD = 'This pitch shows your business address, city, country or phone, and your business profile disagrees with itself.';
+/** A listing that shows the business address and phone (a local listing): held while the profile disagrees with itself. */
+export const listingNeedsProfile = (l: { category?: string }): boolean => l.category === 'local';
 export function brandCopyOf(r: (Partial<ProfileRow> & { tagline?: string; description?: string }) | null | undefined): BrandCopy {
   const problems = profileRowProblems(r as ProfileRow | null);
   const held = problems.length > 0;

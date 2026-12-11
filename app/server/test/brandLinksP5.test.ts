@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 // R3-P5 (backlinks upgrade round 3, items 7 + 11 and the profile rule): "I'm listed" keeps the profile address and the day; the topic watch
 // list reaches the engine's cache; a pitch is never approved or recorded while the business profile disagrees with itself (devaicon:
-// Sharjah, Pakistan, a UAE phone); a new journalist request raises one alert. Real Postgres (PGlite); the engine is a fake; nothing is sent.
+// Sharjah, Pakistan, a UAE phone) only when its text shows the address, city, country or phone; a new journalist request raises one alert. Real Postgres (PGlite); the engine is a fake; nothing is sent.
 
 const st = vi.hoisted(() => ({ tables: {} as Record<string, Record<string, unknown>[]>, upserts: [] as { table: string; filters: { columnName: string; value: unknown }[]; data: Record<string, unknown> }[] }));
 vi.hoisted(() => {
@@ -50,9 +50,9 @@ let orgId = '';
 let siteId = '';
 const base = () => `/api/orgs/${orgId}/sites/${siteId}/link-building`;
 const PAGE = `https://${DOMAIN}/ai-services`;
-const steps = [{ step: 0, waitDays: 0, subject: 'Your AI tools list', body: `Hello, I read "AI tools for teams" on your site. Our page ${PAGE} covers custom AI. Would you consider adding it to your list?\n\nSara Khan, Brand Co` }];
-const row = (d: string) => ({ site_id: SITE_ID, domain: DOMAIN, prospect_domain: d, type: 'resource', status: 'drafted', score: 50, fit: 0.7, fit_reason: '', checks_json: '{}', page_url: `https://${d}/ai-tools`, page_title: 'AI tools for teams',
-  evidence: '', contacts_json: JSON.stringify([{ email: `editor@${d}`, kind: 'editorial', own: true }]), contact_email: `editor@${d}`, contact_form_url: '', country: 'PK', language: 'en', target_url: PAGE, target_reason: '', anchor_hint: 'brand',
+const steps = [{ step: 0, waitDays: 0, subject: 'Your AI tools list', body: `Hello, I read "AI tools for support teams" on your site. Our page ${PAGE} covers custom AI. Would you consider adding it to your list?\n\nSara Khan, Brand Co` }];
+const row = (d: string) => ({ site_id: SITE_ID, domain: DOMAIN, prospect_domain: d, type: 'resource', status: 'drafted', score: 50, fit: 0.7, fit_reason: '', checks_json: '{}', page_url: `https://${d}/ai-tools`, page_title: 'AI tools for support teams',
+  evidence: 'AI tools for support teams', contacts_json: JSON.stringify([{ email: `editor@${d}`, kind: 'editorial', own: true }]), contact_email: `editor@${d}`, contact_form_url: '', country: 'PK', language: 'en', target_url: PAGE, target_reason: '', anchor_hint: 'brand',
   anchor_text: 'Brand Co', sequence_json: JSON.stringify(steps.map((x) => ({ step: x.step, wait_days: 0, subject: x.subject, body: x.body }))), deadline: '', drafted_at: '2026-12-10T00:00:00.000Z', checked_at: '2026-12-10T00:00:00.000Z' });
 const BAD = { site_id: SITE_ID, domain: DOMAIN, business_name: 'Brand Co', city: 'Sharjah', region: '', country_code: 'PK', phone: '+971 50 123 4567', author_bio: 'We build AI.', tagline: 'Custom AI for business', description: 'We build AI.' };
 
@@ -73,15 +73,19 @@ afterAll(async () => { await app.close(); });
 beforeEach(() => { st.upserts.length = 0; });
 
 describe('the business profile comes first (rules)', () => {
-  it('refuses approve and "I sent it myself" while the city, the country and the phone disagree', async () => {
+  it('an ordinary pitch is still approvable while the city, the country and the phone disagree (it signs with the mailbox sender)', async () => {
     st.tables.profiles = [BAD];
     const a = await c.post(`${base()}/approve`, { prospectDomain: 'one.example', type: 'resource', toEmail: 'editor@one.example', steps, consent: false });
-    expect(a.status).toBe(409);
-    expect(a.body.code).toBe('profile_inconsistent');
-    expect(a.body.message ?? a.body.error).toMatch(/Fix your business profile first/);
-    const m = await c.post(`${base()}/manual-sent`, { prospectDomain: 'one.example', type: 'resource', toEmail: 'editor@one.example', steps });
+    expect([a.status, a.body.code, a.body.message ?? a.body.error]).toEqual([200, undefined, undefined]);
+  });
+  it('refuses a pitch that shows the profile city while it disagrees, with the fix-the-profile step', async () => {
+    st.tables.profiles = [BAD];
+    st.tables.linkOutreach!.push(row('two.example'));
+    const quoted = [{ ...steps[0]!, body: steps[0]!.body.replace('Sara Khan, Brand Co', 'Sara Khan, Brand Co, Sharjah') }];
+    const m = await c.post(`${base()}/manual-sent`, { prospectDomain: 'two.example', type: 'resource', toEmail: 'editor@two.example', steps: quoted });
     expect(m.status).toBe(409);
     expect(m.body.code).toBe('profile_inconsistent');
+    expect(m.body.message ?? m.body.error).toMatch(/Fix your business profile first/);
   });
   it('offers no brand link text to copy while it is held, and offers it once the profile agrees', async () => {
     st.tables.profiles = [BAD];

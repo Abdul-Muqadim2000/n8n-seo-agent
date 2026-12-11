@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CircleSlash, Clock, Copy, ExternalLink as ExternalIcon, FileText, Mail, MailCheck, Send, ShieldCheck, UserRound } from 'lucide-react';
-import { addWorkingDays, deadlineInfo, PROFILE_FIRST, consentGate, fillSender, fillSenderSteps, footerLines, hasSenderSlot, leftOutWords, manualConsentGate, refillSender, replySubject, senderLine, type LinkBuildingData, type MailboxView, type OutreachDraft, type OutreachStep } from '@seo/shared';
+import { addWorkingDays, deadlineInfo, consentGate, fillSender, fillSenderSteps, footerLines, hasSenderSlot, leftOutWords, manualConsentGate, refillSender, replySubject, senderLine, type LinkBuildingData, type MailboxView, type OutreachDraft, type OutreachStep } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { errorMessage, toastError } from '@/lib/api';
 import { paths } from '@/lib/paths';
@@ -131,7 +131,6 @@ function ManualSend({ x, d }: { x: OutreachDraft; d: LinkBuildingData }) {
   const to = bsky ? '' : (x.contacts[0]?.email ?? '');
   const gate = manualConsentGate(x.country, to);
   const held = x.status === 'needs_edit';
-  const profileHeld = !!d.brandCopy?.held;   // R3-P5 (rules): the business profile comes first
   const t = manualText(x, d);
   const reply = (x.steps[0]?.body ?? '').trim();
   const copy = async () => {
@@ -172,9 +171,7 @@ function ManualSend({ x, d }: { x: OutreachDraft; d: LinkBuildingData }) {
       {!held && gate.needed && (
         <Checkbox className="basis-full" checked={consent} onChange={(e) => setConsent(e.target.checked)} label="I have their consent or we already work together" />
       )}
-      {profileHeld ? (
-        <span className="basis-full text-xs text-warning-text">{PROFILE_FIRST} Then send it.</span>
-      ) : held ? (
+      {held ? (
         <span className="basis-full text-xs text-ink-3">Fix what this pitch says in the pitch window before you send it.</span>
       ) : (
         <Button size="sm" variant="ghost" icon={<MailCheck className="size-3.5" />} loading={sent.isPending} disabled={gate.needed && !consent} onClick={mark}>
@@ -506,8 +503,8 @@ function ApproveDialog({ x, d, onClose }: { x: OutreachDraft; d: LinkBuildingDat
           </Callout>
         )}
         {d.brandCopy?.held && (
-          <Callout tone="warning" title={PROFILE_FIRST}>
-            {d.brandCopy.problems[0]} Pitches wait until it agrees: open Website settings, Business profile.
+          <Callout tone="info" title="Your business profile disagrees with itself">
+            Keep your address, city, country and phone out of this pitch, or fix the business profile first. A pitch that shows them waits until the profile agrees.
           </Callout>
         )}
         {x.replyBy === 'bluesky' && (

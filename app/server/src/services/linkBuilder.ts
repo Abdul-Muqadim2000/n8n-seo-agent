@@ -48,6 +48,8 @@ import {
   cleanPressTopics,
   profileRowProblems,
   PROFILE_FIRST,
+  PITCH_PROFILE_HELD,
+  pitchUsesProfile,
   replyByOf,
   redirectsToAdd,
 } from '@seo/shared';
@@ -247,9 +249,14 @@ async function profileRowOf(domain: string): Promise<(ProfileRow & { tagline?: s
   try { return (await siteRows<ProfileRow>('profiles', domain, { max: 5 }))[0] ?? null; } catch { return null; }
 }
 /** R3-P5 (rules): a pitch signs with the business profile, so none is approved or recorded while the profile disagrees with itself */
-export async function requireConsistentProfile(domain: string): Promise<void> {
-  const problems = profileRowProblems(await profileRowOf(domain));
-  if (problems.length) throw new HttpError(409, `${PROFILE_FIRST} ${problems[0]}`, 'profile_inconsistent', undefined, { problems });
+/** R3-P5 (rules, narrowed 2026-12-12): only a pitch whose text quotes the profile's address, city, country or phone is refused while the profile
+ *  disagrees with itself; every other pitch signs with the mailbox sender (contract 1) and goes on. Unreadable profile: not decided here. */
+export async function requireConsistentProfile(domain: string, steps: readonly { subject?: string; body?: string }[]): Promise<void> {
+  const row = await profileRowOf(domain);
+  const problems = profileRowProblems(row);
+  if (!problems.length || !row) return;
+  const uses = pitchUsesProfile(steps.map((x) => `${x.subject ?? ''}\n${x.body ?? ''}`).join('\n'), row);
+  if (uses) throw new HttpError(409, `${PITCH_PROFILE_HELD} ${PROFILE_FIRST} ${problems[0]} Or take the ${uses} out of the pitch.`, 'profile_inconsistent', undefined, { problems, uses });
 }
 /** the business name the pitches carry (the business profile), '' when none is on file */
 async function brandOf(domain: string): Promise<string> {
@@ -433,7 +440,7 @@ export async function approve(org: OrgRow, site: SiteRow, userId: string | null,
   // FX-A (review R-17): only a written pitch is approved (a to-do, a site left out or one with no address never is, whatever text is sent)
   if (!['drafted', 'needs_edit'].includes(s(row.status))) throw new HttpError(409, s(row.status) === 'not_fit' ? 'This site was left out: there is nothing to approve.' : s(row.status) === 'todo' ? 'This site takes a profile or a form, not an e-mail: do the steps on their site.' : 'The pitch for this site is not written yet.', 'not_written');
   refuseUneditable(row);
-  await requireConsistentProfile(site.domain);   // R3-P5 (rules): fix the business profile first
+  await requireConsistentProfile(site.domain, a.steps);   // R3-P5 (rules, narrowed): only a pitch that quotes the profile waits for it
   const gate = consentGate(s(row.country), to);
   if (gate.needed && !a.consent) throw new HttpError(409, gate.why + ' Tick "I have their consent or we already work together" to send.', 'consent_needed');
   // BL-A (contract 1): signed by the person whose mailbox sends it ({{sender}} / [Your name] filled here, refused with no name on file)
@@ -524,9 +531,9 @@ export async function manualSent(org: OrgRow, site: SiteRow, userId: string | nu
   // BL-A (P2-2): a pitch held for an edit may be recorded once the person cleared its holds: the gate below decides on the text they sent
   if (!['drafted', 'needs_edit'].includes(s(row.status))) throw new HttpError(409, s(row.status) === 'not_fit' ? 'This site was left out: there is nothing to send.' : 'The pitch for this site is not written yet.', 'not_written');
   refuseUneditable(row);
-  await requireConsistentProfile(site.domain);   // R3-P5 (rules): fix the business profile first
   const written = a.steps?.length ? cleanSteps(a.steps) : stepsOf(row).slice(0, 3);
   if (!written.length) throw new HttpError(409, 'The pitch for this site is not written yet.', 'not_written');
+  await requireConsistentProfile(site.domain, written);   // R3-P5 (rules, narrowed): only a pitch that quotes the profile waits for it
   // contract 1: the name the pitch was signed with: the company's sending mailbox, else the name the person gave
   const mbs = await db.select().from(schema.mailboxes).where(eq(schema.mailboxes.orgId, org.id));
   const ls = linkSettingsOf(site);

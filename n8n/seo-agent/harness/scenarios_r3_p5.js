@@ -4,7 +4,7 @@
 //   R3P5-2  item 11: "I'm listed" with a profile address is read EVERY run (not only the monthly checklist): our own reading turns it linked
 //           with its rel; the AI visibility "Named" share is recorded at the reading before it was marked listed and 4+ weeks after it linked
 //   R3P5-3  rules: the business profile gate (devaicon: city Sharjah, country PK, a +971 phone): LB Plan names the problems, LB Assemble writes
-//           no pitch while they last (profile_hold) and says the step in plain words; a consistent profile writes as before
+//           only what copies the profile waits (local listings = profile_hold, a pitch quoting the address in LB Draft QA); ordinary pitches go on
 //   R3P5-4  item 7: a journalist request's deadline read to a date, an expired request dropped (Bluesky and digest), a request with no e-mail
 //           drafted as a Bluesky reply copied by hand (type press, checks.reply_by 'bluesky'), each new request listed for the app's alert
 //   R3P5-5  item 7: the topic watch list (saved in the link settings as seo_cache lbtopics:<site>, else services / topics + market) feeds
@@ -114,7 +114,8 @@ module.exports = async (ctx) => {
   });
 
   await guard('R3P5-3 profile gate', async () => {
-    reset(); const SN = 'R3P5-3 (rules) the business profile gate: devaicon\'s Sharjah / PK / +971 profile holds every pitch until it agrees with itself'; begin(SN); const check = mkCheck(SN);
+    reset(); const SN = 'R3P5-3 (rules) the business profile gate: devaicon\'s Sharjah / PK / +971 profile holds only what copies it (brand texts, local listings, a pitch quoting the address); ordinary pitches go on'; begin(SN); const check = mkCheck(SN);
+    const { LBB } = kits();
     mock('Load Sites', items([{ site_id: SID, domain: DOM, status: 'active', keywords: 'custom ai solutions uae', country: 'United Arab Emirates', location_code: 2784, language_code: 'en' }]));
     mock('Load Monitors', items([{ site_id: SID, domain: DOM, link_builder: true }]));
     mock('Load Profiles', items([{ site_id: SID, domain: DOM, business_name: 'Devaicon', city: 'Sharjah', country_code: 'PK', phone: '+971 50 000 0000', author_bio: 'We build AI for companies.' }]));
@@ -128,13 +129,16 @@ module.exports = async (ctx) => {
     mock('Load Profiles', items([{ site_id: SID, domain: DOM, business_name: 'Devaicon', city: 'Sharjah', country_code: 'AE', phone: '+971 50 000 0000' }]));
     const P2 = (await run('LB Plan', [{ json: {} }])).map(i => i.json)[0] || {};
     check('a profile of one office has no problem', (P2.profile_problems || []).length === 0, J(P2.profile_problems));
-    // assemble: a ready pitch is never written while the profile disagrees with itself
+    // assemble (narrowed 2026-12-12): an ordinary pitch is still written while the profile disagrees with itself; only what copies the profile waits
     const ready = ORow({ prospect_domain: 'edtech-blog-example.com', type: 'resource', status: 'ready', page_url: 'https://edtech-blog-example.com/resources', page_title: 'Open edX resources', contacts_json: J([{ email: 'editor@edtech-blog-example.com', kind: 'editorial', own: true }]), target_url: D + '/services/ai-automation' });
     const pr = [{ site_id: SID, domain: DOM, prospect_domain: 'edtech-blog-example.com', type: 'resource', status: 'new', origin: 'web', score: 60, detail: '' }];
     const A = await assemble({ p: plan({ profile_problems: probs }), stored: [ready], prospects: pr });
-    check('no pitch is written while the profile mixes two places', (A.jobs || []).length === 0, J(A.jobs));
-    check('the run says how many pitches wait and the plain step', (A.summary || {}).profile_hold >= 1 && /Fix your business profile first/.test(A.profile_step || '') && (A.profile_problems || []).length === 2, J([A.summary && A.summary.profile_hold, A.profile_step, A.profile_problems]));
+    check('an ordinary pitch is still written while the profile mixes two places (it signs with the mailbox sender)', (A.jobs || []).some(j => j.prospect_domain === 'edtech-blog-example.com'), J((A.jobs || []).map(j => j.prospect_domain)));
+    check('the run still says the plain step and the problems (the hold counts only listings that show the address)', /Fix your business profile first/.test(A.profile_step || '') && (A.profile_problems || []).length === 2 && !(A.summary || {}).profile_hold, J([A.summary && A.summary.profile_hold, A.profile_step, A.profile_problems]));
     const B = await assemble({ p: plan(), stored: [ready], prospects: pr });
+    check('a local listing (it shows the address and phone) needs the profile; a brand profile does not', LBB.needsProfile({ cat: 'local' }) && LBB.needsProfile({ category: 'local' }) && !LBB.needsProfile({ category: 'brand' }), '');
+    const PRF = { street_address: '12 Al Majaz Street', city: 'Sharjah', country_code: 'PK', phone: '+971 50 000 0000' };
+    check('a pitch quoting the city, the country, the street or the phone uses the profile; an ordinary pitch does not', LBB.usesProfile('Our office in Sharjah can help.', PRF) === 'city' && LBB.usesProfile('We serve teams across Pakistan.', PRF) === 'country' && LBB.usesProfile('Visit us at 12 Al Majaz Street.', PRF) === 'address' && LBB.usesProfile('Call 050 000 0000 any time.', PRF) === 'phone' && LBB.usesProfile('Our guide covers AI automation for schools.', PRF) === '', J([LBB.usesProfile('Our office in Sharjah can help.', PRF), LBB.usesProfile('Call 050 000 0000 any time.', PRF)]));
     check('with a consistent profile the same pitch is written as before', (B.jobs || []).some(j => j.prospect_domain === 'edtech-blog-example.com') && !(B.summary || {}).profile_hold, J([(B.jobs || []).map(j => j.prospect_domain), B.summary && B.summary.profile_hold]));
   });
 
@@ -218,6 +222,16 @@ module.exports = async (ctx) => {
     mock('Outreach Sequence Writer', [{ json: { output: J({ sequences: [{ n: 1, steps: [{ step: 0, subject: 'Re: custom AI solutions experts in the UAE', body: long }] }] }) } }]);
     const Q2 = (await run('LB Draft QA', [{ json: {} }]))[0].json; const v2 = (Q2.verdicts || [])[0] || {};
     check('a reply over 300 characters is held with the reason', v2.ok === false && (v2.held || []).some(h => /Bluesky reply is \d+ characters \(at most 300\)/.test(h)), J(v2.held));
+    // R3-P5 (rules, narrowed): with the profile mixing two places, a pitch that quotes its city is held with the step; the ordinary one is not
+    const pm = plan({ profile_problems: [{ field: 'city', message: 'Sharjah is in United Arab Emirates, not Pakistan.' }], profile: { ...(p.profile || {}), city: 'Sharjah', country_code: 'PK', phone: '+971 50 000 0000' } });
+    mock('LB Plan', [{ json: pm }]);
+    mock('Outreach Sequence Writer', [{ json: { output: J({ sequences: [{ n: 1, steps: [{ step: 0, subject: 'Re: custom AI solutions experts in the UAE', body }] }] }) } }]);
+    const Q3 = (await run('LB Draft QA', [{ json: {} }]))[0].json; const v3 = (Q3.verdicts || [])[0] || {};
+    check('an ordinary reply is not held while the profile disagrees with itself', !(v3.held || []).some(h => /business profile/.test(h)), J(v3.held));
+    mock('Outreach Sequence Writer', [{ json: { output: J({ sequences: [{ n: 1, steps: [{ step: 0, subject: 'Re: custom AI solutions experts in the UAE', body: body.replace('Founder, Devaicon', 'Founder, Devaicon, Sharjah') }] }] }) } }]);
+    const Q4 = (await run('LB Draft QA', [{ json: {} }]))[0].json; const v4 = (Q4.verdicts || [])[0] || {};
+    check('a reply that shows the profile city is held with the fix-the-profile step', v4.ok === false && (v4.held || []).some(h => /fix your business profile first/.test(h)), J(v4.held));
+    mock('LB Plan', [{ json: p }]);
     // the report callback
     const exp = [{ prospect_domain: 'journo.bsky.social/aaa1', type: 'press', title: 'Journalist request by A Journalist', url: 'https://bsky.app/x', request: 'Looking for experts', deadline: '2026-12-15', deadline_text: '15 Dec', reply_by: 'bluesky', posted: '2026-12-10' }];
     mock('LB Assemble', [{ json: { site_id: SID, domain: DOM, email: '', callback_url: 'https://app/x', request_id: '', checked_at: iso, free_only: false, outreach_rows: [], prospect_rows: [], listing_rows: [{ listing_id: 'github', name: 'GitHub repository', category: 'brand', status: 'linked', priority: 2, why: '', profile_url: 'https://github.com/x/y', submit_url: '' }], impact_rows: [], jobs: [], fixes: [], regated: [],
@@ -225,7 +239,7 @@ module.exports = async (ctx) => {
     mock('LB Rows', [{ json: { site_id: SID, outreach_rows: [], drafted: 0 } }]);
     const R = (await run('LB Report', [{ json: {} }]))[0].json;
     check('the callback carries the new requests for the app\'s alerts', J(R.expert_requests_new) === J(exp), J(R.expert_requests_new));
-    check('the callback and the report carry the profile step', (R.profile_problems || []).length === 1 && /Fix your business profile first/.test(R.html || '') && /2 pitch\(es\) wait/.test(R.html || ''), J([R.profile_problems, (R.html || '').slice(0, 0)]));
+    check('the callback and the report carry the profile step', (R.profile_problems || []).length === 1 && /Fix your business profile first/.test(R.html || '') && /2 listings that show your address wait/.test(R.html || '') && /Other pitches go on as usual/.test(R.html || ''), J([R.profile_problems, (R.html || '').slice(0, 0)]));
     check('the report names brand links (trust and AI answers, not rankings)', /Brand links/.test(R.html || '') && /not your rankings/.test(R.html || ''), '');
   });
 };

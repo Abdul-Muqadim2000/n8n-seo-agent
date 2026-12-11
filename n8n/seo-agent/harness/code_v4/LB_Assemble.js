@@ -2639,7 +2639,19 @@ const LBB = (() => {
     if (home && regionIsos.length && !regionIsos.includes(home)) out.push({ field: 'region', message: region + ' is in ' + nameOf(regionIsos[0]) + ', not ' + nameOf(home) + '. ' + ONE });
     const ph = phoneCountries(x.phone); if (home && ph.length && !ph.includes(home)) out.push({ field: 'phone', message: 'This is a ' + nameOf(ph[0]) + ' number, and the address is in ' + nameOf(home) + '. ' + ONE });
     return out; };
-  const PROFILE_STEP = 'Fix your business profile first: the city, the country and the phone must be one office. Pitches and brand link texts wait until it agrees with itself.';
+  const PROFILE_STEP = 'Fix your business profile first: the city, the country and the phone must be one office. Brand link texts, listings that show your address and pitches that quote it wait until it agrees with itself.';
+  // R3-P5 (rules, narrowed 2026-12-12): the hold covers only what COPIES the profile. usesProfile(text, profile) names the part of the profile a
+  // pitch text carries (the street, the city or the country, or the phone; '' = none): only such a pitch waits. Other pitches sign with the
+  // mailbox sender (contract 1) and go on. needsProfile(listing): a listing that shows the business address or phone (a local listing).
+  const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const usesProfile = (text, p) => { const t = S(text), x = p || {}; if (!t.trim()) return '';
+    const digits = S(x.phone).replace(/\D/g, ''); if (digits.length >= 7 && t.replace(/\D/g, '').includes(digits.slice(-7))) return 'phone';
+    const street = S(x.street_address || x.street).trim(); if (street.length >= 6 && t.toLowerCase().includes(street.toLowerCase())) return 'address';
+    const word = (w) => { const v = S(w).trim(); return v.length >= 3 && new RegExp('(^|[^\\p{L}])' + esc(v) + '($|[^\\p{L}])', 'iu').test(t); };
+    if (word(x.city)) return 'city'; const iso = isoOf(x.country_code || x.country); if (iso && word(nameOf(iso))) return 'country';
+    return ''; };
+  const needsProfile = (l) => { const x = l || {}; return S(x.cat || x.category) === 'local' || (Array.isArray(x.kinds) && x.kinds.includes('local')); };
+  const PITCH_HELD = 'it shows your business address, city, country or phone, and your business profile disagrees with itself: fix your business profile first';
 
   // ---- deadlines ----
   const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11 };
@@ -2712,7 +2724,7 @@ const LBB = (() => {
     if (r.links_us) return { status: 'linked', rel: S(r.rel || 'follow'), evidence: 'your profile links to your website (checked by us)', linked_now: was !== 'linked' };
     if (r.gone) return { status: was === 'linked' ? 'listed' : was, rel: '', evidence: 'the profile address answered ' + (r.status || 'nothing') + ': check that it is right', linked_now: false };
     return { status: was === 'linked' ? 'listed' : was, rel: '', evidence: 'we read your profile and found no link to your website: add your website address to it', linked_now: false }; };
-  return { profileProblems, PROFILE_STEP, deadlineText, deadlineDate, expired, daysLeft, pressTopics, namedAt, AFTER_DAYS, recheck, phoneCountries, placeCountries };
+  return { profileProblems, PROFILE_STEP, usesProfile, needsProfile, PITCH_HELD, deadlineText, deadlineDate, expired, daysLeft, pressTopics, namedAt, AFTER_DAYS, recheck, phoneCountries, placeCountries };
 })();
 // ---- the "links you can add yourself" checklist (v4.13, LINK_BUILDER_SPEC.md §4; inlined by the build) ----
 // Research 2026-10-10 (fetched profiles, platform docs): most big directories block automated checks (G2 DataDome, Capterra, Clutch, TrustRadius,
@@ -3977,14 +3989,15 @@ for (const p of plans) {
   // P2-10 (BL-B): a row whose stored draft is kept is never a job, and the budget is taken AFTER that filter (the report said to_draft 5
   // while the writer got 2 jobs); a row re-queued in 6c is a job again
   const stillOld = (k) => requeued.has(k) || !(myOutreach.find(o => o.prospect_domain + '|' + o.type === k) || {}).sequence_json;
-  // R3-P5 (rules, 2026-12-11): every pitch signs with the business profile, so while the profile disagrees with itself (city, country and phone
-  // of different places: devaicon's Sharjah / PK / +971) nothing new is written: the ready rows wait with a plain "fix your business profile
-  // first" step (summary.profile_hold, the report and the app say it). And a journalist request whose deadline has passed is never written.
+  // R3-P5 (rules, narrowed 2026-12-12): while the business profile disagrees with itself (devaicon's Sharjah / PK / +971) the plain "fix your
+  // business profile first" step is said (report, app), and only what copies the profile waits: brand link texts (the app), listings that show
+  // the address (profile_hold counts them) and a pitch whose text quotes the address or phone (LB Draft QA holds it). Every other pitch is
+  // written: pitches sign with the mailbox sender (contract 1). A journalist request whose deadline has passed is never written.
   const profileProblems = Array.isArray(p.profile_problems) ? p.profile_problems : [];
   const pastDeadline = (o) => ['press', 'digest'].includes(o.type) && LBB.expired(String(o.deadline || ''), iso);
   const writable = readyOrdered.filter(o => stillOld(o.prospect_domain + '|' + o.type) && !pastDeadline(o));
-  const profile_hold = profileProblems.length ? writable.length : 0;
-  const jobs = p.free_only || profileProblems.length ? [] : writable.slice(0, p.budget).map(({ rankv, ...o }) => o);
+  const profile_hold = profileProblems.length ? listing_rows.filter(l => LBB.needsProfile(l) && !['linked', 'listed', 'ignored'].includes(l.status)).length : 0;
+  const jobs = p.free_only ? [] : writable.slice(0, p.budget).map(({ rankv, ...o }) => o);
   // R3-P4 (contract 12): this week's scorecard row: real referring sites (the latest backlink check), impressions of the pages real links point to
   // (last 28 complete days), links won (the funnel's own won stage), the AI "Named" rate (the latest AI visibility run). Null = not measured yet.
   const scFunnel = LBF.count(finalRows(), [...myProspects, ...prospect_rows], myLedger.filter(l => !junkWhy(l.ref_domain)));

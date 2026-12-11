@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  brandCopyOf, cleanPressTopics, deadlineInfo, expertAlertOf, isBrandLink, listingRelText, openExpertRequests, profileRowProblems, profileUrlProblem, replyByOf,
+  brandCopyOf, cleanPressTopics, listingNeedsProfile, pitchUsesProfile, deadlineInfo, expertAlertOf, isBrandLink, listingRelText, openExpertRequests, profileRowProblems, profileUrlProblem, replyByOf,
 } from './brand-links';
 import { alertSourceLabel } from './alerts';
 import { relLabel } from './rel-label';
@@ -44,6 +44,16 @@ describe('brand links', () => {
     expect(ok.held).toBe(false);
     expect(ok.bio).toBe('We build AI.');
     expect(ok.tagline).toBe('AI for business');
+  });
+  it('holds only a pitch that quotes the profile (address, city, country, phone) and the listings that show it', () => {
+    const r = { street_address: '12 Al Majaz Street', city: 'Sharjah', country_code: 'PK', phone: '+971 50 123 4567' };
+    expect(pitchUsesProfile('Our office in Sharjah can help.', r)).toBe('city');
+    expect(pitchUsesProfile('We work with schools in Pakistan.', r)).toBe('country');
+    expect(pitchUsesProfile('Visit 12 Al Majaz Street.', r)).toBe('address');
+    expect(pitchUsesProfile('Call 050 123 4567.', r)).toBe('phone');
+    expect(pitchUsesProfile('Our guide covers AI automation for schools.', r)).toBe('');
+    expect(listingNeedsProfile({ category: 'local' })).toBe(true);
+    expect(listingNeedsProfile({ category: 'brand' })).toBe(false);
   });
   it('limits the tagline to 80 and the description to 300 characters in the profile form', () => {
     expect(profileFields.safeParse({ tagline: 'x'.repeat(81) }).success).toBe(false);

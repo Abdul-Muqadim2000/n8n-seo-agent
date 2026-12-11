@@ -758,14 +758,15 @@ for (const p of plans) {
   // P2-10 (BL-B): a row whose stored draft is kept is never a job, and the budget is taken AFTER that filter (the report said to_draft 5
   // while the writer got 2 jobs); a row re-queued in 6c is a job again
   const stillOld = (k) => requeued.has(k) || !(myOutreach.find(o => o.prospect_domain + '|' + o.type === k) || {}).sequence_json;
-  // R3-P5 (rules, 2026-12-11): every pitch signs with the business profile, so while the profile disagrees with itself (city, country and phone
-  // of different places: devaicon's Sharjah / PK / +971) nothing new is written: the ready rows wait with a plain "fix your business profile
-  // first" step (summary.profile_hold, the report and the app say it). And a journalist request whose deadline has passed is never written.
+  // R3-P5 (rules, narrowed 2026-12-12): while the business profile disagrees with itself (devaicon's Sharjah / PK / +971) the plain "fix your
+  // business profile first" step is said (report, app), and only what copies the profile waits: brand link texts (the app), listings that show
+  // the address (profile_hold counts them) and a pitch whose text quotes the address or phone (LB Draft QA holds it). Every other pitch is
+  // written: pitches sign with the mailbox sender (contract 1). A journalist request whose deadline has passed is never written.
   const profileProblems = Array.isArray(p.profile_problems) ? p.profile_problems : [];
   const pastDeadline = (o) => ['press', 'digest'].includes(o.type) && LBB.expired(String(o.deadline || ''), iso);
   const writable = readyOrdered.filter(o => stillOld(o.prospect_domain + '|' + o.type) && !pastDeadline(o));
-  const profile_hold = profileProblems.length ? writable.length : 0;
-  const jobs = p.free_only || profileProblems.length ? [] : writable.slice(0, p.budget).map(({ rankv, ...o }) => o);
+  const profile_hold = profileProblems.length ? listing_rows.filter(l => LBB.needsProfile(l) && !['linked', 'listed', 'ignored'].includes(l.status)).length : 0;
+  const jobs = p.free_only ? [] : writable.slice(0, p.budget).map(({ rankv, ...o }) => o);
   // R3-P4 (contract 12): this week's scorecard row: real referring sites (the latest backlink check), impressions of the pages real links point to
   // (last 28 complete days), links won (the funnel's own won stage), the AI "Named" rate (the latest AI visibility run). Null = not measured yet.
   const scFunnel = LBF.count(finalRows(), [...myProspects, ...prospect_rows], myLedger.filter(l => !junkWhy(l.ref_domain)));

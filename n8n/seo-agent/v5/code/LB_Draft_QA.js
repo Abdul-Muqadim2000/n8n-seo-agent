@@ -12,6 +12,7 @@
 /*__CLAIMS__*/
 /*__DRAFT_QA__*/
 /*__AB__*/
+/*__LB_BRAND__*/
 const plans = $('LB Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 let inputs = [], outs = [];
 try { inputs = $('LB Writer Input').all().map(i => i.json).filter(j => !j.skip); outs = $('Outreach Sequence Writer').all().map(i => i.json); } catch (e) {}
@@ -35,6 +36,7 @@ inputs.forEach((job, i) => {
         target_url: j.target_url, competitors: p.competitors || [], serp_rivals: p.serp_rivals || [], ai_rivals: p.ai_rivals || [], topics: p.topics || [], accredited: OK.accredited(p.accreditation) });   // R21: the last gate sees the SERP rivals too
     if (bsky) { const len = [...String((v.steps[0] || {}).body || '').replace(/\{\{sender\}\}/g, 'A sender name')].length;
       if (len > 300) { v.ok = false; v.held = [...(v.held || []), 'the Bluesky reply is ' + len + ' characters (at most 300)']; } }
+    if ((p.profile_problems || []).length && v.steps.some(x => LBB.usesProfile(x.body + ' ' + (x.subject || ''), p.profile))) { v.ok = false; v.held = [...(v.held || []), LBB.PITCH_HELD]; }   // R3-P5 (rules, narrowed): only a pitch that quotes the profile waits for it
     const waits = press ? [0, 3] : [0, 4, 8];
     const alt = press ? '' : clean(sq.subject_b, 90);   // a journalist answer keeps "Re: " + their request: there is nothing to test there
     const altWhy = press ? '' : AB.altOk(alt, v.steps[0] ? v.steps[0].subject : '');

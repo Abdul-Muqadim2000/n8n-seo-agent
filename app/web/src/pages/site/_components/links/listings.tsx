@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ArrowRight, BadgeCheck, BarChart3, ClipboardList, CornerDownRight, ExternalLink as ExternalIcon, Undo2 } from 'lucide-react';
-import { BRAND_LINKS_TITLE, BRAND_LINKS_WHY, impactLines, isBrandLink, listingRelText, PROFILE_FIRST, profileUrlProblem, type LinkBuildingData, type RedirectToAdd } from '@seo/shared';
+import { BRAND_LINKS_TITLE, BRAND_LINKS_WHY, impactLines, isBrandLink, listingNeedsProfile, listingRelText, PROFILE_FIRST, profileUrlProblem, type LinkBuildingData, type RedirectToAdd } from '@seo/shared';
 import { errorMessage, toastError } from '@/lib/api';
 import { useListingStatus } from '@/lib/queries';
 import { fmtDate } from '@/lib/utils';
@@ -52,6 +52,7 @@ export function Listings({ d }: { d: LinkBuildingData }) {
     <section id="listings" className="scroll-mt-20 space-y-6">
       <BrandLinks d={d} list={brand} />
       <ListingPanel
+        held={!!d.brandCopy?.held}
         list={other}
         title="Links you can add yourself"
         emptyTitle="No listings checked yet"
@@ -126,7 +127,7 @@ function BrandCopyBox({ c }: { c: NonNullable<LinkBuildingData['brandCopy']> }) 
   );
 }
 
-function ListingPanel({ list, title, icon, emptyTitle, emptyText, idle, info, top, brand }: { list: Listing[]; title: string; icon?: ReactNode; emptyTitle: string; emptyText: string; idle: string; info: string; top?: ReactNode; brand?: boolean }) {
+function ListingPanel({ list, title, icon, emptyTitle, emptyText, idle, info, top, brand, held }: { list: Listing[]; title: string; icon?: ReactNode; emptyTitle: string; emptyText: string; idle: string; info: string; top?: ReactNode; brand?: boolean; held?: boolean }) {
   const todo = list.filter((l) => l.status !== 'linked' && l.status !== 'ignored').sort((a, b) => (ORDER[a.status] ?? 9) - (ORDER[b.status] ?? 9) || a.priority - b.priority);
   const done = list.filter((l) => l.status === 'linked');
   const ignored = list.filter((l) => l.status === 'ignored');
@@ -144,7 +145,7 @@ function ListingPanel({ list, title, icon, emptyTitle, emptyText, idle, info, to
           {todo.length > 0 ? (
             <ul className="divide-y divide-line border-t border-line">
               {todo.map((l, i) => (
-                <ListingRow key={`${l.id || l.name}|${i}`} l={l} brand={brand} />
+                <ListingRow key={`${l.id || l.name}|${i}`} l={l} brand={brand} held={held} />
               ))}
             </ul>
           ) : (
@@ -155,7 +156,7 @@ function ListingPanel({ list, title, icon, emptyTitle, emptyText, idle, info, to
               <Collapsible label={`${done.length} linked${ignored.length ? ` · ${ignored.length} not relevant` : ''}`} openLabel="Hide" contentClassName="pt-2">
                 <ul className="-mx-5 divide-y divide-line">
                   {[...done, ...ignored].map((l, i) => (
-                    <ListingRow key={`${l.id || l.name}|${i}`} l={l} brand={brand} />
+                    <ListingRow key={`${l.id || l.name}|${i}`} l={l} brand={brand} held={held} />
                   ))}
                 </ul>
               </Collapsible>
@@ -177,12 +178,13 @@ function namedText(l: Listing): string {
   return '';
 }
 
-function ListingRow({ l, brand }: { l: Listing; brand?: boolean }) {
+function ListingRow({ l, brand, held }: { l: Listing; brand?: boolean; held?: boolean }) {
   const { org, site, can } = useSitePage();
   const set = useListingStatus(org.id, site.id);
   const [asking, setAsking] = useState(false);
   const rel = listingRelText(l);
   const named = brand ? namedText(l) : '';
+  const waits = !!held && listingNeedsProfile(l) && l.status !== 'linked' && l.status !== 'ignored';   // R3-P5 (rules): this listing shows your address and phone
   const member = can('member');
   const st = listingOf(l.status);
   const mark = (status: 'submitted' | 'listed' | 'ignored' | 'missing', done: string) =>
@@ -214,11 +216,12 @@ function ListingRow({ l, brand }: { l: Listing; brand?: boolean }) {
           {l.submittedAt && l.status === 'submitted' && <span className="block">Submitted {fmtDate(l.submittedAt)}</span>}
           {l.note && <span className="block">Note: {l.note}</span>}
           {named && <span className="block">{named}</span>}
+          {waits && <span className="block text-warning-text">{PROFILE_FIRST} This listing shows your address and phone.</span>}
         </span>
       }
       action={
         <>
-          {l.submitUrl && l.status !== 'linked' && l.status !== 'ignored' && (
+          {l.submitUrl && !waits && l.status !== 'linked' && l.status !== 'ignored' && (
             <a href={l.submitUrl} target="_blank" rel="noopener noreferrer" className={buttonClass(open ? 'secondary' : 'ghost', 'sm')}>
               <ExternalIcon className="size-3.5" aria-hidden />
               Open submission page

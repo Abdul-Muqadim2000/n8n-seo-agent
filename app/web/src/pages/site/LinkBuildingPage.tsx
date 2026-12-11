@@ -172,7 +172,7 @@ function LinkBuilding({ d, onRun }: { d: LinkBuildingData; onRun?: () => void })
         ))}
 
       {d.brandCopy?.held && role !== 'viewer' && (
-        // R3-P5 (rules): pitches and brand link texts wait for a business profile that agrees with itself
+        // R3-P5 (rules, narrowed): only what copies the business profile waits for it (brand texts, local listings, a pitch quoting the address)
         <Callout
           tone="warning"
           title={PROFILE_FIRST}
@@ -182,7 +182,7 @@ function LinkBuilding({ d, onRun }: { d: LinkBuildingData; onRun?: () => void })
             </ButtonLink>
           }
         >
-          {d.brandCopy.problems[0]} Until it agrees, pitches are held and no text is offered for your brand links.
+          {d.brandCopy.problems[0]} Until it agrees, no text is offered for your brand links, listings that show your address wait, and a pitch that shows your address or phone is held. Other pitches go on as usual.
         </Callout>
       )}
 
