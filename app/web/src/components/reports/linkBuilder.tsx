@@ -116,7 +116,7 @@ export function LinkBuilderReport({ report }: { report: ReportDetail }) {
         <Block
           title="Assets that earn links in your market"
           icon={<Lightbulb />}
-          description="The kinds of page your competitors have earned links with, with the pages that prove it"
+          description="Page ideas for earning links; the ones your competitors have earned links with come with the pages that prove it"
           info="Read from the pages of your competitors that have the most websites linking to them. Making one of these is real work, and no asset is a promise of links. It is the best-evidenced bet in your market."
           flush
         >
@@ -125,9 +125,10 @@ export function LinkBuilderReport({ report }: { report: ReportDetail }) {
               <li key={i} className="flex flex-col gap-1 px-5 py-2.5">
                 <span className="font-medium text-ink">{str(it.idea)}</span>
                 <span className="text-ink-3">{str(it.how)}</span>
+                {it.proven === false && <span className="text-xs font-medium text-ink-3">Not yet proven in your market</span>}
                 <span className="text-xs text-ink-3">{str(it.basis)}</span>
                 <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                  {objs(it.examples).map((x, j) => (
+                  {it.proven !== false && objs(it.examples).map((x, j) => (
                     <span key={j} className="flex min-w-0 items-center gap-1">
                       <ExternalLink href={str(x.url)}>{str(x.title) ? str(x.title).slice(0, 60) : shortUrl(str(x.url))}</ExternalLink>
                       <span className="tabular text-ink-3">{num(x.rds) ?? 0}</span>
