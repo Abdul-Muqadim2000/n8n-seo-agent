@@ -5195,6 +5195,7 @@ await guard('BL-A draft gate sender slot and false tells', async () => {
     ['tell', job(5, 'tell.example'), body('{{sender}}, Tech&', 'We found you in ChatGPT answers. ')],
     ['copilot', job(6, 'copilot.example'), body('{{sender}}, Tech&', 'Copilot told us about your page. ')],
     ['rank', job(7, 'rank.example'), body('{{sender}}, Tech&', 'It will help you rank higher. ')],
+    ['fakequote', job(8, 'fakequote.example'), body('{{sender}}, Tech&', 'We are "ranked #1 on ChatGPT" for CRM. ')],   // R2-APP R-12: a quote that is not on their page is ours
   ];
   mock('LB Plan', [{ json: plan }]);
   mock('LB Writer Input', [{ json: { site_id: SITE, domain: D, business: 'Tech&', facts: FACTS, signer: '{{sender}}, Tech&', home: HOME, jobs: cases.map(c => c[1]) } }]);
@@ -5210,6 +5211,7 @@ await guard('BL-A draft gate sender slot and false tells', async () => {
   check('a real tell (found you in ChatGPT) is still held', V('tell').ok === false && /how we found them/.test(why('tell')), why('tell'));
   check('"Copilot told us" is held although the site sells Copilot Studio', V('copilot').ok === false && /how we found them/.test(why('copilot')), why('copilot'));
   check('talk of rankings outside a quotation is still held', V('rank').ok === false && /talk of rankings/.test(why('rank')), why('rank'));
+  check('R-12: a quotation that is not on their page is not exempt', V('fakequote').ok === false && /talk of rankings|how we found them/.test(why('fakequote')), why('fakequote'));
 });
 
 // ===================================================================================

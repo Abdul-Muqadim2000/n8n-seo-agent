@@ -132,9 +132,10 @@ const ACCRED_RE = /\b(accredited|accreditation|pre-?approved|approved|certified|
 const QUOTABLE = new Set(['how we found them (AI answers)', 'talk of rankings', 'hype']);
 const QUOTED_RE = /["\u201c\u201d][^"\u201c\u201d\n]{2,200}["\u201c\u201d]|\u2018[^\u2018\u2019\n]{2,200}\u2019/g;
 const normW = (t: string) => String(t ?? '').toLowerCase().replace(/[^a-z0-9&+]+/g, ' ').replace(/\s+/g, ' ').trim();
-/** true when the rule fires on words that are neither quoted nor part of one of the site's own names (`own`: normalised, padded) */
-function tells(text: string, re: RegExp, own: string): boolean {
-  const t = String(text ?? '').replace(QUOTED_RE, ' ');
+/** true when the rule fires on words that are neither quoted from their page nor part of one of the site's own names (`own`: normalised, padded) */
+function tells(text: string, re: RegExp, own: string, page = ''): boolean {
+  // R2-APP (R-12): a quotation is exempt only when its words are on the prospect's page (`page`: normalised, padded)
+  const t = String(text ?? '').replace(QUOTED_RE, (q) => { const n = normW(q); return n && page.includes(` ${n} `) ? ' ' : q; });
   const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
   for (const m of t.matchAll(g)) {
     const term = normW(m[0]);
@@ -266,9 +267,12 @@ export function draftGate(d: DraftInput, ctx: DraftContext): DraftVerdict {
   if (!press && !asks && !/\b(would you|could you|can you|are you|let me know|happy to (send|share)|glad to send|glad to share|shall i|if (it|that|this) (helps|fits|is useful|would help))\b/i.test(steps[0]!.body))
     add('the first e-mail makes no clear ask');
   // 8. words we never use (BL-A, P2-3: a quotation from their page and the site's own names are not tells; the competitor line of the facts is not ours)
-  const own = ` ${normW(`${s(ctx.facts).split('\n').filter((l) => !/^competitors\b/i.test(l)).join(' ')} ${s(ctx.ownText)}`)} `;
+  // R2-APP (R-12): the site's own names are the services list (ownText) and the facts' "What it sells:" line, not free text
+  const sells = s(ctx.facts).split('\n').filter((l) => /^what it sells\b/i.test(l.trim())).join(' ');
+  const own = ` ${normW(`${sells} ${s(ctx.ownText)}`)} `;
+  const page = ` ${normW([d.pageTitle, d.evidence, d.deadAnchor, s(d.deadUrl).replace(/[/_.-]+/g, ' ')].map(s).join(' | '))} `;
   for (const st of steps) for (const [re, why] of BANNED) {
-    if (QUOTABLE.has(why) ? tells(st.body, re, own) || tells(st.subject, re, own) : re.test(st.body) || re.test(st.subject)) add(`uses ${why}`);
+    if (QUOTABLE.has(why) ? tells(st.body, re, own, page) || tells(st.subject, re, own, page) : re.test(st.body) || re.test(st.subject)) add(`uses ${why}`);
   }
   // BL-A (contract 1): the slot is allowed in a draft; at send time it must carry a name
   if (ctx.sending && steps.some((st) => hasSenderSlot(st.body) || hasSenderSlot(st.subject))) add('the sender name is not filled in: add your name to the mailbox');
