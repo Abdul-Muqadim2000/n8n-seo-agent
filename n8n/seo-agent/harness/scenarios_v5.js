@@ -19903,5 +19903,6 @@ await require('./scenarios_cr1201_claim')({ H, run, mock, store, guard, reset, b
 await require('./scenarios_cr1201_cov')({ H, run, mock, store, guard, reset, begin });   // CR1201COV1-3 (client report 2026-12-01, issue 3, section 223): the owner chooses which topics the AI questions measure; covered = 2+ questions after the plan
 await require('./scenarios_bl_b')({ H, run, mock, store, guard, reset, begin });   // BLB1-BLB6 (backlinks upgrade 2026-12-10, Link Builder): sender slot, held drafts healed, directories as to-dos, prospect quality, funnel per tactic, stall alert
 await require('./scenarios_blc')({ H, run, mock, store, guard, reset, begin });   // BLC1-BLC8 (backlinks upgrade 2026-12-10, package BL-C, contract 4): ledger truth (redirected away, unverified, rel from the page), sold-link adverts, check priorities, real domains, link alerts, refused sources
+await require('./scenarios_r2e2')({ H, run, mock, store, guard, reset, begin });   // R2E1-R2E4 (backlinks upgrade round 2, package R2-E2): lean kits in main (contract 5), rolling verification, URL-less rows looked up, mentions_month (contract 8)
 H.report();
 })();
