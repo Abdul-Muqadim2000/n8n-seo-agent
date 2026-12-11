@@ -61,7 +61,7 @@ address listings and any pitch that quotes the address or phone wait, with the o
 |---|---|
 | Data report + tool plan (item 6, 8) | about $0.23 a website a month (two Claude Sonnet calls, up to three paid backlink reads), counted in the ledger as `link_assets` |
 | Gap pages (item 5) | about $0.04 a website a month |
-| Make a pitch on demand (items 3, 5) | about $0.01 to $0.03 each, only when a person clicks it (20 an hour per company) |
+| Make a pitch on demand (items 3, 5) | about $0.01 to $0.03 each, only when a person clicks it (at most 10 a website a day, one at a time) |
 | Items 1, 2, 4, 7, 9, 10, 11 | $0 (our own reading and Search Console) |
 
 ### Owner items from round 3
@@ -75,7 +75,15 @@ address listings and any pitch that quotes the address or phone wait, with the o
 4. Not built: a separate "URL changed" label in report renderers, and creating a site-task step straight from a Wayback address
    (they appear in "Redirects to add").
 
-Round 3 test results: TBD
+The third independent review ([parts/9_review_round3.md](parts/9_review_round3.md)) found no High, 7 Medium and 11 Low problems, all
+fixed with tests. The biggest: automatic mode could have sent the new pitch types and pitches made with "Make a pitch" without anyone
+pressing Approve (now never); "Make a pitch" is now limited to 10 a website a day, one at a time; a data report sent to the CMS updates
+only our own draft, never a client page with the same address; a profile address cannot point inside our network.
+
+Round 3 test results (full runs on the merged branch after the review fixes, details in [05_test_run.md](05_test_run.md) section 5):
+engine harness **22,353 passed, 1 failed** (S56 G12, also failing on `main`); app typecheck clean; shared **2,244**, server **2,551**,
+web **656** passed. The only other failures are `pagePlanRunDb` (failing before this work) and two timing checks that fail only while
+the engine harness loads the machine and pass alone.
 
 ## Round 2 (2026-12-11): the second pass
 

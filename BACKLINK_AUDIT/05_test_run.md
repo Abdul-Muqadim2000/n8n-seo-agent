@@ -89,3 +89,32 @@ Dry run on the production exports (same commands as section 1-2): the same numbe
 become free-listing steps (appdevelopmentcompanies.co for devaicon; the dry-run script mirrors round 1's routing, the new rule is proven
 on the real pages in harness R2E1-2) and how often our own check reads each link, not the pitches.
 
+
+## 5. Round 3 (2026-12-11/12): the 11-item plan and its review
+
+Nothing new was run against production or paid for. Production was read once more (read-only) for the research: devaicon's 11 lost rows,
+its 17 listings, its business profile, and both clients' mailboxes. Every new path is covered by harness scenarios built on those real
+rows (R3P1-R3P6, R3FE) and by app tests (lost-link actions, redirects from the one plan, the pitch route's limits, brand links, the
+scorecard, the CMS draft push).
+
+| Check | Result |
+|---|---|
+| Engine build | exit 0; main workflow 15,248,630 bytes (251,370 under the guard) |
+| Engine harness (full, merged branch after the review fixes) | **22,353 passed, 1 failed** (S56 G12, the weekly-report date window that also fails on `main`; round 2 ended at 21,850) |
+| App typecheck | shared, server, web clean |
+| App shared | 2,244 passed; `linear-text` junkLinkSite (a 50 ms timing check, function unchanged from `main`) failed under load and passes alone |
+| App server | 2,551 passed, 46 skipped; `pagePlanRunDb` failing before this work; `kiRoutes` p95 timing failed under load and passes alone (45 / 45) |
+| App web | 656 passed |
+
+The third independent review ([parts/9_review_round3.md](parts/9_review_round3.md)) found no High, 7 Medium and 11 Low problems. All 18
+are fixed with tests. The most important: automatic mode could have sent the new pitch types (a "you removed our link" ask among them) and
+any pitch made with "Make a pitch" without a person pressing Approve (now an allow-list, and asked-for pitches are person-only); "Make a
+pitch" had no per-site limit (now 10 a website a day, one at a time, limited per person); a data report pushed to the CMS could overwrite
+a client's own scheduled page with the same address (now only our own draft is updated); a profile address typed by a member could point
+inside our network (refused in the app and never fetched by the engine); "Redirects to add" could contradict the site's redirect plan
+(now read from that one plan).
+
+Known limits left: the engine checks a profile address by its text, so a public name that resolves to a private address, or a redirect to
+one, is not caught there (the fetch would need its own check); two Link Builder runs for one site in the same week could still both
+start Link Assets (the weekly mark is read before it is written; at most one extra report draft, about $0.23); rival names shorter than
+4 letters are not matched in the data report gate.
