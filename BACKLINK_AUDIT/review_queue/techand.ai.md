@@ -63,3 +63,22 @@ Ask for each: "Suggest techand.ai for inclusion with a factual description and a
 | 34 | https://www.qwoted.com/ | Free tier (limits unclear); UAE e-invoicing deadline is a live news topic | Create a source profile | 20 | to review |
 | 35 | https://featured.com/ | Appears paid | Check pricing first | 10 | to review (maybe paid: skip) |
 | 36 | Help a B2B Writer | Good for B2B software topics | Check current sign-up | 10 | to review |
+
+## E. Round 2 batch (2026-12-11, R2-Q): free directories and partner programs
+
+Nothing here was submitted or paid. Every row was fetched on 2026-12-11. Client absence: the site's own profile address returns 404 and a web search for the company name on these domains found nothing. These lists are general IT lists, not Dynamics-specific (SelectedFirms and Top Software Companies have no Dynamics, CRM or ERP category for the UAE; those category addresses return 404). Rank on them will be weak, so the value is a profile and a link, not traffic. Pay-to-rank offers exist on all of them: take the free listing only. Client pages: `https://www.techand.ai/...`.
+
+| # | Type | URL | Why it fits | Client page | Ask | AI value | Effort | Status |
+|---|---|---|---|---|---|---|---|---|
+| 37 | Directory (free) | https://selectedfirms.co/get-listed | Free route confirmed. UAE lists for IT services (https://selectedfirms.co/companies/it-services-companies/uae), digital transformation, enterprise software and SharePoint (9 firms) exist, 51 firms on the larger pages. A Neologix profile exists (https://selectedfirms.co/agency/neologix-new-logics-company; it may be a different company from the UAE one). techand addresses return 404. Verified plan from USD 149 and sponsorship: skip | /services/dynamics-365-finance-and-operations-uae | Create the free agency profile | Low-medium | 30 | to review |
+| 38 | Directory (free) | https://www.primefirms.co/submit-agency | Page says "Free to Submit", 24 to 48 hour review. Advertising is sold: skip. Peers not verified | profile | Submit the free application | Low | 20 | to review |
+| 39 | Directory (free) | https://topsoftwarecompanies.co/auth/signup | Free account. UAE Dubai lists exist (software development: 24 firms; cloud, accounting AI workflow and others). Sponsorship is paid: skip | /services/dynamics-365-finance-and-operations-uae | Create the free profile only | Low-medium | 30 | to review |
+| 40 | Directory (free) | https://www.softwaresuggest.com/microsoft-partner | "Top Microsoft Partners" list (20 firms: Silver Touch, Forte Business Solutions, Cosmo Consult and others, none UAE specific in the text we read) and a free listing ("List Your Product - It's Free") with a "Software Service" and "IT Services Companies" option. Premium and pay-per-click are extra: skip. Same site also has ERP lists for the UAE (https://www.softwaresuggest.com/erp-software/uae) that are product lists, not for a services firm | profile | Create the free services listing and ask for the Microsoft Partner category | Medium | 30 | to review |
+
+### Seen and refused (round 2)
+
+- https://www.consultancy-me.com/firms/united-arab-emirates/erp : the site states plans from USD 2,500 a year. Paid: skip.
+- https://www.refrens.com/en-ae/top-e-invoicing-software-uae and https://www.flick.network/en-ae/uae-e-invoicing-service-providers : lists run by e-invoicing software vendors for their own products. Techand is an integrator, not a product vendor: not a fit.
+- https://elioplus.com/ and https://www.g2.com/ : 403 to our fetch, terms unchecked.
+
+Count: 4 new rows (round 2 target was 15 to 25). Most Dynamics and e-invoicing lists in the UAE are already in items 1 to 36 (Microsoft partner finder, AppSource, ERP Research, Top Dynamics Partners, MoF lists, Peppol). What remains is general IT directories with weak topical fit. Next best leads, not verified: Elio Plus UAE Business Central channel-partner page, Gartner Digital Markets agency profiles.
