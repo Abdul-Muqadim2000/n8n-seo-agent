@@ -480,7 +480,7 @@ for (const p of plans) {
       joint: won.filter(w => w !== l && pathKey(w.to_url) === k && Math.abs(new Date(w.first_seen).getTime() - new Date(t0).getTime()) <= 28 * 864e5).length });
     const imp = LBI.read({ site_id: sid, t0, target_url: l.to_url, now, T: gscT, other_changes: LBI.otherChanges({ t0, target_url: l.to_url, ref_domain: l.ref_domain, self: l, won, changes: pageChanges, now }),
       exclude: LBI.changedPages({ t0, won, changes: pageChanges, now }) });
-    impact_rows.push(LBI.merge(pos, imp, LBI.storedOf(impacts, sid, l)));
+    impact_rows.push({ ...LBI.merge(pos, imp, LBI.storedOf(impacts, sid, l)), rel: String(l.rel || '') });   // contract 11: the app labels the new link dofollow / nofollow
   }
   // ---- 5b. G12: what each PAGE CHANGE did for its page, read exactly the same way (seo_content_log dates, kind page_change) ----
   const changes = new Map();

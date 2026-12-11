@@ -407,7 +407,8 @@
   "other_changes",
   "page_lift",
   "control_lift",
-  "basis"
+  "basis",
+  "rel"
  ],
  "LINKS": [
   "site_id",

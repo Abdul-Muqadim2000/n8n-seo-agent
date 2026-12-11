@@ -91,7 +91,7 @@ module.exports = async (ctx) => {
     check('delta-mag.io: the page rose (30 -> 50) but the site\'s other pages doubled: no clear effect, said why', d.verdict === 'no_effect_yet' && d.control_lift === 100 && /rose as much/.test(d.note), J([d.verdict, d.page_lift, d.control_lift, d.note]));
     const e = imp('epsilon-dir.net');
     check('epsilon-dir.net (12 days): too early, the 28 days before already shown (40 impressions), the after side empty', e.verdict === 'too_early' && e.base_impressions === 40 && (e.impressions == null) && e.window_days === 0, J(e));
-    check('the stored row carries the new columns (base_impressions, impressions, window_days, other_changes, page_lift, control_lift, basis)', ['base_impressions', 'impressions', 'window_days', 'other_changes', 'page_lift', 'control_lift', 'basis'].every(k => k in a), Object.keys(a).join(','));
+    check('the stored row carries the new columns (base_impressions, impressions, window_days, other_changes, page_lift, control_lift, basis, rel)', ['base_impressions', 'impressions', 'window_days', 'other_changes', 'page_lift', 'control_lift', 'basis'].every(k => k in a) && a.rel === 'follow', Object.keys(a).join(',') + ' rel=' + a.rel);
     // Impact Rows feeds the save with exact columns, the new ones included
     mock('LB Rows', [{ json: { site_id: DSID, impact_rows: A.impact_rows } }]);
     const ir = (await run('Impact Rows', [{ json: {} }])).map(x => x.json).find(r => r.ref_domain === 'alpha-news.com') || {};

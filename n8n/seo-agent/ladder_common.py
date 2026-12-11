@@ -508,7 +508,8 @@ LINK_IMPACT_COLS = [('site_id', 'string'), ('domain', 'string'), ('ref_domain', 
                     # the days per window read (28, or 0 before both are in), other links / page changes that reached the page in those weeks, the
                     # page's and the site's other pages' impression change in percent, and basis (search_console | positions). sync_tables.py adds them.
                     ('base_impressions', 'number'), ('impressions', 'number'), ('window_days', 'number'), ('other_changes', 'number'),
-                    ('page_lift', 'number'), ('control_lift', 'number'), ('basis', 'string')]
+                    ('page_lift', 'number'), ('control_lift', 'number'), ('basis', 'string'),
+                    ('rel', 'string')]   # R3-P4 (contract 11): the rel our check read on the new link ('' = not read), so the app labels it dofollow / nofollow
 # R3-P4 (round-3 contract 12): one row per site and week, written by the Link Builder run (upsert by site_id + week): real referring sites, impressions
 # of the pages real links point to (last 28 complete days, Search Console), links won (the funnel's won stage), the AI "Named" rate (percent).
 BL_SCORECARD_TABLE = 'seo_backlink_scorecard'
