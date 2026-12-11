@@ -239,7 +239,11 @@ export async function linkBuildingData(org: OrgRow, site: SiteRow, role: Role): 
     db.select({ c: sql<number>`count(*)::int` }).from(schema.suppressions).where(eq(schema.suppressions.orgId, org.id)),
     brandOf(d), firstEmailsThisWeek(org.id),
   ]);
-  const ledger = await siteRows<Record<string, unknown>>('backlinks', d, { max: 3000 }).catch(() => []);   // BL-D: the funnel's last stage
+  // BL-D: the funnel's last stage. R2-APP (R-18): only links our check found (verify = found), and only when a won link exists to confirm;
+  // a failed read is null ("not checked"), never an empty ledger that reads as 0 live
+  const hasWon = prospects.some((p) => s(p.status) === 'won') || seqs0.some((q) => q.status === 'won');
+  const ledger: Record<string, unknown>[] | null = !hasWon ? []
+    : await siteRows<Record<string, unknown>>('backlinks', d, { max: 3000, extra: [{ columnName: 'verify', condition: 'eq', value: 'found' }] }).catch(() => null);
   const seqs = await settleWonSequences(seqs0, prospects).catch(() => seqs0);
   const settings = linkSettingsOf(site);
   const statusOf = new Map(prospects.map((p) => [s(p.prospect_domain) + '|' + s(p.type), s(p.status) || 'new']));
