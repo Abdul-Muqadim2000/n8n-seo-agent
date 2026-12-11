@@ -44,7 +44,9 @@ export const LINK_OUTREACH_TABLE_COLUMNS = ['site_id', 'domain', 'prospect_domai
 
 // ---- labels ----
 export const OPPORTUNITY_LABEL: Record<string, string> = { lost: 'Link to restore', mention: 'Mentions you without a link', list: 'List that leaves you out', comp_new: 'Just linked to a competitor', gap: 'Links to your competitors',
-  ai_source: 'Page AI assistants cite', resource: 'Resource page', broken: 'Dead link to replace', press: 'Journalist request', reclaim: 'Broken page of yours', manual: 'Added by you' };
+  ai_source: 'Page AI assistants cite', resource: 'Resource page', broken: 'Dead link to replace', press: 'Journalist request', reclaim: 'Broken page of yours', manual: 'Added by you',
+  // R3-P6 (contract 10): a pitch that offers the site's own data report (one number from it) or its free tool
+  data_report: 'Your data report', tool: 'Your free tool' };
 export const REPLY_CLASSES = ['says_linked', 'interested', 'question', 'wants_payment', 'link_swap', 'not_now', 'declined', 'unsubscribe', 'wrong_person', 'out_of_office', 'other'] as const;
 export type ReplyClass = (typeof REPLY_CLASSES)[number];
 export const REPLY_LABEL: Record<ReplyClass, string> = { says_linked: 'Says the link is live', interested: 'Interested', question: 'Has a question', wants_payment: 'Asks for payment', link_swap: 'Asks for a link swap',

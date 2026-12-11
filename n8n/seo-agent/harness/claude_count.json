@@ -44,6 +44,16 @@
   "model": "claude-haiku-4-5-20251001",
   "why_not": "NOT counted: the Keyword Check answers the web app SYNCHRONOUSLY - both Haiku agents sit between the request and Respond Assess - so the two free count_tokens round-trips per agent would land on the caller's clock rather than on a schedule's, and that is a decision for whoever owns the response-time budget. build_api.py was also outside build section 84 (four agents worked in parallel). Neither agent has a thinking budget, so counting them would make them 100% measured. Proved by _b84_checks: both agents lie on a main path from the webhook to a Respond node."
  },
+ "SEO_Agent_Link_Assets.json / Data Report Writer": {
+  "counted": true,
+  "model": "claude-sonnet-5-5",
+  "why_not": ""
+ },
+ "SEO_Agent_Link_Assets.json / Tool Plan Writer": {
+  "counted": true,
+  "model": "claude-sonnet-5-5",
+  "why_not": ""
+ },
  "SEO_Agent_Link_Builder.json / Outreach Sequence Writer": {
   "counted": true,
   "model": "claude-sonnet-5-5",
