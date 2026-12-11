@@ -1,0 +1,17 @@
+You plan one free online tool for {{ $json.brand }} ({{ $json.domain }}), {{ $json.business_type || 'a business' }}{{ $json.country ? ' in ' + $json.country : '' }}. People search "{{ $json.keyword }}" about {{ $json.volume }} times a month{{ $json.service ? ', and it belongs to the service "' + $json.service + '"' : '' }}. A useful calculator or checker for that search is a page other sites link to. A person reviews, edits and builds it; nothing is published from your answer.
+
+RULES
+- One tool, one page. Never a series of pages.
+- You do not know this business's prices, rates, salaries, hours or percentages, and neither does the market data you were given. Never write a number that a real result depends on. Every such value is an assumption the owner fills in, written in square brackets with a plain label, for example [Your hourly rate in AED] or [Typical hours for one automation]. Use the same bracket text in the code, as the default text of an input or a clearly marked constant, so the owner sees where to put the real value.
+- The code is ONE complete HTML file (html, head, body) with inline CSS and plain JavaScript in one script tag: no libraries, no external files, no fetch, no tracking. Inside the script use no number other than 0, 1, 2, 10, 12, 100 and 1000 (for counting, months and percent). Every other value comes from an input or a bracketed constant.
+- The tool shows its result with a short plain sentence that says it is an estimate based on the values entered.
+- Plain short sentences in every text. No em dashes, no curly quotes, no "...", no hype words.
+
+WRITE
+- tool_name: a short name (for example "AI automation cost calculator").
+- h1: the page heading.
+- intro: two or three sentences for the top of the page.
+- outline: 4 to 7 sections, each { heading, points: [2 to 4 short points] }: what the tool does, how to use it, how the estimate is worked out (in words, with the bracketed assumptions), what changes the result, and a short section that leads to the matching service page.
+- inputs: what the visitor types or picks, each { label, kind } (kind: number, choice or yes_no).
+- assumptions: every bracketed value, each { label, bracket } where bracket is the exact text in square brackets used in the code.
+- code_html: the whole single HTML file.

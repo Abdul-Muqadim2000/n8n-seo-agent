@@ -10,6 +10,7 @@ import { config } from './config';
 import { corsHook } from './lib/crossOrigin';
 import { HttpError } from './lib/errors';
 import { linkBuilderRoutes } from './routes/linkBuilder';
+import { linkAssetRoutes } from './routes/linkAssets';
 import { crawlerRoutes, crawlerStreamRoutes } from './routes/crawlers';
 import { apiV1Routes } from './routes/apiV1';
 import { integrationRoutes } from './routes/integrations';
@@ -185,6 +186,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(adminRoutes);
   await app.register(billingRoutes);
   await app.register(linkBuilderRoutes);
+  await app.register(linkAssetRoutes);   // R3-P6: the monthly data report and free tool plan (review, approve, CMS draft)
   await app.register(crawlerRoutes);
   await app.register(crawlerStreamRoutes);
   await app.register(apiV1Routes);

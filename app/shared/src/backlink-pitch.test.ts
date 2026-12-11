@@ -49,5 +49,7 @@ describe('pitchRequestSchema / pitchOnly', () => {
     expect(pitchRequestSchema.safeParse({ prospectDomain: 'nothing', type: 'gap' }).success).toBe(false);
     expect(pitchRequestSchema.safeParse({ prospectDomain: 'a-site.com', type: 'gap site' }).success).toBe(false);
     expect(pitchRequestSchema.safeParse({ prospectDomain: 'a-site.com', type: 'gap', pageUrl: 'javascript:alert(1)' }).success).toBe(false);
+    expect(pitchOnly(pitchRequestSchema.parse({ prospectDomain: 'a-site.com', type: 'lost', pageUrl: '', targetUrl: '' }))).toEqual({ prospect_domain: 'a-site.com', type: 'lost', page_url: '', target_url: '' });   // a Lost row with no address
+    expect(pitchRequestSchema.safeParse({ prospectDomain: 'a-site.com', type: 'data_report' }).success && pitchRequestSchema.safeParse({ prospectDomain: 'a-site.com', type: 'tool' }).success).toBe(true);
   });
 });

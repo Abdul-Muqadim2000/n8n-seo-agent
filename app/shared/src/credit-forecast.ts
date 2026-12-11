@@ -50,7 +50,7 @@ export function outcomeKindOfMode(mode: string | null | undefined): OutcomeKind 
   if (m === 'ai_growth') return 'ai_growth';
   if (m === 'site_tracker' || m === 'track') return 'site_report';
   if (m === 'backlinks') return 'backlinks';
-  if (m === 'link_builder') return 'link_builder';
+  if (m === 'link_builder' || m === 'link_assets') return 'link_builder';   // R3-P6: the monthly link assets run (started by the Link Builder) books under it
   if (m === 'rank_tracker') return 'rank_check';
   if (m === 'audit' || m === 'site_audit') return 'audit';
   if (m === 'full' || m === 'report') return 'report';

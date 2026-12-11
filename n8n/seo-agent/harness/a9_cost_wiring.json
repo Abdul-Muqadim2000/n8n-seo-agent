@@ -13,6 +13,10 @@
    "Link Analyst": "={{ ((o) => o == null ? '' : typeof o === 'string' ? o : JSON.stringify(o))($json.output) }}",
    "Outreach Writer": "={{ ((o) => o == null ? '' : typeof o === 'string' ? o : JSON.stringify(o))($json.output) }}"
   },
+  "SEO_Agent_Link_Assets.json": {
+   "Data Report Writer": "={{ ((o) => o == null ? '' : typeof o === 'string' ? o : JSON.stringify(o))($json.output) }}",
+   "Tool Plan Writer": "={{ ((o) => o == null ? '' : typeof o === 'string' ? o : JSON.stringify(o))($json.output) }}"
+  },
   "SEO_Agent_Link_Builder.json": {
    "Outreach Sequence Writer": "={{ ((o) => o == null ? '' : typeof o === 'string' ? o : JSON.stringify(o))($json.output) }}"
   },
@@ -92,6 +96,16 @@
   ],
   "SEO Agent \u2014 Content Cadence": [],
   "SEO Agent \u2014 Index Coverage": [],
+  "SEO Agent \u2014 Link Assets": [
+   {
+    "model_node": "Claude \u2014 Data Report Writer",
+    "node": "Data Report Writer"
+   },
+   {
+    "model_node": "Claude \u2014 Tool Plan Writer",
+    "node": "Tool Plan Writer"
+   }
+  ],
   "SEO Agent \u2014 Link Builder": [
    {
     "model_node": "Claude \u2014 Outreach Sequence Writer",
@@ -492,6 +506,10 @@
    "Link Analyst": "tool",
    "Outreach Writer": "tool"
   },
+  "SEO_Agent_Link_Assets.json": {
+   "Data Report Writer": "tool",
+   "Tool Plan Writer": "tool"
+  },
   "SEO_Agent_Link_Builder.json": {
    "Outreach Sequence Writer": "tool"
   },
@@ -750,6 +768,7 @@
   "SEO Agent \u2014 Backlink Monitor": "Parse Backlinks",
   "SEO Agent \u2014 Content Cadence": "",
   "SEO Agent \u2014 Index Coverage": "",
+  "SEO Agent \u2014 Link Assets": "!Run Tool Links DFS Answers",
   "SEO Agent \u2014 Link Builder": "!Run LB DFS Answers",
   "SEO Agent \u2014 Page Finalize": "",
   "SEO Agent \u2014 Page Watch": "",

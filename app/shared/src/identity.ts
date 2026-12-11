@@ -563,6 +563,12 @@ export const AUDIT_ACTIONS = {
   'outreach.draft_edited': { label: 'Edited a pitch', category: 'settings' },
   'outreach.pitch_requested': { label: 'Asked for a pitch to one site', category: 'settings' },
   'outreach.todo_marked': { label: 'Marked a do-it-yourself step', category: 'settings' },
+  // R3-P6: the monthly data report and free tool plan (Link building)
+  'link_asset.approve': { label: 'Approved a data report or tool plan', category: 'settings' },
+  'link_asset.dismiss': { label: 'Dismissed a data report or tool plan', category: 'settings' },
+  'link_asset.reopen': { label: 'Brought back a data report or tool plan', category: 'settings' },
+  'link_asset.published': { label: 'Added the address of a published data report or tool', category: 'settings' },
+  'link_asset.cms_draft': { label: 'Sent a data report to the CMS as a draft', category: 'settings' },
   'share.created': { label: 'Shared a report by link', category: 'data' },
   'share.revoked': { label: 'Revoked a share link', category: 'data' },
   'audit.exported': { label: 'Exported the audit log', category: 'data' },

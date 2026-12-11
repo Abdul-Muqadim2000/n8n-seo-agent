@@ -303,7 +303,7 @@ module.exports = async (ctx) => {
     // ---------------- AP11 node diff ----------------
     const airIn = allWf.filter(([f, w]) => w.nodes.some(n => AIR_NODE.test(n.name))).map(([f]) => f);
     const kitIn = allWf.filter(([f, w]) => w.nodes.some(n => /const AIRF = \(\(\) => \{/.test((n.parameters || {}).jsCode || ''))).map(([f, w]) => f + ': ' + w.nodes.filter(n => /const AIRF = \(\(\) => \{/.test((n.parameters || {}).jsCode || '')).map(n => n.name).join(', '));
-    const MON = ['AI Plan', 'Audit Candidates', 'BL Plan', 'Growth Plan', 'LB Plan', 'Pilot Plan', 'Pulse Plan'];
+    const MON = ['AI Plan', 'Audit Candidates', 'BL Plan', 'Growth Plan', 'LB Plan', 'Pilot Plan', 'Pulse Plan', 'Assets Plan'];   // R3-P6 (2026-12-11): Link Assets' plan uses the same monitors' site list
     const unexpected = allWf.flatMap(([f, w]) => w.nodes.filter(n => /const AIRF = \(\(\) => \{/.test((n.parameters || {}).jsCode || '')).filter(n => !(MON.includes(n.name) || ['Admin Action', 'Monitor Row (Admin)'].includes(n.name) || (f === 'SEO_Agent_Content_Cadence.json' && n.name === 'Cadence Plan') || (f === 'SEO_Agent_Link_Builder.json' && n.name === 'LB Assemble') || (f === 'SEO_Agent_AI_Growth.json' && n.name === 'Growth Report') || (f === 'SEO_Agent_AI_Growth.json' && AIR_NODE.test(n.name)))).map(n => f + ' / ' + n.name));
     check('AP11 the AIR nodes exist only in the AI Growth workflow; the AIRF kit appears elsewhere only in the monitors\' site list (settings.rank) and Site Admin\'s two nodes (D24: and P6\'s three on-mode consumers, Cadence Plan, LB Assemble, Growth Report)',
       J(airIn) === J(['SEO_Agent_AI_Growth.json']) && !unexpected.length, J({ airIn, unexpected, kitIn }).slice(0, 600));

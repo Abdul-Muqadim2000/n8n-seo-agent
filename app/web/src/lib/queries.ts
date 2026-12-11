@@ -1,4 +1,4 @@
-import type { KiCompStatus, KiGapStatus, KiMode } from '@seo/shared';
+import type { KiCompStatus, KiGapStatus, KiMode, PitchRequestBody } from '@seo/shared';
 import { kiCompetitorsOf, kiGapsOf, kiKeywordsOf, kiOverviewOf, kiWithStatus, type KiCompetitors } from './ki';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import type {
@@ -28,6 +28,8 @@ import type {
   LadderCard,
   LadderDetail,
   LinkBuildingData,
+  LinkAssetsData,
+  LinkAssetView,
   LinkImportSummary,
   LinkSettings,
   MailboxView,
@@ -941,7 +943,7 @@ export function useDismissOutreach(orgId: string, siteId: string) {
 export function useLostLinkAction(orgId: string, siteId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (a: { kind: 'pitch'; body: { prospectDomain: string; type: 'lost'; pageUrl: string; targetUrl: string } } | { kind: 'dismiss'; body: { prospectDomain: string; type: 'lost' } }) =>
+    mutationFn: (a: { kind: 'pitch'; body: PitchRequestBody & { type: 'lost'; pageUrl: string; targetUrl: string } } | { kind: 'dismiss'; body: { prospectDomain: string; type: 'lost' } }) =>
       api<{ ok: boolean }>(`/api/orgs/${orgId}/sites/${siteId}/link-building/${a.kind === 'pitch' ? 'pitch' : 'dismiss'}`, { method: 'POST', body: a.body }),
     onSettled: () => qc.invalidateQueries({ queryKey: linkBuildingKey(siteId) }),
   });
@@ -979,6 +981,32 @@ export const useSequenceOutcome = (orgId: string, siteId: string) =>
 export const useMarkTodo = (orgId: string, siteId: string) =>
   useLinkMutation<{ prospectDomain: string; type: string; action: 'done' | 'not_for_us' }, { ok: boolean; status: 'done' | 'not_fit' }>(orgId, siteId, (body) => ({ method: 'POST', path: '/todo', body }));
 
+// ---- R3-P6 (items 6 and 8): the monthly data report and the free tool plan ----
+const linkAssetsKey = (siteId: string) => qk.siteData(siteId, 'link-assets');
+export const useLinkAssets = (orgId: string, siteId: string) =>
+  useQuery({ queryKey: linkAssetsKey(siteId), queryFn: () => api<LinkAssetsData>(`/api/orgs/${orgId}/sites/${siteId}/link-building/assets`), placeholderData: keepPreviousData, retry: noRetryOn4xx, staleTime: 30_000 });
+function useAssetMutation<TBody, TRes>(orgId: string, siteId: string, path: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: TBody) => api<TRes>(`/api/orgs/${orgId}/sites/${siteId}/link-building/assets/${path}`, { method: 'POST', body }),
+    onSettled: () => qc.invalidateQueries({ queryKey: linkAssetsKey(siteId) }),
+  });
+}
+/** Approve (a held draft with confirmReviewed), dismiss, or bring back a dismissed draft. 409 codes: needs_review, not_open. */
+export const useLinkAssetAction = (orgId: string, siteId: string) =>
+  useAssetMutation<{ key: string; action: 'approve' | 'dismiss' | 'reopen'; confirmReviewed?: boolean }, { ok: boolean; asset: LinkAssetView }>(orgId, siteId, 'action');
+/** The address the owner published the report or tool at (on the website): pitches can then quote it. */
+export const useLinkAssetPublished = (orgId: string, siteId: string) =>
+  useAssetMutation<{ key: string; url: string }, { ok: boolean; asset: LinkAssetView }>(orgId, siteId, 'published');
+/** The approved data report to the CMS as a draft (never live). */
+export const useLinkAssetCmsDraft = (orgId: string, siteId: string) =>
+  useAssetMutation<{ key: string; connectionId: string }, { ok: boolean; message: string; notes: string[]; asset: LinkAssetView }>(orgId, siteId, 'cms-draft');
+/** Contract 9 (PITCH ON DEMAND, package P2): a pitch drafted on request for one known site, of a given type (here data_report / tool).
+ *  The body is the shared `pitchRequestSchema`'s input; the drafted pitch then waits on the board for approval. */
+export type PitchOnDemandBody = PitchRequestBody & { type: 'data_report' | 'tool' };
+export const usePitchOnDemand = (orgId: string, siteId: string) =>
+  useLinkMutation<PitchOnDemandBody, { ok: boolean }>(orgId, siteId, (body) => ({ method: 'POST', path: '/pitch', body }));
+
 /** A listing the person handles themselves: submitted / listed / not relevant / missing again. */
 export const useListingStatus = (orgId: string, siteId: string) =>
   useLinkMutation<{ listingId: string; status: 'submitted' | 'listed' | 'ignored' | 'missing'; note?: string }>(orgId, siteId, ({ listingId, ...body }) => ({ method: 'POST', path: `/listings/${encodeURIComponent(listingId)}`, body }));
@@ -999,7 +1027,7 @@ export function useRunLinkBuilder(orgId: string, siteId: string) {
 export function useMakePitch(orgId: string, siteId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { prospectDomain: string; type: string; pageUrl?: string; targetUrl?: string }) =>
+    mutationFn: (body: PitchRequestBody) =>
       api<{ ok: boolean; requestId: string | null }>(`/api/orgs/${orgId}/sites/${siteId}/link-building/pitch`, { method: 'POST', body }),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['org', orgId, 'runs'] });

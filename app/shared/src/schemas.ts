@@ -918,10 +918,12 @@ const httpUrl = z.string().trim().max(500).refine((u) => /^https?:\/\/[^\s"<>]+$
 export const pitchRequestSchema = z.object({
   prospectDomain: z.string().trim().min(3).max(200).transform(cleanDomain).refine(domainOk, 'Use the site\'s domain, for example news-site.com.'),
   type: z.string().trim().toLowerCase().refine((t) => PITCH_TYPE.test(t), 'Not a pitch type.'),
-  pageUrl: httpUrl.optional(),
-  targetUrl: httpUrl.optional(),
+  pageUrl: httpUrl.or(z.literal('')).optional(),   // '' = not given (a Lost row may carry no address)
+  targetUrl: httpUrl.or(z.literal('')).optional(),
 });
 export type PitchRequest = z.infer<typeof pitchRequestSchema>;
+/** what a client sends to the pitch route (before the schema cleans it): the web's Make a pitch, Ask for it back, data report / tool pitches */
+export type PitchRequestBody = z.input<typeof pitchRequestSchema>;
 /** what the Link Builder API takes as `only` (snake_case, exactly the engine's LBP.onlyOf shape) */
 export function pitchOnly(r: PitchRequest): { prospect_domain: string; type: string; page_url: string; target_url: string } {
   return { prospect_domain: r.prospectDomain, type: r.type, page_url: r.pageUrl ?? '', target_url: r.targetUrl ?? '' };
