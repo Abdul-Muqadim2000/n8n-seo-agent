@@ -177,7 +177,10 @@ module.exports = async (ctx) => {
       // a written topic's chosen: false); nothing the base produced changes
       const COV_KEYS = ['ai_focus_pick', 'focus_pick', 'chosen', 'left_out'], covEmpty = (v) => v === '' || v == null || v === false || (Array.isArray(v) && !v.length);
       const stripCov = (x) => Array.isArray(x) ? x.map(stripCov) : (x && typeof x === 'object') ? Object.fromEntries(Object.entries(x).filter(([k, v]) => !(COV_KEYS.includes(k) && covEmpty(v))).map(([k, v]) => [k, stripCov(v)])) : x;
-      for (const k of Object.keys(S)) { const a = stripCov(stripClaim(stripAirNull(stripRank(now[k])))), b = S[k];
+      // R3-P5 (backlinks round 3, items 7 + 11): LB Plan also carries the business profile check and the journalist topic watch list (two new
+      // keys of its output, the base's keys unchanged)
+      const stripP5 = (x) => Array.isArray(x) ? x.map(stripP5) : (x && typeof x === 'object') ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'profile_problems' && k !== 'press_topics')) : x;
+      for (const k of Object.keys(S)) { const a = stripP5(stripCov(stripClaim(stripAirNull(stripRank(now[k]))))), b = S[k];
         check('(c) ' + k + ': a site with no AI-ranking setting gets exactly the production base\'s output (only settings.rank all off, or the ai_rank_* columns as null, may be added)', J(a) === J(b) && !(a && a.thrown), firstDiff(a, b)); } }
     // (d) the F-37 / F-38 paths in AI Growth
     const SNAP2 = path.join(GOLD, 'ai_growth_off_paths.json');

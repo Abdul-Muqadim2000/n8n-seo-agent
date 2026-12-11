@@ -2635,12 +2635,12 @@ const LBB = (() => {
   const plus = (d, n) => new Date(d.getTime() + n * 864e5);
   const valid = (y, m, dd) => { const d = new Date(Date.UTC(y, m, dd)); return d.getUTCMonth() === m && d.getUTCDate() === dd ? d : null; };
   // the phrase after "deadline" (or "by" / "due" / "needed by"), then a date in it. A date with no year takes the posting year, or the next
-  // year when that would put it more than 60 days before the post (a request posted on 28 December for "5 January").
+  // year when that would put it more than 7 days before the post (a request posted on 28 December for "5 January").
   const WHEN = '(?:today|tonight|tomorrow|asap|eod|end of (?:the )?day|cob|noon|midday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)\\b|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?[a-z]{3,9}|[a-z]{3,9}\\.?\\s+\\d{1,2}\\b|\\d{1,2}[\\/.]\\d{1,2}|20\\d\\d-\\d{1,2}-\\d{1,2})';
   const DATEISH = /\d|today|tonight|tomorrow|asap|eod|end of (?:the )?day|cob|noon|midday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\b(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)\b/i;
   const deadlineText = (t) => { const s = S(t);
-    for (const m of s.matchAll(/(?:deadline|due(?: date| by| on)?|needed by|need(?:ed)? (?:it|this|these|responses?|answers?|comments?|quotes?) by|(?:responses?|replies|answers?|quotes?|comments?) by)\s*(?:is|:|-|\u2014)?\s*([^\n]{2,60})/gi))
-      if (DATEISH.test(m[1])) return m[1].replace(/[.;,]\s.*$/, '').trim().slice(0, 60);
+    for (const m of s.matchAll(/(?:deadline|due(?: date| by| on)?|needed by|need(?:ed)? (?:it|this|these|responses?|answers?|comments?|quotes?) by|(?:responses?|replies|answers?|quotes?|comments?) by)\s*(?:is|:|-|\u2014)?\s*(?=([^\n]{2,60}))/gi))   // a look-ahead: a later 'Deadline 20 Oct' inside the read of an earlier 'deadline' is still seen
+      { const c = m[1].replace(/[.;,]\s.*$/, '').trim(); if (DATEISH.test(c)) return c.slice(0, 60); }   // the sentence after the word, not the next one ('the Peppol deadline means ... Deadline 20 Oct.')
     const b = s.match(new RegExp('\\bby\\s+(' + WHEN + '[^\\n.;]{0,30})', 'i')); if (b) return b[1].trim().slice(0, 60);
     return ''; };
   const deadlineDate = (text, posted, now) => {
@@ -2648,7 +2648,7 @@ const LBB = (() => {
     const base = day0(posted || now); const t = raw.toLowerCase();
     let m = t.match(/\b(20\d\d)-(\d{1,2})-(\d{1,2})\b/); if (m) { const d = valid(+m[1], +m[2] - 1, +m[3]); return d ? ymd(d) : ''; }
     const withYear = (y0, mo, dd, hasYear) => { let d = valid(y0, mo, dd); if (!d) return '';
-      if (!hasYear && d.getTime() < base.getTime() - 60 * 864e5) d = valid(y0 + 1, mo, dd) || d; return ymd(d); };
+      if (!hasYear && d.getTime() < base.getTime() - 7 * 864e5) d = valid(y0 + 1, mo, dd) || d;   /* a request is not posted with a deadline long gone: a date with no year more than a week before the post is next year's */ return ymd(d); };
     const by = base.getUTCFullYear();
     // 15 Dec / 15th December 2026 / Dec 15 / December 15th, 2026
     m = t.match(/\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of)?\s+([a-z]{3,9})\.?(?:,?\s+(20\d\d))?\b/);
@@ -2855,7 +2855,7 @@ return list.slice(0, CONFIG.max_sites_per_run).map(s => {
     email: s.email || '', callback_url: s.callback_url || '', request_id: s.request_id || '', on_demand, free_only, competitors, serp_rivals, ai_rivals, topics, brand, brand_known, services, accreditation,
     brand_names: [...new Set([brand, named, ...s.settings.brand_names, s.domain.split('.')[0].length >= 5 ? s.domain.split('.')[0] : ''].filter(Boolean))],
     profile: { business_name: bn, business_type: pr.business_type || '', author_name: pr.author_name || '', author_job_title: pr.author_job_title || '', street_address: pr.street_address || '', city: pr.city || '', region: pr.region || '',
-      postal_code: pr.postal_code || '', country_code: pr.country_code || c.iso || '', phone: pr.phone || '', public_email: pr.public_email || '', logo_url: pr.logo_url || '', author_bio: pr.author_bio || '' },
+      postal_code: pr.postal_code || '', country_code: pr.country_code || c.iso || '', phone: pr.phone || '', public_email: pr.public_email || '', logo_url: pr.logo_url || '' },
     profile_problems, press_topics,
     pages, home, canonical_host: site_model.canonical_host || s.domain, budget: CONFIG.sequences_per_week, qualify_max: CONFIG.qualify_per_week,
     due: { listings: due('listings_at'), resources: due('resources_at'), wayback: due('wayback_at'), broken: due('broken_at') && !free_only, press: true,

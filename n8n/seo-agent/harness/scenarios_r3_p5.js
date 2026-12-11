@@ -124,7 +124,7 @@ module.exports = async (ctx) => {
     const P = (await run('LB Plan', [{ json: {} }])).map(i => i.json)[0] || {};
     const probs = P.profile_problems || [];
     check('LB Plan names the mixed city and phone (two problems, the app\'s wording)', probs.length === 2 && probs.some(x => x.field === 'city' && /Sharjah is in United Arab Emirates, not Pakistan/.test(x.message)) && probs.some(x => x.field === 'phone' && /United Arab Emirates number/.test(x.message)), J(probs));
-    check('the plan carries the bio for the brand link texts', (P.profile || {}).author_bio === 'We build AI for companies.', J(P.profile));
+    check('the plan output keeps the production profile shape (the app reads the bio from the profile row itself)', !('author_bio' in (P.profile || {})), J(P.profile));
     mock('Load Profiles', items([{ site_id: SID, domain: DOM, business_name: 'Devaicon', city: 'Sharjah', country_code: 'AE', phone: '+971 50 000 0000' }]));
     const P2 = (await run('LB Plan', [{ json: {} }])).map(i => i.json)[0] || {};
     check('a profile of one office has no problem', (P2.profile_problems || []).length === 0, J(P2.profile_problems));
@@ -144,6 +144,9 @@ module.exports = async (ctx) => {
     const P0 = '2026-12-08T10:00:00Z';
     check('"Deadline: 15 Dec" -> 2026-12-15', LBB.deadlineDate('Looking for AI experts. Deadline: 15 Dec', P0, P0) === '2026-12-15', LBB.deadlineDate('Looking for AI experts. Deadline: 15 Dec', P0, P0));
     check('"deadline Friday 5pm" -> the Friday after the post', LBB.deadlineDate('deadline Friday 5pm', P0, P0) === '2026-12-11', LBB.deadlineDate('deadline Friday 5pm', P0, P0));
+    { const t = 'Explain what the 2027 Peppol deadline means for SMEs and their ERP systems. Deadline 20 Oct. Email desk@x.example';
+      check('the word "deadline" inside a sentence is not the deadline: the next sentence\'s "Deadline 20 Oct" is', LBB.deadlineText(t) === '20 Oct', LBB.deadlineText(t)); }
+    check('"Deadline 20 Oct" posted on 11 December is next year\'s 20 October', LBB.deadlineDate('Deadline 20 Oct', '2026-12-11T09:00:00Z', P0) === '2027-10-20', LBB.deadlineDate('Deadline 20 Oct', '2026-12-11T09:00:00Z', P0));
     check('"comments by Dec 20th" -> 2026-12-20', LBB.deadlineDate('Need comments by Dec 20th please', P0, P0) === '2026-12-20', '');
     check('"due by 5 January" posted in December -> next year', LBB.deadlineDate('due by 5 January', P0, P0) === '2027-01-05', LBB.deadlineDate('due by 5 January', P0, P0));
     check('"posted by Sarah on Monday" is not a deadline', LBB.deadlineDate('posted by Sarah on Monday about AI', P0, P0) === '', '');
