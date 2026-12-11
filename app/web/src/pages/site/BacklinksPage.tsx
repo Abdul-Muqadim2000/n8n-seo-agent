@@ -3,7 +3,7 @@ import { PRICES } from '@/lib/prices';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ArrowUpDown, AtSign, BarChart3, BellRing, Bot, CalendarRange, CheckCircle2, Clock, Download, ExternalLink as ExternalIcon, FileText, FileUp, Globe, Link2, ListOrdered, Mail, Network, Plug, Quote, Send, ShieldAlert, Sparkles, Swords, Target, TriangleAlert, Trophy, Unlink, Wrench } from 'lucide-react';
-import { backlinkedCountText, fixPlurals, LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, anchorShares, backlinkFigures, bingSourceText, farmAlertText, newLinksThatCount, checkNote, clientText, linkAlertsOf, linkChangeOf, compactNumber, linkBreakdown, linkCounts, linkKindOf, onlyHereText, openProspectCount, spamScoreReading, titleCase, type BacklinkedPage, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type LostRowAction, type RedirectToAdd, lostReasonOf, lostRowAction, type ProspectStatus } from '@seo/shared';
+import { backlinkedCountText, fixPlurals, LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, anchorShares, backlinkFigures, bingSourceText, farmAlertText, newLinksThatCount, checkNote, clientText, linkAlertsOf, linkChangeOf, compactNumber, linkBreakdown, linkCounts, linkKindOf, onlyHereText, openProspectCount, spamScoreReading, titleCase, relLabel, ANCHOR_GROUPS, ANCHOR_GROUP_LABEL, anchorKeywordWarnings, anchorSampleNote, SCORECARD_TILES, scorecardTile, type ScorecardWeek, type BacklinkedPage, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type LostRowAction, type RedirectToAdd, lostReasonOf, lostRowAction, type ProspectStatus } from '@seo/shared';
 import { useMutation } from '@tanstack/react-query';
 import { GuideButton } from '@/components/guide';
 import { api, fileUrl, toastError } from '@/lib/api';
@@ -22,7 +22,7 @@ import { Collapsible, CountUp, DistributionBar, HeroStat, IconTile, InfoTip, Ins
 import { Dialog } from '@/components/ui/overlay';
 import { Tab, TabList, TabPanel, Tabs } from '@/components/ui/tabs';
 import { DataTable, type Column } from '@/components/ui/table';
-import { Chips, DataGate, FilterChips, MetricSwitch, Kind, Panel, SectionHeading, ToolButton, useSitePage } from './_components/kit';
+import { Chips, DataGate, FilterChips, MetricSwitch, Kind, Panel, RelBadge, SectionHeading, ToolButton, useSitePage } from './_components/kit';
 import { countBy, diff, fmtMonthShort, lastTwo, plural, sortByDate, timeAxisFormat, urlPath } from './_components/format';
 import { ChartTitle, DashSkeleton, HeroChip, HeroEyebrow } from './_components/visuals';
 
@@ -237,6 +237,8 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
         </div>
       )}
 
+      {(d.scorecard?.length ?? 0) > 0 && <ScorecardStrip weeks={d.scorecard!} />}
+
       {ignoredShown && <LinkKinds b={breakdown} />}
 
       <Coverage d={d} />
@@ -274,7 +276,7 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
 
       {(d.latest?.anchors || (d.latest?.pages.length ?? 0) > 0) && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <AnchorsPanel anchors={d.latest?.anchors ?? null} />
+          <AnchorsPanel anchors={d.latest?.anchors ?? null} limit={d.anchorLimit} />
           <PagesPanel pages={d.latest?.pages ?? []} reclaim={d.report?.reclaim ?? []} />
         </div>
       )}
@@ -653,7 +655,8 @@ function RefTable({ rows, empty, search, sortKey = 'seo' }: { rows: BacklinkRef[
       ),
     },
     { key: 'kind', header: 'What it is', sortValue: (x) => LINK_KIND_ORDER.indexOf(linkKindOf(x)), cell: (x) => <span className={cn('whitespace-nowrap text-[13px]', linkCounts(x) ? 'text-ink-2' : 'text-ink-3')} title={LINK_KINDS[linkKindOf(x)].todo}>{LINK_KINDS[linkKindOf(x)].label}</span> },
-    { key: 'type', header: 'Link', hideOnMobile: true, sortValue: (x) => x.linkType, cell: (x) => <span className="whitespace-nowrap text-[13px] text-ink-2">{[x.linkType && titleCase(x.linkType.replace('_', ' ')), x.rel && x.rel !== 'follow' ? x.rel : '', x.placement && x.placement !== 'body' ? x.placement : ''].filter(Boolean).join(' · ') || '-'}</span> },
+    { key: 'type', header: 'Link', hideOnMobile: true, sortValue: (x) => x.linkType, cell: (x) => <span className="whitespace-nowrap text-[13px] text-ink-2">{[x.linkType && titleCase(x.linkType.replace('_', ' ')), x.placement && x.placement !== 'body' ? x.placement : ''].filter(Boolean).join(' · ') || '-'}</span> },
+    { key: 'rel', header: 'Follow', sortValue: (x) => relLabel(x.rel), cell: (x) => <RelBadge rel={x.rel} /> },
     { key: 'anchor', header: 'Anchor', hideOnMobile: true, sortValue: (x) => x.anchor, cell: (x) => <span className="block max-w-[12rem] truncate text-[13px] text-ink-2" title={x.anchor}>{x.anchor || <span className="text-ink-3">-</span>}</span> },
     {
       key: 'authority',
@@ -728,6 +731,7 @@ function LostTable({ rows, prospects, redirects }: { rows: BacklinkRef[]; prospe
         );
       },
     },
+    { key: 'rel', header: 'Follow', sortValue: (x) => relLabel(x.rel), cell: (x) => <RelBadge rel={x.rel} /> },
     { key: 'to', header: 'Pointed to', hideOnMobile: true, cell: (x) => <span className="text-[13px] text-ink-2">{urlPath(x.toUrl)}</span> },
     { key: 'authority', header: 'Authority', align: 'right', hideOnMobile: true, sortValue: (x) => x.authority, cell: (x) => x.authority || '-' },
     { key: 'when', header: 'Lost', sortValue: (x) => x.lostAt, cell: (x) => <span className="whitespace-nowrap text-xs text-ink-3">{fmtDate(x.lostAt)}</span> },
@@ -756,10 +760,39 @@ function LostTable({ rows, prospects, redirects }: { rows: BacklinkRef[]; prospe
 
 // ---------------- anchors and pages ----------------
 const ANCHOR_LABEL: Record<string, string> = { brand: 'Your name', url: 'Web address', generic: 'Generic ("here")', money: 'Keyword', image_or_empty: 'Image / empty' };
-function AnchorsPanel({ anchors }: { anchors: NonNullable<BacklinksData['latest']>['anchors'] }) {
+function AnchorsPanel({ anchors, limit }: { anchors: NonNullable<BacklinksData['latest']>['anchors']; limit?: number }) {
   // TR28-G M32: the shares are of the sites in the list below (by referring site), link-farm anchors marked and left out of them
   const a = anchorShares(anchors?.top ?? []);
   const money = a.sites ? (a.shares.find((x) => x.kind === 'money')?.sites ?? 0) / a.sites : 0;
+  // R3-P4 (item 10): the mix of every live linking site, from our own check, when the check wrote one; the old top-15 view otherwise
+  const mix = anchors?.mix ?? null;
+  const warn = anchorKeywordWarnings(mix, limit);
+  const sample = anchorSampleNote(mix);
+  if (mix && mix.sites > 0) {
+    return (
+      <Panel title="Anchor texts" icon={<Quote />} description={`How your ${mix.sites} live linking ${mix.sites === 1 ? 'site links' : 'sites link'} to you: natural profiles are mostly your name, web address and page titles`}>
+        <ShareBars items={ANCHOR_GROUPS.filter((g) => mix.groups[g] > 0).map((g) => ({ label: ANCHOR_GROUP_LABEL[g], value: mix.shares[g] }))} />
+        {warn.text && <Callout tone="warning" className="mt-3">{warn.text}</Callout>}
+        {!warn.text && sample && <p className="mt-3 text-[13px] text-ink-3">{sample}</p>}
+        {mix.byKeyword.length > 0 && (
+          <div className="mt-4">
+            <p className="mb-1 text-xs font-medium text-ink-2">Your keywords as link text</p>
+            <ul className="space-y-1 text-[13px]">
+              {mix.byKeyword.slice(0, 6).map((k) => (
+                <li key={k.keyword} className="flex justify-between gap-3">
+                  <span className="truncate text-ink-2" title={k.keyword}>{k.keyword}</span>
+                  <span className="flex shrink-0 items-center gap-2 tabular text-ink-3">
+                    {warn.over.some((o) => o.keyword === k.keyword) && <StatusBadge tone="warning">Above your limit</StatusBadge>}
+                    {k.sites} {k.sites === 1 ? 'site' : 'sites'} · {k.share}%
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Panel>
+    );
+  }
   return (
     <Panel title="Anchor texts" icon={<Quote />} description={a.sites ? `How the ${a.sites} ${a.sites === 1 ? 'site' : 'sites'} in this list link to you: natural profiles are mostly your name and web address` : 'How sites link to you: natural profiles are mostly your name and web address'}>
       {a.sites ? <ShareBars items={a.shares.map((x) => ({ label: ANCHOR_LABEL[x.kind] ?? x.kind, value: x.pct }))} /> : <p className="text-[13px] text-ink-3">{a.farmSites ? 'Every anchor in this list comes from link farms.' : 'Fills after the next full check.'}</p>}
@@ -780,6 +813,35 @@ function AnchorsPanel({ anchors }: { anchors: NonNullable<BacklinksData['latest'
         </ul>
       )}
     </Panel>
+  );
+}
+
+/** R3-P4 (contract 12): the last 8 weeks of the backlink scorecard, one tile per figure. */
+function ScorecardStrip({ weeks }: { weeks: ScorecardWeek[] }) {
+  const icons = [<Network key="r" />, <BarChart3 key="i" />, <Trophy key="w" />, <Bot key="n" />];
+  return (
+    <section>
+      <SectionHeading icon={<CalendarRange />} title="Your weekly scorecard" description={`The last ${weeks.length} ${weeks.length === 1 ? 'week' : 'weeks'}, written after each weekly link building run`} />
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {SCORECARD_TILES.map((t, i) => {
+          const tile = scorecardTile(weeks, t.key);
+          const data = tile.series.map((v, j) => ({ w: weeks[j]!.week, v: v ?? undefined }));
+          return (
+            <MetricCard
+              key={t.key}
+              label={t.label}
+              icon={icons[i]}
+              info={t.help}
+              value={tile.value == null ? 'Not measured' : `${t.unit === '%' ? tile.value : compactNumber(tile.value)}${t.unit}`}
+              delta={tile.change != null ? <Delta value={tile.change} suffix={t.unit === '%' ? ' points' : ''} digits={t.unit === '%' ? 1 : 0} /> : undefined}
+              deltaLabel={tile.change != null ? `over ${tile.measured} measured ${tile.measured === 1 ? 'week' : 'weeks'}` : undefined}
+              sparkline={tile.measured > 1 ? <Sparkline data={data} dataKey="v" /> : undefined}
+              meta={tile.measured ? `${tile.measured} of ${weeks.length} ${weeks.length === 1 ? 'week' : 'weeks'} measured` : 'Fills after the next weekly run'}
+            />
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -1029,7 +1091,7 @@ function LinkTable({ rows, empty }: { rows: BacklinkLink[]; empty: string }) {
     },
     { key: 'anchor', header: 'Anchor', hideOnMobile: true, sortValue: (l) => l.anchor, cell: (l) => <span className="block max-w-[14rem] truncate text-[13px] text-ink-2" title={l.anchor}>{l.anchor || <span className="text-ink-3">(no text)</span>}</span> },
     { key: 'to', header: 'To', hideOnMobile: true, sortValue: (l) => l.toUrl, cell: (l) => <span className="text-[13px] text-ink-2">{urlPath(l.toUrl)}</span> },
-    { key: 'follow', header: 'Type', sortValue: (l) => (l.dofollow ? 1 : 0), cell: (l) => <Kind>{l.dofollow ? 'dofollow' : 'nofollow'}</Kind> },
+    { key: 'follow', header: 'Follow', sortValue: (l) => relLabel(l.rel || l.dofollow), cell: (l) => <RelBadge rel={l.rel || l.dofollow} /> },
     { key: 'rank', header: 'Authority', align: 'right', sortValue: (l) => l.domainRank, cell: (l) => l.domainRank || '-' },
     { key: 'spam', header: 'Spam', align: 'right', sortValue: (l) => l.spam, cell: (l) => (l.spam >= 50 ? <StatusBadge tone="serious">{l.spam}</StatusBadge> : l.spam) },
     { key: 'seen', header: 'Seen', hideOnMobile: true, sortValue: (l) => l.lastSeen, cell: (l) => <span className="whitespace-nowrap text-xs text-ink-3">{fmtDate(l.firstSeen)} to {fmtDate(l.lastSeen)}</span> },

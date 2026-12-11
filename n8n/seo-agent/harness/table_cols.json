@@ -400,7 +400,15 @@
   "keyword",
   "updated_at",
   "kind",
-  "change"
+  "change",
+  "base_impressions",
+  "impressions",
+  "window_days",
+  "other_changes",
+  "page_lift",
+  "control_lift",
+  "basis",
+  "rel"
  ],
  "LINKS": [
   "site_id",

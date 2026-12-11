@@ -119,6 +119,7 @@
     "SEO Agent \u2014 Backlink Monitor / Ledger Rows": false,
     "SEO Agent \u2014 Backlink Monitor / Link Merge": true,
     "SEO Agent \u2014 Link Builder / LB Assemble": true,
+    "SEO Agent \u2014 Link Builder / LB Impact Requests": true,
     "SEO Agent \u2014 Link Builder / LB Page Requests": false,
     "SEO Agent \u2014 Link Builder / LB Plan": true
    },

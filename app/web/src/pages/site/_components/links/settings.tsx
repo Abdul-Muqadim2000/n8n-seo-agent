@@ -27,22 +27,28 @@ export function LinkSettingsCard({ d, onRun }: { d: LinkBuildingData; onRun?: ()
   const [mode, setMode] = useState(d.settings.mode);
   const [max, setMax] = useState(String(d.settings.autoDailyMax));
   const [mailboxId, setMailboxId] = useState(d.settings.mailboxId ?? '');
+  const [anchorLim, setAnchorLim] = useState(String(d.settings.anchorKeywordLimit ?? 10));   // R3-P4 (item 10): the anchor-mix warning limit
   // the server's answer (or another person's change) resets the form
   useEffect(() => {
     setMode(d.settings.mode);
     setMax(String(d.settings.autoDailyMax));
     setMailboxId(d.settings.mailboxId ?? '');
-  }, [d.settings.mode, d.settings.autoDailyMax, d.settings.mailboxId]);
+    setAnchorLim(String(d.settings.anchorKeywordLimit ?? 10));
+  }, [d.settings.mode, d.settings.autoDailyMax, d.settings.mailboxId, d.settings.anchorKeywordLimit]);
 
   const maxN = Number(max);
   const maxOk = Number.isInteger(maxN) && maxN >= 1 && maxN <= 30;
-  const dirty = mode !== d.settings.mode || (mode === 'auto' && maxN !== d.settings.autoDailyMax) || (mailboxId || null) !== d.settings.mailboxId;
+  const limN = Number(anchorLim);
+  const limOk = Number.isInteger(limN) && limN >= 1 && limN <= 50;
+  const limDirty = limOk && limN !== (d.settings.anchorKeywordLimit ?? 10);
+  const dirty = mode !== d.settings.mode || (mode === 'auto' && maxN !== d.settings.autoDailyMax) || (mailboxId || null) !== d.settings.mailboxId || limDirty;
   const save = () =>
     update.mutate(
       {
         ...(mode !== d.settings.mode ? { mode } : {}),
         ...(mode === 'auto' && maxN !== d.settings.autoDailyMax ? { autoDailyMax: maxN } : {}),
         ...((mailboxId || null) !== d.settings.mailboxId ? { mailboxId: mailboxId || null } : {}),
+        ...(limDirty ? { anchorKeywordLimit: limN } : {}),
       },
       { onSuccess: () => toast.success('Link building settings saved'), onError: (e) => toastError(e) },
     );
@@ -57,7 +63,7 @@ export function LinkSettingsCard({ d, onRun }: { d: LinkBuildingData; onRun?: ()
           admin ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>{d.lastRun ? `Last search ${fmtDate(d.lastRun)} · runs ${day.every}` : `Runs ${day.every}`}</span>
-              <Button size="sm" disabled={!dirty || (mode === 'auto' && !maxOk)} loading={update.isPending} onClick={save}>
+              <Button size="sm" disabled={!dirty || (mode === 'auto' && !maxOk) || !limOk} loading={update.isPending} onClick={save}>
                 Save settings
               </Button>
             </div>
@@ -123,6 +129,9 @@ export function LinkSettingsCard({ d, onRun }: { d: LinkBuildingData; onRun?: ()
                   ))}
                 </Select>
               )}
+            </Field>
+            <Field label="Keyword link text limit (%)" hint="We warn when one keyword is the link text of more than this share of your linking sites. 10% is a safe default.">
+              {(f) => <Input {...f} type="number" inputMode="numeric" min={1} max={50} step={1} value={anchorLim} disabled={!admin} onChange={(e) => setAnchorLim(e.target.value)} aria-invalid={!limOk || undefined} />}
             </Field>
             <div className="flex min-w-0 items-start gap-3 rounded-lg border border-line p-3">
               <ShieldBan className="mt-0.5 size-4 shrink-0 text-ink-3" aria-hidden />

@@ -1,5 +1,6 @@
 import {
   clientText,   // CR17-H (F1): the client-copy guard
+  anchorLimitOf, parseAnchorMix, scorecardWeeks, type BacklinkScorecardRow,   // R3-P4 (item 10, contract 12)
   INDEXING_MERGE_KEY,
   effectiveSeverity,
   liveResolved,
@@ -1958,6 +1959,8 @@ const toLink = (l: P): BacklinkLink => ({
   firstSeen: s(l.first_seen),
   lastSeen: s(l.last_seen),
   title: s(l.title),
+  // R3-P4 (contract 11): the rel our check read when the engine wrote it ('' = not read); an index row: from its dofollow flag
+  rel: l.rel != null ? s(l.rel) : l.dofollow == null ? '' : b(l.dofollow) ? 'follow' : 'nofollow',
 });
 
 const toSnapshot = (r: BacklinkSnapshotRow, cs: CreditSettings): BacklinkSnapshot => ({
@@ -2073,6 +2076,8 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
     siteRows<MonitorsRow>('monitors', d, { max: 5 }).catch(() => [] as MonitorsRow[]),
     kiCompetitorRows(d),
   ]);
+  // R3-P4 (contract 12): the weekly scorecard, last 8 weeks (a failed read: no strip, never zeros)
+  const scoreRows = await siteRows<BacklinkScorecardRow>('backlinkScorecard', d, { sortBy: 'week:desc', max: 20 }).catch(() => [] as BacklinkScorecardRow[]);
   // CR17-F: a prospect retired with its AI question is kept for the record, never offered
   const prospects = prospectsAll.filter((p) => !isRetiredProspect(p));
   const blCtx = competitorSiteOf(site, Array.isArray(blMons) ? blMons[0] : undefined, kiComps);
@@ -2103,6 +2108,7 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
             ? {
                 kinds: Object.fromEntries(Object.entries((anchors.kinds ?? {}) as P).map(([k, v]) => [k, n(v)])),
                 top: arr(anchors.top).map((a) => ({ anchor: s(a.anchor), referringDomains: n(a.referring_domains), backlinks: n(a.backlinks), kind: s(a.kind), ...(a.farm === true ? { farm: true } : {}) })),   // TR28-G M32: the engine marks link-farm anchors
+                mix: parseAnchorMix(anchors.mix),   // R3-P4 (item 10): the live links' mix in five groups, per keyword shares
               }
             : null,
           pages: arr(safeJson(last.pages_json, [])).map((x) => ({ url: s(x.url), referringDomains: n(x.referring_domains), backlinks: n(x.backlinks), status: nn(x.status) })),
@@ -2115,6 +2121,8 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
         }
       : null,
     refs: refs.map(toRef).sort((a, c) => c.seoValue - a.seoValue || c.referralValue - a.referralValue),
+    scorecard: scorecardWeeks(scoreRows),
+    anchorLimit: anchorLimitOf(site.linkSettings?.anchorKeywordLimit),
     imports: [...latestAt].map(([source, at]) => ({ source, rows: imports.filter((r) => s(r.source) === source && s(r.imported_at) === at).length, importedAt: at })),
     bingShareWith: config.bing.shareWith,
     linkGraph: graphRow

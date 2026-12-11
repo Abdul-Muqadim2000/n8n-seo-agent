@@ -2924,6 +2924,199 @@ const AIRF = (() => {
   return { VERSION, RULE_VERSION, MODES, COLS, settingsOf, validate, CACHE_KIND, KILL_KEY, protectKey, mentionsKey, killed, runs, writesSinks, mayPay,
     ENGINES, EXCLUDED_ENGINES, GROUP_OF, GROUPS, STAGES, STAGE_LABELS, ACTION_STATUSES, ARMS, usable, hash, urlKey, refKey, actionId, runId, priorId, targetId };
 })();
+// ---- LBI: what a new link did for its page, in Search Console's own numbers, and the weekly scorecard (R3-P4, 2026-12-11) ----
+// Inlined into the Link Builder only (marker LB_IMPACT in a block comment, build_monitors.py): LB Impact Requests asks Search Console, LB Assemble
+// reads the answers. Never in the main workflow (round-3 rules). Needs LK (the link kit) for the link-farm gate.
+//  Item 9: for each new link (won or first seen after tracking began), the linked page's impressions, clicks and position for the 28 days before
+//  the link was first seen and the 28 days from that day (Search Console by page, free: two requests per new link date, the pattern of
+//  IX_Impact_Requests.js). "Likely helped" only when the page's impressions rose beyond normal week to week change (2 x the square root of the
+//  count before, at least 3), no other link or page change reached that page inside the 56 days, and the site's other pages did not rise as
+//  much (their summed impressions, the pages changed in the window left out). Otherwise the existing graded verdicts. Nothing here ever says a
+//  link caused a move. With no Search Console reading the old position reading stays, and it can never say "likely helped".
+//  Contract 12: one scorecard row per site and week (referring sites that are real, impressions of the pages real links point to over the last
+//  28 complete days, links won, the AI "Named" rate).
+const LBI = (() => {
+  const WINDOW = 28, LAG = 3, DAY = 864e5, MAX_LINKS = 12, MAX_REQ = 40;   // GSC data is final about 3 days later; a link date asks 2 requests, a site 1 more
+  const API = 'https://www.googleapis.com/webmasters/v3/sites/';
+  const S = (v) => String(v == null ? '' : v);
+  const ymd = (t) => new Date(t).toISOString().slice(0, 10);
+  const dayOf = (v) => Date.parse(S(v).slice(0, 10) + 'T00:00:00Z');
+  const pathKey = (u) => S(u).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  const num = (v) => (v === '' || v == null || !Number.isFinite(Number(v))) ? null : Number(v);
+  const r1 = (n) => Math.round(10 * n) / 10;
+  const lift = (b, a) => b > 0 ? Math.round(100 * (a - b) / b) : (a > 0 ? 100 : 0);
+  /** the two windows of a link first seen on t0, and whether Search Console has every day of the second yet */
+  const windows = (t0, now) => { const t = dayOf(t0); const last = ymd((now instanceof Date ? now.getTime() : Number(now)) - LAG * DAY);
+    const w = { before_from: ymd(t - WINDOW * DAY), before_to: ymd(t - DAY), after_from: ymd(t), after_to: ymd(t + (WINDOW - 1) * DAY) };
+    return { ...w, after_ready: w.after_to <= last }; };
+  /** the last 28 complete days (the scorecard's impressions of linked pages) */
+  const current = (now) => { const t = (now instanceof Date ? now.getTime() : Number(now)) - LAG * DAY; return { from: ymd(t - (WINDOW - 1) * DAY), to: ymd(t) }; };
+  /** the new links of a site: the Link Builder's own rule (section 5 of LB Assemble, moved here so both nodes read the same links) */
+  const won = (ledger, o) => { const L = (ledger || []).filter(l => l && l.site_id); const now = o.now instanceof Date ? o.now : new Date(o.now);
+    const farms = o.farms || new Set();
+    const trackStart = L.map(l => S(l.first_seen)).filter(Boolean).sort()[0] || '';
+    return L.filter(l => l.status !== 'lost' && l.kind === 'web' && l.link_type !== 'spam' && !farms.has(l.ref_domain) && l.to_url && l.first_seen && trackStart
+      && new Date(l.first_seen).getTime() - new Date(trackStart).getTime() >= 7 * DAY && (now.getTime() - new Date(l.first_seen).getTime()) / DAY <= 200
+      && (l.verify === 'found' || Number(l.seo_value) >= 20)); };
+  /** a stored reading that already has both full windows: never asked again (Search Console's final data does not change) */
+  const isFinal = (row) => !!row && S(row.basis) === 'search_console' && Number(row.window_days) === WINDOW && !['too_early', ''].includes(S(row.verdict));
+  const storedOf = (stored, sid, l) => (stored || []).find(r => r.site_id === sid && S(r.kind || 'link') === 'link' && S(r.ref_domain) === S(l.ref_domain) && pathKey(r.target_url) === pathKey(l.to_url));
+  const req = (s, side, from, to) => ({ site_id: s.site_id, side, from, to, url: API + encodeURIComponent(s.gsc_property) + '/searchAnalytics/query',
+    body: { startDate: from, endDate: to, dimensions: ['page'], type: 'web', dataState: 'final', rowLimit: 25000 } });
+  /** the Search Console requests of this run: per site, the current window, then the two windows of each new link date not read in full yet */
+  function requests(sites, now) {
+    const out = [];
+    for (const s of sites || []) {
+      if (!s || !s.site_id || !S(s.gsc_property)) continue;
+      const c = current(now); const seen = new Set([c.from + '|' + c.to]); out.push(req(s, 'current', c.from, c.to));
+      const links = won(s.ledger, { now, farms: s.farms }).slice(0, 30).filter(l => !isFinal(storedOf(s.stored, s.site_id, l))).slice(0, MAX_LINKS);
+      for (const l of links) { const w = windows(l.first_seen, now);
+        for (const [side, f, t, ok] of [['before', w.before_from, w.before_to, true], ['after', w.after_from, w.after_to, w.after_ready]]) {
+          if (!ok || seen.has(f + '|' + t)) continue; seen.add(f + '|' + t); out.push(req(s, side, f, t)); } }
+    }
+    return out.slice(0, MAX_REQ);
+  }
+  /** the answers by site and window: { ok, pages: Map(path -> { clicks, impressions, position }) } */
+  function tables(pairs) {
+    const m = new Map();
+    for (const { r, x } of pairs || []) {
+      if (!r || r.skip || !r.site_id) continue;
+      const a = x && typeof x === 'object' ? x : {};
+      const ok = !a.error && (Array.isArray(a.rows) || 'responseAggregationType' in a);
+      const pages = new Map();
+      if (ok) for (const row of a.rows || []) { const k = pathKey((row.keys || [])[0]); if (!k) continue; const e = pages.get(k) || { clicks: 0, impressions: 0, position: 0, w: 0 };
+        const imp = Number(row.impressions) || 0; e.clicks += Number(row.clicks) || 0; e.impressions += imp; e.w += Math.max(1, imp); e.position += (Number(row.position) || 0) * Math.max(1, imp); pages.set(k, e); }
+      for (const e of pages.values()) { e.position = e.w ? r1(e.position / e.w) : 0; delete e.w; }   // http / https / www twins of one page summed, position weighted by impressions
+      m.set(r.site_id + '|' + r.from + '|' + r.to, { ok, pages, error: ok ? '' : S((a.error && (a.error.message || a.error.status)) || a.error || 'no answer').slice(0, 160) });
+    }
+    return m;
+  }
+  const tableOf = (T, sid, f, t) => (T && T.get(sid + '|' + f + '|' + t)) || null;
+  /** other links and page changes that reached the same page inside the 56 days (each one shares the credit) */
+  const otherChanges = (o) => { const w = windows(o.t0, o.now); const k = pathKey(o.target_url);
+    const links = (o.won || []).filter(l => l !== o.self && S(l.ref_domain) !== S(o.ref_domain) && pathKey(l.to_url) === k && S(l.first_seen).slice(0, 10) >= w.before_from && S(l.first_seen).slice(0, 10) <= w.after_to).length;
+    const pages = (o.changes || []).filter(c => pathKey(c.url) === k && c.t0 >= w.before_from && c.t0 <= w.after_to).length;
+    return links + pages; };
+  /** pages that changed inside the window (a new link or a page change): out of the control group */
+  const changedPages = (o) => { const w = windows(o.t0, o.now); const set = new Set();
+    for (const l of o.won || []) { const d = S(l.first_seen).slice(0, 10); if (d >= w.before_from && d <= w.after_to) set.add(pathKey(l.to_url)); }
+    for (const c of o.changes || []) if (c.t0 >= w.before_from && c.t0 <= w.after_to) set.add(pathKey(c.url));
+    return set; };
+  const NOTE = { early: 'read 28 days after the link was first seen, once Search Console has those days', none: 'no Search Console impressions for these weeks: read by position only',
+    zero: 'the page had no search impressions in the 28 days before or after the link' };
+  /**
+   * One new link read on the two windows. o: { site_id, t0, target_url, now, T (tables), other_changes, exclude (Set of paths) }.
+   * Returns { read, why, ...columns } where read = both full windows answered.
+   */
+  function read(o) {
+    const w = windows(o.t0, o.now); const k = pathKey(o.target_url);
+    const B = tableOf(o.T, o.site_id, w.before_from, w.before_to), A = w.after_ready ? tableOf(o.T, o.site_id, w.after_from, w.after_to) : null;
+    const out = { read: false, why: '', basis: 'positions', window_days: 0, other_changes: Number(o.other_changes) || 0, base_impressions: null, impressions: null, base_clicks: null, clicks: null, base_position: null, position: null, page_lift: null, control_lift: null, verdict: '', note: '' };
+    if (!B || !B.ok) return { ...out, why: B ? 'failed' : 'none' };
+    const pb = B.pages.get(k) || { clicks: 0, impressions: 0, position: 0 };
+    Object.assign(out, { base_impressions: pb.impressions, base_clicks: pb.clicks, base_position: pb.position || null });
+    if (!w.after_ready) return { ...out, why: 'early', basis: 'search_console', verdict: 'too_early', note: NOTE.early };
+    if (!A || !A.ok) return { ...out, why: A ? 'failed' : 'none' };
+    const pa = A.pages.get(k) || { clicks: 0, impressions: 0, position: 0 };
+    const ex = o.exclude || new Set(); let ob = 0, oa = 0;
+    for (const [p, e] of B.pages) if (p !== k && !ex.has(p)) ob += e.impressions;
+    for (const [p, e] of A.pages) if (p !== k && !ex.has(p)) oa += e.impressions;
+    const b = pb.impressions, a = pa.impressions;
+    Object.assign(out, { read: true, basis: 'search_console', window_days: WINDOW, impressions: a, clicks: pa.clicks, position: pa.position || null, page_lift: lift(b, a), control_lift: lift(ob, oa) });
+    const rose = a > b && (a - b) >= Math.max(3, 2 * Math.sqrt(Math.max(b, 1)));
+    const nums = 'impressions ' + b + ' → ' + a + ', clicks ' + pb.clicks + ' → ' + pa.clicks + ' in the 28 days before and after; the site\'s other pages ' + (out.control_lift >= 0 ? '+' : '') + out.control_lift + '%';
+    if (!a && !b) { out.verdict = 'cant_tell'; out.note = NOTE.zero; }
+    else if (rose && out.other_changes) { out.verdict = 'possibly_helped'; out.note = 'another link or a page change reached this page in the same weeks (credit shared); ' + nums; }
+    else if (rose && out.page_lift > out.control_lift) { out.verdict = 'likely_helped'; out.note = nums; }
+    else if (rose) { out.verdict = 'no_effect_yet'; out.note = 'the site\'s other pages rose as much; ' + nums; }
+    else { out.verdict = 'no_effect_yet'; out.note = 'impressions did not rise beyond normal week to week change; ' + nums; }
+    return out;
+  }
+  /** the stored row when it is final, else the position reading with the Search Console reading on top */
+  function merge(pos, imp, stored) {
+    if (isFinal(stored)) return { ...pos, ...pick(stored), updated_at: pos.updated_at };
+    const base = { ...pos, base_impressions: imp.base_impressions, impressions: imp.impressions, window_days: imp.window_days, other_changes: imp.other_changes, page_lift: imp.page_lift, control_lift: imp.control_lift, basis: imp.basis };
+    if (imp.read) return { ...base, base_clicks: imp.base_clicks, clicks: imp.clicks, base_position: imp.base_position || 0, position: imp.position || 0,
+      page_change: imp.base_position && imp.position ? r1(imp.base_position - imp.position) : 0, control_change: 0, control_spread: 0, effect: 0, verdict: imp.verdict, note: imp.note };
+    if (imp.why === 'early') return { ...base, base_clicks: imp.base_clicks, base_position: imp.base_position || 0, verdict: 'too_early', note: imp.note };
+    // no Search Console reading: the position reading stays, and it may never say "likely helped" (the owner's rule needs impressions)
+    return { ...base, basis: 'positions', verdict: pos.verdict === 'likely_helped' ? 'possibly_helped' : pos.verdict,
+      note: (['too_early', 'cant_tell'].includes(pos.verdict) ? '' : NOTE.none + '; ') + S(pos.note) };
+  }
+  const PICK = ['weeks', 'base_position', 'base_clicks', 'position', 'clicks', 'page_change', 'control_change', 'control_spread', 'effect', 'verdict', 'note', 'keyword', 'base_impressions', 'impressions', 'window_days', 'other_changes', 'page_lift', 'control_lift', 'basis'];
+  const pick = (r) => { const o = {}; for (const c of PICK) if (r[c] !== undefined) o[c] = ['verdict', 'note', 'keyword', 'basis'].includes(c) ? S(r[c]) : num(r[c]); o.weeks = Math.max(Number(o.weeks) || 0, 0); return o; };
+  /** ISO week of a date: 2026-W50 */
+  const isoWeek = (now) => { const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())); const dow = d.getUTCDay() || 7; d.setUTCDate(d.getUTCDate() + 4 - dow);
+    const y = d.getUTCFullYear(); const wk = Math.ceil(((d.getTime() - Date.UTC(y, 0, 1)) / DAY + 1) / 7); return y + '-W' + String(wk).padStart(2, '0'); };
+  /**
+   * Contract 12: the site's weekly scorecard row. o: { site_id, domain, now, snapshots, vis, links_won, linked (Set of paths real links point to), T }
+   * Every figure is null when its source has nothing yet (never a 0 that reads as a measurement).
+   */
+  function scorecard(o) {
+    const now = o.now instanceof Date ? o.now : new Date(o.now);
+    const snap = (o.snapshots || []).filter(x => x && x.site_id === o.site_id && num(x.real_domains) != null).sort((a, b) => S(b.checked_at).localeCompare(S(a.checked_at)))[0];
+    const vis = (o.vis || []).filter(x => x && x.site_id === o.site_id && num(x.mention_rate) != null).sort((a, b) => S(b.checked_at).localeCompare(S(a.checked_at)))[0];
+    const c = current(now); const T = tableOf(o.T, o.site_id, c.from, c.to);
+    let imp = null; if (T && T.ok) { imp = 0; for (const [p, e] of T.pages) if ((o.linked || new Set()).has(p)) imp += e.impressions; }
+    return { site_id: o.site_id, domain: o.domain, week: isoWeek(now), real_domains: snap ? num(snap.real_domains) : null, linked_pages_impressions: imp,
+      links_won: num(o.links_won), named_rate: vis ? num(vis.mention_rate) : null, created_at: now.toISOString() };
+  }
+  return { WINDOW, LAG, windows, current, won, isFinal, storedOf, requests, tables, read, merge, otherChanges, changedPages, scorecard, isoWeek, pathKey, NOTE };
+})();
+// ---- LBF: the link-building funnel per tactic (BL-B 2026-12-10, contract 3) ----
+// The engine's report and callback count the same stages, with the same names, as the app's linkFunnel() (app/shared/src/link-funnel.ts):
+// found -> qualified (not left out) -> pitch_ready (in the client's review queue: drafted, held for the client's edit, or a "do it yourself" to-do) -> contacted (prospect contacted
+// or later) -> replied -> won -> live (our own check found the link on the page, rel follow, no noindex). A later stage counts toward every
+// earlier one, so the numbers never grow from left to right. Tactic = the outreach row's type (redirect rows are fixes on our own site, not
+// a tactic). As in the app, a pitch held for the client's edit IS pitch_ready (the app lets the client edit, save and approve it); the
+// held count is reported apart ("why nothing went out"), and the stall alert counts approvable drafts, not this stage. Inlined by build_monitors.py (marker LB_FUNNEL in a block comment). Pure.
+const LBF = (() => {
+  const STAGES = ['found', 'qualified', 'pitch_ready', 'contacted', 'replied', 'won', 'live'];
+  const S = (v) => String(v == null ? '' : v);
+  const zero = () => ({ found: 0, qualified: 0, pitch_ready: 0, contacted: 0, replied: 0, won: 0, live: 0 });
+  const jp = (t) => { try { return JSON.parse(t || '{}') || {}; } catch (e) { return {}; } };
+  const key = (d, t) => S(d).toLowerCase() + '|' + S(t);
+  const follow = (rel) => !/\b(nofollow|ugc|sponsored)\b/i.test(S(rel));
+  /** rows: the site's outreach rows (stored merged with this run's); prospects: its prospect rows; ledger: its seo_backlinks rows */
+  function count(rows, prospects, ledger) {
+    const P = new Map((prospects || []).map(p => [key(p.prospect_domain, p.type), p]));
+    const live = new Set((ledger || []).filter(l => S(l.verify) === 'found' && follow(l.rel) && !(l.noindex === true || /^(true|1)$/i.test(S(l.noindex))) && !/^(lost|gone)$/i.test(S(l.status))).map(l => S(l.ref_domain).toLowerCase().replace(/^www\./, '')));
+    const by = {}; const total = zero(); const held = {}; const left = {}; let open = 0;
+    for (const o of rows || []) {
+      const type = S(o.type); if (!type || type === 'redirect') continue;
+      const st = S(o.status); const pr = P.get(key(o.prospect_domain, type)) || {}; const ps = S(pr.status);
+      const ck = jp(o.checks_json); const w = ck.won || {};
+      const won = ps === 'won' || (w.state === 'live' && !!w.won_at);
+      const replied = won || ps === 'replied';
+      const contacted = replied || ps === 'contacted' || !!S(pr.contacted_at) || ['contacted', 'replied', 'won', 'lost', 'done'].includes(st);   // FX-E: a to-do the client did (done) is a step taken, as in the app's linkFunnel
+      const ready = contacted || st === 'drafted' || st === 'needs_edit' || st === 'todo';
+      const qualified = ready || st !== 'not_fit';
+      const isLive = won && ((w.state === 'live' && follow(w.rel) && !w.noindex) || live.has(S(o.prospect_domain).toLowerCase().replace(/^www\./, '')));
+      if (st === 'drafted' && !contacted) open++;   // a draft not sent yet (a won row may still read drafted)
+      const c = by[type] || (by[type] = zero());
+      for (const [k, on] of [['found', true], ['qualified', qualified], ['pitch_ready', ready], ['contacted', contacted], ['replied', replied], ['won', won], ['live', isLive]]) if (on) { c[k]++; total[k]++; }
+      if (st === 'needs_edit') for (const h of S(o.fit_reason).replace(/^held for your edit:\s*/i, '').split(/;\s+/).filter(Boolean)) held[h] = (held[h] || 0) + 1;
+      if (st === 'not_fit') { const rc = S(o.reason_code) || 'other'; left[rc] = (left[rc] || 0) + 1; }
+    }
+    const statusN = (x) => (rows || []).filter(o => S(o.status) === x && S(o.type) !== 'redirect').length;
+    return { by, total, held, left, needs_edit: statusN('needs_edit'), needs_contact: statusN('needs_contact'), drafted: open, todo: statusN('todo') };
+  }
+  const top = (m) => Object.entries(m || {}).sort((a, b) => b[1] - a[1])[0] || null;
+  const LEFT_WORDS = { competitor: 'a competitor of yours', competitor_list: "a competitor's own list", government: 'a government site', platform: 'a platform page', off_topic: 'off your topics',
+    sells_links: 'it sells links or is a link farm', page_gone: 'the page is gone', homepage_only: 'only a homepage', job_board: 'a job listing', low_authority: 'too little authority', writer_skip: 'the writer saw no fit' };
+  /** one plain line: why no pitch can go out this week ('' when one can) */
+  function whyNothing(f, o) {
+    const x = f || {}; const opt = o || {};
+    if (opt.free_only) return 'This was a free check: pitches are only written in the weekly run.';
+    if ((x.drafted || 0) > 0) return '';
+    if ((x.needs_edit || 0) > 0) { const h = top(x.held); return 'Every pitch written waits for your edit (' + x.needs_edit + ' held' + (h ? '; most often: ' + String(h[0]).replace(/^needs you:\s*/i, 'fill in ') : '') + '). Open Link building to fix and approve them.'; }
+    if ((x.needs_contact || 0) > 0) return 'The sites worth a pitch have no e-mail address on their own site (' + x.needs_contact + '): use their contact forms in Link building.';
+    if ((x.total || {}).found && !(x.total || {}).qualified) { const l = top(x.left); return 'Every site found was left out' + (l ? ' (most often: ' + (LEFT_WORDS[l[0]] || l[0].replace(/_/g, ' ')) + ')' : '') + '.'; }
+    if ((x.todo || 0) > 0) return 'No e-mail pitch this week. ' + x.todo + ' listing step(s) wait for you to do yourself.';
+    return 'No site worth a pitch was found this week.';
+  }
+  return { STAGES, count, whyNothing };
+})();
 const plans = $('LB Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 const rows = (n) => { try { return $(n).all().map(i => i.json).filter(r => r && typeof r === 'object' && Object.keys(r).length && !r.error && !r.skip); } catch (e) { return []; } };
 const pair = (a, b) => { try { const R = $(a).all().map(i => i.json); const S = $(b).all().map(i => i.json || {}); return R.map((r, i) => ({ r, x: S[i] || {} })).filter(o => !o.r.skip); } catch (e) { return []; } };
@@ -3358,7 +3551,7 @@ for (const p of plans) {
   // links that appeared after tracking began (the first run records every existing link as first seen that day: no t0 for them; live 2026-10-11)
   const trackStart = myLedger.map(l => String(l.first_seen || '')).filter(Boolean).sort()[0] || '';
   const farms = LK.footprints(myLedger, { domain: p.domain, brands: p.brand_names || [] });   // link-farm pages (D3): no impact tracking, whatever an older ledger row says
-  const won = myLedger.filter(l => l.status !== 'lost' && l.kind === 'web' && l.link_type !== 'spam' && !farms.has(l.ref_domain) && l.to_url && l.first_seen && trackStart && new Date(l.first_seen).getTime() - new Date(trackStart).getTime() >= 7 * 864e5 && (now.getTime() - new Date(l.first_seen).getTime()) / 864e5 <= 200 && (l.verify === 'found' || Number(l.seo_value) >= 20));
+  const won = LBI.won(myLedger, { farms, now });   // R3-P4: the one rule, shared with LB Impact Requests (same filter as before)
   const lastPeriod = periods[periods.length - 1];
   // one reading: the page's own move before / after the date, minus what the site's OTHER pages did over the same weeks (CT.compare).
   // `exclude` keeps pages that changed inside the same window out of the control group, as the link reading always did.
@@ -3375,11 +3568,19 @@ for (const p of plans) {
       base_position: cmp.base_position, base_clicks: read ? pb.c : 0, position: cmp.position, clicks: read ? pa.c : 0, page_change: cmp.page_change, control_change: cmp.control_change,
       control_spread: cmp.control_spread, effect: cmp.effect, verdict: cmp.verdict, note: cmp.note, keyword: read ? (pa.q || pb.q || '') : '', updated_at: iso };
   };
+  // R3-P4 (item 9): the page's impressions, clicks and position in the 28 days before and after (Search Console by page, LB Impact Requests);
+  // "likely helped" only when impressions rose, nothing else reached the page in those weeks and the site's other pages rose less (LBI.read).
+  // The position reading above stays the fallback when Search Console has nothing, and then it can never say "likely helped" (LBI.merge).
+  const gscT = LBI.tables(pair('LB Impact Requests', 'GSC LB Impact Query'));
+  const pageChanges = contentLog.filter(r => r.site_id === sid && String(r.published_at || '').slice(0, 10) && String(r.published_url || '')).map(r => ({ t0: String(r.published_at).slice(0, 10), url: String(r.published_url) }));
   for (const l of won.slice(0, 30)) {
     const t0 = String(l.first_seen).slice(0, 10); const k = pathKey(l.to_url);
-    impact_rows.push(readChange({ kind: 'link', t0, target_url: l.to_url, ref_domain: l.ref_domain, from_url: l.from_url || '',
+    const pos = readChange({ kind: 'link', t0, target_url: l.to_url, ref_domain: l.ref_domain, from_url: l.from_url || '',
       exclude: (x, before) => won.some(w => pathKey(w.to_url) === x && String(w.first_seen).slice(0, 10) >= before),
-      joint: won.filter(w => w !== l && pathKey(w.to_url) === k && Math.abs(new Date(w.first_seen).getTime() - new Date(t0).getTime()) <= 28 * 864e5).length }));
+      joint: won.filter(w => w !== l && pathKey(w.to_url) === k && Math.abs(new Date(w.first_seen).getTime() - new Date(t0).getTime()) <= 28 * 864e5).length });
+    const imp = LBI.read({ site_id: sid, t0, target_url: l.to_url, now, T: gscT, other_changes: LBI.otherChanges({ t0, target_url: l.to_url, ref_domain: l.ref_domain, self: l, won, changes: pageChanges, now }),
+      exclude: LBI.changedPages({ t0, won, changes: pageChanges, now }) });
+    impact_rows.push({ ...LBI.merge(pos, imp, LBI.storedOf(impacts, sid, l)), rel: String(l.rel || '') });   // contract 11: the app labels the new link dofollow / nofollow
   }
   // ---- 5b. G12: what each PAGE CHANGE did for its page, read exactly the same way (seo_content_log dates, kind page_change) ----
   const changes = new Map();
@@ -3600,8 +3801,13 @@ for (const p of plans) {
   // while the writer got 2 jobs); a row re-queued in 6c is a job again
   const stillOld = (k) => requeued.has(k) || !(myOutreach.find(o => o.prospect_domain + '|' + o.type === k) || {}).sequence_json;
   const jobs = p.free_only ? [] : readyOrdered.filter(o => stillOld(o.prospect_domain + '|' + o.type)).slice(0, p.budget).map(({ rankv, ...o }) => o);
+  // R3-P4 (contract 12): this week's scorecard row: real referring sites (the latest backlink check), impressions of the pages real links point to
+  // (last 28 complete days), links won (the funnel's own won stage), the AI "Named" rate (the latest AI visibility run). Null = not measured yet.
+  const scFunnel = LBF.count(finalRows(), [...myProspects, ...prospect_rows], myLedger.filter(l => !junkWhy(l.ref_domain)));
+  const linkedPaths = new Set(myLedger.filter(l => l.status !== 'lost' && (l.kind || 'web') === 'web' && !['spam', 'scraper'].includes(String(l.link_type || '')) && !junkWhy(l.ref_domain) && !LK.isAutoReport(l.ref_domain, l) && l.to_url).map(l => pathKey(l.to_url)));
+  const scorecard_rows = [LBI.scorecard({ site_id: sid, domain: p.domain, now, snapshots: rows('Load Backlink Snapshots'), vis: rows('Load AI Visibility (LB)'), links_won: scFunnel.total.won, linked: linkedPaths, T: gscT })];
   out.push({ json: { site_id: sid, domain: p.domain, email: p.email, callback_url: p.callback_url, request_id: p.request_id, on_demand: p.on_demand, free_only: p.free_only, checked_at: iso,
-    outreach_rows, prospect_rows, listing_rows, impact_rows, jobs, fixes, regated, facts_key: fkNow,
+    outreach_rows, prospect_rows, listing_rows, impact_rows, scorecard_rows, jobs, fixes, regated, facts_key: fkNow,
     // BL-B (contract 3): what the report's funnel counts - every row of the site after this run's verdicts (the gates above ran on them), the
     // prospects' own statuses, and the referring sites our own check found live (rel follow, no noindex); LB Report puts the writer's rows on top
     funnel_base: { rows: finalRows().map(o => ({ prospect_domain: o.prospect_domain, type: o.type, status: o.status, reason_code: o.reason_code || '', fit_reason: String(o.fit_reason || '').slice(0, 300), checks_json: (() => { const c = jlq(o.checks_json, {}); return JSON.stringify({ won: c.won || undefined, todo: c.todo || undefined }); })(), page_url: o.page_url || '' })),
