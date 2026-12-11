@@ -7,19 +7,12 @@
 //    countdown; a request with no e-mail is answered by a reply on Bluesky that the person copies and posts by hand.
 import { profileLocationProblems } from './profile';
 import type { ProfileRow } from './tables';
+import { relLabel } from './rel-label';
 
 // ---------------- contract 11: the dofollow label ----------------
-// P4 owns `relLabel` in app/shared (round-3 contract 11). This is the identical minimal helper, kept here until the packages merge: the
-// same input and the same five answers. A listing's typical link kind as the engine stores it ('followed', 'none', 'website') is read too.
-export type RelLabel = 'dofollow' | 'nofollow' | 'ugc' | 'sponsored' | 'not checked';
-export function relLabel(rel: string | null | undefined): RelLabel {
-  const r = String(rel ?? '').toLowerCase();
-  if (/\bsponsored\b/.test(r)) return 'sponsored';
-  if (/\bugc\b/.test(r)) return 'ugc';
-  if (/\bnofollow\b/.test(r)) return 'nofollow';
-  if (/^(follow|followed|dofollow|website)$/.test(r.trim()) || /\bdofollow\b/.test(r)) return 'dofollow';
-  return 'not checked';
-}
+// P4's relLabel (rel-label.ts) on every brand profile. A listing stores the platform's usual link kind; 'website' (a website field on the
+// profile, a normal link) reads as followed.
+const listingRel = (rel: string): string => (String(rel ?? '').toLowerCase().trim() === 'website' ? 'followed' : rel);
 
 // ---------------- brand links ----------------
 /** The brand link profiles (engine `_listings.js`, cat 'brand'). A row stored before the category moved still counts by its id. */
@@ -30,7 +23,7 @@ export const BRAND_LINKS_WHY = 'Profiles of your business on platforms people an
 
 /** How the link of one listing reads: the link our check saw when it is linked, else the platform's usual kind ("usually nofollow"). */
 export function listingRelText(l: { status: string; rel: string }): string {
-  const lab = relLabel(l.rel);
+  const lab = relLabel(listingRel(l.rel));
   if (l.status === 'linked') return lab === 'not checked' ? 'link not checked' : lab;
   if (String(l.rel ?? '').toLowerCase() === 'none') return 'usually no link';
   return lab === 'not checked' ? '' : `usually ${lab}`;

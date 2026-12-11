@@ -886,7 +886,9 @@ export const mailboxPatchSchema = patchOf(mailboxSchema).extend({ password: z.st
 export const mailboxOauthStartSchema = z.object({ provider: z.enum(['gmail_oauth', 'ms_graph']), label: z.string().trim().max(60).default('') });
 export const linkSettingsSchema = z.object({ mode: z.enum(['approve', 'auto']).optional(), mailboxId: z.string().uuid().nullable().optional(), autoDailyMax: z.number().int().min(1).max(30).optional(),
   /** R3-P5 (item 7): the topics journalist requests are matched to (empty = from the website's services and market) */
-  pressTopics: z.array(z.string().trim().max(40)).max(8).optional() });
+  pressTopics: z.array(z.string().trim().max(40)).max(8).optional(),
+  /** R3-P4 (item 10): the exact-keyword anchor limit, percent of linking sites */
+  anchorKeywordLimit: z.number().int().min(1).max(50).optional() });
 const stepSchema = z.object({ step: z.number().int().min(0).max(2), waitDays: z.number().int().min(0).max(30), subject: z.string().max(140).default(''), body: z.string().min(1).max(6000),
   subjectAlt: z.string().max(140).optional(), variant: z.enum(['A', 'B']).optional() });   // L7: the other subject style, and which one this pitch carries
 export const approveSchema = z.object({ prospectDomain: z.string().trim().min(3).max(200), type: z.string().trim().min(2).max(30), toEmail: z.string().trim().toLowerCase().email().max(200),

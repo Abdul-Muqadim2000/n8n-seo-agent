@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ArrowRight, BadgeCheck, BarChart3, ClipboardList, CornerDownRight, ExternalLink as ExternalIcon, Undo2 } from 'lucide-react';
-import { BRAND_LINKS_TITLE, BRAND_LINKS_WHY, isBrandLink, listingRelText, PROFILE_FIRST, profileUrlProblem, type LinkBuildingData, type RedirectToAdd } from '@seo/shared';
+import { BRAND_LINKS_TITLE, BRAND_LINKS_WHY, impactLines, isBrandLink, listingRelText, PROFILE_FIRST, profileUrlProblem, type LinkBuildingData, type RedirectToAdd } from '@seo/shared';
 import { errorMessage, toastError } from '@/lib/api';
 import { useListingStatus } from '@/lib/queries';
 import { fmtDate } from '@/lib/utils';
@@ -16,7 +16,7 @@ import { Dialog } from '@/components/ui/overlay';
 import { CopyButton, ExternalLink } from '@/components/ui/misc';
 import { Link } from 'react-router';
 import { paths } from '@/lib/paths';
-import { Chips, Panel, useSitePage } from '../kit';
+import { Chips, Panel, RelBadge, useSitePage } from '../kit';
 import { urlPath } from '../format';
 import { verdictOf } from './common';
 
@@ -198,7 +198,7 @@ function ListingRow({ l, brand }: { l: Listing; brand?: boolean }) {
         <>
           {st.tone === 'neutral' ? <Badge>{st.label}</Badge> : <StatusBadge tone={st.tone}>{st.label}</StatusBadge>}
           {l.category && <Badge className="h-5 px-1.5 font-normal">{l.category}</Badge>}
-          {rel && <Badge className="h-5 px-1.5 font-normal">{rel}</Badge>}
+          {l.status === 'linked' ? <RelBadge rel={l.rel} /> : rel && <Badge className="h-5 px-1.5 font-normal">{rel}</Badge>}
         </>
       }
       title={l.profileUrl ? <ExternalLink href={l.profileUrl}>{l.name}</ExternalLink> : l.name}
@@ -348,7 +348,7 @@ export function Impact({ d }: { d: LinkBuildingData }) {
         title="What your new links did"
         icon={<BarChart3 />}
         description={d.impact.length ? `${d.impact.length} new ${d.impact.length === 1 ? 'link' : 'links'} followed in Search Console: links that appeared since we started watching, whoever placed them. A link from a pitch counts under Links won.` : 'The position of the page each new link points to'}
-        info="From the day our check first found the link live, we compare the page's Search Console position with your other pages that got no new link (the control), at 6, 10 and 16 weeks. Site-wide swings and Google updates cancel out. We say &quot;likely helped&quot;, never &quot;caused&quot;: rankings have many causes."
+        info="From the day our check first found the link live, we compare the page's Search Console impressions, clicks and position in the 28 days before and the 28 days after. We say &quot;likely helped&quot; only when impressions rose, no other new link or page change reached the page in those weeks, and your other pages did not rise as much. Never &quot;caused&quot;: rankings have many causes."
         flush
       >
         {d.impact.length ? (
@@ -365,6 +365,7 @@ export function Impact({ d }: { d: LinkBuildingData }) {
                   meta={
                     <>
                       {v.tone === 'neutral' ? <Badge>{v.label}</Badge> : <StatusBadge tone={v.tone}>{v.label}</StatusBadge>}
+                      <RelBadge rel={r.rel} />
                       <span className="text-xs text-ink-3">
                         {r.weeks} {r.weeks === 1 ? 'week' : 'weeks'} since {fmtDate(r.t0)}
                       </span>
@@ -377,11 +378,18 @@ export function Impact({ d }: { d: LinkBuildingData }) {
                   }
                   description={
                     <span className="block space-y-0.5">
-                      <span className="block">
-                        Position {pos(r.basePosition)} to {pos(r.position)}
-                        {r.keyword ? ` for "${r.keyword}"` : ''}
-                        {places(r.effect) ? ` · ${places(r.effect)} beyond your other pages` : ''}
-                      </span>
+                      {r.basis === 'search_console' ? (
+                        <span className="block tabular">
+                          {impactLines(r).map((x) => `${x.label} ${x.before} before, ${x.after} after`).join(' · ')}
+                          {r.windowDays ? '' : ' (the 28 days after are not over yet)'}
+                        </span>
+                      ) : (
+                        <span className="block">
+                          Position {pos(r.basePosition)} to {pos(r.position)}
+                          {r.keyword ? ` for "${r.keyword}"` : ''}
+                          {places(r.effect) ? ` · ${places(r.effect)} beyond your other pages` : ''}
+                        </span>
+                      )}
                       {r.note && <span className="block [overflow-wrap:anywhere]">{r.note}</span>}
                     </span>
                   }

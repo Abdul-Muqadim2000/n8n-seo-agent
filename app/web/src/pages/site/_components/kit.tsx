@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { ArrowRight, Bot, ChevronDown, CircleCheck, CircleMinus, CircleX, FileSearch, Gauge, Link2, ListChecks, PenSquare, Search, TrendingUp, Wrench } from 'lucide-react';
-import { MODES, type ModeId, type Priority } from '@seo/shared';
+import { MODES, REL_LABEL_HELP, relLabel, type ModeId, type Priority } from '@seo/shared';
 import { runCost } from '@/lib/prices';
 import { quoteLabel } from '@/lib/credits';
 import { useOrgCtx, useSiteCtx } from '@/lib/context';
@@ -365,4 +365,14 @@ export function ToolButton({ mode, prefill, children, variant = 'secondary', siz
 /** Small neutral pill for kinds / types / sources. */
 export function Kind({ children, className }: { children: ReactNode; className?: string }) {
   return <Badge className={cn('h-5 px-1.5 font-normal', className)}>{children}</Badge>;
+}
+
+/** R3-P4 (contract 11): the one dofollow / nofollow label of a link row (shared relLabel), with its plain meaning on hover. */
+export function RelBadge({ rel, className }: { rel: string | boolean | null | undefined; className?: string }) {
+  const l = relLabel(rel);
+  return (
+    <span title={REL_LABEL_HELP[l]} className={className}>
+      <Kind className={l === 'not checked' ? 'text-ink-3' : undefined}>{l}</Kind>
+    </span>
+  );
 }

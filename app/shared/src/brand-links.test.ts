@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  brandCopyOf, cleanPressTopics, deadlineInfo, expertAlertOf, isBrandLink, listingRelText, openExpertRequests, profileRowProblems, profileUrlProblem, relLabel, replyByOf,
+  brandCopyOf, cleanPressTopics, deadlineInfo, expertAlertOf, isBrandLink, listingRelText, openExpertRequests, profileRowProblems, profileUrlProblem, replyByOf,
 } from './brand-links';
 import { alertSourceLabel } from './alerts';
+import { relLabel } from './rel-label';
 import { LINK_KINDS } from './backlinks';
 import { profileFields } from './schemas';
 
@@ -18,6 +19,7 @@ describe('brand links', () => {
     expect(listingRelText({ status: 'linked', rel: 'nofollow' })).toBe('nofollow');
     expect(listingRelText({ status: 'missing', rel: 'followed' })).toBe('usually dofollow');
     expect(listingRelText({ status: 'missing', rel: 'none' })).toBe('usually no link');
+    expect(listingRelText({ status: 'missing', rel: 'website' })).toBe('usually dofollow');
   });
   it('counts the moved profiles as brand links by category or id', () => {
     expect(isBrandLink({ id: 'github', category: 'brand' })).toBe(true);

@@ -17,7 +17,7 @@ import { Callout, EmptyState } from '@/components/ui/feedback';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/field';
 import { ExternalLink } from '@/components/ui/misc';
 import { Dialog } from '@/components/ui/overlay';
-import { Kind, SectionHeading, useSitePage } from '../kit';
+import { Kind, RelBadge, SectionHeading, useSitePage } from '../kit';
 import { urlPath } from '../format';
 import { anchorLabel, ANCHOR_INFO, CONTACT_KIND, sendingMailbox, typeIcon, typeLabel, windowText, words } from './common';
 
@@ -212,6 +212,7 @@ function DraftCard({ x, d, onOpen }: { x: OutreachDraft; d: LinkBuildingData; on
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             <Kind>{typeLabel(x.type)}</Kind>
+            {x.rel && <RelBadge rel={x.rel} />}
             {x.score > 0 && (
               <Badge tone="accent" className="gap-1.5">
                 score {Math.round(x.score)}
