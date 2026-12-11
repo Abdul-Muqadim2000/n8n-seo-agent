@@ -45,6 +45,8 @@ def src(p):   # a Code node source with the shared snippets inlined
     s = s.replace('/*__MONITOR_SITES__*/', rd('code/_monitor_sites.js')).replace('/*__REPORT_KIT__*/', rd('code/_report_kit.js')).replace('/*__AI_STATS__*/', rd('code/_ai_stats.js'))
     s = s.replace('/*__SITE_TIME__*/', site_time_src())   # 2026-10-19 (SCHEDULING_KEYWORDS_PLAN.md §4.8): the website's calendar and the cycle run (ST), inside _monitor_sites.js or on its own
     s = s.replace('/*__JOB_TITLE__*/', rd('code/_job_title.js').rstrip('\n')).replace('/*__LB_VOICE__*/', rd('code/_lb_voice.js').rstrip('\n')).replace('/*__LB_FUNNEL__*/', rd('code/_lb_funnel.js').rstrip('\n'))   # BL-B (2026-12-10): the Link Builder's facts + signature ({{sender}} slot), after JOBT   # section 189 (F-29): a placeholder job title is never printed
+    s = s.replace('/*__LINK_ASSETS__*/', rd('code/_link_assets.js').rstrip('\n'))
+    s = s.replace('/*__KI__*/', rd('code/_ki.js').rstrip('\n'))   # R3-P6: the keyword intelligence kit (its read gate KI.readable) in the Link Assets plan only   # R3-P6 (2026-12-11, items 6 and 8): the link assets kit (LA): the Link Assets workflow and LB Writer Input only, never main
     s = s.replace('/*__LB_IMPACT__*/', rd('code/_lb_impact.js').rstrip('\n')).replace('/*__BL_ANCHOR__*/', rd('code/_bl_anchor.js').rstrip('\n'))   # R3-P4 (2026-12-11): link -> impressions + weekly scorecard (LBI, Link Builder only); anchor mix (BLA, Backlink Monitor only); never in main
     s = s.replace('/*__LB_DIR__*/', rd('code/_lb_directory.js').rstrip('\n')).replace('/*__LB_LOST__*/', rd('code/_lb_lost.js').rstrip('\n'))   # R3-P1 (2026-12-11): lost links + dead-link pitches (LBL), Link Builder only   # R2-E1 (2026-12-11): Link Builder-only rules (junk keys R-15, directory evidence contract 7, unproven asset ideas contract 6); never in main (contract 5)
     s = s.replace('/*__LB_BRAND__*/', rd('code/_lb_brand.js').rstrip('\n'))   # R3-P5 (2026-12-11, items 7 + 11): brand links, the business-profile gate, journalist request deadlines and topics (LBB); Link Builder only, never in main
@@ -1137,12 +1139,92 @@ _gov195 = re.findall(r"/\(\^\|\\\.\)\S*?\$/", re.search(r"const fitGovHost = .*\
 assert len(_gov195) == 4 and all(_g in rd('code/_outreach_kit.js') for _g in _gov195), '195: OK.isGov is not the fit gate government list: ' + repr([_g for _g in _gov195 if _g not in rd('code/_outreach_kit.js')])
 print('CR17-E (section 195): won = contacted + our own reading + a clean page (LK.wonCheck in Prospect Rows, LB Assemble, LB Page Requests, Reply Classify Input); one verdict per website with reason codes; inventory targets without redirects; real link text; one government list')
 assert "rowsOf('Load Index Pages (LB)')" in src('LB_Plan.js') and 'LK.wonCheck(' in src('Prospect_Rows.js') and 'LK.wonCheck(' in src('LB_Assemble.js'), '195: the won rule / the inventory read is not wired'
+# ---- R3-P6 (backlinks round 3, 2026-12-11, items 6 and 8; contract 10): the Link Builder and the month's link assets ----
+# (a) After its run the Link Builder starts SEO Agent - Link Assets (SEOagentLinkAst1) once per website it ran for (fire and forget, never with
+#     the cycle fields: the assets run keeps its own ledger row `schedule:link_assets`); the assets run decides itself whether the month is due,
+#     so a weekly start costs nothing on the weeks between. A free-only run starts nothing (the assets run calls Claude).
+# (b) A pitch of type data_report / tool (made through contract 9) quotes the site's approved, published asset: one scoped read of
+#     seo_data_reports, spliced in front of the AI ranking kill switch (RC-7 keeps that switch the last read before LB Plan).
+from ladder_common import DATA_REPORTS_TABLE, DATA_REPORTS_COLS
+L.node('Load Data Reports (LB)', DT_TYPE, DT_VERSION, dt_get_all_where_params(DATA_REPORTS_TABLE, [SITE_EQ]), at(15, 5), **LOAD)
+_feeds_kill = [a for a, outs in L.C.items() for lst in (outs.get('main') or []) for t in (lst or []) if t['node'] == 'Load AIR Kill (LB)']
+assert len(_feeds_kill) == 1, 'R3-P6: one node must feed Load AIR Kill (LB): ' + repr(_feeds_kill)
+for _lst in L.C[_feeds_kill[0]]['main']:
+    for _t in _lst:
+        if _t['node'] == 'Load AIR Kill (LB)': _t['node'] = 'Load Data Reports (LB)'
+L.link('Load Data Reports (LB)', 'Load AIR Kill (LB)')
+L.code('Link Assets Starts', "// R3-P6: one start of SEO Agent - Link Assets per website this run covered (not for a free-only run). Only the fields it reads: never the\n"
+       "// cycle fields (the assets run has its own ledger row) and never a parent run id (this run settles its own money).\n"
+       "const plans = $('LB Plan').all().map(i => i.json).filter(p => p && !p.nothing_to_do && p.site_id && !p.free_only);\n"
+       "return plans.map(p => ({ json: { domain: p.domain, site_id: p.site_id, trigger: 'link_builder', request_id: 'lb-assets-' + String($execution.id) } }));\n", at(50, 3))
+L.node('Start Link Assets', 'n8n-nodes-base.executeWorkflow', 1.2, {'source': 'database', 'workflowId': {'__rl': True, 'mode': 'id', 'value': 'SEOagentLinkAst1'}, 'mode': 'each', 'options': {'waitForSubWorkflow': False}}, at(51, 3), onError='continueRegularOutput')
+L.link('LB Report', 'Link Assets Starts'); L.link('Link Assets Starts', 'Start Link Assets')
+assert "LA.assetFor(" in src('LB_Writer_Input.js') and "$('Load Data Reports (LB)')" in src('LB_Writer_Input.js'), 'R3-P6: LB Writer Input does not read the link assets'
+assert "j.asset" in rd('prompts/link_outreach.txt') and '- data_report:' in rd('prompts/link_outreach.txt') and '- tool:' in rd('prompts/link_outreach.txt'), 'R3-P6: the outreach writer has no angle for data_report / tool pitches'
 L.sticky(f"""## SEO Agent — Link Builder (v4.13, LINK_BUILDER_SPEC.md)
 **Once a week in each website's own cycle** (job 7: after the Backlink Monitor and AI Growth; *Manual Run* {CYCLE_ENTRY}) and on demand (*Manual Run* `{{{{ domain | site_id, free_only?, callback_url?, request_id? }}}}`, started by **SEO Agent — Link Builder API** `POST /webhook/seo-link-builder`). Per site with `link_builder` on (`{MONITORS_TABLE}`, default on).
 **New opportunities** (free): journalist requests (#journorequest on Bluesky, matched to the topics), **journalist digests** (HARO / Source of Sources, read from the customer's own mailbox by the web app and written here as `digest` prospects — nothing arrives until a mailbox is connected), **podcast shows that take guests** (monthly: a free podcast directory → the show's RSS feed → the show's own website; pitched only when it is on topic, still publishing, says it takes guests and has a contact on its own domain), resource pages (web search), dead links on resource / list pages, our old URLs from the Wayback Machine that now 404 (redirects), the listings checklist (own and competitors' pages, member lists, guessed profiles); monthly **competitors' broken backlinks** and their **most-linked pages** (DataForSEO, ≈ $0.07 + ≈ $0.02 a competitor) — the second gives the **linkable-asset ideas** (data study / free tool / template / definitive guide), each tied to the competitor pages that prove it and the referring domains they hold, and never a promise of links. **Every prospect** (also the Backlink Monitor's and AI Growth's) qualified (gone / blocked / sells links / language / already linking), with the evidence to quote, up to 3 contacts, the recipient's country, **our page and the link text** (topic match × position band × links needed, paced). **Outreach Sequence Writer** (Claude): ≤ 10 sequences a week (first e-mail + 2 follow-ups; journalists: 1), then the **draft gate** (*LB Draft QA*, L2): claims against the facts on file, no bracket left to fill, the address on their own domain, a real quote from their page, one link to the page we chose on the canonical host, length and one clear ask, the words we never use, the business name as the site model has it — a draft that fails is held as `needs_edit` with its reasons. **Two subjects a batch** (L7): the writer gives every sequence a second subject in the other style, the drafts take the two in turn (A, B, A, B …) and the app shows the reply rate per style — with **no verdict under 30 first e-mails per variant**. Nothing is sent here: the **web app** sends from the customer's own mailbox after approval.
 Rows: `{LINK_OUTREACH_TABLE}`, `{PROSPECT_TABLE}` (new kinds), `{LISTINGS_TABLE}`, `{LINK_IMPACT_TABLE}` (what each won link did, vs the site's other pages), `{CACHE_TABLE}` linkbld:; report + callback `link_builder`.
 **The week as a PDF** (L3): *LB Doc* writes the whole week as one printable document — what to do this week, every opportunity with its qualification, the contacts found on the prospects' own domains, our page and the link text per prospect, each drafted sequence with its status (a held one with the reasons), the listings checklist, the redirects, what the links and the page changes did, and where every figure came from — and *Render PDF LB* turns it into a PDF through Gotenberg: attached to the e-mail and carried in the callback, so the app offers it like the other reports' PDFs. A renderer failure never fails the run (the HTML document goes out instead).""", [-40, -420], 1100, 320, 6)
 L.write('SEO_Agent_Link_Builder.json')
+
+# =============================================================================
+# 5a. LINK ASSETS (R3-P6, backlinks round 3, 2026-12-11, items 6 and 8): the month's DATA REPORT from the website's own stored data and its
+#     FREE TOOL PLAN, as drafts a person reviews and approves in the app. Started by the Link Builder after each run (one item per website) or
+#     by hand ({ domain | site_id, force? }). At most two Claude Sonnet calls and three DataForSEO Backlinks reads (20 rows) a website a month.
+# =============================================================================
+from ladder_common import DATA_REPORTS_TABLE, DATA_REPORTS_COLS, KI_KW_TABLE
+LAS = WF('SEOagentLinkAst1', 'SEO Agent — Link Assets', 'linkast', 1800)
+LAS.node('Manual Run', 'n8n-nodes-base.executeWorkflowTrigger', 1.2, {'inputSource': 'passthrough'}, at(0, 1))
+LAS.ensure('Ensure Data Reports Table', DATA_REPORTS_TABLE, DATA_REPORTS_COLS, at(1, 0))
+_las_loads = [('Load Sites', SITES_TABLE, None), ('Load Monitors', MONITORS_TABLE, None), ('Load Profiles', PROFILE_TABLE, None), ('Load KI Competitors (Mon)', KI_COMP_TABLE, None),
+              ('Load AI Answers (LA)', AI_ANSWERS_TABLE, [SITE_EQ, ('checked_at', 'gte', SINCE(31))]), ('Load AI Prompts (LA)', AI_PROMPTS_TABLE, [SITE_EQ]),
+              ('Load Query History (LA)', QUERY_TABLE, [SITE_EQ, ('period_end', 'gte', SINCE(100))]), ('Load KI Keywords (LA)', KI_KW_TABLE, [SITE_EQ]),
+              ('Load Link Outreach (LA)', LINK_OUTREACH_TABLE, [SITE_EQ]), ('Load Link Prospects (LA)', PROSPECT_TABLE, [SITE_EQ]), ('Load Data Reports', DATA_REPORTS_TABLE, [SITE_EQ]), ('Load KI Kill (LA)', CACHE_TABLE, [('key', 'eq', 'ki:kill')])]
+for i, (nm, t, w) in enumerate(_las_loads):
+    if w is None: LAS.load(nm, t, at(2 + i, 1))
+    else: LAS.node(nm, DT_TYPE, DT_VERSION, dt_get_all_where_params(t, w), at(2 + i, 1), **LOAD)
+LAS.code('Assets Plan', 'LA_Plan.js', at(15, 1)); LAS.iff('Any Assets?', '{{ !$json.nothing_to_do }}', at(16, 1)); LAS.node('Nothing To Do (LA)', 'n8n-nodes-base.noOp', 1, {}, at(17, 2))
+LAS.code('Tool Link Requests', 'LA_Tool_Requests.js', at(17, 0)); LAS.iff('Any Tool DFS?', '{{ !$json.skip }}', at(18, 0)); LAS.dfs_http('Run Tool Links DFS', at(19, -1), timeout=90000)
+LAS.code('Report Writer Input', 'LA_Writer_Input.js', at(21, 0)); LAS.iff('Any Report Writing?', '{{ !$json.skip }}', at(22, 0))
+LAS.agent('Data Report Writer', 'data_report.txt', {'type': 'object', 'properties': {'title': {'type': 'string'}, 'page_markdown': {'type': 'string'}, 'press_summary': {'type': 'string'},
+    'pitch_angles': {'type': 'array', 'items': {'type': 'object', 'properties': {'figure': {'type': 'string'}, 'hook': {'type': 'string'}}, 'required': ['figure', 'hook']}}},
+    'required': ['title', 'page_markdown', 'press_summary', 'pitch_angles']}, at(23, -1))
+LAS.code('Tool Writer Input', 'LA_Tool_Input.js', at(25, 0)); LAS.iff('Any Tool Writing?', '{{ !$json.skip }}', at(26, 0))
+LAS.agent('Tool Plan Writer', 'tool_plan.txt', {'type': 'object', 'properties': {'tool_name': {'type': 'string'}, 'h1': {'type': 'string'}, 'intro': {'type': 'string'},
+    'outline': {'type': 'array', 'items': {'type': 'object', 'properties': {'heading': {'type': 'string'}, 'points': ARR}, 'required': ['heading', 'points']}},
+    'inputs': {'type': 'array', 'items': {'type': 'object', 'properties': {'label': {'type': 'string'}, 'kind': {'type': 'string'}}, 'required': ['label']}},
+    'assumptions': {'type': 'array', 'items': {'type': 'object', 'properties': {'label': {'type': 'string'}, 'bracket': {'type': 'string'}}, 'required': ['label', 'bracket']}},
+    'code_html': {'type': 'string'}}, 'required': ['tool_name', 'h1', 'intro', 'outline', 'inputs', 'assumptions', 'code_html']}, at(27, -1))
+LAS.code('Assets Rows', 'LA_Rows.js', at(29, 0))
+LAS.code('Data Report Rows', '// R3-P6: the month\'s link asset rows (seo_data_reports, upsert by key), exact columns; the app\'s own columns (approved_at, approved_by,\n'
+         '// published_url, cms_json) are never written here, so a re-run of a draft never touches a person\'s decision.\n'
+         'const COLS = ' + json.dumps([c for c, _ in DATA_REPORTS_COLS if c not in ('approved_at', 'approved_by', 'published_url', 'cms_json')]) + ";\n"
+         "const rows = $('Assets Rows').all().flatMap(i => i.json.report_rows || []).filter(r => String(r.key ?? '').trim() !== '' && String(r.site_id ?? '').trim() !== '')"
+         ".map(r => Object.fromEntries(COLS.map(c => [c, r[c] === undefined ? null : r[c]])));\nreturn rows.length ? rows.map(j => ({ json: j })) : [{ json: { skip: true } }];\n", at(30, 0))
+LAS.iff('Any Data Report Rows?', '{{ !$json.skip }}', at(31, 0))
+LAS.node('Save Data Reports', DT_TYPE, DT_VERSION, dt_upsert_params(DATA_REPORTS_TABLE, DATA_REPORTS_COLS, 'key'), at(32, -1), onError='continueRegularOutput')
+LAS.code('Assets Report', "// R3-P6: what this run wrote, one line per website and kind (the app reads the rows themselves).\n"
+         "const a = (() => { try { return $('Assets Rows').first().json || {}; } catch (e) { return {}; } })();\nreturn [{ json: { summary: a.summary || [], rows: (a.report_rows || []).length } }];\n", at(34, 0))
+LAS.chain('Manual Run', 'Ensure Data Reports Table', *[l[0] for l in _las_loads], 'Assets Plan', 'Any Assets?')
+LAS.link('Any Assets?', 'Tool Link Requests', 0); LAS.link('Any Assets?', 'Nothing To Do (LA)', 1)
+def _las_step(code, iff, mid, nxt): LAS.link(code, iff); LAS.link(iff, mid, 0); LAS.link(iff, nxt, 1); LAS.link(mid, nxt)
+_las_step('Tool Link Requests', 'Any Tool DFS?', 'Run Tool Links DFS', 'Report Writer Input')
+_las_step('Report Writer Input', 'Any Report Writing?', 'Data Report Writer', 'Tool Writer Input')
+_las_step('Tool Writer Input', 'Any Tool Writing?', 'Tool Plan Writer', 'Assets Rows')
+LAS.link('Assets Rows', 'Data Report Rows')
+_las_step('Data Report Rows', 'Any Data Report Rows?', 'Save Data Reports', 'Assets Report')
+LAS.run_ledger('link_assets', 'LA', 'Assets Plan', ['Assets Report'], at(16, 4), measured='!Run Tool Links DFS Answers')
+LAS.in200_gate('Run Tool Links DFS', "the sites that link to the pages ranking for the free tool's search", 'page')
+assert not any(n['type'] == 'n8n-nodes-base.scheduleTrigger' for n in LAS.N), 'R3-P6: the link assets run is started by the Link Builder or by hand, never by a schedule'
+assert '[[' in rd('prompts/data_report.txt') and '{{ $json.figures_text }}' in rd('prompts/data_report.txt'), 'R3-P6: the report writer must write figure ids, never numbers'
+assert 'LA.reportGate(' in src('LA_Rows.js') and 'LA.toolGate(' in src('LA_Rows.js') and 'const CL = (() => {' in src('LA_Rows.js'), 'R3-P6: the drafts are not gated'
+LAS.sticky(f"""## SEO Agent — Link Assets (R3-P6, backlinks round 3, items 6 and 8)
+Started by **SEO Agent — Link Builder** after its run (one item per website; never with the cycle fields) or by hand (*Manual Run* `{{{{ domain | site_id, force? }}}}`). Per website, once a month (a row of `{DATA_REPORTS_TABLE}` for this month = done; `force` redoes only a draft or a skip):
+**Data report** (item 6): five datasets from the site's OWN stored data, with sample sizes and method (*Assets Plan*, `LA.datasets`): how often each AI assistant names the business (buyer questions, Wilson ranges), who the answers name (other providers anonymised as Provider A-E), which question themes get a named provider, Search Console impressions per weekly reading, how buyers phrase their searches. Too little data = the month is skipped with a plain reason. **Data Report Writer** (Claude Sonnet) writes the page, the press summary and pitch lines with figure ids `[[F3]]` only; *Assets Rows* fills the real numbers in and holds the draft (`needs_edit`) on any other digit, a named competitor, a claim the facts do not carry (CL) or no pitch line quoting one number.
+**Free tool plan** (item 8): one search with tool intent from keyword research (volume x fit), its ranking pages (tool pages first, max 3) and who links to them (**Run Tool Links DFS**: DataForSEO Backlinks, dofollow, 20 rows, about $0.06 a website a month), plus resource pages Link building knows; **Tool Plan Writer** drafts the outline and ONE single-file calculator whose every rate is a [bracketed] value; a rate typed in the code holds it. One open plan per website, never a series.
+Nothing is published or sent: the app shows each row for review; approval, CMS draft and pitches (type data_report / tool, contract 9) happen there.""", at(0, -3), 900, 420)
+LAS.write('SEO_Agent_Link_Assets.json')
 
 # =============================================================================
 # 5b. LINK BUILDER API (v4.13): the web app's "Find opportunities now" — answered at once (202), the Link Builder starts as its own

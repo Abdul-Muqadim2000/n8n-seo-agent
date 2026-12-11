@@ -530,6 +530,8 @@ export const TABLES = {
   linkImpact: 'seo_link_impact',
   /** R3-P4 (contract 12): one row per site and ISO week, written by the Link Builder (backlink-scorecard.ts) */
   backlinkScorecard: 'seo_backlink_scorecard',
+  /** R3-P6 (items 6 and 8): the monthly data report and free tool plan per website (written by the Link Assets workflow; the app writes approval, address and CMS draft) */
+  dataReports: 'seo_data_reports',
   /** the engine's key/value store; the app reads its `cost:*` rows (the rolling per-mode figures the engine reserves, R100) and the
    * `ai_brands:<site_id>` rows (the names AI uses for other companies, for the cadence mirror's fit gate) */
   cache: 'seo_cache',

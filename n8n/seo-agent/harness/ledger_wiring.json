@@ -1055,6 +1055,129 @@
    ],
    "settle_from_ends": []
   },
+  "SEO Agent \u2014 Link Assets": {
+   "ai_calls": [
+    {
+     "after": [
+      "Tool Writer Input"
+     ],
+     "branch": 0,
+     "count_answer": "Count Answer (Data Report Writer)",
+     "count_per_item": true,
+     "count_prompt": "Count Prompt (Data Report Writer)",
+     "count_resume": "After Count (Data Report Writer)",
+     "count_rounds": 0,
+     "count_set": "Prompt For Count (Data Report Writer)",
+     "effort": "low",
+     "fields": [
+      "brand",
+      "business_type",
+      "country",
+      "datasets_text",
+      "domain",
+      "figures_text",
+      "month_label"
+     ],
+     "from": [],
+     "input": "Any Report Writing?",
+     "max_tokens": 128000,
+     "model": "claude-sonnet-5-5",
+     "model_node": "Claude \u2014 Data Report Writer",
+     "node": "Data Report Writer",
+     "ref": "$('Any Report Writing?').item.json",
+     "streaming": true,
+     "template_chars": 2347,
+     "think_model": "seen"
+    },
+    {
+     "after": [
+      "Assets Rows"
+     ],
+     "branch": 0,
+     "count_answer": "Count Answer (Tool Plan Writer)",
+     "count_per_item": true,
+     "count_prompt": "Count Prompt (Tool Plan Writer)",
+     "count_resume": "After Count (Tool Plan Writer)",
+     "count_rounds": 0,
+     "count_set": "Prompt For Count (Tool Plan Writer)",
+     "effort": "low",
+     "fields": [
+      "brand",
+      "business_type",
+      "country",
+      "domain",
+      "keyword",
+      "service",
+      "volume"
+     ],
+     "from": [],
+     "input": "Any Tool Writing?",
+     "max_tokens": 128000,
+     "model": "claude-sonnet-5-5",
+     "model_node": "Claude \u2014 Tool Plan Writer",
+     "node": "Tool Plan Writer",
+     "ref": "$('Any Tool Writing?').item.json",
+     "streaming": true,
+     "template_chars": 2297,
+     "think_model": "seen"
+    }
+   ],
+   "ai_nodes": [
+    "Data Report Writer",
+    "Tool Plan Writer"
+   ],
+   "alert_retry": {
+    "from": "Settle Run Ledger (LA)",
+    "gate": "Any Alert Retry (LA)?",
+    "load": "Load Open Alerts (LA)",
+    "plan": "Alert Retry Plan (LA)",
+    "post": "Post Alert Retry (LA)",
+    "result": "Alert Retry Result (LA)",
+    "save": "Save Alert Retry (LA)",
+    "table": "seo_ops_alerts"
+   },
+   "balance": "DFS Balance (LA)",
+   "balance_end": "DFS Balance End (LA)",
+   "catchup_records": "",
+   "cost_cal": "Load Cost Factors (LA)",
+   "est": {
+    "ai": 0.17,
+    "dfs": 0.062
+   },
+   "guard": {
+    "gate": "After Run Ledger (LA)",
+    "if": "Run Allowed? (LA)",
+    "kit": "RG",
+    "load": "Load Open Runs (LA)",
+    "notice": "Refusal Notice (LA)",
+    "post": "Post Refusal (LA)",
+    "post_max_tries": 3,
+    "refusal_path": [
+     "Post Refusal (LA)",
+     "Refusal Notice (LA)",
+     "Refuse Run Ledger (LA)",
+     "Tell Caller (LA)?"
+    ],
+    "refuse": "Refuse Run Ledger (LA)",
+    "tell": "Tell Caller (LA)?"
+   },
+   "ledger_load": "Load Run Ledger (LA)",
+   "measured": "!Run Tool Links DFS Answers",
+   "mode": "link_assets",
+   "open_runs": "Load Open Runs (LA)",
+   "plan": "Assets Plan",
+   "reserve": "Run Ledger Row (LA)",
+   "resume": "After Run Ledger (LA)",
+   "settle": "Settle Run Ledger (LA)",
+   "settle_from": [
+    "Assets Report",
+    "Nothing To Do (LA)",
+    "Refuse Run Ledger (LA)"
+   ],
+   "settle_from_ends": [
+    "Nothing To Do (LA)"
+   ]
+  },
   "SEO Agent \u2014 Link Builder": {
    "ai_calls": [
     {
@@ -1085,7 +1208,7 @@
      "node": "Outreach Sequence Writer",
      "ref": "$('Any LB Writing?').item.json",
      "streaming": true,
-     "template_chars": 8093,
+     "template_chars": 8773,
      "think_model": "seen"
     }
    ],

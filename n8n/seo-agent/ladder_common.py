@@ -524,6 +524,20 @@ LINK_IMPACT_COLS = [('site_id', 'string'), ('domain', 'string'), ('ref_domain', 
 BL_SCORECARD_TABLE = 'seo_backlink_scorecard'
 BL_SCORECARD_COLS = [('site_id', 'string'), ('domain', 'string'), ('week', 'string'), ('real_domains', 'number'), ('linked_pages_impressions', 'number'),
                      ('links_won', 'number'), ('named_rate', 'number'), ('created_at', 'string')]
+# R3-P6 (backlinks round 3, 2026-12-11, items 6 and 8): the month's link assets per website, written by SEO Agent - Link Assets (SEOagentLinkAst1).
+# One row per website x kind x month (key `<site_id>:<kind>:<YYYY-MM>`): kind `data_report` (datasets with samples and method, the figures the
+# writer may use, the page draft and press summary with the real numbers filled in, pitch lines that each quote one number and the known sites
+# they go to) or `tool_plan` (one search with tool intent, its monthly searches, the outline, a single-file calculator draft with [bracketed]
+# assumptions, the ranking pages read and the sites likely to link). status: draft | needs_edit (the gate's reasons in reason_text / gate_json) |
+# skipped (too little data: reason_code + reason_text) | failed | approved | published | dismissed | built. The engine writes every column but the
+# last four; the app writes status (approved / published / dismissed / built), approved_at, approved_by, published_url and cms_json. Never
+# published or sent by the engine.
+DATA_REPORTS_TABLE = 'seo_data_reports'
+DATA_REPORTS_COLS = [('key', 'string'), ('site_id', 'string'), ('domain', 'string'), ('kind', 'string'), ('month', 'string'), ('status', 'string'),
+                     ('reason_code', 'string'), ('reason_text', 'string'), ('title', 'string'), ('datasets_json', 'string'), ('figures_json', 'string'),
+                     ('method_text', 'string'), ('page_md', 'string'), ('press_summary', 'string'), ('pitches_json', 'string'), ('prospects_json', 'string'),
+                     ('tool_json', 'string'), ('gate_json', 'string'), ('run_id', 'string'), ('created_at', 'string'), ('updated_at', 'string'),
+                     ('approved_at', 'string'), ('approved_by', 'string'), ('published_url', 'string'), ('cms_json', 'string')]
 LINK_GRAPH_TABLE = 'seo_link_graph'
 LINK_GRAPH_COLS = [('site_id', 'string'), ('domain', 'string'), ('release', 'string'), ('kind', 'string'), ('ref_domain', 'string'), ('hc_pos', 'number'), ('pr_pos', 'number'),
                    ('n_hosts', 'number'), ('links_to', 'string'), ('checked_at', 'string')]
@@ -773,6 +787,9 @@ LEDGER_EST = {
     # Cadence does, and the guard still sees every audit through the row each spawned run makes before its own crawl.
     'audit_schedule':  {'ai': 0.0,  'dfs': 0.0},     # it plans and spawns; every spawned audit reserves its own row (the crawl is $0.09 there)
     'link_builder':    {'ai': 0.30, 'dfs': 0.05},    # $0.35 / site / month (LINK_BUILDER_SPEC)
+    # R3-P6 (2026-12-11, items 6 and 8): at most two Claude Sonnet calls a website a month (the data report ~$0.08, the free tool plan ~$0.09) and
+    # at most three DataForSEO Backlinks reads of 20 rows (~$0.0206 each, $0.062 cap); a week with nothing due spends nothing
+    'link_assets':     {'ai': 0.17, 'dfs': 0.062},
     # B6-7 (2026-10-15, benchmark area 6): Monitor_Ledger_Row multiplies this by the number of PLAN ITEMS, and the Rank Tracker's
     # plan emits one item per keyword check - so $0.15 reserved $0.15 a CHECK and a ten-check week held $1.50 of the day's budget
     # for $0.15 of work. It is the measured per-check price now (depth 50, $0.015), so the reservation is what the run will spend,
@@ -1490,7 +1507,7 @@ SITE_PURGE = [
     (AI_PAGES_TABLE, _PD), (AI_TARGETS_TABLE, _PD), (AI_GROWTH_TABLE, _PD),
     (AI_RANK_RUNS_TABLE, _PD), (AI_RANK_QUESTIONS_TABLE, _PD), (AI_RANK_ACTIONS_TABLE, _PD), (AI_RANK_SOURCES_TABLE, _PD),
     (BL_SNAP_TABLE, _PD), (PROSPECT_TABLE, _PD), (LINKS_TABLE, _PD), (LINK_OUTREACH_TABLE, _PD), (LISTINGS_TABLE, _PD), (LINK_IMPACT_TABLE, _PD), (BL_SCORECARD_TABLE, _PD),
-    (LINK_GRAPH_TABLE, _PD), (LINK_IMPORTS_TABLE, _PD),
+    (LINK_GRAPH_TABLE, _PD), (LINK_IMPORTS_TABLE, _PD), (DATA_REPORTS_TABLE, _PD),
     (AUDITS_TABLE, _PD), (AUDIT_FINDINGS_TABLE, _PD), (PAGE_WATCH_TABLE, _PD),
     (INDEX_PAGES_TABLE, _PD), (INDEX_HISTORY_TABLE, [('site_id', 'id')]), (INDEX_RUNS_TABLE, _PD), (UPDATE_IMPACT_TABLE, _PD),
     (CACHE_TABLE, [('site_id', 'id'), ('site_id', 'domain')]),              # the website's own keys (site id) and its publish / keyword idempotency keys (domain)

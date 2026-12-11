@@ -9741,7 +9741,7 @@ await guard('R17 R28 R29 ledger order, money and secrets', async () => {
   // R32 (2026-10-14, section 59): Page Watch joined them — free today (25 plain GETs), and the one workflow the guard and the day's
   // reconciliation could not see at all.
   check('R17: all ten scheduled workflows are covered — the AI Visibility Tracker, the AI Pulse, AI Growth, the Backlink Monitor, the Audit Scheduler, the Link Builder, the Rank Tracker, the Site Tracker, the Content Cadence and Page Watch',
-    MON.length === 12 && ['AI Growth', 'AI Pulse', 'AI Visibility Tracker', 'Audit Scheduler', 'Backlink Monitor', 'Content Cadence', 'Link Builder', 'Rank Tracker', 'Site Tracker', 'Page Watch', 'Reply Reader', 'Index Coverage']   // W3-F: the Reply Reader reserves a row since 2026-10-17; Index Coverage (daily, free) since 2026-10-29
+    MON.length === 13 && ['AI Growth', 'AI Pulse', 'AI Visibility Tracker', 'Audit Scheduler', 'Backlink Monitor', 'Content Cadence', 'Link Builder', 'Rank Tracker', 'Site Tracker', 'Page Watch', 'Reply Reader', 'Index Coverage', 'Link Assets']   // W3-F: the Reply Reader reserves a row since 2026-10-17; Index Coverage (daily, free) since 2026-10-29; R3-P6 (2026-12-11): Link Assets (started by the Link Builder's run, monthly per site)
       .every(n => MON.some(m => m.endsWith(n))), JSON.stringify(MON));
   const badChain = MON.filter(w => {
     const c = LO.monitors[w];
@@ -10221,11 +10221,11 @@ await guard('R31 R32 R33 the money a run reports is the money that happened', as
   const MON69 = Object.keys(CT.monitors).filter(w => !/Reply Reader|AI Repeat Pilot|Page Finalize|Index Coverage|Keyword Intelligence/.test(w)).sort();   // KI E2 (2026-11-08): on demand, settles its measured DataForSEO figure (KIE2-11)   // Index coverage (2026-10-29): no DataForSEO, its balance probes are no-ops (scenarios_index.js IX12)   // H3: the Page Finalize calls no DataForSEO either (FIN1)
     // W2-E2: the on-demand pilot is not a schedule   // W3-F: the Reply Reader calls no DataForSEO, so its two balance probes are no-ops (own scenario S177)
   check('R32: all ten scheduled workflows take the free `appendix/user_data` reading on their own ledger chain — until now only main-workflow runs did, so the monitors (where most of the DataForSEO money goes) reconciled against nothing',
-    MON69.length === 10 && MON69.every(w => CT.monitors[w].balance === 'DFS Balance (' + CT.monitors[w].tag + ')'),
+    MON69.length === 11 && MON69.every(w => CT.monitors[w].balance === 'DFS Balance (' + CT.monitors[w].tag + ')'),
     JSON.stringify(MON69.map(w => CT.monitors[w].balance)));
   check('R31: every one of them settles through the shared cost kit and knows its own Claude nodes (eight across the ten workflows)',
     MON69.every(w => Array.isArray(CT.monitors[w].ai_nodes))
-    && MON69.reduce((s, w) => s + CT.monitors[w].ai_nodes.length, 0) === 9   // W2-E2 (2026-10-23): + the Sentiment Reader
+    && MON69.reduce((s, w) => s + CT.monitors[w].ai_nodes.length, 0) === 11   // W2-E2 (2026-10-23): + the Sentiment Reader; R3-P6 (2026-12-11): + Link Assets' Data Report Writer and Tool Plan Writer
     && eq(CT.monitors['SEO Agent — AI Visibility Tracker'].ai_nodes, ['AI Brief', 'Answer Analyst', 'Prompt Writer', 'Sentiment Reader']),
     JSON.stringify(MON69.map(w => [w, CT.monitors[w].ai_nodes])));
   check('R31: no branch of a scheduled run can finish without settling its row any more — every "Nothing To Do" end feeds the settle, so a row left `reserved` means a run that crashed, which is what Release Stale Runs is for',
@@ -10868,7 +10868,7 @@ await guard('B-A7 B-A9 the alert retry, the escalation and the shared concurrenc
   const MON74 = Object.keys(WIRE74.monitors).filter(w => !/AI Repeat Pilot|Page Finalize|Keyword Intelligence/.test(w)).sort();   // KI E2 (2026-11-08): on demand (KIE2-1)   // H3: the Page Finalize is on demand (FIN1)
     // W2-E2 (2026-10-23): the AI Repeat Pilot keeps a ledger row too, but it is on demand only (never scheduled) - its own scenario W2E2-PILOT
   check('B-A7: all ten scheduled workflows end by sweeping the alerts nobody has — that is the retry\'s schedule: Page Watch daily at 05:45, the AI Pulse daily at 06:30, the weekly jobs and the monthly audit in each website\'s own cycle (2026-10-19; it was six on Monday morning and the audit on the 1st)',
-    MON74.length === 12 && ['AI Growth', 'AI Pulse', 'AI Visibility Tracker', 'Audit Scheduler', 'Backlink Monitor', 'Content Cadence', 'Link Builder', 'Rank Tracker', 'Site Tracker', 'Page Watch', 'Reply Reader', 'Index Coverage']   // W3-F; Index Coverage since 2026-10-29
+    MON74.length === 13 && ['AI Growth', 'AI Pulse', 'AI Visibility Tracker', 'Audit Scheduler', 'Backlink Monitor', 'Content Cadence', 'Link Builder', 'Rank Tracker', 'Site Tracker', 'Page Watch', 'Reply Reader', 'Index Coverage', 'Link Assets']   // W3-F; Index Coverage since 2026-10-29; R3-P6 (2026-12-11): Link Assets
       .every(n => MON74.some(m => m.endsWith(n))), JSON.stringify(MON74));
   const badSweep = MON74.filter(w => { const r = WIRE74.monitors[w].retry; return !r.post_full_response && false || !['attempts', 'attempt_log', 'next_attempt_at', 'delivered', 'severity'].every(k => WIRE74.monitors[w].writes.includes(k)); });
   check('B-A7: each of them writes the whole retry state back on the row, not just whether it worked',
@@ -12554,7 +12554,7 @@ await guard('B-A10 — a failure inside an HTTP 200 is asked again once, counted
   const totals = wfs.reduce((a, w) => ({ gated: a.gated + IN200[w].gated.length, ungated: a.ungated + IN200[w].ungated.length }), { gated: 0, ungated: 0 });
   console.log('   in-200 ratchet ->', wfs.length, 'workflows,', totals.gated, 'gated,', totals.ungated, 'on the ratchet');
   check('B-A10: the ratchet covers all twelve workflows that call DataForSEO, not the main one alone — that hole is how ten `DFS Balance End` nodes had slipped in ungated and unmeasured',
-    wfs.length === 14 && totals.gated >= 70, JSON.stringify({ workflows: wfs.length, ...totals }));   // KI E2 (2026-11-08): + Keyword Intelligence (7 gated calls)
+    wfs.length === 15 && totals.gated >= 70, JSON.stringify({ workflows: wfs.length, ...totals }));   // KI E2 (2026-11-08): + Keyword Intelligence (7 gated calls); R3-P6 (2026-12-11): + Link Assets (its tool links read)
   check('B-A10: not one node is left on the ratchet without a reason written beside it — an excused node is a decision, and a decision with no reason cannot be told from a debt nobody got to',
     wfs.every(w => IN200[w].ungated.every(n => String((IN200[w].excused || {})[n] || '').length > 80)),
     JSON.stringify(wfs.flatMap(w => IN200[w].ungated.filter(n => !(IN200[w].excused || {})[n]).map(n => w + ' / ' + n))));
@@ -12749,7 +12749,7 @@ await guard('B-F1 the Sonnet half, and B-A11 three nodes that advised from what 
   const gapRows = Object.entries(CC86).filter(([, r]) => !r.counted);
   // R82 (2026-10-16, agent A9, build section 104): Site Brief is counted now — nineteen counted, three left (the Reply Reader, the Keyword Check's two)
   check('B-F1 / B-C2 / R82: every Claude agent in every generated workflow is either counted on its main path or carries the reason it is not — eleven were counted here, seven more by B-C2, Site Brief by R82, the Reply Reader by W3-F, two are left',
-    Object.keys(CC86).length === 24 && Object.values(CC86).filter(r => r.counted).length === 22   // W2-E2 (2026-10-23): + the Sentiment Reader, counted on its main path; H3 (2026-10-28): + the Page Finalize's section editor
+    Object.keys(CC86).length === 26 && Object.values(CC86).filter(r => r.counted).length === 24   // W2-E2 (2026-10-23): + the Sentiment Reader, counted on its main path; H3 (2026-10-28): + the Page Finalize's section editor; R3-P6 (2026-12-11): + Link Assets' two writers, counted
     && gapRows.length === 2 && gapRows.every(([, r]) => /^NOT counted/.test(r.why_not) && /Proved by _b84_checks/.test(r.why_not)),
     JSON.stringify({ total: Object.keys(CC86).length, counted: Object.values(CC86).filter(r => r.counted).length, gap: gapRows.map(([k]) => k) }));
   check('B-F1: and nothing in the main workflow — the one this pass covered — was left behind',
@@ -14204,7 +14204,7 @@ await guard('B-C2 a monitor settles what it measured, not what it reserved', asy
   console.log('   still on the reservation ->', JSON.stringify(gap94.map(([k]) => k)));
   // R82 (2026-10-16, agent A9): Site Brief left this list — nineteen counted, three left in two workflows, each workflow with its own reason
   check('B-C2 / R82: nineteen of the engine\'s twenty-two Claude agents are counted; the three that are not are named, and the two workflows they sit in give different reasons',
-    Object.values(CC94).filter(r => r.counted).length === 22 && gap94.length === 2   // W2-E2: + the Sentiment Reader. W3-F: the Reply Reader is counted - only the Keyword Check's two are left
+    Object.values(CC94).filter(r => r.counted).length === 24 && gap94.length === 2   // R3-P6: + Link Assets' two writers. W2-E2: + the Sentiment Reader. W3-F: the Reply Reader is counted - only the Keyword Check's two are left
     && new Set(gap94.map(([k]) => k.split(' / ')[0])).size === 1
     && new Set(gap94.map(([, r]) => r.why_not)).size === 1, JSON.stringify(gap94.map(([k, r]) => [k, r.why_not.slice(0, 40)])));
   check('B-C2 / W3-F: the Reply Reader left the gap - it has a run-ledger row to count into, and its Haiku call is counted on the main path',
@@ -16116,7 +16116,7 @@ await guard('S115 R116 R96 — a refused on-demand monitor tells its caller, and
     return !Array.isArray(p) || !p.includes(g.notice) || !p.includes(g.post) || p.some(n => /^DFS Balance|^Load Run Ledger|^Ledger Settle|^Settle Run Ledger|^Ensure Ops Alerts/.test(n)) || g.post_max_tries !== 3; });
   console.log('   refusal path (BL) ->', JSON.stringify((W.monitors['SEO Agent — Backlink Monitor'].guard || {}).refusal_path));
   check('R96 (dossier test a): in all ten scheduled workflows no path from Refuse Run Ledger reaches a DataForSEO node or the settle — exec 624 waited 5 min 33 s on a balance read it did not need, then computed $0.45 and dropped it',
-    MON.length === 12 && bad.length === 0, JSON.stringify(bad));   // Index coverage (2026-10-29): + the daily index watch; KI E2 (2026-11-08): + Keyword Intelligence
+    MON.length === 13 && bad.length === 0, JSON.stringify(bad));   // Index coverage (2026-10-29): + the daily index watch; KI E2 (2026-11-08): + Keyword Intelligence; R3-P6 (2026-12-11): + Link Assets
   check('R96: the refused row is settled by the refusal itself (status refused, $0, settled_at, the reason) — no second write is needed or attempted',
     MON.every(w => ['status', 'settled_usd', 'dfs_usd', 'settled_at', 'cost_basis'].every(c => W.monitors[w].refuse_values.includes(c))), JSON.stringify(W.monitors[MON[0]].refuse_values));
   reset();
@@ -19921,5 +19921,6 @@ await require('./scenarios_r2e2')({ H, run, mock, store, guard, reset, begin });
 await require('./scenarios_r3_p4')({ H, run, mock, store, guard, reset, begin });   // R3P4-1..5 (backlinks round 3, 2026-12-11, package R3-P4): new links read on Search Console impressions 28 days before / after (item 9), the weekly scorecard (contract 12), the anchor mix with a per-keyword warning (item 10), rel kept on lost rows (contract 11)
 await require('./scenarios_r3_p1')({ H, run, mock, store, guard, reset, begin });   // R3P1-1..7 (backlinks round 3, 2026-12-11, package R3-P1): lost links (reasons, re-read every run, target_gone, ask-back prospects, LB lost angles) and dead-link pitches (35% match, no homepage, gate names the dead link)
 await require('./scenarios_r3_p5')({ H, run, mock, store, guard, reset, begin });   // R3P5-1..6 (backlinks upgrade round 3, 2026-12-11, package P5, Link Builder): brand links group + every-run profile check + AI Named before / after (item 11), the business profile gate (rules), journalist request deadlines, Bluesky replies, topic watch list and alerts (item 7)
+await require('./scenarios_r3_p6')({ H, run, mock, store, guard, reset, begin });   // R3P6-1..5 (backlinks upgrade round 3, package P6): link assets: the monthly data report from the site's own data (item 6), the free tool plan (item 8)
 H.report();
 })();

@@ -334,6 +334,40 @@
    ],
    "tag": "Index"
   },
+  "SEO Agent \u2014 Link Assets": {
+   "always_output": [
+    "Ensure Run Ledger (LA)",
+    "Reserve Run Ledger (LA)"
+   ],
+   "ensure_out": [
+    "DFS Balance (LA)"
+   ],
+   "est": {
+    "ai": 0.17,
+    "dfs": 0.062
+   },
+   "plan": "Assets Plan",
+   "plan_out": [
+    "Ensure Run Ledger (LA)"
+   ],
+   "reserve_out": [
+    "After Run Ledger (LA)"
+   ],
+   "resume": "After Run Ledger (LA)",
+   "resume_out": [
+    "Run Allowed? (LA)"
+   ],
+   "row_out": [
+    "Reserve Run Ledger (LA)"
+   ],
+   "settle": "Settle Run Ledger (LA)",
+   "settle_from": [
+    "Assets Report",
+    "Nothing To Do (LA)",
+    "Refuse Run Ledger (LA)"
+   ],
+   "tag": "LA"
+  },
   "SEO Agent \u2014 Link Builder": {
    "always_output": [
     "Ensure Run Ledger (LB)",
