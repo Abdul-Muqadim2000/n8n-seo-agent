@@ -116,8 +116,9 @@ return $input.all().map(item => {
       'no old URLs of yours are answering 404');
 
   // ---- 8. what the links and the page changes did (G12 wording, control group) ----
-  html += h3('What your links did') + table(['Link from', 'Your page', 'Weeks', 'Position', 'Reading'], reads.slice(0, 40).map(x => [
-    esc(x.ref_domain), link(x.target_url), n(x.weeks), x.base_position ? esc(x.base_position + ' → ' + x.position) : '—',
+  const ba = (b, a) => (b == null || b === '') ? '-' : esc(b + ' → ' + (a == null || a === '' ? 'not yet' : a));   // R3-P4 (item 9): 28 days before → 28 days after
+  html += h3('What your links did') + table(['Link from', 'Your page', 'Weeks', 'Impressions', 'Clicks', 'Position', 'Reading'], reads.slice(0, 40).map(x => [
+    esc(x.ref_domain), link(x.target_url), n(x.weeks), ba(x.base_impressions, x.impressions), ba(x.base_clicks, x.basis === 'search_console' ? x.clicks : ''), x.base_position ? esc(x.base_position + ' → ' + (x.position || 'not yet')) : '—',
     esc(VERDICT[x.verdict] || x.verdict) + (x.note ? '<div style="font-size:12px;color:#64748b">' + esc(cut(x.note, 200)) + '</div>' : '')]), 'no link has been live long enough to read yet');
   html += h3('What your page changes did') + table(['Page', 'Change', 'Since', 'Weeks', 'Position', 'Reading'], changeReads.slice(0, 40).map(x => [
     link(x.target_url), esc(CHANGE[x.change] || x.change || 'changed'), esc(x.t0), n(x.weeks), x.base_position ? esc(x.base_position + ' → ' + x.position) : '—',
