@@ -34,7 +34,7 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 
 export const changelog: ChangelogEntry[] = [
   {
-    date: '2026-12-12',
+    date: '2026-12-11',
     version: '4.28',
     title: 'Lost links you can win back, what each link did, and a monthly data report',
     summary:
