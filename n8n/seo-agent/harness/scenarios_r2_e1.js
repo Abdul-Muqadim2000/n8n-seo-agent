@@ -59,10 +59,11 @@ module.exports = async (ctx) => {
     const { LK, LBD } = kits();
     check('LBD kit is inlined into LB Assemble', !!LBD, 'no LBD');
     // our own ledger: one spam blog on substack, a scraper copy on a subdomain of a real publisher (the ledger keys it by the registrable
-    // domain, the source page names the subdomain), and a spam farm on a single-owner domain with a subdomain page
+    // domain, the source page names the subdomain; the publisher's own clean link shows it is real, review R2-3), and a spam farm on a single-owner domain with a subdomain page
     const ledger = [
       { site_id: DSID, domain: DDOM, ref_domain: 'cheap-links-hub.substack.com', link_type: 'spam', status: 'live', from_url: 'https://cheap-links-hub.substack.com/p/best-ai-companies', to_url: DH + '/', anchor: 'best ai company dubai', kind: 'web' },
       { site_id: DSID, domain: DDOM, ref_domain: 'edtechreview-example.com', link_type: 'scraper', status: 'live', from_url: 'https://feeds.edtechreview-example.com/copy/open-edx', to_url: DH + '/', kind: 'web' },
+      { site_id: DSID, domain: DDOM, ref_domain: 'edtechreview-example.com', link_type: 'editorial', status: 'live', from_url: 'https://www.edtechreview-example.com/articles/open-edx-guide', to_url: DH + '/', kind: 'web' },
       { site_id: DSID, domain: DDOM, ref_domain: 'spamfarm-example.xyz', link_type: 'spam', status: 'live', from_url: 'https://a.spamfarm-example.xyz/links', to_url: DH + '/', kind: 'web' },
     ];
     // open stored pitches on the same registrable domains (a podcast on substack is never swept by the platform rule; a resource page on the publisher)
@@ -106,12 +107,12 @@ module.exports = async (ctx) => {
     const ck = (d) => pj(by(d).checks_json, {});
     const refusedAsCompetitor = (d) => /competing (site|provider)|competitor of yours/.test([...(ck(d).reasons || []), ck(d).was || '', by(d).fit_reason || ''].join(' | '));
     check('the shared competitor test still refuses both directories on their own page (the case the override exists for)', refusedAsCompetitor('topsoftwarecompanies.co') && refusedAsCompetitor('appdevelopmentcompanies.co'), J(['topsoftwarecompanies.co', 'appdevelopmentcompanies.co'].map(d => [by(d).fit_reason, ck(d).was])));
-    for (const d of ['topsoftwarecompanies.co', 'appdevelopmentcompanies.co']) {
+    for (const d of ['appdevelopmentcompanies.co']) {
       const t = ck(d).todo || {};
       check(d + ': a listing to-do (todo, gap_listing) with why_directory, the address and the free-only steps', by(d).status === 'todo' && by(d).reason_code === 'gap_listing' && /company profiles and \d+ lists of companies/.test(String(t.why_directory || '')) && t.url === 'https://' + d + '/' && (t.steps || []).length >= 3 && /free/i.test((t.steps || []).join(' ')) && /A directory, not a competitor/.test(by(d).fit_reason),
         J([by(d).status, by(d).reason_code, t, by(d).fit_reason]));
     }
-    check('topsoftwarecompanies.co: the page sells featured "sponsorship" spots, so the to-do keeps "free listing only" and names the other listed competitors', /free listing only/i.test((ck('topsoftwarecompanies.co').todo || {}).steps.join(' ')) && /competenza\.ae/.test(by('topsoftwarecompanies.co').fit_reason), by('topsoftwarecompanies.co').fit_reason);
+    check('R2-2: topsoftwarecompanies.co (a list-named site linking to its paid "Sponsorship" page, and no wording that listing a company is free) stays refused as selling links: the sponsorship waiver needs a free listing', by('topsoftwarecompanies.co').status === 'not_fit' && /sells posts or links/.test((ck('topsoftwarecompanies.co').reasons || []).join(' ')) && ck('topsoftwarecompanies.co').directory && ck('topsoftwarecompanies.co').directory.free === false, J([by('topsoftwarecompanies.co').status, ck('topsoftwarecompanies.co').reasons, ck('topsoftwarecompanies.co').directory]));
     for (const d of ['code-brew.ae', 'arcitech.ai']) check(d + ' (a real competing provider) stays refused as a competitor: never a to-do, no directory evidence', by(d).status === 'not_fit' && OK.reasonCode(by(d).fit_reason) === 'competitor' && !ck(d).directory, J([by(d).status, by(d).fit_reason, ck(d).directory]));
     check('no writer job and no draft for any of them', !A.jobs.some(j => Object.keys(detail).includes(j.prospect_domain) || ['code-brew.ae', 'arcitech.ai'].includes(j.prospect_domain)), J(A.jobs.map(j => j.prospect_domain)));
     // techand.ai: trangotech.ae, a provider whose homepage is titled "Best AI Software Development Company in UAE"
@@ -121,14 +122,14 @@ module.exports = async (ctx) => {
     if (LBD) {
       const ev = (u, d) => LBD.directory(PAGES[u], { domain: d, url: u });
       const a = ev(U.tsc, 'topsoftwarecompanies.co'), b = ev(U.adc, 'appdevelopmentcompanies.co');
-      check('LBD.directory: both directories link to 5+ company profiles and 12+ profiles and lists on their own site, with a route to get listed; topsoftwarecompanies.co says free', a.ok && b.ok && a.entries >= 5 && b.entries >= 5 && a.entries + a.lists >= 12 && b.entries + b.lists >= 12 && (a.route || a.words >= 2) && a.free, J([a, b]));
+      check('LBD.directory: both directories link to 5+ company profiles and 12+ profiles and lists on their own site, with a real get-listed link; topsoftwarecompanies.co: only its sponsorship link trips the pay-to-list test, and it never says listing is free', a.ok && b.ok && a.entries >= 5 && b.entries >= 5 && a.entries + a.lists >= 12 && b.entries + b.lists >= 12 && a.route && b.route && a.sponsor_only && !a.priced && !a.free && !b.sponsor_only, J([a, b]));
       check('LBD.directory: the three providers are not directories (no profile list on their own site)', ['cb', 'arc', 'tt'].every(k => !ev(U[k], LBD ? U[k].replace(/^https:\/\/([^\/]+).*$/, '$1') : '').ok), J(['cb', 'arc', 'tt'].map(k => ev(U[k], U[k].replace(/^https:\/\/([^\/]+).*$/, '$1')))));
       const priced = PAGES[U.adc].replace(/<\/body>/i, '<p>Get your company listed from $299 per month.</p></body>');
       check('a directory page with a price next to "get listed" is never evidence (a paid listing)', !LBD.directory(priced, { domain: 'appdevelopmentcompanies.co', url: U.adc }).ok, '');
     }
     // a declared rival with the same page evidence never becomes a to-do; stored evidence carries over when the page is not read again
     const D = await assemble({ plan: dPlan({ competitors: ['competenza.ae', 'carmatec.com', 'drcsystems.com', 'appdevelopmentcompanies.co'] }), prospects: prospects.slice(0, 2), reqs: reqs.slice(0, 2), pages: reqs.slice(0, 2).map(r => page(r.url)) });
-    check('a declared competitor never becomes a to-do, whatever its page shows', D.by('appdevelopmentcompanies.co').status === 'not_fit' && D.by('topsoftwarecompanies.co').status === 'todo', J([D.by('appdevelopmentcompanies.co').status, D.by('topsoftwarecompanies.co').status]));
+    check('a declared competitor never becomes a to-do, whatever its page shows', D.by('appdevelopmentcompanies.co').status === 'not_fit' && !!pj(D.by('appdevelopmentcompanies.co').checks_json, {}).directory, J([D.by('appdevelopmentcompanies.co').status, D.by('appdevelopmentcompanies.co').checks_json]));
     const stored = A.outreach_rows.filter(o => o.prospect_domain === 'appdevelopmentcompanies.co');
     const S = await assemble({ plan: dPlan(), stored, prospects: prospects.slice(1, 2) });   // next week: not read again, the prospect is refused unread
     check('next run, not read again: the to-do stays a to-do (the stored directory evidence counts, 90 days)', ['kept', 'todo'].includes((S.by('appdevelopmentcompanies.co').status) || 'kept'), J(S.A.outreach_rows.map(o => [o.prospect_domain, o.status, o.reason_code])));
@@ -140,7 +141,7 @@ module.exports = async (ctx) => {
   await guard('R2E1-3 asset ideas', async () => {
     reset(); const SN = 'R2E1-3 (contract 6) no proven asset idea -> at most 2 ideas from what the client sells, proven:false, labelled "Not yet proven in your market"; proven ideas unchanged'; begin(SN); const check = mkCheck(SN);
     const { LBD } = kits();
-    const dfsAns = (items) => ({ tasks: [{ result: [{ items }] }] });
+    const dfsAns = (items) => ({ tasks: [{ status_code: 20000, result: [{ items }] }] });
     // devaicon.com production 2026-12: the competitors' pages hold 1-2 linking sites each (under ASSET_MIN_RDS), so no kind is proven
     const thin = [{ url: 'https://competenza.ae/blog/ai-automation-agencies-uae/', referring_domains: 2, meta: { title: 'AI automation agencies in the UAE' } }, { url: 'https://carmatec.com/ai-cost-calculator/', referring_domains: 1, meta: { title: 'AI app cost calculator' } }];
     const dReq = [{ site_id: DSID, kind: 'pages', competitor: 'competenza.ae' }];
@@ -172,5 +173,82 @@ module.exports = async (ctx) => {
     const R = (await run('LB Report', [{ json: {} }]))[0].json;
     check('LB Report: "Not yet proven in your market" beside each unproven idea, not under the proven heading, and the callback keeps proven:false', /Not yet proven in your market/.test(R.html) && !/Assets that earn links in your market/.test(R.html) && (R.asset_ideas || []).every(i => i.proven === false) && (R.html.match(/Not yet proven in your market<\/div>/g) || []).length === ideas.length, R.html.slice(R.html.indexOf('Ideas for a page'), R.html.indexOf('Ideas for a page') + 600));
     check('LB Report: the lineage says the unproven ideas are matched to the services on your site', (R.lineage || []).some(l => /could earn links/.test(l.figure) && /not yet proven/.test(l.note)), J((R.lineage || []).map(l => l.figure)));
+  });
+  await guard('R2E1-4 review round 2', async () => {
+    reset(); const SN = 'R2E1-4 (review round 2: R2-1 R2-2 R2-3 R2-4 R2-7 R2-9) an agency is never a directory; only the sponsorship link with a free listing is waived; single-owner junk stays refused; one state per website; unread competitor pages said; dated evidence only'; begin(SN); const check = mkCheck(SN);
+    const { OK, LBD } = kits();
+    check('LBD kit present', !!LBD, 'no LBD'); if (!LBD) return;
+    const NOW = new Date().toISOString();
+    const page = (html) => ({ statusCode: 200, headers: { 'content-type': 'text/html; charset=utf-8' }, data: html });
+    // R2-1: the reviewer's agency page: its own menu under /company/, ten blog categories, "Client reviews", a team "View profile" link, no way to get listed
+    const agency = '<html lang="en"><head><title>Acme Digital | AI and app development agency in Dubai</title></head><body><nav>'
+      + ['about-us', 'careers', 'leadership', 'partners', 'news', 'contact'].map(x => '<a href="/company/' + x + '">' + x + '</a>').join(' ')
+      + '</nav><main><h1>AI and app development in Dubai</h1><p>We provide custom AI solutions, software development and mobile app development for companies in the UAE. Our platform team builds AI automation services and managed services.</p><h2>Client reviews</h2><p>Verified reviews from our clients.</p><a href="/team/sara-k">View profile</a> '
+      + ['ai', 'apps', 'cloud', 'design', 'industry-news', 'events', 'tips', 'guides', 'cases', 'updates'].map(x => '<a href="/category/' + x + '/">' + x + '</a>').join(' ') + '</main></body></html>';
+    const ag = LBD.directory(agency, { domain: 'acmedigital-example.ae', url: 'https://acmedigital-example.ae/' });
+    check('R2-1: the agency page is not a directory (no profiles of other companies, no get-listed link)', !ag.ok && ag.entries === 0 && ag.lists === 0 && !ag.route, J(ag));
+    const reqA = [{ site_id: DSID, kind: 'prospect', prospect_domain: 'acmedigital-example.ae', type: 'gap', url: 'https://acmedigital-example.ae/', title: 'Acme Digital | AI and app development agency in Dubai', rank: 0 }];
+    const RA = await assemble({ plan: dPlan(), prospects: [PRow(DSID, DDOM, { prospect_domain: 'acmedigital-example.ae', type: 'gap', origin: 'dfs', detail: 'Links to competenza.ae, carmatec.com (9 links), not to you' })], reqs: reqA, pages: [page(agency)] });
+    check('R2-1: in a run the agency is never a to-do', RA.by('acmedigital-example.ae').status !== 'todo' && !pj(RA.by('acmedigital-example.ae').checks_json, {}).directory, J([RA.by('acmedigital-example.ae').status, RA.by('acmedigital-example.ae').fit_reason]));
+    const adc = LBD.directory(PAGES['https://appdevelopmentcompanies.co/'], { domain: 'appdevelopmentcompanies.co', url: 'https://appdevelopmentcompanies.co/' });
+    check('R2-1: a directory\'s why names the get-listed link only because one was found', adc.ok && adc.route && /has a link for companies to get listed/.test(adc.why), J(adc));
+    // R2-2: the reviewer's pay-to-list page: buyer-account "free", a listing plan for an annual fee
+    const p2l = '<html lang="en"><head><title>Top 15 AI development companies in Dubai</title></head><body><main><h1>Top 15 AI development companies in Dubai</h1>'
+      + Array.from({ length: 15 }, (_, i) => '<a href="/profile/ai-firm-' + (i + 1) + '">AI firm ' + (i + 1) + '</a>').join(' ')
+      + '<p>Sign up and create a free account to save your shortlist.</p><p>Add your company with our annual fee plan.</p><a href="/get-listed">Get listed</a></main></body></html>';
+    const pl = LBD.directory(p2l, { domain: 'top15ai-example.ae', url: 'https://top15ai-example.ae/' });
+    check('R2-2: the pay-to-list page is a priced listing: never evidence, never "free"', !pl.ok && pl.priced && !pl.free && !pl.sponsor_only && !!OK.paysToList(p2l, { domain: 'top15ai-example.ae', url: 'https://top15ai-example.ae/' }), J(pl));
+    // the waiver: the real topsoftwarecompanies.co page plus a line saying listing a company is free -> the sponsorship link alone is waived
+    const tscFree = PAGES['https://topsoftwarecompanies.co/'].replace(/<\/body>/i, '<p>Get listed for free: add your agency to the directory.</p></body>');
+    const tf = LBD.directory(tscFree, { domain: 'topsoftwarecompanies.co', url: 'https://topsoftwarecompanies.co/' });
+    check('R2-2: the same directory saying "get listed for free" is evidence with the sponsorship link as its only pay-to-list signal', tf.ok && tf.free && tf.sponsor_only && !tf.priced, J(tf));
+    const reqT = [{ site_id: DSID, kind: 'prospect', prospect_domain: 'topsoftwarecompanies.co', type: 'gap', url: 'https://topsoftwarecompanies.co/', title: 'Top Software Development Companies & Software Developers - November 2026', rank: 0 }];
+    const RT = await assemble({ plan: dPlan(), prospects: [PRow(DSID, DDOM, { prospect_domain: 'topsoftwarecompanies.co', type: 'gap', origin: 'dfs', detail: 'Links to competenza.ae, drcsystems.com, carmatec.com (310 links), not to you' })], reqs: reqT, pages: [page(tscFree)] });
+    check('R2-2: with a free listing, the directory becomes a free-only to-do', RT.by('topsoftwarecompanies.co').status === 'todo' && /free listing only/i.test(((pj(RT.by('topsoftwarecompanies.co').checks_json, {}).todo || {}).steps || []).join(' ')), J([RT.by('topsoftwarecompanies.co').status, RT.by('topsoftwarecompanies.co').fit_reason]));
+    // the waiver reads the evidence's own flags: a stored pay-to-list refusal with evidence that is "free" but not sponsor-only stays refused
+    const PAYS = 'sells posts or links: a list that charges companies to be on it (a paid link breaks Google\'s rules)';
+    const COMP = 'a competing provider: their page sells what you sell (60% of your service words)';
+    const evRow = (d, ev, reasons) => ORow(DSID, DDOM, { prospect_domain: d, type: 'gap', status: 'not_fit', page_url: 'https://' + d + '/', page_title: 'Top AI firms', fit_reason: reasons.join('; '), reason_code: 'competitor', checks_json: JSON.stringify({ reasons, directory: ev }) });
+    const goodEv = { why: 'their page links to 9 company profiles and 20 lists of companies on their own site, and has a link for companies to get listed: a directory, not a competitor', entries: 9, at: NOW };
+    const rowsW = [evRow('paidlist-example.ae', { ...goodEv, free: true, sponsor_only: false }, [PAYS, COMP]), evRow('sponsorlist-example.ae', { ...goodEv, free: true, sponsor_only: true }, [PAYS, COMP]),
+      evRow('nodate-example.ae', { ...goodEv, at: '' }, [COMP]), evRow('future-example.ae', { ...goodEv, at: '2099-01-01T00:00:00.000Z' }, [COMP]), evRow('baddate-example.ae', { ...goodEv, at: 'soon' }, [COMP]), evRow('dated-example.ae', goodEv, [COMP])];
+    const RW = await assemble({ plan: dPlan(), stored: rowsW, prospects: rowsW.map(o => PRow(DSID, DDOM, { prospect_domain: o.prospect_domain, type: 'gap', origin: 'dfs', detail: 'Links to competenza.ae, carmatec.com (9 links), not to you', status: 'not_fit' })) });
+    const stW = (d) => RW.by(d).status || 'kept';
+    check('R2-2: a pay-to-list verdict is waived only for a sponsor-only, free-listing page', stW('paidlist-example.ae') !== 'todo' && stW('sponsorlist-example.ae') === 'todo', J([stW('paidlist-example.ae'), stW('sponsorlist-example.ae')]));
+    check('R2-9: evidence with no date, a date in the future or a broken date never counts; a dated one does', ['nodate-example.ae', 'future-example.ae', 'baddate-example.ae'].every(d => stW(d) !== 'todo') && stW('dated-example.ae') === 'todo', J(['nodate-example.ae', 'future-example.ae', 'baddate-example.ae', 'dated-example.ae'].map(d => [d, stW(d)])));
+    const now = new Date();
+    check('R2-9: evidenceOf directly', !LBD.evidenceOf([{ directory: { why: 'x' } }], now) && !LBD.evidenceOf([{ directory: { why: 'x', at: '2099-01-01T00:00:00Z' } }], now) && !!LBD.evidenceOf([{ directory: { why: 'x', at: NOW } }], now), '');
+    // R2-3: single-owner junk domains are refused whole; a scraper copy on a real publisher's subdomain stays per host
+    const led = [{ site_id: DSID, domain: DDOM, ref_domain: 'websiteoutlook.com', link_type: 'scraper', status: 'live', from_url: 'https://devaicon.com.websiteoutlook.com/', to_url: DH + '/', kind: 'web' },
+      { site_id: DSID, domain: DDOM, ref_domain: 'linkfarm-hub.xyz', link_type: 'scraper', status: 'live', from_url: 'https://a.linkfarm-hub.xyz/devaicon', to_url: DH + '/', kind: 'web' },
+      { site_id: DSID, domain: DDOM, ref_domain: 'realpub-example.com', link_type: 'scraper', status: 'live', from_url: 'https://feeds.realpub-example.com/copy', to_url: DH + '/', kind: 'web' },
+      { site_id: DSID, domain: DDOM, ref_domain: 'realpub-example.com', link_type: '', status: 'live', from_url: 'https://realpub-example.com/news/open-edx', to_url: DH + '/', kind: 'web' }];
+    const keys = LBD.junkKeys(led, l => ['spam', 'scraper'].includes(l.link_type));
+    const hit = (d) => LBD.junkHit(keys, d);
+    check('R2-3: a scraper label on a subdomain of a single-owner domain refuses its siblings and its root (websiteoutlook.com, competitor.com.websiteoutlook.com, b.linkfarm-hub.xyz, linkfarm-hub.xyz)', ['websiteoutlook.com', 'competitor.com.websiteoutlook.com', 'b.linkfarm-hub.xyz', 'linkfarm-hub.xyz'].every(hit), J([[...keys.hosts], [...keys.regs]]));
+    check('R2-3: a scraper copy on a subdomain of a publisher our data shows as a real linking site refuses only that subdomain', hit('feeds.realpub-example.com') && !hit('realpub-example.com') && !hit('www.realpub-example.com'), J([[...keys.hosts], [...keys.regs]]));
+    const keys2 = LBD.junkKeys(led.slice(0, 3), l => ['spam', 'scraper'].includes(l.link_type));
+    check('R2-3: without a clean row of its own, the publisher with a scraper subdomain is refused whole', LBD.junkHit(keys2, 'realpub-example.com'), J([...keys2.regs]));
+    // R2-4: the sibling rows of the directory say "a directory", the to-do is the website's one state, also on the next run
+    const URL_ADC = 'https://appdevelopmentcompanies.co/';
+    const sib = ORow(DSID, DDOM, { prospect_domain: 'appdevelopmentcompanies.co', type: 'resource', status: 'not_fit', page_url: URL_ADC + 'blog/app-cost', page_title: 'App cost guide', fit_reason: 'the same website is left out: a competing provider: their page sells what you sell', reason_code: 'competitor' });
+    const sib2 = ORow(DSID, DDOM, { prospect_domain: 'appdevelopmentcompanies.co', type: 'ai_source', status: 'not_fit', page_url: URL_ADC + 'agencies/app-development', page_title: 'Top app developers', fit_reason: 'the same website is left out: a competing provider: their page sells what you sell', reason_code: 'competitor' });
+    const reqD = [{ site_id: DSID, kind: 'prospect', prospect_domain: 'appdevelopmentcompanies.co', type: 'gap', url: URL_ADC, title: 'Top App Development Companies & Mobile App Developers - November 2026', rank: 0 }];
+    const prD = [PRow(DSID, DDOM, { prospect_domain: 'appdevelopmentcompanies.co', type: 'gap', origin: 'dfs', detail: 'Links to competenza.ae, drcsystems.com, carmatec.com (29 links), not to you' }), PRow(DSID, DDOM, { prospect_domain: 'appdevelopmentcompanies.co', type: 'resource', status: 'not_fit' }), PRow(DSID, DDOM, { prospect_domain: 'appdevelopmentcompanies.co', type: 'ai_source', status: 'not_fit' })];
+    const R4 = await assemble({ plan: dPlan(), stored: [sib, sib2], prospects: prD, reqs: reqD, pages: [page(PAGES[URL_ADC])] });
+    const site = (X) => X.rows.filter(o => o.prospect_domain === 'appdevelopmentcompanies.co');
+    const fin = (X, stored) => { const m = new Map(); for (const o of stored) m.set(o.type, o); for (const o of site(X)) m.set(o.type, o); return [...m.values()]; };
+    const f1 = fin(R4, [sib, sib2]);
+    check('R2-4: one to-do for the website and no sibling left with a website-level "competitor" verdict', f1.filter(o => o.status === 'todo').length === 1 && f1.every(o => o.status === 'todo' || (o.reason_code === 'listing' && /see the to-do for this website/.test(o.fit_reason))), J(f1.map(o => [o.type, o.status, o.reason_code, o.fit_reason.slice(0, 60)])));
+    check('R2-4: no row of the site carries a domain code any more (the app would show "Left out: competitor")', !f1.some(o => OK.DOMAIN_CODES.has(String(o.reason_code || ''))), J(f1.map(o => o.reason_code)));
+    const R5 = await assemble({ plan: dPlan(), stored: f1, prospects: prD.map(x => ({ ...x, status: x.type === 'gap' ? 'new' : 'not_fit' })) });
+    const f2 = fin(R5, f1);
+    check('R2-4: next run (not read again): still exactly one to-do, the "directory" siblings are not turned into more to-dos', f2.filter(o => o.status === 'todo').length === 1, J(f2.map(o => [o.type, o.status, o.reason_code])));
+    // R2-7: unproven ideas say what was read
+    const dReq = [{ site_id: DSID, kind: 'pages', competitor: 'competenza.ae' }];
+    const failed = (await assemble({ plan: dPlan({ due: { listings: false, assets: true } }), dfsReqs: dReq, dfsAns: [{ tasks: [{ status_code: 40200, status_message: 'Payment Required.', result: null }] }] })).A.asset_ideas || [];
+    check('R2-7: the competitors\' pages could not be read: the basis says so, never "no competitor page proves it"', failed.length >= 1 && failed.every(i => i.proven === false && /could not be read this month/.test(i.basis) && !/no competitor page of this kind/.test(i.basis)), J(failed.map(i => i.basis)));
+    const none = (await assemble({ plan: dPlan({ competitors: [], due: { listings: false, assets: true } }) })).A.asset_ideas || [];
+    check('R2-7: no competitors on file: the basis says no competitor page was read', none.length >= 1 && none.every(i => /no competitors on file/.test(i.basis) && /^Not yet proven in your market/.test(i.basis)), J(none.map(i => i.basis)));
   });
 };
