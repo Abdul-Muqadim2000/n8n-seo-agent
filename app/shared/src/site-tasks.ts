@@ -34,7 +34,7 @@ import { clientText } from './client-copy';
 import { aiClaimEndText, aiClaimStatus, type AiClaim, type AiClaimEnd, type AiClaimPhase } from './ai-claims';
 import { duplicateStepGuide, duplicateStepWords, SEARCH_DUPLICATE_KINDS, type SearchDuplicateKind } from './search-duplicates';
 import { planRefusal, redirectPlan, type RedirectAdvice, type RedirectPlan } from './redirect-plan';
-import { BL_INTERNAL_LINKS_MAX, BL_INTERNAL_PAGES_MAX, backlinkedCountText, blInternalPath, blInternalTaskKey, type BacklinkedPagesReading } from './bl-internal';
+import { BL_INTERNAL_LINKS_MAX, BL_INTERNAL_PAGES_MAX, backlinkedCountText, blInternalPageLabel, blInternalPath, blInternalTaskKey, type BacklinkedPagesReading } from './bl-internal';
 
 /** `index_links` (wave 2, DESIGN_WAVE2 §3.2): the one step `indexing:links`, pages that need a link from another page of the website */
 /** AIR (2026-11-06, docs/ai-ranking-2026-11-05/DESIGN.md §6.7): `ai_rank` = a step the AI-ranking plan needs from the client on their website or
@@ -731,7 +731,7 @@ function blInternalDrafts(r: SiteTaskInputs['blInternal'], stored: StoredSiteTas
   const listed = new Set<string>();
   let fresh = 0;
   for (const p of r?.pages ?? []) {
-    if (!p.links.length || blInternalPath(p.url) === '/') continue;
+    if (!p.links.length) continue;
     const key = blInternalTaskKey(p.url);
     if (listed.has(key)) continue;
     const st = byKey.get(key);
@@ -829,7 +829,8 @@ function doneDetail(d: Draft, domain: string): string {
       return str(p.gone) ? aiClaimEndText({ engines: strs(p.engines) }, str(p.gone) as AiClaimEnd) : 'Your website no longer says it. AI answers change after the assistants read your site again.';
     case 'bl_internal': {
       const n = Number(p.domains) || 0;
-      return `${str(p.path) || pathOfUrl(str(p.source))} links to the pages that sell, so the value from the ${n === 1 ? 'website' : `${n} websites`} linking to it reaches them too. Our daily check keeps reading it.`;
+      const label = blInternalPageLabel(str(p.path) || pathOfUrl(str(p.source)));
+      return `${label.charAt(0).toUpperCase()}${label.slice(1)} links to the pages that sell in its text, so the value from the ${n === 1 ? 'website' : `${n} websites`} linking to it reaches them too. Our daily check keeps reading it.`;
     }
     default: {
       const never: never = d.kind;
@@ -950,13 +951,13 @@ function presentLinks(p: Record<string, unknown>): Pick<SiteTask, 'title' | 'det
 
 function presentBlInternal(p: Record<string, unknown>): Pick<SiteTask, 'title' | 'detail' | 'values' | 'guide' | 'guideVars'> {
   const pairs = blInternalPairsOf(p);
-  const path = str(p.path) || pathOfUrl(str(p.source));
+  const path = blInternalPageLabel(str(p.path) || pathOfUrl(str(p.source)));
   const count = backlinkedCountText({ domains: Number(p.domains) || 0, dofollow: Number(p.dofollow) || 0 });
   return {
     title: `Add links from ${path} to the pages that sell`,
     detail:
       `${count}. A link from this page to your service pages passes some of that value on to them and helps visitors find what you sell. ` +
-      `Add ${pairs.length === 1 ? 'the link below' : 'the links below'} on ${path}, with the link text we suggest and a short sentence around it. ` +
+      `Add ${pairs.length === 1 ? 'the link below' : 'the links below'} in the text of ${path}, with the link text we suggest and a short sentence around it. A link in the menu, the header or the footer does not count. ` +
       'We open the page and tick this step off once at least one of them is there.',
     values: pairs.flatMap((x) => [
       { label: `Link "${x.anchor}" to`, value: x.target },
@@ -1232,7 +1233,7 @@ export function siteTaskKindOfKey(key: string): SiteTaskKind | null {
   if (/^ai_rank:L\d{2}:/.test(key)) return 'ai_rank';
   if (/^ai_export:\d{4}-\d{2}$/.test(key)) return 'ai_export';
   if (/^ai_claim:[a-z0-9-]+$/.test(key)) return 'ai_claim';
-  if (/^bl_internal:\/./.test(key)) return 'bl_internal';
+  if (/^bl_internal:\//.test(key)) return 'bl_internal';
   if (indexingCauseOfKey(key) || key === INDEXING_SITEMAP_KEY || key === INDEXING_SITEMAP_DATES_KEY) return 'indexing';
   return null;
 }

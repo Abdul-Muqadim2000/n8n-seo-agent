@@ -787,6 +787,9 @@ B.node('Save Source Alert', DT_TYPE, DT_VERSION, dt_upsert_params(OPS_ALERTS_TAB
 # R3-P3 (backlinks round 3, 2026-12-11, item 1): the pages other websites link to (real, live, verified) and 3-5 internal links on each to the
 # pages that sell (BLI + LP, free); one seo_cache row per website (`bl_pages:<site_id>`) for the main workflow's publish check, the snapshot's
 # values_json `internal` for the app's card (bl:internal:<path>) and Backlinks panel
+# home page as a source (orchestrator 2026-12-11): one free GET of the site's own home page, read for the links its main content already has
+B.code('Home Requests (BL)', 'Home_Requests_BL.js', at(73, 1)); B.iff('Any Home (BL)?', '{{ !$json.skip }}', at(73, 3))
+get_http('Fetch Home (BL)', at(73, 4), batch=2, interval=300, timeout=20000, text=True, headers={'User-Agent': BROWSER_UA, 'Accept': 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.8'})
 B.code('BL Internal Links', 'BL_Internal_Links.js', at(73, 2)); B.iff('Any BL Pages?', '{{ !$json.skip }}', at(74, 2))
 B.node('Save BL Pages (Cache)', DT_TYPE, DT_VERSION, dt_upsert_params(CACHE_TABLE, CACHE_COLS, 'key'), at(75, 1), onError='continueRegularOutput', alwaysOutputData=True)
 B.code('BL Snapshot Rows', 'BL_Snapshot_Rows.js', at(14, 3)); B.node('Save BL Snapshot', DT_TYPE, DT_VERSION, dt_insert_params(BL_SNAP_TABLE, BL_SNAP_COLS), at(15, 3), onError='continueRegularOutput')
@@ -819,7 +822,8 @@ step('Contact Requests', 'Any Contacts?', 'Fetch Contacts', 'Outreach Input')
 step('Outreach Input', 'Any Outreach?', 'Outreach Writer', 'Prospect Rows')
 step('Prospect Rows', 'Any Prospect Rows?', 'Save Prospects', 'Ledger Rows')
 step('Ledger Rows', 'Any Ledger Rows?', 'Save Backlinks', 'Source Alert Rows')
-step('Source Alert Rows', 'Any Source Alerts?', 'Save Source Alert', 'BL Internal Links')
+step('Source Alert Rows', 'Any Source Alerts?', 'Save Source Alert', 'Home Requests (BL)')
+step('Home Requests (BL)', 'Any Home (BL)?', 'Fetch Home (BL)', 'BL Internal Links')   # R3-P3: home page as a source
 step('BL Internal Links', 'Any BL Pages?', 'Save BL Pages (Cache)', 'BL Snapshot Rows')   # R3-P3 (item 1)
 B.chain('BL Snapshot Rows', 'Save BL Snapshot', 'BL Report', 'Prepare PDF BL', 'Render PDF BL', 'Attach PDF BL', 'Has Email (BL)?'); B.link('Attach PDF BL', 'Build BL Callback'); B.link('Build BL Callback', 'Has Callback (BL)?')
 # client reports 2026-11-11 (N7): BL Report returns nothing on a quiet week (no site to deliver), so a settle hung only on it never ran and the

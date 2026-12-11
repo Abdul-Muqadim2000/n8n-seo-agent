@@ -767,7 +767,7 @@ async function checkIndexing(domain: string, payload: Record<string, unknown>, o
  * otherwise it says how many it found. A page that did not answer at all records nothing (the website did not answer); a firewall, a
  * challenge page or a page that went to another website is "could not tell".
  */
-async function checkLinks(domain: string, payload: Record<string, unknown>, opts: { need?: number; none?: string } = {}): Promise<CheckOutcome> {
+async function checkLinks(domain: string, payload: Record<string, unknown>, opts: { need?: number; none?: string; mainOnly?: boolean } = {}): Promise<CheckOutcome> {
   const https = (u: string) => u.replace(/^http:\/\//i, 'https://');
   const pairs = linkPairsOf(payload)
     .map((x) => ({ target: https(x.target), source: https(x.source) }))
@@ -798,7 +798,9 @@ async function checkLinks(domain: string, payload: Record<string, unknown>, opts
       missing.push(`${from} answers ${a.status}, so the link to ${to} is not there.`);
       continue;
     }
-    if (pageLinksTo(a.text, a.finalUrl || x.source, x.target)) found++;
+    if (pageLinksTo(a.text, a.finalUrl || x.source, x.target, { mainOnly: opts.mainOnly })) found++;
+    // R3-P3: a link only in the menu, the header or the footer is not the link this step asks for
+    else if (opts.mainOnly && pageLinksTo(a.text, a.finalUrl || x.source, x.target)) missing.push(`${from} links to ${to} only in its menu, header or footer, not in the text of the page yet.`);
     else missing.push(`${from} has no link to ${to} yet.`);
   }
   const n = pairs.length;
@@ -923,7 +925,7 @@ function checkOf(domain: string, kind: SiteTaskKind, payload: Record<string, unk
     case 'ai_claim':
       return checkAiClaim(domain, payload);
     case 'bl_internal':
-      return checkLinks(domain, payload, { need: BL_INTERNAL_MIN_FOUND, none: 'This step lists no link on your website we can check.' });
+      return checkLinks(domain, payload, { need: BL_INTERNAL_MIN_FOUND, mainOnly: true, none: 'This step lists no link on your website we can check.' });
     default: {
       const never: never = kind;
       // a row of a kind this build does not know (written by a newer one): nothing is read and nothing recorded

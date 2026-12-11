@@ -752,13 +752,13 @@ function PagesPanel({ pages, reclaim }: { pages: NonNullable<BacklinksData['late
 // R3-P3 (backlinks spec item 1): the pages other websites link to, and the links to add from them to the pages that sell
 function LandingPanel({ pages }: { pages: BacklinkedPage[] }) {
   return (
-    <Panel title="Pages your links land on" icon={<Network />} description="Other websites link to these pages. A link from them to the pages that sell passes some of that value on. Each one is also a step in Recommendations, ticked off once a link is on the page.">
+    <Panel title="Pages your links land on" icon={<Network />} description="Other websites link to these pages. A link in their text to the pages that sell passes some of that value on (a menu or footer link does not count). Each one is also a step in Recommendations, ticked off once a link is in the text of the page.">
       <ul className="space-y-4 text-[13px]">
         {pages.map((p) => (
           <li key={p.url}>
             <div className="flex justify-between gap-3">
               <ExternalLink href={p.url} className="truncate font-medium">
-                {urlPath(p.url)}
+                {p.path === '/' ? 'Your home page' : urlPath(p.url)}
               </ExternalLink>
               <span className="shrink-0 tabular text-ink-3">{backlinkedCountText(p)}</span>
             </div>

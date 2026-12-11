@@ -3,10 +3,14 @@
 // devaicon.com and techand.ai had no rule for it: the Backlinks page listed "Your most-linked pages" (full runs only, raw index counts) and
 // nothing asked the client to link from them. BLI ranks the site's pages by REAL linking sites (Parse Backlinks' own `realOf` rule: live,
 // read on the page by our own check, not a farm, a scraper, an automatic report page or the client's own site), one count per referring
-// site, the home page and pages that no longer answer 200 left out. For the top pages it suggests 3-5 links to the pages that sell (service
+// site, pages that no longer answer 200 left out. For the top pages it suggests 3-5 links to the pages that sell (service
 // / product / pricing / the ladders' pages), chosen for the page's topic with the one link rule (LP.pick, _link_pick.js), each with link text
 // (the target page's own title without the brand) and one sentence from a template (no model call, nothing paid). Pure, deterministic.
 // Backlink Monitor only (BL Internal Links); never inlined into the main workflow (its size budget): main reads the result from seo_cache.
+// Home page as a SOURCE (orchestrator, 2026-12-11: on devaicon.com and techand.ai every real link lands on the home page): the home page is
+// ranked like any page and suggests links only to pages that sell that its MAIN CONTENT does not link to yet (a link in the navigation,
+// header, footer or a sidebar does not count as linked). Its links are read from our own free fetch of the home page (LK placement); when
+// the home page could not be read, it suggests nothing. The home page is never a target, and stays out of the publish check's list.
 const BLI = (() => {
   const CFG = { pages_max: 3, links_min: 3, links_max: 5, cache_pages_max: 50, refs_max: 10, anchor_max: 70 };
   const S = (v) => String(v == null ? '' : v).trim();
@@ -41,14 +45,14 @@ const BLI = (() => {
     for (const r of Array.isArray(landing) ? landing : []) {
       const to = S(r && r.to_url); const rd = bare(r && r.ref_domain); if (!to || !rd) continue;
       const h = bare(hostOf(to)); if (!h || h !== own) continue;
-      const path = pathOf(to); if (path === '/') continue;
+      const path = pathOf(to);
       const st = Number((inv.get(path) || {}).http_status) || 0; if (st && st !== 200) continue;
       const g = by.get(path) || { path, url: '', refs: new Set(), follow: new Set() };
       if (!g.url) g.url = 'https://' + (canon && bare(canon) === own ? canon : hostOf(to) || own) + rawPath(to);   // the canonical host, the address's own case
       g.refs.add(rd); if (!/nofollow|sponsored|ugc/i.test(S(r.rel))) g.follow.add(rd);
       by.set(path, g);
     }
-    return [...by.values()].map(g => ({ url: g.url, path: g.path, title: S((inv.get(g.path) || {}).title || (inv.get(g.path) || {}).h1), domains: g.refs.size, dofollow: g.follow.size, refs: [...g.refs].sort().slice(0, CFG.refs_max) }))
+    return [...by.values()].map(g => ({ url: g.path === '/' ? g.url.replace(/\/?$/, '/') : g.url, path: g.path, title: S((inv.get(g.path) || {}).title || (inv.get(g.path) || {}).h1), domains: g.refs.size, dofollow: g.follow.size, refs: [...g.refs].sort().slice(0, CFG.refs_max), ...(g.path === '/' ? { home: true } : {}) }))
       .sort((a, b) => b.domains - a.domains || b.dofollow - a.dofollow || (a.path < b.path ? -1 : 1));
   };
   const ACRO = new Set(['ai', 'ml', 'erp', 'crm', 'seo', 'uae', 'uk', 'us', 'usa', 'ksa', 'gcc', 'api', 'saas', 'it', 'hr', 'b2b', 'b2c', 'ui', 'ux', 'iot', 'llm', 'aws', 'gcp']);
@@ -71,6 +75,27 @@ const BLI = (() => {
   const TEMPLATES = [(a) => 'If you need help with this, see our page on ' + a + '.', (a) => 'To see how we can help, read about ' + a + '.', (a) => 'Want this done for you? See ' + a + '.'];
   const sentenceOf = (anchor, source, target, i) => TEMPLATES[(hash(pathOf(source) + '|' + pathOf(target)) + (i || 0)) % TEMPLATES.length](anchor);
   /**
+   * bodyLinks(html, domain, url) -> Set of the site's own paths the page links to in its main content (LK placement 'content' or 'body'; a
+   * link in the navigation, the header, the footer, a sidebar or a comment does not count), or null when the page could not be read (no
+   * HTML, a client-rendered shell, LK not in scope). Relative and absolute addresses on the site's own host both count. Pure.
+   */
+  const MAIN_PLACES = new Set(['content', 'body']);
+  const bodyLinks = (html, domain, url) => {
+    const h = S(html); if (typeof LK === 'undefined' || h.length < 200 || !/<a\b/i.test(h)) return null;
+    try { if (LK.pageFacts(h, {}, url || ('https://' + bare(domain) + '/')).js_shell) return null; } catch (e) { return null; }
+    const own = bare(domain); const place = LK.anchorPlacements(h); const out = new Set();
+    const re = /<a\b([^>]*)>/gi; let m;
+    while ((m = re.exec(h))) {
+      const href = S(LK.attr(m[1], 'href')); if (!href || /^(#|mailto:|tel:|javascript:|data:)/i.test(href)) continue;
+      let path = '';
+      if (/^https?:\/\//i.test(href) || /^\/\//.test(href)) { if (bare(hostOf(/^\/\//.test(href) ? 'https:' + href : href)) !== own) continue; path = pathOf(/^\/\//.test(href) ? 'https:' + href : href); }
+      else if (href.startsWith('/')) path = pathOf(href);
+      else continue;
+      if (MAIN_PLACES.has(place.get(m.index) || 'body')) out.add(path);
+    }
+    return out;
+  };
+  /**
    * suggest(page, { pages, canonical_host, brands, ladder_urls, now }) -> [{ target, target_title, anchor, sentence }] (at most 5): links FROM
    * the backlinked page TO the pages that sell, ranked for the page's topic by LP.pick (never the page itself, a copy, a moved or gone page, a
    * page with no topic, the contact page or the home page); a page that sells and shares the page's words first. Needs LP in scope.
@@ -82,7 +107,7 @@ const BLI = (() => {
     const r = LP.pick({ keyword: topic, own: [page.url], pages: [...inventory(x.pages).values()], canonical_host: x.canonical_host || '', max: 40, now: x.now });
     const inv = inventory(x.pages);
     const picks = (r.candidates || []).map((c, i) => ({ c, i, s: sells(c.path, ladderPaths) }))
-      .filter(e => e.s > 0 && e.c.role !== 'call_to_action' && e.c.path !== '/' && e.c.path !== pathOf(page.url))
+      .filter(e => e.s > 0 && e.c.role !== 'call_to_action' && e.c.path !== '/' && e.c.path !== pathOf(page.url) && !(x.skip && x.skip.has(e.c.path)))
       .sort((a, b) => ((b.c.relevance > 0 ? 2 : 0) + (b.s === 2 ? 1 : 0)) - ((a.c.relevance > 0 ? 2 : 0) + (a.s === 2 ? 1 : 0)) || a.i - b.i);
     const out = []; const seenA = new Set();
     for (const e of picks) { if (out.length >= CFG.links_max) break;
@@ -96,11 +121,15 @@ const BLI = (() => {
    * ranked pages (for the publish check's "add a link to the new page from" order, at most 50) and the top pages with their suggested links
    * (at most 3 pages, each with 1-5 links; a page with no page to send value to is skipped).
    */
+  // home_html: our own fetch of the home page ('' / absent: not read, so the home page suggests nothing)
   const build = (o) => {
     const x = o || {}; const ranked = rank(x.landing, x);
+    const homeBody = ranked.some(p => p.home) ? bodyLinks(x.home_html, x.domain, (ranked.find(p => p.home) || {}).url) : null;
     const suggestions = [];
-    for (const p of ranked) { if (suggestions.length >= CFG.pages_max) break; const links = suggest(p, x); if (links.length) suggestions.push({ ...p, links }); }
-    return { at: S(x.now) || new Date().toISOString(), pages: ranked.slice(0, CFG.cache_pages_max).map(p => ({ path: p.path, url: p.url, domains: p.domains })), suggestions };
+    for (const p of ranked) { if (suggestions.length >= CFG.pages_max) break;
+      if (p.home && !homeBody) continue;
+      const links = suggest(p, p.home ? { ...x, skip: homeBody } : x); if (links.length) suggestions.push({ ...p, links }); }
+    return { at: S(x.now) || new Date().toISOString(), pages: ranked.filter(p => !p.home).slice(0, CFG.cache_pages_max).map(p => ({ path: p.path, url: p.url, domains: p.domains })), suggestions };
   };
-  return { CFG, rank, suggest, build, anchorOf, sells, pathOf };
+  return { CFG, rank, suggest, build, anchorOf, sells, pathOf, bodyLinks };
 })();

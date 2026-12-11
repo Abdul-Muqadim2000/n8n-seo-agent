@@ -40,6 +40,7 @@ import {
   redirectTaskKey,
   BL_INTERNAL_PAGES_MAX,
   backlinkedCountText,
+  blInternalPageLabel,
   blInternalPath,
   blInternalRecId,
   blInternalTaskKey,
@@ -784,7 +785,7 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   // R3-P3 (backlinks spec item 1): links from the pages other websites link to, to the pages that sell (step bl_internal, done when our
   // own check finds one of the suggested links on the page)
   for (const p of (bl.latest?.internal?.pages ?? []).filter((p) => p.links.length && taskOpen(blInternalTaskKey(p.url))).slice(0, BL_INTERNAL_PAGES_MAX)) {
-    const path = blInternalPath(p.url);
+    const path = blInternalPageLabel(p.url);
     add({
       id: blInternalRecId(p.url),
       taskKey: blInternalTaskKey(p.url),
@@ -792,7 +793,7 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
       category: 'backlinks',
       priority: 'medium',
       title: `Add links from ${path} to the pages that sell`,
-      detail: `${backlinkedCountText(p)}. Add ${p.links.length === 1 ? 'a link' : `up to ${p.links.length} links`} from it to ${p.links.slice(0, 3).map((l) => blInternalPath(l.target)).join(', ')}, with the suggested text. We tick this off once one of them is on the page.`,
+      detail: `${backlinkedCountText(p)}. Add ${p.links.length === 1 ? 'a link' : `up to ${p.links.length} links`} from it to ${p.links.slice(0, 3).map((l) => blInternalPath(l.target)).join(', ')}, with the suggested text, in the text of the page (a menu or footer link does not count). We tick this off once one of them is there.`,
       evidence: p.links.slice(0, 2).map((l) => `"${l.anchor}"`).join(', '),
       action: { label: 'Open backlinks', page: 'backlinks' },
     });

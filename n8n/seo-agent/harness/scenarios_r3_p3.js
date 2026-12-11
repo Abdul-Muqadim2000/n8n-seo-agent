@@ -9,6 +9,9 @@
 //   R3P3-4  pin: the publish check's "Add a link to the new page from" prefers pages other websites link to (ordering only; no backlink row =
 //           the list as before)
 //   R3P3-5  wiring: the Backlink Monitor's chain, the cache upsert by key, main's Load BL Pages (Published), BLI never in main, main growth
+//   R3P3-6  home page as a SOURCE (orchestrator 2026-12-11; failed on 31496458): a home page with 4 linking sites suggests links to the pages
+//           that sell its main content does not link to yet (nav / header / footer links do not count); unread home page = no suggestion;
+//           the free home fetch is wired (Home Requests (BL) -> Any Home (BL)? -> Fetch Home (BL) -> BL Internal Links)
 module.exports = async (ctx) => {
   const { H, run, mock, store, guard, reset, begin } = ctx;
   const fs = require('fs'); const path = require('path');
@@ -156,7 +159,7 @@ module.exports = async (ctx) => {
   await guard('R3P3-5 wiring', async () => {
     const SN = 'R3P3-5 wiring: the Backlink Monitor computes, the cache row is upserted by key, main reads it before Publish Check; BLI never in main'; begin(SN); const check = mkCheck(SN);
     const B = wf('SEO_Agent_Backlink_Monitor.json'); const by = Object.fromEntries(B.nodes.map(n => [n.name, n]));
-    check('Source Alert Rows -> (alert saved or not) -> BL Internal Links -> Any BL Pages? -> Save BL Pages (Cache) -> BL Snapshot Rows', next(B, 'Any Source Alerts?', 1).includes('BL Internal Links') && next(B, 'Save Source Alert').includes('BL Internal Links')
+    check('Source Alert Rows -> (alert saved or not) -> Home Requests (BL) ... -> BL Internal Links -> Any BL Pages? -> Save BL Pages (Cache) -> BL Snapshot Rows', next(B, 'Any Source Alerts?', 1).includes('Home Requests (BL)') && next(B, 'Save Source Alert').includes('Home Requests (BL)')
       && next(B, 'BL Internal Links').includes('Any BL Pages?') && next(B, 'Any BL Pages?', 0).includes('Save BL Pages (Cache)') && next(B, 'Any BL Pages?', 1).includes('BL Snapshot Rows') && next(B, 'Save BL Pages (Cache)').includes('BL Snapshot Rows'), J({ a: next(B, 'Any Source Alerts?', 1), b: next(B, 'BL Internal Links') }));
     const sv = by['Save BL Pages (Cache)'] || {}; const pr = sv.parameters || {};
     check('Save BL Pages (Cache): upsert into seo_cache by key, never stops the run', pr.operation === 'upsert' && (pr.dataTableId || {}).value === 'seo_cache' && J(pr.filters).includes('"keyName":"key"') && sv.onError === 'continueRegularOutput', J({ op: pr.operation, t: (pr.dataTableId || {}).value, e: sv.onError }));
@@ -170,5 +173,44 @@ module.exports = async (ctx) => {
     const sz = fs.statSync(path.join(WF, 'SEO_Agent_v4.json')).size;
     console.log('   main workflow bytes ->', sz, '(round-3 base 15,246,560; P3 may add 30 KB)');
     check('main grows by at most 30 KB over the round-3 base and stays under the 15,500,000 guard', sz <= 15246560 + 30000 && sz < 15500000, String(sz));
+  });
+
+  // ---------------- R3P3-6: the home page as a source ----------------
+  await guard('R3P3-6 home page as a source', async () => {
+    const SN = 'R3P3-6 home page as a source: links to the pages that sell its main content does not link to yet; nav links do not count'; begin(SN); const check = mkCheck(SN);
+    const HOME_LAND = [...LAND, { to_url: 'https://www.' + DOM + '/', ref_domain: 'gulfbiz.example', rel: 'follow' }, { to_url: W, ref_domain: 'peppol.example', rel: 'follow' }];
+    const HOME_HTML = '<!doctype html><html><head><title>Linkworks | AI and software</title></head><body>'
+      + '<header class="site-header"><nav class="main-menu"><a href="/services/ai-development">AI Development</a><a href="/services/chatbot-development">Chatbots</a><a href="/services/ai-app-development">AI Apps</a><a href="/contact-us">Contact</a></nav></header>'
+      + '<main><section class="hero"><h1>AI and software for growing businesses</h1><p>' + Array.from({ length: 60 }, () => 'We build AI products and software for companies.').join(' ') + '</p>'
+      + '<p>See our <a href="/services/machine-learning">machine learning consulting</a> and our <a href="https://www.' + DOM + '/pricing/">pricing</a>.</p></section></main>'
+      + '<footer class="site-footer"><a href="/services/cloud-migration">Cloud migration</a><a href="/privacy">Privacy</a></footer></body></html>';
+    const run6 = async (fetchHome, landing) => { reset(); mock('Parse Backlinks', [{ json: PB({ landing: landing || HOME_LAND }) }]); mock('Load Pages (BL)', INV.map(json => ({ json })));
+      if (fetchHome) { mock('Home Requests (BL)', [{ json: { site_id: SID, url: W + '/' } }]); mock('Fetch Home (BL)', [{ json: fetchHome }]); }
+      const rows = (await run('BL Internal Links', [{ json: {} }])).map(x => x.json); let v = {}; try { v = JSON.parse(rows[0].value || '{}'); } catch (e) {} return v; };
+    const v = await run6({ statusCode: 200, headers: { 'content-type': 'text/html' }, body: HOME_HTML });
+    const home = (v.suggestions || []).find(s => s.path === '/') || {}; const paths = (home.links || []).map(l => l.target.replace(/^https?:\/\/[^\/]+/, ''));
+    console.log('   home ->', J({ d: home.domains, paths, anchors: (home.links || []).map(l => l.anchor) }));
+    check('a home page with 4 linking sites gives suggestions (3-5 links), counted once per site', home.domains === 4 && paths.length >= 3 && paths.length <= 5, J({ d: home.domains, paths }));
+    check('targets its main content already links to are skipped (machine learning in the text, pricing by full address with www and a slash)', !paths.includes('/services/machine-learning') && !paths.includes('/pricing'), J(paths));
+    check('a page linked only from the navigation or the footer is still suggested (nav / footer links do not count)', paths.includes('/services/ai-development') && paths.includes('/services/chatbot-development') && paths.includes('/services/cloud-migration'), J(paths));
+    check('never the home page itself, the contact page or a page that does not sell; link text without the brand; a template sentence', paths.length && paths.every(p => p !== '/' && /^\/(services\/|pricing$)/.test(p)) && (home.links || []).every(l => !/linkworks/i.test(l.anchor) && l.sentence.includes(l.anchor) && !NO_TELLS.test(l.sentence)), J(home.links));
+    check('the home page stays out of the publish check\'s list of pages, the inner pages keep their suggestions', !(v.pages || []).some(p => p.path === '/') && (v.suggestions || []).some(s => s.path === '/blog/ai-chatbot-cost') && (v.suggestions || []).length <= 3, J((v.suggestions || []).map(s => s.path)));
+    const un = await run6(null);
+    check('home page not read (no fetch): it suggests nothing; the inner pages still do', !(un.suggestions || []).some(s => s.path === '/') && (un.suggestions || []).some(s => s.path === '/blog/ai-chatbot-cost'), J((un.suggestions || []).map(s => s.path)));
+    const err = await run6({ statusCode: 503, body: 'down' });
+    check('home page answered 503: it suggests nothing', !(err.suggestions || []).some(s => s.path === '/'), J((err.suggestions || []).map(s => s.path)));
+    const only = await run6({ statusCode: 200, body: HOME_HTML }, HOME_LAND.filter(l => /^https?:\/\/(www\.)?linkworks-demo\.com\/?$/.test(l.to_url)));
+    check('only home-page links (production today): the home page alone gets the card', (only.suggestions || []).length === 1 && only.suggestions[0].path === '/' && only.suggestions[0].domains === 4, J((only.suggestions || []).map(s => [s.path, s.domains])));
+    // Home Requests (BL): one GET of the site's own home page, only when real links land on it
+    reset(); mock('Parse Backlinks', [{ json: PB({ landing: HOME_LAND }) }]);
+    const hr = (await run('Home Requests (BL)', [{ json: {} }])).map(x => x.json);
+    check('Home Requests (BL): one request for the site\'s own home page on its canonical host', hr.length === 1 && hr[0].site_id === SID && hr[0].url === W + '/', J(hr));
+    reset(); mock('Parse Backlinks', [{ json: PB({ landing: LAND.filter(l => !/\/$/.test(l.to_url)) }) }]);
+    const hr2 = (await run('Home Requests (BL)', [{ json: {} }])).map(x => x.json);
+    check('no real link lands on the home page: no request', hr2.length === 1 && hr2[0].skip === true, J(hr2));
+    const B = wf('SEO_Agent_Backlink_Monitor.json'); const by = Object.fromEntries(B.nodes.map(n => [n.name, n])); const fh = by['Fetch Home (BL)'] || {};
+    check('wiring: Home Requests (BL) -> Any Home (BL)? -> Fetch Home (BL) -> BL Internal Links (the IF\'s false branch skips the fetch); a free GET with the retry rule',
+      next(B, 'Home Requests (BL)').includes('Any Home (BL)?') && next(B, 'Any Home (BL)?', 0).includes('Fetch Home (BL)') && next(B, 'Any Home (BL)?', 1).includes('BL Internal Links') && next(B, 'Fetch Home (BL)').includes('BL Internal Links')
+      && (fh.parameters || {}).method === 'GET' && !fh.credentials && fh.retryOnFail === true && fh.onError === 'continueRegularOutput', J({ n: next(B, 'Home Requests (BL)'), m: (fh.parameters || {}).method, r: fh.retryOnFail }));
   });
 };

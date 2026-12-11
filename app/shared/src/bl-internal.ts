@@ -78,10 +78,16 @@ export function backlinkedPagesOf(v: unknown): BacklinkedPagesReading | null {
         .filter((l) => isUrl(l.target) && l.anchor)
         .slice(0, BL_INTERNAL_LINKS_MAX),
     }))
-    .filter((p) => isUrl(p.url) && blInternalPath(p.url) !== '/' && p.domains > 0)
+    .filter((p) => isUrl(p.url) && p.domains > 0)
     .slice(0, BL_INTERNAL_PAGES_MAX);
   return { at: str(o.at), pages };
 }
+
+/** The page in words: its path, or "your home page" (the home page is a source since 2026-12-11, never a target). */
+export const blInternalPageLabel = (urlOrPath: string): string => {
+  const p = /^https?:/i.test(urlOrPath) ? blInternalPath(urlOrPath) : urlOrPath || '/';
+  return p === '/' ? 'your home page' : p;
+};
 
 /** "3 websites link here (2 dofollow)": the count in words. */
 export function backlinkedCountText(p: Pick<BacklinkedPage, 'domains' | 'dofollow'>): string {
@@ -106,3 +112,55 @@ export function backlinkedPagesOfSnapshots(snaps: readonly { values_json?: unkno
   }
   return null;
 }
+
+// ---------------------------------------------------------------- where a link sits on a page (the engine's LK placement, ported)
+
+export type LinkPlacement = 'content' | 'body' | 'nav' | 'footer' | 'sidebar' | 'comment';
+const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr', 'param']);
+/** The engine's `LK.placeOf` (v5/code/_link_kit.js): the innermost structural element decides; whole class / id / role tokens. */
+function placeOf(stack: { tag: string; cls: string }[]): LinkPlacement {
+  const is = (toks: string[], re: RegExp) => toks.some((t) => re.test(t));
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const { tag } = stack[i]!;
+    const toks = stack[i]!.cls.split(/[\s"'=]+/).filter((t) => t && !/^(class|id|role|itemprop)$/.test(t));
+    if (is(toks, /^(comments?|comment-[a-z-]+|[a-z-]+-comments?|commentlist|disqus[a-z_-]*|reply|respond)$/)) return 'comment';
+    if (tag === 'footer' || is(toks, /^(footer|site-footer|[a-z]+-footer|footer-[a-z-]+|colophon|site-info|copyright|contentinfo)$/)) return 'footer';
+    if (tag === 'aside' || is(toks, /sidebar|^(widget|widget-area|widget_[a-z_-]+|secondary|blogroll|related|related-posts|yarpp[a-z-]*|jp-relatedposts|partner-logos|sponsors?|complementary)$/)) return 'sidebar';
+    if (tag === 'nav' || tag === 'header' || is(toks, /^(nav|navbar|navigation|menu|[a-z]+-menu|menu-[a-z-]+|[a-z]+-nav|nav-[a-z-]+|breadcrumbs?|masthead|topbar|banner|site-header|header|[a-z]+-header)$/)) return 'nav';
+    if (tag === 'article' || tag === 'main' || is(toks, /^(article|entry|entry-content|post|post-content|[a-z]+-content|content|story|prose|main|articlebody|blog-post|single-post|hentry)$/)) return 'content';
+  }
+  return 'body';
+}
+
+/** Where every `<a>` of a page sits, by the index of its `<a` (the engine's `LK.anchorPlacements`). Scripts / styles / templates skipped. Pure. */
+export function linkPlacements(html: string): Map<number, LinkPlacement> {
+  const out = new Map<number, LinkPlacement>();
+  const h = String(html || '');
+  const re = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)\b([^>]*)>/g;
+  const stack: { tag: string; cls: string }[] = [];
+  let low: string | null = null;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(h))) {
+    const close = m[1] === '/';
+    const tag = m[2]!.toLowerCase();
+    const attrs = m[3] || '';
+    if (!close && (tag === 'script' || tag === 'style' || tag === 'template')) {
+      if (low === null) low = h.toLowerCase();
+      const end = low.indexOf('</' + tag, re.lastIndex);
+      if (end < 0) break;
+      re.lastIndex = end;
+      continue;
+    }
+    if (!close && tag === 'a') out.set(m.index, placeOf(stack));
+    if (VOID_TAGS.has(tag) || /\/\s*$/.test(attrs)) continue;
+    if (close) {
+      let at = -1;
+      for (let i = stack.length - 1; i >= 0; i--) if (stack[i]!.tag === tag) { at = i; break; }
+      if (at >= 0) stack.length = at;
+    } else stack.push({ tag, cls: (attrs.match(/\b(?:class|id|role|itemprop)\s*=\s*["'][^"']*["']/gi) || []).join(' ').toLowerCase() });
+  }
+  return out;
+}
+
+/** A link in the main content: not in the navigation, the header, the footer, a sidebar or a comment (the engine's rule for a home page). */
+export const isMainPlacement = (p: LinkPlacement | undefined): boolean => !p || p === 'content' || p === 'body';
