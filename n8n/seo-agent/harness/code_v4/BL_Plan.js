@@ -1565,7 +1565,10 @@ return list.slice(0, CONFIG.max_sites_per_run).map(s => {
     gap_competitors: LBP.gapCompetitors(s.settings.competitors, kept, s.domain), owner_name: LBP.ownerName(s.profile.author_name, bn || s.domain.split('.')[0]),
     owner_res: (() => { const o = LBP.ownerName(s.profile.author_name, bn || s.domain.split('.')[0]); return o ? [LBP.ownerRe(o)] : []; })(),
     owner_queries: LBP.ownerQueries(LBP.ownerName(s.profile.author_name, bn || s.domain.split('.')[0]), distinctive ? bn : '', topics[0] || '', s.domain),
-    brand_query, brand_res, label, topics, ga4_property_id: String(s.ga4_property_id || '').replace(/^properties\//, ''), gsc_property: s.gsc_property || '', bing: CONFIG.bing, link_builder: !!(s.settings || {}).link_builder, import_info,
+    brand_query, brand_res, label, topics,
+    // R3-P4 (item 10): the searches an exact-match link text is judged against (the tracked keywords and the ladders' head searches); a warning only, never a target
+    anchor_keywords: [...new Set([...ladders.filter(l => normD(l.domain) === s.domain).map(l => String(l.head_keyword || '').trim().toLowerCase()), ...(s.keywords || []).map(k => String(k).trim().toLowerCase())].filter(Boolean))].slice(0, 200),
+    ga4_property_id: String(s.ga4_property_id || '').replace(/^properties\//, ''), gsc_property: s.gsc_property || '', bing: CONFIG.bing, link_builder: !!(s.settings || {}).link_builder, import_info,
     ledger_size: myLedger.length, ledger_live: myLedger.filter(x => x.status !== 'lost').length,
     previous: last ? { checked_at: last.checked_at, mode: last.mode, rank: Number(last.rank) || 0, backlinks: Number(last.backlinks) || 0, referring_domains: Number(last.referring_domains) || 0, spam_score: Number(last.spam_score) || 0, broken_backlinks: Number(last.broken_backlinks) || 0,
       // B-L5 (2026-10-15): `mode` above is the kind of run the DataForSEO figures came from; the union of referring sites comes

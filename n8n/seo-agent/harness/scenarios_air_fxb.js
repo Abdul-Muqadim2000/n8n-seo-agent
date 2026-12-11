@@ -181,7 +181,9 @@ module.exports = async (ctx) => {
       // pitch-on-demand `only` (null on a normal run) and the owner's name (new keys only, the base's keys unchanged)
       const P2_KEYS = ['gap_competitors', 'owner_name', 'owner_res', 'owner_queries', 'only'];
       const stripP2 = (x) => Array.isArray(x) ? x.map(stripP2) : (x && typeof x === 'object') ? Object.fromEntries(Object.entries(x).filter(([k]) => !P2_KEYS.includes(k)).map(([k, v]) => [k, stripP2(v)])) : x;
-      for (const k of Object.keys(S)) { const a = stripP2(stripCov(stripClaim(stripAirNull(stripRank(now[k]))))), b = S[k];
+      // R3-P4 (item 10): BL Plan also carries the tracked keywords and ladder heads for the anchor mix (a new key, the base's keys unchanged)
+      const stripAnchorKw = (x) => Array.isArray(x) ? x.map(stripAnchorKw) : (x && typeof x === 'object') ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'anchor_keywords')) : x;
+      for (const k of Object.keys(S)) { const a = stripP2(stripAnchorKw(stripCov(stripClaim(stripAirNull(stripRank(now[k])))))), b = S[k];
         check('(c) ' + k + ': a site with no AI-ranking setting gets exactly the production base\'s output (only settings.rank all off, or the ai_rank_* columns as null, may be added)', J(a) === J(b) && !(a && a.thrown), firstDiff(a, b)); } }
     // (d) the F-37 / F-38 paths in AI Growth
     const SNAP2 = path.join(GOLD, 'ai_growth_off_paths.json');

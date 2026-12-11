@@ -526,6 +526,8 @@ export const TABLES = {
   linkOutreach: 'seo_link_outreach',
   listings: 'seo_listings',
   linkImpact: 'seo_link_impact',
+  /** R3-P4 (contract 12): one row per site and ISO week, written by the Link Builder (backlink-scorecard.ts) */
+  backlinkScorecard: 'seo_backlink_scorecard',
   /** the engine's key/value store; the app reads its `cost:*` rows (the rolling per-mode figures the engine reserves, R100) and the
    * `ai_brands:<site_id>` rows (the names AI uses for other companies, for the cadence mirror's fit gate) */
   cache: 'seo_cache',

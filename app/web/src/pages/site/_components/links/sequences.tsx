@@ -14,7 +14,7 @@ import { Callout, EmptyState } from '@/components/ui/feedback';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import { ExternalLink } from '@/components/ui/misc';
 import { Dialog } from '@/components/ui/overlay';
-import { Kind, Panel, useSitePage } from '../kit';
+import { Kind, Panel, RelBadge, useSitePage } from '../kit';
 import { urlPath } from '../format';
 import { REPLY_NOTE, ReplyBadge, SequenceBadge, sendingMailbox, typeIcon, typeLabel, words } from './common';
 
@@ -366,6 +366,7 @@ function ReplyRow({ q, d }: { q: OutreachSequence; d: LinkBuildingData }) {
   const mayAnswer = !won && !claimed && q.replyClass !== 'unsubscribe' && q.replyClass !== 'declined';
   const mb = sendingMailbox(d, q.mailboxId);
   const note = q.replyClass ? REPLY_NOTE[q.replyClass] : undefined;
+  const wonRel = won ? d.drafts.find((x) => x.prospectDomain === q.prospectDomain && x.rel)?.rel ?? '' : '';   // R3-P4 (contract 11): the rel our check read on the won link
 
   const send = () =>
     reply.mutate(
@@ -391,6 +392,7 @@ function ReplyRow({ q, d }: { q: OutreachSequence; d: LinkBuildingData }) {
             </ExternalLink>
             {won ? <StatusBadge tone="good">Won{q.wonAt ? ` ${fmtDate(q.wonAt)}` : ''}</StatusBadge> : claimed ? <StatusBadge tone="accent">Link claimed, checking</StatusBadge> : <ReplyBadge cls={q.replyClass} />}
             <Kind>{typeLabel(q.type)}</Kind>
+            {won && wonRel && <RelBadge rel={wonRel} />}
             {q.replyAt && <span className="text-xs text-ink-3">replied {fmtAgo(q.replyAt)}</span>}
           </div>
           {q.replySummary && <p className="mt-1 text-sm text-ink">{q.replySummary}</p>}

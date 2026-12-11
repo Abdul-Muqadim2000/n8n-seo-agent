@@ -4989,6 +4989,12 @@
     "operation": "get",
     "table": "seo_ops_alerts"
    },
+   "Load Pages (BL)": {
+    "filters": null,
+    "mapping": null,
+    "operation": "get",
+    "table": "seo_pages"
+   },
    "Load Profiles": {
     "filters": null,
     "mapping": null,
@@ -5170,6 +5176,12 @@
  "SEO_Agent_Link_Builder.json": {
   "connections": {},
   "dt": {
+   "Ensure Backlink Scorecard Table": {
+    "filters": null,
+    "mapping": null,
+    "operation": "create",
+    "table": null
+   },
    "Ensure Cache Table": {
     "filters": null,
     "mapping": null,
@@ -5497,6 +5509,25 @@
     "mapping": "defineBelow",
     "operation": "update",
     "table": "seo_ops_alerts"
+   },
+   "Save Backlink Scorecard": {
+    "filters": {
+     "conditions": [
+      {
+       "condition": "eq",
+       "keyName": "site_id",
+       "keyValue": "={{ $json.site_id }}"
+      },
+      {
+       "condition": "eq",
+       "keyName": "week",
+       "keyValue": "={{ $json.week }}"
+      }
+     ]
+    },
+    "mapping": "autoMapInputData",
+    "operation": "upsert",
+    "table": "seo_backlink_scorecard"
    },
    "Save LB Alert": {
     "filters": {

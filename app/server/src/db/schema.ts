@@ -486,7 +486,7 @@ export const sites = pgTable(
     trackingStatus: text('tracking_status').notNull().default('not_started'),
     trackingStartedAt: ts('tracking_started_at'),
     /** v4.13 Link Builder: approve each sequence or send automatically (owner), which mailbox, how many a day */
-    linkSettings: jsonb('link_settings').$type<{ mode?: 'approve' | 'auto'; mailboxId?: string | null; autoDailyMax?: number }>().notNull().default({}),
+    linkSettings: jsonb('link_settings').$type<{ mode?: 'approve' | 'auto'; mailboxId?: string | null; autoDailyMax?: number; anchorKeywordLimit?: number }>().notNull().default({}),
     /** credits (0015): when the credit guard paused this website's schedules (out of credits / autopilot limit); it resumes them itself.
      *  Null = not paused for credits (a pause by a person is never undone by the guard). */
     creditsPausedAt: ts('credits_paused_at'),
