@@ -19918,5 +19918,6 @@ await require('./scenarios_bl_b')({ H, run, mock, store, guard, reset, begin });
 await require('./scenarios_blc')({ H, run, mock, store, guard, reset, begin });   // BLC1-BLC8 (backlinks upgrade 2026-12-10, package BL-C, contract 4): ledger truth (redirected away, unverified, rel from the page), sold-link adverts, check priorities, real domains, link alerts, refused sources
 await require('./scenarios_r2_e1')({ H, run, mock, store, guard, reset, begin });   // R2E1-1..3 (backlinks upgrade round 2, 2026-12-11, package R2-E1, Link Builder): junk labels by site (R-15), directory override (contract 7), unproven asset ideas (contract 6)
 await require('./scenarios_r2e2')({ H, run, mock, store, guard, reset, begin });   // R2M-1..4 (backlinks upgrade round 2, package R2-E2): lean kits in main (contract 5), rolling verification, URL-less rows looked up, mentions_month (contract 8)
+await require('./scenarios_r3_p5')({ H, run, mock, store, guard, reset, begin });   // R3P5-1..6 (backlinks upgrade round 3, 2026-12-11, package P5, Link Builder): brand links group + every-run profile check + AI Named before / after (item 11), the business profile gate (rules), journalist request deadlines, Bluesky replies, topic watch list and alerts (item 7)
 H.report();
 })();

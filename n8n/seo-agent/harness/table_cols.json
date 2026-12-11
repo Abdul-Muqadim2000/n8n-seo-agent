@@ -377,7 +377,13 @@
   "why",
   "checked_at",
   "submitted_at",
-  "note"
+  "note",
+  "listed_at",
+  "linked_at",
+  "named_before",
+  "named_before_at",
+  "named_after",
+  "named_after_at"
  ],
  "LINK_IMPACT": [
   "site_id",

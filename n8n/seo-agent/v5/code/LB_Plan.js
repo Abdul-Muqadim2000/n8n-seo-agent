@@ -11,6 +11,8 @@
 /*__LINK_KIT__*/
 /*__SITE_MODEL__*/
 /*__RIVALS__*/
+/*__FIT_GATE__*/
+/*__LB_BRAND__*/
 const CONFIG = { max_sites_per_run: 15, sequences_per_week: 10, monthly_days: 25, qualify_per_week: 25 };
 const { list, on_demand, want, total, cycle, cycle_why } = monitorSites('links');   // `trigger` comes from the shared snippet
 if (!list.length) return [{ json: { nothing_to_do: true, cycle, reason: cycle ? (cycle_why || 'nothing to run for this cycle') : on_demand ? 'no site matches "' + want + '"' : (total ? 'the Link Builder is switched off for every site' : 'no sites yet') } }];
@@ -74,9 +76,14 @@ return list.slice(0, CONFIG.max_sites_per_run).map(s => {
     try { cacheAi = $('Load Cache (LB Rivals)').all().map(i => i.json).filter(r => r && r.key); } catch (e) {}
     return RV.aiRivals({ site_id: s.site_id, own: s.domain, vis_rows: vis, cache_rows: cacheAi, services: roleCtx.services, not_competitors: roleCtx.not_competitors }); })();   // CR17-F: the one role
   const pr = profiles.find(x => x.site_id === s.site_id) || {};
+  // R3-P5 (item 7 / rules): the topic watch list for journalist requests (the website's link settings, stored by the app as seo_cache
+  // lbtopics:<site>, else its services / topics with the market) and the business profile gate (LBB.profileProblems, the app's one-office rule)
+  const savedTopics = parse((cache.find(x => x.key === 'lbtopics:' + s.site_id) || {}).value, '');
+  const profile_problems = LBB.profileProblems(pr);
   const lad = ladders.filter(l => normD(l.domain) === s.domain);
   const topics = [...new Set([...lad.map(l => l.head_keyword || l.keyword), ...(s.keywords || []), pr.business_type].map(x => String(x || '').trim().toLowerCase()).filter(x => x && x.split(/\s+/).some(w => !STOP.test(w))))].slice(0, 4);
   const c = countryOf(s.location_code);
+  const press_topics = LBB.pressTopics(savedTopics, SM.services(SM.stored(s) || { domain: s.domain, canonical_host: s.domain }), topics, s.country || c.name);
   // our pages: published ladder pages, AI answer pages, written pages, the top Search Console pages, the homepage
   const site_model = SM.stored(s) || { domain: s.domain, canonical_host: s.domain };   // D15: our page links are on the canonical host
   const home = SM.siteUrl(site_model, '/');
@@ -161,7 +168,8 @@ return list.slice(0, CONFIG.max_sites_per_run).map(s => {
     email: s.email || '', callback_url: s.callback_url || '', request_id: s.request_id || '', on_demand, free_only, competitors, serp_rivals, ai_rivals, topics, brand, brand_known, services, accreditation,
     brand_names: [...new Set([brand, named, ...s.settings.brand_names, s.domain.split('.')[0].length >= 5 ? s.domain.split('.')[0] : ''].filter(Boolean))],
     profile: { business_name: bn, business_type: pr.business_type || '', author_name: pr.author_name || '', author_job_title: pr.author_job_title || '', street_address: pr.street_address || '', city: pr.city || '', region: pr.region || '',
-      postal_code: pr.postal_code || '', country_code: pr.country_code || c.iso || '', phone: pr.phone || '', public_email: pr.public_email || '', logo_url: pr.logo_url || '' },
+      postal_code: pr.postal_code || '', country_code: pr.country_code || c.iso || '', phone: pr.phone || '', public_email: pr.public_email || '', logo_url: pr.logo_url || '', author_bio: pr.author_bio || '' },
+    profile_problems, press_topics,
     pages, home, canonical_host: site_model.canonical_host || s.domain, budget: CONFIG.sequences_per_week, qualify_max: CONFIG.qualify_per_week,
     due: { listings: due('listings_at'), resources: due('resources_at'), wayback: due('wayback_at'), broken: due('broken_at') && !free_only, press: true,
       podcasts: due('podcasts_at'), assets: due('assets_at') && !free_only },   // L5: podcast shows (free, monthly). L6: the asset ideas read from the competitors' most-linked pages (DataForSEO domain_pages, monthly, ~$0.02 a competitor)

@@ -198,6 +198,11 @@ PROFILE_COLS = [('site_id', 'string'), ('domain', 'string'), ('business_name', '
                 # a style_brand_form stored as "X (legal name: Y)" is read as the two. Run sync_tables.py after deploying.
                 ('style_legal_name', 'string'),
                 ('updated_at', 'string'), ('request_id', 'string')]
+# R3-P5 (backlinks round 3, item 11, 2026-12-11): the short texts a person copies into brand profiles (tagline <= 80, description <= 300),
+# written by the web app straight into seo_profiles (never through the main workflow's profile run, whose Save Profile maps PROFILE_COLS).
+# Kept OUT of PROFILE_COLS on purpose (main may not change); sync_tables.py merges every <NAME>_COLS of a table, so they reach the live table.
+PROFILE_BRAND_TABLE = 'seo_profiles'
+PROFILE_BRAND_COLS = [('site_id', 'string'), ('domain', 'string'), ('tagline', 'string'), ('description', 'string')]
 CASE_COLS = [('case_id', 'string'), ('site_id', 'string'), ('domain', 'string'), ('keyword', 'string'), ('title', 'string'), ('client_name', 'string'), ('client_public', 'boolean'), ('industry', 'string'),
              ('location', 'string'), ('service', 'string'), ('challenge', 'string'), ('solution', 'string'), ('timeline', 'string'), ('results', 'string'), ('quote', 'string'), ('quote_by', 'string'),
              ('page_url', 'string'), ('status', 'string'), ('created_at', 'string'), ('request_id', 'string')]
@@ -493,7 +498,11 @@ LINK_OUTREACH_COLS = [('site_id', 'string'), ('domain', 'string'), ('prospect_do
 LISTINGS_TABLE = 'seo_listings'
 LISTINGS_COLS = [('site_id', 'string'), ('domain', 'string'), ('listing_id', 'string'), ('name', 'string'), ('category', 'string'), ('status', 'string'),
                  ('profile_url', 'string'), ('rel', 'string'), ('competitors', 'string'), ('submit_url', 'string'), ('priority', 'number'), ('why', 'string'),
-                 ('checked_at', 'string'), ('submitted_at', 'string'), ('note', 'string')]
+                 ('checked_at', 'string'), ('submitted_at', 'string'), ('note', 'string'),
+                 # R3-P5 (backlinks round 3, item 11, 2026-12-11): brand links. When the person marked the profile listed (listed_at, set by the
+                 # app's "I'm listed") and when our own reading first found its link (linked_at); the AI visibility "Named" share (a percent,
+                 # seo_ai_visibility.mention_rate) at the reading on or before listed_at and at the first reading 4+ weeks after linked_at
+                 ('listed_at', 'string'), ('linked_at', 'string'), ('named_before', 'number'), ('named_before_at', 'string'), ('named_after', 'number'), ('named_after_at', 'string')]
 LINK_IMPACT_TABLE = 'seo_link_impact'
 LINK_IMPACT_COLS = [('site_id', 'string'), ('domain', 'string'), ('ref_domain', 'string'), ('from_url', 'string'), ('target_url', 'string'), ('t0', 'string'),
                     ('weeks', 'number'), ('base_position', 'number'), ('base_clicks', 'number'), ('position', 'number'), ('clicks', 'number'),
