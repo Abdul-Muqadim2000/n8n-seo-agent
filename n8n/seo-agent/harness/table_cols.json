@@ -445,7 +445,8 @@
   "seo_value",
   "referral_value",
   "brand_value",
-  "updated_at"
+  "updated_at",
+  "checked_at"
  ],
  "SITES": [
   "site_id",

@@ -17,6 +17,8 @@
 //    rows) about 100 due rows fit each week, 400 per site in 4 weeks; the most real rows any site holds today is 10. When more are due than
 //    fit, the oldest go first and the rest are counted as overdue in the report (coverage.freshness.own.overdue). Lost still needs two misses.
 //    A row with no page address that *Locate Requests* found a page for this run (`located`) is read the same run, after the weekly tier.
+//    R2-5: `due` counts from our last attempt (`checked_at`); a page that refused us (blocked / needs a browser) is due again after
+//    2 x ROLL_WEEKS weeks and after every readable due row (`due_blocked`), so blocked sites never take the oldest due slots.
 // 2. pages that name the brand (news, web search, Content Analysis): with a link they join the ledger, without one they are the warmest
 //    outreach (15 / 40);
 // 3. "best X" list pages from web search (full runs, 8): which competitors they name and whether they name you;
@@ -32,6 +34,7 @@ const parse = (r) => { if (!r) return {}; if (r.body && typeof r.body === 'objec
 const days = (d) => d ? (Date.now() - new Date(d).getTime()) / 864e5 : 1e4;
 const DOC = /\.(pdf|docx?|xlsx?|pptx?|odt|rtf|zip|rar|7z|gz|csv|mp4|mp3|mov|jpe?g|png|gif|webp|svg)(?:[?#]|$)/i;   // documents and media are not fetched (a 16 MB PDF stalled the live run)
 const ROLL_WEEKS = 4, ROLL_DUE_DAYS = ROLL_WEEKS * 7 - 7.5;   // R2-E2: due when the next weekly run would pass N weeks (half a day of slack for the run's own clock)
+const BACKOFF_DUE_DAYS = 2 * ROLL_WEEKS * 7 - 7.5;   // R2-5: a page that refused us (blocked / needs a browser) is tried again after twice that
 const out = [];
 for (const m of merged) {
   const full = m.mode === 'full'; const add = (x) => out.push({ json: { site_id: m.site_id, domain: m.domain, ...x } });
@@ -57,12 +60,17 @@ for (const m of merged) {
     if (e.footprint) return { e, url: urlOf(e), prio: -1, why: 'footprint' };   // link-farm pages (D3): last, full runs only
     const wonOrPitched = won.has(e.ref_domain) || pitched.has(e.ref_domain);
     const best = Number(pv.seo_value) >= 50;
-    const neverRead = !pv.verified_at && (!pv.verify || pv.verify === 'unchecked');
-    const due = !neverRead && days(pv.verified_at) >= ROLL_DUE_DAYS;   // R2-E2: read again before its last reading is N weeks old
+    // R2-5 (round 2 review): `due` follows our last ATTEMPT (checked_at, written on every reading), not our last answered reading: a blocked
+    // row has no verified_at, so it ranked oldest (days('') = 1e4) and took the top due slots every week. A refused row (blocked / js) is
+    // due after the back-off and ranks below every readable due row.
+    const lastTry = pv.checked_at || pv.verified_at || '';
+    const shut = pv.verify === 'blocked' || pv.verify === 'js';
+    const neverRead = !pv.verified_at && !pv.checked_at && (!pv.verify || pv.verify === 'unchecked');
+    const due = !neverRead && days(lastTry) >= (shut ? BACKOFF_DUE_DAYS : ROLL_DUE_DAYS);   // R2-E2: read again before its last reading is N weeks old
     const loc = !e.from_url && !pv.from_url && located.has(e.ref_domain);   // R2-E2: a page found this run for a row that had none
     const prio = wonOrPitched ? (won.has(e.ref_domain) ? 1250 : 1200) : miss > 0 ? 1000 : e.dfs_lost ? 900 : dormant ? 850 : best ? 800 + val : loc ? 750 : !e.prev ? 700 + Math.min(99, (e.authority || 0) / 10) : (val >= 40 || e.visits > 0) ? 500 + val
-      : neverRead ? 400 + Math.min(99, days(pv.first_seen || e.first_seen) / 10) : due ? 300 + Math.min(99, days(pv.verified_at) / 10) : Math.min(299, days(pv.verified_at));
-    return { e, url: urlOf(e), prio, why: wonOrPitched ? (won.has(e.ref_domain) ? 'won' : 'pitched') : miss > 0 ? 'missed_once' : e.dfs_lost ? 'reported_lost' : dormant ? 'dormant' : best ? 'best' : loc ? 'located' : !e.prev ? 'new' : (val >= 40 || e.visits > 0) ? 'valuable' : neverRead ? 'never_read' : due ? 'due' : 'rotation' };
+      : neverRead ? 400 + Math.min(99, days(pv.first_seen || e.first_seen) / 10) : due && !shut ? 300 + Math.min(99, days(lastTry) / 10) : due ? 250 + Math.min(49, days(lastTry) / 100) : Math.min(249, days(lastTry));
+    return { e, url: urlOf(e), prio, why: wonOrPitched ? (won.has(e.ref_domain) ? 'won' : 'pitched') : miss > 0 ? 'missed_once' : e.dfs_lost ? 'reported_lost' : dormant ? 'dormant' : best ? 'best' : loc ? 'located' : !e.prev ? 'new' : (val >= 40 || e.visits > 0) ? 'valuable' : neverRead ? 'never_read' : due ? (shut ? 'due_blocked' : 'due') : 'rotation' };
   }).filter(x => /^https?:\/\//i.test(x.url) && !DOC.test(x.url) && (full || (x.why !== 'footprint' && x.why !== 'rotation'))).sort((a, b) => b.prio - a.prio).slice(0, full ? 260 : 120);
   for (const x of links) add({ purpose: 'link', ref_domain: x.e.ref_domain, url: x.url, why: x.why, located: located.get(x.e.ref_domain) === x.url, authority: x.e.authority || 0, spam: x.e.spam || 0 });
   const fetched = new Set(links.map(x => x.url));

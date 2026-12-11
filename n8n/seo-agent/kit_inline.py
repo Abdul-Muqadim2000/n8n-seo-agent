@@ -8,7 +8,8 @@ R2-E2 (2026-12-11, contract 5): the main workflow inlines `_link_kit.js` into 17
 15,491,676 bytes against the 15,500,000 build guard, so build_v4.py (and reader_fallback.wrap(lean_kits=True) for the main workflow only)
 inlines those two kits in this form too. The scanner now also knows block comments (a line inside `/* ... */` is kept as written, and a
 backtick or quote in one never moves the template state) and regular-expression literals (a quote or backtick inside `/['"`]/` is not a
-string or template start). The harness (scenarios_r2e2.js R2E1) parses the original and the inlined copy with acorn and requires the same
+string or template start). R2-11: a slash after `)` / `]` / `}` / `++` / `--` may be either, so a line where such a slash is followed by
+a backtick, `${`, `/*` or `*/` is refused (None) instead of guessed: the build fails closed, not the harness only. The harness (scenarios_r2e2.js R2M-1) parses the original and the inlined copy with acorn and requires the same
 syntax tree, so a line dropped from inside a template literal would fail it.
 
 The lints that cut an inlined kit out of a node before judging the node's own code (gate_lint, state_lint, site_pages_lint) must recognise
@@ -18,6 +19,26 @@ this form too, or they would read kit code as the node's own (the hole gate_lint
 # a `/` after one of these (or at the start of a line) starts a regular expression, after anything else it divides
 _REGEX_AFTER = set('(,=:[!&|?{};+-*%<>~^')
 _REGEX_WORDS = ('return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new', 'delete', 'void', 'throw', 'instanceof', 'yield', 'await')
+
+
+def _prev_token(line, i):
+    """The significant text just before line[i]: the previous non-space character, or `++` / `--`."""
+    j = i - 1
+    while j >= 0 and line[j] in ' \t':
+        j -= 1
+    if j < 0:
+        return ''
+    if j >= 1 and line[j - 1:j + 1] in ('++', '--'):
+        return line[j - 1:j + 1]
+    return line[j]
+
+
+# R2-11 (round 2 review): after these a `/` can be either a regular expression or a division (`if (ok) /`/.test(s)` vs `(a + b) / 2`).
+# The scanner still guesses, but when it guessed on a line that also holds a backtick, `${`, `/*` or `*/` after that slash, a wrong guess
+# could move the template / block-comment state that decides which later lines are comments. code_lines then refuses (None): the build
+# asserts on None for the main workflow (loud failure) and build_ki.py keeps the kit as written. It fails closed at build time.
+_AMBIGUOUS_BEFORE = (')', ']', '}', '++', '--')
+_STATE_MARKS = ('`', '${', '/*', '*/')
 
 
 def _regex_starts(line, i):
@@ -90,6 +111,8 @@ def code_lines(js):
                 in_block = True
                 i += 2
                 continue
+            elif c == '/' and _prev_token(line, i) in _AMBIGUOUS_BEFORE and any(m in line[i + 1:] for m in _STATE_MARKS):
+                return None    # R2-11: an ambiguous slash before a template / comment mark on the same line: refuse, never guess
             elif c == '/' and _regex_starts(line, i):
                 i += 1
                 cls = False

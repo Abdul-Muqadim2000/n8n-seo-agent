@@ -91,14 +91,14 @@ return plans.map(p => {
   for (const e of entries) {
     const pv = e.prev || {}; const v = vLink.get(e.ref_domain); const lab = labels.get(e.ref_domain) || {};
     const prevStatus = pv.status === 'unverified' ? 'live' : (pv.status || ''); const freshEvidence = e.sources.some(s => ['dfs', 'bing', 'gsc', 'import', 'cc'].includes(s)) && !e.dfs_lost || (e.visits_28d || 0) > 0;
-    let status = prevStatus || 'live', miss = Number(pv.miss_count) || 0, lost_reason = pv.lost_reason || '', lost_at = pv.lost_at || '', verify = pv.verify || 'unchecked', verified_at = pv.verified_at || '';
+    let status = prevStatus || 'live', miss = Number(pv.miss_count) || 0, lost_reason = pv.lost_reason || '', lost_at = pv.lost_at || '', verify = pv.verify || 'unchecked', verified_at = pv.verified_at || '', checked_at = pv.checked_at || '';   // R2-5: checked_at = our last attempt (any reading), verified_at = our last reading that answered
     // BL-C (contract 4): what our own reading of the page found wins over the index's claim (one devaicon.com row read nofollow on the page and
     // kept the index's "follow"): the rel and placement of a row last found on its page are the page's, until our next reading
     const pageRead = pv.verify === 'found' && !!pv.rel;
     let from_url = e.from_url || pv.from_url || '', to_url = e.to_url || pv.to_url || '', anchor = e.anchor || pv.anchor || '', rel = pageRead ? pv.rel : (e.rel || pv.rel || ''), placement = pageRead && pv.placement ? pv.placement : (e.placement || pv.placement || '');
     let noindex = pv.noindex === true || pv.noindex === 'true', canon = pv.canonical_elsewhere === true || pv.canonical_elsewhere === 'true', outbound = Number(e.outbound || pv.outbound) || 0, title = pv.page_title || '', context = pv.context || '';
     if (v) {
-      verify = v.verify;
+      verify = v.verify; checked_at = now;
       if (v.verify === 'found') {
         if (prevStatus === 'lost') wins.push({ ref_domain: e.ref_domain, url: v.url, why: 'restored' });
         if (pv.verify === 'found' && (pv.rel || 'follow') === 'follow' && v.rel !== 'follow' && Number(pv.seo_value) >= 25) relChanged.push({ ref_domain: e.ref_domain, url: v.url, rel: v.rel, was: 'follow' });
@@ -147,7 +147,7 @@ return plans.map(p => {
     const row = { site_id: p.site_id, domain: p.domain, ref_domain: e.ref_domain, kind: e.kind || 'web', from_url: String(from_url).slice(0, 500), to_url: String(to_url).slice(0, 500), anchor: String(anchor).slice(0, 160), anchor_kind,
       rel: rel || (sources.every(s => s === 'ga4' || s === 'cc' || s === 'gsc' || s === 'bing') ? '' : 'follow'), placement: placement || '', link_type, relevance: relevance == null ? '' : +Number(relevance).toFixed(2), note: lab.note || pv.note || '',
       sources: sources.join(','), source_count: e.sources.length, first_seen: [e.first_seen, String(pv.first_seen || '').slice(0, 10)].filter(Boolean).sort()[0] || today, last_seen: [e.last_seen, String(pv.last_seen || '').slice(0, 10), v && v.verify === 'found' ? today : ''].filter(Boolean).sort().pop() || today,
-      status, lost_at, lost_reason, miss_count: miss, verify, verified_at, noindex, canonical_elsewhere: canon, outbound, page_title: String(title).slice(0, 160), context: String(context).slice(0, 400),
+      status, lost_at, lost_reason, miss_count: miss, verify, verified_at, checked_at, noindex, canonical_elsewhere: canon, outbound, page_title: String(title).slice(0, 160), context: String(context).slice(0, 400),
       authority, dr, cc_rank, page_keywords: Number(e.page_keywords) || Number(pv.page_keywords) || 0, spam_score: spam, original: e.original === false ? false : (e.original === true ? true : (pv.original === false || pv.original === 'false' ? false : true)), sitewide: Number(e.sitewide) || Number(pv.sitewide) || 0, links: Number(e.links) || Number(pv.links) || 0,
       visits: Number(e.visits) || (e.sources.includes('ga4') ? 0 : Number(pv.visits) || 0), key_events: Number(e.key_events) || 0, ai_cited: !!e.ai_cited, updated_at: now };
     row.visits_28d = e.visits_28d || 0; row._prev_status = prevStatus; row._new = !e.prev; row._dfs_new = !!e.dfs_new; row._sources_now = e.sources; row._found_new = !!(v && v.verify === 'found' && !e.prev); row._url = v ? v.url : '';
@@ -337,12 +337,24 @@ return plans.map(p => {
   const idxAges = sorted(entries.filter(e => e.dfs_last_seen && liveSet.has(e.ref_domain)).map(e => ageOf(e.dfs_last_seen)));
   const ownAges = sorted(liveRows.filter(r => r.verify === 'found' && r.verified_at).map(r => ageOf(r.verified_at)));
   const ROLL_WEEKS = 4;   // R2-E2: the same N as Verify Requests (build_monitors.py asserts both files say 4)
-  const rollRows = ledger.filter(r => realOf(r) && r.from_url && /^https?:\/\//i.test(r.from_url));
+  // R2-5 (round 2 review): only the rows Verify Requests can read count (the same filters: not a Wikipedia / Hacker News row, whose own
+  // source answers, not a document or media address, not junk); a row whose last attempt was refused (blocked / needs a browser) or failed
+  // is said with its own cause, never as "more were due than one run reads"
+  const RDOC = /\.(pdf|docx?|xlsx?|pptx?|odt|rtf|zip|rar|7z|gz|csv|mp4|mp3|mov|jpe?g|png|gif|webp|svg)(?:[?#]|$)/i;
+  const runSrc = new Map(entries.map(e => [e.ref_domain, e.sources || []]));
+  const ownSrc = (r) => { const s = runSrc.get(r.ref_domain) || []; return (s.length && s.every(x => x === 'wiki' || x === 'hn')) || ['en.wikipedia.org', 'news.ycombinator.com'].includes(r.ref_domain) || /wikipedia\.org$/.test(String(r.ref_domain || '')); };
+  const rollRows = ledger.filter(r => realOf(r) && r.from_url && /^https?:\/\//i.test(r.from_url) && !RDOC.test(r.from_url) && !ownSrc(r));
+  const stale = rollRows.filter(r => { const a = ageOf(r.verified_at); return a == null || a > ROLL_WEEKS * 7; });
+  const triedLately = (r) => { const a = ageOf(r.checked_at); return a != null && a <= ROLL_WEEKS * 7; };
+  const shutRows = stale.filter(r => r.verify === 'blocked' || r.verify === 'js');
+  const failRows = stale.filter(r => r.verify === 'error' && triedLately(r));
   const freshness = {
     own: { checked_this_run: [...vLink.values()].length, median_days: median(ownAges), oldest_days: ownAges.length ? ownAges[ownAges.length - 1] : null, never_checked: liveRows.filter(r => !r.verified_at).length, rows: ownAges.length,
       // R2-E2 (ROLLING VERIFICATION): every real row with a page address is read at least every ROLL_WEEKS weeks (Verify Requests); `overdue`
       // counts the real rows with an address whose last reading is older than that after this run (more were due than one run could read)
-      rolling_weeks: ROLL_WEEKS, rolling_rows: rollRows.length, overdue: rollRows.filter(r => { const a = ageOf(r.verified_at); return a == null || a > ROLL_WEEKS * 7; }).length, located },
+      // R2-5: `unreadable` = the site refused automatic visits or needs a browser (tried again every backoff_weeks), `failed` = the page did not
+      // answer at our last attempt (tried again within rolling_weeks), `overdue` = the rest, not tried for N weeks (more were due than one run reads)
+      rolling_weeks: ROLL_WEEKS, backoff_weeks: 2 * ROLL_WEEKS, rolling_rows: rollRows.length, overdue: stale.length - shutRows.length - failRows.length, unreadable: shutRows.length, failed: failRows.length, located },
     index: { rows: idxAges.length, newest_days: idxAges.length ? idxAges[0] : null, median_days: median(idxAges), oldest_days: idxAges.length ? idxAges[idxAges.length - 1] : null },
     gsc_days: ageOf((((m.sources || {}).gsc) || {}).uploaded_at), cc_release: String((((m.sources || {}).cc) || {}).release || ''), cc_days: ageOf((((m.sources || {}).cc) || {}).checked_at) };
   // ---- B10-2: live precision, measured by us, with a refusal path ----

@@ -61,6 +61,8 @@ return sites.filter(s => s.deliver).map(s => {
   const lostC = s.lost.filter(l => !l.pending);
   if (lostC.length || !full) html += h3('Links lost (confirmed by two checks)') + table(['From', 'Authority', 'Pointed to', 'Why', 'What to do'], lostC.slice(0, 15).map(l => [l.from_url ? link(l.from_url, l.from_domain) : esc(l.from_domain), auth(l), esc(pathOf(l.to_url)), esc(REASON[l.reason] || l.reason), esc(ACTION[l.reason] || '')]), 'none');
   if (Number(FRO.overdue) > 0) html += p_(n(FRO.overdue) + ' real link(s) have not been read on their page for more than ' + (Number(FRO.rolling_weeks) || 4) + ' weeks: more were due than one run reads. They go first in the next check.', true);   // R2-E2
+  if (Number(FRO.unreadable) > 0) html += p_('We could not read the page of ' + n(FRO.unreadable) + ' real link(s): the site blocks automatic visits. We try again every ' + (Number(FRO.backoff_weeks) || 8) + ' weeks.', true);   // R2-5: said by cause
+  if (Number(FRO.failed) > 0) html += p_('The page of ' + n(FRO.failed) + ' real link(s) did not load when we tried. We try again within ' + (Number(FRO.rolling_weeks) || 4) + ' weeks.', true);   // R2-5
   if (s.at_risk.length) html += p_('Not found on their page this week, checked again next week before they count as lost: ' + esc(s.at_risk.slice(0, 10).map(a => a.ref_domain).join(', ')) + '.', true);
   // B10-4: an index that stopped re-crawling a page is not a lost link. These rows keep their value and their place in the count,
   // and they are first in next week's check.
