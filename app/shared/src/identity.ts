@@ -561,6 +561,7 @@ export const AUDIT_ACTIONS = {
   'mailbox.removed': { label: 'Removed a mailbox', category: 'settings' },
   'outreach.refused': { label: 'A pitch was refused before it went out', category: 'settings' },
   'outreach.draft_edited': { label: 'Edited a pitch', category: 'settings' },
+  'outreach.pitch_requested': { label: 'Asked for a pitch to one site', category: 'settings' },
   'outreach.todo_marked': { label: 'Marked a do-it-yourself step', category: 'settings' },
   // R3-P6: the monthly data report and free tool plan (Link building)
   'link_asset.approve': { label: 'Approved a data report or tool plan', category: 'settings' },

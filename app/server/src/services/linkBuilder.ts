@@ -44,6 +44,9 @@ import {
   toSenderSlot,
   uneditableHolds,
   EDITED_BY_YOU,
+  pitchOnly,
+  urlOnDomain,
+  type PitchRequest,
   redirectsToAdd,
 } from '@seo/shared';
 import { db, schema } from '../db';
@@ -437,6 +440,26 @@ export async function approve(org: OrgRow, site: SiteRow, userId: string | null,
       subjectVariant: ['A', 'B'].includes(String(steps[0]?.variant ?? '').toUpperCase()) ? String(steps[0]!.variant).toUpperCase() : '' }).returning();   // L7: which subject style went out
     return q!;
   });
+}
+
+/**
+ * R3-P2 (contract 9, PITCH ON DEMAND): what "Make a pitch" sends to the Link Builder, after the checks that need no engine: never the site
+ * itself, their page on their own site, our page on ours, never an opted-out site, never a second pitch while one waits for review or a
+ * conversation is open. The engine then reads, judges and drafts that one prospect; the result lands in the review queue, nothing is sent.
+ */
+export async function pitchRequest(org: OrgRow, site: SiteRow, a: PitchRequest): Promise<{ only: ReturnType<typeof pitchOnly> }> {
+  const d = a.prospectDomain;
+  if (urlOnDomain('https://' + d, site.domain) || urlOnDomain('https://' + site.domain, d)) throw badRequest('That is your own website: there is nobody to pitch.');
+  if (a.pageUrl && !urlOnDomain(a.pageUrl, d)) throw badRequest(`Their page must be on ${d}.`);
+  if (a.targetUrl && !urlOnDomain(a.targetUrl, site.domain)) throw badRequest(`Your page must be on ${site.domain}.`);
+  const supp = await isDomainSuppressed(org.id, d); if (supp) throw new HttpError(409, `Not pitched: ${supp}.`, 'suppressed');
+  const open = await db.select({ id: schema.outreachSequences.id }).from(schema.outreachSequences)
+    .where(and(eq(schema.outreachSequences.orgId, org.id), eq(schema.outreachSequences.prospectDomain, d), inArray(schema.outreachSequences.status, [...OPEN_SEQUENCE_STATUSES]))).limit(1);
+  if (open.length) throw conflict('You are already writing to this site: see its conversation in Link building.', 'in_talks');
+  const rows = await siteRows<LinkOutreachRow>('linkOutreach', site.domain, { extra: [{ columnName: 'prospect_domain', condition: 'eq', value: d }], fresh: true }).catch(() => [] as LinkOutreachRow[]);
+  const row = rows.find((r) => s(r.type) === a.type);
+  if (row && ['drafted', 'needs_edit'].includes(s(row.status)) && s(row.sequence_json).trim()) throw conflict('A pitch for this site is already written and waiting for your review.', 'draft_waiting');
+  return { only: pitchOnly(a) };
 }
 
 export async function sequenceFor(org: OrgRow, site: SiteRow, id: string): Promise<OutreachSequenceRow> {

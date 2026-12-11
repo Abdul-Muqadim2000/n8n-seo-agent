@@ -81,7 +81,7 @@ return sites.map(s => {
   const written = qa ? (qa.verdicts || []).length : 0; const regatedOk = (s.regated || []).filter(x => x.ok).length;
   let cv = {}; try { cv = JSON.parse((s.cache_row || {}).value || '{}') || {}; } catch (e) { cv = {}; }
   const weeks = Array.isArray(cv.lb_weeks) ? cv.lb_weeks.slice(-5) : [];
-  if (!s.free_only) weeks.push({ at: s.checked_at, written, ready: drafted + regatedOk });
+  if (!s.free_only && !s.only) weeks.push({ at: s.checked_at, written, ready: drafted + regatedOk });   // R3-P2: a pitch for one prospect is not a week of the stall streak
   let streak = 0; for (let k = weeks.length - 1; k >= 0 && Number(weeks[k].written) > 0 && Number(weeks[k].ready) === 0; k--) streak++;
   const cache_row = { ...(s.cache_row || {}), value: JSON.stringify({ ...cv, lb_weeks: weeks }) };
   const stall = streak >= 3 ? { weeks: streak, since: String(weeks[weeks.length - streak].at || '').slice(0, 10), written: weeks.slice(-streak).reduce((a, w) => a + (Number(w.written) || 0), 0) } : null;
