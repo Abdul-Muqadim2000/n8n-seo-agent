@@ -300,6 +300,38 @@
    ],
    "tag": "Index"
   },
+  "SEO Agent \u2014 Link Assets": {
+   "ai_nodes": [
+    "Data Report Writer",
+    "Tool Plan Writer"
+   ],
+   "balance": "DFS Balance (LA)",
+   "dead_ends": [],
+   "est": {
+    "ai": 0.17,
+    "dfs": 0.062
+   },
+   "settle": "Settle Run Ledger (LA)",
+   "settle_from": [
+    "Assets Report",
+    "Nothing To Do (LA)",
+    "Refuse Run Ledger (LA)"
+   ],
+   "settle_writes": [
+    "ai_usd",
+    "cost_basis",
+    "cost_mode",
+    "dfs_balance_end",
+    "dfs_source",
+    "dfs_usd",
+    "estimated_usd",
+    "measured_usd",
+    "settled_at",
+    "settled_usd",
+    "status"
+   ],
+   "tag": "LA"
+  },
   "SEO Agent \u2014 Link Builder": {
    "ai_nodes": [
     "Outreach Sequence Writer"
