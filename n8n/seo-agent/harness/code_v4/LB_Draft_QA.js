@@ -2258,7 +2258,8 @@ const DQ = (() => {
   const QUOTABLE = new Set(['how we found them (AI answers)', 'talk of rankings', 'hype']);
   const QUOTED_RE = /["\u201c\u201d][^"\u201c\u201d\n]{2,200}["\u201c\u201d]|\u2018[^\u2018\u2019\n]{2,200}\u2019/g;
   const normW = (t) => S(t).toLowerCase().replace(/[^a-z0-9&+]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const ownOf = (c) => ' ' + normW(S(c.facts).split('\n').filter(l => /^what it sells\b/i.test(l.trim())).join(' ') + ' ' + S(c.own_text)) + ' ';   // R2-APP (R-12): services names only, not free text
+  const bizName = (c) => S((S(c.facts).split('\n').map(l => l.trim().match(/^business:\s*([^(,\n]+)/i)).find(Boolean) || [])[1]);   // R2-6: the name part of the Business line, not its description
+  const ownOf = (c) => ' ' + normW(S(c.facts).split('\n').filter(l => /^what it sells\b/i.test(l.trim())).join(' ') + ' ' + S(c.own_text) + ' ' + S(c.brand) + ' ' + bizName(c)) + ' ';   // R2-APP (R-12): services names only, not free text
   const tells = (text, re, own, page) => { const t = S(text).replace(QUOTED_RE, (q) => { const n = normW(q); return n && S(page).includes(' ' + n + ' ') ? ' ' : q; });   // R2-APP (R-12): quoted words are exempt only when they are on their page
     const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
     for (const m of t.matchAll(g)) { const term = normW(m[0]);
@@ -2321,7 +2322,7 @@ const DQ = (() => {
       add('the first e-mail makes no clear ask');
     // 8. words we never use
     const own = ownOf(c);
-    const page = ' ' + normW([d.page_title, d.evidence, (d.dead || {}).anchor, S((d.dead || {}).url).replace(/[\/_.-]+/g, ' ')].map(S).join(' | ')) + ' ';
+    const page = ' ' + normW([d.page_title, d.evidence, (d.dead || {}).anchor, S((d.dead || {}).url).replace(/[\/_.-]+/g, ' '), (d.heads || []).slice(0, 12).join(' | ')].map(S).join(' | ')) + ' ';
     for (const st of steps) for (const [re, why] of BANNED) if (QUOTABLE.has(why) ? (tells(st.body, re, own, page) || tells(st.subject, re, own, page)) : (re.test(st.body) || re.test(st.subject))) add('uses ' + why);
     // 9. the business name exactly as the site model has it (the domain label is not a brand: "techand" for Tech&)
     const brandKey = S(c.brand).toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -2405,7 +2406,7 @@ inputs.forEach((job, i) => {
     const raw = (sq.steps || []).filter(x => clean(x.body, 10)).sort((a, b) => Number(a.step) - Number(b.step)).slice(0, press ? 2 : 3);
     if (!raw.length) { verdicts.push({ n: j.n, prospect_domain: j.prospect_domain, type: j.type, ok: false, held: ['no e-mail was written'], notes: [], steps: [] }); continue; }
     const v = DQ.check({ type: j.type, steps: raw.map((x, k) => ({ step: k, subject: k === 0 ? clean(x.subject, 90) : '', body: clean(x.body, k === 0 ? 2200 : 900) })),
-      to: j.to || '', prospect_domain: j.prospect_domain, page_url: j.page_url, page_title: j.page_title, evidence: j.evidence, dead: j.dead },
+      to: j.to || '', prospect_domain: j.prospect_domain, page_url: j.page_url, page_title: j.page_title, evidence: j.evidence, heads: j.heads, dead: j.dead },
       { facts: job.facts, signer: job.signer, brand: p.brand || job.business, brand_known: !!p.brand_known, domain: p.domain || job.domain, canonical_host: p.canonical_host || p.domain || job.domain,
         target_url: j.target_url, competitors: p.competitors || [], serp_rivals: p.serp_rivals || [], ai_rivals: p.ai_rivals || [], topics: p.topics || [], accredited: OK.accredited(p.accreditation) });   // R21: the last gate sees the SERP rivals too
     const waits = press ? [0, 3] : [0, 4, 8];

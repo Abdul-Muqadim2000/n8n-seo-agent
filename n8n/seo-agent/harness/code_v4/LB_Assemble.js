@@ -2320,7 +2320,8 @@ const DQ = (() => {
   const QUOTABLE = new Set(['how we found them (AI answers)', 'talk of rankings', 'hype']);
   const QUOTED_RE = /["\u201c\u201d][^"\u201c\u201d\n]{2,200}["\u201c\u201d]|\u2018[^\u2018\u2019\n]{2,200}\u2019/g;
   const normW = (t) => S(t).toLowerCase().replace(/[^a-z0-9&+]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const ownOf = (c) => ' ' + normW(S(c.facts).split('\n').filter(l => /^what it sells\b/i.test(l.trim())).join(' ') + ' ' + S(c.own_text)) + ' ';   // R2-APP (R-12): services names only, not free text
+  const bizName = (c) => S((S(c.facts).split('\n').map(l => l.trim().match(/^business:\s*([^(,\n]+)/i)).find(Boolean) || [])[1]);   // R2-6: the name part of the Business line, not its description
+  const ownOf = (c) => ' ' + normW(S(c.facts).split('\n').filter(l => /^what it sells\b/i.test(l.trim())).join(' ') + ' ' + S(c.own_text) + ' ' + S(c.brand) + ' ' + bizName(c)) + ' ';   // R2-APP (R-12): services names only, not free text
   const tells = (text, re, own, page) => { const t = S(text).replace(QUOTED_RE, (q) => { const n = normW(q); return n && S(page).includes(' ' + n + ' ') ? ' ' : q; });   // R2-APP (R-12): quoted words are exempt only when they are on their page
     const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
     for (const m of t.matchAll(g)) { const term = normW(m[0]);
@@ -2383,7 +2384,7 @@ const DQ = (() => {
       add('the first e-mail makes no clear ask');
     // 8. words we never use
     const own = ownOf(c);
-    const page = ' ' + normW([d.page_title, d.evidence, (d.dead || {}).anchor, S((d.dead || {}).url).replace(/[\/_.-]+/g, ' ')].map(S).join(' | ')) + ' ';
+    const page = ' ' + normW([d.page_title, d.evidence, (d.dead || {}).anchor, S((d.dead || {}).url).replace(/[\/_.-]+/g, ' '), (d.heads || []).slice(0, 12).join(' | ')].map(S).join(' | ')) + ' ';
     for (const st of steps) for (const [re, why] of BANNED) if (QUOTABLE.has(why) ? (tells(st.body, re, own, page) || tells(st.subject, re, own, page)) : (re.test(st.body) || re.test(st.subject))) add('uses ' + why);
     // 9. the business name exactly as the site model has it (the domain label is not a brand: "techand" for Tech&)
     const brandKey = S(c.brand).toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -2991,6 +2992,7 @@ for (const p of plans) {
       if (lang && lang !== L && !(lang === 'ar' && /^(AE|SA|QA|KW|BH|OM|EG|JO)$/.test(p.country_iso || ''))) reasons.push('page in another language (' + lang + ')'); }   // Arabic pages in Arab markets are fine for an English pitch
     const t = html && !blocked ? LK.text(html) : '';
     o.page_title = facts.title || r.title || stored.detail || '';
+    if (html && !blocked) o.checks.heads = [...String(html).slice(0, 400000).matchAll(/<h[1-3][^>]*>([\s\S]{3,300}?)<\/h[1-3]>/gi)].map(m => LK.ent(m[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 140)).filter(Boolean).slice(0, 12);   // R2-10: what their page says, for the draft gate's quote check
     // the evidence a first line can quote
     let evidence = '';
     if (r.type === 'broken' && r.dead_url) { const at = html.indexOf(r.dead_url.replace(/^https?:/, '')); if (html && at < 0 && !blocked) reasons.push('the dead link is no longer on their page');

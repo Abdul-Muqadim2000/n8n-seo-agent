@@ -114,10 +114,10 @@ export function LinkBuilderReport({ report }: { report: ReportDetail }) {
 
       {ideas.length > 0 && (
         <Block
-          title="Assets that earn links in your market"
+          title={ideas.some((i) => i.proven !== false) ? 'Assets that earn links in your market' : 'Page ideas to earn links'}
           icon={<Lightbulb />}
           description="Page ideas for earning links; the ones your competitors have earned links with come with the pages that prove it"
-          info="Read from the pages of your competitors that have the most websites linking to them. Making one of these is real work, and no asset is a promise of links. It is the best-evidenced bet in your market."
+          info={ideas.some((i) => i.proven !== false) ? 'Read from the pages of your competitors that have the most websites linking to them. Making one of these is real work, and no asset is a promise of links. It is the best-evidenced bet in your market.' : 'Proposed from your own services. No competitor page has shown that these earn links, so treat them as ideas to try, not proven bets. Making one is real work, and no asset is a promise of links.'}
           flush
         >
           <ul className="divide-y divide-line text-[13px]">

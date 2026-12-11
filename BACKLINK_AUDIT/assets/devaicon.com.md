@@ -68,7 +68,7 @@ Each row was fetched on 2026-12-11. "Outbound link seen" means the exact link wa
 |---|---|---|---|
 | 1 | https://discuss.openedx.org/t/open-edx-cost-for-hosting/751 | links to blog.lawrencemcdaniel.com/how-much-does-open-edx-cost/ | Thread asks the exact question; a calculator answers it with numbers. Post as a reply, follow forum rules, no promotion. |
 | 2 | https://discuss.openedx.org/t/cost-estimates-on-aws-for-1500-students/2150 | links to the same cost article | Same question, AWS sizing for 1,500 learners; the calculator covers it. |
-| 3 | https://blog.lawrencemcdaniel.com/how-much-does-open-edx-cost/ | links to the Appsembler cost article and to the Open edX service providers wiki list | Author of the cost article the forum keeps citing; offer the calculator as an update. Appsembler URL returned 404 on 2026-12-11, so the article has a dead link we can offer to replace. |
+| 3 | https://blog.lawrencemcdaniel.com/how-much-does-open-edx-cost/ | links to the Appsembler cost article and to the Open edX service providers wiki list | The cost article the forum keeps citing; offer the calculator to the site as an update. Appsembler URL returned 404 on 2026-12-11, so the article has a dead link we can offer to replace. |
 | 4 | https://edly.io/blog/is-saas-open-edx-good-for-me/ | links to the same McDaniel article and the openedx.org hosting marketplace category | A rival's blog (Edly). Low odds; listed only so nobody wastes time wondering. Do not pitch. |
 | 5 | https://openedx.atlassian.net/wiki/spaces/COMM/pages/65667081/Open+edX+Service+Providers | linked from the McDaniel article as the "list of service providers" | The community providers list (see review queue item 2 for the listing itself). |
 
