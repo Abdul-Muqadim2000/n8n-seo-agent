@@ -52,7 +52,8 @@ address listings and any pitch that quotes the address or phone wait, with the o
   named_after_at), `seo_profiles` 2 (tagline, description), plus round 2's `seo_backlinks.checked_at`.
 - New tables: `seo_backlink_scorecard`, `seo_data_reports` (created on first use and by `sync_tables.py`).
 - New workflow **`SEOagentLinkAst1`** (Link Assets, started by the Link Builder): `deploy_engine.py --apply --create-missing`, then publish.
-- No app migration (link settings are a JSON field). Main workflow 15.25 MB, about 250 KB under the guard.
+- One app migration, `0029_r3_link_pitch_requests` (adds the table `link_pitch_requests`, changes nothing else; it runs at server
+  start). Link settings stay a JSON field. Main workflow 15.25 MB, about 250 KB under the guard.
 
 ### New running costs
 
