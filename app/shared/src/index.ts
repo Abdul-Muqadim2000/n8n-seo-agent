@@ -30,6 +30,7 @@ export * from './backlink-pitch';   // R3-P2 (contract 9): what the Link Builder
 export * from './rel-label';   // R3-P4 (backlinks round 3, contract 11): dofollow / nofollow on every link row
 export * from './anchor-mix';   // R3-P4 (item 10): the anchor mix of the live links, the per-keyword warning
 export * from './backlink-scorecard';   // R3-P4 (contract 12): the weekly backlink scorecard
+export * from './brand-links';   // R3-P5 (backlinks round 3, items 7 + 11): brand links, the dofollow label, the profile gate, expert requests
 export * from './link-status';   // CR17-E (client report 2026-11-17, F9 + C4): one link-building status model (linkStates / linkStatusCounts), the won rule, the link text
 export * from './draft-qa';
 export * from './placeholders';

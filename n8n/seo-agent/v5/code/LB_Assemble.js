@@ -22,6 +22,7 @@
 /*__LB_DIR__*/
 /*__LB_PITCH__*/
 /*__LB_LOST__*/
+/*__LB_BRAND__*/
 /*__LISTINGS__*/
 /*__CHANGE_TEST__*/
 /*__PODCAST__*/
@@ -108,14 +109,24 @@ for (const p of plans) {
   const newProspect = (o) => ({ site_id: sid, domain: p.domain, prospect_domain: o.prospect_domain, type: o.type, rank: o.rank || 0, spam_score: 0, detail: String(o.detail || '').slice(0, 300), source_url: o.page_url || '', target_url: o.target_url || '',
     status: 'new', first_seen: iso, last_seen: iso, won_at: '', outreach_subject: '', outreach_body: '', note: '', score: o.score || 0, origin: o.origin || 'link_builder', contact_email: (o.contacts || [])[0] ? o.contacts[0].email : '', contact_url: (o.contacts || [])[0] ? o.contacts[0].source_url || '' : '',
     contacted_at: '', followup_step: 0, followup_subject: '', followup_body: '', verified_at: '', drafted_at: '', retired_at: '' });   // CR17-F: a new prospect is not retired   // the Link Builder's own sequence lives in seo_link_outreach; this row never carries a draft
-  // ---- 1. journalist requests (Bluesky #journorequest): recent, on our topics, deadline not obviously past ----
+  // ---- 1. journalist requests (Bluesky #journorequest): recent, on our topics, deadline not past ----
+  // R3-P5 (item 7, 2026-12-11): the website's topic watch list counts in the match (LB Plan press_topics), the deadline is read to a date
+  // (LBB.deadlineDate; the words as written stay in checks.deadline_text) and a request whose deadline has passed is dropped. A request with
+  // no e-mail in it is answered on Bluesky: it is written like every other answer (type press, checks.reply_by 'bluesky'), in the owner's
+  // name, for the person to copy into a reply by hand. Nothing is ever posted for them.
+  const watch = (Array.isArray(p.press_topics) ? p.press_topics : []).join(' ');
+  const expert_new = [];
   const press = [...posts.values()].filter(x => !only && (!x.site_id || x.site_id === sid) && (now.getTime() - new Date(x.at).getTime()) / 864e5 <= 10)
-    .map(x => ({ ...x, f: OK.fit(x.text, topicText + ' ' + p.topics.join(' '), df, docs.length) })).filter(x => x.f >= 0.34).sort((a, b) => b.f - a.f).slice(0, 3);
+    .map(x => ({ ...x, f: OK.fit(x.text, topicText + ' ' + p.topics.join(' ') + ' ' + watch, df, docs.length), dl: LBB.deadlineDate(x.text, x.at, iso) }))
+    .filter(x => x.f >= 0.34 && !LBB.expired(x.dl, iso)).sort((a, b) => b.f - a.f).slice(0, 3);
   for (const x of press) { if (myOutreach.some(o => o.type === 'press' && o.page_url === x.url)) continue;
     const em = (String(x.text).match(/[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/i) || [])[0];
-    const o = { prospect_domain: (String(x.handle || 'bsky') + '/' + x.rkey).toLowerCase(), type: 'press',   /* one row per request: a journalist account posts many */ status: em ? 'ready' : 'needs_contact', score: Math.round(60 * x.f + 20), fit: x.f, fit_reason: 'request on your topic (' + Math.round(x.f * 100) + '% match)', page_url: x.url, page_title: 'Journalist request by ' + x.name,
-      evidence: x.text.slice(0, 500), contacts: em ? [{ email: em.toLowerCase(), kind: 'person', own: false, source_url: x.url }] : [], contact_form_url: em ? '' : x.url, deadline: deadlineOf(x.text), target_url: p.home, target_reason: 'an expert answer names the business: the homepage', anchor_hint: 'brand', checks: { posted: x.at.slice(0, 10), how: em ? 'e-mail in the request' : 'reply on Bluesky or the link in the request' } };
-    outreach_rows.push(base(o)); prospect_rows.push(newProspect({ ...o, detail: 'Journalist request: ' + x.text.slice(0, 240), origin: 'bluesky' })); }
+    const rawDl = LBB.deadlineText(x.text) || deadlineOf(x.text);
+    const o = { prospect_domain: (String(x.handle || 'bsky') + '/' + x.rkey).toLowerCase(), type: 'press',   /* one row per request: a journalist account posts many */ status: 'ready', score: Math.round(60 * x.f + 20), fit: x.f, fit_reason: 'request on your topic (' + Math.round(x.f * 100) + '% match)', page_url: x.url, page_title: 'Journalist request by ' + x.name,
+      evidence: x.text.slice(0, 500), contacts: em ? [{ email: em.toLowerCase(), kind: 'person', own: false, source_url: x.url }] : [], contact_form_url: em ? '' : x.url, deadline: x.dl || rawDl, target_url: p.home, target_reason: 'an expert answer names the business: the homepage', anchor_hint: 'brand',
+      checks: { posted: x.at.slice(0, 10), how: em ? 'e-mail in the request' : 'reply to the post on Bluesky: copy the answer and paste it as your reply', ...(em ? {} : { reply_by: 'bluesky' }), ...(rawDl ? { deadline_text: rawDl } : {}), ...(x.dl ? { deadline_date: x.dl } : {}) } };
+    outreach_rows.push(base(o)); prospect_rows.push(newProspect({ ...o, detail: 'Journalist request: ' + x.text.slice(0, 240), origin: 'bluesky' }));
+    expert_new.push({ prospect_domain: o.prospect_domain, type: 'press', title: o.page_title, url: x.url, request: x.text.slice(0, 280), deadline: x.dl || '', deadline_text: rawDl, reply_by: em ? 'email' : 'bluesky', posted: x.at.slice(0, 10) }); }
   // ---- 1b. L5: journalist requests from a media digest (HARO / Source of Sources), read in the customer's own mailbox ----
   // A digest arrives as e-mail, so the web app parses it (app/shared/src/digest.ts) and writes one `digest` prospect per request; with no
   // mailbox connected nothing arrives and this does nothing. Here each new request becomes a pitch: the request itself is the evidence to
@@ -140,7 +151,9 @@ for (const p of plans) {
       country: OK.countryOf(x.prospect_domain), language: '', deadline: dl, target_url: p.home, target_reason: 'an expert answer names the business: the homepage', anchor_hint: 'brand',
       checks: { source: 'journalist digest read in your mailbox', how: em ? 'answer the address the digest gives' : 'the digest gives no address: answer in the digest itself', reasons: why ? [why] : [] } };
     o.status = why ? 'not_fit' : (em ? 'ready' : 'needs_contact');
+    if (!why && LBB.expired(dl, iso)) { o.status = 'not_fit'; o.fit_reason = 'the deadline (' + dl + ') has passed'; o.reason_code = 'expired'; o.checks.reasons = [o.fit_reason]; }   // R3-P5 (item 7): an expired request is dropped
     outreach_rows.push(base(o));
+    if (o.status !== 'not_fit') expert_new.push({ prospect_domain: o.prospect_domain, type: 'digest', title: o.page_title, url: o.page_url, request: text.slice(0, 280), deadline: dl, deadline_text: dl, reply_by: em ? 'email' : '', posted: String(x.first_seen || '').slice(0, 10) });
   }
   // ---- 2. every prospect page read: qualify, evidence, contacts, our page ----
   const contactsBy = new Map(); const formBy = new Map(); const deadBy = new Map();
@@ -381,6 +394,33 @@ for (const p of plans) {
       if (pr) prospect_rows.push({ ...pr, status: 'lost', last_seen: iso, verified_at: iso, note: LK.noteWith(pr.note, 'won ' + String(r.won_at || '').slice(0, 10) + ', gone by ' + day + ': ' + why) }); }
   }
   // ---- 4. the listings checklist ----
+  // R3-P5 (item 11, 2026-12-11): brand links. A profile the person marked listed / submitted with its address is read every run (LB Page
+  // Requests `listing_recheck`), so "I'm listed" becomes linked (with its rel) the next run our own reading finds the link. The AI visibility
+  // "Named" share is recorded at the reading on or before the day it was marked listed (named_before) and at the first reading 4+ weeks after
+  // it went linked (named_after): a record next to it, never a claim that the profile caused a change.
+  const visRows = rows('Load AI Visibility (LB)');
+  const recheckOf = (lid) => { const o = pagesRead.find(y => y.r.site_id === sid && y.r.kind === 'listing_recheck' && y.r.listing_id === lid); if (!o) return null;
+    const h = htmlOf(o.x), st = statusOf(o.x); const blocked = !h || LK.challenge(st, h) || (st >= 400 && st !== 404 && st !== 410);
+    const v = blocked ? { verify: 'blocked' } : LK.verify(o.x, p.domain, { url: o.r.url });
+    return { blocked, status: st, links_us: v.verify === 'found', rel: v.verify === 'found' ? (v.rel || 'follow') : '', gone: st === 404 || st === 410, url: o.r.url }; };
+  const brandTrack = (old, status) => { const was = String(old.status || '');
+    const listed_at = String(old.listed_at || '').trim() || (['listed', 'linked'].includes(status) && !['listed', 'linked'].includes(was) ? iso : '');
+    const linked_at = String(old.linked_at || '').trim() || (status === 'linked' ? iso : '');
+    let named_before = old.named_before, named_before_at = String(old.named_before_at || '');
+    if ((named_before === '' || named_before == null) && listed_at) { const r = LBB.namedAt(visRows, sid, listed_at, 'before'); if (r) { named_before = r.rate; named_before_at = r.at; } }
+    let named_after = old.named_after, named_after_at = String(old.named_after_at || '');
+    if ((named_after === '' || named_after == null) && linked_at && status === 'linked') { const due = new Date(Date.parse(linked_at) + LBB.AFTER_DAYS * 864e5).toISOString();
+      if (due <= iso) { const r = LBB.namedAt(visRows, sid, due, 'after'); if (r) { named_after = r.rate; named_after_at = r.at; } } }
+    return { listed_at, linked_at, named_before: named_before === '' || named_before == null ? null : Number(named_before), named_before_at, named_after: named_after === '' || named_after == null ? null : Number(named_after), named_after_at }; };
+  if (!p.due.listings) {   // not the monthly checklist: only the profiles the person gave us, read again
+    for (const old of listingRows.filter(y => y.site_id === sid && ['listed', 'submitted', 'linked'].includes(String(y.status || '')))) {
+      const rc = recheckOf(old.listing_id); if (!rc) continue;
+      const r = LBB.recheck(old, rc); const status = r.status || String(old.status || '');
+      listing_rows.push({ ...Object.fromEntries(Object.entries(old).filter(([k]) => !['id', 'createdAt', 'updatedAt'].includes(k))), site_id: sid, domain: p.domain, status, rel: status === 'linked' ? (r.rel || old.rel || '') : (old.rel || ''),
+        why: (r.evidence + ' · ' + String(old.why || '').replace(/^(your profile links to your website \(checked by us\)|we read your profile and found no link[^·]*|the platform blocks automatic checks[^·]*|the profile address answered[^·]*) · /, '')).slice(0, 1000),
+        checked_at: iso, ...brandTrack(old, status) });
+    }
+  }
   if (p.due.listings) {
     const selfHtml = pagesRead.filter(o => o.r.site_id === sid && o.r.kind === 'self').map(o => htmlOf(o.x)).join(' ');
     const kind = siteKind(p.profile.business_type, p.topics.join(' '), airOn ? { air: true } : undefined);   // AIR P6: the service-firm directories on `on` websites only
@@ -412,6 +452,10 @@ for (const p of plans) {
         else if (status === 'unknown') { evidence = evidence || claim.evidence; }
         if (asList) for (const c of p.competitors) if (h.toLowerCase().includes(c.toLowerCase()) && !comps.includes(c)) comps.push(c);
       }
+      // R3-P5 (item 11): the person's own profile address, read by us this run, decides linked / listed for a row they marked
+      const rc = ['listed', 'submitted', 'linked'].includes(String(old.status || '')) ? recheckOf(l.id) : null;
+      if (rc && status !== 'linked') { const r = LBB.recheck(old, rc);
+        if (r.status === 'linked') { status = 'linked'; profile_url = rc.url; rel = r.rel; evidence = r.evidence; } else if (!rc.blocked) { status = old.status === 'linked' ? 'listed' : String(old.status); profile_url = profile_url || old.profile_url || rc.url; evidence = r.evidence; } }
       // D13: a platform that blocks this week's check keeps the last definite answer with the date it was checked — never a fresh "unknown"
       // (the Ministry of Finance list flipped from "missing" to "unknown" within one day, live 2026-10-11)
       if (status === 'unknown' && ['linked', 'listed', 'missing'].includes(String(old.status || ''))) {
@@ -433,8 +477,12 @@ for (const p of plans) {
       const stepNow = status !== 'unknown' ? '' : accredited
         ? 'To check: open ' + check_url + ' and look for ' + (brandText || p.domain) + '. If you are not listed, check whether you qualify and apply through their own process' + (l.submit && l.submit !== check_url ? ' (' + l.submit + ')' : '') + '. Then mark it as submitted.'
         : 'Check and claim: open ' + check_url + ' and search for ' + (brandText || p.domain) + '. If a profile is there, claim it and add your website. If not, create a free profile' + (l.submit && l.submit !== check_url ? ' at ' + l.submit : '') + '. Then mark it as submitted. Free listing only.';
+      // R3-P5: a listing that is only for some businesses (the Chrome Web Store: a browser extension) starts as "not relevant" when the site's
+      // own pages name none; the person can show it again (then it is theirs to decide and stays shown)
+      let onlyNote = '';
+      if (l.only_if && !old.status && !['linked', 'listed'].includes(status) && !l.only_if.test(selfHtml)) { status = 'ignored'; onlyNote = 'Not relevant unless you have a browser extension: show it again if you do.'; }
       listing_rows.push({ site_id: sid, domain: p.domain, listing_id: l.id, name: l.name, category: l.cat, status, profile_url: profile_url || old.profile_url || check_url || '', rel: status === 'linked' ? rel : l.link, competitors: comps.join(', '), submit_url: l.submit || '',
-        priority: l.prio + (comps.length ? -0.5 : 0), why: ((status === 'unknown' ? (accredited ? 'to check: ' : 'to check and claim: ') : '') + (evidence ? evidence + ' · ' : '') + l.why + (stepNow ? ' · ' + stepNow : '')).slice(0, 1000), checked_at: iso, submitted_at: old.submitted_at || '', note: String(old.note || '') });
+        priority: l.prio + (comps.length ? -0.5 : 0), why: ((onlyNote ? onlyNote + ' · ' : '') + (status === 'unknown' ? (accredited ? 'to check: ' : 'to check and claim: ') : '') + (evidence ? evidence + ' · ' : '') + l.why + (stepNow ? ' · ' + stepNow : '')).slice(0, 1000), checked_at: iso, submitted_at: old.submitted_at || '', note: String(old.note || ''), ...brandTrack(old, status) });
     }
   }
   // ---- 4b. L6: what kind of page earns links in this market (the competitors' most-linked pages, DataForSEO domain_pages, monthly) ----
@@ -725,7 +773,15 @@ for (const p of plans) {
   // P2-10 (BL-B): a row whose stored draft is kept is never a job, and the budget is taken AFTER that filter (the report said to_draft 5
   // while the writer got 2 jobs); a row re-queued in 6c is a job again
   const stillOld = (k) => requeued.has(k) || !(myOutreach.find(o => o.prospect_domain + '|' + o.type === k) || {}).sequence_json;
-  const jobs = p.free_only ? [] : readyOrdered.filter(o => stillOld(o.prospect_domain + '|' + o.type)).slice(0, p.budget).map(({ rankv, ...o }) => o);
+  // R3-P5 (rules, narrowed 2026-12-12): while the business profile disagrees with itself (devaicon's Sharjah / PK / +971) the plain "fix your
+  // business profile first" step is said (report, app), and only what copies the profile waits: brand link texts (the app), listings that show
+  // the address (profile_hold counts them) and a pitch whose text quotes the address or phone (LB Draft QA holds it). Every other pitch is
+  // written: pitches sign with the mailbox sender (contract 1). A journalist request whose deadline has passed is never written.
+  const profileProblems = Array.isArray(p.profile_problems) ? p.profile_problems : [];
+  const pastDeadline = (o) => ['press', 'digest'].includes(o.type) && LBB.expired(String(o.deadline || ''), iso);
+  const writable = readyOrdered.filter(o => stillOld(o.prospect_domain + '|' + o.type) && !pastDeadline(o));
+  const profile_hold = profileProblems.length ? listing_rows.filter(l => LBB.needsProfile(l) && !['linked', 'listed', 'ignored'].includes(l.status)).length : 0;
+  const jobs = p.free_only ? [] : writable.slice(0, p.budget).map(({ rankv, ...o }) => o);
   // R3-P4 (contract 12): this week's scorecard row: real referring sites (the latest backlink check), impressions of the pages real links point to
   // (last 28 complete days), links won (the funnel's own won stage), the AI "Named" rate (the latest AI visibility run). Null = not measured yet.
   const scFunnel = LBF.count(finalRows(), [...myProspects, ...prospect_rows], myLedger.filter(l => !junkWhy(l.ref_domain)));
@@ -737,6 +793,7 @@ for (const p of plans) {
     pitch: only ? (() => { const k = (o) => LK.sameSite(o.prospect_domain, only.prospect_domain) && o.type === only.type; const row = finalRows().find(k) || null; const was = outreach.find(o => o.site_id === sid && k(o)) || {};
       const state = jobs.some(k) ? 'to_draft' : row && !outreach_rows.some(k) && (row.sequence_json || IN_TALKS.has(String(row.status || ''))) ? 'exists' : row ? String(row.status || '') : 'not_read';
       return { prospect_domain: only.prospect_domain, type: only.type, state, reason: row && state !== 'to_draft' ? String(row.fit_reason || '').slice(0, 300) : '', target_url: row ? String(row.target_url || '') : '', had_draft: !!was.sequence_json }; })() : null,
+    profile_problems: profileProblems.map(x => x.message), profile_step: profileProblems.length ? LBB.PROFILE_STEP : '', expert_new,   // R3-P5
     // BL-B (contract 3): what the report's funnel counts - every row of the site after this run's verdicts (the gates above ran on them), the
     // prospects' own statuses, and the referring sites our own check found live (rel follow, no noindex); LB Report puts the writer's rows on top
     funnel_base: { rows: finalRows().map(o => ({ prospect_domain: o.prospect_domain, type: o.type, status: o.status, reason_code: o.reason_code || '', fit_reason: String(o.fit_reason || '').slice(0, 300), checks_json: (() => { const c = jlq(o.checks_json, {}); return JSON.stringify({ won: c.won || undefined, todo: c.todo || undefined }); })(), page_url: o.page_url || '' })),
@@ -758,6 +815,7 @@ for (const p of plans) {
       won_new: won_checks.filter(w => w.new_win).length, won_corrected: won_checks.filter(w => w.state === 'not_won').length, no_page: outreach_rows.filter(o => o.status === 'held').length,
       // BL-B: the client's own to-dos (directories, lists), held drafts healed or re-queued, farms refused
       todo: finalRows().filter(o => o.status === 'todo').length, todo_new: outreach_rows.filter(o => o.status === 'todo' && (myOutreach.find(m => kOf(m) === kOf(o)) || {}).status !== 'todo').length,
+      profile_hold, expert_new: expert_new.length, brand_links: listing_rows.filter(l => l.category === 'brand').length, brand_linked: listing_rows.filter(l => l.category === 'brand' && l.status === 'linked').length,   // R3-P5
       regated: regated.length, regated_drafted: regated.filter(x => x.ok).length, requeued: requeued.size, farms_refused: outreach_rows.filter(o => /link-farm, scraper or spam site in your own link data/.test(String(o.fit_reason || ''))).length } } });
 }
 return out.length ? out : [{ json: { skip: true } }];

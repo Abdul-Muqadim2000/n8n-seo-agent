@@ -77,6 +77,7 @@ export function alertSourceLabel(source: string): string {
   if (s === 'page_watch') return 'from the daily page watch';
   if (s === 'checkin') return 'from a check-in';
   if (s === 'imap' || s === 'mail') return 'from a Search Console e-mail';
+  if (s === 'expert_request') return 'from the journalist request watch';   // R3-P5 (item 7)
   return '';
 }
 

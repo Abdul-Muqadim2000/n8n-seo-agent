@@ -1009,7 +1009,7 @@ export const usePitchOnDemand = (orgId: string, siteId: string) =>
 
 /** A listing the person handles themselves: submitted / listed / not relevant / missing again. */
 export const useListingStatus = (orgId: string, siteId: string) =>
-  useLinkMutation<{ listingId: string; status: 'submitted' | 'listed' | 'ignored' | 'missing'; note?: string }>(orgId, siteId, ({ listingId, ...body }) => ({ method: 'POST', path: `/listings/${encodeURIComponent(listingId)}`, body }));
+  useLinkMutation<{ listingId: string; status: 'submitted' | 'listed' | 'ignored' | 'missing'; note?: string; profileUrl?: string }>(orgId, siteId, ({ listingId, ...body }) => ({ method: 'POST', path: `/listings/${encodeURIComponent(listingId)}`, body }));
 
 /** "Find opportunities now" (admins): starts the Link Builder for this website; the report arrives by callback. */
 export function useRunLinkBuilder(orgId: string, siteId: string) {

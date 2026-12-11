@@ -56,6 +56,8 @@ export function completeProfile(p: ProfileFields | null | undefined): ProfileFie
     serviceAreas: list(p.serviceAreas),
     mapUrl: str(p.mapUrl),
     logoUrl: str(p.logoUrl),
+    tagline: str(p.tagline),
+    description: str(p.description),
     style: {
       // H2 (2026-10-27): a name saved the old way, "Nova& (legal name: Novaand systems LLC)", opens as the two fields
       ...splitBrandForm(str(p.style?.brandForm), str(p.style?.legalName)),
@@ -328,6 +330,15 @@ export function ProfileForm({
         </div>
         <Field label="Map link" optional hint="Your Google Maps link." error={errors.mapUrl?.message}>
           {(p) => <Input {...p} type="url" placeholder="https://maps.google.com/?cid=..." {...register('mapUrl')} />}
+        </Field>
+      </Group>
+
+      <Group title="Brand link texts" description="Short texts you copy into your profiles on GitHub, LinkedIn, Crunchbase and similar platforms (Link building, Brand links). The same words everywhere help people and AI assistants recognise your business.">
+        <Field label="Tagline" optional hint={`${(values.tagline ?? '').length} of 80 characters. One line on what you do.`} error={errors.tagline?.message}>
+          {(p) => <Input {...p} maxLength={80} placeholder="Custom AI software for growing companies" {...register('tagline')} />}
+        </Field>
+        <Field label="Description" optional hint={`${(values.description ?? '').length} of 300 characters. Who you help, with what, and where.`} error={errors.description?.message}>
+          {(p) => <Textarea {...p} rows={3} maxLength={300} {...register('description')} />}
         </Field>
       </Group>
 

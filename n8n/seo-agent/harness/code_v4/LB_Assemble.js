@@ -2723,6 +2723,131 @@ const LBL = (() => {
   }
   return { BROKEN_MIN, pk, deadText, brokenTarget, brokenPick, deadFits, redirectFor, lostTarget, isGone, lostEvidence };
 })();
+// ---- LBB: brand links, the business profile gate and expert requests (backlinks round 3, 2026-12-11, package P5: items 7 + 11) ----
+// Link Builder-only kit (inlined by build_monitors.py at the LB_BRAND marker; never in the main workflow, contract 5 / round-3 rules).
+//  - profileProblems(profile): the engine twin of the app's profileLocationProblems (app/shared/src/profile.ts, TR28-D H19): the city, the
+//    region and the phone of the business profile must point to the address's country. devaicon.com held city Sharjah, country PK and a
+//    +971 phone: while that lasts no bio is offered for copying and no pitch that signs with the profile is written. The city / region are
+//    read with the fit gate's own gazetteer (fitPlaces, _fit_gate.js inlined before this kit), the phone by its calling code. Unknown places
+//    and local numbers (no + / 00) are never judged, exactly as in the app.
+//  - deadlineDate(text, posted, now): a journalist request's deadline as a date (YYYY-MM-DD), '' when it cannot be read; expired(date, now).
+//  - pressTopics(saved, services, topics): the topic watch list for journalist requests (the site's saved list, else its services / topics).
+//  - namedAt(rows, site_id, at, dir): the AI visibility "Named" share (seo_ai_visibility.mention_rate, a percent) at or before a date
+//    (dir 'before') or the first reading on or after it ('after').
+//  - recheck(row, reading): what our own reading of a profile the person marked listed / submitted says (linked with its rel, still listed,
+//    or the platform blocks checks), for the Link Builder's every-run brand link check.
+const LBB = (() => {
+  const S = (v) => String(v == null ? '' : v);
+  const DIAL = { US: '1', CA: '1', GB: '44', AU: '61', NZ: '64', IE: '353', PK: '92', IN: '91', AE: '971', SA: '966', SG: '65', ZA: '27', DE: '49', FR: '33',
+    ES: '34', IT: '39', NL: '31', BR: '55', MX: '52', QA: '974', OM: '968', BH: '973', KW: '965', EG: '20', JO: '962', LB: '961' };
+  const NAMES = { US: 'United States', CA: 'Canada', GB: 'United Kingdom', AU: 'Australia', NZ: 'New Zealand', IE: 'Ireland', PK: 'Pakistan', IN: 'India', AE: 'United Arab Emirates',
+    SA: 'Saudi Arabia', SG: 'Singapore', ZA: 'South Africa', DE: 'Germany', FR: 'France', ES: 'Spain', IT: 'Italy', NL: 'Netherlands', BR: 'Brazil', MX: 'Mexico', QA: 'Qatar', OM: 'Oman',
+    BH: 'Bahrain', KW: 'Kuwait', EG: 'Egypt', JO: 'Jordan', LB: 'Lebanon' };
+  const nameOf = (iso) => { const i = S(iso).toUpperCase(); if (NAMES[i]) return NAMES[i];
+    try { const e = Object.entries(typeof COUNTRIES === 'object' ? COUNTRIES : {}).find(([, c]) => S(c.iso).toUpperCase() === i); if (e) return e[0]; } catch (e) {} return i; };
+  const isoOf = (v) => { const t = S(v).trim(); if (!t) return ''; if (/^[a-z]{2}$/i.test(t)) return t.toUpperCase();
+    if (NAMES) { const hit = Object.entries(NAMES).find(([, n]) => n.toLowerCase() === t.toLowerCase()); if (hit) return hit[0]; }
+    try { const c = (typeof COUNTRIES === 'object' ? COUNTRIES : {})[Object.keys(COUNTRIES).find(k => k.toLowerCase() === t.toLowerCase())]; if (c && c.iso) return S(c.iso).toUpperCase(); } catch (e) {} return ''; };
+  const phoneCountries = (phone) => { const m = /^\s*(?:\+|00)\s*([\d\s().-]+)/.exec(S(phone)); if (!m) return [];
+    const digits = m[1].replace(/\D/g, ''); for (let n = 3; n >= 1; n--) { const code = digits.slice(0, n); const isos = Object.keys(DIAL).filter(k => DIAL[k] === code); if (isos.length) return isos; } return []; };
+  const placeCountries = (name) => { const t = S(name).trim(); if (!t || typeof fitPlaces !== 'function') return [];
+    return [...new Set(fitPlaces(t).filter(p => !p.region).flatMap(p => p.iso))]; };
+  const ONE = 'The business profile is one office: use the city, country and phone of the same place (a second office goes in the areas you serve).';
+  // p: a seo_profiles row (city, region, country_code, phone) -> [{ field, message }] (the app's wording, one per mixed field)
+  const profileProblems = (p) => { const x = p || {}; const out = [];
+    const city = S(x.city).trim(), region = S(x.region).trim(); const cityIsos = placeCountries(city), regionIsos = placeCountries(region);
+    const set = isoOf(x.country_code || x.country); const home = set || (cityIsos.length === 1 ? cityIsos[0] : '');
+    if (set && cityIsos.length && !cityIsos.includes(set)) out.push({ field: 'city', message: city + ' is in ' + nameOf(cityIsos[0]) + ', not ' + nameOf(set) + '. ' + ONE });
+    if (home && regionIsos.length && !regionIsos.includes(home)) out.push({ field: 'region', message: region + ' is in ' + nameOf(regionIsos[0]) + ', not ' + nameOf(home) + '. ' + ONE });
+    const ph = phoneCountries(x.phone); if (home && ph.length && !ph.includes(home)) out.push({ field: 'phone', message: 'This is a ' + nameOf(ph[0]) + ' number, and the address is in ' + nameOf(home) + '. ' + ONE });
+    return out; };
+  const PROFILE_STEP = 'Fix your business profile first: the city, the country and the phone must be one office. Brand link texts, listings that show your address and pitches that quote it wait until it agrees with itself.';
+  // R3-P5 (rules, narrowed 2026-12-12): the hold covers only what COPIES the profile. usesProfile(text, profile) names the part of the profile a
+  // pitch text carries (the street, the city or the country, or the phone; '' = none): only such a pitch waits. Other pitches sign with the
+  // mailbox sender (contract 1) and go on. needsProfile(listing): a listing that shows the business address or phone (a local listing).
+  const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const usesProfile = (text, p) => { const t = S(text), x = p || {}; if (!t.trim()) return '';
+    const digits = S(x.phone).replace(/\D/g, ''); if (digits.length >= 7 && t.replace(/\D/g, '').includes(digits.slice(-7))) return 'phone';
+    const street = S(x.street_address || x.street).trim(); if (street.length >= 6 && t.toLowerCase().includes(street.toLowerCase())) return 'address';
+    const word = (w) => { const v = S(w).trim(); return v.length >= 3 && new RegExp('(^|[^\\p{L}])' + esc(v) + '($|[^\\p{L}])', 'iu').test(t); };
+    if (word(x.city)) return 'city'; const iso = isoOf(x.country_code || x.country); if (iso && word(nameOf(iso))) return 'country';
+    return ''; };
+  const needsProfile = (l) => { const x = l || {}; return S(x.cat || x.category) === 'local' || (Array.isArray(x.kinds) && x.kinds.includes('local')); };
+  const PITCH_HELD = 'it shows your business address, city, country or phone, and your business profile disagrees with itself: fix your business profile first';
+
+  // ---- deadlines ----
+  const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11 };
+  const DOW = { sunday: 0, sun: 0, monday: 1, mon: 1, tuesday: 2, tue: 2, tues: 2, wednesday: 3, wed: 3, thursday: 4, thu: 4, thur: 4, thurs: 4, friday: 5, fri: 5, saturday: 6, sat: 6 };
+  const ymd = (d) => d.toISOString().slice(0, 10);
+  const day0 = (iso) => { const t = Date.parse(S(iso)); const d = new Date(Number.isFinite(t) ? t : Date.now()); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); };
+  const plus = (d, n) => new Date(d.getTime() + n * 864e5);
+  const valid = (y, m, dd) => { const d = new Date(Date.UTC(y, m, dd)); return d.getUTCMonth() === m && d.getUTCDate() === dd ? d : null; };
+  // the phrase after "deadline" (or "by" / "due" / "needed by"), then a date in it. A date with no year takes the posting year, or the next
+  // year when that would put it more than 7 days before the post (a request posted on 28 December for "5 January").
+  const WHEN = '(?:today|tonight|tomorrow|asap|eod|end of (?:the )?day|cob|noon|midday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)\\b|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?[a-z]{3,9}|[a-z]{3,9}\\.?\\s+\\d{1,2}\\b|\\d{1,2}[\\/.]\\d{1,2}|20\\d\\d-\\d{1,2}-\\d{1,2})';
+  const DATEISH = /\d|today|tonight|tomorrow|asap|eod|end of (?:the )?day|cob|noon|midday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\b(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)\b/i;
+  const deadlineText = (t) => { const s = S(t);
+    for (const m of s.matchAll(/(?:deadline|due(?: date| by| on)?|needed by|need(?:ed)? (?:it|this|these|responses?|answers?|comments?|quotes?) by|(?:responses?|replies|answers?|quotes?|comments?) by)\s*(?:is|:|-|\u2014)?\s*(?=([^\n]{2,60}))/gi))   // a look-ahead: a later 'Deadline 20 Oct' inside the read of an earlier 'deadline' is still seen
+      { const c = m[1].replace(/[.;,]\s.*$/, '').trim(); if (DATEISH.test(c)) return c.slice(0, 60); }   // the sentence after the word, not the next one ('the Peppol deadline means ... Deadline 20 Oct.')
+    const b = s.match(new RegExp('\\bby\\s+(' + WHEN + '[^\\n.;]{0,30})', 'i')); if (b) return b[1].trim().slice(0, 60);
+    return ''; };
+  const deadlineDate = (text, posted, now) => {
+    const raw = deadlineText(text); if (!raw) return '';
+    const base = day0(posted || now); const t = raw.toLowerCase();
+    let m = t.match(/\b(20\d\d)-(\d{1,2})-(\d{1,2})\b/); if (m) { const d = valid(+m[1], +m[2] - 1, +m[3]); return d ? ymd(d) : ''; }
+    const withYear = (y0, mo, dd, hasYear) => { let d = valid(y0, mo, dd); if (!d) return '';
+      if (!hasYear && d.getTime() < base.getTime() - 7 * 864e5) d = valid(y0 + 1, mo, dd) || d;   /* a request is not posted with a deadline long gone: a date with no year more than a week before the post is next year's */ return ymd(d); };
+    const by = base.getUTCFullYear();
+    // 15 Dec / 15th December 2026 / Dec 15 / December 15th, 2026
+    m = t.match(/\b(\d{1,2})(?:st|nd|rd|th)?(?:\s+of)?\s+([a-z]{3,9})\.?(?:,?\s+(20\d\d))?\b/);
+    if (m && MON[m[2].slice(0, 3)] !== undefined) return withYear(m[3] ? +m[3] : by, MON[m[2].slice(0, 3)], +m[1], !!m[3]);
+    m = t.match(/\b([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(20\d\d))?\b/);
+    if (m && MON[m[1].slice(0, 3)] !== undefined) return withYear(m[3] ? +m[3] : by, MON[m[1].slice(0, 3)], +m[2], !!m[3]);
+    // 15/12, 15.12.2026, 12/15 (day first unless the first number cannot be a month day pair that way: #journorequest is mostly UK)
+    m = t.match(/\b(\d{1,2})[\/.](\d{1,2})(?:[\/.](20\d\d|\d\d))?\b/);
+    if (m) { let a = +m[1], b = +m[2]; const y = m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : by; let dd = a, mo = b; if (b > 12 && a <= 12) { dd = b; mo = a; }
+      if (mo >= 1 && mo <= 12) return withYear(y, mo - 1, dd, !!m[3]); }
+    if (/\b(today|tonight|eod|end of (?:the )?day|cob|noon|midday)\b/.test(t)) return ymd(base);
+    if (/\btomorrow\b/.test(t)) return ymd(plus(base, 1));
+    if (/\basap\b/.test(t)) return ymd(plus(base, 1));
+    m = t.match(/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)\b/);
+    if (m && DOW[m[1]] !== undefined) { const want = DOW[m[1]]; const n = (want - base.getUTCDay() + 7) % 7; return ymd(plus(base, n)); }
+    return ''; };
+  const expired = (date, now) => !!date && /^\d{4}-\d{2}-\d{2}$/.test(date) && date < ymd(day0(now));
+  const daysLeft = (date, now) => /^\d{4}-\d{2}-\d{2}$/.test(S(date)) ? Math.round((Date.parse(date + 'T00:00:00Z') - day0(now).getTime()) / 864e5) : null;
+
+  // ---- the topic watch list for journalist requests ----
+  // saved: what the person keeps in the website's link settings (a list or a JSON / comma text); else the site's services and topics, with
+  // the market's country words kept as their own topic ("UAE" for a UAE business: requests often name the market, not the service)
+  const STOPW = /^(services?|solutions?|company|companies|agency|the|and|for|best|top|in|of|to|a|an|near|me|consulting|development)$/i;
+  const pressTopics = (saved, services, topics, country) => {
+    let list = Array.isArray(saved) ? saved : (() => { const t = S(saved).trim(); if (!t) return []; try { const j = JSON.parse(t); if (Array.isArray(j)) return j; } catch (e) {} return t.split(/[,;\n]+/); })();
+    list = list.map(x => S(x).trim().toLowerCase()).filter(Boolean);
+    if (list.length) return [...new Set(list)].slice(0, 8);
+    const out = [];
+    for (const x of [...(services || []), ...(topics || [])]) { const w = S(x).toLowerCase().split(/\s+/).filter(t => t.length > 1 && !STOPW.test(t) && !/^(uae|dubai|pakistan|ksa|saudi|lahore|karachi|abu|dhabi|sharjah)$/.test(t));
+      const k = w.slice(0, 2).join(' '); if (k && !out.includes(k)) out.push(k); if (out.length >= 5) break; }
+    const c = S(country).trim(); const cw = /united arab emirates|^uae$/i.test(c) ? 'uae' : /saudi/i.test(c) ? 'saudi arabia' : c.toLowerCase();
+    if (cw && !out.includes(cw)) out.push(cw);
+    return out.slice(0, 6); };
+
+  // ---- AI visibility "Named" share (percent) ----
+  const namedAt = (rows, sid, at, dir) => { const t = S(at); if (!t) return null;
+    const mine = (rows || []).filter(r => r && r.site_id === sid && r.checked_at && r.mention_rate !== '' && r.mention_rate != null && Number.isFinite(Number(r.mention_rate)) && S(r.run_kind) !== 'pulse')
+      .sort((a, b) => S(a.checked_at).localeCompare(S(b.checked_at)));
+    const hit = dir === 'after' ? mine.find(r => S(r.checked_at) >= t) : mine.filter(r => S(r.checked_at) <= t).pop();
+    return hit ? { rate: Math.round(10 * Number(hit.mention_rate)) / 10, at: S(hit.checked_at) } : null; };
+  const AFTER_DAYS = 28;
+
+  // ---- our own reading of a profile the person marked listed / submitted ----
+  // reading: { blocked, status, links_us, rel, gone }; old: the stored listing row. Returns { status, rel, evidence, linked_now }
+  const recheck = (old, reading) => { const o = old || {}; const r = reading || {}; const was = S(o.status);
+    if (r.blocked) return { status: was, rel: S(o.rel), evidence: 'the platform blocks automatic checks' + (r.status ? ' (HTTP ' + r.status + ')' : '') + ': open your profile to check the link yourself', linked_now: false };
+    if (r.links_us) return { status: 'linked', rel: S(r.rel || 'follow'), evidence: 'your profile links to your website (checked by us)', linked_now: was !== 'linked' };
+    if (r.gone) return { status: was === 'linked' ? 'listed' : was, rel: '', evidence: 'the profile address answered ' + (r.status || 'nothing') + ': check that it is right', linked_now: false };
+    return { status: was === 'linked' ? 'listed' : was, rel: '', evidence: 'we read your profile and found no link to your website: add your website address to it', linked_now: false }; };
+  return { profileProblems, PROFILE_STEP, usesProfile, needsProfile, PITCH_HELD, deadlineText, deadlineDate, expired, daysLeft, pressTopics, namedAt, AFTER_DAYS, recheck, phoneCountries, placeCountries };
+})();
 // ---- the "links you can add yourself" checklist (v4.13, LINK_BUILDER_SPEC.md §4; inlined by the build) ----
 // Research 2026-10-10 (fetched profiles, platform docs): most big directories block automated checks (G2 DataDome, Capterra, Clutch, TrustRadius,
 // Product Hunt, Crunchbase → 403 / challenge), so detection uses what can be seen: the site's own and its competitors' links and sameAs to
@@ -2741,9 +2866,9 @@ const LISTINGS = [
   { id: 'openpeppol', name: 'OpenPeppol certified service providers', host: 'peppol.org', cat: 'industry', kinds: ['saas', 'any'], countries: [], topics: /e-?invoic|peppol|einvoic/i,
     list: 'https://peppol.org/members/peppol-certified-service-providers/', link: 'none', ai: 'medium', prio: 2, submit: 'https://peppol.org/join/',
     why: 'The industry body\'s list of certified access points; a strong trust signal for buyers and AI, required for UAE accreditation.' },
-  { id: 'g2', name: 'G2', host: 'g2.com', cat: 'reviews', kinds: ['saas'], re: /g2\.com\/products\/([a-z0-9-]+)/i, guess: (x) => 'https://www.g2.com/products/' + x.slug + '/reviews',
+  { id: 'g2', name: 'G2', host: 'g2.com', cat: 'brand', kinds: ['saas'], re: /g2\.com\/products\/([a-z0-9-]+)/i, guess: (x) => 'https://www.g2.com/products/' + x.slug + '/reviews',
     link: 'none', ai: 'high', prio: 1, submit: 'https://sell.g2.com/', why: 'Buyers and AI assistants read G2 when comparing software; G2 also runs Capterra, GetApp and Software Advice.' },
-  { id: 'capterra', name: 'Capterra / GetApp / Software Advice', host: 'capterra.com', cat: 'reviews', kinds: ['saas'], re: /capterra\.com\/p\/\d+\/[^\/"'\s]+/i,
+  { id: 'capterra', name: 'Capterra / GetApp / Software Advice', host: 'capterra.com', cat: 'brand', kinds: ['saas'], re: /capterra\.com\/p\/\d+\/[^\/"'\s]+/i,
     link: 'none', ai: 'high', prio: 1, submit: 'https://www.capterra.com/vendors/', why: 'One listing reaches three comparison sites that buyers and AI answers use for "best X software".' },
   { id: 'trustradius', name: 'TrustRadius', host: 'trustradius.com', cat: 'reviews', kinds: ['saas'], re: /trustradius\.com\/products\/([a-z0-9-]+)/i, guess: (x) => 'https://www.trustradius.com/products/' + x.slug + '/reviews',
     link: 'followed', ai: 'medium', prio: 1, submit: 'https://www.trustradius.com/vendors', why: 'The one big review site whose vendor button is a followed link.' },
@@ -2751,12 +2876,29 @@ const LISTINGS = [
     link: 'nofollow', ai: 'low', prio: 3, submit: 'https://www.saashub.com/submit', why: 'Free listing with alternatives pages buyers browse.' },
   { id: 'alternativeto', name: 'AlternativeTo', host: 'alternativeto.net', cat: 'directory', kinds: ['saas'], re: /alternativeto\.net\/software\/([a-z0-9-]+)/i, guess: (x) => 'https://alternativeto.net/software/' + x.slug + '/about/',
     link: 'unknown', ai: 'low', prio: 3, submit: 'https://alternativeto.net/', why: 'Shown when people look for alternatives to your competitors.' },
-  { id: 'producthunt', name: 'Product Hunt', host: 'producthunt.com', cat: 'launch', kinds: ['saas'], re: /producthunt\.com\/(products|posts)\/([a-z0-9-]+)/i, guess: (x) => 'https://www.producthunt.com/products/' + x.slug,
+  { id: 'producthunt', name: 'Product Hunt', host: 'producthunt.com', cat: 'brand', kinds: ['saas'], re: /producthunt\.com\/(products|posts)\/([a-z0-9-]+)/i, guess: (x) => 'https://www.producthunt.com/products/' + x.slug,
     link: 'ugc', ai: 'low', prio: 3, submit: 'https://www.producthunt.com/posts/new', why: 'A launch page and a burst of visitors; worth it with a real launch or new feature.' },
-  { id: 'crunchbase', name: 'Crunchbase', host: 'crunchbase.com', cat: 'company', kinds: ['saas', 'agency', 'any'], re: /crunchbase\.com\/organization\/([a-z0-9-]+)/i, guess: (x) => 'https://www.crunchbase.com/organization/' + x.slug,
+  { id: 'crunchbase', name: 'Crunchbase', host: 'crunchbase.com', cat: 'brand', kinds: ['saas', 'agency', 'any'], re: /crunchbase\.com\/organization\/([a-z0-9-]+)/i, guess: (x) => 'https://www.crunchbase.com/organization/' + x.slug,
     link: 'nofollow', ai: 'medium', prio: 2, submit: 'https://www.crunchbase.com/', why: 'The company database journalists, investors and AI assistants use to describe a business.' },
-  { id: 'linkedin', name: 'LinkedIn company page', host: 'linkedin.com', cat: 'social', kinds: ['saas', 'agency', 'local', 'any'], re: /linkedin\.com\/company\/([a-z0-9-]+)/i,
+  { id: 'linkedin', name: 'LinkedIn company page', host: 'linkedin.com', cat: 'brand', kinds: ['saas', 'agency', 'local', 'any'], re: /linkedin\.com\/company\/([a-z0-9-]+)/i,
     link: 'nofollow', ai: 'high', prio: 1, submit: 'https://www.linkedin.com/company/setup/new/', why: 'AI answers on B2B topics cite LinkedIn; buyers check it before they reply.' },
+  // ---- R3-P5 (backlinks round 3, item 11, 2026-12-11): BRAND LINKS. Profiles of the business on platforms people and AI assistants read
+  // (cat 'brand', with G2, Capterra, Product Hunt, Crunchbase and LinkedIn above). They help trust and AI answers, not rankings: most carry
+  // a nofollow link. GitHub counts only as a public repository whose README links the website. The Chrome Web Store is only for a business
+  // that has a browser extension (`only_if`: its own pages name one), else it starts as "not relevant". Nothing is submitted for the client.
+  { id: 'github', name: 'GitHub repository', host: 'github.com', cat: 'brand', kinds: ['saas', 'agency'], re: /github\.com\/([a-z0-9-]+)\/([a-z0-9._-]+)/i,
+    link: 'nofollow', ai: 'medium', prio: 2, submit: 'https://github.com/new', why: 'A public repository whose README links your website: developers and AI assistants read GitHub when they look at a software company.' },
+  { id: 'chrome_webstore', name: 'Chrome Web Store', host: 'chromewebstore.google.com', cat: 'brand', kinds: ['saas', 'agency'], re: /chrome(?:webstore)?\.google\.com\/(?:webstore\/)?detail\/[^"'\s]+/i,
+    only_if: /chromewebstore\.google\.com|chrome\.google\.com\/webstore|chrome extension|browser extension/i,
+    link: 'unknown', ai: 'low', prio: 3, submit: 'https://chrome.google.com/webstore/devconsole', why: 'Only for a browser extension: its store page links your website.' },
+  { id: 'medium', name: 'Medium', host: 'medium.com', cat: 'brand', kinds: ['saas', 'agency', 'local', 'any'], re: /medium\.com\/@([a-z0-9._-]+)/i,
+    link: 'nofollow', ai: 'medium', prio: 3, submit: 'https://medium.com/m/signin', why: 'A company or author profile with a link to your website; articles there are read by people and by AI assistants.' },
+  { id: 'hashnode', name: 'Hashnode', host: 'hashnode.dev', cat: 'brand', kinds: ['saas', 'agency'], topics: /software|developer|engineer|\bapi\b|\bcode\b|cloud|\bdata\b|\bai\b|automation|saas|devops|app/i, re: /([a-z0-9-]+\.hashnode\.dev|hashnode\.com\/@[a-z0-9_-]+)/i,
+    link: 'unknown', ai: 'low', prio: 3, submit: 'https://hashnode.com/onboard', why: 'A developer blog profile that links your website; useful for a software business that writes about its work.' },
+  { id: 'substack', name: 'Substack', host: 'substack.com', cat: 'brand', kinds: ['saas', 'agency', 'local', 'any'], re: /([a-z0-9-]+)\.substack\.com/i,
+    link: 'unknown', ai: 'low', prio: 3, submit: 'https://substack.com/', why: 'A newsletter profile with a link to your website.' },
+  { id: 'linktree', name: 'Linktree', host: 'linktr.ee', cat: 'brand', kinds: ['saas', 'agency', 'local', 'any'], re: /linktr\.ee\/([a-z0-9._]+)/i,
+    link: 'unknown', ai: 'low', prio: 3, submit: 'https://linktr.ee/register', why: 'One page with all your links, used in social profiles; it links your website.' },
   { id: 'youtube', name: 'YouTube channel', host: 'youtube.com', cat: 'social', kinds: ['saas', 'agency', 'local', 'any'], re: /youtube\.com\/(@[a-z0-9._-]+|channel\/[a-z0-9_-]+|c\/[a-z0-9_-]+)/i,
     link: 'nofollow', ai: 'high', prio: 2, submit: 'https://www.youtube.com/create_channel', why: 'YouTube mentions correlate with AI visibility more than any other signal (Ahrefs 2025); short explainers are enough.' },
   { id: 'trustpilot', name: 'Trustpilot', host: 'trustpilot.com', cat: 'reviews', kinds: ['local', 'any'], re: /trustpilot\.com\/review\/([a-z0-9.-]+)/i, guess: (x) => 'https://www.trustpilot.com/review/' + x.domain,
@@ -3319,14 +3461,24 @@ for (const p of plans) {
   const newProspect = (o) => ({ site_id: sid, domain: p.domain, prospect_domain: o.prospect_domain, type: o.type, rank: o.rank || 0, spam_score: 0, detail: String(o.detail || '').slice(0, 300), source_url: o.page_url || '', target_url: o.target_url || '',
     status: 'new', first_seen: iso, last_seen: iso, won_at: '', outreach_subject: '', outreach_body: '', note: '', score: o.score || 0, origin: o.origin || 'link_builder', contact_email: (o.contacts || [])[0] ? o.contacts[0].email : '', contact_url: (o.contacts || [])[0] ? o.contacts[0].source_url || '' : '',
     contacted_at: '', followup_step: 0, followup_subject: '', followup_body: '', verified_at: '', drafted_at: '', retired_at: '' });   // CR17-F: a new prospect is not retired   // the Link Builder's own sequence lives in seo_link_outreach; this row never carries a draft
-  // ---- 1. journalist requests (Bluesky #journorequest): recent, on our topics, deadline not obviously past ----
+  // ---- 1. journalist requests (Bluesky #journorequest): recent, on our topics, deadline not past ----
+  // R3-P5 (item 7, 2026-12-11): the website's topic watch list counts in the match (LB Plan press_topics), the deadline is read to a date
+  // (LBB.deadlineDate; the words as written stay in checks.deadline_text) and a request whose deadline has passed is dropped. A request with
+  // no e-mail in it is answered on Bluesky: it is written like every other answer (type press, checks.reply_by 'bluesky'), in the owner's
+  // name, for the person to copy into a reply by hand. Nothing is ever posted for them.
+  const watch = (Array.isArray(p.press_topics) ? p.press_topics : []).join(' ');
+  const expert_new = [];
   const press = [...posts.values()].filter(x => !only && (!x.site_id || x.site_id === sid) && (now.getTime() - new Date(x.at).getTime()) / 864e5 <= 10)
-    .map(x => ({ ...x, f: OK.fit(x.text, topicText + ' ' + p.topics.join(' '), df, docs.length) })).filter(x => x.f >= 0.34).sort((a, b) => b.f - a.f).slice(0, 3);
+    .map(x => ({ ...x, f: OK.fit(x.text, topicText + ' ' + p.topics.join(' ') + ' ' + watch, df, docs.length), dl: LBB.deadlineDate(x.text, x.at, iso) }))
+    .filter(x => x.f >= 0.34 && !LBB.expired(x.dl, iso)).sort((a, b) => b.f - a.f).slice(0, 3);
   for (const x of press) { if (myOutreach.some(o => o.type === 'press' && o.page_url === x.url)) continue;
     const em = (String(x.text).match(/[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/i) || [])[0];
-    const o = { prospect_domain: (String(x.handle || 'bsky') + '/' + x.rkey).toLowerCase(), type: 'press',   /* one row per request: a journalist account posts many */ status: em ? 'ready' : 'needs_contact', score: Math.round(60 * x.f + 20), fit: x.f, fit_reason: 'request on your topic (' + Math.round(x.f * 100) + '% match)', page_url: x.url, page_title: 'Journalist request by ' + x.name,
-      evidence: x.text.slice(0, 500), contacts: em ? [{ email: em.toLowerCase(), kind: 'person', own: false, source_url: x.url }] : [], contact_form_url: em ? '' : x.url, deadline: deadlineOf(x.text), target_url: p.home, target_reason: 'an expert answer names the business: the homepage', anchor_hint: 'brand', checks: { posted: x.at.slice(0, 10), how: em ? 'e-mail in the request' : 'reply on Bluesky or the link in the request' } };
-    outreach_rows.push(base(o)); prospect_rows.push(newProspect({ ...o, detail: 'Journalist request: ' + x.text.slice(0, 240), origin: 'bluesky' })); }
+    const rawDl = LBB.deadlineText(x.text) || deadlineOf(x.text);
+    const o = { prospect_domain: (String(x.handle || 'bsky') + '/' + x.rkey).toLowerCase(), type: 'press',   /* one row per request: a journalist account posts many */ status: 'ready', score: Math.round(60 * x.f + 20), fit: x.f, fit_reason: 'request on your topic (' + Math.round(x.f * 100) + '% match)', page_url: x.url, page_title: 'Journalist request by ' + x.name,
+      evidence: x.text.slice(0, 500), contacts: em ? [{ email: em.toLowerCase(), kind: 'person', own: false, source_url: x.url }] : [], contact_form_url: em ? '' : x.url, deadline: x.dl || rawDl, target_url: p.home, target_reason: 'an expert answer names the business: the homepage', anchor_hint: 'brand',
+      checks: { posted: x.at.slice(0, 10), how: em ? 'e-mail in the request' : 'reply to the post on Bluesky: copy the answer and paste it as your reply', ...(em ? {} : { reply_by: 'bluesky' }), ...(rawDl ? { deadline_text: rawDl } : {}), ...(x.dl ? { deadline_date: x.dl } : {}) } };
+    outreach_rows.push(base(o)); prospect_rows.push(newProspect({ ...o, detail: 'Journalist request: ' + x.text.slice(0, 240), origin: 'bluesky' }));
+    expert_new.push({ prospect_domain: o.prospect_domain, type: 'press', title: o.page_title, url: x.url, request: x.text.slice(0, 280), deadline: x.dl || '', deadline_text: rawDl, reply_by: em ? 'email' : 'bluesky', posted: x.at.slice(0, 10) }); }
   // ---- 1b. L5: journalist requests from a media digest (HARO / Source of Sources), read in the customer's own mailbox ----
   // A digest arrives as e-mail, so the web app parses it (app/shared/src/digest.ts) and writes one `digest` prospect per request; with no
   // mailbox connected nothing arrives and this does nothing. Here each new request becomes a pitch: the request itself is the evidence to
@@ -3351,7 +3503,9 @@ for (const p of plans) {
       country: OK.countryOf(x.prospect_domain), language: '', deadline: dl, target_url: p.home, target_reason: 'an expert answer names the business: the homepage', anchor_hint: 'brand',
       checks: { source: 'journalist digest read in your mailbox', how: em ? 'answer the address the digest gives' : 'the digest gives no address: answer in the digest itself', reasons: why ? [why] : [] } };
     o.status = why ? 'not_fit' : (em ? 'ready' : 'needs_contact');
+    if (!why && LBB.expired(dl, iso)) { o.status = 'not_fit'; o.fit_reason = 'the deadline (' + dl + ') has passed'; o.reason_code = 'expired'; o.checks.reasons = [o.fit_reason]; }   // R3-P5 (item 7): an expired request is dropped
     outreach_rows.push(base(o));
+    if (o.status !== 'not_fit') expert_new.push({ prospect_domain: o.prospect_domain, type: 'digest', title: o.page_title, url: o.page_url, request: text.slice(0, 280), deadline: dl, deadline_text: dl, reply_by: em ? 'email' : '', posted: String(x.first_seen || '').slice(0, 10) });
   }
   // ---- 2. every prospect page read: qualify, evidence, contacts, our page ----
   const contactsBy = new Map(); const formBy = new Map(); const deadBy = new Map();
@@ -3592,6 +3746,33 @@ for (const p of plans) {
       if (pr) prospect_rows.push({ ...pr, status: 'lost', last_seen: iso, verified_at: iso, note: LK.noteWith(pr.note, 'won ' + String(r.won_at || '').slice(0, 10) + ', gone by ' + day + ': ' + why) }); }
   }
   // ---- 4. the listings checklist ----
+  // R3-P5 (item 11, 2026-12-11): brand links. A profile the person marked listed / submitted with its address is read every run (LB Page
+  // Requests `listing_recheck`), so "I'm listed" becomes linked (with its rel) the next run our own reading finds the link. The AI visibility
+  // "Named" share is recorded at the reading on or before the day it was marked listed (named_before) and at the first reading 4+ weeks after
+  // it went linked (named_after): a record next to it, never a claim that the profile caused a change.
+  const visRows = rows('Load AI Visibility (LB)');
+  const recheckOf = (lid) => { const o = pagesRead.find(y => y.r.site_id === sid && y.r.kind === 'listing_recheck' && y.r.listing_id === lid); if (!o) return null;
+    const h = htmlOf(o.x), st = statusOf(o.x); const blocked = !h || LK.challenge(st, h) || (st >= 400 && st !== 404 && st !== 410);
+    const v = blocked ? { verify: 'blocked' } : LK.verify(o.x, p.domain, { url: o.r.url });
+    return { blocked, status: st, links_us: v.verify === 'found', rel: v.verify === 'found' ? (v.rel || 'follow') : '', gone: st === 404 || st === 410, url: o.r.url }; };
+  const brandTrack = (old, status) => { const was = String(old.status || '');
+    const listed_at = String(old.listed_at || '').trim() || (['listed', 'linked'].includes(status) && !['listed', 'linked'].includes(was) ? iso : '');
+    const linked_at = String(old.linked_at || '').trim() || (status === 'linked' ? iso : '');
+    let named_before = old.named_before, named_before_at = String(old.named_before_at || '');
+    if ((named_before === '' || named_before == null) && listed_at) { const r = LBB.namedAt(visRows, sid, listed_at, 'before'); if (r) { named_before = r.rate; named_before_at = r.at; } }
+    let named_after = old.named_after, named_after_at = String(old.named_after_at || '');
+    if ((named_after === '' || named_after == null) && linked_at && status === 'linked') { const due = new Date(Date.parse(linked_at) + LBB.AFTER_DAYS * 864e5).toISOString();
+      if (due <= iso) { const r = LBB.namedAt(visRows, sid, due, 'after'); if (r) { named_after = r.rate; named_after_at = r.at; } } }
+    return { listed_at, linked_at, named_before: named_before === '' || named_before == null ? null : Number(named_before), named_before_at, named_after: named_after === '' || named_after == null ? null : Number(named_after), named_after_at }; };
+  if (!p.due.listings) {   // not the monthly checklist: only the profiles the person gave us, read again
+    for (const old of listingRows.filter(y => y.site_id === sid && ['listed', 'submitted', 'linked'].includes(String(y.status || '')))) {
+      const rc = recheckOf(old.listing_id); if (!rc) continue;
+      const r = LBB.recheck(old, rc); const status = r.status || String(old.status || '');
+      listing_rows.push({ ...Object.fromEntries(Object.entries(old).filter(([k]) => !['id', 'createdAt', 'updatedAt'].includes(k))), site_id: sid, domain: p.domain, status, rel: status === 'linked' ? (r.rel || old.rel || '') : (old.rel || ''),
+        why: (r.evidence + ' · ' + String(old.why || '').replace(/^(your profile links to your website \(checked by us\)|we read your profile and found no link[^·]*|the platform blocks automatic checks[^·]*|the profile address answered[^·]*) · /, '')).slice(0, 1000),
+        checked_at: iso, ...brandTrack(old, status) });
+    }
+  }
   if (p.due.listings) {
     const selfHtml = pagesRead.filter(o => o.r.site_id === sid && o.r.kind === 'self').map(o => htmlOf(o.x)).join(' ');
     const kind = siteKind(p.profile.business_type, p.topics.join(' '), airOn ? { air: true } : undefined);   // AIR P6: the service-firm directories on `on` websites only
@@ -3623,6 +3804,10 @@ for (const p of plans) {
         else if (status === 'unknown') { evidence = evidence || claim.evidence; }
         if (asList) for (const c of p.competitors) if (h.toLowerCase().includes(c.toLowerCase()) && !comps.includes(c)) comps.push(c);
       }
+      // R3-P5 (item 11): the person's own profile address, read by us this run, decides linked / listed for a row they marked
+      const rc = ['listed', 'submitted', 'linked'].includes(String(old.status || '')) ? recheckOf(l.id) : null;
+      if (rc && status !== 'linked') { const r = LBB.recheck(old, rc);
+        if (r.status === 'linked') { status = 'linked'; profile_url = rc.url; rel = r.rel; evidence = r.evidence; } else if (!rc.blocked) { status = old.status === 'linked' ? 'listed' : String(old.status); profile_url = profile_url || old.profile_url || rc.url; evidence = r.evidence; } }
       // D13: a platform that blocks this week's check keeps the last definite answer with the date it was checked — never a fresh "unknown"
       // (the Ministry of Finance list flipped from "missing" to "unknown" within one day, live 2026-10-11)
       if (status === 'unknown' && ['linked', 'listed', 'missing'].includes(String(old.status || ''))) {
@@ -3644,8 +3829,12 @@ for (const p of plans) {
       const stepNow = status !== 'unknown' ? '' : accredited
         ? 'To check: open ' + check_url + ' and look for ' + (brandText || p.domain) + '. If you are not listed, check whether you qualify and apply through their own process' + (l.submit && l.submit !== check_url ? ' (' + l.submit + ')' : '') + '. Then mark it as submitted.'
         : 'Check and claim: open ' + check_url + ' and search for ' + (brandText || p.domain) + '. If a profile is there, claim it and add your website. If not, create a free profile' + (l.submit && l.submit !== check_url ? ' at ' + l.submit : '') + '. Then mark it as submitted. Free listing only.';
+      // R3-P5: a listing that is only for some businesses (the Chrome Web Store: a browser extension) starts as "not relevant" when the site's
+      // own pages name none; the person can show it again (then it is theirs to decide and stays shown)
+      let onlyNote = '';
+      if (l.only_if && !old.status && !['linked', 'listed'].includes(status) && !l.only_if.test(selfHtml)) { status = 'ignored'; onlyNote = 'Not relevant unless you have a browser extension: show it again if you do.'; }
       listing_rows.push({ site_id: sid, domain: p.domain, listing_id: l.id, name: l.name, category: l.cat, status, profile_url: profile_url || old.profile_url || check_url || '', rel: status === 'linked' ? rel : l.link, competitors: comps.join(', '), submit_url: l.submit || '',
-        priority: l.prio + (comps.length ? -0.5 : 0), why: ((status === 'unknown' ? (accredited ? 'to check: ' : 'to check and claim: ') : '') + (evidence ? evidence + ' · ' : '') + l.why + (stepNow ? ' · ' + stepNow : '')).slice(0, 1000), checked_at: iso, submitted_at: old.submitted_at || '', note: String(old.note || '') });
+        priority: l.prio + (comps.length ? -0.5 : 0), why: ((onlyNote ? onlyNote + ' · ' : '') + (status === 'unknown' ? (accredited ? 'to check: ' : 'to check and claim: ') : '') + (evidence ? evidence + ' · ' : '') + l.why + (stepNow ? ' · ' + stepNow : '')).slice(0, 1000), checked_at: iso, submitted_at: old.submitted_at || '', note: String(old.note || ''), ...brandTrack(old, status) });
     }
   }
   // ---- 4b. L6: what kind of page earns links in this market (the competitors' most-linked pages, DataForSEO domain_pages, monthly) ----
@@ -3936,7 +4125,15 @@ for (const p of plans) {
   // P2-10 (BL-B): a row whose stored draft is kept is never a job, and the budget is taken AFTER that filter (the report said to_draft 5
   // while the writer got 2 jobs); a row re-queued in 6c is a job again
   const stillOld = (k) => requeued.has(k) || !(myOutreach.find(o => o.prospect_domain + '|' + o.type === k) || {}).sequence_json;
-  const jobs = p.free_only ? [] : readyOrdered.filter(o => stillOld(o.prospect_domain + '|' + o.type)).slice(0, p.budget).map(({ rankv, ...o }) => o);
+  // R3-P5 (rules, narrowed 2026-12-12): while the business profile disagrees with itself (devaicon's Sharjah / PK / +971) the plain "fix your
+  // business profile first" step is said (report, app), and only what copies the profile waits: brand link texts (the app), listings that show
+  // the address (profile_hold counts them) and a pitch whose text quotes the address or phone (LB Draft QA holds it). Every other pitch is
+  // written: pitches sign with the mailbox sender (contract 1). A journalist request whose deadline has passed is never written.
+  const profileProblems = Array.isArray(p.profile_problems) ? p.profile_problems : [];
+  const pastDeadline = (o) => ['press', 'digest'].includes(o.type) && LBB.expired(String(o.deadline || ''), iso);
+  const writable = readyOrdered.filter(o => stillOld(o.prospect_domain + '|' + o.type) && !pastDeadline(o));
+  const profile_hold = profileProblems.length ? listing_rows.filter(l => LBB.needsProfile(l) && !['linked', 'listed', 'ignored'].includes(l.status)).length : 0;
+  const jobs = p.free_only ? [] : writable.slice(0, p.budget).map(({ rankv, ...o }) => o);
   // R3-P4 (contract 12): this week's scorecard row: real referring sites (the latest backlink check), impressions of the pages real links point to
   // (last 28 complete days), links won (the funnel's own won stage), the AI "Named" rate (the latest AI visibility run). Null = not measured yet.
   const scFunnel = LBF.count(finalRows(), [...myProspects, ...prospect_rows], myLedger.filter(l => !junkWhy(l.ref_domain)));
@@ -3948,6 +4145,7 @@ for (const p of plans) {
     pitch: only ? (() => { const k = (o) => LK.sameSite(o.prospect_domain, only.prospect_domain) && o.type === only.type; const row = finalRows().find(k) || null; const was = outreach.find(o => o.site_id === sid && k(o)) || {};
       const state = jobs.some(k) ? 'to_draft' : row && !outreach_rows.some(k) && (row.sequence_json || IN_TALKS.has(String(row.status || ''))) ? 'exists' : row ? String(row.status || '') : 'not_read';
       return { prospect_domain: only.prospect_domain, type: only.type, state, reason: row && state !== 'to_draft' ? String(row.fit_reason || '').slice(0, 300) : '', target_url: row ? String(row.target_url || '') : '', had_draft: !!was.sequence_json }; })() : null,
+    profile_problems: profileProblems.map(x => x.message), profile_step: profileProblems.length ? LBB.PROFILE_STEP : '', expert_new,   // R3-P5
     // BL-B (contract 3): what the report's funnel counts - every row of the site after this run's verdicts (the gates above ran on them), the
     // prospects' own statuses, and the referring sites our own check found live (rel follow, no noindex); LB Report puts the writer's rows on top
     funnel_base: { rows: finalRows().map(o => ({ prospect_domain: o.prospect_domain, type: o.type, status: o.status, reason_code: o.reason_code || '', fit_reason: String(o.fit_reason || '').slice(0, 300), checks_json: (() => { const c = jlq(o.checks_json, {}); return JSON.stringify({ won: c.won || undefined, todo: c.todo || undefined }); })(), page_url: o.page_url || '' })),
@@ -3969,6 +4167,7 @@ for (const p of plans) {
       won_new: won_checks.filter(w => w.new_win).length, won_corrected: won_checks.filter(w => w.state === 'not_won').length, no_page: outreach_rows.filter(o => o.status === 'held').length,
       // BL-B: the client's own to-dos (directories, lists), held drafts healed or re-queued, farms refused
       todo: finalRows().filter(o => o.status === 'todo').length, todo_new: outreach_rows.filter(o => o.status === 'todo' && (myOutreach.find(m => kOf(m) === kOf(o)) || {}).status !== 'todo').length,
+      profile_hold, expert_new: expert_new.length, brand_links: listing_rows.filter(l => l.category === 'brand').length, brand_linked: listing_rows.filter(l => l.category === 'brand' && l.status === 'linked').length,   // R3-P5
       regated: regated.length, regated_drafted: regated.filter(x => x.ok).length, requeued: requeued.size, farms_refused: outreach_rows.filter(o => /link-farm, scraper or spam site in your own link data/.test(String(o.fit_reason || ''))).length } } });
 }
 return out.length ? out : [{ json: { skip: true } }];

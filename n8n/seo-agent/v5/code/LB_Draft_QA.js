@@ -12,6 +12,7 @@
 /*__CLAIMS__*/
 /*__DRAFT_QA__*/
 /*__AB__*/
+/*__LB_BRAND__*/
 const plans = $('LB Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 let inputs = [], outs = [];
 try { inputs = $('LB Writer Input').all().map(i => i.json).filter(j => !j.skip); outs = $('Outreach Sequence Writer').all().map(i => i.json); } catch (e) {}
@@ -26,12 +27,16 @@ inputs.forEach((job, i) => {
   for (const sq of (res.sequences || [])) {
     const j = (job.jobs || []).find(x => x.n === Number(sq.n)); if (!j) continue;
     const press = ['press', 'digest'].includes(j.type);
-    const raw = (sq.steps || []).filter(x => clean(x.body, 10)).sort((a, b) => Number(a.step) - Number(b.step)).slice(0, press ? 2 : 3);
+    const bsky = j.reply_by === 'bluesky';   // R3-P5 (item 7): an answer posted by hand as a Bluesky reply: one step, at most 300 characters (its subject is only a label for the person's records)
+    const raw = (sq.steps || []).filter(x => clean(x.body, 10)).sort((a, b) => Number(a.step) - Number(b.step)).slice(0, bsky ? 1 : press ? 2 : 3);
     if (!raw.length) { verdicts.push({ n: j.n, prospect_domain: j.prospect_domain, type: j.type, ok: false, held: ['no e-mail was written'], notes: [], steps: [] }); continue; }
     const v = DQ.check({ type: j.type, steps: raw.map((x, k) => ({ step: k, subject: k === 0 ? clean(x.subject, 90) : '', body: clean(x.body, k === 0 ? 2200 : 900) })),
       to: j.to || '', prospect_domain: j.prospect_domain, page_url: j.page_url, page_title: j.page_title, evidence: j.evidence, heads: j.heads, dead: j.dead, angle: j.angle },
       { facts: job.facts, signer: job.signer, brand: p.brand || job.business, brand_known: !!p.brand_known, domain: p.domain || job.domain, canonical_host: p.canonical_host || p.domain || job.domain,
         target_url: j.target_url, competitors: p.competitors || [], serp_rivals: p.serp_rivals || [], ai_rivals: p.ai_rivals || [], topics: p.topics || [], accredited: OK.accredited(p.accreditation) });   // R21: the last gate sees the SERP rivals too
+    if (bsky) { const len = [...String((v.steps[0] || {}).body || '').replace(/\{\{sender\}\}/g, 'A sender name')].length;
+      if (len > 300) { v.ok = false; v.held = [...(v.held || []), 'the Bluesky reply is ' + len + ' characters (at most 300)']; } }
+    if ((p.profile_problems || []).length && v.steps.some(x => LBB.usesProfile(x.body + ' ' + (x.subject || ''), p.profile))) { v.ok = false; v.held = [...(v.held || []), LBB.PITCH_HELD]; }   // R3-P5 (rules, narrowed): only a pitch that quotes the profile waits for it
     const waits = press ? [0, 3] : [0, 4, 8];
     const alt = press ? '' : clean(sq.subject_b, 90);   // a journalist answer keeps "Re: " + their request: there is nothing to test there
     const altWhy = press ? '' : AB.altOk(alt, v.steps[0] ? v.steps[0].subject : '');

@@ -18,6 +18,8 @@ import {
   mailboxPatchSchema,
   mailboxSchema,
   n8nSiteId,
+  cleanPressTopics,
+  profileUrlProblem,
   OPEN_SEQUENCE_STATUSES,
   sequenceOutcomeSchema,
   sequencePatchSchema,
@@ -41,6 +43,7 @@ import type { OrgRow, SiteRow } from '../db/schema';
 import { testMailbox } from '../services/mail';
 import { exchangeMailCode, isOauthMailbox, MAIL_PROVIDERS, mailAuthUrl, mailProviderInfo, oauthProviderOf, revokeMailTokens, testOauthMailbox } from '../services/mailOauth';
 import { sendManual } from '../services/outreachJobs';
+import { savePressTopics } from '../services/brandLinks';
 import { requireClientApproval } from '../services/approvals';
 
 // v4.13 Link Builder (n8n/seo-agent/LINK_BUILDER_SPEC.md): the company's mailboxes, a website's link-building board, approving / editing /
@@ -246,8 +249,10 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
       // MKT I2 (2026-10-27): outreach for this website sent from an address of another website
       if (mb.id !== site.linkSettings?.mailboxId) await checkIntegration(req, { org, site }, { kind: 'mailbox', address: mb.fromEmail });
     }
-    const next = { ...site.linkSettings, ...Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined)) };
+    const next = { ...site.linkSettings, ...Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined)), ...(b.pressTopics !== undefined ? { pressTopics: cleanPressTopics(b.pressTopics) } : {}) };
     await db.update(schema.sites).set({ linkSettings: next, updatedAt: new Date() }).where(eq(schema.sites.id, site.id));
+    // R3-P5 (item 7): the Link Builder reads the topic watch list from the engine's cache (seo_cache lbtopics:<site>); [] = from the services
+    if (b.pressTopics !== undefined) await savePressTopics(site.domain, cleanPressTopics(b.pressTopics)).catch((err) => req.log.warn({ err: String(err) }, 'press topics not saved in the engine'));
     return linkSettingsOf({ ...site, linkSettings: next });
   });
 
@@ -363,8 +368,13 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
     const p = req.params as P; const { site } = await siteAccess(req, p.orgId, p.siteId, 'member');
     requireVerified(site);
     const b = parse(listingStatusSchema, req.body);
+    // R3-P5 (item 11): "I'm listed" takes the profile address; the Link Builder reads it on its next run (free) and marks it linked when it
+    // finds the link. The day it was marked listed is kept (the AI "Named" share before it is recorded from that day).
+    const urlWhy = b.profileUrl ? profileUrlProblem(b.profileUrl, site.domain) : '';
+    if (urlWhy) throw badRequest(urlWhy);
+    const now = new Date().toISOString();
     await upsertRow('listings', [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(site.domain) }, { columnName: 'listing_id', condition: 'eq', value: p.id }],
-      { status: b.status, ...(b.status === 'submitted' ? { submitted_at: new Date().toISOString() } : {}), ...(b.note !== undefined ? { note: b.note } : {}) });
+      { status: b.status, ...(b.status === 'submitted' ? { submitted_at: now } : {}), ...(b.status === 'listed' ? { listed_at: now } : {}), ...(b.profileUrl ? { profile_url: b.profileUrl } : {}), ...(b.note !== undefined ? { note: b.note } : {}) });
     return { ok: true };
   });
 

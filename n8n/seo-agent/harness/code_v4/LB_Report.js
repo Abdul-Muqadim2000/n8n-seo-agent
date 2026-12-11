@@ -283,6 +283,7 @@ return A.map(s => {
   html += '<table style="border-collapse:collapse;margin:8px 0"><tr>' + tile('Pitches ready', n(r.drafted || 0), (r.held ? r.held + ' more need your edit' : 'approve them in the app')) + tile('Journalist requests', n(sm.press), 'on your topics') + tile('Not listed yet', n(sm.listings_missing), 'places to add yourself') + tile('Redirects to add', n(sm.redirects), 'old URLs that 404')
     + (podcasts.length ? tile('Podcast shows', n(podcasts.length), 'that take guests') : '') + (ideas.length ? tile('Asset ideas', n(ideas.length), provenIdeas.length ? 'from your market' : 'not yet proven in your market') : '') + '</tr></table>';
   if (why_nothing) html += p_('<b>Why nothing went out:</b> ' + esc(why_nothing), true);
+  if ((s.profile_problems || []).length) html += p_('<b>' + esc(s.profile_step || 'Fix your business profile first.') + '</b> ' + esc(s.profile_problems.join(' ')) + (sm.profile_hold ? ' ' + n(sm.profile_hold) + (sm.profile_hold === 1 ? ' listing that shows your address waits' : ' listings that show your address wait') + ' for it.' : '') + ' Other pitches go on as usual.', true);   // R3-P5 (rules)
   if (stall) html += p_('<b>No pitch has been ready for ' + n(stall.weeks) + ' runs in a row</b> (since ' + esc(stall.since) + ', ' + n(stall.written) + ' written). We have been told and are looking at it; the held pitches below say what each one needs.', true);
   html += h3('Your link funnel') + table(['Kind', 'Found', 'Worth a pitch', 'Ready for you', 'Sent', 'Replied', 'Won', 'Live and counted'],
     Object.entries(F.by).sort((a, b) => b[1].found - a[1].found).map(([t, c]) => [esc(ANGLE[t] || t), n(c.found), n(c.qualified), n(c.pitch_ready), n(c.contacted), n(c.replied), n(c.won), n(c.live)]), 'nothing found yet');
@@ -306,6 +307,8 @@ return A.map(s => {
   if (unprovenIdeas.length) html += h3('Ideas for a page that could earn links (' + UNPROVEN.toLowerCase() + ')') + table(['Idea', 'What it takes', 'What this is based on'], unprovenIdeas.map(i => [esc(ASSET_KIND[i.kind] || i.kind) + ': ' + esc(i.idea)
     + '<div style="font-size:12px;color:#b45309;font-weight:bold">' + UNPROVEN + '</div>', esc(i.how), esc(i.basis)]), '')
     + p_('Your competitors\' pages do not show which kind of page earns links here yet, so these ideas come from what you sell. They are not proven in your market. If you make one, start small, and we will tell you if it earns links. We never write or publish these pages for you.', true);
+  const brandRows = listings.filter(l => l.category === 'brand');   // R3-P5 (item 11): brand links help trust and AI answers, not rankings
+  if (brandRows.length) html += p_('<b>Brand links</b>: ' + n(brandRows.filter(l => l.status === 'linked').length) + ' of ' + n(brandRows.length) + ' profiles link to your website. They help people and AI answers trust you, not your rankings.', true);
   if (listings.length) html += h3('Links you can add yourself') + table(['Where', 'Status', 'Competitors there', 'Why'], listings.slice(0, 20).map(l => [l.submit_url && l.status !== 'linked' ? link(l.submit_url, l.name) : esc(l.name), esc(STATUS[l.status] || l.status) + (l.profile_url ? ' · ' + link(l.profile_url, 'profile') : ''), esc(l.competitors || '—'), esc(String(l.why).slice(0, 200))]), '');
   if (fixes.length) html += h3('Redirects to add (old URLs that now answer 404)') + table(['Old URL', 'Redirect to', ''], fixes.slice(0, 20).map(f => [esc(f.page_url), link(f.target_url), esc(f.target_reason)]), '');
   // B11-2: the links you already have, read again on their own page this week. A link is "live" because we fetched the page and
@@ -351,6 +354,7 @@ return A.map(s => {
     won_checks: wonChecks.map(w => ({ prospect_domain: w.prospect_domain, type: w.type, url: w.url, state: w.state, why: w.why, rel: w.rel, anchor: w.anchor, checked_at: w.at, won_at: w.won_at })),
     podcasts: podcasts.map(o => ({ prospect_domain: o.prospect_domain, show: o.page_title, page_url: o.page_url, status: o.status })), asset_ideas: ideas,
     page_changes: changeReads.map(x => ({ target_url: x.target_url, change: x.change, t0: x.t0, weeks: x.weeks, effect: x.effect, verdict: x.verdict, verdict_label: CT.label(x.verdict), note: x.note })),
+    expert_requests_new: s.expert_new || [], profile_problems: s.profile_problems || [], profile_step: s.profile_step || '',   // R3-P5 (item 7: an alert in the app for each new request; rules: the profile gate)
     change_method: CT.method, lineage, subject, html, file_name, status: 'progress', stage: 'link_builder' },
     binary: { data: { data: b64(wrapDoc(subject, html)), mimeType: 'text/html', fileName: file_name, fileExtension: 'html' } } };
 });

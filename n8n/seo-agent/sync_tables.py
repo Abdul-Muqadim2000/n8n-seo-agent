@@ -28,7 +28,11 @@ def expected():
     for name in dir(LC):
         if name.endswith('_TABLE') and isinstance(getattr(LC, name), str):
             cols = getattr(LC, name[:-6] + '_COLS', None)
-            if cols: out[getattr(LC, name)] = cols
+            # R3-P5 (2026-12-11): two column lists may describe one table (PROFILE_COLS + PROFILE_BRAND_COLS): merged, first definition wins
+            if cols:
+                have = out.setdefault(getattr(LC, name), [])
+                for c in cols:
+                    if c[0] not in {x[0] for x in have}: have.append(c)
     return out
 
 def main():

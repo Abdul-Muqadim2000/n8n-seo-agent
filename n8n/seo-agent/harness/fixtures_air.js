@@ -190,7 +190,8 @@ function make(opts) {
       pages[u] = k === 'forbidden' ? { status: 403, html: '<html><body>Forbidden</body></html>' } : { status: 200, html: '<html><head><title>' + (k === 'listicle' || k === 'listicle2' || k === 'rival_list' ? 'Top 10 ' : '') + host(u) + '</title></head><body><h1>' + k + '</h1><p>Providers: ' + names + '.</p>' + (k === 'listicle' ? '<a href="mailto:editor@' + host(u) + '">Write to the editor</a>' : '') + '</body></html>' }; }
     // listings, outreach and prospects
     T.seo_listings.push({ site_id: sid, domain: A.domain, listing_id: 'clutch', name: 'Clutch', category: 'directory', status: A === nova ? 'missing' : 'listed', profile_url: A === acme ? 'https://clutch.co/profile/acme-erp-example' : '', rel: '', competitors: A.rivals[0][0],
-      submit_url: 'https://clutch.co/get-listed', priority: 1, why: 'cited in AI answers for this market', checked_at: ago(7), submitted_at: '', note: '' });
+      submit_url: 'https://clutch.co/get-listed', priority: 1, why: 'cited in AI answers for this market', checked_at: ago(7), submitted_at: '', note: '',
+      listed_at: '', linked_at: '', named_before: null, named_before_at: '', named_after: null, named_after_at: '' });   /* R3-P5 (item 11): the brand link columns */
     T.seo_link_prospects.push({ site_id: sid, domain: A.domain, prospect_domain: host(A.sources.listicle), type: 'ai_source', rank: 0, spam_score: 0, detail: 'cited by AI answers', source_url: A.sources.listicle, target_url: W + '/', status: 'new',
       first_seen: ago(21), last_seen: ago(7), won_at: '', outreach_subject: '', outreach_body: '', note: '', score: 40, origin: 'ai_growth', contact_email: 'editor@' + host(A.sources.listicle), contact_url: '', contacted_at: '', followup_step: 0,
       followup_subject: '', followup_body: '', verified_at: '', drafted_at: '', retired_at: '' });   // retired_at: CR17-F (2026-11-17)

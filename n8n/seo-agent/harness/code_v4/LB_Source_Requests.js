@@ -23,9 +23,9 @@ const LISTINGS = [
   { id: 'openpeppol', name: 'OpenPeppol certified service providers', host: 'peppol.org', cat: 'industry', kinds: ['saas', 'any'], countries: [], topics: /e-?invoic|peppol|einvoic/i,
     list: 'https://peppol.org/members/peppol-certified-service-providers/', link: 'none', ai: 'medium', prio: 2, submit: 'https://peppol.org/join/',
     why: 'The industry body\'s list of certified access points; a strong trust signal for buyers and AI, required for UAE accreditation.' },
-  { id: 'g2', name: 'G2', host: 'g2.com', cat: 'reviews', kinds: ['saas'], re: /g2\.com\/products\/([a-z0-9-]+)/i, guess: (x) => 'https://www.g2.com/products/' + x.slug + '/reviews',
+  { id: 'g2', name: 'G2', host: 'g2.com', cat: 'brand', kinds: ['saas'], re: /g2\.com\/products\/([a-z0-9-]+)/i, guess: (x) => 'https://www.g2.com/products/' + x.slug + '/reviews',
     link: 'none', ai: 'high', prio: 1, submit: 'https://sell.g2.com/', why: 'Buyers and AI assistants read G2 when comparing software; G2 also runs Capterra, GetApp and Software Advice.' },
-  { id: 'capterra', name: 'Capterra / GetApp / Software Advice', host: 'capterra.com', cat: 'reviews', kinds: ['saas'], re: /capterra\.com\/p\/\d+\/[^\/"'\s]+/i,
+  { id: 'capterra', name: 'Capterra / GetApp / Software Advice', host: 'capterra.com', cat: 'brand', kinds: ['saas'], re: /capterra\.com\/p\/\d+\/[^\/"'\s]+/i,
     link: 'none', ai: 'high', prio: 1, submit: 'https://www.capterra.com/vendors/', why: 'One listing reaches three comparison sites that buyers and AI answers use for "best X software".' },
   { id: 'trustradius', name: 'TrustRadius', host: 'trustradius.com', cat: 'reviews', kinds: ['saas'], re: /trustradius\.com\/products\/([a-z0-9-]+)/i, guess: (x) => 'https://www.trustradius.com/products/' + x.slug + '/reviews',
     link: 'followed', ai: 'medium', prio: 1, submit: 'https://www.trustradius.com/vendors', why: 'The one big review site whose vendor button is a followed link.' },
@@ -33,12 +33,29 @@ const LISTINGS = [
     link: 'nofollow', ai: 'low', prio: 3, submit: 'https://www.saashub.com/submit', why: 'Free listing with alternatives pages buyers browse.' },
   { id: 'alternativeto', name: 'AlternativeTo', host: 'alternativeto.net', cat: 'directory', kinds: ['saas'], re: /alternativeto\.net\/software\/([a-z0-9-]+)/i, guess: (x) => 'https://alternativeto.net/software/' + x.slug + '/about/',
     link: 'unknown', ai: 'low', prio: 3, submit: 'https://alternativeto.net/', why: 'Shown when people look for alternatives to your competitors.' },
-  { id: 'producthunt', name: 'Product Hunt', host: 'producthunt.com', cat: 'launch', kinds: ['saas'], re: /producthunt\.com\/(products|posts)\/([a-z0-9-]+)/i, guess: (x) => 'https://www.producthunt.com/products/' + x.slug,
+  { id: 'producthunt', name: 'Product Hunt', host: 'producthunt.com', cat: 'brand', kinds: ['saas'], re: /producthunt\.com\/(products|posts)\/([a-z0-9-]+)/i, guess: (x) => 'https://www.producthunt.com/products/' + x.slug,
     link: 'ugc', ai: 'low', prio: 3, submit: 'https://www.producthunt.com/posts/new', why: 'A launch page and a burst of visitors; worth it with a real launch or new feature.' },
-  { id: 'crunchbase', name: 'Crunchbase', host: 'crunchbase.com', cat: 'company', kinds: ['saas', 'agency', 'any'], re: /crunchbase\.com\/organization\/([a-z0-9-]+)/i, guess: (x) => 'https://www.crunchbase.com/organization/' + x.slug,
+  { id: 'crunchbase', name: 'Crunchbase', host: 'crunchbase.com', cat: 'brand', kinds: ['saas', 'agency', 'any'], re: /crunchbase\.com\/organization\/([a-z0-9-]+)/i, guess: (x) => 'https://www.crunchbase.com/organization/' + x.slug,
     link: 'nofollow', ai: 'medium', prio: 2, submit: 'https://www.crunchbase.com/', why: 'The company database journalists, investors and AI assistants use to describe a business.' },
-  { id: 'linkedin', name: 'LinkedIn company page', host: 'linkedin.com', cat: 'social', kinds: ['saas', 'agency', 'local', 'any'], re: /linkedin\.com\/company\/([a-z0-9-]+)/i,
+  { id: 'linkedin', name: 'LinkedIn company page', host: 'linkedin.com', cat: 'brand', kinds: ['saas', 'agency', 'local', 'any'], re: /linkedin\.com\/company\/([a-z0-9-]+)/i,
     link: 'nofollow', ai: 'high', prio: 1, submit: 'https://www.linkedin.com/company/setup/new/', why: 'AI answers on B2B topics cite LinkedIn; buyers check it before they reply.' },
+  // ---- R3-P5 (backlinks round 3, item 11, 2026-12-11): BRAND LINKS. Profiles of the business on platforms people and AI assistants read
+  // (cat 'brand', with G2, Capterra, Product Hunt, Crunchbase and LinkedIn above). They help trust and AI answers, not rankings: most carry
+  // a nofollow link. GitHub counts only as a public repository whose README links the website. The Chrome Web Store is only for a business
+  // that has a browser extension (`only_if`: its own pages name one), else it starts as "not relevant". Nothing is submitted for the client.
+  { id: 'github', name: 'GitHub repository', host: 'github.com', cat: 'brand', kinds: ['saas', 'agency'], re: /github\.com\/([a-z0-9-]+)\/([a-z0-9._-]+)/i,
+    link: 'nofollow', ai: 'medium', prio: 2, submit: 'https://github.com/new', why: 'A public repository whose README links your website: developers and AI assistants read GitHub when they look at a software company.' },
+  { id: 'chrome_webstore', name: 'Chrome Web Store', host: 'chromewebstore.google.com', cat: 'brand', kinds: ['saas', 'agency'], re: /chrome(?:webstore)?\.google\.com\/(?:webstore\/)?detail\/[^"'\s]+/i,
+    only_if: /chromewebstore\.google\.com|chrome\.google\.com\/webstore|chrome extension|browser extension/i,
+    link: 'unknown', ai: 'low', prio: 3, submit: 'https://chrome.google.com/webstore/devconsole', why: 'Only for a browser extension: its store page links your website.' },
+  { id: 'medium', name: 'Medium', host: 'medium.com', cat: 'brand', kinds: ['saas', 'agency', 'local', 'any'], re: /medium\.com\/@([a-z0-9._-]+)/i,
+    link: 'nofollow', ai: 'medium', prio: 3, submit: 'https://medium.com/m/signin', why: 'A company or author profile with a link to your website; articles there are read by people and by AI assistants.' },
+  { id: 'hashnode', name: 'Hashnode', host: 'hashnode.dev', cat: 'brand', kinds: ['saas', 'agency'], topics: /software|developer|engineer|\bapi\b|\bcode\b|cloud|\bdata\b|\bai\b|automation|saas|devops|app/i, re: /([a-z0-9-]+\.hashnode\.dev|hashnode\.com\/@[a-z0-9_-]+)/i,
+    link: 'unknown', ai: 'low', prio: 3, submit: 'https://hashnode.com/onboard', why: 'A developer blog profile that links your website; useful for a software business that writes about its work.' },
+  { id: 'substack', name: 'Substack', host: 'substack.com', cat: 'brand', kinds: ['saas', 'agency', 'local', 'any'], re: /([a-z0-9-]+)\.substack\.com/i,
+    link: 'unknown', ai: 'low', prio: 3, submit: 'https://substack.com/', why: 'A newsletter profile with a link to your website.' },
+  { id: 'linktree', name: 'Linktree', host: 'linktr.ee', cat: 'brand', kinds: ['saas', 'agency', 'local', 'any'], re: /linktr\.ee\/([a-z0-9._]+)/i,
+    link: 'unknown', ai: 'low', prio: 3, submit: 'https://linktr.ee/register', why: 'One page with all your links, used in social profiles; it links your website.' },
   { id: 'youtube', name: 'YouTube channel', host: 'youtube.com', cat: 'social', kinds: ['saas', 'agency', 'local', 'any'], re: /youtube\.com\/(@[a-z0-9._-]+|channel\/[a-z0-9_-]+|c\/[a-z0-9_-]+)/i,
     link: 'nofollow', ai: 'high', prio: 2, submit: 'https://www.youtube.com/create_channel', why: 'YouTube mentions correlate with AI visibility more than any other signal (Ahrefs 2025); short explainers are enough.' },
   { id: 'trustpilot', name: 'Trustpilot', host: 'trustpilot.com', cat: 'reviews', kinds: ['local', 'any'], re: /trustpilot\.com\/review\/([a-z0-9.-]+)/i, guess: (x) => 'https://www.trustpilot.com/review/' + x.domain,
@@ -214,7 +231,10 @@ add(null, 'press', 'https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=' + en
 // fetch node after this one needs an item), LB Assemble leaves its posts alone on such a run
 for (const p of plans) {
   if (p.only) continue;
-  for (const t of p.topics.slice(0, 3)) { const w = t.split(/\s+/).filter(x => x.length > 3).slice(0, 2).join(' '); if (w) add(p, 'press', 'https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=' + enc('journorequest ' + w) + '&sort=latest&limit=50', { topic: t }); }
+  // R3-P5 (item 7): the website's topic watch list (LB Plan press_topics: the link settings, else its services / topics and market), up to 4
+  // searches; a short topic ("ai", "uae") is searched as it is (the old 4-letter floor dropped exactly the words a watch list holds)
+  const watch = (Array.isArray(p.press_topics) && p.press_topics.length ? p.press_topics : p.topics).slice(0, 4);
+  for (const t of watch) { const w = String(t).split(/\s+/).filter(x => x.length > 1).slice(0, 2).join(' '); if (w) add(p, 'press', 'https://api.bsky.app/xrpc/app.bsky.feed.searchPosts?q=' + enc('journorequest ' + w) + '&sort=latest&limit=50', { topic: t }); }
   if (p.due.resources) for (const t of p.topics.slice(0, 2)) {
     add(p, 'resource_search', 'http://searxng:8080/search?format=json&q=' + enc('"' + t + '" "useful links"'), { topic: t });
     add(p, 'resource_search', 'http://searxng:8080/search?format=json&q=' + enc(t + (p.country && !t.includes(p.country.toLowerCase()) ? ' ' + p.country : '') + ' resources links'), { topic: t });

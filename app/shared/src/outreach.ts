@@ -21,6 +21,8 @@ export interface ListingRow extends DtRow {
   site_id: string; domain: string; listing_id: string; name: string; category: string;
   /** linked | listed | missing | submitted | unknown (the platform blocks checks) | ignored */
   status: string; profile_url: string; rel: string; competitors: string; submit_url: string; priority: number | null; why: string; checked_at: string; submitted_at: string; note: string;
+  /** R3-P5 (item 11): when it was marked listed / first found linked, and the AI "Named" share (percent) before and 4+ weeks after */
+  listed_at?: string; linked_at?: string; named_before?: number | null; named_before_at?: string; named_after?: number | null; named_after_at?: string;
 }
 export interface LinkImpactRow extends DtRow {
   site_id: string; domain: string; ref_domain: string; from_url: string; target_url: string; t0: string; weeks: number | null; base_position: number | null; base_clicks: number | null;
@@ -81,6 +83,8 @@ export interface OutreachDraft {
   /** BL-A (P2-2): why a pitch is held for an edit, one reason each (empty when it may go out); the missing name is left out when the
    *  sending mailbox carries one (the app signs with it) */
   held: string[];
+  /** R3-P5 (item 7): 'bluesky' when the answer is a reply the person copies and posts on Bluesky by hand (no e-mail in the request) */
+  replyBy?: 'bluesky' | '';
   /** R3-P4 (contract 11): the rel of this site's link to us when our check has read it (a won link, a lost link), '' when not known */
   rel?: string;
 }
@@ -120,6 +124,8 @@ export interface SuppressionView { id: string; kind: 'email' | 'domain'; hint: s
 export interface MailboxTestResult { ok: boolean; smtp: { ok: boolean; error: string }; imap: { ok: boolean; error: string }; dns: DnsCheck }
 export interface DnsCheck { spf: 'pass' | 'missing' | 'weak'; dmarc: 'pass' | 'missing' | 'none'; dkim: 'found' | 'unknown'; checkedAt: string; notes: string[] }
 export interface LinkSettings { mode: 'approve' | 'auto'; mailboxId: string | null; autoDailyMax: number;
+  /** R3-P5 (item 7): the topic watch list for journalist requests ([] = from the website's services and market) */
+  pressTopics?: string[];
   /** R3-P4 (item 10): the share of linking sites one exact keyword may have as its link text before the Backlinks page warns (percent, 1-50) */
   anchorKeywordLimit: number }
 export const DEFAULT_LINK_SETTINGS: LinkSettings = { mode: 'approve', mailboxId: null, autoDailyMax: 5, anchorKeywordLimit: 10 };
@@ -150,8 +156,10 @@ export interface LinkBuildingKpis { wonMonth: number; wonAll: number; sentMonth:
   unsubscribes: number; medianDaysToLink: number | null; byType: { type: string; sent: number; replied: number; won: number }[] }
 export interface LinkBuildingData {
   settings: LinkSettings; mailboxes: MailboxView[]; drafts: OutreachDraft[]; sequences: OutreachSequence[]; kpis: LinkBuildingKpis;
-  listings: { id: string; name: string; category: string; status: string; profileUrl: string; rel: string; competitors: string[]; submitUrl: string; priority: number; why: string; checkedAt: string; submittedAt: string; note: string }[];
-  /** R3-P1: the one "Redirects to add" list (the backlink check's reclaim + the Wayback addresses, through the redirect plan) */
+  listings: { id: string; name: string; category: string; status: string; profileUrl: string; rel: string; competitors: string[]; submitUrl: string; priority: number; why: string; checkedAt: string; submittedAt: string; note: string;
+    /** R3-P5 (item 11) */ listedAt?: string; linkedAt?: string; namedBefore?: number | null; namedBeforeAt?: string; namedAfter?: number | null; namedAfterAt?: string }[];
+  /** R3-P5 (item 11 / rules): the texts to copy into brand profiles, held while the business profile disagrees with itself */
+  brandCopy?: import('./brand-links').BrandCopy;
   redirects: RedirectToAdd[];
   impact: LinkImpactView[];
   /** G12 (2026-10-13): the same control-group reading for a page that went live or was rewritten (never mixed into the link readings) */

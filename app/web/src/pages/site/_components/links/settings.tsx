@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/feedback';
 import { Checkbox, ChoiceCard, Field, Input, Select } from '@/components/ui/field';
 import { Dialog } from '@/components/ui/overlay';
+import { TagInput } from '@/components/ui/tag-input';
 import { MoreLink, Panel, useSitePage } from '../kit';
 
 export function LinkSettingsCard({ d, onRun }: { d: LinkBuildingData; onRun?: () => void }) {
@@ -27,6 +28,11 @@ export function LinkSettingsCard({ d, onRun }: { d: LinkBuildingData; onRun?: ()
   const [mode, setMode] = useState(d.settings.mode);
   const [max, setMax] = useState(String(d.settings.autoDailyMax));
   const [mailboxId, setMailboxId] = useState(d.settings.mailboxId ?? '');
+  // R3-P5 (item 7): the topics journalist requests are matched to (empty = from your services)
+  const savedTopics = d.settings.pressTopics ?? [];
+  const [topics, setTopics] = useState<string[]>(savedTopics);
+  useEffect(() => setTopics(d.settings.pressTopics ?? []), [JSON.stringify(d.settings.pressTopics ?? [])]);
+  const topicsDirty = JSON.stringify(topics) !== JSON.stringify(savedTopics);
   const [anchorLim, setAnchorLim] = useState(String(d.settings.anchorKeywordLimit ?? 10));   // R3-P4 (item 10): the anchor-mix warning limit
   // the server's answer (or another person's change) resets the form
   useEffect(() => {
@@ -41,13 +47,14 @@ export function LinkSettingsCard({ d, onRun }: { d: LinkBuildingData; onRun?: ()
   const limN = Number(anchorLim);
   const limOk = Number.isInteger(limN) && limN >= 1 && limN <= 50;
   const limDirty = limOk && limN !== (d.settings.anchorKeywordLimit ?? 10);
-  const dirty = mode !== d.settings.mode || (mode === 'auto' && maxN !== d.settings.autoDailyMax) || (mailboxId || null) !== d.settings.mailboxId || limDirty;
+  const dirty = mode !== d.settings.mode || (mode === 'auto' && maxN !== d.settings.autoDailyMax) || (mailboxId || null) !== d.settings.mailboxId || limDirty || topicsDirty;
   const save = () =>
     update.mutate(
       {
         ...(mode !== d.settings.mode ? { mode } : {}),
         ...(mode === 'auto' && maxN !== d.settings.autoDailyMax ? { autoDailyMax: maxN } : {}),
         ...((mailboxId || null) !== d.settings.mailboxId ? { mailboxId: mailboxId || null } : {}),
+        ...(topicsDirty ? { pressTopics: topics } : {}),
         ...(limDirty ? { anchorKeywordLimit: limN } : {}),
       },
       { onSuccess: () => toast.success('Link building settings saved'), onError: (e) => toastError(e) },
@@ -103,6 +110,10 @@ export function LinkSettingsCard({ d, onRun }: { d: LinkBuildingData; onRun?: ()
               )}
             </div>
           )}
+
+          <Field label="Topics for journalist requests" optional hint="Requests from journalists on these topics are kept and answered. Leave it empty and we use your services, for example AI, software, UAE. Up to 8.">
+            {(f) => (admin ? <TagInput id={f.id} describedBy={f['aria-describedby']} value={topics} onChange={setTopics} max={8} maxLength={40} normalize={(t) => t.trim().toLowerCase()} placeholder="Add a topic" /> : <p className="text-[13px] text-ink-2">{savedTopics.length ? savedTopics.join(', ') : 'From your services'}</p>)}
+          </Field>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field

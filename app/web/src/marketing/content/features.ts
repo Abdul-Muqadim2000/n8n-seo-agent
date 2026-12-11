@@ -1045,6 +1045,9 @@ export const features: Feature[] = [
       'Directories and lists that take a profile or a form, not an e-mail, shown as a Do it yourself list with the address and the steps for each; mark each one Done or Not for us',
       'No mailbox needed: copy a pitch or open it in your own e-mail, press I sent it myself, and we remind you of the follow-ups',
       'Sites left out once stay left out for every kind of pitch; government portals, job boards and platforms are never pitched, and every count on every page comes from one place',
+      'Brand links: your profiles on GitHub, LinkedIn, Crunchbase, G2, Product Hunt, Medium and similar platforms in one group, each marked dofollow or nofollow, with your tagline, description and bio ready to copy. Give us the profile address and we check every week that it links to your website. They help trust and AI answers, not your rankings',
+      'Journalist requests on your topics with the deadline as a date and a countdown; past deadlines are dropped, a new request raises an alert, and a request with no e-mail gets a reply drafted for you to post on Bluesky yourself',
+      'Pitches and profile texts wait while your business profile disagrees with itself (for example a city in one country and a phone in another), with the one step to fix it',
     ],
     steps: [
       { title: 'Find', body: 'Every week, new openings from journalists, resource and list pages, broken links, podcasts and directories, each fetched and checked on its own page.' },
@@ -1055,7 +1058,7 @@ export const features: Feature[] = [
     facts: [
       { value: 3, label: 'e-mails at most per prospect: a pitch and two follow-ups' },
       { value: 'Your mailbox', label: 'every pitch is sent from your own address' },
-      { value: 28, label: 'directories and marketplaces on the listings checklist' },
+      { value: 38, label: 'directories, marketplaces and brand profiles we check for you' },
     ],
     faqs: [
       {

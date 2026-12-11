@@ -77,6 +77,13 @@ for (const p of plans) {
   const picked = []; let nLost = 0;
   for (const w of wonQueue) { if (picked.length >= LB_WON_MAX) break; if (w.lost && nLost >= LB_LOST_MAX) continue; if (w.lost) nLost++; picked.push(w); }
   for (const w of picked) add(w.won ? 'won' : 'claim', w.url, { prospect_domain: w.x.prospect_domain, type: w.x.type, won_at: String(w.x.won_at || ''), contacted_at: String(w.x.contacted_at || ''), url_source: /^https?:\/\//i.test(String(w.x.source_url || '')) && w.age > 9000 ? 'the page we pitched' : 'where the link was last found' });
+  // 1c. R3-P5 (item 11): a brand link the person marked "I'm listed" or "I've submitted" with its profile address is read EVERY run (a free
+  // GET), not only on the monthly checklist: our own reading says whether the profile links to the website and with which rel (LK.verify)
+  const LB_PROFILE_MAX = 15;
+  let nProf = 0;
+  for (const l of rows('Load Listings').filter(y => y.site_id === p.site_id && ['listed', 'submitted', 'linked'].includes(String(y.status || '')) && /^https?:\/\//i.test(String(y.profile_url || '')))) {
+    if (nProf >= LB_PROFILE_MAX) break; if (LK.sameSite(LK.hostOf(l.profile_url), p.domain)) continue;
+    nProf++; add('listing_recheck', l.profile_url, { listing_id: l.listing_id }); }
   // 2. resource pages found by search (monthly)
   let nRes = 0;
   sreqs.forEach((r, i) => { if (r.site_id !== p.site_id || r.kind !== 'resource_search') return; const j = body(sresps[i]) || {};
