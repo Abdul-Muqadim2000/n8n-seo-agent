@@ -3,7 +3,7 @@ import { PRICES } from '@/lib/prices';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ArrowUpDown, AtSign, BarChart3, BellRing, Bot, CalendarRange, CheckCircle2, Clock, Download, ExternalLink as ExternalIcon, FileText, FileUp, Globe, Link2, ListOrdered, Mail, Network, Plug, Quote, Send, ShieldAlert, Sparkles, Swords, Target, TriangleAlert, Trophy, Unlink, Wrench } from 'lucide-react';
-import { fixPlurals, LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, anchorShares, backlinkFigures, bingSourceText, farmAlertText, newLinksThatCount, checkNote, clientText, linkAlertsOf, linkChangeOf, compactNumber, linkBreakdown, linkCounts, linkKindOf, onlyHereText, openProspectCount, spamScoreReading, titleCase, relLabel, ANCHOR_GROUPS, ANCHOR_GROUP_LABEL, anchorKeywordWarnings, anchorSampleNote, SCORECARD_TILES, scorecardTile, type ScorecardWeek, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type LostRowAction, type RedirectToAdd, lostReasonOf, lostRowAction, type ProspectStatus } from '@seo/shared';
+import { backlinkedCountText, fixPlurals, LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, anchorShares, backlinkFigures, bingSourceText, farmAlertText, newLinksThatCount, checkNote, clientText, linkAlertsOf, linkChangeOf, compactNumber, linkBreakdown, linkCounts, linkKindOf, onlyHereText, openProspectCount, spamScoreReading, titleCase, relLabel, ANCHOR_GROUPS, ANCHOR_GROUP_LABEL, anchorKeywordWarnings, anchorSampleNote, SCORECARD_TILES, scorecardTile, type ScorecardWeek, type BacklinkedPage, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type LostRowAction, type RedirectToAdd, lostReasonOf, lostRowAction, type ProspectStatus } from '@seo/shared';
 import { useMutation } from '@tanstack/react-query';
 import { GuideButton } from '@/components/guide';
 import { api, fileUrl, toastError } from '@/lib/api';
@@ -281,6 +281,8 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
           <PagesPanel pages={d.latest?.pages ?? []} reclaim={d.report?.reclaim ?? []} />
         </div>
       )}
+
+      {(d.latest?.internal?.pages.length ?? 0) > 0 && <LandingPanel pages={d.latest!.internal!.pages} />}
 
       <Opportunities d={d} />
 
@@ -869,6 +871,44 @@ function PagesPanel({ pages, reclaim }: { pages: NonNullable<BacklinksData['late
       ) : (
         <p className="text-[13px] text-ink-3">Fills after the next full check.</p>
       )}
+    </Panel>
+  );
+}
+
+// R3-P3 (backlinks spec item 1): the pages other websites link to, and the links to add from them to the pages that sell
+function LandingPanel({ pages }: { pages: BacklinkedPage[] }) {
+  return (
+    <Panel title="Pages your links land on" icon={<Network />} description="Other websites link to these pages. A link in their text to the pages that sell passes some of that value on (a menu or footer link does not count). Each one is also a step in Recommendations, ticked off once a link is in the text of the page.">
+      <ul className="space-y-4 text-[13px]">
+        {pages.map((p) => (
+          <li key={p.url}>
+            <div className="flex justify-between gap-3">
+              <ExternalLink href={p.url} className="truncate font-medium">
+                {p.path === '/' ? 'Your home page' : urlPath(p.url)}
+              </ExternalLink>
+              <span className="shrink-0 tabular text-ink-3">{backlinkedCountText(p)}</span>
+            </div>
+            {p.links.length > 0 && (
+              <ul className="mt-2 space-y-2 border-l border-line pl-3">
+                {p.links.map((l) => (
+                  <li key={l.target}>
+                    <div className="text-ink-2">
+                      Link <span className="font-medium">"{l.anchor}"</span> to{' '}
+                      <ExternalLink href={l.target} className="inline">
+                        {urlPath(l.target)}
+                      </ExternalLink>
+                    </div>
+                    <div className="mt-0.5 flex items-start gap-2 text-ink-3">
+                      <span className="min-w-0 flex-1">{l.sentence}</span>
+                      <CopyButton text={l.sentence} label="Copy" ariaLabel="Copy the sentence" />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
     </Panel>
   );
 }

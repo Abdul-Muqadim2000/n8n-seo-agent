@@ -973,6 +973,7 @@ export const features: Feature[] = [
       'Make a pitch from any unlinked mention or link gap site: Alaventra reads their page and writes a pitch for your review, and nothing is sent until you approve it',
       'A competitor\'s own sister domains and sites off your topics stay out of the prospect list, with the reason shown',
       'Prospects go straight to link building, which drafts the pitch and sends it from your own mailbox once you approve it',
+      'The pages other websites link to, with suggested links from them to the pages that sell, ticked off once one is on the page',
       'A free-sources mode that uses no credits',
     ],
     steps: [

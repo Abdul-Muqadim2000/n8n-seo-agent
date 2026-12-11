@@ -73,6 +73,8 @@ import {
   type SiteTaskKind,
   type StoredSiteTask,
   servedRedirectsOf,
+  BL_INTERNAL_MIN_FOUND,
+  backlinkedPagesOfSnapshots,
 } from '@seo/shared';
 import { requireVerified, type SiteAccess } from '../auth/access';
 import { db, schema } from '../db';
@@ -123,7 +125,7 @@ export function mergeReadingOf(o: { logs: readonly ContentLogRow[]; ladders: rea
 
 export async function engineReadings(org: Pick<OrgRow, 'id'>, site: SiteFacts, opts: { mergeDone?: readonly { from: string; to: string }[] } = {}): Promise<SiteTaskInputs> {
   const d = site.domain;
-  const [growth, vis, full, indexing, merges, air, served, profiles] = await Promise.all([
+  const [growth, vis, full, indexing, merges, air, served, profiles, blSnaps] = await Promise.all([
     siteRows<AiGrowthRow>('aiGrowth', d, { sortBy: 'checked_at:desc', max: 1 }).catch(() => [] as AiGrowthRow[]),
     siteRows<AiVisibilityRow>('aiVisibility', d, { sortBy: 'checked_at:desc', max: 10 }).catch(() => [] as AiVisibilityRow[]),
     db.query.reports.findFirst({
@@ -155,6 +157,8 @@ export async function engineReadings(org: Pick<OrgRow, 'id'>, site: SiteFacts, o
       .catch(() => null),
     // CR1201-CLAIM: the business profile, a part of the facts a claim is judged with (null: not read, so no claim is judged this time)
     'businessFacts' in site ? siteRows<ProfileRow>('profiles', d, { max: 5 }).catch(() => null) : Promise.resolve(null),
+    // R3-P3 (item 1): the Backlink Monitor's newest snapshots, for the pages other websites link to (null: not read, a stored step stands)
+    siteRows<{ values_json?: unknown }>('backlinkSnapshots', d, { sortBy: 'checked_at:desc', max: 6 }).catch(() => null),
   ]);
   const g = growth[0];
   const inx = g ? ((safeJson<P>(s(g.submitted_json), {}).indexnow ?? {}) as P) : {};
@@ -189,6 +193,7 @@ export async function engineReadings(org: Pick<OrgRow, 'id'>, site: SiteFacts, o
     aiRank: air.aiRank,
     aiExport: air.aiExport,
     aiClaims: aiClaimsReading(site, vis[0], profiles),
+    blInternal: blSnaps ? backlinkedPagesOfSnapshots([...blSnaps].reverse()) : null,
   };
 }
 
@@ -762,13 +767,13 @@ async function checkIndexing(domain: string, payload: Record<string, unknown>, o
  * otherwise it says how many it found. A page that did not answer at all records nothing (the website did not answer); a firewall, a
  * challenge page or a page that went to another website is "could not tell".
  */
-async function checkLinks(domain: string, payload: Record<string, unknown>): Promise<CheckOutcome> {
+async function checkLinks(domain: string, payload: Record<string, unknown>, opts: { need?: number; none?: string; mainOnly?: boolean } = {}): Promise<CheckOutcome> {
   const https = (u: string) => u.replace(/^http:\/\//i, 'https://');
   const pairs = linkPairsOf(payload)
     .map((x) => ({ target: https(x.target), source: https(x.source) }))
     .filter((x) => onSite(x.target, domain) && onSite(x.source, domain))
     .slice(0, INDEXING_LINKS_MAX_PAIRS);
-  if (!pairs.length) return { ok: false, reached: false, unsure: true, message: 'This step lists no link on your website we can check; the daily index check reads it.' };
+  if (!pairs.length) return { ok: false, reached: false, unsure: true, message: opts.none ?? 'This step lists no link on your website we can check; the daily index check reads it.' };
   const sources = [...new Set(pairs.map((x) => x.source))];
   const answers = await fetchAllPages(sources);
   const silent = sources.filter((_, i) => !answers[i]);
@@ -793,10 +798,15 @@ async function checkLinks(domain: string, payload: Record<string, unknown>): Pro
       missing.push(`${from} answers ${a.status}, so the link to ${to} is not there.`);
       continue;
     }
-    if (pageLinksTo(a.text, a.finalUrl || x.source, x.target)) found++;
+    if (pageLinksTo(a.text, a.finalUrl || x.source, x.target, { mainOnly: opts.mainOnly })) found++;
+    // R3-P3: a link only in the menu, the header or the footer is not the link this step asks for
+    else if (opts.mainOnly && pageLinksTo(a.text, a.finalUrl || x.source, x.target)) missing.push(`${from} links to ${to} only in its menu, header or footer, not in the text of the page yet.`);
     else missing.push(`${from} has no link to ${to} yet.`);
   }
   const n = pairs.length;
+  // R3-P3 (bl_internal): a step that asks for any of several links is done once enough of them are there
+  if (opts.need && found >= Math.min(opts.need, n))
+    return { ok: true, reached: true, message: found === 1 ? `We found 1 of the ${n} suggested link${n === 1 ? '' : 's'} on ${shortPath(pairs[0].source)}.` : `We found ${found} of the ${n} suggested links on ${shortPath(pairs[0].source)}.` };
   if (missing.length)
     return { ok: false, reached: true, message: `${found} of ${n} link${n === 1 ? '' : 's'} found. ${missing.slice(0, 3).join(' ')}${missing.length > 3 ? ` And ${missing.length - 3} more.` : ''}` };
   if (unsure.length) return { ok: false, reached: false, unsure: true, message: `We could not tell for ${unsure.length} of ${n}: ${unsure[0]}` };
@@ -914,6 +924,8 @@ function checkOf(domain: string, kind: SiteTaskKind, payload: Record<string, unk
       return checkAiExport(domain);
     case 'ai_claim':
       return checkAiClaim(domain, payload);
+    case 'bl_internal':
+      return checkLinks(domain, payload, { need: BL_INTERNAL_MIN_FOUND, mainOnly: true, none: 'This step lists no link on your website we can check.' });
     default: {
       const never: never = kind;
       // a row of a kind this build does not know (written by a newer one): nothing is read and nothing recorded

@@ -5060,6 +5060,20 @@
     "operation": "update",
     "table": "seo_ops_alerts"
    },
+   "Save BL Pages (Cache)": {
+    "filters": {
+     "conditions": [
+      {
+       "condition": "eq",
+       "keyName": "key",
+       "keyValue": "={{ $json.key }}"
+      }
+     ]
+    },
+    "mapping": "autoMapInputData",
+    "operation": "upsert",
+    "table": "seo_cache"
+   },
    "Save BL Snapshot": {
     "filters": null,
     "mapping": "autoMapInputData",

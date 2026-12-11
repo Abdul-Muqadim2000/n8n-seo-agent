@@ -10,6 +10,7 @@ import type { PageChangeTest } from './change-test';
 import type { Lineage } from './lineage';
 import type { RecommendationScore } from './queue';
 import type { AiPanelInfo, AiSegments } from './ai-panel';
+import type { BacklinkedPagesReading } from './bl-internal';
 import type { AiRankPlanData, AiRankSettings } from './ai-rank';
 import type { LinkState, LinkStatusCounts } from './link-status';
 import type { AnchorMix } from './anchor-mix';
@@ -1122,6 +1123,9 @@ export interface BacklinksData {
     lists: { domain: string; url: string; title: string; topic: string; competitors: string[]; named: boolean; linked: boolean }[];
     /** BL-C: changes to the won and best links found by the latest check */
     linkAlerts?: BacklinkLinkAlert[];
+    /** R3-P3 (item 1): the pages other websites link to and the links to add from them to the pages that sell (the newest snapshot that
+     *  carries them; null: none yet) */
+    internal?: BacklinkedPagesReading | null;
   } | null;
   /** v4.10: the link ledger (every referring site, every source, checked on the page) */
   refs: BacklinkRef[];
