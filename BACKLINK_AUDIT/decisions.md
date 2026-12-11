@@ -33,3 +33,19 @@ Choices made while the owner was away. Each says what was unclear, what was chos
     n8n run would have meant paid calls (DataForSEO, Claude) and writes to production, both outside the limits.
 11. **Tutorials backlog row** (CLAUDE.md rule) is committed in the video-skills repo but not pushed: pushing another repo's main branch
     is closer to publishing than the owner asked for today.
+
+## Round 2 (2026-12-11, owner asked for one more round and for workarounds)
+
+12. **Sender names are already in place.** Production read today: both clients have one active mailbox (connected 2026-12-03) with a
+    sender name, never used. So the round-1 sender slot fills on deploy and no workaround (such as copy-and-send by hand) is needed.
+13. **Main workflow headroom is a round-2 job, not an owner decision.** At 15.49 MB against the 15.5 MB guard, any later engine change
+    would fail the build. The link kits are inlined into the main workflow 18 times with their comment lines; inlining them without
+    comments frees space with no change in behaviour, proven by key and result parity and unchanged harness counts. Raising the guard
+    instead is the owner's call (n8n refuses workflows over 16 MiB), so it was not touched.
+14. **The shared competitor classifier stays untouched.** It belongs to the AEO engine. The two directories it mislabels are handled by a
+    rule inside the Link Builder that needs page evidence of a directory; real competing providers stay excluded.
+15. **Asset ideas without competitor proof are allowed, labelled.** When no competitor page proves a kind of asset, the Link Builder may
+    suggest at most two from the client's own services, marked "not yet proven in your market". It never writes a page (spam policy).
+16. **No new journalist source.** Bluesky works; its zero matches are topic misses. Mastodon's #journorequest is near dead. Accounts on
+    journalist platforms stay the owner's item.
+17. **aragtibile.com stays out of scope.** It is not verified in the app, so the engine has never run for it.

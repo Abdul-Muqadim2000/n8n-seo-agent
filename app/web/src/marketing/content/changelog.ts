@@ -44,8 +44,11 @@ export const changelog: ChangelogEntry[] = [
       'When the funnel stops, one plain reason is shown, for example how many pitches wait for your edit, or what your mailbox still needs.',
       'A Do it yourself list for directories and lists that take a profile or a form instead of an e-mail, with the address and the steps for each.',
       'Recommendations now also tell you when pitches wait for your edit and when there are steps you can do yourself.',
+      'Directories and top company lists that name your competitors become steps you can do yourself, free listings only.',
+      'Every real link to your site is checked on its page at least once every four weeks, and the backlinks report counts the brand mentions found in the last 30 days.',
+      'When no competitor page proves what kind of page earns links in your market, ideas from your own services are shown and marked as not yet proven.',
     ],
-    features: ['link-building'],
+    features: ['link-building', 'backlinks'],
   },
   {
     date: '2026-12-02',

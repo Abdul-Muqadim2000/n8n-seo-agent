@@ -197,6 +197,13 @@ export function BacklinksReport({ report }: { report: ReportDetail }) {
             </p>
           ) : null}
           <p className="mt-2 text-xs text-ink-3">{n(obj(p.coverage).verified)} links checked on their page this month; lost means checked twice and gone.</p>
+          {has(p.mentions_month) && (
+            <p className="mt-2 text-sm text-ink-2">
+              Brand mentions found in the last 30 days: <span className="font-mono">{n(obj(p.mentions_month).total)}</span>
+              {num(obj(p.mentions_month).total) ? ` (${n(obj(p.mentions_month).linked)} with a link to you, ${n(obj(p.mentions_month).unlinked)} without).` : '.'}
+              {num(obj(p.mentions_month).unlinked) ? ' A page that already names you is the easiest place to ask for a link.' : ''}
+            </p>
+          )}
         </Block>
       )}
 
