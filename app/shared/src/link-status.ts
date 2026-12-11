@@ -170,7 +170,8 @@ export function linkStates(input: LinkStatusInput): LinkStatusRow[] {
   for (const list of bySite.values()) {
     const verdict = list.filter((r) => r.state === 'left_out' && DOMAIN_REASON_CODES.has(r.reasonCode)).sort((a, b) => a.key.localeCompare(b.key))[0];
     if (verdict) {
-      for (const r of list) if (PRE_CONTACT.has(r.state)) { r.state = 'left_out'; r.reasonCode = verdict.reasonCode; r.reason = verdict.reason; }
+      const dirChecked = (r: LinkStatusRow) => r.state === 'todo' && (verdict.reasonCode === 'competitor' || verdict.reasonCode === 'competitor_list');   // R2-4: a to-do the engine made from a directory page outranks a sibling row's older competitor label
+      for (const r of list) if (PRE_CONTACT.has(r.state) && !dirChecked(r)) { r.state = 'left_out'; r.reasonCode = verdict.reasonCode; r.reason = verdict.reason; }
       continue;
     }
     if (list.some((r) => QUEUE.has(r.state))) for (const r of list) if (r.state === 'left_out') r.hidden = true;
