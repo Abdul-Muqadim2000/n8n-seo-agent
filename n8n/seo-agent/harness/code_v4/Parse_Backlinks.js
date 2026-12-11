@@ -433,6 +433,60 @@ const LK = (() => {
   return { hopOf, absUrl, soldAnchor, isJobBoard, profilePage, junkLink, wonCheck, noteWith, personNote, text, ent, attr, hostOf, regDomain, isSuffix, refKey, sameSite, isInfra, isScraper, isAutoReport, isSearchPage, isWire, normUrl, cleanUrl, placementAt, anchorPlacements, linksTo, pageFacts, contextAt, challenge, emailsIn, verify, mention, domainKind, quality, values, anchorKind, SPAM_RE, isGambling, footPath, footprints };
 })();
 
+// ---- BLA: the anchor mix of the live links (R3-P4, backlinks round 3, item 10, 2026-12-11) ----
+// Inlined into Parse Backlinks only (marker BL_ANCHOR in a block comment, build_monitors.py), after LK. Never in the main workflow (round-3 rules:
+// _link_kit.js stays as it is; LK.anchorKind keeps sorting the ledger rows). The mix groups the link text of every live referring site our own
+// data holds (not only the index's top 15 anchors, link farms left out) into: brand, domain (the web address), page title (one of our own pages'
+// titles or H1s, the brand suffix removed), generic ("click here"), exact keyword (the whole text is a tracked keyword or a ladder's head
+// search), other text, and image / empty. Each exact keyword gets its share of the referring sites; a share above the limit (default 10%, a site
+// setting the app applies) is a warning, with no minimum sample: a small sample is said plainly instead.
+const BLA = (() => {
+  const LIMIT = 10, SMALL = 10;
+  const GROUPS = ['brand', 'domain', 'title', 'generic', 'exact', 'other', 'image_or_empty'];
+  const norm = (t) => String(t || '').toLowerCase().replace(/&amp;/g, '&').replace(/&/g, ' and ').replace(/[^a-z0-9À-ɏ؀-ۿ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const listOf = (v) => (Array.isArray(v) ? v : String(v || '').split(/[\n,;]+/)).map(x => String(x).trim()).filter(Boolean);
+  /** our pages' titles and H1s, whole and without the brand part ("AI automation | Devaicon" -> "ai automation") */
+  function titleSet(pages, brandWords) {
+    const set = new Set(); const brandN = (brandWords || []).map(norm).filter(Boolean);
+    for (const pg of pages || []) for (const t of [pg && pg.title, pg && pg.h1]) {
+      const raw = String(t || '').trim(); if (!raw) continue;
+      const whole = norm(raw); if (whole.length >= 3) set.add(whole);
+      for (const part of raw.split(/\s+[|\-–—:·]+\s+/)) { const x = norm(part); if (x.length >= 3 && !brandN.some(b => x === b)) set.add(x); }
+    }
+    return set;
+  }
+  /** the searches an exact anchor is judged against (BL Plan's anchor_keywords: tracked keywords + ladder heads), normalised -> as written */
+  function keywordMap(list) {
+    const m = new Map();
+    for (const k of listOf(list)) { const x = norm(k); if (x && !m.has(x)) m.set(x, k.toLowerCase()); }
+    return m;
+  }
+  /** ctx: { domain, brands, titles (Set), keywords (Map) } -> one of GROUPS (+ the keyword for exact) */
+  function classify(anchor, ctx) {
+    const c = ctx || {}; const k = LK.anchorKind(anchor, c.domain, c.brands || []);
+    if (k === 'image_or_empty') return { group: 'image_or_empty' };
+    if (k === 'url') return { group: 'domain' };
+    if (k === 'brand') return { group: 'brand' };
+    if (k === 'generic') return { group: 'generic' };
+    const a = norm(anchor);
+    if (c.keywords && c.keywords.has(a)) return { group: 'exact', keyword: c.keywords.get(a) };
+    if (c.titles && c.titles.has(a)) return { group: 'title' };
+    return { group: 'other' };
+  }
+  /** rows: the live, clean ledger rows (one per referring site). Shares are of those sites, in percent with one decimal. */
+  function mix(rows, ctx, limit) {
+    const lim = Number.isFinite(Number(limit)) && Number(limit) > 0 ? Number(limit) : LIMIT;
+    const groups = Object.fromEntries(GROUPS.map(g => [g, 0])); const kw = new Map(); let sites = 0;
+    for (const r of rows || []) { if (!r) continue; sites++; const c = classify(r.anchor, ctx); groups[c.group]++; if (c.keyword) kw.set(c.keyword, (kw.get(c.keyword) || 0) + 1); }
+    const pct = (n) => sites ? Math.round(1000 * n / sites) / 10 : 0;
+    const by_keyword = [...kw].map(([keyword, n]) => ({ keyword, sites: n, share: pct(n) })).sort((a, b) => b.sites - a.sites || a.keyword.localeCompare(b.keyword));
+    const over = by_keyword.filter(x => x.share > lim);
+    return { groups, shares: Object.fromEntries(GROUPS.map(g => [g, pct(groups[g])])), sites, by_keyword, keywords_checked: ctx && ctx.keywords ? ctx.keywords.size : 0,
+      limit_default: LIMIT, small_sample: sites < SMALL, over,
+      note: !sites ? 'No live link with its text read yet.' : sites < SMALL ? 'Only ' + sites + ' linking site' + (sites === 1 ? '' : 's') + ' so far: one new link moves these shares a lot.' : '' };
+  }
+  return { mix, classify, titleSet, keywordMap, norm, GROUPS, LIMIT, SMALL };
+})();
 // ---- the in-200 retry gate, for every provider that answers "failed" with HTTP 200 (R18 / R19, 2026-10-14, FIX_PLAN §3.12) ----
 // n8n's `retryOnFail` only fires when a node FAILS. DataForSEO answers a dead task with HTTP 200 and `status_code` 40101
 // ("Internal SE Server Error."), Google's URL Inspection answers HTTP 200 with an `error` object ("Internal error
@@ -2470,7 +2524,7 @@ return plans.map(p => {
   // restore it" and drove the "referring sites fell 17 -> 4" alert. The footprint gate (D3) has labelled them by now, so they are dropped here
   // from the lost list, from the reclaim advice and from the referring-sites drop, exactly as they already were from best / wins / at-risk.
   const lostRows = lostNow.filter(({ e }) => !junkSet.has(e.ref_domain)).map(({ e, v, reason }) => { const r = ledger.find(x => x.ref_domain === e.ref_domain) || {}; const pv = e.prev || {};
-    return { from_domain: e.ref_domain, from_url: v.url || r.from_url, to_url: r.to_url, anchor: r.anchor, dofollow: (pv.rel || r.rel || 'follow') === 'follow', domain_rank: r.authority, dr: r.dr, spam: r.spam_score, last_seen: String(pv.last_seen || '').slice(0, 10) || (e.dfs_lost || {}).last_seen || '', reason: r.lost_reason || reason,
+    return { from_domain: e.ref_domain, from_url: v.url || r.from_url, to_url: r.to_url, anchor: r.anchor, dofollow: (pv.rel || r.rel || 'follow') === 'follow', rel: pv.rel || r.rel || '', domain_rank: r.authority, dr: r.dr, spam: r.spam_score, last_seen: String(pv.last_seen || '').slice(0, 10) || (e.dfs_lost || {}).last_seen || '', reason: r.lost_reason || reason,
       seo_value: Number(pv.seo_value) || r.seo_value, visits: r.visits, title: pv.page_title || '', important: importantOf({ ...r, seo_value: Number(pv.seo_value) || r.seo_value }) }; });
   const important_lost = lostRows.filter(l => l.important);
   // the DataForSEO-reported losses still unconfirmed are listed as "reported lost — checking"
@@ -2664,7 +2718,13 @@ return plans.map(p => {
   // table is the link index's anchor list. The table keeps the farm anchors MARKED (B10-3: shown for what they are), and what it marks
   // is counted in the table's own unit — anchors and the referring domains the index gives them — so the sentence can say so.
   const idxAnchors = ((one('anchors').res || {}).items || []).map(a => ({ anchor: String(a.anchor || '').slice(0, 80), referring_domains: Number(a.referring_domains) || 0, backlinks: Number(a.backlinks) || 0, kind: LK.anchorKind(a.anchor, p.domain, brands), farm: farmAnchors.has(normA(a.anchor)) }));
-  const anchors = { kinds, set_aside: liveRows.length - cleanAnchors.length, checked_sites: cleanAnchors.length, base: ANCHOR_BASE,
+  // R3-P4 (item 10): the mix of the live links' text in five groups (brand, domain, page title, generic, exact keyword; plus other and image),
+  // each exact keyword's share of the referring sites, and a plain note when the sample is small (BLA, v5/code/_bl_anchor.js). The limit is the
+  // site's own setting, applied by the app (default 10%); the report uses the default.
+  const blaCtx = { domain: p.domain, brands, titles: BLA.titleSet(all('Load Pages (BL)').filter(x => x && x.site_id === p.site_id), [p.business_name, ...brands, String(p.domain || '').split('.')[0]]),
+    keywords: BLA.keywordMap(p.anchor_keywords || []) };
+  const mix = BLA.mix(cleanAnchors.filter(r => r.kind === 'web' || !r.kind), blaCtx);
+  const anchors = { kinds, mix, set_aside: liveRows.length - cleanAnchors.length, checked_sites: cleanAnchors.length, base: ANCHOR_BASE,
     top: idxAnchors.slice(0, 15),
     top_farm: { anchors: idxAnchors.slice(0, 10).filter(a => a.farm).length, referring_domains: idxAnchors.slice(0, 10).filter(a => a.farm).reduce((n, a) => n + a.referring_domains, 0) } };   // over the 10 rows the report prints
   const pages = ((one('pages').res || {}).items || []).slice(0, 15).map(x => ({ url: x.page, referring_domains: Number((x.page_summary || {}).referring_domains) || 0, backlinks: Number((x.page_summary || {}).backlinks) || 0, status: (vTarget.find(t => t.url === x.page) || {}).status || Number(x.status_code) || null }));
@@ -2762,7 +2822,7 @@ return plans.map(p => {
     const why = rivalWhy(c.prospect_domain, String(c.detail || ''), c.source_url); if (why) { rival_refused.push({ domain: c.prospect_domain, type: c.type, why: why.slice(0, 200) }); candidates.splice(i, 1); } }
   const ledger_rows = ledger.map(({ visits_28d, _prev_status, _new, _dfs_new, _sources_now, _found_new, _url, ...r }) => r);
   const new_links = [...news.map(n => ({ ...n, verified: (vLink.get(LK.refKey(n.from_domain)) || {}).verify || '' })),
-    ...ledger.filter(r => r._new && !r._dfs_new && r.kind === 'web' && r.status !== 'lost').map(r => ({ from_domain: r.ref_domain, from_url: r.from_url, to_url: r.to_url, anchor: r.anchor, dofollow: r.rel === 'follow', domain_rank: r.authority, dr: r.dr, page_rank: 0, spam: r.spam_score, first_seen: r.first_seen, last_seen: r.last_seen, title: r.page_title, spammy: r.link_type === 'spam', sources: r.sources, verified: r.verify }))]
+    ...ledger.filter(r => r._new && !r._dfs_new && r.kind === 'web' && r.status !== 'lost').map(r => ({ from_domain: r.ref_domain, from_url: r.from_url, to_url: r.to_url, anchor: r.anchor, dofollow: r.rel === 'follow', rel: r.rel || '', domain_rank: r.authority, dr: r.dr, page_rank: 0, spam: r.spam_score, first_seen: r.first_seen, last_seen: r.last_seen, title: r.page_title, spammy: r.link_type === 'spam', sources: r.sources, verified: r.verify }))]
     .filter((x, i, a) => a.findIndex(y => LK.refKey(y.from_domain) === LK.refKey(x.from_domain)) === i);
   return { json: { ...p, competitors, summary, lost, important_lost, new_links, spammy, reclaim, refdomains: [...linking].slice(0, 2000), timeseries: ts, mentions, gap, gap_off_topic, gap_stored: gi < 0 && gapBase.length > 0, gap_checked: gi < 0 ? ((p.stored_gap || [])[0] || {}).last_seen || '' : p.checked_at.slice(0, 10),
     lists, comp_new: compNew.slice(0, 20), coverage, anchors, pages, values, best_links, referral, dormant: dormant.slice(0, 25), wins: wins.filter(w => !spamSet.has(w.ref_domain)), at_risk: atRiskOut.map(({ e, v }) => ({ ref_domain: e.ref_domain, url: v.url, verify: v.verify })), rel_changed: relChanged.filter(r => !spamSet.has(r.ref_domain)), farms, dr_enabled: drOf.size > 0, dr_error, dr_auth_failed,

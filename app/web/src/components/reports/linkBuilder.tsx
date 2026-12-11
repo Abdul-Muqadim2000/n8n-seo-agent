@@ -2,7 +2,7 @@
 // journalist requests (on Bluesky and from the digests in your own mailbox), podcast shows that take guests, the kinds of page that earn
 // links in your market, listings to add, redirects for old URLs that 404, and what won links did. The work happens on the Link building page.
 import { ArrowRight, BarChart3, ClipboardList, CornerDownRight, Handshake, Lightbulb, Mail, Mic } from 'lucide-react';
-import { OPPORTUNITY_LABEL, titleCase, type ReportDetail } from '@seo/shared';
+import { OPPORTUNITY_LABEL, impactLines, titleCase, type ReportDetail } from '@seo/shared';
 import { useOrgCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
 import { Badge, StatusBadge, type Tone } from '@/components/ui/badge';
@@ -173,7 +173,7 @@ export function LinkBuilderReport({ report }: { report: ReportDetail }) {
           title="What your links did"
           icon={<BarChart3 />}
           description="The page each new link points to, against your pages without a new link (links that appeared since we started watching, whoever placed them)"
-          info="We say &quot;likely helped&quot;, never &quot;caused&quot;: the page's position is compared with your other pages over the same weeks, so site-wide swings cancel out."
+          info="Impressions, clicks and position of the page in the 28 days before the link and the 28 days after, against your other pages. We say &quot;likely helped&quot; only when impressions rose and nothing else changed on the page; never &quot;caused&quot;."
           flush
         >
           <ul className="divide-y divide-line text-[13px]">
@@ -181,6 +181,13 @@ export function LinkBuilderReport({ report }: { report: ReportDetail }) {
               <li key={i} className="flex flex-col gap-1 px-5 py-2.5 sm:flex-row sm:items-center sm:gap-3">
                 <span className="min-w-0 text-ink [overflow-wrap:anywhere]">
                   {str(r.ref_domain)} to {str(r.target_url) ? shortUrl(str(r.target_url)) : 'your page'}
+                  {str(r.basis) === 'search_console' && (
+                    <span className="block text-xs text-ink-3 tabular">
+                      {impactLines({ baseImpressions: num(r.base_impressions), impressions: num(r.impressions), baseClicks: num(r.base_clicks), clicks: num(r.clicks), basePosition: num(r.base_position), position: num(r.position), basis: 'search_console', windowDays: num(r.impressions) == null ? 0 : 28 })
+                        .map((x) => `${x.label} ${x.before} before, ${x.after} after`)
+                        .join(' · ')}
+                    </span>
+                  )}
                 </span>
                 <span className="flex shrink-0 items-center gap-2 sm:ml-auto">
                   <span className="text-xs text-ink-3">{num(r.weeks) ?? 0} weeks</span>

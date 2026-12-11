@@ -2,6 +2,7 @@ import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import {
   addWorkingDays,
   anchorDisplay,
+  anchorLimitOf,
   consentGate,
   DEFAULT_LINK_SETTINGS,
   draftGate,
@@ -18,6 +19,7 @@ import {
   type LinkBuildingData,
   type LinkBuildingKpis,
   type LinkImpactRow,
+  type LinkImpactView,
   type LinkOutreachRow,
   type LinkSettings,
   type ListingRow,
@@ -105,9 +107,25 @@ export async function setProspectStatus(domain: string, prospectDomain: string, 
   }
 }
 
+/** R3-P4 (item 9 + contract 11): one stored impact row as the panel reads it (the Search Console windows when the engine read them) */
+export function impactView(r: LinkImpactRow): LinkImpactView {
+  const nul = (v: unknown) => (v == null || v === '' ? null : n(v));
+  const basis = s(r.basis) === 'search_console' ? 'search_console' : s(r.basis) === 'positions' ? 'positions' : '';
+  return { refDomain: s(r.ref_domain), fromUrl: s(r.from_url), targetUrl: s(r.target_url), t0: s(r.t0), weeks: n(r.weeks), basePosition: nul(r.base_position), position: nul(r.position),
+    pageChange: nul(r.page_change), controlChange: nul(r.control_change), effect: nul(r.effect), verdict: s(r.verdict), note: s(r.note), keyword: s(r.keyword),
+    baseImpressions: nul(r.base_impressions), impressions: nul(r.impressions), baseClicks: nul(r.base_clicks), clicks: nul(r.clicks), windowDays: n(r.window_days), otherChanges: n(r.other_changes),
+    pageLift: nul(r.page_lift), controlLift: nul(r.control_lift), basis, rel: s(r.rel) };
+}
+/** contract 11: the rel of the site's link to us when a check read it (a won link's reading, a lost link's last reading); '' = not known */
+export function relOfChecks(checksJson: string): string {
+  const ck = json<{ won?: { rel?: string; state?: string }; rel?: string; lost?: { rel?: string } }>(checksJson, {}) || {};
+  return s(ck.won?.state && ck.won.state !== 'not_won' ? ck.won.rel : '') || s(ck.lost?.rel) || s(ck.rel);
+}
+
 export function linkSettingsOf(site: SiteRow): LinkSettings {
   const ls = site.linkSettings ?? {};
-  return { mode: ls.mode === 'auto' ? 'auto' : 'approve', mailboxId: ls.mailboxId ?? null, autoDailyMax: Math.min(30, Math.max(1, n(ls.autoDailyMax) || DEFAULT_LINK_SETTINGS.autoDailyMax)) };
+  return { mode: ls.mode === 'auto' ? 'auto' : 'approve', mailboxId: ls.mailboxId ?? null, autoDailyMax: Math.min(30, Math.max(1, n(ls.autoDailyMax) || DEFAULT_LINK_SETTINGS.autoDailyMax)),
+    anchorKeywordLimit: anchorLimitOf(ls.anchorKeywordLimit) };   // R3-P4 (item 10)
 }
 
 export async function sentCounts(mailboxId: string, since: Date): Promise<{ first: number; total: number }> {
@@ -270,7 +288,8 @@ export async function linkBuildingData(org: OrgRow, site: SiteRow, role: Role): 
         fitReason: st!.state === 'left_out' && st!.reason ? st!.reason : s(r.fit_reason),
         pageUrl: s(r.page_url), pageTitle: mailText(s(r.page_title)), evidence: mailText(s(r.evidence)), contacts, contactFormUrl: s(r.contact_form_url), country: s(r.country), language: s(r.language), targetUrl: s(r.target_url), targetReason: s(r.target_reason),
         anchorHint: a.kind, anchorText: a.text, steps: stepsOf(r), deadline: s(r.deadline), draftedAt: s(r.drafted_at), checkedAt: s(r.checked_at), deadLink: ck.dead?.url ? { url: s(ck.dead.url), anchor: s(ck.dead.anchor) } : null,
-        consent: consentGate(s(r.country), contacts[0]?.email ?? ''), state: st!.state, reasonCode: st!.reasonCode, held: st!.state === 'needs_edit' ? heldReasons(s(r.fit_reason), signer) : [] }; })
+        consent: consentGate(s(r.country), contacts[0]?.email ?? ''), state: st!.state, reasonCode: st!.reasonCode, held: st!.state === 'needs_edit' ? heldReasons(s(r.fit_reason), signer) : [],
+        rel: relOfChecks(r.checks_json) }; })
     .sort((a, b) => (DRAFT_ORDER[a.state] ?? 9) - (DRAFT_ORDER[b.state] ?? 9) || b.score * (0.5 + b.fit) - a.score * (0.5 + a.fit))
     // B8 (pre-launch run 2026-10-21): the page rendered two cards for one prospect and kind (a React duplicate-key error): the best one stays
     .filter(firstOf((x) => `${x.prospectDomain}|${x.type}`));
@@ -292,8 +311,7 @@ export async function linkBuildingData(org: OrgRow, site: SiteRow, role: Role): 
     // G12 (2026-10-13): the table now holds two kinds of reading, won links and page changes. They are never mixed: a page that went
     // live is not a link. Rows written before the `kind` column exist are link readings (they all had a linking site).
     // TR28-G M35: a new link from a site checker / WHOIS page (scamadviser) is not a link anyone placed: never followed as one
-    impact: impact.filter((r) => s(r.kind) !== 'page_change' && !isAutoReportSite({ refDomain: s(r.ref_domain), kind: 'web', fromUrl: s(r.from_url), linkType: '', verify: 'found', sources: [], spamScore: 0, visits: 0 })).map((r) => ({ refDomain: s(r.ref_domain), fromUrl: s(r.from_url), targetUrl: s(r.target_url), t0: s(r.t0), weeks: n(r.weeks), basePosition: r.base_position == null ? null : n(r.base_position), position: r.position == null ? null : n(r.position),
-      pageChange: r.page_change == null ? null : n(r.page_change), controlChange: r.control_change == null ? null : n(r.control_change), effect: r.effect == null ? null : n(r.effect), verdict: s(r.verdict), note: s(r.note), keyword: s(r.keyword) }))
+    impact: impact.filter((r) => s(r.kind) !== 'page_change' && !isAutoReportSite({ refDomain: s(r.ref_domain), kind: 'web', fromUrl: s(r.from_url), linkType: '', verify: 'found', sources: [], spamScore: 0, visits: 0 })).map(impactView)   // R3-P4 (item 9): impressions / clicks / position before and after, the rel (contract 11)
       .sort((a, b) => b.weeks - a.weeks),
     pageChanges: impact.filter((r) => s(r.kind) === 'page_change').map((r) => ({ targetUrl: s(r.target_url), change: s(r.change) || 'published', t0: s(r.t0), weeks: n(r.weeks), basePosition: r.base_position == null ? null : n(r.base_position), position: r.position == null ? null : n(r.position),
       pageChange: r.page_change == null ? null : n(r.page_change), controlChange: r.control_change == null ? null : n(r.control_change), effect: r.effect == null ? null : n(r.effect), verdict: s(r.verdict), note: s(r.note), keyword: s(r.keyword) }))

@@ -26,6 +26,9 @@ export * from './link-import';
 export * from './link-funnel';   // BL-D (backlinks upgrade 2026-12-10): the one funnel rule (found -> live) per tactic
 export * from './backlinks';   // client report 2026-11-11 (N45): what each referring site is (real, listing, automatic report page, farm), Bing check
 export * from './outreach';
+export * from './rel-label';   // R3-P4 (backlinks round 3, contract 11): dofollow / nofollow on every link row
+export * from './anchor-mix';   // R3-P4 (item 10): the anchor mix of the live links, the per-keyword warning
+export * from './backlink-scorecard';   // R3-P4 (contract 12): the weekly backlink scorecard
 export * from './link-status';   // CR17-E (client report 2026-11-17, F9 + C4): one link-building status model (linkStates / linkStatusCounts), the won rule, the link text
 export * from './draft-qa';
 export * from './placeholders';

@@ -3801,6 +3801,17 @@
    {
     "allowed": false,
     "maxTries": 3,
+    "name": "GSC LB Impact Query",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
     "name": "Render PDF LB",
     "onError": "continueRegularOutput",
     "paid": false,
