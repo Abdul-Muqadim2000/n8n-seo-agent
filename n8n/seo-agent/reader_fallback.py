@@ -14,6 +14,7 @@ import uuid
 from ladder_common import (read_v5, inline_kits, DT_TYPE, DT_VERSION, OPS_ALERTS_TABLE, OPS_ALERTS_COLS, ALERT_WEBHOOK_PLACEHOLDER,
                            dt_get_where_params, dt_upsert_params, dt_update_params, _if_params)
 import retry_lint
+import kit_inline
 
 CRED_ID = 'SEOcredJinaReade'
 READER_HOST = 'r.jina.ai'
@@ -25,6 +26,12 @@ ALERT_NODES = ['Reader Refusals', 'Any Reader Refusal?', 'Load Ops Alerts (Reade
 
 def _kit(name):
     return read_v5('code/' + name).rstrip('\n')
+
+
+def _lean(src):
+    out = kit_inline.code_lines(src)
+    assert out, 'R2-E2: the link kit cannot be inlined without its comment lines'
+    return out
 
 
 def find_readers(wf):
@@ -54,8 +61,9 @@ def _js_str(s):
     return json.dumps(str(s))[1:-1].replace("'", "\\'")
 
 
-def wrap(wf, name, label, target='q.url', domain="''", links=False, reqs=None):
-    """Renames reader `name` to `name (reader)` and puts the fallback Code node `name` behind it. Returns the fallback node."""
+def wrap(wf, name, label, target='q.url', domain="''", links=False, reqs=None, lean_kits=False):
+    """Renames reader `name` to `name (reader)` and puts the fallback Code node `name` behind it. Returns the fallback node.
+    lean_kits (R2-E2, main workflow only): the link kit is inlined without its whole-line comments (kit_inline.code_lines)."""
     nodes = {n['name']: n for n in wf['nodes']}
     conns = wf['connections']
     http = nodes[name]
@@ -83,7 +91,7 @@ def wrap(wf, name, label, target='q.url', domain="''", links=False, reqs=None):
                 if t['node'] == name:
                     t['node'] = raw
     code = (read_v5('code/Reader_Fallback.js')
-            .replace('/*__LINK_KIT__*/', _kit('_link_kit.js')).replace('/*__CLIENT_RENDER__*/', _kit('_client_render.js'))
+            .replace('/*__LINK_KIT__*/', _lean(_kit('_link_kit.js')) if lean_kits else _kit('_link_kit.js')).replace('/*__CLIENT_RENDER__*/', _kit('_client_render.js'))
             .replace('/*__READER__*/', _kit('_reader.js'))
             .replace('__READER__', raw).replace("'__REQS__'", "'" + _js_str(req_node) + "'").replace("'__NAME__'", "'" + _js_str(name) + "'")
             .replace('__NAME__', name).replace("'__MODE__'", "'" + ('html' if html else 'text') + "'").replace('(mode __MODE__)', '(mode ' + ('html' if html else 'text') + ')')
@@ -162,7 +170,7 @@ def alert_chain(wf, feeders, ops_alert_src=None):
     return ALERT_NODES
 
 
-def apply(wf, specs):
+def apply(wf, specs, lean_kits=False):
     """specs: {reader name: dict(label=..., target=..., domain=..., links=...)}. Every reader the workflow has must be named in specs
     (a reader nobody wrapped is a read path with no fallback), and every spec must be a reader. Returns the wiring record."""
     found = find_readers(wf)
@@ -170,7 +178,7 @@ def apply(wf, specs):
     fb = []
     for name in found:
         s = specs[name]
-        wrap(wf, name, s['label'], target=s.get('target', 'q.url'), domain=s.get('domain', "''"), links=s.get('links', False), reqs=s.get('reqs'))
+        wrap(wf, name, s['label'], target=s.get('target', 'q.url'), domain=s.get('domain', "''"), links=s.get('links', False), reqs=s.get('reqs'), lean_kits=lean_kits)
         fb.append(name)
     alert_chain(wf, fb)
     return {'workflow': wf.get('name'), 'readers': {n: {'http': n + SUFFIX, 'label': specs[n]['label']} for n in fb}, 'alert': ALERT_NODES}
