@@ -915,6 +915,7 @@ export function useUpdateLinkSettings(orgId: string, siteId: string) {
     mutationFn: (body: Partial<LinkSettings>) => api<LinkSettings>(`/api/orgs/${orgId}/sites/${siteId}/link-building/settings`, { method: 'PATCH', body }),
     onSuccess: (settings) => {
       qc.setQueryData<LinkBuildingData>(linkBuildingKey(siteId), (d) => (d ? { ...d, settings } : d));
+      void qc.invalidateQueries({ queryKey: ['site', siteId, 'data', 'backlinks'] });   // R3-P4: the anchor-mix limit shows on the Backlinks page
       return qc.invalidateQueries({ queryKey: linkBuildingKey(siteId) });
     },
   });

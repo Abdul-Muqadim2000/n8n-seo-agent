@@ -502,7 +502,19 @@ LINK_IMPACT_COLS = [('site_id', 'string'), ('domain', 'string'), ('ref_domain', 
                     # G12 (2026-10-13, FIX_PLAN): the same control-group reading now also measures a PAGE CHANGE, so each row says
                     # which it is — kind `link` (a won link, ref_domain set) or `page_change` (a page that went live or was rewritten,
                     # ref_domain empty), and `change` names the change (published | rewritten).
-                    ('kind', 'string'), ('change', 'string')]
+                    ('kind', 'string'), ('change', 'string'),
+                    # R3-P4 (backlinks round 3, item 9, 2026-12-11): the page's Search Console numbers for the 28 days before and the 28 days from the
+                    # day the link was first seen (base_clicks / clicks / base_position / position hold the same windows when basis = search_console),
+                    # the days per window read (28, or 0 before both are in), other links / page changes that reached the page in those weeks, the
+                    # page's and the site's other pages' impression change in percent, and basis (search_console | positions). sync_tables.py adds them.
+                    ('base_impressions', 'number'), ('impressions', 'number'), ('window_days', 'number'), ('other_changes', 'number'),
+                    ('page_lift', 'number'), ('control_lift', 'number'), ('basis', 'string'),
+                    ('rel', 'string')]   # R3-P4 (contract 11): the rel our check read on the new link ('' = not read), so the app labels it dofollow / nofollow
+# R3-P4 (round-3 contract 12): one row per site and week, written by the Link Builder run (upsert by site_id + week): real referring sites, impressions
+# of the pages real links point to (last 28 complete days, Search Console), links won (the funnel's won stage), the AI "Named" rate (percent).
+BL_SCORECARD_TABLE = 'seo_backlink_scorecard'
+BL_SCORECARD_COLS = [('site_id', 'string'), ('domain', 'string'), ('week', 'string'), ('real_domains', 'number'), ('linked_pages_impressions', 'number'),
+                     ('links_won', 'number'), ('named_rate', 'number'), ('created_at', 'string')]
 # R3-P6 (backlinks round 3, 2026-12-11, items 6 and 8): the month's link assets per website, written by SEO Agent - Link Assets (SEOagentLinkAst1).
 # One row per website x kind x month (key `<site_id>:<kind>:<YYYY-MM>`): kind `data_report` (datasets with samples and method, the figures the
 # writer may use, the page draft and press summary with the real numbers filled in, pitch lines that each quote one number and the known sites
@@ -1485,7 +1497,7 @@ SITE_PURGE = [
     (MONITORS_TABLE, _PD), (AI_PROMPTS_TABLE, _PD), (AI_ANSWERS_TABLE, _PD), (AI_VIS_TABLE, _PD), (AI_DAILY_TABLE, _PD), (AI_IMPORTS_TABLE, _PD),
     (AI_PAGES_TABLE, _PD), (AI_TARGETS_TABLE, _PD), (AI_GROWTH_TABLE, _PD),
     (AI_RANK_RUNS_TABLE, _PD), (AI_RANK_QUESTIONS_TABLE, _PD), (AI_RANK_ACTIONS_TABLE, _PD), (AI_RANK_SOURCES_TABLE, _PD),
-    (BL_SNAP_TABLE, _PD), (PROSPECT_TABLE, _PD), (LINKS_TABLE, _PD), (LINK_OUTREACH_TABLE, _PD), (LISTINGS_TABLE, _PD), (LINK_IMPACT_TABLE, _PD),
+    (BL_SNAP_TABLE, _PD), (PROSPECT_TABLE, _PD), (LINKS_TABLE, _PD), (LINK_OUTREACH_TABLE, _PD), (LISTINGS_TABLE, _PD), (LINK_IMPACT_TABLE, _PD), (BL_SCORECARD_TABLE, _PD),
     (LINK_GRAPH_TABLE, _PD), (LINK_IMPORTS_TABLE, _PD), (DATA_REPORTS_TABLE, _PD),
     (AUDITS_TABLE, _PD), (AUDIT_FINDINGS_TABLE, _PD), (PAGE_WATCH_TABLE, _PD),
     (INDEX_PAGES_TABLE, _PD), (INDEX_HISTORY_TABLE, [('site_id', 'id')]), (INDEX_RUNS_TABLE, _PD), (UPDATE_IMPACT_TABLE, _PD),

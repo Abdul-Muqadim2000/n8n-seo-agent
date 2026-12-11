@@ -42,6 +42,7 @@ export const ENGINE_SITE_PURGE: readonly EnginePurgeTable[] = [
   { table: "seo_link_outreach", keys: [{ column: "domain", kind: "domain" }] },
   { table: "seo_listings", keys: [{ column: "domain", kind: "domain" }] },
   { table: "seo_link_impact", keys: [{ column: "domain", kind: "domain" }] },
+  { table: "seo_backlink_scorecard", keys: [{ column: "domain", kind: "domain" }] },
   { table: "seo_link_graph", keys: [{ column: "domain", kind: "domain" }] },
   { table: "seo_link_imports", keys: [{ column: "domain", kind: "domain" }] },
   { table: "seo_data_reports", keys: [{ column: "domain", kind: "domain" }] },

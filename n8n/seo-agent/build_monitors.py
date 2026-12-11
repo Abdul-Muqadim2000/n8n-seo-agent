@@ -47,6 +47,7 @@ def src(p):   # a Code node source with the shared snippets inlined
     s = s.replace('/*__JOB_TITLE__*/', rd('code/_job_title.js').rstrip('\n')).replace('/*__LB_VOICE__*/', rd('code/_lb_voice.js').rstrip('\n')).replace('/*__LB_FUNNEL__*/', rd('code/_lb_funnel.js').rstrip('\n'))   # BL-B (2026-12-10): the Link Builder's facts + signature ({{sender}} slot), after JOBT   # section 189 (F-29): a placeholder job title is never printed
     s = s.replace('/*__LINK_ASSETS__*/', rd('code/_link_assets.js').rstrip('\n'))
     s = s.replace('/*__KI__*/', rd('code/_ki.js').rstrip('\n'))   # R3-P6: the keyword intelligence kit (its read gate KI.readable) in the Link Assets plan only   # R3-P6 (2026-12-11, items 6 and 8): the link assets kit (LA): the Link Assets workflow and LB Writer Input only, never main
+    s = s.replace('/*__LB_IMPACT__*/', rd('code/_lb_impact.js').rstrip('\n')).replace('/*__BL_ANCHOR__*/', rd('code/_bl_anchor.js').rstrip('\n'))   # R3-P4 (2026-12-11): link -> impressions + weekly scorecard (LBI, Link Builder only); anchor mix (BLA, Backlink Monitor only); never in main
     s = s.replace('/*__LB_DIR__*/', rd('code/_lb_directory.js').rstrip('\n')).replace('/*__LB_LOST__*/', rd('code/_lb_lost.js').rstrip('\n'))   # R3-P1 (2026-12-11): lost links + dead-link pitches (LBL), Link Builder only   # R2-E1 (2026-12-11): Link Builder-only rules (junk keys R-15, directory evidence contract 7, unproven asset ideas contract 6); never in main (contract 5)
     s = s.replace('/*__GONE__*/', rd('code/_gone.js').rstrip('\n'))   # RV-1 (2026-10-21): the pages that no longer answer, one message in every report
     s = s.replace('/*__SITE_MODEL__*/', rd('code/_site_model.js').rstrip('\n'))   # G19 (SITE_MODEL_SPEC.md): the one site model, one copy per node that asks for it
@@ -725,7 +726,8 @@ ens = [('Ensure Monitors Table', MONITORS_TABLE, MONITORS_COLS), ('Ensure Snapsh
        ('Ensure Ops Alerts Table (BL)', OPS_ALERTS_TABLE, OPS_ALERTS_COLS)]   # BL-C (P2-6): a refused free source records an ops alert
 for i, (nm, t, c) in enumerate(ens): B.ensure(nm, t, c, at(1 + i, 0))
 loads = [('Load Sites', SITES_TABLE), ('Load Ladders', LADDER_TABLE), ('Load Monitors', MONITORS_TABLE), ('Load Profiles', PROFILE_TABLE), ('Load Backlink Snapshots', BL_SNAP_TABLE), ('Load Link Prospects', PROSPECT_TABLE), ('Load Content Log', LOG_TABLE), ('Load Case Studies', CASE_TABLE),
-         ('Load Backlinks', LINKS_TABLE), ('Load Link Imports', LINK_IMPORTS_TABLE), ('Load Link Graph', LINK_GRAPH_TABLE), ('Load AI Visibility (BL)', AI_VIS_TABLE), ('Load KI Competitors (Mon)', KI_COMP_TABLE)]   # C-2 (2026-10-17): the AI-named rivals
+         ('Load Backlinks', LINKS_TABLE), ('Load Link Imports', LINK_IMPORTS_TABLE), ('Load Link Graph', LINK_GRAPH_TABLE), ('Load AI Visibility (BL)', AI_VIS_TABLE), ('Load KI Competitors (Mon)', KI_COMP_TABLE),   # C-2 (2026-10-17): the AI-named rivals
+         ('Load Pages (BL)', __import__('ladder_common').PAGES_TABLE)]   # R3-P4 (item 10): our pages' titles, so a link text that is a page title is its own anchor group
 for i, (nm, t) in enumerate(loads): vis_scoped(B, nm, at(1 + i, 1), 60) if nm == 'Load AI Visibility (BL)' else B.load(nm, t, at(1 + i, 1))   # W2-E3: scoped (F2 'Not fixed')
 B.node('Load Cache (BL Rivals)', DT_TYPE, DT_VERSION, dt_get_where_params(CACHE_TABLE, 'kind', 'eq', 'ai'), at(12, 2), **LOAD)   # C-2: the Answer Analyst's learned names (ai_brands:)
 B.code('BL Plan', 'BL_Plan.js', at(12, 1)); B.iff('Any Sites (BL)?', '{{ !$json.nothing_to_do }}', at(13, 1)); B.node('Nothing To Do (BL)', 'n8n-nodes-base.noOp', 1, {}, at(14, 2))
@@ -1029,7 +1031,8 @@ from ladder_common import PAGES_TABLE   # R93 (2026-10-16): the Link Builder rea
 L = WF('SEOagentLinkBld1', 'SEO Agent — Link Builder', 'linkbld', 3600)
 L.node('Manual Run', 'n8n-nodes-base.executeWorkflowTrigger', 1.2, {'inputSource': 'passthrough'}, at(0, 1))
 ens = [('Ensure Monitors Table', MONITORS_TABLE, MONITORS_COLS), ('Ensure Prospects Table', PROSPECT_TABLE, PROSPECT_COLS), ('Ensure Link Outreach Table', LINK_OUTREACH_TABLE, LINK_OUTREACH_COLS),
-       ('Ensure Listings Table', LISTINGS_TABLE, LISTINGS_COLS), ('Ensure Link Impact Table', LINK_IMPACT_TABLE, LINK_IMPACT_COLS), ('Ensure Cache Table', CACHE_TABLE, CACHE_COLS)]
+       ('Ensure Listings Table', LISTINGS_TABLE, LISTINGS_COLS), ('Ensure Link Impact Table', LINK_IMPACT_TABLE, LINK_IMPACT_COLS), ('Ensure Cache Table', CACHE_TABLE, CACHE_COLS),
+       ('Ensure Backlink Scorecard Table', __import__('ladder_common').BL_SCORECARD_TABLE, __import__('ladder_common').BL_SCORECARD_COLS)]   # R3-P4 (contract 12): the weekly scorecard
 for i, (nm, t, c) in enumerate(ens): L.ensure(nm, t, c, at(1 + i, 0))
 loads = [('Load Sites', SITES_TABLE), ('Load Ladders', LADDER_TABLE), ('Load Monitors', MONITORS_TABLE), ('Load Profiles', PROFILE_TABLE), ('Load Link Prospects', PROSPECT_TABLE), ('Load Link Outreach', LINK_OUTREACH_TABLE),
          ('Load Listings', LISTINGS_TABLE), ('Load Link Impact', LINK_IMPACT_TABLE), ('Load Backlinks', LINKS_TABLE), ('Load Backlink Snapshots', BL_SNAP_TABLE), ('Load Content Log', LOG_TABLE), ('Load AI Targets', AI_TARGETS_TABLE),
@@ -1045,6 +1048,10 @@ L.code('LB Source Requests', 'LB_Source_Requests.js', at(18, 0)); x_http(L, 'Fet
 L.code('LB DFS Requests', 'LB_DFS_Requests.js', at(20, 0)); L.iff('Any LB DFS?', '{{ !$json.skip }}', at(21, 0)); L.dfs_http('Run LB DFS', at(22, -1), timeout=120000)
 L.code('LB Page Requests', 'LB_Page_Requests.js', at(23, 0)); L.iff('Any LB Pages?', '{{ !$json.skip }}', at(24, 0)); x_http(L, 'Fetch LB Pages', at(25, -1), batch=4, interval=300, timeout=20000, text=True, headers=PAGE_H)
 L.code('LB Second Requests', 'LB_Second_Requests.js', at(26, 0)); L.iff('Any LB Second?', '{{ !$json.skip }}', at(27, 0)); x_http(L, 'Fetch LB Second', at(28, -1), batch=6, interval=200, timeout=12000, text=True, headers=PAGE_H)
+# R3-P4 (item 9 + contract 12): Search Console by page, free (the new links' 28 days before / after, and the last 28 days for the scorecard)
+L.code('LB Impact Requests', 'LB_Impact_Requests.js', at(28, 1)); L.iff('Any LB Impact?', '{{ !$json.skip }}', at(28, 2))
+L.node('GSC LB Impact Query', 'n8n-nodes-base.httpRequest', 4.5, {'method': 'POST', 'url': '={{ $json.url }}', 'authentication': 'predefinedCredentialType', 'nodeCredentialType': 'googleApi', 'sendBody': True, 'specifyBody': 'json', 'jsonBody': '={{ JSON.stringify($json.body) }}',
+    'options': {'batching': {'batch': {'batchSize': 1, 'batchInterval': 150}}, 'timeout': 60000, 'response': {'response': {'neverError': True}}}}, at(28, 3), credentials=GOOGLE, **HTTP_X)
 L.code('LB Assemble', 'LB_Assemble.js', at(29, 0))
 L.code('LB Writer Input', 'LB_Writer_Input.js', at(30, 0)); L.iff('Any LB Writing?', '{{ !$json.skip }}', at(31, 0))
 L.agent('Outreach Sequence Writer', 'link_outreach.txt', {'type': 'object', 'properties': {'sequences': {'type': 'array', 'items': {'type': 'object', 'properties': {'n': {'type': 'number'}, 'subject_b': {'type': 'string'}, 'steps': {'type': 'array', 'items': {'type': 'object', 'properties': {'step': {'type': 'number'}, 'subject': {'type': 'string'}, 'body': {'type': 'string'}}, 'required': ['step', 'body']}}}, 'required': ['n', 'steps']}},
@@ -1062,6 +1069,8 @@ l_rows('LB Prospect Rows', 'New prospects of the new kinds (journalist requests,
 L.node('Save LB Prospects', DT_TYPE, DT_VERSION, dt_upsert_params_keys(PROSPECT_TABLE, PROSPECT_COLS, ['site_id', 'prospect_domain', 'type']), at(39, -1), onError='continueRegularOutput')
 l_rows('Listing Rows', 'The listings checklist (seo_listings, upsert by site + listing)', 'listing_rows', LISTINGS_COLS, at(40, 0)); L.iff('Any Listing Rows?', '{{ !$json.skip }}', at(41, 0))
 L.node('Save Listings', DT_TYPE, DT_VERSION, dt_upsert_params_keys(LISTINGS_TABLE, LISTINGS_COLS, ['site_id', 'listing_id']), at(42, -1), onError='continueRegularOutput')
+l_rows('Scorecard Rows', 'R3-P4 (contract 12): this week\'s scorecard row (seo_backlink_scorecard, upsert by site + week)', 'scorecard_rows', __import__('ladder_common').BL_SCORECARD_COLS, at(45, 1), keys=['site_id', 'week']); L.iff('Any Scorecard Rows?', '{{ !$json.skip }}', at(45, 2))
+L.node('Save Backlink Scorecard', DT_TYPE, DT_VERSION, dt_upsert_params_keys(__import__('ladder_common').BL_SCORECARD_TABLE, __import__('ladder_common').BL_SCORECARD_COLS, ['site_id', 'week']), at(45, 3), onError='continueRegularOutput')
 l_rows('Impact Rows', 'What each won link and each page change did for its page (seo_link_impact, kind link | page_change, upsert by site + linking site + page)', 'impact_rows', LINK_IMPACT_COLS, at(43, 0)); L.iff('Any Impact Rows?', '{{ !$json.skip }}', at(44, 0))
 L.node('Save Link Impact', DT_TYPE, DT_VERSION, dt_upsert_params_keys(LINK_IMPACT_TABLE, LINK_IMPACT_COLS, ['site_id', 'ref_domain', 'target_url']), at(45, -1), onError='continueRegularOutput')
 from ladder_common import OPS_ALERTS_TABLE as _OAT_LB, OPS_ALERTS_COLS as _OAC_LB
@@ -1086,7 +1095,8 @@ L.chain('LB Source Requests', 'Fetch LB Sources', 'LB DFS Requests')
 def lstep(code, iff, http, nxt): L.link(code, iff); L.link(iff, http, 0); L.link(iff, nxt, 1); L.link(http, nxt)
 lstep('LB DFS Requests', 'Any LB DFS?', 'Run LB DFS', 'LB Page Requests')
 lstep('LB Page Requests', 'Any LB Pages?', 'Fetch LB Pages', 'LB Second Requests')
-lstep('LB Second Requests', 'Any LB Second?', 'Fetch LB Second', 'LB Assemble')
+lstep('LB Second Requests', 'Any LB Second?', 'Fetch LB Second', 'LB Impact Requests')
+lstep('LB Impact Requests', 'Any LB Impact?', 'GSC LB Impact Query', 'LB Assemble')   # R3-P4: Search Console by page before the readings
 assert 'const LBD = (() => {' in src('LB_Assemble.js') and 'LBD.junkKeys(' in src('LB_Assemble.js') and 'LBD.directory(' in src('LB_Assemble.js') and 'LBD.ideas(' in src('LB_Assemble.js'), 'R2-E1: LB Assemble lost the Link Builder rules kit (LBD)'
 assert 'const LBL = (() => {' in src('LB_Assemble.js') and 'LBL.brokenPick(OK, tgArgs' in src('LB_Assemble.js') and 'LBL.deadFits(OK' in src('LB_Assemble.js') and 'LBL.lostEvidence(lostRow)' in src('LB_Assemble.js'), 'R3-P1: LB Assemble lost the lost-link / dead-link rules kit (LBL)'
 assert 'deadNamed' in rd('code/_draft_qa.js') and "angle: j.angle" in rd('code/LB_Draft_QA.js'), 'R3-P1: the draft gate no longer asks a dead-link pitch to name the dead link'
@@ -1097,7 +1107,8 @@ L.link('LB Rows', 'Outreach Rows')
 lstep('Outreach Rows', 'Any Outreach Rows?', 'Save Link Outreach', 'LB Prospect Rows')
 lstep('LB Prospect Rows', 'Any LB Prospects?', 'Save LB Prospects', 'Listing Rows')
 lstep('Listing Rows', 'Any Listing Rows?', 'Save Listings', 'Impact Rows')
-lstep('Impact Rows', 'Any Impact Rows?', 'Save Link Impact', 'LB Cache Rows')
+lstep('Impact Rows', 'Any Impact Rows?', 'Save Link Impact', 'Scorecard Rows')
+lstep('Scorecard Rows', 'Any Scorecard Rows?', 'Save Backlink Scorecard', 'LB Cache Rows')   # R3-P4 (contract 12)
 lstep('LB Cache Rows', 'Any LB Cache?', 'Save LB Cache', 'LB Alert Rows')
 # BL-B (2026-12-10): no silent stall - three runs that wrote pitches and none came out approvable record ONE ops alert (seo_ops_alerts,
 # delivered by this execution's own alert sweep behind the ledger settle, as the AI Visibility Tracker's run alerts are)

@@ -25,6 +25,8 @@
 /*__CHANGE_TEST__*/
 /*__PODCAST__*/
 /*__AI_RANK_FLAGS__*/
+/*__LB_IMPACT__*/
+/*__LB_FUNNEL__*/
 const plans = $('LB Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 const rows = (n) => { try { return $(n).all().map(i => i.json).filter(r => r && typeof r === 'object' && Object.keys(r).length && !r.error && !r.skip); } catch (e) { return []; } };
 const pair = (a, b) => { try { const R = $(a).all().map(i => i.json); const S = $(b).all().map(i => i.json || {}); return R.map((r, i) => ({ r, x: S[i] || {} })).filter(o => !o.r.skip); } catch (e) { return []; } };
@@ -459,7 +461,7 @@ for (const p of plans) {
   // links that appeared after tracking began (the first run records every existing link as first seen that day: no t0 for them; live 2026-10-11)
   const trackStart = myLedger.map(l => String(l.first_seen || '')).filter(Boolean).sort()[0] || '';
   const farms = LK.footprints(myLedger, { domain: p.domain, brands: p.brand_names || [] });   // link-farm pages (D3): no impact tracking, whatever an older ledger row says
-  const won = myLedger.filter(l => l.status !== 'lost' && l.kind === 'web' && l.link_type !== 'spam' && !farms.has(l.ref_domain) && l.to_url && l.first_seen && trackStart && new Date(l.first_seen).getTime() - new Date(trackStart).getTime() >= 7 * 864e5 && (now.getTime() - new Date(l.first_seen).getTime()) / 864e5 <= 200 && (l.verify === 'found' || Number(l.seo_value) >= 20));
+  const won = LBI.won(myLedger, { farms, now });   // R3-P4: the one rule, shared with LB Impact Requests (same filter as before)
   const lastPeriod = periods[periods.length - 1];
   // one reading: the page's own move before / after the date, minus what the site's OTHER pages did over the same weeks (CT.compare).
   // `exclude` keeps pages that changed inside the same window out of the control group, as the link reading always did.
@@ -476,11 +478,19 @@ for (const p of plans) {
       base_position: cmp.base_position, base_clicks: read ? pb.c : 0, position: cmp.position, clicks: read ? pa.c : 0, page_change: cmp.page_change, control_change: cmp.control_change,
       control_spread: cmp.control_spread, effect: cmp.effect, verdict: cmp.verdict, note: cmp.note, keyword: read ? (pa.q || pb.q || '') : '', updated_at: iso };
   };
+  // R3-P4 (item 9): the page's impressions, clicks and position in the 28 days before and after (Search Console by page, LB Impact Requests);
+  // "likely helped" only when impressions rose, nothing else reached the page in those weeks and the site's other pages rose less (LBI.read).
+  // The position reading above stays the fallback when Search Console has nothing, and then it can never say "likely helped" (LBI.merge).
+  const gscT = LBI.tables(pair('LB Impact Requests', 'GSC LB Impact Query'));
+  const pageChanges = contentLog.filter(r => r.site_id === sid && String(r.published_at || '').slice(0, 10) && String(r.published_url || '')).map(r => ({ t0: String(r.published_at).slice(0, 10), url: String(r.published_url) }));
   for (const l of won.slice(0, 30)) {
     const t0 = String(l.first_seen).slice(0, 10); const k = pathKey(l.to_url);
-    impact_rows.push(readChange({ kind: 'link', t0, target_url: l.to_url, ref_domain: l.ref_domain, from_url: l.from_url || '',
+    const pos = readChange({ kind: 'link', t0, target_url: l.to_url, ref_domain: l.ref_domain, from_url: l.from_url || '',
       exclude: (x, before) => won.some(w => pathKey(w.to_url) === x && String(w.first_seen).slice(0, 10) >= before),
-      joint: won.filter(w => w !== l && pathKey(w.to_url) === k && Math.abs(new Date(w.first_seen).getTime() - new Date(t0).getTime()) <= 28 * 864e5).length }));
+      joint: won.filter(w => w !== l && pathKey(w.to_url) === k && Math.abs(new Date(w.first_seen).getTime() - new Date(t0).getTime()) <= 28 * 864e5).length });
+    const imp = LBI.read({ site_id: sid, t0, target_url: l.to_url, now, T: gscT, other_changes: LBI.otherChanges({ t0, target_url: l.to_url, ref_domain: l.ref_domain, self: l, won, changes: pageChanges, now }),
+      exclude: LBI.changedPages({ t0, won, changes: pageChanges, now }) });
+    impact_rows.push({ ...LBI.merge(pos, imp, LBI.storedOf(impacts, sid, l)), rel: String(l.rel || '') });   // contract 11: the app labels the new link dofollow / nofollow
   }
   // ---- 5b. G12: what each PAGE CHANGE did for its page, read exactly the same way (seo_content_log dates, kind page_change) ----
   const changes = new Map();
@@ -701,8 +711,13 @@ for (const p of plans) {
   // while the writer got 2 jobs); a row re-queued in 6c is a job again
   const stillOld = (k) => requeued.has(k) || !(myOutreach.find(o => o.prospect_domain + '|' + o.type === k) || {}).sequence_json;
   const jobs = p.free_only ? [] : readyOrdered.filter(o => stillOld(o.prospect_domain + '|' + o.type)).slice(0, p.budget).map(({ rankv, ...o }) => o);
+  // R3-P4 (contract 12): this week's scorecard row: real referring sites (the latest backlink check), impressions of the pages real links point to
+  // (last 28 complete days), links won (the funnel's own won stage), the AI "Named" rate (the latest AI visibility run). Null = not measured yet.
+  const scFunnel = LBF.count(finalRows(), [...myProspects, ...prospect_rows], myLedger.filter(l => !junkWhy(l.ref_domain)));
+  const linkedPaths = new Set(myLedger.filter(l => l.status !== 'lost' && (l.kind || 'web') === 'web' && !['spam', 'scraper'].includes(String(l.link_type || '')) && !junkWhy(l.ref_domain) && !LK.isAutoReport(l.ref_domain, l) && l.to_url).map(l => pathKey(l.to_url)));
+  const scorecard_rows = [LBI.scorecard({ site_id: sid, domain: p.domain, now, snapshots: rows('Load Backlink Snapshots'), vis: rows('Load AI Visibility (LB)'), links_won: scFunnel.total.won, linked: linkedPaths, T: gscT })];
   out.push({ json: { site_id: sid, domain: p.domain, email: p.email, callback_url: p.callback_url, request_id: p.request_id, on_demand: p.on_demand, free_only: p.free_only, checked_at: iso,
-    outreach_rows, prospect_rows, listing_rows, impact_rows, jobs, fixes, regated, facts_key: fkNow,
+    outreach_rows, prospect_rows, listing_rows, impact_rows, scorecard_rows, jobs, fixes, regated, facts_key: fkNow,
     // BL-B (contract 3): what the report's funnel counts - every row of the site after this run's verdicts (the gates above ran on them), the
     // prospects' own statuses, and the referring sites our own check found live (rel follow, no noindex); LB Report puts the writer's rows on top
     funnel_base: { rows: finalRows().map(o => ({ prospect_domain: o.prospect_domain, type: o.type, status: o.status, reason_code: o.reason_code || '', fit_reason: String(o.fit_reason || '').slice(0, 300), checks_json: (() => { const c = jlq(o.checks_json, {}); return JSON.stringify({ won: c.won || undefined, todo: c.todo || undefined }); })(), page_url: o.page_url || '' })),

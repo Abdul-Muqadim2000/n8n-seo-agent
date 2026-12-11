@@ -32,6 +32,12 @@ export interface LinkImpactRow extends DtRow {
   kind?: string;
   /** G12: a page change says what changed, published | rewritten */
   change?: string;
+  /** R3-P4 (item 9): Search Console for the 28 days before and the 28 days from the day the link was first seen (empty on older rows) */
+  base_impressions?: number | null; impressions?: number | null; window_days?: number | null; other_changes?: number | null; page_lift?: number | null; control_lift?: number | null;
+  /** search_console (read on the two windows) | positions (no Search Console reading: the older position reading) */
+  basis?: string;
+  /** R3-P4 (contract 11): the rel our check read on the new link ('' = not read) */
+  rel?: string;
 }
 export const LINK_OUTREACH_TABLE_COLUMNS = ['site_id', 'domain', 'prospect_domain', 'type', 'status', 'score', 'fit', 'fit_reason', 'checks_json', 'page_url', 'page_title', 'evidence', 'contacts_json',
   'contact_email', 'contact_form_url', 'country', 'language', 'target_url', 'target_reason', 'anchor_hint', 'sequence_json', 'deadline', 'drafted_at', 'checked_at', 'request_id', 'anchor_text', 'reason_code'] as const;
@@ -75,6 +81,8 @@ export interface OutreachDraft {
   /** BL-A (P2-2): why a pitch is held for an edit, one reason each (empty when it may go out); the missing name is left out when the
    *  sending mailbox carries one (the app signs with it) */
   held: string[];
+  /** R3-P4 (contract 11): the rel of this site's link to us when our check has read it (a won link, a lost link), '' when not known */
+  rel?: string;
 }
 export interface OutreachMessageView { id: string; direction: 'out' | 'in'; step: number; kind: string; subject: string; body: string; from: string; to: string; at: string; error: string | null }
 export interface OutreachSequence {
@@ -111,8 +119,29 @@ export interface MailboxView {
 export interface SuppressionView { id: string; kind: 'email' | 'domain'; hint: string; reason: string; createdAt: string }
 export interface MailboxTestResult { ok: boolean; smtp: { ok: boolean; error: string }; imap: { ok: boolean; error: string }; dns: DnsCheck }
 export interface DnsCheck { spf: 'pass' | 'missing' | 'weak'; dmarc: 'pass' | 'missing' | 'none'; dkim: 'found' | 'unknown'; checkedAt: string; notes: string[] }
-export interface LinkSettings { mode: 'approve' | 'auto'; mailboxId: string | null; autoDailyMax: number }
-export const DEFAULT_LINK_SETTINGS: LinkSettings = { mode: 'approve', mailboxId: null, autoDailyMax: 5 };
+export interface LinkSettings { mode: 'approve' | 'auto'; mailboxId: string | null; autoDailyMax: number;
+  /** R3-P4 (item 10): the share of linking sites one exact keyword may have as its link text before the Backlinks page warns (percent, 1-50) */
+  anchorKeywordLimit: number }
+export const DEFAULT_LINK_SETTINGS: LinkSettings = { mode: 'approve', mailboxId: null, autoDailyMax: 5, anchorKeywordLimit: 10 };
+/** R3-P4 (item 9): one new link as the "What your new links did" panel reads it. The before / after figures are the 28 days before and the 28
+ *  days from the day the link was first seen (basis search_console); older rows and sites without Search Console have positions only. */
+export interface LinkImpactView {
+  refDomain: string; fromUrl: string; targetUrl: string; t0: string; weeks: number; basePosition: number | null; position: number | null; pageChange: number | null; controlChange: number | null; effect: number | null; verdict: string; note: string; keyword: string;
+  baseImpressions: number | null; impressions: number | null; baseClicks: number | null; clicks: number | null; windowDays: number; otherChanges: number; pageLift: number | null; controlLift: number | null;
+  basis: 'search_console' | 'positions' | '';
+  /** contract 11: the rel our check read on the link ('' = not read); the page shows relLabel() */
+  rel: string;
+}
+/** R3-P4 (item 9): the three before / after lines of a new link, in the client's words ("not yet" while the second 28 days run). */
+export function impactLines(r: Pick<LinkImpactView, 'baseImpressions' | 'impressions' | 'baseClicks' | 'clicks' | 'basePosition' | 'position' | 'basis' | 'windowDays'>): { label: string; before: string; after: string }[] {
+  const f = (v: number | null, d = 0) => (v == null ? '-' : d ? v.toFixed(d).replace(/\.0$/, '') : Math.round(v).toLocaleString('en-US'));
+  const sc = r.basis === 'search_console';
+  const full = sc && r.windowDays > 0;
+  const after = (v: number | null, d = 0) => (sc && !full ? 'not yet' : f(v, d));
+  const lines = [{ label: 'Position', before: f(r.basePosition || null, 1), after: after(r.position || null, 1) }];   // a position of 0 = the page had no impressions
+  if (sc) lines.unshift({ label: 'Impressions', before: f(r.baseImpressions), after: after(r.impressions) }, { label: 'Clicks', before: f(r.baseClicks), after: after(r.clicks) });
+  return lines;
+}
 export interface LinkBuildingKpis { wonMonth: number; wonAll: number; sentMonth: number; contactedDomains: number; replied: number; positive: number;
   /** B11-1: null until the sample reaches `OUTREACH_RATE_MIN`, the page shows `rates.*.note` instead of an invented percentage */
   replyRate: number | null; winRate: number | null; bounceRate: number | null;
@@ -124,7 +153,7 @@ export interface LinkBuildingData {
   listings: { id: string; name: string; category: string; status: string; profileUrl: string; rel: string; competitors: string[]; submitUrl: string; priority: number; why: string; checkedAt: string; submittedAt: string; note: string }[];
   /** R3-P1: the one "Redirects to add" list (the backlink check's reclaim + the Wayback addresses, through the redirect plan) */
   redirects: RedirectToAdd[];
-  impact: { refDomain: string; fromUrl: string; targetUrl: string; t0: string; weeks: number; basePosition: number | null; position: number | null; pageChange: number | null; controlChange: number | null; effect: number | null; verdict: string; note: string; keyword: string }[];
+  impact: LinkImpactView[];
   /** G12 (2026-10-13): the same control-group reading for a page that went live or was rewritten (never mixed into the link readings) */
   pageChanges: { targetUrl: string; change: string; t0: string; weeks: number; basePosition: number | null; position: number | null; pageChange: number | null; controlChange: number | null; effect: number | null; verdict: string; note: string; keyword: string }[];
   /** L7: the reply rate per subject style, or why it may not be read yet */

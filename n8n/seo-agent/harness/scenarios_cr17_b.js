@@ -73,7 +73,7 @@ module.exports = async (ctx) => {
   await guard('CR17B2 the delete chain purges every history table of the website and nothing else', async () => {
     const SN = 'CR17B2 (client report 2026-11-17, C1) the Site Admin delete chain, executed over every table: the website and its www. form go, mydevaicon.com / devaicon.com.au / global rows stay'; begin(SN); const check = mkCheck(SN);
     const nodes = purgeNodes();
-    check('the purge chain has one node per history table (50 + the site row last; R3-P6 added seo_data_reports)', nodes.length === 50 && new Set(nodes.map(tableOf)).size === 50 && next(nodes[nodes.length - 1])[0] === 'Delete Site', J({ n: nodes.length }));
+    check('the purge chain has one node per history table (51 with R3-P4 seo_backlink_scorecard and R3-P6 seo_data_reports, + the site row last)', nodes.length === 51 && new Set(nodes.map(tableOf)).size === 51 && next(nodes[nodes.length - 1])[0] === 'Delete Site', J({ n: nodes.length }));
     check('the gate leads to Delete Site when the domain is not vouched', J(next('Purge History? (Admin)', 1)) === J(['Delete Site']));
     const a = await admin({ action: 'delete', domain: D, site_id: sid(D), request_id: 'app-delete-2' });
     const store = fixture(); const done = execDelete(store, a);
