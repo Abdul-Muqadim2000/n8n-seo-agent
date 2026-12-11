@@ -2335,6 +2335,13 @@ return plans.map(p => {
   for (const v of vMention) if (v.verify === 'found' && v.ref_domain && !entries.some(e => e.ref_domain === v.ref_domain)) { entries.push({ ref_domain: v.ref_domain, kind: 'web', sources: [v.source === 'news' ? 'news' : 'web'], from_url: v.url, to_url: v.to_url || '', anchor: v.anchor || '', first_seen: today, last_seen: today, authority: 0, visits: 0, visits_28d: 0, key_events: 0, pages: [{ url: v.url }], prev: null, ai_cited: false }); vLink.set(v.ref_domain, v); }
   // ---------------- the ledger ----------------
   const brands = (p.brand_names || []).filter(b => !String(b).includes('.'));
+  // R3-P1 (round 3, spec item 2): our own page behind a link. A page of ours that answers 404 / 410 this run is a Lost-row reason (`target_gone`:
+  // the link is still on their page, but it lands on nothing) and a redirect to add (reclaim). Only a clear 404 / 410 counts (a timeout is not
+  // a gone page); a page not checked this run keeps the reason it had; a page that answers again ends it (the row is live again, no "restored"
+  // win: nothing came back on their side).
+  const tKey = (u) => String(u || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  const tState = new Map(); for (const t of vTarget) { const st = Number(t.status) || 0; tState.set(tKey(t.url), st === 404 || st === 410 ? 'gone' : st > 0 && st < 400 ? 'ok' : (tState.get(tKey(t.url)) || '')); }
+  const TGT = /^target_/;
   const ledger = [], lostNow = [], atRisk = [], relChanged = [], wins = [], dormant = [];
   // BL-C (backlinks upgrade 2026-12-10): the links watched every week for an alert: the ones we won and the best ones (SEO value 50+ at the last check)
   const wonSet = new Set((m.won_domains || []).map(String));   // from Link Merge (the won prospects, by ledger key)
@@ -2351,7 +2358,7 @@ return plans.map(p => {
     if (v) {
       verify = v.verify; checked_at = now;
       if (v.verify === 'found') {
-        if (prevStatus === 'lost') wins.push({ ref_domain: e.ref_domain, url: v.url, why: 'restored' });
+        if (prevStatus === 'lost' && !TGT.test(String(pv.lost_reason || ''))) wins.push({ ref_domain: e.ref_domain, url: v.url, why: 'restored' });   // R3-P1: our page coming back is not their link restored
         if (pv.verify === 'found' && (pv.rel || 'follow') === 'follow' && v.rel !== 'follow' && Number(pv.seo_value) >= 25) relChanged.push({ ref_domain: e.ref_domain, url: v.url, rel: v.rel, was: 'follow' });
         if (pv.verify === 'found' && !noindex && v.noindex && Number(pv.seo_value) >= 25) relChanged.push({ ref_domain: e.ref_domain, url: v.url, rel: 'noindex', was: 'indexed' });
         status = 'live'; miss = 0; lost_reason = ''; lost_at = ''; verified_at = now; from_url = v.url; to_url = v.to_url || to_url; anchor = v.anchor || anchor; rel = v.rel; placement = v.placement; noindex = !!v.noindex; canon = !!v.canonical_elsewhere; outbound = v.outbound_domains || outbound; title = v.title || title; context = String(v.context || '').slice(0, 400);
@@ -2384,7 +2391,15 @@ return plans.map(p => {
       else if (pv.verify === 'missing' || pv.verify === 'gone') { if (prevStatus !== 'lost') { lost_at = now; lostNow.push({ e, v: { url: pv.from_url || from_url, verify: pv.verify }, reason: 'not_seen' }); } status = 'lost'; }
       else { status = 'at_risk'; dormant.push({ ref_domain: e.ref_domain, url: from_url || (e.pages[0] || {}).url || '', last_seen: String(pv.last_seen).slice(0, 10), days: silent, checked: String(pv.verify || 'unchecked') }); }
     }
-    else if (e.sources.length && prevStatus === 'lost' && !['link_removed', 'page_gone', 'domain_gone', 'redirected_away'].includes(pv.lost_reason)) { status = 'live'; lost_reason = ''; lost_at = ''; }
+    else if (e.sources.length && prevStatus === 'lost' && !['link_removed', 'page_gone', 'domain_gone', 'redirected_away', 'target_gone'].includes(pv.lost_reason)) { status = 'live'; lost_reason = ''; lost_at = ''; }
+    // R3-P1: our own page behind the link (see tState). Only a link that is there (live / not read yet) or already lost for this reason takes
+    // it: a link missed on their page keeps the two-miss rule, and a loss on their side (taken out, page gone) keeps its own reason.
+    { const ts = tState.get(tKey(to_url)) || ''; const was = TGT.test(String(pv.lost_reason || ''));
+      if (ts === 'gone' && (['live', 'unverified'].includes(status) || (status === 'lost' && TGT.test(lost_reason)))) {
+        if (!(prevStatus === 'lost' && was)) { lost_at = now; lostNow.push({ e, v: { url: from_url, verify: 'target' }, reason: 'target_gone' }); } else lost_at = pv.lost_at || lost_at || now;
+        status = 'lost'; lost_reason = 'target_gone'; }
+      else if (was && prevStatus === 'lost' && (status === 'lost' ? TGT.test(lost_reason) : status === 'live')) {
+        if (ts === 'ok') { status = 'live'; lost_reason = ''; lost_at = ''; } else { status = 'lost'; lost_reason = pv.lost_reason; lost_at = pv.lost_at || lost_at; } } }
     // BL-C (contract 4): a row with no page address is never "live": nobody, us included, can open the page that would carry the link (773
     // devaicon.com rows are domain-level index rows). It stays in the ledger as `unverified` until a source gives the page and we read it.
     if (!from_url && status === 'live') status = 'unverified';
@@ -2669,7 +2684,7 @@ return plans.map(p => {
   for (const w of watched) { const r = w.row, pv = w.pv, v = w.v; if (['spam', 'scraper'].includes(r.link_type)) continue;
     const who = (w.won ? 'A link you won' : 'One of your best links') + ' (' + r.ref_domain + ')'; const url = (v && v.url) || r.from_url || '';
     const add = (change, level, text) => link_alerts.push({ domain: r.ref_domain, url, change, level, won: w.won, text });
-    if (r.status === 'lost' && pv.status !== 'lost') add('lost', 'high', who + ' is lost (' + ({ link_removed: 'link removed', page_gone: 'page gone', domain_gone: 'site gone', redirected_away: 'the page now sends visitors to another site', not_seen: 'not seen by any index for 4 months and not on the page' }[r.lost_reason] || 'checked twice and not found') + ').');
+    if (r.status === 'lost' && pv.status !== 'lost') add('lost', 'high', who + ' is lost (' + ({ link_removed: 'link removed', page_gone: 'page gone', domain_gone: 'site gone', redirected_away: 'the page now sends visitors to another site', not_seen: 'not seen by any index for 4 months and not on the page', target_gone: 'your page it pointed to answers 404: add a redirect' }[r.lost_reason] || 'checked twice and not found') + ').');
     else if (v && v.verify === 'redirected_away' && pv.verify !== 'redirected_away' && pv.status !== 'lost') add('redirected_away', 'high', who + ': the page now sends visitors to another site (' + LK.hostOf(v.redirect_to || '') + '), so the link is not there. We check it again next week.');   // FX-E (review R-2): only on the change (the last read was not a redirect away and the row is not already lost), never every week
     else if (v && v.verify === 'found' && pv.verify === 'found' && (pv.rel || 'follow') === 'follow' && ['nofollow', 'sponsored', 'ugc'].includes(v.rel)) add(v.rel, 'medium', who + ' is now marked ' + v.rel + ': it passes little in search.');
     else if (v && v.verify === 'found' && pv.verify === 'found' && !(pv.noindex === true || pv.noindex === 'true') && v.noindex) add('noindex', 'medium', who + ': the page is now hidden from search engines (noindex).'); }
@@ -2692,7 +2707,7 @@ return plans.map(p => {
   const not_compared = [];
   const spamLike = !!(prev && summary.available && sameSources.comparable && sameIndex.comparable);
   if (prev && summary.available && prev.spam_score && !spamLike) not_compared.push('Link spam score (' + prev.spam_score + ' then, ' + summary.spam_score + ' now): ' + (sameSources.comparable ? sameIndex.why : sameSources.why) + '.');
-  const REASON = { link_removed: 'link removed', page_gone: 'page gone', domain_gone: 'site gone', redirected_away: 'the page now sends visitors to another site', not_seen: 'no index has seen it for 4 months, and it was not on the page when we last read it' };
+  const REASON = { link_removed: 'link removed', page_gone: 'page gone', domain_gone: 'site gone', redirected_away: 'the page now sends visitors to another site', target_gone: 'your page it pointed to is gone: add a redirect', not_seen: 'no index has seen it for 4 months, and it was not on the page when we last read it' };
   const actionable = important_lost.filter(l => l.reason !== 'domain_gone' && !alerted.has(l.from_domain)), siteGone = important_lost.filter(l => l.reason === 'domain_gone');
   if (actionable.length) alerts.push({ level: 'high', text: actionable.length + ' important link(s) lost (checked twice): ' + actionable.slice(0, 3).map(l => l.from_domain + ' (' + (REASON[l.reason] || l.reason) + ')').join(', ') + '.' });
   if (siteGone.length) alerts.push({ level: 'low', text: siteGone.length + ' linking site(s) no longer exist (' + siteGone.slice(0, 3).map(l => l.from_domain).join(', ') + '): those links cannot be won back.' });
@@ -2721,9 +2736,19 @@ return plans.map(p => {
   disavow.splice(0, disavow.length, ...disavow.filter(d => d && /\./.test(d) && !LK.isSuffix(d)));   // RV-8 (2026-10-21): never `domain:us.com` (a stored ref_domain from before the suffix fix, or any other suffix on its own)
   const disavow_text = disavow.length ? '# Disavow candidates for ' + p.domain + ' (' + today + ')\n# Review before uploading at https://search.google.com/search-console/disavow-links — Google ignores most spam links on its own;\n# disavow only for a manual action or a clear paid-link pattern you did not create.\n' + disavow.map(d => 'domain:' + d).join('\n') + '\n' : '';
   // ---------------- prospects: value x likelihood ----------------
+  // R3-P1 (round 3, spec item 2): a pitch to ask for a link back for EVERY real link that was taken out (their page answers, our link is no longer
+  // on it), not only the "important" ones: devaicon.com's three were all below the bar, so nobody was ever asked. The important ones keep the
+  // lost score; the others score low (at most 25), so they never push a better pitch out. Never a farm, an automatic page, a job listing, a
+  // profile or a code host (LK.junkLink), never the client's own or sister site. The page we ask for is our page as before, or, when that page
+  // is gone, the page the redirect to add sends it to (reclaim). Their page gone, their site down: no pitch here (the app's Lost row offers
+  // "Ask where it moved" or "Dismiss" on demand).
+  const redirOf = new Map(reclaim.map(r => [tKey(r.broken_url), r.redirect_to]));
+  const lostAsks = ledger.filter(r => r.status === 'lost' && r.lost_reason === 'link_removed' && r.kind === 'web' && r.from_url && !junkSet.has(r.ref_domain) && !isSister(r) && !LK.junkLink(r, { farms: fp }))
+    .map(r => { const imp = importantOf(r); const base = scoreOf('lost', { authority: r.authority, dr: r.dr }); const to = redirOf.get(tKey(r.to_url)) || r.to_url;
+      return { prospect_domain: r.ref_domain, type: 'lost', origin: 'check', rank: r.authority, spam_score: r.spam_score, score: imp ? base : Math.min(25, Math.round(base * 0.4)), detail: 'link removed: linked to ' + pathOf(r.to_url) + ' from ' + r.from_url + (r.last_seen ? ' until ' + String(r.last_seen).slice(0, 10) : '') + (r.anchor ? ' ("' + String(r.anchor).slice(0, 60) + '")' : ''), source_url: r.from_url, target_url: to }; });
   const target0 = home;   // C-10: no prospect is pointed at the first asset by default any more (targetFor, above)
   const candidates = [
-    ...important_lost.map(l => ({ prospect_domain: l.from_domain, type: 'lost', origin: 'check', rank: l.domain_rank, spam_score: l.spam, score: scoreOf('lost', { authority: l.domain_rank, dr: l.dr }), detail: (REASON[l.reason] || 'lost') + ': linked to ' + pathOf(l.to_url) + ' from ' + l.from_url + (l.last_seen ? ' until ' + l.last_seen : ''), source_url: l.from_url, target_url: l.to_url })),
+    ...lostAsks,
     ...reclaim.flatMap(r => r.domains.slice(0, 3).map(d => ({ prospect_domain: d, type: 'reclaim', origin: 'check', rank: 0, spam_score: 0, score: scoreOf('reclaim', ledger.find(x => x.ref_domain === d) || {}), detail: 'Links to ' + pathOf(r.broken_url) + ' (HTTP ' + (r.status || 'error') + '): 301-redirect it to ' + pathOf(r.redirect_to), source_url: '', target_url: r.redirect_to }))),
     ...mentions.slice(0, 12).map(x => ({ prospect_domain: x.domain, type: 'mention', origin: x.source, rank: x.domain_rank, spam_score: 0, score: scoreOf('mention', { authority: x.domain_rank, dr: x.dr }, x.verified ? 1 : 0.8), detail: 'Mentions you without a link' + (x.verified ? ' (checked on the page)' : '') + ': ' + x.title, source_url: x.url, target_url: home })),
     ...lists.filter(l => !l.named && l.competitors.length).slice(0, 8).map(l => ({ prospect_domain: l.domain, type: 'list', origin: 'web', rank: l.domain_rank, spam_score: 0, score: scoreOf('list', { authority: l.domain_rank, dr: l.dr }, (1 + 0.15 * (l.competitors.length - 1)) * localOf(l.domain)), detail: '"' + String(l.title).slice(0, 90) + '" lists ' + l.competitors.join(', ') + ', not you', source_url: l.url, target_url: targetFor([l.title, l.topic].filter(Boolean).join(' ')) })),
