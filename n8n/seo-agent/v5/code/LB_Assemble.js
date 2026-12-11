@@ -19,6 +19,7 @@
 /*__OUTREACH_KIT__*/
 /*__CLAIMS__*/
 /*__DRAFT_QA__*/
+/*__LB_DIR__*/
 /*__LISTINGS__*/
 /*__CHANGE_TEST__*/
 /*__PODCAST__*/
@@ -73,9 +74,11 @@ for (const p of plans) {
   // BL-B (2026-12-10, research 2D / P2-12): a site our own link data labels spam, scraper or link farm is never a prospect (devaicon's ledger is
   // 99% such rows: 774 scraper + 554 spam). The reason names a link farm, so its code is sells_links and it is a website-level verdict.
   const junkFarms = LK.footprints(myLedger, { domain: p.domain, brands: p.brand_names || [] });
-  const junkSet = new Set(myLedger.filter(l => ['spam', 'scraper'].includes(String(l.link_type || '').toLowerCase()) || LK.isAutoReport(l.ref_domain, l)).map(l => LK.regDomain(String(l.ref_domain || '').toLowerCase().replace(/^www\./, ''))).filter(Boolean));
-  const junkWhy = (d) => { const r = LK.regDomain(String(d || '').toLowerCase().replace(/^www\./, '')); if (!r) return '';
-    if (junkSet.has(r) || junkFarms.has(r) || junkFarms.has(String(d || '').toLowerCase())) return 'a link-farm, scraper or spam site in your own link data: never a prospect'; return ''; };
+  // R2-E1 (review R-15): the label belongs to a SITE: the exact host on a shared-hosting platform (x.wordpress.com) and for a scraper / report page
+  // on a subdomain (feeds.publisher.com), the registrable domain otherwise (LBD.junkKeys); one bad blog never refuses its platform's other blogs
+  const junkKeys = LBD.junkKeys(myLedger, (l) => ['spam', 'scraper'].includes(String(l.link_type || '').toLowerCase()) || LK.isAutoReport(l.ref_domain, l));
+  const junkWhy = (d) => { const x = String(d || '').toLowerCase().replace(/^www\./, ''); if (!LK.regDomain(x)) return '';
+    if (LBD.junkHit(junkKeys, x) || junkFarms.has(LK.refKey(x)) || junkFarms.has(x)) return 'a link-farm, scraper or spam site in your own link data: never a prospect'; return ''; };
   // IDF over our own pages: a site's topic words are everywhere; the rare shared words decide the topic match
   const df = new Map(); const docs = p.pages.map(x => [x.title, x.keyword].join(' ')); for (const d of docs) for (const w of new Set(OK.words(d).map(OK.stem))) df.set(w, (df.get(w) || 0) + 1);
   const topicText = [...p.topics, p.profile.business_type].join(' ');
@@ -188,6 +191,8 @@ for (const p of plans) {
     const onlyHome = OK.homepageOnly(r.type, r.url); if (onlyHome) reasons.push(onlyHome);
     const competing = OK.sellsSame({ type: r.type, domain: r.prospect_domain, competitors: p.competitors, serp_rivals: p.serp_rivals, ai_rivals: p.ai_rivals || [], topics: p.topics || [], title: o.page_title, text: t, terms: sellTerms, url: r.url, fit: o.fit, page_html: html && !blocked ? html : '', ...siteOf(r.prospect_domain) });   /* C-8 leftover (F-L): the page itself, for its own menu and sales buttons */   // R4: a SERP rival counts as a competitor; R21: the page's URL and the topic match it just measured
     if (competing) reasons.push(competing);
+    // R2-E1 (contract 7): the page evidence that the "competitor" is a directory listing companies like the client (read here, decided in 6d)
+    if (competing && html && !blocked) { const dv = LBD.directory(html, { domain: r.prospect_domain, url: r.url }); if (dv.ok) o.checks.directory = { why: dv.why, entries: dv.entries, free: dv.free, sample: dv.sample, at: iso }; }
     if (!weAreAccredited && OK.accreditedList(o.page_title + ' ' + r.url))   // the page IS such a list (its title / address says so); a page that merely names accredited providers is fine
       reasons.push('a list of accredited / approved providers: you get on it by applying with the accreditation, and the facts on file do not say you hold one (asking to be added claims it)');
     // contacts: the page itself + author / contact / about pages
@@ -425,11 +430,14 @@ for (const p of plans) {
     const rds = hits.reduce((n, x) => n + x.rds, 0);
     if (!hits.length || rds < ASSET_MIN_TOTAL) continue;
     const who = [...new Set(hits.map(h => h.competitor))];
-    asset_ideas.push({ kind: K.kind, idea: K.label + ' — ' + (p.topics[0] || p.profile.business_type || 'your topic'), how: K.how, rds, pages_seen: hits.length,
+    asset_ideas.push({ kind: K.kind, idea: K.label + ' — ' + (p.topics[0] || p.profile.business_type || 'your topic'), how: K.how, rds, pages_seen: hits.length, proven: true,
       basis: hits.length + ' page' + (hits.length === 1 ? '' : 's') + ' of this kind on ' + who.join(', ') + ' hold ' + rds + ' referring domain' + (rds === 1 ? '' : 's') + ' between them',
       examples: hits.map(h => ({ url: h.url, title: h.title, competitor: h.competitor, rds: h.rds })) });
   }
   asset_ideas.sort((a, b) => b.rds - a.rds); asset_ideas.splice(4);   // at most a handful, the best-evidenced first
+  // R2-E1 (contract 6): the monthly check ran and no competitor page proves a kind (their pages hold too few linking sites): at most 2 ideas from
+  // what the client sells, proven:false, rds 0, no examples, a basis that says no competitor page proves it yet. Never a page written for them.
+  if (!asset_ideas.length && p.due && p.due.assets && !p.free_only) asset_ideas.push(...LBD.ideas(p, 2));
   // ---- 5. what each won link did for its page (Search Console positions, control group of the site's other pages) ----
   const myQ = queries.filter(q => q.site_id === sid && q.page);
   const periods = [...new Set(myQ.map(q => String(q.period_end || '')))].filter(Boolean).sort();
@@ -602,9 +610,33 @@ for (const p of plans) {
   // never a "claim your profile" to-do
   const NO_TODO = new Set(['government', 'job_board', 'not_a_site', 'sells_links', 'low_authority', 'client_declined', 'page_gone', 'language', 'accreditation',
     'competitor', 'competitor_list', 'platform', 'your_platform', 'software', 'off_topic']);
+  // R2-E1: the only refusals a directory may carry: the competitor verdict, "only their homepage", "a directory", and the list-site
+  // "sponsorship / advertise" signal when the page shows a FREE route to get listed and no price next to a listing (the to-do says free only)
+  const DIR_OK = new Set(['competitor', 'homepage_only', 'listing']);
+  const PAYS_SIGNAL = /^sells posts or links: a list that charges companies to be on it/;
+  const dirOverride = (o, why, code) => {
+    if (code !== 'competitor' && OK.reasonCode(why) !== 'competitor') return null;
+    const stored = myOutreach.find(m => kOf(m) === kOf(o)) || {};
+    const ev = LBD.evidenceOf([jlq(o.checks_json, {}), jlq(stored.checks_json, {})], now); if (!ev) return null;
+    const reg = LK.regDomain(String(o.prospect_domain || '').toLowerCase().replace(/^www\./, ''));
+    if (!reg || rivalSet.has(reg) || paidBy.has(o.prospect_domain) || junkWhy(o.prospect_domain)) return null;
+    const rs = jlq(o.checks_json, {}).reasons; const list = (Array.isArray(rs) && rs.length ? rs : why.replace(/^the same website is left out: /, '').split(/;\s+/)).map(x => String(x || '').trim()).filter(Boolean);
+    if (!list.every(x => DIR_OK.has(OK.reasonCode(x)) || (ev.free && PAYS_SIGNAL.test(x)))) return null;
+    const t = OK.todoSteps('profile', { url: 'https://' + reg + '/', domain: reg, brand: brandText });
+    const linked = OK.gapCompetitors(prospectOf(o).detail || o.page_title || o.evidence);
+    const wd = String(ev.why).replace(/: a directory, not a competitor$/, '').slice(0, 200);
+    return again(o, { status: 'todo', reason_code: 'gap_listing', target_url: p.home, target_reason: 'a listing names the business: the homepage', anchor_hint: 'brand', anchor_text: brandText,
+      fit_reason: (t.text + ' A directory, not a competitor: ' + wd + '.' + (linked.length ? ' It already lists ' + linked.join(', ') + '.' : '')).slice(0, 600),
+      checks: { directory: ev, todo: { kind: 'profile', url: t.url, page: '', steps: t.steps, competitors: linked, why_directory: wd }, was: why.slice(0, 200) } });
+  };
   for (const o of finalRows()) {
     if (String(o.status || '') !== 'not_fit' || SKIP_TYPES.has(o.type) || IN_TALKS.has(String(prospectOf(o).status || ''))) continue;
     const why = String(o.fit_reason || ''); const code = String(o.reason_code || '') || OK.reasonCode(why);
+    // R2-E1 (contract 7, DIRECTORY OVERRIDE): a row the shared test calls a competitor becomes a listing to-do only with the page evidence of a
+    // directory (LBD.directory, read in section 2 this run or stored by an earlier one), and only when nothing else refuses it: never a declared,
+    // AI-named or ranking rival, a rival's own list, a link farm, a priced listing or any other refusal
+    const dirTodo = dirOverride(o, why, code);
+    if (dirTodo) { put(dirTodo); continue; }
     if (OK.SELLS_WHY_RE.test(why) || NO_TODO.has(code) || NO_TODO.has(OK.reasonCode(why)) || paidBy.has(o.prospect_domain)) continue;   // FX-E (R-3): the stored code or the verdict's own words
     // FX-E (review R-4): the link-farm / junk check runs on every row it converts (the farm sweep above covers open rows only), so a stored
     // refusal on a site our own ledger labels spam, scraper or farm never becomes a "create a free profile" to-do
