@@ -1258,13 +1258,26 @@ const BLI = (() => {
    * (at most 3 pages, each with 1-5 links; a page with no page to send value to is skipped).
    */
   // home_html: our own fetch of the home page ('' / absent: not read, so the home page suggests nothing)
+  // R3-9 (review of round 3): page_html { path: html | null } is our own fetch of the other source pages (Home Requests (BL) reads the top
+  // ranked pages too). EVERY source page we read skips the pages that sell its main content already links to, and a page we asked for and
+  // could not read suggests nothing (as the home page always did). Under links_min (3) suggestions, the page says plainly why there are fewer.
+  const fewerWhy = (n, already) => already > 0
+    ? 'This page already links to ' + already + ' of your pages that sell in its main text, so only ' + n + ' more ' + (n === 1 ? 'link is' : 'links are') + ' suggested.'
+    : 'Only ' + n + ' of your pages that sell ' + (n === 1 ? 'matches' : 'match') + ' what this page is about, so only ' + (n === 1 ? 'one link is' : n + ' links are') + ' suggested.';
   const build = (o) => {
     const x = o || {}; const ranked = rank(x.landing, x);
-    const homeBody = ranked.some(p => p.home) ? bodyLinks(x.home_html, x.domain, (ranked.find(p => p.home) || {}).url) : null;
+    // page_html[path]: the page's HTML, or null when we asked and it could not be read; a path we did not ask for is judged as before
+    const asked = (p) => !!x.page_html && typeof x.page_html === 'object' && Object.prototype.hasOwnProperty.call(x.page_html, p.path);
+    const htmlOf = (p) => p.home ? (x.home_html || (asked(p) ? x.page_html['/'] : '')) : (asked(p) ? x.page_html[p.path] : '');
     const suggestions = [];
     for (const p of ranked) { if (suggestions.length >= CFG.pages_max) break;
-      if (p.home && !homeBody) continue;
-      const links = suggest(p, p.home ? { ...x, skip: homeBody } : x); if (links.length) suggestions.push({ ...p, links }); }
+      const judged = p.home || asked(p);
+      const body = judged ? bodyLinks(htmlOf(p), x.domain, p.url) : null;
+      if (judged && !body) continue;
+      const links = suggest(p, body ? { ...x, skip: body } : x); if (!links.length) continue;
+      const row = { ...p, links };
+      if (links.length < CFG.links_min) { const already = body ? suggest(p, x).filter(l => body.has(pathOf(l.target))).length : 0; row.fewer_why = fewerWhy(links.length, already); }
+      suggestions.push(row); }
     return { at: S(x.now) || new Date().toISOString(), pages: ranked.filter(p => !p.home).slice(0, CFG.cache_pages_max).map(p => ({ path: p.path, url: p.url, domains: p.domains })), suggestions };
   };
   return { CFG, rank, suggest, build, anchorOf, sells, pathOf, bodyLinks };
@@ -1273,14 +1286,17 @@ const rowsOf = (name) => { try { return $(name).all().map(i => i.json).filter(x 
 const pagesAll = rowsOf('Load Pages (BL)');
 const now = new Date().toISOString();
 // our own fetch of each site's home page, paired with its request by position (the IF skipped it: no home page read)
-const homeOf = (() => { const m = new Map(); try { const req = $('Home Requests (BL)').all().map(i => i.json); const res = $('Fetch Home (BL)').all().map(i => i.json);
-  req.forEach((q, i) => { const r = res[i] || {}; const body = r.body ?? r.data; if (q && q.site_id && Number(r.statusCode) === 200 && typeof body === 'string') m.set(q.site_id, body); }); } catch (e) {} return m; })();
+// R3-9 (review of round 3): every source page read (the home page and the other top pages), by site and path
+const readOf = (() => { const m = new Map(); try { const req = $('Home Requests (BL)').all().map(i => i.json); const res = $('Fetch Home (BL)').all().map(i => i.json);
+  req.forEach((q, i) => { const r = res[i] || {}; const body = r.body ?? r.data; if (!q || !q.site_id || q.skip) return; const pages = m.get(q.site_id) || {};
+    pages[q.path || '/'] = Number(r.statusCode) === 200 && typeof body === 'string' ? body : null; m.set(q.site_id, pages); }); } catch (e) {} return m; })();   // null: asked, not read
+const homeOf = new Map([...readOf.entries()].filter(([, v]) => typeof v['/'] === 'string').map(([k, v]) => [k, v['/']]));
 const out = [];
 for (const s of rowsOf('Parse Backlinks')) {
   if (!s.site_id || !s.domain) continue;
   const pages = pagesAll.filter(p => String(p.site_id || '') === s.site_id && p.url);
   const r = BLI.build({ landing: s.landing || [], pages, domain: s.domain, canonical_host: s.canonical_host || s.domain, brands: [s.business_name, s.label, ...(s.brand_names || [])].filter(Boolean),
-    ladder_urls: (s.assets || []).map(a => a && a.url).filter(Boolean), now: s.checked_at || now, home_html: homeOf.get(s.site_id) || '' });
+    ladder_urls: (s.assets || []).map(a => a && a.url).filter(Boolean), now: s.checked_at || now, home_html: homeOf.get(s.site_id) || '', page_html: readOf.has(s.site_id) ? readOf.get(s.site_id) : undefined });   // no request made for the site: the pages are not judged as unread
   out.push({ json: { key: 'bl_pages:' + s.site_id, kind: 'bl_pages', site_id: s.site_id, value: JSON.stringify(r), updated_at: now } });
 }
 return out.length ? out : [{ json: { skip: true } }];

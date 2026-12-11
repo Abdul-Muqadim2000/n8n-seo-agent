@@ -202,12 +202,13 @@ module.exports = async (ctx) => {
     const only = await run6({ statusCode: 200, body: HOME_HTML }, HOME_LAND.filter(l => /^https?:\/\/(www\.)?linkworks-demo\.com\/?$/.test(l.to_url)));
     check('only home-page links (production today): the home page alone gets the card', (only.suggestions || []).length === 1 && only.suggestions[0].path === '/' && only.suggestions[0].domains === 4, J((only.suggestions || []).map(s => [s.path, s.domains])));
     // Home Requests (BL): one GET of the site's own home page, only when real links land on it
-    reset(); mock('Parse Backlinks', [{ json: PB({ landing: HOME_LAND }) }]);
-    const hr = (await run('Home Requests (BL)', [{ json: {} }])).map(x => x.json);
-    check('Home Requests (BL): one request for the site\'s own home page on its canonical host', hr.length === 1 && hr[0].site_id === SID && hr[0].url === W + '/', J(hr));
-    reset(); mock('Parse Backlinks', [{ json: PB({ landing: LAND.filter(l => !/\/$/.test(l.to_url)) }) }]);
+    // R3-9 (review of round 3): the top inner source pages are read too (each with its path), so every source page skips its own links
+    reset(); mock('Parse Backlinks', [{ json: PB({ landing: HOME_LAND }) }]); mock('Load Pages (BL)', INV.map(json => ({ json })));
+    const hr = (await run('Home Requests (BL)', [{ json: {} }])).map(x => x.json); const hHome = hr.filter(r => r.path === '/');
+    check('Home Requests (BL): one request for the site\'s own home page on its canonical host (plus its top inner source pages, each with its path)', hHome.length === 1 && hHome[0].site_id === SID && hHome[0].url === W + '/' && hr.every(r => r.site_id === SID && r.path && r.url.startsWith(W + '/')), J(hr));
+    reset(); mock('Parse Backlinks', [{ json: PB({ landing: LAND.filter(l => !/\/$/.test(l.to_url)) }) }]); mock('Load Pages (BL)', INV.map(json => ({ json })));
     const hr2 = (await run('Home Requests (BL)', [{ json: {} }])).map(x => x.json);
-    check('no real link lands on the home page: no request', hr2.length === 1 && hr2[0].skip === true, J(hr2));
+    check('no real link lands on the home page: no home request (the inner source pages are still read)', !hr2.some(r => r.path === '/') && hr2.some(r => r.path && r.path !== '/'), J(hr2));
     const B = wf('SEO_Agent_Backlink_Monitor.json'); const by = Object.fromEntries(B.nodes.map(n => [n.name, n])); const fh = by['Fetch Home (BL)'] || {};
     check('wiring: Home Requests (BL) -> Any Home (BL)? -> Fetch Home (BL) -> BL Internal Links (the IF\'s false branch skips the fetch); a free GET with the retry rule',
       next(B, 'Home Requests (BL)').includes('Any Home (BL)?') && next(B, 'Any Home (BL)?', 0).includes('Fetch Home (BL)') && next(B, 'Any Home (BL)?', 1).includes('BL Internal Links') && next(B, 'Fetch Home (BL)').includes('BL Internal Links')

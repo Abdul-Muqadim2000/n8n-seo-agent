@@ -21,9 +21,10 @@ for (const p of plans) {
   const farms = LK.footprints(mine, { domain: p.domain });   // a site our own link data shows is a farm is never paid for
   const junk = new Set(mine.filter(l => l.link_type === 'spam' || l.link_type === 'scraper').map(l => l.ref_domain));
   const gap = (((t.result || [])[0] || {}).items || []).map(it => { const vals = Object.entries(it.domain_intersection || {}); const f = (vals[0] || [])[1] || {};
-    return { domain: LK.refKey(String(f.target || '').replace(/^www\./, '')), rank: Number(f.rank) || 0, spam: Number(f.backlinks_spam_score) || 0, links_to: vals.map(([k]) => comps[Number(k) - 1]).filter(Boolean) }; })
+    const raw = String(f.target || '').toLowerCase().replace(/^www\./, '').replace(/\.$/, '');   // R3-10: the linking host itself (blog.example.com), for the page lookup's filter
+    return { domain: LK.refKey(raw), hosts: raw ? [raw] : [], rank: Number(f.rank) || 0, spam: Number(f.backlinks_spam_score) || 0, links_to: vals.map(([k]) => comps[Number(k) - 1]).filter(Boolean) }; })
     .filter(g => g.domain && g.spam < 30 && !BIG.test(g.domain) && !LK.isInfra(g.domain) && !LK.isWire(g.domain) && !linking.has(g.domain) && !farms.has(g.domain) && !junk.has(g.domain) && !LK.sameSite(g.domain, p.domain) && LBP.gapKeep(g))
     .sort((a, b) => (b.links_to.length - a.links_to.length) || (b.rank - a.rank));
-  for (const c of LBP.gapPagePlan(gap)) out.push({ json: { site_id: p.site_id, domain: p.domain, kind: 'gap_pages', competitor: c.competitor, domains: c.domains, endpoint: API + 'backlinks/backlinks/live', body: LBP.gapPageBody(c.competitor, c.domains) } });
+  for (const c of LBP.gapPagePlan(gap)) out.push({ json: { site_id: p.site_id, domain: p.domain, kind: 'gap_pages', competitor: c.competitor, domains: c.domains, endpoint: API + 'backlinks/backlinks/live', body: LBP.gapPageBody(c.competitor, c.domains, c.hosts) } });
 }
 return out.length ? out : [{ json: { skip: true } }];

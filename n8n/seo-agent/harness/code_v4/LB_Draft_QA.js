@@ -2526,7 +2526,34 @@ const LBB = (() => {
     if (r.links_us) return { status: 'linked', rel: S(r.rel || 'follow'), evidence: 'your profile links to your website (checked by us)', linked_now: was !== 'linked' };
     if (r.gone) return { status: was === 'linked' ? 'listed' : was, rel: '', evidence: 'the profile address answered ' + (r.status || 'nothing') + ': check that it is right', linked_now: false };
     return { status: was === 'linked' ? 'listed' : was, rel: '', evidence: 'we read your profile and found no link to your website: add your website address to it', linked_now: false }; };
-  return { profileProblems, PROFILE_STEP, usesProfile, needsProfile, PITCH_HELD, deadlineText, deadlineDate, expired, daysLeft, pressTopics, namedAt, AFTER_DAYS, recheck, phoneCountries, placeCountries };
+  // ---- R3-4 (review of round 3, 2026-12-12): the profile address a person typed is fetched by the engine, so it is refused BEFORE any
+  // request unless it is a public web address: no IP literal (v4, v6, decimal / hex forms), no localhost / private / link-local / .internal /
+  // .local / single-label host, no user name or password, no port other than 80 / 443. The app's safe-fetcher rules, parsed with a regex
+  // (the n8n Code sandbox has no URL constructor). '' = fine; else the plain "why" the listing shows, and nothing is fetched.
+  const urlWhy = (what) => 'we do not open this profile address: ' + what + '. Enter the public address of your profile on the platform, starting with https://';
+  const profileUrlProblem = (u) => { const s = S(u).trim();
+    const m = /^https?:\/\/([^\/?#]*)/i.exec(s); if (!m || /[\s\\]/.test(s)) return urlWhy('it is not a web address');
+    const auth = m[1];
+    if (auth.includes('@')) return urlWhy('it carries a user name or password');
+    if (/^\[/.test(auth) || (auth.match(/:/g) || []).length > 1) return urlWhy('it is a numeric (IP) address, not a website name');
+    const hp = /^([^:]*)(?::(\d*))?$/.exec(auth); if (!hp) return urlWhy('it is not a web address');
+    const host = S(hp[1]).toLowerCase().replace(/\.$/, ''); const port = S(hp[2]);
+    if (port && !['80', '443'].includes(String(Number(port)))) return urlWhy('it uses port ' + port + ', and only normal web addresses are read');
+    if (!host || /%/.test(host)) return urlWhy('it is not a web address');
+    const labels = host.split('.');
+    if (labels.every(l => /^(0x[0-9a-f]*|\d+)$/i.test(l))) return urlWhy('it is a numeric (IP) address, not a website name');
+    if (labels.length < 2 || /(^|\.)(localhost|local|internal|intranet|lan|home|corp|localdomain|home\.arpa|in-addr\.arpa|ip6\.arpa)$/.test(host)) return urlWhy('it points to a private or local address, not a public web page');
+    if (!labels.every(l => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(l)) || !/^(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/.test(labels[labels.length - 1])) return urlWhy('it is not a public web address');
+    return ''; };
+  // ---- R3-18 (review of round 3): a profile the person gave us is read once a month, not every run (also the fetch surface of R3-4). Due
+  // when we never read it, when it was marked listed / submitted after our last reading (the next run reads it), or 30+ days after that
+  // reading. `checked_at` is the row's last reading by us (the monthly checklist reads every marked profile too, and dates the row).
+  const RECHECK_DAYS = 30;
+  const recheckDue = (row, now) => { const o = row || {}; const t = (now instanceof Date ? now : new Date(now || Date.now())).getTime();
+    const chk = Date.parse(S(o.checked_at)); if (!Number.isFinite(chk)) return true;
+    if ([o.listed_at, o.submitted_at].map(x => Date.parse(S(x))).some(x => Number.isFinite(x) && x > chk)) return true;
+    return (t - chk) / 864e5 >= RECHECK_DAYS - 0.5; };
+  return { profileProblems, PROFILE_STEP, usesProfile, needsProfile, PITCH_HELD, deadlineText, deadlineDate, expired, daysLeft, pressTopics, namedAt, AFTER_DAYS, recheck, phoneCountries, placeCountries, profileUrlProblem, recheckDue, RECHECK_DAYS };
 })();
 const plans = $('LB Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 let inputs = [], outs = [];

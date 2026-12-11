@@ -2646,14 +2646,18 @@ const LBP = (() => {
     while (left.size && calls.length < GAP_PAGE_CALLS) {
       const tally = new Map(); for (const g of want) if (left.has(g.domain)) for (const c of g.links_to) tally.set(c, (tally.get(c) || 0) + 1);
       const top = [...tally.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))[0]; if (!top) break;
-      const doms = want.filter(g => left.has(g.domain) && g.links_to.includes(top[0])).map(g => g.domain);
-      for (const d of doms) left.delete(d); calls.push({ competitor: top[0], domains: doms });
+      const hit = want.filter(g => left.has(g.domain) && g.links_to.includes(top[0])); const doms = hit.map(g => g.domain);
+      for (const d of doms) left.delete(d); calls.push({ competitor: top[0], domains: doms, hosts: [...new Set(hit.flatMap(g => Array.isArray(g.hosts) ? g.hosts : []))] });
     }
     return calls;
   }
   // one DataForSEO request: the pages of those domains that link to the competitor (one per domain, the strongest first)
-  const gapPageBody = (competitor, domains) => [{ target: competitor, mode: 'one_per_domain', backlinks_status_type: 'live', include_subdomains: true,
-    filters: [['domain_from', 'in', domains.slice(0, GAP_PAGE_DOMAINS)], 'and', ['is_broken', '=', false]], order_by: ['domain_from_rank,desc'], limit: Math.min(100, Math.max(10, domains.length * 2)) }];
+  // R3-10 (review of round 3): domain_from is the linking HOST (www.example.com, blog.example.com), so the filter carries every host the gap
+  // read reported for those sites plus each site's bare and www. form; the answer is matched back by registrable domain (gapPagesOf). Same
+  // row cap as before (the cost cap): one page per site is all that is kept.
+  const fromHosts = (domains, hosts) => [...new Set([...domains.slice(0, GAP_PAGE_DOMAINS).flatMap(d => [low(d), 'www.' + low(d)]), ...(hosts || []).map(low)].filter(h => DOMAIN.test(h)))].slice(0, GAP_PAGE_DOMAINS * 3);
+  const gapPageBody = (competitor, domains, hosts) => [{ target: competitor, mode: 'one_per_domain', backlinks_status_type: 'live', include_subdomains: true,
+    filters: [['domain_from', 'in', fromHosts(domains, hosts)], 'and', ['is_broken', '=', false]], order_by: ['domain_from_rank,desc'], limit: Math.min(100, Math.max(10, domains.length * 2)) }];
   // the answers -> Map(gap domain -> { url, competitor, anchor, title })
   function gapPagesOf(pairs) {
     const m = new Map();
@@ -2664,7 +2668,7 @@ const LBP = (() => {
     }
     return m;
   }
-  return { onlyOf, onlyError, ownerName, ownerRe, ownerQueries, ownerMention, mentionJunk, mentionTarget, MENTION_FIT, GAP_MIN, GAP_MAX_COMPETITORS, GAP_PAGE_CALLS, GAP_PAGE_DOMAINS, gapKeep, gapCompetitors, gapPagePlan, gapPageBody, gapPagesOf, normD };
+  return { onlyOf, onlyError, ownerName, ownerRe, ownerQueries, ownerMention, mentionJunk, mentionTarget, MENTION_FIT, GAP_MIN, GAP_MAX_COMPETITORS, GAP_PAGE_CALLS, GAP_PAGE_DOMAINS, gapKeep, gapCompetitors, gapPagePlan, gapPageBody, gapPagesOf, normD, fromHosts };
 })();
 // ---- R3-P1 (backlinks round 3, 2026-12-11, spec items 2 and 4): Link Builder-only rules for lost links and dead-link pitches. Inlined into
 // LB Assemble only (never into the main workflow: contract 5). It wraps the outreach kit's OK.pickTarget, which it never changes.
@@ -2846,7 +2850,34 @@ const LBB = (() => {
     if (r.links_us) return { status: 'linked', rel: S(r.rel || 'follow'), evidence: 'your profile links to your website (checked by us)', linked_now: was !== 'linked' };
     if (r.gone) return { status: was === 'linked' ? 'listed' : was, rel: '', evidence: 'the profile address answered ' + (r.status || 'nothing') + ': check that it is right', linked_now: false };
     return { status: was === 'linked' ? 'listed' : was, rel: '', evidence: 'we read your profile and found no link to your website: add your website address to it', linked_now: false }; };
-  return { profileProblems, PROFILE_STEP, usesProfile, needsProfile, PITCH_HELD, deadlineText, deadlineDate, expired, daysLeft, pressTopics, namedAt, AFTER_DAYS, recheck, phoneCountries, placeCountries };
+  // ---- R3-4 (review of round 3, 2026-12-12): the profile address a person typed is fetched by the engine, so it is refused BEFORE any
+  // request unless it is a public web address: no IP literal (v4, v6, decimal / hex forms), no localhost / private / link-local / .internal /
+  // .local / single-label host, no user name or password, no port other than 80 / 443. The app's safe-fetcher rules, parsed with a regex
+  // (the n8n Code sandbox has no URL constructor). '' = fine; else the plain "why" the listing shows, and nothing is fetched.
+  const urlWhy = (what) => 'we do not open this profile address: ' + what + '. Enter the public address of your profile on the platform, starting with https://';
+  const profileUrlProblem = (u) => { const s = S(u).trim();
+    const m = /^https?:\/\/([^\/?#]*)/i.exec(s); if (!m || /[\s\\]/.test(s)) return urlWhy('it is not a web address');
+    const auth = m[1];
+    if (auth.includes('@')) return urlWhy('it carries a user name or password');
+    if (/^\[/.test(auth) || (auth.match(/:/g) || []).length > 1) return urlWhy('it is a numeric (IP) address, not a website name');
+    const hp = /^([^:]*)(?::(\d*))?$/.exec(auth); if (!hp) return urlWhy('it is not a web address');
+    const host = S(hp[1]).toLowerCase().replace(/\.$/, ''); const port = S(hp[2]);
+    if (port && !['80', '443'].includes(String(Number(port)))) return urlWhy('it uses port ' + port + ', and only normal web addresses are read');
+    if (!host || /%/.test(host)) return urlWhy('it is not a web address');
+    const labels = host.split('.');
+    if (labels.every(l => /^(0x[0-9a-f]*|\d+)$/i.test(l))) return urlWhy('it is a numeric (IP) address, not a website name');
+    if (labels.length < 2 || /(^|\.)(localhost|local|internal|intranet|lan|home|corp|localdomain|home\.arpa|in-addr\.arpa|ip6\.arpa)$/.test(host)) return urlWhy('it points to a private or local address, not a public web page');
+    if (!labels.every(l => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(l)) || !/^(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/.test(labels[labels.length - 1])) return urlWhy('it is not a public web address');
+    return ''; };
+  // ---- R3-18 (review of round 3): a profile the person gave us is read once a month, not every run (also the fetch surface of R3-4). Due
+  // when we never read it, when it was marked listed / submitted after our last reading (the next run reads it), or 30+ days after that
+  // reading. `checked_at` is the row's last reading by us (the monthly checklist reads every marked profile too, and dates the row).
+  const RECHECK_DAYS = 30;
+  const recheckDue = (row, now) => { const o = row || {}; const t = (now instanceof Date ? now : new Date(now || Date.now())).getTime();
+    const chk = Date.parse(S(o.checked_at)); if (!Number.isFinite(chk)) return true;
+    if ([o.listed_at, o.submitted_at].map(x => Date.parse(S(x))).some(x => Number.isFinite(x) && x > chk)) return true;
+    return (t - chk) / 864e5 >= RECHECK_DAYS - 0.5; };
+  return { profileProblems, PROFILE_STEP, usesProfile, needsProfile, PITCH_HELD, deadlineText, deadlineDate, expired, daysLeft, pressTopics, namedAt, AFTER_DAYS, recheck, phoneCountries, placeCountries, profileUrlProblem, recheckDue, RECHECK_DAYS };
 })();
 // ---- the "links you can add yourself" checklist (v4.13, LINK_BUILDER_SPEC.md §4; inlined by the build) ----
 // Research 2026-10-10 (fetched profiles, platform docs): most big directories block automated checks (G2 DataDome, Capterra, Clutch, TrustRadius,
@@ -3385,6 +3416,7 @@ const plans = $('LB Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 const rows = (n) => { try { return $(n).all().map(i => i.json).filter(r => r && typeof r === 'object' && Object.keys(r).length && !r.error && !r.skip); } catch (e) { return []; } };
 const pair = (a, b) => { try { const R = $(a).all().map(i => i.json); const S = $(b).all().map(i => i.json || {}); return R.map((r, i) => ({ r, x: S[i] || {} })).filter(o => !o.r.skip); } catch (e) { return []; } };
 const prospects = rows('Load Link Prospects'), outreach = rows('Load Link Outreach'), listingRows = rows('Load Listings'), ledger = rows('Load Backlinks'), impacts = rows('Load Link Impact'), queries = rows('Load Query History');
+const dataReports = rows('Load Data Reports (LB)');   // R3-6: the published link assets (a pitch of one keeps its address before the sitemap read)
 const contentLog = rows('Load Content Log');   // G12: the dates pages went live, for the page-change test of section 5b
 const sources = pair('LB Source Requests', 'Fetch LB Sources'), pagesRead = pair('LB Page Requests', 'Fetch LB Pages'), second = pair('LB Second Requests', 'Fetch LB Second');
 const dfs = pair('LB DFS Requests', 'Run LB DFS Answers');   // L6: the competitors' most-linked pages (kind `pages`); the broken-link answers are read in LB Page Requests
@@ -3595,11 +3627,19 @@ for (const p of plans) {
       const pg = (p.pages || []).find(x => x.url === mt.url) || { url: mt.url, title: mt.title }; const a = OK.anchorText('brand', pg, brandText, p.domain);
       o.target_url = mt.url; o.target_reason = mt.reason; o.anchor_hint = a.kind; o.anchor_text = a.text; o.checks.mention_fit = mt.fit; }
     // R3-P2 (contract 9): the page of ours the person chose, when it is one of our pages
-    if (r.only && only && only.target_url) { const pg = (p.pages || []).find(x => pathKey(x.url) === pathKey(only.target_url));
+    // R3-6 (review of round 3): a published data report / free tool is usually in no inventory until the weekly sitemap read; its address is
+    // kept when it is on this site's own host (www or not) AND is the published_url of this site's seo_data_reports row, or answered 200 in
+    // this run's own reading. Anything else falls back to the page picked above.
+    const assetPage = (u) => { if (!/^https?:\/\//i.test(String(u || '')) || !LK.sameSite(LK.hostOf(u), p.domain)) return null;
+      const rep = dataReports.find(x => x.site_id === sid && String(x.published_url || '').trim() && pathKey(x.published_url) === pathKey(u));
+      const read = !rep && [...pagesRead, ...second].some(o => o.r.site_id === sid && pathKey(o.r.url) === pathKey(u) && statusOf(o.x) === 200);
+      return rep ? { url: String(rep.published_url).trim(), title: String(rep.title || '').slice(0, 160), kind: 'asset' } : read ? { url: String(u).trim(), title: '', kind: 'asset' } : null; };
+    if (r.only && only && only.target_url) { const pg = (p.pages || []).find(x => pathKey(x.url) === pathKey(only.target_url)) || assetPage(only.target_url);
       if (pg) { const a = OK.anchorText(o.anchor_hint && o.anchor_hint !== 'as before' ? o.anchor_hint : 'brand', pg, brandText, p.domain); o.target_url = pg.url; o.target_reason = 'the page you chose'; o.anchor_hint = a.kind; o.anchor_text = a.text; tg.hold = ''; } }
     // CR17-E (195): the topic floor for "link to our page" pitches is 40% of the site's topics or one of its services (a list page asks
     // "add us", so it keeps no floor); a dead-link pitch keeps 15%
-    const floor = r.type === 'broken' ? 0.15 : (OK.TOPIC_FLOOR_TYPES.has(r.type) && !(r.type === 'ai_source' && OK.isRoundup({ title: o.page_title, url: r.url }))) ? OK.TOPIC_FLOOR : 0;
+    // R3-17 (review of round 3): a data report / free tool pitch needs the off-topic floor (25%) like the other kinds of pitch
+    const floor = r.type === 'broken' ? 0.15 : ['data_report', 'tool'].includes(r.type) ? OK.OFF_TOPIC : (OK.TOPIC_FLOOR_TYPES.has(r.type) && !(r.type === 'ai_source' && OK.isRoundup({ title: o.page_title, url: r.url }))) ? OK.TOPIC_FLOOR : 0;
     if (!blocked && t && floor && siteFit < floor) reasons.push('off topic for you (' + Math.round(siteFit * 100) + '% match with your topics and services, ' + Math.round(floor * 100) + '% needed)');
     if (isNew) o.score = Math.round(100 * (LIKELY[r.type] || 0.3) * (0.4 + 0.6 * Math.min(1, o.fit + 0.2)) * (r.rank ? Math.min(1.2, 0.6 + Number(r.rank) / 600) : 1));
     else if (airOn && r.type === 'ai_source' && String(stored.origin || '') === 'ai_rank') { const pAir = Math.min(0.95, Math.max(0.01, (Number(stored.score) || 0) / 100));   // AIR P6: AI ranking's probability, not the flat 0.35
@@ -3766,10 +3806,15 @@ for (const p of plans) {
     return { listed_at, linked_at, named_before: named_before === '' || named_before == null ? null : Number(named_before), named_before_at, named_after: named_after === '' || named_after == null ? null : Number(named_after), named_after_at }; };
   if (!p.due.listings) {   // not the monthly checklist: only the profiles the person gave us, read again
     for (const old of listingRows.filter(y => y.site_id === sid && ['listed', 'submitted', 'linked'].includes(String(y.status || '')))) {
-      const rc = recheckOf(old.listing_id); if (!rc) continue;
+      // R3-4 (review of round 3): an address that is not a public web address was never requested (LB Page Requests); the row says why
+      // (written once: the status and our last reading stay as they were)
+      const badUrl = /^https?:\/\//i.test(String(old.profile_url || '')) ? LBB.profileUrlProblem(old.profile_url) : '';
+      if (badUrl) { if (!String(old.why || '').startsWith(badUrl)) listing_rows.push({ ...Object.fromEntries(Object.entries(old).filter(([k]) => !['id', 'createdAt', 'updatedAt'].includes(k))), site_id: sid, domain: p.domain,
+        why: (badUrl + ' · ' + String(old.why || '').replace(/^we do not open this profile address[^·]* · /, '')).slice(0, 1000) }); continue; }
+      const rc = recheckOf(old.listing_id); if (!rc) continue;   // R3-18: not due this run (read once a month): the row stays as it is
       const r = LBB.recheck(old, rc); const status = r.status || String(old.status || '');
       listing_rows.push({ ...Object.fromEntries(Object.entries(old).filter(([k]) => !['id', 'createdAt', 'updatedAt'].includes(k))), site_id: sid, domain: p.domain, status, rel: status === 'linked' ? (r.rel || old.rel || '') : (old.rel || ''),
-        why: (r.evidence + ' · ' + String(old.why || '').replace(/^(your profile links to your website \(checked by us\)|we read your profile and found no link[^·]*|the platform blocks automatic checks[^·]*|the profile address answered[^·]*) · /, '')).slice(0, 1000),
+        why: (r.evidence + ' · ' + String(old.why || '').replace(/^(your profile links to your website \(checked by us\)|we read your profile and found no link[^·]*|the platform blocks automatic checks[^·]*|the profile address answered[^·]*|we do not open this profile address[^·]*) · /, '')).slice(0, 1000),
         checked_at: iso, ...brandTrack(old, status) });
     }
   }
@@ -3814,6 +3859,9 @@ for (const p of plans) {
         status = old.status; profile_url = profile_url || old.profile_url || '';
         evidence = old.status + ' (checked ' + String(old.checked_at || '').slice(0, 10) + ')' + (blocked_now ? ' · the platform blocks checks now' : ' · nothing new could be read this week'); }
       if (['submitted', 'ignored'].includes(old.status) && !['linked', 'listed'].includes(status)) { status = old.status; }
+      // R3-4: the person's profile address is not a public web address: it was not read, and the row says why
+      const badUrl = ['listed', 'submitted', 'linked'].includes(String(old.status || '')) && /^https?:\/\//i.test(String(old.profile_url || '')) ? LBB.profileUrlProblem(old.profile_url) : '';
+      if (badUrl && status !== 'linked') evidence = badUrl;
       // BL-B (2026-12-10, P2-9): "unknown" is never silent. Production: 33 of 36 listing rows unknown with an empty note, listings_missing 0 in
       // every report, so nobody was ever asked to list anywhere. An unknown listing is a "check and claim" to-do: the address to open (the
       // profile a search found, our guessed profile address, else the platform's own sign-up page) and a note in plain words.

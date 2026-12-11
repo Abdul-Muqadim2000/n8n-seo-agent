@@ -82,7 +82,7 @@ module.exports = async (ctx) => {
     reset(); const SN = 'R3P5-2 (item 11) "I\'m listed" with a profile address: read every run, linked with its rel, AI Named share before / after'; begin(SN); const check = mkCheck(SN);
     const { LBB } = kits(); check('LBB kit present', !!LBB, 'no LBB'); if (!LBB) return;
     // page requests: a listed GitHub row with its repository address is queued on a week with no monthly checklist
-    const gh = LRow({ listing_id: 'github', name: 'GitHub repository', profile_url: 'https://github.com/devaicon/open-edx-tools', status: 'listed', listed_at: daysAgo(36), rel: 'nofollow' });
+    const gh = LRow({ listing_id: 'github', name: 'GitHub repository', profile_url: 'https://github.com/devaicon/open-edx-tools', status: 'listed', listed_at: daysAgo(36), checked_at: daysAgo(31), rel: 'nofollow' });   // R3-18: read a month ago, due again
     const sub = LRow({ listing_id: 'substack', name: 'Substack', profile_url: '', status: 'listed' });
     mock('LB Plan', [{ json: plan() }]); mock('Load Listings', items([gh, sub]));
     for (const n of ['Load Link Prospects', 'Load Link Outreach', 'Load Backlinks', 'LB Source Requests', 'Fetch LB Sources', 'LB DFS Requests', 'Run LB DFS']) mock(n, items([]));
