@@ -22,6 +22,8 @@ export interface DraftInput {
   pageTitle?: string;
   evidence?: string;
   deadAnchor?: string;
+  /** R2-10: the headings of their page the qualification read (capped), so a quote from the body of the page is theirs */
+  heads?: string[];
   deadUrl?: string;
 }
 export interface DraftContext {
@@ -269,8 +271,10 @@ export function draftGate(d: DraftInput, ctx: DraftContext): DraftVerdict {
   // 8. words we never use (BL-A, P2-3: a quotation from their page and the site's own names are not tells; the competitor line of the facts is not ours)
   // R2-APP (R-12): the site's own names are the services list (ownText) and the facts' "What it sells:" line, not free text
   const sells = s(ctx.facts).split('\n').filter((l) => /^what it sells\b/i.test(l.trim())).join(' ');
-  const own = ` ${normW(`${sells} ${s(ctx.ownText)}`)} `;
-  const page = ` ${normW([d.pageTitle, d.evidence, d.deadAnchor, s(d.deadUrl).replace(/[/_.-]+/g, ' ')].map(s).join(' | '))} `;
+  // R2-6: the business name (the brand, and the name part of the Business line) is ours; its description is not
+  const bizName = s((s(ctx.facts).split('\n').map((l) => l.trim().match(/^business:\s*([^(,\n]+)/i)).find(Boolean) ?? [])[1]);
+  const own = ` ${normW(`${sells} ${s(ctx.ownText)} ${s(ctx.brand)} ${bizName}`)} `;
+  const page = ` ${normW([d.pageTitle, d.evidence, d.deadAnchor, s(d.deadUrl).replace(/[/_.-]+/g, ' '), (d.heads ?? []).slice(0, 12).join(' | ')].map(s).join(' | '))} `;
   for (const st of steps) for (const [re, why] of BANNED) {
     if (QUOTABLE.has(why) ? tells(st.body, re, own, page) || tells(st.subject, re, own, page) : re.test(st.body) || re.test(st.subject)) add(`uses ${why}`);
   }

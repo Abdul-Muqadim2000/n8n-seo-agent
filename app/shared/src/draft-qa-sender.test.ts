@@ -81,6 +81,17 @@ describe('no false AI tells (P2-3)', () => {
     const onPage = [{ subject: 'A worked example', body: 'Hello, your page says "ranked #1 on ChatGPT" and our page adds a worked example: https://www.techand.ai/ Would it help your readers? Sara Khan, Tech&' }];
     expect(draftGate({ ...them, pageTitle: 'Ranked #1 on ChatGPT', evidence: '', steps: onPage }, ctx).held.join(' ')).not.toMatch(/rank|how we found/);
   });
+  it('R2-6: the business name is our own name, even when it holds a rule word', () => {
+    const b = steps('Sara Khan, AI Search Labs', 'We are a small team. ');
+    expect(draftGate({ ...them, steps: b }, { ...ctx, brand: 'AI Search Labs', brandKnown: true, facts: 'Business: AI Search Labs (aisearchlabs.example), a studio' }).held.join(' ')).not.toMatch(/how we found them|talk of rankings/);
+    const c = steps('Sara Khan, Rank Media', 'We are a small team. ');
+    expect(draftGate({ ...them, steps: c }, { ...ctx, facts: 'Business: Rank Media, a studio' }).held.join(' ')).not.toMatch(/talk of rankings/);
+  });
+  it('R2-10: a quote from a heading of their page is theirs', () => {
+    const q = [{ subject: 'A worked example', body: 'Hello, your page says "ranked #1 on ChatGPT" and our page adds a worked example: https://www.techand.ai/ Would it help your readers? Sara Khan, Tech&' }];
+    expect(draftGate({ ...them, pageTitle: 'Support tools', evidence: '', heads: ['Why we are ranked #1 on ChatGPT'], steps: q }, ctx).held.join(' ')).not.toMatch(/rank|how we found/);
+    expect(draftGate({ ...them, pageTitle: 'Support tools', evidence: '', heads: [], steps: q }, ctx).held.join(' ')).toMatch(/rank|how we found/);
+  });
   it('keeps the rule otherwise', () => {
     const tell = steps('Sara Khan, Tech&', 'We found you in ChatGPT answers. ');
     expect(draftGate({ ...them, steps: tell }, { ...ctx, ownText: 'Copilot Studio' }).held.join(' ')).toMatch(/how we found them/);

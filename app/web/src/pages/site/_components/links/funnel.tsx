@@ -21,7 +21,7 @@ export function Funnel({ d }: { d: LinkBuildingData }) {
   const rows: Row[] = [{ key: 'all', label: 'All opportunities', counts: f.total, bold: true }, ...f.byType.map((t) => ({ key: t.type, label: typeLabel(t.type), counts: t.counts }))];
   const cols: Column<Row>[] = [
     { key: 'type', header: 'Opportunity', cell: (r) => <span className={r.bold ? 'font-medium text-ink' : 'text-ink'}>{r.label}</span> },
-    ...FUNNEL_STAGES.map((st): Column<Row> => ({ key: st, header: FUNNEL_LABEL[st], align: 'right', sortValue: (r) => r.counts[st], cell: (r) => (st === 'live' && f.liveChecked === false ? <span className="text-ink-3">not checked</span> : <span className={`tabular ${r.bold ? 'font-medium' : ''}`}>{r.counts[st]}</span>) })),
+    ...FUNNEL_STAGES.map((st): Column<Row> => ({ key: st, header: FUNNEL_LABEL[st], align: 'right', sortValue: (r) => r.counts[st], cell: (r) => (st === 'live' && f.liveChecked === false ? (r.counts.live > 0 ? <span className="tabular">{r.counts.live} <span className="text-xs text-ink-3">(ledger not read)</span></span> : <span className="text-ink-3">not checked</span>) : <span className={`tabular ${r.bold ? 'font-medium' : ''}`}>{r.counts[st]}</span>) })),
   ];
   return (
     <section id="funnel" className="scroll-mt-20">

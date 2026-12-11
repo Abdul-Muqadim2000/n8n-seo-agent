@@ -5195,6 +5195,7 @@ await guard('BL-A draft gate sender slot and false tells', async () => {
     ['tell', job(5, 'tell.example'), body('{{sender}}, Tech&', 'We found you in ChatGPT answers. ')],
     ['copilot', job(6, 'copilot.example'), body('{{sender}}, Tech&', 'Copilot told us about your page. ')],
     ['rank', job(7, 'rank.example'), body('{{sender}}, Tech&', 'It will help you rank higher. ')],
+    ['headquote', { ...job(10, 'headquote.example'), heads: ['Why we are ranked #1 on ChatGPT'] }, body('{{sender}}, Tech&', 'Your page says "ranked #1 on ChatGPT". ')],   // R2-10
     ['fakequote', job(8, 'fakequote.example'), body('{{sender}}, Tech&', 'We are "ranked #1 on ChatGPT" for CRM. ')],   // R2-APP R-12: a quote that is not on their page is ours
   ];
   mock('LB Plan', [{ json: plan }]);
@@ -5211,6 +5212,16 @@ await guard('BL-A draft gate sender slot and false tells', async () => {
   check('a real tell (found you in ChatGPT) is still held', V('tell').ok === false && /how we found them/.test(why('tell')), why('tell'));
   check('"Copilot told us" is held although the site sells Copilot Studio', V('copilot').ok === false && /how we found them/.test(why('copilot')), why('copilot'));
   check('talk of rankings outside a quotation is still held', V('rank').ok === false && /talk of rankings/.test(why('rank')), why('rank'));
+  check('R2-10: a quote from a heading of their page is exempt', V('headquote').ok === true, why('headquote'));
+  {   // R2-6: a business whose name holds a rule word ("AI Search Labs") is not held for signing with its own name
+    const bj = job(11, 'brandword.example');
+    const bb = 'Hello,\n\nYour comparison of the best customer support software in the UAE says that "3CX supports integration with CRM systems". AI Search Labs is a Dubai studio. Our homepage is here: ' + HOME + '\n\nWould it make sense to mention us?\n\n{{sender}}, AI Search Labs';
+    mock('LB Plan', [{ json: { ...plan, brand: 'AI Search Labs' } }]);
+    mock('LB Writer Input', [{ json: { site_id: SITE, domain: D, business: 'AI Search Labs', facts: 'Business: AI Search Labs (techand.ai), a studio\nWhat it sells: CRM', signer: '{{sender}}, AI Search Labs', home: HOME, jobs: [bj] } }]);
+    mock('Outreach Sequence Writer', [{ json: { output: { sequences: [{ n: 11, steps: [{ step: 0, subject: 'CRM integration in your UAE comparison', body: bb }] }], skip: [] } } }]);
+    const Q2 = (await run('LB Draft QA', [{ json: {} }]))[0].json; const v2 = Q2.verdicts[0] || {};
+    check('R2-6: a brand holding a rule word ("AI Search Labs") is its own name, not a tell', !/how we found them|talk of rankings/.test((v2.held || []).join(' | ')), (v2.held || []).join(' | '));
+  }
   check('R-12: a quotation that is not on their page is not exempt', V('fakequote').ok === false && /talk of rankings|how we found them/.test(why('fakequote')), why('fakequote'));
 });
 
