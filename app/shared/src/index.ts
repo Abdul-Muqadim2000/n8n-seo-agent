@@ -95,3 +95,4 @@ export * from './rec-family';   // CR26-W (client report 2026-11-26, I3): recomm
 export * from './page-update';   // CR26 (client report 2026-11-26): a page run that improves a live page is a new version of it ("New version of <path>")
 export * from './redirect-plan';   // TR28-F H17 (tester report 2026-11-28): one redirect plan per website, checked for loops and chains
 export * from './report-since';   // LT-TR-F2 / F1 (launch test 2026-12-01): a stored report's alerts and steps read against the newest page reading
+export * from './lost-links';   // R3-P1 (backlinks round 3, 2026-12-11, item 2): a reason and one action per Lost row; one "Redirects to add" list (reclaim + Wayback)

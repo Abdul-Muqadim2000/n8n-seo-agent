@@ -25,6 +25,8 @@ export interface DraftInput {
   /** R2-10: the headings of their page the qualification read (capped), so a quote from the body of the page is theirs */
   heads?: string[];
   deadUrl?: string;
+  /** R3-P1: the pitch's angle (`broken` = a dead link on their page, also on a resource / gap page); a dead-link pitch must name the dead link */
+  angle?: string;
 }
 export interface DraftContext {
   /** our website's bare domain */
@@ -87,7 +89,7 @@ export function onlySenderHeld(fitReason: string): boolean {
 }
 /** BL-A (P2-2): the engine's holds no edit of the text can clear (who the recipient is: a competitor, a directory, a government site, a
  *  homepage only, an accredited list, a host nobody edits). A held row with one of these never goes out, edited or not. */
-const UNEDITABLE = /^(a competing|a competitor|a directory|the platform you|a software maker|a platform page|a job|a government site|government site|only their homepage|a list of accredited|a mailbox provider|a contact \/ company database|infrastructure|an automatically generated statistics page)/i;
+const UNEDITABLE = /^(a dead-link pitch with no dead link|a competing|a competitor|a directory|the platform you|a software maker|a platform page|a job|a government site|government site|only their homepage|a list of accredited|a mailbox provider|a contact \/ company database|infrastructure|an automatically generated statistics page)/i;
 export function uneditableHolds(fitReason: string): string[] {
   const m = String(fitReason ?? '').match(/^held for your edit: (.*)$/s);
   return m ? m[1]!.split(/;\s*/).map((x) => x.trim()).filter((x) => UNEDITABLE.test(x)) : [];
@@ -188,6 +190,24 @@ export function quotesThem(body: string, candidates: string[]): string {
   return '';
 }
 
+// R3-P1 (round 3, spec item 4; the engine's twin _draft_qa.js is the same): a dead-link pitch names the dead link in its first e-mail, by its
+// link text or by its address (the path, or host + path; written without https:// it is no second link). A generic link text does not count.
+const GENERIC_ANCHOR: ReadonlySet<string> = new Set(['here', 'click here', 'this', 'link', 'this link', 'read more', 'more', 'learn more', 'website', 'source', 'this page', 'page']);
+export function deadNamed(text: string, dead: { url?: string; anchor?: string }): boolean {
+  const t = ` ${normW(text)} `;
+  const low = s(text).toLowerCase();
+  const a = normW(s(dead.anchor));
+  if (a.length >= 4 && !GENERIC_ANCHOR.has(a) && t.includes(` ${a} `)) return true;
+  const u = s(dead.url).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  const path = u.replace(/^[^/]+/, '');
+  return (path.length >= 4 && low.includes(path)) || (!!u && low.includes(u));
+}
+const deadLabel = (dead: { url?: string; anchor?: string }): string => {
+  const a = normW(s(dead.anchor));
+  if (a.length >= 4 && !GENERIC_ANCHOR.has(a)) return `"${s(dead.anchor).trim().slice(0, 60)}"`;
+  return s(dead.url).replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/[?#].*$/, '').slice(0, 80) || 'the dead link';
+};
+
 /** Every check an outreach e-mail passes before it is sent. `held` is empty when it may go out. */
 export function draftGate(d: DraftInput, ctx: DraftContext): DraftVerdict {
   const held: string[] = [];
@@ -257,6 +277,12 @@ export function draftGate(d: DraftInput, ctx: DraftContext): DraftVerdict {
   if (s(d.evidence).trim() || s(d.pageTitle).trim()) {
     const cands = [d.pageTitle, d.evidence, d.deadAnchor, s(d.deadUrl).replace(/[/_.-]+/g, ' ')].map(s).filter(Boolean);
     if (!quotesThem(`${steps[0]!.body} ${steps[0]!.subject}`, cands)) add('the first e-mail quotes nothing that is on their page');
+  }
+  // 6b. R3-P1: a dead-link pitch names the dead link (its text or its address) in the first e-mail
+  if (type === 'broken' || s(d.angle) === 'broken') {
+    const dd = { url: s(d.deadUrl), anchor: s(d.deadAnchor) };
+    if (!dd.url.trim() && !dd.anchor.trim()) add('a dead-link pitch with no dead link on file: there is nothing to point them to');
+    else if (!deadNamed(`${steps[0]!.subject}\n${steps[0]!.body}`, dd)) add(`the first e-mail does not name the dead link on their page (${deadLabel(dd)})`);
   }
   // 7. length, subject, one clear ask
   const w0 = wordCount(steps[0]!.body);

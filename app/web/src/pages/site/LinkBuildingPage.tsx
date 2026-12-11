@@ -259,7 +259,7 @@ function LinkBuilding({ d, onRun }: { d: LinkBuildingData; onRun?: () => void })
       <Replies d={d} />
       <DoItYourself d={d} />
       <Listings d={d} />
-      <Redirects d={d} />
+      <Redirects items={d.redirects} />
       <Impact d={d} />
       <LinkSettingsCard d={d} onRun={onRun} />
     </Stagger>
