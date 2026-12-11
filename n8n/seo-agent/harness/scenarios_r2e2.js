@@ -2,6 +2,7 @@
 //   R2M-1 contract 5 HEADROOM: the main workflow inlines the link kit (17 nodes) and the outreach kit (1 node) without whole-line comments;
 //        the inlined copy parses to the SAME syntax tree as the kit file (acorn), exposes the same keys and gives the same answers on a
 //        battery of inputs; the main workflow is at least 150 KB under the 15,500,000-byte build guard; other workflows keep the kit as written
+//   R2M-5 (R2-5): only rows the check can read are counted; refused pages said by cause, with a back-off; checked_at = last attempt
 //   R2M-2 ROLLING VERIFICATION: every real row with a page address is read at least every 4 weeks (light runs too), oldest reading first,
 //        won / best still every week, junk never; the two-miss rule unchanged; overdue rows counted
 //   R2M-3 URL-LESS ROWS: rows with no page address (carried or not, any source) are looked up by value through our own web search, junk
@@ -143,6 +144,52 @@ module.exports = async (ctx) => {
     mock('Parse Backlinks', [{ json: R }]); mock('Prospect Rows', [{ json: { skip: true } }]);
     const h = (await run('BL Report', store['Parse Backlinks']))[0].json.html || '';
     check('report: every other real link at least every 4 weeks; the overdue one is said', /at least every 4 weeks/.test(h) && /1 real link\(s\) have not been read on their page for more than 4 weeks/.test(h), (h.match(/[^.]*at least every[^.]*/) || [''])[0]);
+  });
+
+  // ---------------- R2M-5 (R2-5, round 2 review) ----------------
+  await guard('R2M-5 readable rows only, blocked back-off', async () => {
+    reset(); const SN = 'R2M-5 (R2-5) only rows the check can read are counted; a refused page is said by its cause and backs off, never taking the oldest due slots'; begin(SN); const check = mkCheck(SN);
+    // Verify Requests: 150 blocked rows (never answered, so no verified_at) and 10 readable rows read 30 days ago, light run
+    const blk = (ref, x = {}) => E(ref, { status: 'live', verify: 'blocked', verified_at: '', seo_value: 10, link_type: '', ...x });
+    const rdb = (ref, d) => E(ref, { status: 'live', verify: 'found', verified_at: old(d), checked_at: old(d), seo_value: 10, link_type: '' });
+    const blocked = Array.from({ length: 150 }, (_, i) => blk('blk' + i + '.ae'));
+    const readable = Array.from({ length: 10 }, (_, i) => rdb('ok' + i + '.ae', 30 + i));
+    const vr = await verifyPlan([...blocked, ...readable], 'light');
+    const okIdx = vr.map((x, i) => /^ok\d/.test(x.ref_domain) ? i : -1).filter(i => i >= 0), blkIdx = vr.map((x, i) => /^blk\d/.test(x.ref_domain) ? i : -1).filter(i => i >= 0);
+    console.log('   light plan (150 blocked + 10 readable) ->', vr.length, 'pages; readable at', okIdx.slice(0, 3).join(','), '...; first blocked at', blkIdx[0]);
+    check('every readable due row is read, before any blocked row', okIdx.length === 10 && blkIdx.length && Math.max(...okIdx) < Math.min(...blkIdx) && vr.filter(x => /^ok\d/.test(x.ref_domain)).every(x => x.why === 'due'), J({ ok: okIdx, firstBlk: blkIdx[0] }));
+    check('a blocked row never tried by the back-off rule is tried once, marked due_blocked', vr.filter(x => /^blk\d/.test(x.ref_domain)).every(x => x.why === 'due_blocked'), J(vr.slice(10, 13).map(x => x.why)));
+    const vr2 = await verifyPlan([blk('tried20.ae', { checked_at: old(20) }), blk('tried60.ae', { checked_at: old(60) }), blk('js40.ae', { verify: 'js', checked_at: old(40) }),
+      E('err30.ae', { status: 'live', verify: 'error', verified_at: old(70), checked_at: old(30), seo_value: 10, link_type: '' }),
+      E('err10.ae', { status: 'live', verify: 'error', verified_at: old(70), checked_at: old(10), seo_value: 10, link_type: '' })], 'light');
+    const w2 = Object.fromEntries(vr2.map(x => [x.ref_domain, x.why]));
+    check('back-off: a blocked page tried 20 days ago waits, one tried 60 days ago is due again; needs-a-browser 40 days ago waits; a failed page is due 4 weeks after the attempt', !w2['tried20.ae'] && w2['tried60.ae'] === 'due_blocked' && !w2['js40.ae'] && w2['err30.ae'] === 'due' && !w2['err10.ae'], J(w2));
+    // Parse Backlinks: Wikipedia, Hacker News and document rows are never read, so never counted; a refused or failed page is said by its cause
+    const { R } = await parseWith([
+      row('en.wikipedia.org', { from_url: 'https://en.wikipedia.org/wiki/Techand', sources: 'wiki', _now: ['wiki'], verify: 'unchecked', seo_value: 30 }),
+      row('news.ycombinator.com', { from_url: 'https://news.ycombinator.com/item?id=1', sources: 'hn', _now: ['hn'], verify: 'unchecked', seo_value: 20 }),
+      row('docs.ae', { from_url: 'https://docs.ae/brochure.pdf', verify: 'unchecked', seo_value: 10 }),
+      row('blocked.ae', { from_url: 'https://blocked.ae/p', verify: 'blocked', verified_at: '', checked_at: old(10), seo_value: 10 }),
+      row('error.ae', { from_url: 'https://error.ae/p', verify: 'error', verified_at: old(40), checked_at: old(5), seo_value: 10 }),
+      row('late.ae', { from_url: 'https://late.ae/p', verify: 'found', verified_at: old(35), checked_at: old(35), rel: 'follow', seo_value: 10 }),
+      row('fresh.ae', { from_url: 'https://fresh.ae/p', verify: 'found', verified_at: old(3), checked_at: old(3), rel: 'follow', seo_value: 10 }),
+      row('nowblocked.ae', { from_url: 'https://nowblocked.ae/p', verify: 'found', verified_at: old(50), checked_at: old(50), rel: 'follow', seo_value: 10 })],
+      [{ ref_domain: 'nowblocked.ae', url: 'https://nowblocked.ae/p', verify: 'blocked' }]);
+    const own = ((R.coverage || {}).freshness || {}).own || {};
+    check('counted: only rows the check can read (not Wikipedia, Hacker News or a PDF): 5', own.rolling_rows === 5, J(own));
+    check('by cause: 1 overdue (not tried for 4 weeks), 2 refused (the site blocks automatic visits), 1 failed (did not load at our last try)', own.overdue === 1 && own.unreadable === 2 && own.failed === 1 && own.backoff_weeks === 8, J(own));
+    const LR = (d) => R.ledger_rows.find(r => r.ref_domain === d) || {};
+    const now = LR('nowblocked.ae');
+    check('a refused reading records the attempt (checked_at now) and keeps the last answered reading (verified_at unchanged)', now.verify === 'blocked' && now.checked_at && (Date.now() - Date.parse(now.checked_at)) < 864e5 && now.verified_at && (Date.now() - Date.parse(now.verified_at)) > 40 * 864e5, J({ v: now.verify, c: now.checked_at, va: now.verified_at }));
+    check('a row not read this run keeps its stored attempt date', LR('blocked.ae').checked_at && (Date.now() - Date.parse(LR('blocked.ae').checked_at)) > 9 * 864e5, LR('blocked.ae').checked_at);
+    mock('Parse Backlinks', [{ json: R }]); mock('Prospect Rows', [{ json: { skip: true } }]);
+    const h = (await run('BL Report', store['Parse Backlinks']))[0].json.html || '';
+    check('report: the overdue line counts only the row not tried for 4 weeks', /1 real link\(s\) have not been read on their page for more than 4 weeks/.test(h), (h.match(/[^.>]*have not been read[^.]*/) || [''])[0]);
+    check('report: refused pages said by their cause, with the back-off; a failed page said apart', /We could not read the page of 2 real link\(s\): the site blocks automatic visits\. We try again every 8 weeks\./.test(h) && /The page of 1 real link\(s\) did not load when we tried\. We try again within 4 weeks\./.test(h), (h.match(/[^.>]*could not read[^.]*/) || [''])[0]);
+    // Ledger Rows writes the attempt column (watched: a refused page's new attempt date is stored even when nothing else changed)
+    mock('Load Backlinks', R.ledger_rows.map(r => ({ json: { ...r, checked_at: r.ref_domain === 'nowblocked.ae' ? old(50) : r.checked_at, updated_at: new Date().toISOString() } })));
+    const lw = (await run('Ledger Rows', store['Parse Backlinks'])).map(x => x.json).filter(x => !x.skip);
+    check('Ledger Rows writes checked_at, and a row whose only change is the attempt date is written', lw.some(x => x.ref_domain === 'nowblocked.ae' && x.checked_at === now.checked_at) && lw.every(x => 'checked_at' in x), J(lw.map(x => [x.ref_domain, x.checked_at ? 'c' : '-'])));
   });
 
   // ---------------- R2M-3 ----------------

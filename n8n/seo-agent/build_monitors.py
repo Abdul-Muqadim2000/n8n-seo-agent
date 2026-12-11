@@ -839,7 +839,14 @@ _rf_w07.apply(_rfb_w07, {'Render Pages': {'label': 'linking pages after their sc
 _vr2 = rd('code/Verify_Requests.js'); _pb2 = rd('code/Parse_Backlinks.js'); _lr2 = rd('code/Locate_Requests.js')
 _n2 = re.search(r'const ROLL_WEEKS = (\d+)', _vr2); _m2 = re.search(r'const ROLL_WEEKS = (\d+)', _pb2)
 assert _n2 and _m2 and _n2.group(1) == _m2.group(1), 'R2-E2: Verify Requests and Parse Backlinks disagree on ROLL_WEEKS'
-assert "due ? 'due'" in _vr2 and "loc ? 'located'" in _vr2, 'R2-E2: Verify Requests has no due / located rows'
+assert "due ? (shut ? 'due_blocked' : 'due')" in _vr2 and "loc ? 'located'" in _vr2, 'R2-E2: Verify Requests has no due / located rows'
+# R2-5 (round 2 review): due follows the last attempt (checked_at) with a back-off for refused pages; only rows the check can read are counted
+assert 'const lastTry = pv.checked_at || pv.verified_at' in _vr2 and 'BACKOFF_DUE_DAYS' in _vr2, 'R2-5: Verify Requests ranks due by the last answered reading, so blocked rows take the oldest slots'
+assert 'checked_at = now' in _pb2 and '!RDOC.test(r.from_url) && !ownSrc(r)' in _pb2 and 'unreadable: shutRows.length' in _pb2, 'R2-5: Parse Backlinks counts rows the check never reads as overdue'
+_lrw = rd('code/Ledger_Rows.js'); _lcols = re.search(r"const COLS = \[([^\]]*)\]", _lrw).group(1)
+assert re.findall(r"'([a-z_0-9]+)'", _lcols) == [c for c, _ in LINKS_COLS], 'R2-5: Ledger Rows COLS and LINKS_COLS differ'
+assert "'checked_at'" in re.search(r"const WATCH = \[([^\]]*)\]", _lrw).group(1), 'R2-5: Ledger Rows does not watch checked_at, so a refused page\'s back-off is never stored'
+assert 'FRO.unreadable' in rd('code/BL_Report.js') and 'FRO.failed' in rd('code/BL_Report.js'), 'R2-5: the report does not say why a link was not read'
 assert '/*__LINK_KIT__*/' in _lr2 and "LK.isAutoReport(e.ref_domain, pv)" in _lr2 and 'sources.some' not in _lr2, 'R2-E2: Locate Requests still asks only for this run\'s URL-less sources, or looks up junk'
 assert 'locNoLink(v)' in _pb2 and 'mentions_month' in _pb2 and 'mentions_found: monthList' in _pb2, 'R2-E2: Parse Backlinks lacks the located guard or the mention counts'
 assert 'mentions_month' in rd('code/BL_Report.js'), 'R2-E2: the report does not print the mention counts'

@@ -467,7 +467,10 @@ LINKS_COLS = [('site_id', 'string'), ('domain', 'string'), ('ref_domain', 'strin
               ('first_seen', 'string'), ('last_seen', 'string'), ('status', 'string'), ('lost_at', 'string'), ('lost_reason', 'string'), ('miss_count', 'number'),
               ('verify', 'string'), ('verified_at', 'string'), ('noindex', 'boolean'), ('canonical_elsewhere', 'boolean'), ('outbound', 'number'), ('page_title', 'string'), ('context', 'string'),
               ('authority', 'number'), ('dr', 'number'), ('cc_rank', 'number'), ('page_keywords', 'number'), ('spam_score', 'number'), ('original', 'boolean'), ('sitewide', 'number'), ('links', 'number'),
-              ('visits', 'number'), ('key_events', 'number'), ('ai_cited', 'boolean'), ('seo_value', 'number'), ('referral_value', 'number'), ('brand_value', 'number'), ('updated_at', 'string')]
+              ('visits', 'number'), ('key_events', 'number'), ('ai_cited', 'boolean'), ('seo_value', 'number'), ('referral_value', 'number'), ('brand_value', 'number'), ('updated_at', 'string'),
+              # R2-5 (backlinks round 2 review): our last attempt on the linking page (any reading, a blocked one included); verified_at stays the
+              # last reading that answered. Verify Requests counts `due` from it and backs off a page that refused us. sync_tables.py adds it on deploy.
+              ('checked_at', 'string')]
 # v4.10: links the person uploads in the web app (Search Console Links report exports: "Latest links", "More sample links", "Top linking sites";
 # or any CSV of linking pages). Raw evidence; the Backlink Monitor merges the latest import per site and source into the ledger.
 # v4.10: the Common Crawl web graph per site, written by the linkgraph job (n8n/seo-agent/linkgraph/, once per graph release): the site's
