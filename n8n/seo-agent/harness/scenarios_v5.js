@@ -19921,5 +19921,6 @@ await require('./scenarios_r2e2')({ H, run, mock, store, guard, reset, begin });
 await require('./scenarios_r3_p4')({ H, run, mock, store, guard, reset, begin });   // R3P4-1..5 (backlinks round 3, 2026-12-11, package R3-P4): new links read on Search Console impressions 28 days before / after (item 9), the weekly scorecard (contract 12), the anchor mix with a per-keyword warning (item 10), rel kept on lost rows (contract 11)
 await require('./scenarios_r3_p1')({ H, run, mock, store, guard, reset, begin });   // R3P1-1..7 (backlinks round 3, 2026-12-11, package R3-P1): lost links (reasons, re-read every run, target_gone, ask-back prospects, LB lost angles) and dead-link pitches (35% match, no homepage, gate names the dead link)
 await require('./scenarios_r3_p6')({ H, run, mock, store, guard, reset, begin });   // R3P6-1..5 (backlinks upgrade round 3, package P6): link assets: the monthly data report from the site's own data (item 6), the free tool plan (item 8)
+await require('./scenarios_r3_p3')({ H, run, mock, store, guard, reset, begin });   // R3P3-1..5 (backlinks upgrade round 3, package P3, item 1): internal links from backlinked pages (BLI), the snapshot's internal list, the publish check prefers backlinked pages (pin), wiring + main size
 H.report();
 })();

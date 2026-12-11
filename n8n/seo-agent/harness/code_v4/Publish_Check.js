@@ -989,8 +989,10 @@ const pagesPC = [...rowsOf('Load Pages (Published)').filter(p => p && p.url && (
 const LPF = LP.pick({ keyword: kw, own: [url, (log && log.existing_page_url) || ''], siblings: ladderSibsPC.map(l => l.keyword), pages: pagesPC, max: 40 });
 const blockedPC = new Set(LP.blocked(LPF.excluded));
 const ladderPC = new Set(ladderSibsPC.map(l => LP.pathOf(l.target_url)));
-const link_from = LPF.candidates.filter(c => c.relevance > 0 && c.role !== 'call_to_action').slice(0, 5).map(c => ({ page: c.url, impressions: imprPC.get(c.path) || 0, related: true, ladder: ladderPC.has(c.path) }))
-  .sort((x, y) => (y.ladder ? 1 : 0) - (x.ladder ? 1 : 0));   // the ladder's own pages first, then the site's pages by relevance to this page
+const blPC = (() => { try { const r = rowsOf('Load BL Pages (Published)').find(x => String(x.key || '') === 'bl_pages:' + site_id); return new Map(((r ? JSON.parse(String(r.value || '{}')) : {}).pages || []).map(p => [LP.pathOf(p.path || p.url), Number(p.domains) || 0])); } catch (e) { return new Map(); } })();   // R3-P3 (section 225): pages other websites link to
+const relPC = LPF.candidates.filter(c => c.relevance > 0 && c.role !== 'call_to_action');
+const link_from = [...relPC.slice(0, 5), ...relPC.slice(5, 8).filter(c => blPC.get(c.path) > 0)].map((c, i) => ({ page: c.url, impressions: imprPC.get(c.path) || 0, related: true, ladder: ladderPC.has(c.path), i, ...(blPC.get(c.path) > 0 ? { linked_sites: blPC.get(c.path), reason: 'Other websites link to this page (' + blPC.get(c.path) + '), so a link from it passes on the most value.' } : {}) }))
+  .sort((x, y) => (y.ladder ? 1 : 0) - (x.ladder ? 1 : 0) || (y.linked_sites || 0) - (x.linked_sites || 0) || x.i - y.i).slice(0, 5).map(({ i, ...x }) => x);   // the ladder's own pages first, then pages other websites link to, then by relevance
 if (ladder) for (const l of ladderSibsPC.filter(l => l.target_url && (l.status === 'published' || l.page_exists) && !blockedPC.has(LP.pathOf(l.target_url))).slice(0, 3)) if (!link_from.some(x => LP.pathOf(x.page) === LP.pathOf(l.target_url))) link_from.unshift({ page: l.target_url, impressions: 0, related: true, ladder: true });
 // ---- rows (v4.8: the same builder as the Site Tracker's publish detection, so reported and detected pages are stored alike) ----
 // ---- the rows a published page leaves (v4.8, PIPELINE_FEATURE_SPEC §6.5). ONE copy, inlined by the build into Publish Check ("I published a

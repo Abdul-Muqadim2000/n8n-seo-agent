@@ -3970,6 +3970,7 @@ const GUIDE_FOR_RECOMMENDATION_PREFIX: [prefix: string, id: GuideId][] = [
   ['content:fix:', 'page-not-ready'],
   ['content:publish:', 'publish-page'],
   ['bl:reclaim:', 'redirect-broken-page'],   // site tasks (2026-10-28)
+  ['bl:internal:', 'index-add-internal-links'],   // R3-P3 (backlinks spec item 1)
   // Index coverage (2026-10-29): each step's own guide, then the page's guide for the rest
   ['ix:site_fix:noindex', 'index-remove-noindex'],
   ['ix:site_fix:robots_blocked', 'index-robots-blocked'],

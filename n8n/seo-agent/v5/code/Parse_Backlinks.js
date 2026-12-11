@@ -213,6 +213,8 @@ return plans.map(p => {
   const real_domains = ledger.filter(realOf).length;
   const raw_domains = ledger.filter(r => r.status !== 'lost' && r.kind === 'web').length;
   const unverified_domains = ledger.filter(r => r.status === 'unverified' && r.kind === 'web').length;
+  // R3-P3 (round 3, item 1): the pages other websites link to, by the same real rule, live and read on the page by our own check (BLI ranks them)
+  const landing = ledger.filter(r => realOf(r) && r.status === 'live' && r.verify === 'found' && r.to_url).map(r => ({ to_url: r.to_url, ref_domain: r.ref_domain, rel: r.rel }));
   const farms = ledger.filter(r => spamSet.has(r.ref_domain)).map(r => ({ ref_domain: r.ref_domain, from_url: r.from_url, status: r.status, reason: fp.get(r.ref_domain) || 'labelled spam by the Link Analyst', authority: r.authority, spam: r.spam_score }));
   const liveRows = ledger.filter(r => r.status !== 'lost' && r.kind === 'web');
   const importantOf = (r) => Number(r.spam_score || r.spam) < 40 && !['spam', 'scraper'].includes(r.link_type) && (Number(r.seo_value) >= 35 || r.authority >= 150 || r.dr >= 40 || Number(r.visits) >= 5 || ['editorial', 'press'].includes(r.link_type));   // spam links are never "important", whatever their authority
@@ -522,5 +524,5 @@ return plans.map(p => {
     .filter((x, i, a) => a.findIndex(y => LK.refKey(y.from_domain) === LK.refKey(x.from_domain)) === i);
   return { json: { ...p, competitors, summary, lost, important_lost, new_links, spammy, reclaim, refdomains: [...linking].slice(0, 2000), timeseries: ts, mentions, gap, gap_off_topic, gap_stored: gi < 0 && gapBase.length > 0, gap_checked: gi < 0 ? ((p.stored_gap || [])[0] || {}).last_seen || '' : p.checked_at.slice(0, 10),
     lists, comp_new: compNew.slice(0, 20), coverage, anchors, pages, values, best_links, referral, dormant: dormant.slice(0, 25), wins: wins.filter(w => !spamSet.has(w.ref_domain)), at_risk: atRiskOut.map(({ e, v }) => ({ ref_domain: e.ref_domain, url: v.url, verify: v.verify })), rel_changed: relChanged.filter(r => !spamSet.has(r.ref_domain)), farms, dr_enabled: drOf.size > 0, dr_error, dr_auth_failed,
-    ledger_rows, alerts, link_alerts, real_domains, raw_domains, unverified_domains, mentions_month, not_compared, deliver, disavow_text, candidates, rival_refused, gap_error: G && !G.ok ? G.error : null, cost_usd: +cost.toFixed(4) } };
+    ledger_rows, landing, alerts, link_alerts, real_domains, raw_domains, unverified_domains, mentions_month, not_compared, deliver, disavow_text, candidates, rival_refused, gap_error: G && !G.ok ? G.error : null, cost_usd: +cost.toFixed(4) } };
 });

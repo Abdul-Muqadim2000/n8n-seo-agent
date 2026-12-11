@@ -14540,6 +14540,32 @@ assert "page_action.source === 'search_page' ? 'search_page' : 'named'" in code(
 log('One page decision before writing (LR28 E, section 212): SP.searchHolder (the pages the title rule finds and the page improved; the page Google shows most first, then indexed, then the ladder\'s page, titles only as a tie-break; a page another search owns is never one) is asked by the plan (SP.pageAction) and the last check (Originality Check): an improve run is held only by a page that holds the search more, a weaker page is advice, and a page that holds it more is improved at its own address (search_page, recorded on the content log)')
 
 # =============================================================================
+# 225. R3-P3 (backlinks round 3, 2026-12-11, owner spec item 1 "internal links to backlinked pages", the content engine's "same rule"): the
+#      "I published a page" check's "Add a link to the new page from" PREFERS the pages other websites link to. The Backlink Monitor ranks
+#      them (BL Internal Links: real, live, verified linking sites per page, home page and non-200 pages out) into seo_cache `bl_pages:<site_id>`;
+#      Load BL Pages (Published) reads that one row and Publish Check orders its related pages: the ladder's own pages first, then pages with
+#      linking sites (most first), then by relevance. Ordering only: the related pool is the same top 5 plus at most 3 more related pages that
+#      have linking sites; no page text changes. Harness: scenarios_r3_p3.js R3P3-4 (pin) and R3P3-5 (wiring, size).
+# =============================================================================
+_lp225 = pos('Load Pages (Published)')
+add_node('Load BL Pages (Published)', DT_TYPE, DT_VERSION, dt_get_where_params(CACHE_TABLE, 'key', 'eq',
+    "={{ 'bl_pages:site_' + String($('Normalize Input').first().json.domain || '').toLowerCase().trim().replace(/^https?:\\/\\//, '').replace(/^www\\./, '').replace(/[\\/?#].*$/, '').replace(/[^a-z0-9]+/g, '-') }}"),
+    [_lp225[0] + 110, _lp225[1] + 120], LOAD13)
+disconnect('Load Pages (Published)', 'Updated Address Plan')
+connect('Load Pages (Published)', 'Load BL Pages (Published)'); connect('Load BL Pages (Published)', 'Updated Address Plan')
+patch('Publish Check', """const link_from = LPF.candidates.filter(c => c.relevance > 0 && c.role !== 'call_to_action').slice(0, 5).map(c => ({ page: c.url, impressions: imprPC.get(c.path) || 0, related: true, ladder: ladderPC.has(c.path) }))
+  .sort((x, y) => (y.ladder ? 1 : 0) - (x.ladder ? 1 : 0));   // the ladder's own pages first, then the site's pages by relevance to this page
+""", """const blPC = (() => { try { const r = rowsOf('Load BL Pages (Published)').find(x => String(x.key || '') === 'bl_pages:' + site_id); return new Map(((r ? JSON.parse(String(r.value || '{}')) : {}).pages || []).map(p => [LP.pathOf(p.path || p.url), Number(p.domains) || 0])); } catch (e) { return new Map(); } })();   // R3-P3 (section 225): pages other websites link to
+const relPC = LPF.candidates.filter(c => c.relevance > 0 && c.role !== 'call_to_action');
+const link_from = [...relPC.slice(0, 5), ...relPC.slice(5, 8).filter(c => blPC.get(c.path) > 0)].map((c, i) => ({ page: c.url, impressions: imprPC.get(c.path) || 0, related: true, ladder: ladderPC.has(c.path), i, ...(blPC.get(c.path) > 0 ? { linked_sites: blPC.get(c.path), reason: 'Other websites link to this page (' + blPC.get(c.path) + '), so a link from it passes on the most value.' } : {}) }))
+  .sort((x, y) => (y.ladder ? 1 : 0) - (x.ladder ? 1 : 0) || (y.linked_sites || 0) - (x.linked_sites || 0) || x.i - y.i).slice(0, 5).map(({ i, ...x }) => x);   // the ladder's own pages first, then pages other websites link to, then by relevance
+""")
+assert code('Publish Check').count("rowsOf('Load BL Pages (Published)')") == 1 and '(y.linked_sites || 0) - (x.linked_sites || 0)' in code('Publish Check'), 'section 225: Publish Check does not prefer the pages other websites link to'
+assert [t['node'] for t in conns['Load Pages (Published)']['main'][0]] == ['Load BL Pages (Published)'] and [t['node'] for t in conns['Load BL Pages (Published)']['main'][0]] == ['Updated Address Plan'], 'section 225: Load BL Pages (Published) must sit between the page inventory and the old-address plan'
+assert 'const BLI = (() => {' not in ''.join(code(n) for n in nodes if nodes[n]['type'] == 'n8n-nodes-base.code'), 'section 225: the BLI kit must not reach the main workflow (its size budget)'
+log('The publish check prefers the pages other websites link to (R3-P3, section 225): Load BL Pages (Published) reads the Backlink Monitor\'s seo_cache row bl_pages:<site_id>; "Add a link to the new page from" lists the ladder\'s pages first, then related pages with linking sites, then by relevance (ordering only)')
+
+# =============================================================================
 # 9. WRITE
 # =============================================================================
 # A-28 / B-8 (2026-10-18): the count bodies of sections 62 / 76 carry a placeholder where the agent's system message and parser tool go;

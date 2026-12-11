@@ -942,6 +942,12 @@ was last done and a skip; a website with no row still shows its steps (derived f
 - `POST …/tasks/skip` / `POST …/tasks/restore` (member) `{ key }` → `{ task }`; audit `site_task.skipped` / `site_task.restored`.
 - Recommendations: `ai:indexnow` and `bl:reclaim:*` are left out once their step is done or skipped and carry `taskKey` while open;
   `ai:crawlers` is new (a blocked AI answer crawler).
+- R3-P3 (2026-12-11, backlinks spec item 1; `shared/src/bl-internal.ts`): `bl_internal:<path>` = add links from a page other websites link
+  to (live, checked links, distinct referring sites; home page, link farms and pages that do not open left out), to the pages that sell. The
+  Backlink Monitor (`v5/code/_bl_internal.js`) stores the top 3 pages with 3-5 links each (target, link text, template sentence) in the
+  snapshot's `values_json.internal` (`GET …/data/backlinks` → `latest.internal`, the newest snapshot that carries it). Checked by the links
+  step's check on the page; done once **one** suggested link is there; the links stay as first listed; a stored step the newest reading no
+  longer lists closes as not needed. Card `bl:internal:<path>` (taskKey, while to do, at most 3), rule `bl:internal` (check: site task).
 - Background (`SITE_TASK_JOBS`, default on, every 30 minutes): stores the steps of up to 5 tracked websites a tick that nobody opened in a
   day (and on every `ai_growth` / `ai_visibility` / `backlinks` callback), then checks up to 60 stored steps whose last check is a day old.
   A website that does not answer changes nothing; a done step found missing is looked at again an hour later and reopened only on the
