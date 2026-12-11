@@ -2329,8 +2329,18 @@ const DQ = (() => {
       const names = [before ? normW(before) + ' ' + term : '', after ? term + ' ' + normW(after) : ''].filter((x, i) => x && !STOPW.has(normW(i ? after : before)) && normW(i ? after : before).length > 1);
       if (!(own.trim() && names.some(x => own.includes(' ' + x + ' ')))) return true; }
     return false; };
+  // R3-P1 (round 3, spec item 4; the app's twin is the same): a dead-link pitch names the dead link in its first e-mail, by its link text or by
+  // its address (the path, or host + path; written without https:// it is no second link). A generic link text ("here", "read more") does not
+  // name anything; a dead link with no text and no address on file cannot be named at all.
+  const GENERIC_ANCHOR = new Set(['here', 'click here', 'this', 'link', 'this link', 'read more', 'more', 'learn more', 'website', 'source', 'this page', 'page']);
+  const deadNamed = (text, dead) => { const t = ' ' + normW(text) + ' '; const low = S(text).toLowerCase(); const dd = dead || {};
+    const a = normW(dd.anchor); if (a.length >= 4 && !GENERIC_ANCHOR.has(a) && t.includes(' ' + a + ' ')) return true;
+    const u = S(dd.url).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, ''); const path = u.replace(/^[^\/]+/, '');
+    return (path.length >= 4 && low.includes(path)) || (!!u && low.includes(u)); };
+  const deadLabel = (dead) => { const dd = dead || {}; const a = normW(dd.anchor); if (a.length >= 4 && !GENERIC_ANCHOR.has(a)) return '"' + S(dd.anchor).trim().slice(0, 60) + '"';
+    return S(dd.url).replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/[?#].*$/, '').slice(0, 80) || 'the dead link'; };
   const mask = (e) => { const [u = '', d = ''] = S(e).toLowerCase().split('@'); return u.slice(0, 1) + '***@' + d; };
-  /** d: { type, steps: [{ subject, body }], to, prospect_domain, page_url, page_title, evidence, dead }
+  /** d: { type, steps: [{ subject, body }], to, prospect_domain, page_url, page_title, evidence, dead, angle }
    *  ctx: { facts, signer, brand, brand_known, domain, canonical_host, target_url, competitors, accreditation / accredited } */
   function check(d, ctx) {
     const c = ctx || {}; const type = S(d.type); const press = type === 'press' || type === 'digest';   // L5: a request from a journalist digest is a press answer (its reply address is the digest's, and an answer may be longer than a pitch)
@@ -2373,6 +2383,10 @@ const DQ = (() => {
       const cands = [d.page_title, d.evidence, (d.dead || {}).anchor, S((d.dead || {}).url).replace(/[\/_.-]+/g, ' ')].map(S).filter(Boolean);
       if (!quotesThem(steps[0].body + ' ' + steps[0].subject, cands)) add('the first e-mail quotes nothing that is on their page');
     }
+    // 6b. R3-P1: a dead-link pitch names the dead link (its text or its address) in the first e-mail
+    if (type === 'broken' || S(d.angle) === 'broken') { const dd = d.dead || {};
+      if (!S(dd.url).trim() && !S(dd.anchor).trim()) add('a dead-link pitch with no dead link on file: there is nothing to point them to');
+      else if (!deadNamed(steps[0].subject + '\n' + steps[0].body, dd)) add('the first e-mail does not name the dead link on their page (' + deadLabel(dd) + ')'); }
     // 7. length, subject, one clear ask
     const w0 = wordCount(steps[0].body); const lim = press ? LIMITS.press_first : LIMITS.first;
     if (w0 > lim) add('the first e-mail is ' + w0 + ' words (at most ' + lim + ')');
@@ -2396,7 +2410,7 @@ const DQ = (() => {
     if (c.brand_known && !OK.namesUs(steps[0].body, [c.brand])) notes.push('the first e-mail never names the business');
     return { ok: !held.length, held, notes, steps };
   }
-  return { LIMITS, check, quotesThem, grams, linksIn, bracketsIn, tokensIn, wordCount, tells };
+  return { LIMITS, check, quotesThem, grams, linksIn, bracketsIn, tokensIn, wordCount, tells, deadNamed };
 })();
 
 // ---- LBD: Link Builder-only rules (round 2 of the backlinks upgrade, 2026-12-11, package R2-E1) ----
@@ -2529,6 +2543,63 @@ const LBD = (() => {
     return out;
   }
   return { junkKeys, junkHit, platformHost, directory, evidenceOf, ideas, CATALOGUE };
+})();
+// ---- R3-P1 (backlinks round 3, 2026-12-11, spec items 2 and 4): Link Builder-only rules for lost links and dead-link pitches. Inlined into
+// LB Assemble only (never into the main workflow: contract 5). It wraps the outreach kit's OK.pickTarget, which it never changes.
+// Item 4: a "dead link on their page" pitch is offered only when one of OUR inner pages really covers what the dead link was about: a topic
+// match of BROKEN_MIN (35%) or more, never the homepage as a fallback (the kit's own floor is 20% with a homepage fallback at 40%, which let a
+// generic page or the front page stand in for a guide). The dead link's words are its link text and its PATH (the host is the old site's
+// name: a competitor's domain matched our pages on the competitor's name, not on the topic).
+// Item 2: the evidence of a lost link (their page, the link text, until when), whether their page is gone (ask where it moved) or the link was
+// taken out (ask for it back), and the page we ask for: our page as before, or where the redirect to add sends it when our page is gone.
+const LBL = (() => {
+  const BROKEN_MIN = 0.35;
+  const pk = (u) => String(u || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  const bare = (u) => String(u || '').replace(/^https?:\/\/(www\.)?/i, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  // the words of a dead link: its text and the words of its path (never its host)
+  const deadText = (dead) => { const d = dead || {}; const path = String(d.url || '').replace(/^https?:\/\/[^\/?#]+/i, '').replace(/[?#].*$/, '');
+    return [String(d.anchor || ''), path.replace(/[\/_.-]+/g, ' ')].map(x => x.trim()).filter(Boolean).join(' '); };
+  const topicWords = (t) => String(t || '').replace(/https?:\/\/\S+/g, ' ').split(/\s+/).filter(w => w && !/[\/:%]/.test(w) && /[a-z]/i.test(w)).slice(0, 8).join(' ');
+  // tg: OK.pickTarget's answer for a dead-link pitch -> the same answer, or a hold (no page of ours covers their topic)
+  function brokenTarget(tg, home, deadWords) {
+    const t = tg || {}; if (t.hold) return t;
+    const f = Number(t.fit) || 0;
+    if (t.url && pk(t.url) !== pk(home) && f >= BROKEN_MIN) return t;
+    const w = topicWords(deadWords);
+    return { url: '', hold: 'no_matching_page', anchor: '', anchor_text: '', fit: f,
+      reason: 'no page of yours covers their topic: their dead link was about ' + (w ? '"' + w + '"' : 'something else') + (t.url && pk(t.url) === pk(home) ? ' and only your homepage came close' : t.url ? ' (best match ' + Math.round(f * 100) + '%, ' + Math.round(BROKEN_MIN * 100) + '% needed)' : '') + ': publish one first, then this pitch can go out' };
+  }
+  // the dead-link pick: OK.pickTarget among our inner pages whose own topic match is BROKEN_MIN or more (its usual order among them: position
+  // band, links needed, pacing), then brokenTarget (never the homepage). args: pickTarget's first argument with dead_text set.
+  function brokenPick(OKx, args, pages, df, nDocs, home, brand, domain) {
+    const a = args || {}; const probe = String(a.dead_text || a.text || '');
+    const pw = (x) => [x.title, x.keyword, String(x.url || '').replace(/^https?:\/\/[^\/]+/, '').replace(/[\/_.-]+/g, ' ')].join(' ');
+    const strong = (pages || []).filter(x => x && x.url && (x.kind === 'home' || (probe && OKx.fit(probe, pw(x), df, nDocs) >= BROKEN_MIN)));
+    return brokenTarget(OKx.pickTarget({ ...a, type: 'broken' }, strong, df, nDocs, home, brand, domain), home, probe);
+  }
+  // does a dead link fit one of our pages? (decides whether a resource / gap page with a dead link gets the dead-link angle at all)
+  function deadFits(OKx, dead, pages, df, nDocs, home, brand, domain) {
+    const w = deadText(dead); if (!w) return false;
+    return !brokenPick(OKx, { type: 'broken', text: w, topics: '', dead_text: w }, pages, df, nDocs, home, brand, domain).hold;
+  }
+  // the redirects to add we know of (stored Wayback rows: { from, to }) -> the page an address of ours now goes to ('' when none)
+  const redirectFor = (u, pairs) => { const k = pk(u); if (!k) return ''; const hit = (pairs || []).find(x => x && pk(x.from) === k && String(x.to || '').trim()); return hit ? String(hit.to) : ''; };
+  // the page a lost link pitch asks for: the monitor's choice when it already went through a redirect, else a redirect we know of, else as before
+  function lostTarget(row, stored, pairs) {
+    const r = row || {}; const st = String((stored || {}).target_url || '');
+    if (st && pk(st) !== pk(r.to_url)) return st;
+    return redirectFor(r.to_url, pairs) || String(r.to_url || '') || st;
+  }
+  const GONE = new Set(['page_gone', 'redirected_away']);
+  const isGone = (row) => !!row && String(row.status || '') === 'lost' && GONE.has(String(row.lost_reason || ''));
+  // the evidence a first line can quote (plain words; the writer names their page and the link text)
+  function lostEvidence(row) {
+    const r = row || {}; const title = String(r.page_title || '').trim(); const anchor = String(r.anchor || '').trim(); const until = String(r.last_seen || '').slice(0, 10);
+    const head = 'Their page ' + bare(r.from_url) + (title ? ' ("' + title.slice(0, 120) + '")' : '') + ' linked to you' + (anchor ? ' with the text "' + anchor.slice(0, 80) + '"' : '') + (until ? ' until ' + until : '');
+    const tail = String(r.lost_reason) === 'page_gone' ? '; that page now answers "page not found"' : String(r.lost_reason) === 'redirected_away' ? '; that page now sends visitors to another site' : '; the link is no longer on it';
+    return (head + tail + '.').slice(0, 500);
+  }
+  return { BROKEN_MIN, pk, deadText, brokenTarget, brokenPick, deadFits, redirectFor, lostTarget, isGone, lostEvidence };
 })();
 // ---- the "links you can add yourself" checklist (v4.13, LINK_BUILDER_SPEC.md §4; inlined by the build) ----
 // Research 2026-10-10 (fetched profiles, platform docs): most big directories block automated checks (G2 DataDome, Capterra, Clutch, TrustRadius,
@@ -3093,6 +3164,7 @@ for (const p of plans) {
   const airOn = airOnOf(sid, p.domain);   // AIR P6: false for every website that is not `on` (today's path)
   const myLedger = ledger.filter(l => l.site_id === sid); const linking = new Set(myLedger.filter(l => l.status !== 'lost').map(l => l.ref_domain));
   const myProspects = prospects.filter(x => x.site_id === sid); const myOutreach = outreach.filter(o => o.site_id === sid);
+  const redirPairs = myOutreach.filter(o => o.type === 'redirect').map(o => ({ from: o.page_url, to: o.target_url }));   // R3-P1: the redirects to add we know of (Wayback)
   // BL-B (2026-12-10, research 2D / P2-12): a site our own link data labels spam, scraper or link farm is never a prospect (devaicon's ledger is
   // 99% such rows: 774 scraper + 554 spam). The reason names a link farm, so its code is sells_links and it is a website-level verdict.
   const junkFarms = LK.footprints(myLedger, { domain: p.domain, brands: p.brand_names || [] });
@@ -3171,27 +3243,32 @@ for (const p of plans) {
   const siteOf = (dom) => { const sb = siteBy.get(dom); return sb ? { site_text: sb.text, site_pages: sb.pages, country: p.country || '', country_iso: p.country_iso || '' } : { country: p.country || '', country_iso: p.country_iso || '' }; };
   for (const { r, x } of pagesRead.filter(o => o.r.site_id === sid && o.r.kind === 'prospect')) {
     const stored = myProspects.find(y => y.prospect_domain === r.prospect_domain && y.type === r.type) || {};
-    const html = htmlOf(x); const st = statusOf(x); const e = errOf(x);
+    // R3-P1 (spec item 2): a lost link whose page is gone (or now sends visitors to another site) is asked where it moved: the 404 is the
+    // evidence, not a refusal, and what that address serves now (another site's page) is never judged as theirs
+    const lostRow = r.type === 'lost' ? myLedger.find(l => l.ref_domain === r.prospect_domain) : null; const goneLost = LBL.isGone(lostRow);
+    const html = goneLost ? '' : htmlOf(x); const st = statusOf(x); const e = errOf(x);
     const o = { prospect_domain: r.prospect_domain, type: r.type, page_url: r.url, score: Number(stored.score) || 0, checks: {}, country: OK.countryOf(r.prospect_domain) };
     const isNew = !stored.prospect_domain;
     if (linking.has(LK.refKey(r.prospect_domain))) continue;   // already links to us (the Backlink Monitor marks it won)
     let reasons = [];
     if (OK.isGov(r.prospect_domain)) reasons.push('government site: you get on its lists by applying or being accredited, not by a pitch (see the listings checklist)');
-    if ((!html && e) || st === 404 || st === 410) reasons.push(st ? 'their page answers ' + st : 'their site does not answer');
+    if (goneLost ? /ENOTFOUND|NXDOMAIN|EAI_AGAIN|ECONNREFUSED/i.test(e) : ((!html && e) || st === 404 || st === 410)) reasons.push(st && !goneLost ? 'their page answers ' + st : 'their site does not answer');
     const blocked = !!html && LK.challenge(st, html);
     const facts = html && !blocked ? LK.pageFacts(html, x.headers, r.url) : {};
     if (html && !blocked) { reasons.push(...OK.sellSignals(html, facts, { title: r.title, url: r.url, domain: r.prospect_domain }));
       const lang = String(facts.lang || '').slice(0, 2).toLowerCase(); const L = String(p.language_code || 'en').slice(0, 2).toLowerCase();
       if (lang && lang !== L && !(lang === 'ar' && /^(AE|SA|QA|KW|BH|OM|EG|JO)$/.test(p.country_iso || ''))) reasons.push('page in another language (' + lang + ')'); }   // Arabic pages in Arab markets are fine for an English pitch
     const t = html && !blocked ? LK.text(html) : '';
-    o.page_title = facts.title || r.title || stored.detail || '';
+    o.page_title = facts.title || (lostRow && lostRow.page_title) || r.title || stored.detail || '';
     if (html && !blocked) o.checks.heads = [...String(html).slice(0, 400000).matchAll(/<h[1-3][^>]*>([\s\S]{3,300}?)<\/h[1-3]>/gi)].map(m => LK.ent(m[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 140)).filter(Boolean).slice(0, 12);   // R2-10: what their page says, for the draft gate's quote check
     // the evidence a first line can quote
     let evidence = '';
     if (r.type === 'broken' && r.dead_url) { const at = html.indexOf(r.dead_url.replace(/^https?:/, '')); if (html && at < 0 && !blocked) reasons.push('the dead link is no longer on their page');
       evidence = 'Dead link on their page: "' + (r.dead_anchor || r.dead_url) + '" → ' + r.dead_url + (at >= 0 ? ' — ' + LK.contextAt(html, at, 120) : ''); o.checks.dead = { url: r.dead_url, anchor: r.dead_anchor, competitor: r.competitor }; }
     const dead = (deadBy.get(r.prospect_domain) || []).filter(d => !LK.sameSite(LK.hostOf(d.url), p.domain));
-    if (dead.length && !o.checks.dead) { o.checks.dead = dead[0]; if (['resource', 'gap', 'comp_new'].includes(r.type) && !evidence) { evidence = 'Dead link on their page: "' + (dead[0].anchor || dead[0].url) + '" → ' + dead[0].url + ' (' + dead[0].status + ')'; o.checks.angle = 'broken'; } }   // on a list or a mention the ask stays "add us"
+    // R3-P1 (spec item 4): the dead-link angle only when one of our inner pages covers what the dead link was about (LBL.deadFits)
+    if (dead.length && !o.checks.dead) { o.checks.dead = dead[0]; if (['resource', 'gap', 'comp_new'].includes(r.type) && !evidence && LBL.deadFits(OK, dead[0], p.pages, df, docs.length, p.home, brandText, p.domain)) { evidence = 'Dead link on their page: "' + (dead[0].anchor || dead[0].url) + '" → ' + dead[0].url + ' (' + dead[0].status + ')'; o.checks.angle = 'broken'; } }   // on a list or a mention the ask stays "add us"
+    if (!evidence && r.type === 'lost' && lostRow) { evidence = LBL.lostEvidence(lostRow); o.checks.lost = { reason: String(lostRow.lost_reason || ''), from_url: String(lostRow.from_url || ''), anchor: String(lostRow.anchor || '').slice(0, 120), last_seen: String(lostRow.last_seen || '').slice(0, 10) }; if (goneLost) o.checks.angle = 'lost_moved'; }   // R3-P1
     if (!evidence && r.type === 'mention' && t) { const bn = OK.brandIn(t, p.brand_names, p.domain); const i = bn ? t.search(OK.nameRe(bn)) : -1;   // TR28-G M31: a short name (Tech&) never names you alone
       if (i < 0 && !blocked) reasons.push('the page does not name you: only a phrase like your name, or a scan error, matched'); if (i >= 0) evidence = 'They name you: "…' + t.slice(Math.max(0, i - 140), i + 160).trim() + '…"'; }
     if (!evidence && t) { const named = comp.filter(c => t.toLowerCase().includes(c.split('.')[0])); const sent = t.split(/(?<=[.!?])\s+/).find(s => s.length > 40 && s.length < 400 && OK.proseQuote(s) && OK.fit(s, topicText, df, docs.length) >= 0.3);   // TR28-G L22: never a menu
@@ -3223,9 +3300,12 @@ for (const p of plans) {
     if (stored.contact_email && !cands.some(c => c.email === stored.contact_email)) cands.push({ email: stored.contact_email, kind: OK.kindOf(stored.contact_email), own: LK.sameSite(stored.contact_email.split('@')[1], r.prospect_domain), w: 2, source_url: stored.contact_url || '' });
     o.contacts = OK.rankContacts(cands); o.contact_form_url = o.contacts.length ? '' : (formBy.get(r.prospect_domain) || '');
     // our page and the link text
-    const lostRow = r.type === 'lost' ? myLedger.find(l => l.ref_domain === r.prospect_domain) : null;
     const toCanon = (u) => { const hit = (p.pages || []).find(x => pathKey(x.url) === pathKey(u)); return hit ? hit.url : u; };   // D13 / D15: the page we ask them to link to is the one on our canonical host, not the host an old ledger row stored
-    const tg = OK.pickTarget({ type: r.type === 'ai_source' && /list|best|top/i.test(o.page_title) ? 'ai_list' : (o.checks.angle === 'broken' ? 'broken' : r.type), text: o.page_title + ' ' + evidence, topics: p.topics.slice(0, 2).join(' '), dead_text: o.checks.dead ? [o.checks.dead.anchor, String(o.checks.dead.url).replace(/[\/_.-]+/g, ' ')].join(' ') : '', to_url: lostRow ? toCanon(lostRow.to_url) : '' }, p.pages, df, docs.length, p.home, brandText, p.domain);
+    // R3-P1: a dead-link pitch through LBL.brokenPick (35% topic match with an inner page, never the homepage); a lost link asks for our page
+    // as before, or where the redirect to add sends it when that page is gone
+    const brk = o.checks.angle === 'broken' || r.type === 'broken';
+    const tgArgs = { type: r.type === 'ai_source' && /list|best|top/i.test(o.page_title) ? 'ai_list' : (brk ? 'broken' : r.type), text: o.page_title + ' ' + evidence, topics: p.topics.slice(0, 2).join(' '), dead_text: o.checks.dead ? LBL.deadText(o.checks.dead) : '', to_url: lostRow ? toCanon(LBL.lostTarget(lostRow, stored, redirPairs)) : '' };
+    const tg = brk ? LBL.brokenPick(OK, tgArgs, p.pages, df, docs.length, p.home, brandText, p.domain) : OK.pickTarget(tgArgs, p.pages, df, docs.length, p.home, brandText, p.domain);
     o.target_url = tg.url; o.target_reason = tg.reason; o.anchor_hint = tg.anchor; o.anchor_text = tg.anchor_text || '';
     // CR17-E (195): the topic floor for "link to our page" pitches is 40% of the site's topics or one of its services (a list page asks
     // "add us", so it keeps no floor); a dead-link pitch keeps 15%
@@ -3560,9 +3640,15 @@ for (const p of plans) {
     if (OPEN.has(st)) {
       const why = OK.requalify(o, qctx);
       if (why) { put(again(o, { status: 'not_fit', fit_reason: why, reason_code: OK.reasonCode(why), checks: { reasons: [why], requalified: day } })); continue; }
-      const stale = st === 'held' || (!['drafted', 'needs_edit'].includes(st) && o.target_url && pathKey(o.target_url) !== pathKey(p.home) && !pageKeys.has(pathKey(o.target_url)));
+      // R3-P1 (spec item 4): a dead-link pitch keeps its type and the dead link's words when it is aimed again, and one aimed at the homepage
+      // is judged again (the homepage is never a dead link's replacement); a lost link is aimed through the redirect to add
+      const ck0 = jlq(o.checks_json, {}) || {}; const brk = o.type === 'broken' || ck0.angle === 'broken';
+      const brkHome = brk && !!o.target_url && pathKey(o.target_url) === pathKey(p.home);
+      const stale = st === 'held' || brkHome || (!['drafted', 'needs_edit'].includes(st) && o.target_url && pathKey(o.target_url) !== pathKey(p.home) && !pageKeys.has(pathKey(o.target_url)));
       if (stale) {
-        const tg = OK.pickTarget({ type: o.type === 'ai_source' && /list|best|top/i.test(o.page_title || '') ? 'ai_list' : o.type, text: (o.page_title || '') + ' ' + (o.evidence || ''), topics: p.topics.slice(0, 2).join(' ') }, p.pages, df, docs.length, p.home, brandText, p.domain);
+        const tgArgs = { type: brk ? 'broken' : o.type === 'ai_source' && /list|best|top/i.test(o.page_title || '') ? 'ai_list' : o.type, text: (o.page_title || '') + ' ' + (o.evidence || ''), topics: p.topics.slice(0, 2).join(' '), dead_text: brk ? LBL.deadText(ck0.dead) : '', to_url: o.type === 'lost' ? LBL.redirectFor(o.target_url, redirPairs) : '' };
+        const tg = brk ? LBL.brokenPick(OK, tgArgs, p.pages, df, docs.length, p.home, brandText, p.domain) : OK.pickTarget(tgArgs, p.pages, df, docs.length, p.home, brandText, p.domain);
+        if (brkHome && !tg.hold && ['drafted', 'needs_edit'].includes(st)) continue;   // a written e-mail is not re-aimed under the writer's feet (the gate would refuse its link)
         const contacts = jlq(o.contacts_json, []);
         if (tg.hold) { if (st !== 'held') put(again(o, { status: 'held', target_url: '', target_reason: tg.reason, anchor_hint: '', anchor_text: '', fit_reason: tg.reason, reason_code: OK.NO_PAGE, checks: { held: tg.hold } })); }
         else put(again(o, { status: st === 'held' ? (contacts.length ? 'ready' : 'needs_contact') : st, target_url: tg.url, target_reason: tg.reason, anchor_hint: tg.anchor, anchor_text: tg.anchor_text || '', fit_reason: st === 'held' ? 'a page of yours now covers their topic' : o.fit_reason, reason_code: '' }));
@@ -3608,7 +3694,7 @@ for (const p of plans) {
       const steps1 = steps0.map(x => ({ ...x, subject: LBV.migrate(x.subject), body: LBV.migrate(x.body), ...(x.subject_alt != null ? { subject_alt: LBV.migrate(x.subject_alt) } : {}) }));
       const c0 = jlq(o.contacts_json, [])[0] || {};
       const v = DQ.check({ type: o.type, steps: steps1.map((x, k) => ({ step: k, subject: k === 0 ? x.subject : '', body: x.body })), to: c0.email || o.contact_email || '', prospect_domain: o.prospect_domain,
-        page_url: o.page_url, page_title: o.page_title, evidence: o.evidence, dead: ck.dead || null }, { ...gateCtx, target_url: o.target_url });
+        page_url: o.page_url, page_title: o.page_title, evidence: o.evidence, dead: ck.dead || null, angle: ck.angle || '' }, { ...gateCtx, target_url: o.target_url });
       const steps2 = steps1.map((x, k) => ({ ...x, body: v.steps[k] ? v.steps[k].body : x.body }));
       put(again(o, { status: v.ok ? 'drafted' : 'needs_edit', sequence_json: JSON.stringify(steps2), reason_code: '',
         fit_reason: v.ok ? 'passed the draft check: your name is added from your mailbox when it is sent' : ('held for your edit: ' + v.held.join('; ')).slice(0, 600),

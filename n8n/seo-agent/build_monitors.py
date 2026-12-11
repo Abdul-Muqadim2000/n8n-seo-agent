@@ -46,7 +46,7 @@ def src(p):   # a Code node source with the shared snippets inlined
     s = s.replace('/*__SITE_TIME__*/', site_time_src())   # 2026-10-19 (SCHEDULING_KEYWORDS_PLAN.md §4.8): the website's calendar and the cycle run (ST), inside _monitor_sites.js or on its own
     s = s.replace('/*__JOB_TITLE__*/', rd('code/_job_title.js').rstrip('\n')).replace('/*__LB_VOICE__*/', rd('code/_lb_voice.js').rstrip('\n')).replace('/*__LB_FUNNEL__*/', rd('code/_lb_funnel.js').rstrip('\n'))   # BL-B (2026-12-10): the Link Builder's facts + signature ({{sender}} slot), after JOBT   # section 189 (F-29): a placeholder job title is never printed
     s = s.replace('/*__LB_IMPACT__*/', rd('code/_lb_impact.js').rstrip('\n')).replace('/*__BL_ANCHOR__*/', rd('code/_bl_anchor.js').rstrip('\n'))   # R3-P4 (2026-12-11): link -> impressions + weekly scorecard (LBI, Link Builder only); anchor mix (BLA, Backlink Monitor only); never in main
-    s = s.replace('/*__LB_DIR__*/', rd('code/_lb_directory.js').rstrip('\n'))   # R2-E1 (2026-12-11): Link Builder-only rules (junk keys R-15, directory evidence contract 7, unproven asset ideas contract 6); never in main (contract 5)
+    s = s.replace('/*__LB_DIR__*/', rd('code/_lb_directory.js').rstrip('\n')).replace('/*__LB_LOST__*/', rd('code/_lb_lost.js').rstrip('\n'))   # R3-P1 (2026-12-11): lost links + dead-link pitches (LBL), Link Builder only   # R2-E1 (2026-12-11): Link Builder-only rules (junk keys R-15, directory evidence contract 7, unproven asset ideas contract 6); never in main (contract 5)
     s = s.replace('/*__GONE__*/', rd('code/_gone.js').rstrip('\n'))   # RV-1 (2026-10-21): the pages that no longer answer, one message in every report
     s = s.replace('/*__SITE_MODEL__*/', rd('code/_site_model.js').rstrip('\n'))   # G19 (SITE_MODEL_SPEC.md): the one site model, one copy per node that asks for it
     s = s.replace('/*__FIT_GATE__*/', rd('code/_fit_gate.js').rstrip('\n'))   # B-G1 / B-G2 (2026-10-15): the fit gate, on the READ path too (FITR, INVARIANTS rule 2)
@@ -1096,6 +1096,8 @@ lstep('LB Page Requests', 'Any LB Pages?', 'Fetch LB Pages', 'LB Second Requests
 lstep('LB Second Requests', 'Any LB Second?', 'Fetch LB Second', 'LB Impact Requests')
 lstep('LB Impact Requests', 'Any LB Impact?', 'GSC LB Impact Query', 'LB Assemble')   # R3-P4: Search Console by page before the readings
 assert 'const LBD = (() => {' in src('LB_Assemble.js') and 'LBD.junkKeys(' in src('LB_Assemble.js') and 'LBD.directory(' in src('LB_Assemble.js') and 'LBD.ideas(' in src('LB_Assemble.js'), 'R2-E1: LB Assemble lost the Link Builder rules kit (LBD)'
+assert 'const LBL = (() => {' in src('LB_Assemble.js') and 'LBL.brokenPick(OK, tgArgs' in src('LB_Assemble.js') and 'LBL.deadFits(OK' in src('LB_Assemble.js') and 'LBL.lostEvidence(lostRow)' in src('LB_Assemble.js'), 'R3-P1: LB Assemble lost the lost-link / dead-link rules kit (LBL)'
+assert 'deadNamed' in rd('code/_draft_qa.js') and "angle: j.angle" in rd('code/LB_Draft_QA.js'), 'R3-P1: the draft gate no longer asks a dead-link pitch to name the dead link'
 L.chain('LB Assemble', 'LB Writer Input')
 L.link('LB Writer Input', 'Any LB Writing?'); L.link('Any LB Writing?', 'Outreach Sequence Writer', 0); L.link('Any LB Writing?', 'LB Rows', 1)
 L.chain('Outreach Sequence Writer', 'LB Draft QA', 'LB Rows')   # L2: the writer's sequences are checked before they reach the rows
