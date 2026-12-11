@@ -38,6 +38,11 @@ import {
   type ScoreInput,
   autopilotRuns,
   redirectTaskKey,
+  BL_INTERNAL_PAGES_MAX,
+  backlinkedCountText,
+  blInternalPath,
+  blInternalRecId,
+  blInternalTaskKey,
   type SiteTask,
   findingAsksSameFix,
   INDEX_CAUSE_INFO,
@@ -776,6 +781,22 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
     });
   for (const r of (bl.report?.reclaim ?? []).filter((r) => taskOpen(redirectTaskKey(r.brokenUrl))).slice(0, 2))
     add({ id: `bl:reclaim:${r.brokenUrl}`, taskKey: redirectTaskKey(r.brokenUrl), guideVars: { brokenUrl: r.brokenUrl, redirectTo: r.redirectTo }, category: 'backlinks', priority: 'medium', title: `Redirect ${r.brokenUrl.replace(/^https?:\/\/[^/]+/, '') || '/'}: ${plural(r.links, 'link')} ${r.links === 1 ? 'points' : 'point'} to a broken page`, detail: `A 301 redirect to ${r.redirectTo.replace(/^https?:\/\/[^/]+/, '') || '/'} keeps the value of those links.`, evidence: r.domains.slice(0, 3).join(', '), action: { label: 'Open backlinks', page: 'backlinks' } });
+  // R3-P3 (backlinks spec item 1): links from the pages other websites link to, to the pages that sell (step bl_internal, done when our
+  // own check finds one of the suggested links on the page)
+  for (const p of (bl.latest?.internal?.pages ?? []).filter((p) => p.links.length && taskOpen(blInternalTaskKey(p.url))).slice(0, BL_INTERNAL_PAGES_MAX)) {
+    const path = blInternalPath(p.url);
+    add({
+      id: blInternalRecId(p.url),
+      taskKey: blInternalTaskKey(p.url),
+      guideVars: { pageUrl: p.links[0]!.target, sourceUrl: p.url },
+      category: 'backlinks',
+      priority: 'medium',
+      title: `Add links from ${path} to the pages that sell`,
+      detail: `${backlinkedCountText(p)}. Add ${p.links.length === 1 ? 'a link' : `up to ${p.links.length} links`} from it to ${p.links.slice(0, 3).map((l) => blInternalPath(l.target)).join(', ')}, with the suggested text. We tick this off once one of them is on the page.`,
+      evidence: p.links.slice(0, 2).map((l) => `"${l.anchor}"`).join(', '),
+      action: { label: 'Open backlinks', page: 'backlinks' },
+    });
+  }
   if (lastBl && lastBl.spammyNew > 2)
     add({ id: 'bl:spam', category: 'backlinks', priority: 'low', title: `${plural(lastBl.spammyNew, 'new spammy link')}: nothing to do unless they keep coming`, detail: 'Google ignores most link spam on its own; disavow only after a manual action or for a paid-link pattern you did not create.', action: { label: 'Review links', page: 'backlinks' } });
   const missingLists = (bl.latest?.lists ?? []).filter((l) => !l.named && l.competitors.length);

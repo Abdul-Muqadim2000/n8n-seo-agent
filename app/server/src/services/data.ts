@@ -189,7 +189,7 @@ import {
   engineAlertsOf,
   sinceReport,
 } from '@seo/shared';
-import { aiAnswerNamesYou, fixPlurals } from '@seo/shared';   // TR28-E (H10): one names-you rule
+import { aiAnswerNamesYou, backlinkedPagesOfSnapshots, fixPlurals } from '@seo/shared';   // TR28-E (H10): one names-you rule
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { config } from '../config';
@@ -2110,6 +2110,7 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
           compNew: arr(values.comp_new).map((c) => ({ domain: s(c.domain), competitor: s(c.competitor), url: s(c.url), firstSeen: s(c.first_seen), domainRank: n(c.domain_rank), title: s(c.title) })),
           lists: arr(values.lists).map((l) => ({ domain: s(l.domain), url: s(l.url), title: s(l.title), topic: s(l.topic), competitors: arr<string>(l.competitors).map(String), named: b(l.named), linked: b(l.linked) })),
           linkAlerts: arr(safeJson(last.link_alerts_json, [])).map(toLinkAlert).filter((a) => a.domain && a.change),
+          internal: backlinkedPagesOfSnapshots(snaps),
         }
       : null,
     refs: refs.map(toRef).sort((a, c) => c.seoValue - a.seoValue || c.referralValue - a.referralValue),

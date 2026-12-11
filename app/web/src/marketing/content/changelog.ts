@@ -34,6 +34,20 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 
 export const changelog: ChangelogEntry[] = [
   {
+    date: '2026-12-11',
+    version: '4.26',
+    title: 'Pass the value of your links to the pages that sell',
+    summary:
+      'The Backlinks page shows the pages other websites link to, and suggests links from them to your service pages, each with the link text and a sentence to add.',
+    highlights: [
+      'Pages your links land on: your pages ranked by the real websites that link to them, counting only live links we found on their pages, without link farms and without your home page.',
+      'For the top pages, 3 to 5 suggested links to the pages that sell, on the same subject, each with plain link text and a short sentence you can copy.',
+      'Each page is also a step in Recommendations, ticked off once our own check finds one of the suggested links on it.',
+      'When a new page is written, the list of pages to link to it from now starts with your pages that other websites link to.',
+    ],
+    features: ['backlinks'],
+  },
+  {
     date: '2026-12-10',
     version: '4.25',
     title: 'Link building shows where it stops',
