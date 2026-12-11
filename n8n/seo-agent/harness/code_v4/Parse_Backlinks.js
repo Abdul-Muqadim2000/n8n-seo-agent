@@ -2396,7 +2396,7 @@ return plans.map(p => {
     // it: a link missed on their page keeps the two-miss rule, and a loss on their side (taken out, page gone) keeps its own reason.
     { const ts = tState.get(tKey(to_url)) || ''; const was = TGT.test(String(pv.lost_reason || ''));
       if (ts === 'gone' && (['live', 'unverified'].includes(status) || (status === 'lost' && TGT.test(lost_reason)))) {
-        if (!(prevStatus === 'lost' && was)) { lost_at = now; lostNow.push({ e, v: { url: from_url, verify: 'target' }, reason: 'target_gone' }); } else lost_at = pv.lost_at || lost_at || now;
+        if (!(prevStatus === 'lost' && was)) lost_at = now; else lost_at = pv.lost_at || lost_at || now;   // their link is still there: no "restore it" (reclaim says add the redirect), the ledger row carries the reason
         status = 'lost'; lost_reason = 'target_gone'; }
       else if (was && prevStatus === 'lost' && (status === 'lost' ? TGT.test(lost_reason) : status === 'live')) {
         if (ts === 'ok') { status = 'live'; lost_reason = ''; lost_at = ''; } else { status = 'lost'; lost_reason = pv.lost_reason; lost_at = pv.lost_at || lost_at; } } }
@@ -2721,7 +2721,8 @@ return plans.map(p => {
   // the farm pages that were live at the last check are taken off it too; the alert says so when any were.
   const farmLiveNow = ledger.filter(r => spamSet.has(r.ref_domain) && r.kind === 'web' && r.status !== 'lost').length;
   const farmLivePrev = ledger.filter(r => spamSet.has(r.ref_domain) && r.kind === 'web' && !r._new && r._prev_status !== 'lost').length;
-  const cleanNow = liveRows.length - farmLiveNow, cleanPrev = Math.max(0, (prev ? Number(prev.union_domains) || 0 : 0) - farmLivePrev);
+  const tgtGone = ledger.filter(r => r.status === 'lost' && r.lost_reason === 'target_gone' && r.kind === 'web' && !spamSet.has(r.ref_domain)).length;   // R3P1: their link still stands, our page is the fix
+  const cleanNow = liveRows.length + tgtGone - farmLiveNow, cleanPrev = Math.max(0, (prev ? Number(prev.union_domains) || 0 : 0) - farmLivePrev);
   if (prev && !sameUnion.comparable && cleanPrev >= 10) not_compared.push('Referring sites (' + cleanPrev + ' then, ' + cleanNow + ' now): ' + sameUnion.why + '.');
   if (prev && sameUnion.comparable && cleanPrev >= 10 && cleanNow < cleanPrev * 0.9) alerts.push({ level: 'medium', text: 'Referring sites (all sources) fell from ' + cleanPrev + ' to ' + cleanNow + '.' + (farmLivePrev || farmLiveNow ? ' (Link-farm pages are not counted.)' : '') });
   else if (prev && sameSources.comparable && !prev.union_domains && summary.available && prev.referring_domains >= 10 && summary.referring_domains < prev.referring_domains * 0.9) alerts.push({ level: 'medium', text: 'Referring domains fell from ' + prev.referring_domains + ' to ' + summary.referring_domains + '.' });

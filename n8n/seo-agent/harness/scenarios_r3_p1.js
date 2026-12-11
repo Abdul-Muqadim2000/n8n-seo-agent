@@ -87,7 +87,7 @@ module.exports = async (ctx) => {
     console.log('   run 1 ->', L1.status, L1.lost_reason, '| reclaim', J((r1.reclaim || []).map(x => x.broken_url)));
     check('the link is on their page but our page answers 404: lost, reason target_gone', L1.status === 'lost' && L1.lost_reason === 'target_gone', J([L1.status, L1.lost_reason]));
     check('the page is a redirect to add (reclaim)', (r1.reclaim || []).some(x => /old-guide/.test(x.broken_url)), J(r1.reclaim));
-    check('the Lost list of the run names the reason', (r1.lost || []).some(l => l.from_domain === 'peppol.org' && l.reason === 'target_gone'), J(r1.lost));
+    check('their link still stands: no "restore it" entry in the run\'s Links lost (the fix is the redirect)', !(r1.lost || []).some(l => l.from_domain === 'peppol.org'), J(r1.lost));
     const prev2 = { ...base, status: 'lost', lost_reason: 'target_gone', lost_at: old(7), miss_count: 0 };
     const r2 = (await parseWith([prev2], [found])).R; const L2 = r2.ledger_rows.find(r => r.ref_domain === 'peppol.org') || {};
     check('next run, our page not checked: the reason stays', L2.status === 'lost' && L2.lost_reason === 'target_gone', J([L2.status, L2.lost_reason]));
