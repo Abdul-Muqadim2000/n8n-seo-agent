@@ -3,11 +3,12 @@ import { PRICES } from '@/lib/prices';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ArrowUpDown, AtSign, BarChart3, BellRing, Bot, CalendarRange, CheckCircle2, Clock, Download, ExternalLink as ExternalIcon, FileText, FileUp, Globe, Link2, ListOrdered, Mail, Network, Plug, Quote, Send, ShieldAlert, Sparkles, Swords, Target, TriangleAlert, Trophy, Unlink, Wrench } from 'lucide-react';
-import { fixPlurals, LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, anchorShares, backlinkFigures, bingSourceText, farmAlertText, newLinksThatCount, checkNote, clientText, compactNumber, linkBreakdown, linkCounts, linkKindOf, onlyHereText, openProspectCount, spamScoreReading, titleCase, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type ProspectStatus } from '@seo/shared';
+import { backlinkedCountText, fixPlurals, LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, anchorShares, backlinkFigures, bingSourceText, farmAlertText, newLinksThatCount, checkNote, clientText, linkAlertsOf, linkChangeOf, compactNumber, linkBreakdown, linkCounts, linkKindOf, onlyHereText, openProspectCount, spamScoreReading, titleCase, relLabel, ANCHOR_GROUPS, ANCHOR_GROUP_LABEL, anchorKeywordWarnings, anchorSampleNote, SCORECARD_TILES, scorecardTile, type ScorecardWeek, type BacklinkedPage, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type LostRowAction, type RedirectToAdd, lostReasonOf, lostRowAction, type ProspectStatus } from '@seo/shared';
 import { useMutation } from '@tanstack/react-query';
 import { GuideButton } from '@/components/guide';
 import { api, fileUrl, toastError } from '@/lib/api';
-import { useLinkImport, useSiteAdmin, useSiteData } from '@/lib/queries';
+import { useLinkImport, useLostLinkAction, useSiteAdmin, useSiteData } from '@/lib/queries';
+import { Redirects } from './_components/links/listings';
 import { cn, fmtDate } from '@/lib/utils';
 import { BarsChart, ChartCard, ShareBars, Sparkline, TimeSeriesChart, type Series } from '@/components/charts';
 import { Badge, StatusBadge, severityTone, type Tone } from '@/components/ui/badge';
@@ -21,9 +22,10 @@ import { Collapsible, CountUp, DistributionBar, HeroStat, IconTile, InfoTip, Ins
 import { Dialog } from '@/components/ui/overlay';
 import { Tab, TabList, TabPanel, Tabs } from '@/components/ui/tabs';
 import { DataTable, type Column } from '@/components/ui/table';
-import { Chips, DataGate, FilterChips, MetricSwitch, Kind, Panel, SectionHeading, ToolButton, useSitePage } from './_components/kit';
+import { Chips, DataGate, FilterChips, MetricSwitch, Kind, Panel, RelBadge, SectionHeading, ToolButton, useSitePage } from './_components/kit';
 import { countBy, diff, fmtMonthShort, lastTwo, plural, sortByDate, timeAxisFormat, urlPath } from './_components/format';
 import { ChartTitle, DashSkeleton, HeroChip, HeroEyebrow } from './_components/visuals';
+import { PitchPart } from './_components/links/pitch';
 
 // v4.10 (n8n/seo-agent/BACKLINKS_SPEC.md): DataForSEO is one source among several, Bing Webmaster Tools, the Search Console export you
 // upload, GA4 referrals, the Common Crawl web graph, Wikipedia, Hacker News, news and web search, and every important link is checked on
@@ -31,13 +33,11 @@ import { ChartTitle, DashSkeleton, HeroChip, HeroEyebrow } from './_components/v
 
 const SOURCE_LABEL: Record<string, string> = { dfs: 'DataForSEO', bing: 'Bing', gsc: 'Search Console', ga4: 'GA4 visits', cc: 'Common Crawl', wiki: 'Wikipedia', hn: 'Hacker News', news: 'News', web: 'Web search', import: 'Upload' };
 const sourceLabel = (s: string) => SOURCE_LABEL[s] ?? titleCase(s);
-const REASON_LABEL: Record<string, string> = { link_removed: 'Link removed', page_gone: 'Page gone', domain_gone: 'Site gone', not_seen: 'Not seen for 4 months', reported_lost: 'Reported lost, being checked' };
-/** How bad a loss is: a removed link or a gone page is serious, a whole site gone critical, not seen for months a warning. */
-const REASON_TONE: Record<string, Tone> = { link_removed: 'serious', page_gone: 'serious', domain_gone: 'critical', not_seen: 'warning', reported_lost: 'neutral' };
 const VERIFY: Record<string, { tone: Tone; label: string }> = {
   found: { tone: 'good', label: 'On the page' },
   missing: { tone: 'warning', label: 'Not on the page' },
   gone: { tone: 'serious', label: 'Page gone' },
+  redirected_away: { tone: 'warning', label: 'Sends visitors to another site' },   // BL-C: the page redirects to another site, so the link is not there
   blocked: { tone: 'neutral', label: 'Bot-blocked' },
   js: { tone: 'neutral', label: 'Needs JavaScript' },
   error: { tone: 'neutral', label: 'Error' },
@@ -136,13 +136,23 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
   const lc = d.linkCounts;
   const openProspects = lc ? openProspectCount(lc) : d.prospects.filter((p) => statusOf(p) === 'new').length;
   const perSource = d.refs.length ? fig.sources.perSource : (d.latest?.coverage?.perSource ?? {});
+  // BL-C (2026-12-10): the weekly check of the won and best links, shown on their own; the general alerts leave those lines out
+  const linkAlerts = linkAlertsOf(d.latest?.linkAlerts, d.report?.alerts ?? []);
+  const otherAlerts = (d.report?.alerts ?? []).filter((a) => !(a.domain && a.change));
+  // BL-C: real linking sites against every linking site (raw), from the ledger when it is here, else the check's own counts
+  const cov = d.latest?.coverage;
+  const realN = d.refs.length ? fig.sites : (L?.realDomains ?? cov?.realDomains ?? null);
+  const rawN = d.refs.length ? fig.sites + fig.ignored : (cov?.rawDomains ?? null);
+  const unverifiedN = d.refs.length ? fig.unverified : (cov?.unverified ?? 0);
 
   return (
     <Stagger className="space-y-6">
-      {d.report && d.report.alerts.length > 0 && (
+      {linkAlerts.length > 0 && <LinkAlerts alerts={linkAlerts} />}
+
+      {otherAlerts.length > 0 && (
         <Panel title="Alerts from the latest check" icon={<BellRing />} iconTone="warning" flush>
           <ul className="divide-y divide-line border-t border-line">
-            {d.report.alerts.map((a, i) => (
+            {otherAlerts.map((a, i) => (
               // LT-G2: the engine's link-farm line counts its own rows; here it reads the page's own figure (the headline's "automatic or spam pages")
               <InsightItem key={i} tone={SEV_TONE[severityTone(a.level)]} meta={<StatusBadge tone={severityTone(a.level)}>{titleCase(a.level)}</StatusBadge>} title={fixPlurals(farmAlertText(a.text, d.refs.length ? fig.ignored : undefined))} />
             ))}
@@ -156,7 +166,7 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
           eyebrow={<HeroEyebrow tag="Backlinks">{L.mode === 'free' ? `Free-sources check of ${fmtDate(L.checkedAt)} (no DataForSEO, no credits used); changes ${since}.` : `${titleCase(L.mode || 'light')} check of ${fmtDate(L.checkedAt)}; changes ${since}.`}</HeroEyebrow>}
           title={
             ignoredShown
-              ? `${compactNumber(breakdown.counted)} referring ${breakdown.counted === 1 ? 'site' : 'sites'} that count, plus ${compactNumber(breakdown.ignored)} automatic or spam ${breakdown.ignored === 1 ? 'page' : 'pages'} Google ignores`
+              ? `${compactNumber(breakdown.counted)} real linking ${breakdown.counted === 1 ? 'site' : 'sites'}, out of ${compactNumber(breakdown.total)} in all. The other ${compactNumber(breakdown.ignored)} are automatic or spam pages Google ignores`
               : `${compactNumber(referring)} referring ${referring === 1 ? 'site' : 'sites'}: ${compactNumber(L.newLinks)} new, ${compactNumber(L.lostLinks)} lost since the last check`
           }
           description={union != null ? `Merged from every source we can read, each important link checked on its page. DataForSEO's own count of referring domains: ${D ? compactNumber(D.referringDomains) : '-'}${D && D !== L ? ` (check of ${fmtDate(D.checkedAt)})` : ''}, from its index alone.` : `${compactNumber(D?.referringDomainsNofollow ?? 0)} of them nofollow only.`}
@@ -177,11 +187,12 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
           stats={
             <>
               <HeroStat
-                label="Referring sites"
-                value={<CountUp value={referring} format={compactNumber} />}
+                label={realN != null && rawN != null && rawN > realN ? 'Real linking sites' : 'Referring sites'}
+                info="Real linking sites leave out automatic report pages, link farms and your own sites. Tools make those for every website and Google ignores them"
+                value={<CountUp value={realN ?? referring} format={compactNumber} />}
                 delta={d.refs.length ? undefined : <Delta value={union != null ? diff(union, prevUnion) : diff(D?.referringDomains, DP?.referringDomains)} suffix="" digits={0} />}
                 trend={<Sparkline data={sparkUnion} dataKey="v" />}
-                hint={ignoredShown ? `that count · ${compactNumber(fig.ignored)} automatic or spam pages left out · DataForSEO's own count: ${D ? compactNumber(D.referringDomains) : '-'}` : union != null ? `all sources · DataForSEO: ${D ? compactNumber(D.referringDomains) : '-'}${D && D !== L ? ` (check of ${fmtDate(D.checkedAt)})` : ''}` : `${compactNumber(D?.referringDomainsNofollow ?? 0)} nofollow only`}
+                hint={realN != null && rawN != null && rawN > realN ? [`${compactNumber(rawN)} linking sites in all, ${compactNumber(rawN - realN)} of them automatic or spam pages Google ignores`, unverifiedN ? `${compactNumber(unverifiedN)} with no page to open yet` : '', `DataForSEO's own count: ${D ? compactNumber(D.referringDomains) : '-'}`].filter(Boolean).join(' · ') : union != null ? `all sources · DataForSEO: ${D ? compactNumber(D.referringDomains) : '-'}${D && D !== L ? ` (check of ${fmtDate(D.checkedAt)})` : ''}` : `${compactNumber(D?.referringDomainsNofollow ?? 0)} nofollow only`}
               />
               <HeroStat label="Best links" info="SEO value 50+ (authority, relevance, placement, follow, checked live)" value={d.refs.length ? <CountUp value={bestCount} /> : L.bestLinks != null ? <CountUp value={L.bestLinks} /> : '-'} hint="SEO value 50+, automatic pages and link farms left out" />
               <HeroStat label="Checked on the page" value={L.verifiedLive != null ? <CountUp value={L.verifiedLive} /> : '-'} hint={L.atRisk ? `${L.atRisk} missed once and will be checked again on the next weekly run` : 'links our crawler found where they should be'} />
@@ -227,6 +238,8 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
         </div>
       )}
 
+      {(d.scorecard?.length ?? 0) > 0 && <ScorecardStrip weeks={d.scorecard!} />}
+
       {ignoredShown && <LinkKinds b={breakdown} />}
 
       <Coverage d={d} />
@@ -264,10 +277,12 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
 
       {(d.latest?.anchors || (d.latest?.pages.length ?? 0) > 0) && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <AnchorsPanel anchors={d.latest?.anchors ?? null} />
+          <AnchorsPanel anchors={d.latest?.anchors ?? null} limit={d.anchorLimit} />
           <PagesPanel pages={d.latest?.pages ?? []} reclaim={d.report?.reclaim ?? []} />
         </div>
       )}
+
+      {(d.latest?.internal?.pages.length ?? 0) > 0 && <LandingPanel pages={d.latest!.internal!.pages} />}
 
       <Opportunities d={d} />
 
@@ -283,6 +298,37 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
         </Card>
       </section>
     </Stagger>
+  );
+}
+
+/** BL-C (2026-12-10): the weekly check of the links you won and your best links: one line per change, with the page and what to do. */
+function LinkAlerts({ alerts }: { alerts: ReturnType<typeof linkAlertsOf> }) {
+  return (
+    <Panel title="Changes to your won and best links" icon={<BellRing />} iconTone="warning" flush>
+      <ul className="divide-y divide-line border-t border-line">
+        {alerts.map((a, i) => {
+          const c = linkChangeOf(a.change);
+          return (
+            <InsightItem
+              key={`${a.domain}-${a.change}-${i}`}
+              tone={SEV_TONE[c.tone]}
+              meta={<StatusBadge tone={c.tone}>{c.label}</StatusBadge>}
+              title={
+                <span>
+                  {a.won ? 'A link you won' : 'One of your best links'}: <span className="font-medium">{a.domain}</span>
+                </span>
+              }
+              description={
+                <span className="flex flex-col gap-0.5">
+                  {a.url && <ExternalLink href={a.url} className="max-w-full truncate text-xs">{urlPath(a.url) || a.url}</ExternalLink>}
+                  {c.todo && <span>{c.todo}</span>}
+                </span>
+              }
+            />
+          );
+        })}
+      </ul>
+    </Panel>
   );
 }
 
@@ -539,7 +585,12 @@ export function LinkTabs({ d, live }: { d: BacklinksData; live: BacklinkRef[] })
             {atRisk.length > 8 ? ` and ${atRisk.length - 8} more` : ''}.
           </Callout>
         )}
-        <LostTable rows={lost} />
+        <LostTable rows={lost} prospects={d.prospects} redirects={d.redirects ?? []} />
+        {(d.redirects?.length ?? 0) > 0 && (
+          <div className="mt-4">
+            <Redirects items={d.redirects ?? []} />
+          </div>
+        )}
       </TabPanel>
       <TabPanel value="new">
         <LinkTable rows={fresh.counted} empty="No new links since the previous check." />
@@ -605,7 +656,8 @@ function RefTable({ rows, empty, search, sortKey = 'seo' }: { rows: BacklinkRef[
       ),
     },
     { key: 'kind', header: 'What it is', sortValue: (x) => LINK_KIND_ORDER.indexOf(linkKindOf(x)), cell: (x) => <span className={cn('whitespace-nowrap text-[13px]', linkCounts(x) ? 'text-ink-2' : 'text-ink-3')} title={LINK_KINDS[linkKindOf(x)].todo}>{LINK_KINDS[linkKindOf(x)].label}</span> },
-    { key: 'type', header: 'Link', hideOnMobile: true, sortValue: (x) => x.linkType, cell: (x) => <span className="whitespace-nowrap text-[13px] text-ink-2">{[x.linkType && titleCase(x.linkType.replace('_', ' ')), x.rel && x.rel !== 'follow' ? x.rel : '', x.placement && x.placement !== 'body' ? x.placement : ''].filter(Boolean).join(' · ') || '-'}</span> },
+    { key: 'type', header: 'Link', hideOnMobile: true, sortValue: (x) => x.linkType, cell: (x) => <span className="whitespace-nowrap text-[13px] text-ink-2">{[x.linkType && titleCase(x.linkType.replace('_', ' ')), x.placement && x.placement !== 'body' ? x.placement : ''].filter(Boolean).join(' · ') || '-'}</span> },
+    { key: 'rel', header: 'Follow', sortValue: (x) => relLabel(x.rel), cell: (x) => <RelBadge rel={x.rel} /> },
     { key: 'anchor', header: 'Anchor', hideOnMobile: true, sortValue: (x) => x.anchor, cell: (x) => <span className="block max-w-[12rem] truncate text-[13px] text-ink-2" title={x.anchor}>{x.anchor || <span className="text-ink-3">-</span>}</span> },
     {
       key: 'authority',
@@ -635,23 +687,113 @@ function RefTable({ rows, empty, search, sortKey = 'seo' }: { rows: BacklinkRef[
   return <DataTable rows={rows} columns={columns} rowKey={(x) => x.refDomain} initialSort={{ key: sortKey, dir: 'desc' }} dense pageSize={12} empty={empty} searchable={search} searchText={(x) => `${x.refDomain} ${x.pageTitle} ${x.anchor} ${x.note}`} />;
 }
 
-function LostTable({ rows }: { rows: BacklinkRef[] }) {
+// R3-P1 (item 2): every lost link says why (shared lost-links.ts) and has one action: ask for it back (link taken out), ask where it
+// moved (their page gone), add the redirect (your page gone) or dismiss (site down, or not worth asking). A pitch is drafted for
+// approval; nothing is sent from here.
+function LostTable({ rows, prospects, redirects }: { rows: BacklinkRef[]; prospects: Prospect[]; redirects: readonly RedirectToAdd[] }) {
+  const { org, site, can } = useSitePage();
+  const act = useLostLinkAction(org.id, site.id);
+  const [done, setDone] = useState<Record<string, 'asked' | 'dismissed'>>({});
+  const lostProspect = useMemo(() => new Map(prospects.filter((p) => p.type === 'lost').map((p) => [p.prospectDomain.toLowerCase(), p])), [prospects]);
+  const actionOf = (x: BacklinkRef) => {
+    const p = lostProspect.get(x.refDomain.toLowerCase());
+    return lostRowAction(
+      { refDomain: x.refDomain, fromUrl: x.fromUrl, toUrl: x.toUrl, lostReason: x.lostReason, linkType: x.linkType, spamScore: x.spamScore, pageTitle: x.pageTitle },
+      { prospect: p ? { status: p.status, linkState: p.linkState } : null, redirects },
+    );
+  };
+  const run = (x: BacklinkRef, a: LostRowAction) => {
+    if (a.kind === 'redirect') {
+      document.getElementById('redirects')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    const body = a.pitch ?? { prospectDomain: x.refDomain, type: 'lost' as const };
+    act.mutate(a.pitch ? { kind: 'pitch', body: a.pitch } : { kind: 'dismiss', body: { prospectDomain: body.prospectDomain, type: 'lost' } }, {
+      onSuccess: () => {
+        setDone((m) => ({ ...m, [x.refDomain]: a.pitch ? 'asked' : 'dismissed' }));
+        toast.success(a.pitch ? 'We are writing the pitch. It will wait in Link building for your approval.' : 'Dismissed. We will not suggest asking this site.');
+      },
+      onError: (e) => toastError(e),
+    });
+  };
   const columns: Column<BacklinkRef>[] = [
     { key: 'from', header: 'From', sortValue: (x) => x.refDomain, cell: (x) => <ExternalLink href={x.fromUrl || `https://${x.refDomain}`} className="font-medium">{x.refDomain}</ExternalLink> },
-    { key: 'reason', header: 'Why', sortValue: (x) => x.lostReason, cell: (x) => <StatusBadge tone={REASON_TONE[x.lostReason] ?? 'serious'}>{REASON_LABEL[x.lostReason] ?? (x.lostReason || 'Lost')}</StatusBadge> },
+    {
+      key: 'reason',
+      header: 'Why',
+      sortValue: (x) => x.lostReason,
+      cell: (x) => {
+        const r = lostReasonOf(x.lostReason);
+        return (
+          <span className="inline-flex items-center gap-1">
+            <StatusBadge tone={r.tone}>{r.label}</StatusBadge>
+            {r.text && <InfoTip>{r.text}</InfoTip>}
+          </span>
+        );
+      },
+    },
+    { key: 'rel', header: 'Follow', sortValue: (x) => relLabel(x.rel), cell: (x) => <RelBadge rel={x.rel} /> },
     { key: 'to', header: 'Pointed to', hideOnMobile: true, cell: (x) => <span className="text-[13px] text-ink-2">{urlPath(x.toUrl)}</span> },
-    { key: 'authority', header: 'Authority', align: 'right', sortValue: (x) => x.authority, cell: (x) => x.authority || '-' },
+    { key: 'authority', header: 'Authority', align: 'right', hideOnMobile: true, sortValue: (x) => x.authority, cell: (x) => x.authority || '-' },
     { key: 'when', header: 'Lost', sortValue: (x) => x.lostAt, cell: (x) => <span className="whitespace-nowrap text-xs text-ink-3">{fmtDate(x.lostAt)}</span> },
+    {
+      key: 'action',
+      header: 'What to do',
+      cell: (x) => {
+        const a = actionOf(x);
+        const st = done[x.refDomain] ?? a.state;
+        if (st) return <span className="text-xs text-ink-3" title={a.why}>{st === 'dismissed' ? 'Dismissed' : 'Pitch in Link building'}</span>;
+        if (a.kind === 'none') return <span className="text-xs text-ink-3">{a.why}</span>;
+        const canRun = a.kind === 'redirect' ? true : can('member');
+        return (
+          <span className="inline-flex items-center gap-1">
+            <Button size="sm" variant={a.kind === 'dismiss' ? 'ghost' : 'secondary'} disabled={!canRun || act.isPending} onClick={() => run(x, a)}>
+              {a.label}
+            </Button>
+            <InfoTip>{a.redirect ? `${a.why} Rule: ${a.redirect.rule}` : a.why}</InfoTip>
+          </span>
+        );
+      },
+    },
   ];
   return <DataTable rows={rows} columns={columns} rowKey={(x) => x.refDomain} initialSort={{ key: 'when', dir: 'desc' }} dense pageSize={10} empty="No link lost: every link checked twice is still there." />;
 }
 
 // ---------------- anchors and pages ----------------
 const ANCHOR_LABEL: Record<string, string> = { brand: 'Your name', url: 'Web address', generic: 'Generic ("here")', money: 'Keyword', image_or_empty: 'Image / empty' };
-function AnchorsPanel({ anchors }: { anchors: NonNullable<BacklinksData['latest']>['anchors'] }) {
+function AnchorsPanel({ anchors, limit }: { anchors: NonNullable<BacklinksData['latest']>['anchors']; limit?: number }) {
   // TR28-G M32: the shares are of the sites in the list below (by referring site), link-farm anchors marked and left out of them
   const a = anchorShares(anchors?.top ?? []);
   const money = a.sites ? (a.shares.find((x) => x.kind === 'money')?.sites ?? 0) / a.sites : 0;
+  // R3-P4 (item 10): the mix of every live linking site, from our own check, when the check wrote one; the old top-15 view otherwise
+  const mix = anchors?.mix ?? null;
+  const warn = anchorKeywordWarnings(mix, limit);
+  const sample = anchorSampleNote(mix);
+  if (mix && mix.sites > 0) {
+    return (
+      <Panel title="Anchor texts" icon={<Quote />} description={`How your ${mix.sites} live linking ${mix.sites === 1 ? 'site links' : 'sites link'} to you: natural profiles are mostly your name, web address and page titles`}>
+        <ShareBars items={ANCHOR_GROUPS.filter((g) => mix.groups[g] > 0).map((g) => ({ label: ANCHOR_GROUP_LABEL[g], value: mix.shares[g] }))} />
+        {warn.text && <Callout tone="warning" className="mt-3">{warn.text}</Callout>}
+        {!warn.text && sample && <p className="mt-3 text-[13px] text-ink-3">{sample}</p>}
+        {mix.byKeyword.length > 0 && (
+          <div className="mt-4">
+            <p className="mb-1 text-xs font-medium text-ink-2">Your keywords as link text</p>
+            <ul className="space-y-1 text-[13px]">
+              {mix.byKeyword.slice(0, 6).map((k) => (
+                <li key={k.keyword} className="flex justify-between gap-3">
+                  <span className="truncate text-ink-2" title={k.keyword}>{k.keyword}</span>
+                  <span className="flex shrink-0 items-center gap-2 tabular text-ink-3">
+                    {warn.over.some((o) => o.keyword === k.keyword) && <StatusBadge tone="warning">Above your limit</StatusBadge>}
+                    {k.sites} {k.sites === 1 ? 'site' : 'sites'} · {k.share}%
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Panel>
+    );
+  }
   return (
     <Panel title="Anchor texts" icon={<Quote />} description={a.sites ? `How the ${a.sites} ${a.sites === 1 ? 'site' : 'sites'} in this list link to you: natural profiles are mostly your name and web address` : 'How sites link to you: natural profiles are mostly your name and web address'}>
       {a.sites ? <ShareBars items={a.shares.map((x) => ({ label: ANCHOR_LABEL[x.kind] ?? x.kind, value: x.pct }))} /> : <p className="text-[13px] text-ink-3">{a.farmSites ? 'Every anchor in this list comes from link farms.' : 'Fills after the next full check.'}</p>}
@@ -672,6 +814,35 @@ function AnchorsPanel({ anchors }: { anchors: NonNullable<BacklinksData['latest'
         </ul>
       )}
     </Panel>
+  );
+}
+
+/** R3-P4 (contract 12): the last 8 weeks of the backlink scorecard, one tile per figure. */
+function ScorecardStrip({ weeks }: { weeks: ScorecardWeek[] }) {
+  const icons = [<Network key="r" />, <BarChart3 key="i" />, <Trophy key="w" />, <Bot key="n" />];
+  return (
+    <section>
+      <SectionHeading icon={<CalendarRange />} title="Your weekly scorecard" description={`The last ${weeks.length} ${weeks.length === 1 ? 'week' : 'weeks'}, written after each weekly link building run`} />
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {SCORECARD_TILES.map((t, i) => {
+          const tile = scorecardTile(weeks, t.key);
+          const data = tile.series.map((v, j) => ({ w: weeks[j]!.week, v: v ?? undefined }));
+          return (
+            <MetricCard
+              key={t.key}
+              label={t.label}
+              icon={icons[i]}
+              info={t.help}
+              value={tile.value == null ? 'Not measured' : `${t.unit === '%' ? tile.value : compactNumber(tile.value)}${t.unit}`}
+              delta={tile.change != null ? <Delta value={tile.change} suffix={t.unit === '%' ? ' points' : ''} digits={t.unit === '%' ? 1 : 0} /> : undefined}
+              deltaLabel={tile.change != null ? `over ${tile.measured} measured ${tile.measured === 1 ? 'week' : 'weeks'}` : undefined}
+              sparkline={tile.measured > 1 ? <Sparkline data={data} dataKey="v" /> : undefined}
+              meta={tile.measured ? `${tile.measured} of ${weeks.length} ${weeks.length === 1 ? 'week' : 'weeks'} measured` : 'Fills after the next weekly run'}
+            />
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -700,6 +871,45 @@ function PagesPanel({ pages, reclaim }: { pages: NonNullable<BacklinksData['late
       ) : (
         <p className="text-[13px] text-ink-3">Fills after the next full check.</p>
       )}
+    </Panel>
+  );
+}
+
+// R3-P3 (backlinks spec item 1): the pages other websites link to, and the links to add from them to the pages that sell
+function LandingPanel({ pages }: { pages: BacklinkedPage[] }) {
+  return (
+    <Panel title="Pages your links land on" icon={<Network />} description="Other websites link to these pages. A link in their text to the pages that sell passes some of that value on (a menu or footer link does not count). Each one is also a step in Recommendations, ticked off once a link is in the text of the page.">
+      <ul className="space-y-4 text-[13px]">
+        {pages.map((p) => (
+          <li key={p.url}>
+            <div className="flex justify-between gap-3">
+              <ExternalLink href={p.url} className="truncate font-medium">
+                {p.path === '/' ? 'Your home page' : urlPath(p.url)}
+              </ExternalLink>
+              <span className="shrink-0 tabular text-ink-3">{backlinkedCountText(p)}</span>
+            </div>
+            {p.fewerWhy && <p className="mt-1 text-ink-3">{p.fewerWhy}</p>}
+            {p.links.length > 0 && (
+              <ul className="mt-2 space-y-2 border-l border-line pl-3">
+                {p.links.map((l) => (
+                  <li key={l.target}>
+                    <div className="text-ink-2">
+                      Link <span className="font-medium">"{l.anchor}"</span> to{' '}
+                      <ExternalLink href={l.target} className="inline">
+                        {urlPath(l.target)}
+                      </ExternalLink>
+                    </div>
+                    <div className="mt-0.5 flex items-start gap-2 text-ink-3">
+                      <span className="min-w-0 flex-1">{l.sentence}</span>
+                      <CopyButton text={l.sentence} label="Copy" ariaLabel="Copy the sentence" />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
     </Panel>
   );
 }
@@ -741,13 +951,18 @@ function Opportunities({ d }: { d: BacklinksData }) {
                         </ExternalLink>
                         <span className="text-xs text-ink-3">{m.domain}</span>
                         {m.verified ? <StatusBadge tone="good">Checked: names you, no link</StatusBadge> : <Badge>Not checked</Badge>}
+                        {m.who === 'owner' && <Badge>Names your founder</Badge>}
                       </div>
-                      {m.context && <p className="mt-1 line-clamp-2 text-xs text-ink-3">...{m.context}...</p>}
+                      {m.context && <p className="mt-1 line-clamp-2 text-xs text-ink-3">&quot;{m.context}&quot;</p>}
+                      <PitchPart pitch={m.pitch} domain={m.domain} type="mention" pageUrl={m.url} />
                     </li>
                   ))}
                 </ul>
               ) : (
                 <EmptyState className="py-8" title="No unlinked mentions found" description="The full check searches news (GDELT), the web and DataForSEO's content index for pages that name you, then reads each page." />
+              )}
+              {(d.report?.mentionsRemoved?.length ?? 0) > 0 && (
+                <p className="mt-2 text-xs text-ink-3">{plural(d.report?.mentionsRemoved?.length ?? 0, 'page')} left out: job boards, spam and link farms.</p>
               )}
               {mentions.some((m) => m.source === 'news') && (
                 <p className="mt-2 text-xs text-ink-3">
@@ -786,6 +1001,7 @@ function Opportunities({ d }: { d: BacklinksData }) {
             </TabPanel>
             <TabPanel value="gap">
               <GapTable rows={gap} />
+              {(d.report?.gapSingle ?? 0) > 0 && <p className="mt-2 text-xs text-ink-3">Shown: sites that link to two or more of your competitors and not to you. {plural(d.report?.gapSingle ?? 0, 'site')} linking to only one competitor left out.</p>}
             </TabPanel>
           </Tabs>
         </Card>
@@ -883,7 +1099,7 @@ function LinkTable({ rows, empty }: { rows: BacklinkLink[]; empty: string }) {
     },
     { key: 'anchor', header: 'Anchor', hideOnMobile: true, sortValue: (l) => l.anchor, cell: (l) => <span className="block max-w-[14rem] truncate text-[13px] text-ink-2" title={l.anchor}>{l.anchor || <span className="text-ink-3">(no text)</span>}</span> },
     { key: 'to', header: 'To', hideOnMobile: true, sortValue: (l) => l.toUrl, cell: (l) => <span className="text-[13px] text-ink-2">{urlPath(l.toUrl)}</span> },
-    { key: 'follow', header: 'Type', sortValue: (l) => (l.dofollow ? 1 : 0), cell: (l) => <Kind>{l.dofollow ? 'dofollow' : 'nofollow'}</Kind> },
+    { key: 'follow', header: 'Follow', sortValue: (l) => relLabel(l.rel || l.dofollow), cell: (l) => <RelBadge rel={l.rel || l.dofollow} /> },
     { key: 'rank', header: 'Authority', align: 'right', sortValue: (l) => l.domainRank, cell: (l) => l.domainRank || '-' },
     { key: 'spam', header: 'Spam', align: 'right', sortValue: (l) => l.spam, cell: (l) => (l.spam >= 50 ? <StatusBadge tone="serious">{l.spam}</StatusBadge> : l.spam) },
     { key: 'seen', header: 'Seen', hideOnMobile: true, sortValue: (l) => l.lastSeen, cell: (l) => <span className="whitespace-nowrap text-xs text-ink-3">{fmtDate(l.firstSeen)} to {fmtDate(l.lastSeen)}</span> },
@@ -894,7 +1110,19 @@ function LinkTable({ rows, empty }: { rows: BacklinkLink[]; empty: string }) {
 type Gap = NonNullable<BacklinksData['report']>['gap'][number];
 function GapTable({ rows }: { rows: Gap[] }) {
   const columns: Column<Gap>[] = [
-    { key: 'domain', header: 'Domain', sortValue: (g) => g.domain, cell: (g) => <ExternalLink href={`https://${g.domain}`} className="font-medium">{g.domain}</ExternalLink> },
+    {
+      key: 'domain',
+      header: 'Domain',
+      sortValue: (g) => g.domain,
+      cell: (g) => (
+        <div className="min-w-[12rem] max-w-[22rem]">
+          <ExternalLink href={`https://${g.domain}`} className="font-medium">{g.domain}</ExternalLink>
+          {g.pageUrl && <p className="truncate text-xs text-ink-3" title={g.pageUrl}>Their page: {urlPath(g.pageUrl)}</p>}
+          {g.refused && !g.pitch?.reason && <p className="text-xs text-ink-3">Not pitched: {g.refused}</p>}
+          <PitchPart pitch={g.pitch} domain={g.domain} type="gap" pageUrl={g.pageUrl} compact />
+        </div>
+      ),
+    },
     { key: 'rank', header: 'Authority', align: 'right', sortValue: (g) => g.rank, cell: (g) => g.rank || '-' },
     { key: 'spam', header: 'Spam', align: 'right', sortValue: (g) => g.spam, cell: (g) => (g.spam >= 50 ? <StatusBadge tone="serious">{g.spam}</StatusBadge> : g.spam) },
     { key: 'linksTo', header: 'Links to', cell: (g) => <Chips items={g.linksTo} max={3} /> },

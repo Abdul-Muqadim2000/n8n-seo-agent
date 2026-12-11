@@ -22,12 +22,12 @@
 import { registrableDomain } from './domain';
 import { cutAtFirst } from './linear-text';
 
-export const LINK_STATES = ['found', 'left_out', 'no_page', 'needs_contact', 'to_write', 'needs_edit', 'to_review', 'approved', 'sent', 'replied', 'claimed', 'won', 'lost', 'declined', 'already_links', 'low_value'] as const;
+export const LINK_STATES = ['found', 'left_out', 'no_page', 'needs_contact', 'todo', 'to_write', 'needs_edit', 'to_review', 'approved', 'sent', 'replied', 'claimed', 'won', 'lost', 'declined', 'already_links', 'low_value'] as const;
 export type LinkState = (typeof LINK_STATES)[number];
 
 /** what the client reads for each state (short, plain) */
 export const LINK_STATE_LABEL: Record<LinkState, string> = {
-  found: 'Found', left_out: 'Left out', no_page: 'Waiting for a page of yours', needs_contact: 'No e-mail address yet', to_write: 'Pitch not written yet', needs_edit: 'Needs your edit',
+  found: 'Found', left_out: 'Left out', no_page: 'Waiting for a page of yours', needs_contact: 'No e-mail address yet', todo: 'Do it yourself', to_write: 'Pitch not written yet', needs_edit: 'Needs your edit',
   to_review: 'Pitch ready for you', approved: 'Approved, not sent yet', sent: 'Sent', replied: 'Replied', claimed: 'You said it is live: checking', won: 'Won (link checked)', lost: 'Link gone', declined: 'Declined',
   already_links: 'Already links to you', low_value: 'Found, low value',
 };
@@ -87,7 +87,7 @@ const keyOf = (d: string, t: string) => `${d.toLowerCase()}|${t}`;
 /** the website a row belongs to (its registrable domain; a journalist request keeps its own id) */
 const siteOf = (d: string) => { const x = d.toLowerCase().replace(/^www\./, ''); return /\//.test(x) || !/\./.test(x) ? x : registrableDomain(x) || x; };
 const hasSteps = (j: string | null | undefined) => { try { const a = JSON.parse(s(j) || '[]'); return Array.isArray(a) && a.some((x) => x && s((x as { body?: unknown }).body).trim()); } catch { return false; } };
-const PRE_CONTACT: ReadonlySet<LinkState> = new Set(['found', 'no_page', 'needs_contact', 'to_write', 'needs_edit', 'to_review']);
+const PRE_CONTACT: ReadonlySet<LinkState> = new Set(['found', 'no_page', 'needs_contact', 'todo', 'to_write', 'needs_edit', 'to_review']);
 const QUEUE: ReadonlySet<LinkState> = new Set(['no_page', 'needs_contact', 'to_write', 'needs_edit', 'to_review', 'approved']);
 /** types that are not link-building pitches (a redirect to add on your own site, a broken page of yours) */
 const NOT_A_PITCH = new Set(['redirect', 'reclaim']);
@@ -121,10 +121,12 @@ function outreachState(o: LinkStatusOutreach): LinkState | null {
     case 'not_fit': return 'left_out';
     case 'held': return 'no_page';
     case 'needs_contact': return 'needs_contact';
+    case 'todo': return 'todo';   // R2-APP (R-13): a step for the client on another site, not a found site
     case 'ready': return 'to_write';
     case 'needs_edit': return 'needs_edit';
     case 'drafted': return hasSteps(o.sequence_json) ? 'to_review' : 'to_write';
     case 'recheck': return 'found';
+    case 'done': return 'sent';   // FX-A (review R-5): a "do it yourself" step the client marked done: their part is sent, the link counts once a check finds it
     case 'fix': return null;
     default: return 'found';
   }
@@ -168,7 +170,8 @@ export function linkStates(input: LinkStatusInput): LinkStatusRow[] {
   for (const list of bySite.values()) {
     const verdict = list.filter((r) => r.state === 'left_out' && DOMAIN_REASON_CODES.has(r.reasonCode)).sort((a, b) => a.key.localeCompare(b.key))[0];
     if (verdict) {
-      for (const r of list) if (PRE_CONTACT.has(r.state)) { r.state = 'left_out'; r.reasonCode = verdict.reasonCode; r.reason = verdict.reason; }
+      const dirChecked = (r: LinkStatusRow) => r.state === 'todo' && (verdict.reasonCode === 'competitor' || verdict.reasonCode === 'competitor_list');   // R2-4: a to-do the engine made from a directory page outranks a sibling row's older competitor label
+      for (const r of list) if (PRE_CONTACT.has(r.state) && !dirChecked(r)) { r.state = 'left_out'; r.reasonCode = verdict.reasonCode; r.reason = verdict.reason; }
       continue;
     }
     if (list.some((r) => QUEUE.has(r.state))) for (const r of list) if (r.state === 'left_out') r.hidden = true;
@@ -177,7 +180,7 @@ export function linkStates(input: LinkStatusInput): LinkStatusRow[] {
 }
 
 export interface LinkStatusCounts {
-  found: number; leftOut: number; noPage: number; needsContact: number; toWrite: number; needsEdit: number; toReview: number; approved: number; sent: number; replied: number;
+  found: number; leftOut: number; noPage: number; needsContact: number; /** R-13: steps the client does on another site */ todo: number; toWrite: number; needsEdit: number; toReview: number; approved: number; sent: number; replied: number;
   /** FX-LINKS: links a person said are live, not found by our check yet (never counted as won) */
   claimed: number;
   won: number; wonThisMonth: number; lost: number; declined: number; alreadyLinks: number; lowValue: number;
@@ -191,14 +194,14 @@ export interface LinkStatusCounts {
 export function linkStatusCounts(input: LinkStatusInput | readonly LinkStatusRow[], opts: { now?: number | Date; month?: string } = {}): LinkStatusCounts {
   const rows = Array.isArray(input) ? (input as readonly LinkStatusRow[]) : linkStates(input as LinkStatusInput);
   const month = opts.month ?? new Date(opts.now ?? Date.now()).toISOString().slice(0, 7);
-  const c: LinkStatusCounts = { found: 0, leftOut: 0, noPage: 0, needsContact: 0, toWrite: 0, needsEdit: 0, toReview: 0, approved: 0, sent: 0, replied: 0, claimed: 0, won: 0, wonThisMonth: 0, lost: 0, declined: 0, alreadyLinks: 0, lowValue: 0, waitingForYou: 0, inQueue: 0 };
+  const c: LinkStatusCounts = { found: 0, leftOut: 0, noPage: 0, needsContact: 0, todo: 0, toWrite: 0, needsEdit: 0, toReview: 0, approved: 0, sent: 0, replied: 0, claimed: 0, won: 0, wonThisMonth: 0, lost: 0, declined: 0, alreadyLinks: 0, lowValue: 0, waitingForYou: 0, inQueue: 0 };
   // a website counts once per state (two pitches to one website are one website to the client)
   const seen = new Set<string>();
   for (const r of rows) {
     if (r.hidden) continue;
     const k = r.site + '|' + r.state; if (seen.has(k)) continue; seen.add(k);
     switch (r.state) {
-      case 'found': c.found++; break; case 'left_out': c.leftOut++; break; case 'no_page': c.noPage++; break; case 'needs_contact': c.needsContact++; break;
+      case 'found': c.found++; break; case 'left_out': c.leftOut++; break; case 'no_page': c.noPage++; break; case 'needs_contact': c.needsContact++; break; case 'todo': c.todo++; break;
       case 'to_write': c.toWrite++; break; case 'needs_edit': c.needsEdit++; break; case 'to_review': c.toReview++; break; case 'approved': c.approved++; break;
       case 'sent': c.sent++; break; case 'replied': c.replied++; break; case 'claimed': c.claimed++; break; case 'lost': c.lost++; break; case 'declined': c.declined++; break;
       case 'already_links': c.alreadyLinks++; break; case 'low_value': c.lowValue++; break;

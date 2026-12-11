@@ -20,6 +20,7 @@ import { aiAlertRulesSchema } from './ai-trends';
 import { SERVICE_MAX_CHARS, SERVICES_MAX } from './list-entries';
 import { isPlaceholderJobTitle, PLACEHOLDER_JOB_TITLE_MESSAGE, profileLocationProblems } from './profile';
 import { TERMS_REQUIRED_MESSAGE } from './legal';
+import { isPitchType, PITCH_TYPE_REFUSED } from './pitch-types';
 
 // ---------- building blocks ----------
 const opt = (max: number) => z.string().trim().max(max, `At most ${max} characters`).default('');
@@ -452,6 +453,9 @@ export const profileFields = z.object({
   serviceAreas: stringList(20, 80),
   mapUrl: optUrl,
   logoUrl: optUrl,
+  // R3-P5 (item 11): the short texts a person copies into brand profiles (stored by the app on the engine's profile row, never sent in the run)
+  tagline: z.string().trim().max(80, 'At most 80 characters').optional(),
+  description: z.string().trim().max(300, 'At most 300 characters').optional(),
   // G31: the house style every page follows, stored on the same profile row, applied in the writing prompts and checked before delivery
   style: z
     .object({
@@ -881,7 +885,11 @@ export type MailboxInput = z.output<typeof mailboxSchema>;
 export const mailboxPatchSchema = patchOf(mailboxSchema).extend({ password: z.string().min(4).max(400).optional() });
 /** L4: start the OAuth flow for one provider (the settings a password mailbox asks for are filled in afterwards) */
 export const mailboxOauthStartSchema = z.object({ provider: z.enum(['gmail_oauth', 'ms_graph']), label: z.string().trim().max(60).default('') });
-export const linkSettingsSchema = z.object({ mode: z.enum(['approve', 'auto']).optional(), mailboxId: z.string().uuid().nullable().optional(), autoDailyMax: z.number().int().min(1).max(30).optional() });
+export const linkSettingsSchema = z.object({ mode: z.enum(['approve', 'auto']).optional(), mailboxId: z.string().uuid().nullable().optional(), autoDailyMax: z.number().int().min(1).max(30).optional(),
+  /** R3-P5 (item 7): the topics journalist requests are matched to (empty = from the website's services and market) */
+  pressTopics: z.array(z.string().trim().max(40)).max(8).optional(),
+  /** R3-P4 (item 10): the exact-keyword anchor limit, percent of linking sites */
+  anchorKeywordLimit: z.number().int().min(1).max(50).optional() });
 const stepSchema = z.object({ step: z.number().int().min(0).max(2), waitDays: z.number().int().min(0).max(30), subject: z.string().max(140).default(''), body: z.string().min(1).max(6000),
   subjectAlt: z.string().max(140).optional(), variant: z.enum(['A', 'B']).optional() });   // L7: the other subject style, and which one this pitch carries
 export const approveSchema = z.object({ prospectDomain: z.string().trim().min(3).max(200), type: z.string().trim().min(2).max(30), toEmail: z.string().trim().toLowerCase().email().max(200),
@@ -890,11 +898,41 @@ export const sequencePatchSchema = z.object({ steps: z.array(stepSchema).min(1).
 export const sequenceReplySchema = z.object({ body: z.string().trim().min(2).max(6000) });
 export const sequenceOutcomeSchema = z.object({ status: z.enum(['won', 'rejected']) });
 export const draftDismissSchema = z.object({ prospectDomain: z.string().trim().min(3).max(200), type: z.string().trim().min(2).max(30) });
+/** FX-A (review R-5): a "do it yourself" step marked done, or not for us */
+export const linkTodoSchema = z.object({ prospectDomain: z.string().trim().min(3).max(200), type: z.string().trim().min(2).max(30), action: z.enum(['done', 'not_for_us']) });
 // CR17-E (client report 2026-11-17, C4a): "I sent it myself" - a pitch a person sent from their own mail (no mailbox connected). The address is
 // optional (a contact form has none); nothing is sent by the app, the follow-ups become reminders and the won check reads their page.
 export const manualSentSchema = z.object({ prospectDomain: z.string().trim().min(3).max(200), type: z.string().trim().min(2).max(30), toEmail: z.union([z.literal(''), z.string().trim().toLowerCase().email().max(200)]).default(''),
   /** FX-LINKS (review R2 M4): the same consent tick as approve (Germany, Austria, Saudi Arabia, a named person in the UAE) */
-  consent: z.boolean().optional() });
-export const listingStatusSchema = z.object({ status: z.enum(['submitted', 'listed', 'ignored', 'missing']), note: z.string().trim().max(300).optional() });
+  consent: z.boolean().optional(),
+  /** BL-A (P2-2): the text as the person sent it (edited in the dialog); without it the stored pitch is recorded */
+  steps: z.array(stepSchema).min(1).max(3).optional(),
+  /** BL-A (contract 1): the name the person signed with, when no mailbox carries one */
+  senderName: z.string().trim().max(120).optional() });
+/** BL-A (P2-2): an edited pitch saved back to the SEO engine's row (the draft gate runs again on it) */
+export const draftSaveSchema = z.object({ prospectDomain: z.string().trim().min(3).max(200), type: z.string().trim().min(2).max(30), steps: z.array(stepSchema).min(1).max(3) });
+export const listingStatusSchema = z.object({ status: z.enum(['submitted', 'listed', 'ignored', 'missing']), note: z.string().trim().max(300).optional(),
+  /** R3-P5 (item 11): "I'm listed" with the profile address: our crawler reads it on the next Link Builder run */
+  profileUrl: z.union([z.literal(''), urlField]).optional() });
 export const suppressionSchema = z.object({ value: z.string().trim().toLowerCase().min(3).max(200), kind: z.enum(['email', 'domain']).default('email') });
 export const linkBuilderRunSchema = z.object({ freeOnly: z.boolean().default(false) });
+/**
+ * R3-P2 (backlinks round 3, contract 9 PITCH ON DEMAND): "Make a pitch" for ONE prospect (a mention, a backlink gap site, a lost link, a data
+ * report outlet...). The Link Builder reads that page, judges it and writes one pitch into the review queue; nothing is ever sent from here.
+ * The same shape and the same engine path for every caller (mentions, gap rows, lost links, data reports).
+ */
+const httpUrl = z.string().trim().max(500).refine((u) => /^https?:\/\/[^\s"<>]+$/i.test(u), 'Use a full web address (https://...).');
+export const pitchRequestSchema = z.object({
+  prospectDomain: z.string().trim().min(3).max(200).transform(cleanDomain).refine(domainOk, 'Use the site\'s domain, for example news-site.com.'),
+  // R3-13: only a type the Link Builder drafts (a journalist request, a broken page of yours or a redirect would start a run that writes nothing)
+  type: z.string().trim().toLowerCase().refine(isPitchType, PITCH_TYPE_REFUSED),
+  pageUrl: httpUrl.or(z.literal('')).optional(),   // '' = not given (a Lost row may carry no address)
+  targetUrl: httpUrl.or(z.literal('')).optional(),
+});
+export type PitchRequest = z.infer<typeof pitchRequestSchema>;
+/** what a client sends to the pitch route (before the schema cleans it): the web's Make a pitch, Ask for it back, data report / tool pitches */
+export type PitchRequestBody = z.input<typeof pitchRequestSchema>;
+/** what the Link Builder API takes as `only` (snake_case, exactly the engine's LBP.onlyOf shape) */
+export function pitchOnly(r: PitchRequest): { prospect_domain: string; type: string; page_url: string; target_url: string } {
+  return { prospect_domain: r.prospectDomain, type: r.type, page_url: r.pageUrl ?? '', target_url: r.targetUrl ?? '' };
+}

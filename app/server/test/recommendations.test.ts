@@ -305,6 +305,26 @@ describe('AI growth owner steps (v4.12)', () => {
     expect(recommend(site, x, [task('redirect:northwind-erp.com/old', 'todo')]).find((r) => r.id.startsWith('bl:reclaim:'))?.taskKey).toBe('redirect:northwind-erp.com/old');
     expect(recommend(site, x, [task('redirect:northwind-erp.com/old', 'done')]).some((r) => r.id.startsWith('bl:reclaim:'))).toBe(false);
   });
+  // R3-P3 (backlinks spec item 1): links from a page other websites link to, to the pages that sell: one card per page, resolved by its step
+  it('R3-P3: bl:internal card per backlinked page while its step is to do', () => {
+    const b = bundle();
+    const internal = {
+      at: '2026-12-08T07:30:00.000Z',
+      pages: [
+        { url: 'https://northwind-erp.com/blog/erp-guide', path: '/blog/erp-guide', title: 'ERP guide', domains: 4, dofollow: 3, links: [{ target: 'https://northwind-erp.com/services/erp', targetTitle: 'ERP services', anchor: 'ERP services', sentence: 'If you need help with this, see our page on ERP services.' }] },
+        { url: 'https://northwind-erp.com/blog/empty', path: '/blog/empty', title: 'Empty', domains: 2, dofollow: 0, links: [] },
+      ],
+    };
+    const x = bundle({ backlinks: { ...b.backlinks, latest: { lost: [], new: [], competitors: [], timeseries: [], coverage: null, anchors: null, pages: [], wins: [], relChanged: [], compNew: [], lists: [], internal } } });
+    const open = recommend(site, x, [task('bl_internal:/blog/erp-guide', 'todo')]).filter((r) => r.id.startsWith('bl:internal:'));
+    expect(open.map((r) => r.id)).toEqual(['bl:internal:/blog/erp-guide']);
+    expect(open[0]!.taskKey).toBe('bl_internal:/blog/erp-guide');
+    expect(open[0]!.category).toBe('backlinks');
+    expect(open[0]!.title).toBe('Add links from /blog/erp-guide to the pages that sell');
+    expect(open[0]!.detail).toContain('4 websites link here (3 dofollow)');
+    expect(`${open[0]!.title} ${open[0]!.detail}`).not.toMatch(/[—–“”‘’…]|\.\.\./);
+    expect(recommend(site, x, [task('bl_internal:/blog/erp-guide', 'done')]).some((r) => r.id.startsWith('bl:internal:'))).toBe(false);
+  });
 });
 
 describe('actionFromApiBody', () => {

@@ -970,8 +970,10 @@ export const features: Feature[] = [
       'Link-farm pages and search-results pages are written off, so your best links are the ones that really help',
       'Upload Google\'s own export of your links, or a backlink file from another tool, and it joins the ledger, with a guide for the export',
       'The link gap, unlinked mentions of your name and broken links pointing at you, scored as prospects with their contacts',
+      'Make a pitch from any unlinked mention or link gap site: Alaventra reads their page and writes a pitch for your review, and nothing is sent until you approve it',
       'A competitor\'s own sister domains and sites off your topics stay out of the prospect list, with the reason shown',
       'Prospects go straight to link building, which drafts the pitch and sends it from your own mailbox once you approve it',
+      'The pages other websites link to, with suggested links from them to the pages that sell, ticked off once one is on the page',
       'A free-sources mode that uses no credits',
     ],
     steps: [
@@ -1039,8 +1041,13 @@ export const features: Feature[] = [
       'A checklist of the directories and marketplaces worth being on, what we found on each and a ready description to paste. You submit, we check',
       'What each won link did: the page compared with your other pages over the same weeks ("likely helped", never "caused"), and the whole week as one PDF',
       'A link counts as won only when you wrote to the site and our own check finds your link on their page',
+      'A funnel for every kind of opening, from found to a live link: worth a pitch, ready for you, sent, replied, won, and live and counted. When it stops, the page names the one reason, such as pitches waiting for your edit',
+      'Directories and lists that take a profile or a form, not an e-mail, shown as a Do it yourself list with the address and the steps for each; mark each one Done or Not for us',
       'No mailbox needed: copy a pitch or open it in your own e-mail, press I sent it myself, and we remind you of the follow-ups',
       'Sites left out once stay left out for every kind of pitch; government portals, job boards and platforms are never pitched, and every count on every page comes from one place',
+      'Brand links: your profiles on GitHub, LinkedIn, Crunchbase, G2, Product Hunt, Medium and similar platforms in one group, each marked dofollow or nofollow, with your tagline, description and bio ready to copy. Give us the profile address and we check every week that it links to your website. They help trust and AI answers, not your rankings',
+      'Journalist requests on your topics with the deadline as a date and a countdown; past deadlines are dropped, a new request raises an alert, and a request with no e-mail gets a reply drafted for you to post on Bluesky yourself',
+      'Pitches and profile texts wait while your business profile disagrees with itself (for example a city in one country and a phone in another), with the one step to fix it',
     ],
     steps: [
       { title: 'Find', body: 'Every week, new openings from journalists, resource and list pages, broken links, podcasts and directories, each fetched and checked on its own page.' },
@@ -1051,7 +1058,7 @@ export const features: Feature[] = [
     facts: [
       { value: 3, label: 'e-mails at most per prospect: a pitch and two follow-ups' },
       { value: 'Your mailbox', label: 'every pitch is sent from your own address' },
-      { value: 28, label: 'directories and marketplaces on the listings checklist' },
+      { value: 38, label: 'directories, marketplaces and brand profiles we check for you' },
     ],
     faqs: [
       {

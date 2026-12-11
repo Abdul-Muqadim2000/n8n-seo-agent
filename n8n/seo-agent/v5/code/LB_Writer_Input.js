@@ -1,9 +1,14 @@
 /*__JOB_TITLE__*/
+/*__LB_VOICE__*/
+/*__LINK_ASSETS__*/
 // One writer job per site with this week's best ready prospects: what the e-mails may say (business profile facts, our page and its title,
 // the link text to ask for) and what each one is about (their page, the evidence to quote, the angle, the contact, the deadline).
 const sites = $('LB Assemble').all().map(i => i.json).filter(s => !s.skip);
 const plans = $('LB Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 const parse = (t, d) => { try { return JSON.parse(t || ''); } catch (e) { return d; } };
+// R3-P6 (contract 10, items 6 and 8): a pitch of type data_report / tool quotes the site's approved, published link asset (seo_data_reports):
+// the report's one number for this prospect (LA.assetFor) or the free tool's name. The number joins the facts, so the draft gate passes it.
+const assetRows = (() => { try { return $('Load Data Reports (LB)').all().map(i => i.json).filter(r => r && r.site_id); } catch (e) { return []; } })();
 const out = [];
 for (const s of sites) {
   if (!s.jobs.length) continue;
@@ -13,28 +18,18 @@ for (const s of sites) {
   const pk = (u) => String(u || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
   const titleOf = (u) => ((p.pages || []).find(x => pk(x.url) === pk(u)) || {}).title || '';
   // D13: the business name comes from the site model (LB Plan), never from the domain label; with no name on file the e-mails carry a bracket
-  // the owner fills in, and the draft gate holds them until then.
-  const business = p.brand_known ? p.brand : '[Confirm: the business name]';
-  const facts = ['Business: ' + business + ' (' + p.domain + ')' + (pr.business_type ? ', ' + pr.business_type : ''), p.topics.length ? 'Topics: ' + p.topics.join(', ') : '',
-    (p.services || []).length ? 'What it sells: ' + p.services.slice(0, 30).join(', ') : '',   // TR28-D H16: the first 8 left out devaicon's Open edX services (the writer then refused every Open edX prospect)
-    pr.city || pr.country_code ? 'Based in: ' + [pr.city, pr.region, pr.country_code].filter(Boolean).join(', ') : '',
-    p.accreditation ? 'Accreditation on file: ' + p.accreditation : '',   // nothing on file -> the word does not appear here at all: the draft gate checks every claim against these facts, and the prompt forbids claiming one
-    p.brand_known ? '' : 'The business name is not on file: write [Confirm: the business name], never the website address',
-    p.competitors.length ? 'Competitors (never praise or attack them): ' + p.competitors.join(', ') : ''].filter(Boolean).join('\n');
-  // CR17-E (client report 2026-11-17, build section 195): the pitch is signed by a PERSON. Live, devaicon's drafts were signed "Devaicon,
-  // User, Devaicon" (the profile's author name was the company, its job title a placeholder) and techand's "Tech& Technical Team": a name
-  // that is the business, the domain or a team / department is not a person, so the draft carries [Your name] for the client to fill in
-  // (the draft gate holds a bracket until it is edited) and the title rides only with a real person.
-  const nrm = (x) => String(x || '').toLowerCase().replace(/&amp;/g, '&').replace(/[^a-z0-9&]+/g, ' ').trim();
-  const person = (() => { const a = String(pr.author_name || '').trim(); if (!a) return '';
-    let rest = ' ' + nrm(a) + ' '; for (const b of [p.brand_known ? p.brand : '', p.domain, String(p.domain || '').split('.')[0]]) { const nb = nrm(b); if (nb) rest = rest.split(' ' + nb + ' ').join(' '); }
-    rest = rest.replace(/\b(team|teams|technical|tech|support|sales|marketing|admin|administrator|staff|company|group|office|department|dept|editorial|content|the|and|of|ltd|llc|inc|fze|fzco|fz|llp|pvt|private|limited|co|corp|user|owner|info|contact)\b/g, ' ').trim();
-    return rest && nrm(a) !== nrm(business) ? a : ''; })();
-  const signer = person ? person + (JOBT.real(pr.author_job_title) ? ', ' + JOBT.real(pr.author_job_title) : '') + ', ' + business : '[Your name], ' + business;
-  out.push({ json: { site_id: s.site_id, domain: s.domain, business, facts, signer, home: p.home,
+  // the owner fills in, and the draft gate holds them until then. The facts and the signature come from LBV (_lb_voice.js), the one copy LB
+  // Rows uses too when it re-checks a stored held draft. BL-B (contract 1, SENDER SLOT): with no person on the profile the pitch is signed
+  // "{{sender}}, <business>"; the app fills {{sender}} from the chosen mailbox (CR17-E: never the company twice, never a team).
+  const business = LBV.business(p);
+  const assets = new Map(s.jobs.map(j => [j.prospect_domain + '|' + j.type, LA.assetFor({ ...j, site_id: s.site_id }, assetRows)]).filter(([, a]) => a));
+  const facts = LBV.facts(p) + [...assets.values()].map(a => a.kind === 'tool' ? '\nOur free tool: ' + a.name + ' (' + a.url + ')' : '\nOur report "' + a.title + '" (' + a.url + '): ' + a.says + ': ' + a.figure).filter((x, i, A) => A.indexOf(x) === i).join('');
+  const signer = LBV.signer(p);
+  out.push({ json: { site_id: s.site_id, domain: s.domain, business, facts, signer, facts_key: LBV.factsKey(p), home: p.home,
     jobs: s.jobs.map((j, i) => { const ck = parse(j.checks_json, {}) || {}; const c = (parse(j.contacts_json, []) || [])[0] || {};
-      return { n: i + 1, prospect_domain: j.prospect_domain, type: j.type, angle: ck.angle === 'broken' || j.type === 'broken' ? 'broken' : j.type, page_url: j.page_url, page_title: j.page_title, evidence: j.evidence,
-        dead: ck.dead || null, competitors_named: ck.competitors_named || [], contact: c.kind ? c.kind + (c.own ? ' on their site' : '') : 'contact form', to: c.email || '', deadline: j.deadline || '',
+      const asset = assets.get(j.prospect_domain + '|' + j.type) || null;
+      return { n: i + 1, prospect_domain: j.prospect_domain, type: j.type, ...(asset ? { asset } : {}), angle: ck.angle === 'broken' || j.type === 'broken' ? 'broken' : ck.angle === 'lost_moved' ? 'lost_moved' : j.type, page_url: j.page_url, page_title: j.page_title, evidence: j.evidence,
+        heads: Array.isArray(ck.heads) ? ck.heads.slice(0, 12) : [], dead: ck.dead || null, competitors_named: ck.competitors_named || [], contact: ck.reply_by === 'bluesky' ? 'a reply to their post on Bluesky (copied by hand)' : c.kind ? c.kind + (c.own ? ' on their site' : '') : 'contact form', to: c.email || '', deadline: j.deadline || '', reply_by: ck.reply_by || '',   /* R3-P5 (item 7) */
         target_url: j.target_url, target_title: titleOf(j.target_url), anchor_hint: (j.anchor_hint === 'title' && !titleOf(j.target_url)) ? 'brand' : j.anchor_hint,
         // CR17-E (195): the link text itself (LB Assemble's OK.anchorText; a row stored before it had none: the business name, or the bare address)
         anchor_text: String(j.anchor_text || '') || (j.anchor_hint === 'as before' ? '' : (p.brand_known ? p.brand : String(j.target_url || p.home || '').replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''))) }; }) } });

@@ -377,7 +377,13 @@
   "why",
   "checked_at",
   "submitted_at",
-  "note"
+  "note",
+  "listed_at",
+  "linked_at",
+  "named_before",
+  "named_before_at",
+  "named_after",
+  "named_after_at"
  ],
  "LINK_IMPACT": [
   "site_id",
@@ -400,7 +406,15 @@
   "keyword",
   "updated_at",
   "kind",
-  "change"
+  "change",
+  "base_impressions",
+  "impressions",
+  "window_days",
+  "other_changes",
+  "page_lift",
+  "control_lift",
+  "basis",
+  "rel"
  ],
  "LINKS": [
   "site_id",
@@ -445,7 +459,8 @@
   "seo_value",
   "referral_value",
   "brand_value",
-  "updated_at"
+  "updated_at",
+  "checked_at"
  ],
  "SITES": [
   "site_id",

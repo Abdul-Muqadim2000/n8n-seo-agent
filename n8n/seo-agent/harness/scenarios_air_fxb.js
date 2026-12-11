@@ -177,7 +177,16 @@ module.exports = async (ctx) => {
       // a written topic's chosen: false); nothing the base produced changes
       const COV_KEYS = ['ai_focus_pick', 'focus_pick', 'chosen', 'left_out'], covEmpty = (v) => v === '' || v == null || v === false || (Array.isArray(v) && !v.length);
       const stripCov = (x) => Array.isArray(x) ? x.map(stripCov) : (x && typeof x === 'object') ? Object.fromEntries(Object.entries(x).filter(([k, v]) => !(COV_KEYS.includes(k) && covEmpty(v))).map(([k, v]) => [k, stripCov(v)])) : x;
-      for (const k of Object.keys(S)) { const a = stripCov(stripClaim(stripAirNull(stripRank(now[k])))), b = S[k];
+      // R3-P5 (backlinks round 3, items 7 + 11): LB Plan also carries the business profile check and the journalist topic watch list (two new
+      // keys of its output, the base's keys unchanged)
+      const stripP5 = (x) => Array.isArray(x) ? x.map(stripP5) : (x && typeof x === 'object') ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'profile_problems' && k !== 'press_topics')) : x;
+      // R3-P2 (backlinks round 3, 2026-12-11): BL Plan carries the gap's competitors (up to 5) and the owner-name searches, LB Plan the
+      // pitch-on-demand `only` (null on a normal run) and the owner's name (new keys only, the base's keys unchanged)
+      const P2_KEYS = ['gap_competitors', 'owner_name', 'owner_res', 'owner_queries', 'only'];
+      const stripP2 = (x) => Array.isArray(x) ? x.map(stripP2) : (x && typeof x === 'object') ? Object.fromEntries(Object.entries(x).filter(([k]) => !P2_KEYS.includes(k)).map(([k, v]) => [k, stripP2(v)])) : x;
+      // R3-P4 (item 10): BL Plan also carries the tracked keywords and ladder heads for the anchor mix (a new key, the base's keys unchanged)
+      const stripAnchorKw = (x) => Array.isArray(x) ? x.map(stripAnchorKw) : (x && typeof x === 'object') ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'anchor_keywords')) : x;
+      for (const k of Object.keys(S)) { const a = stripP5(stripP2(stripAnchorKw(stripCov(stripClaim(stripAirNull(stripRank(now[k]))))))), b = S[k];
         check('(c) ' + k + ': a site with no AI-ranking setting gets exactly the production base\'s output (only settings.rank all off, or the ai_rank_* columns as null, may be added)', J(a) === J(b) && !(a && a.thrown), firstDiff(a, b)); } }
     // (d) the F-37 / F-38 paths in AI Growth
     const SNAP2 = path.join(GOLD, 'ai_growth_off_paths.json');

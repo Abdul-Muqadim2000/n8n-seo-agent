@@ -3,6 +3,7 @@
 // tables; this file is the one place the app reads their codes: what each cause means in plain words, what we do about it, what the
 // client does, which steps become "Steps on your website", and the page's figures built from the rows (pure, so it is tested without
 // a server). The engine's contract is DESIGN.md §2 / §4; a code the app does not know is shown as "Other", never dropped.
+import { isMainPlacement, linkPlacements } from './bl-internal';
 import type { GoogleEventRow, IndexHistoryRow, IndexPageRow, IndexRunRow, UpdateImpactRow } from './tables';
 import { LRU } from './ladder-rules.generated.js';
 import { SP } from './site-pages.generated.js';
@@ -2058,7 +2059,9 @@ export function indexingLinksReading(rows: readonly Partial<IndexPageRow>[], opt
  * one. Comments and the insides of `<script>` / `<style>` are skipped (an `<a href>` in a script string is not a link), and so is a link
  * marked `rel="nofollow"` (W14: Google is told not to follow it, so it does not help Google find the page).
  */
-export function pageLinksTo(html: string, pageUrl: string, targetUrl: string): boolean {
+// R3-P3 (`mainOnly`, the bl_internal step): only a link in the page's main content counts; one in the navigation, the header, the footer, a
+// sidebar or a comment does not (the engine's LK placement, bl-internal.ts linkPlacements)
+export function pageLinksTo(html: string, pageUrl: string, targetUrl: string, opts: { mainOnly?: boolean } = {}): boolean {
   const wantQuery = s(targetUrl).includes('?');
   const body = s(html)
     .slice(0, 1_000_000)
@@ -2076,7 +2079,9 @@ export function pageLinksTo(html: string, pageUrl: string, targetUrl: string): b
       // an unreadable <base href> is ignored, as browsers do
     }
   }
+  const places = opts.mainOnly ? linkPlacements(body) : null;
   for (const m of body.matchAll(/<a\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))[^>]*>/gi)) {
+    if (places && !isMainPlacement(places.get(m.index ?? -1))) continue;
     const rel = m[0].match(/\srel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/i);
     if (rel && /(^|\s)nofollow(\s|$)/i.test((rel[1] ?? rel[2] ?? rel[3] ?? '').trim())) continue;
     const href = (m[1] ?? m[2] ?? m[3] ?? '').trim().replace(/&amp;/g, '&');

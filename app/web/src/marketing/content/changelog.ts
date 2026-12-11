@@ -34,6 +34,77 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 
 export const changelog: ChangelogEntry[] = [
   {
+    date: '2026-12-11',
+    version: '4.28',
+    title: 'Lost links you can win back, what each link did, and a monthly data report',
+    summary:
+      'Every lost link says why and offers one action, each new link shows what happened to its page in Google, and a monthly report from your own data gives writers a number to quote.',
+    highlights: [
+      'Lost links: each one says why (page removed, link taken out, their page moved, site down) and offers one action: ask for it back, ask where it moved, add the redirect, or dismiss. Lost links are checked again on every weekly run.',
+      'When your own page behind a link is gone, the 301 redirect to add is in one Redirects to add list, together with old addresses of yours that other sites still use.',
+      'A pitch about a dead link on their page is written only when one of your pages covers the same subject, and it names both the dead link and your page.',
+      'What your new links did: impressions, clicks and position of the page for 28 days before and after the link. A link is marked as likely helped only when impressions rose and nothing else changed on that page.',
+      'Anchor mix: the words other sites use to link to you, grouped into your brand, your address, page titles, generic words and exact keywords, with a warning when one keyword passes the share you set.',
+      'Every link shows dofollow or nofollow, and a weekly scorecard follows linking sites, impressions of your linked pages, links won and how often AI answers name you.',
+      'Monthly data report: a draft page, five charts and a press summary from your own search and AI answer data, with the method and the sample sizes. Nothing is published until you approve it, and pitches that quote one number wait for you in Link building.',
+      'Free tool plan: one tool idea from what your buyers search, with the monthly searches, an outline, a code draft with the figures left for you to fill in, and the sites likely to link to it.',
+      'A pitch you ask for with Make a pitch, and every pitch about a lost link, a mention, links to competitors, a data report or a free tool, waits for your Approve, also in automatic mode. A website can ask for up to 10 pitches a day, one at a time.',
+      'Redirects to add follows the same plan as your Pipeline steps: it never asks for a redirect that would send visitors in a circle, or for one your website already has.',
+    ],
+    features: ['link-building', 'backlinks'],
+  },
+  {
+    date: '2026-12-11',
+    version: '4.27',
+    title: 'Brand links and journalist requests with deadlines',
+    summary:
+      'Your profiles on platforms people and AI assistants read are now their own group, Brand links, and journalist requests on your topics show their deadline with a countdown.',
+    highlights: [
+      'Brand links: GitHub, Medium, Hashnode, Substack, Linktree, G2, Capterra, Product Hunt, Crunchbase and LinkedIn in one group with its own count. A browser extension store is shown only when you have an extension.',
+      'Each profile is marked dofollow or nofollow. Brand links help trust and AI answers, not your rankings.',
+      'Your tagline (up to 80 characters), description (up to 300) and bio are ready to copy, so every profile uses the same words. Add the first two in the business profile.',
+      'Press I\'m listed and give the profile address: we read it every week and mark it linked once it links to your website. The share of AI answers that name you is noted before the profile and four weeks after it linked.',
+      'Journalist requests on your topics show the deadline as a date and a countdown, past deadlines are dropped, and a new request raises an alert. Choose the topics in the Link building settings.',
+      'A request on Bluesky with no e-mail gets a short reply drafted in your name. You copy it and post it yourself; nothing is posted for you.',
+      'While your business profile disagrees with itself, your profile texts, listings that show your address and pitches that quote your address or phone wait, with the one step to fix it. Other pitches go on as usual.',
+    ],
+    features: ['link-building'],
+  },
+  {
+    date: '2026-12-11',
+    version: '4.26',
+    title: 'Pass the value of your links to the pages that sell',
+    summary:
+      'The Backlinks page shows the pages other websites link to, and suggests links from them to your service pages, each with the link text and a sentence to add.',
+    highlights: [
+      'Pages your links land on: your pages ranked by the real websites that link to them, counting only live links we found on their pages, without link farms. Your home page counts too, as a page to link from.',
+      'For the top pages, 3 to 5 suggested links to the pages that sell, on the same subject, each with plain link text and a short sentence you can copy.',
+      'Each page is also a step in Recommendations, ticked off once our own check finds one of the suggested links in the page content. A link in the menu or footer does not count.',
+      'When a new page is written, the list of pages to link to it from now starts with your pages that other websites link to.',
+    ],
+    features: ['backlinks'],
+  },
+  {
+    date: '2026-12-10',
+    version: '4.25',
+    title: 'Link building shows where it stops',
+    summary:
+      'The Link building page now shows every kind of opening from found to a live link, says in one sentence where the work stops, and lists the steps you do yourself on other sites.',
+    highlights: [
+      'A funnel per kind of opening and in total: found, worth a pitch, ready for you, sent, replied, link won, and live and counted. A link is live only when our own check finds it on their page, it passes value and the page can be indexed.',
+      'When the funnel stops, one plain reason is shown, for example how many pitches wait for your edit, or what your mailbox still needs.',
+      'A Do it yourself list for directories and lists that take a profile or a form instead of an e-mail, with the address and the steps for each.',
+      'Recommendations now also tell you when pitches wait for your edit and when there are steps you can do yourself.',
+      'Directories and top company lists that name your competitors become steps you can do yourself, free listings only.',
+      'Every real link to your site is checked on its page at least once every four weeks, and the backlinks report counts the brand mentions found in the last 30 days.',
+      'When no competitor page proves what kind of page earns links in your market, ideas from your own services are shown and marked as not yet proven.',
+      'Make a pitch: any unlinked mention or link gap site on the Backlinks page gets a pitch on request. We read their page and write the pitch for your review; nothing is sent until you approve it.',
+      'Unlinked mentions also find pages that name your founder, leave out job boards, spam and link farms, and the pitch asks for a link to the page of yours the mention is about. Each row shows their page, the sentence, the opening lines of the pitch and an Approve button.',
+      'The link gap lists only sites that link to two or more of your competitors and not to you, with the page that links to them, and says why a site was not pitched.',
+    ],
+    features: ['link-building', 'backlinks'],
+  },
+  {
     date: '2026-12-02',
     version: '4.24',
     title: 'Pages Google does not have, named with the reason, and AI advice you can act on',

@@ -12,7 +12,15 @@ const reqs = all('BL Requests'), resps = all('Run BL Requests');
 const sreqs = all('Source Requests'), sresps = all('Fetch Sources');
 const nreqs = all('News Requests'), nresps = all('Fetch News');
 const bcreqs = all('Bing Requests'), bcresps = all('Fetch Bing Counts'), breqs = all('Bing Link Requests'), bresps = all('Fetch Bing');
-const bingSites = (() => { try { const r = $('Fetch Bing Sites').first().json || {}; const j = (r.body && typeof r.body === 'object') ? r.body : (r.d ? r : JSON.parse(String(r.body ?? r.data ?? '{}'))); return { ok: Array.isArray(j.d), urls: (j.d || []).map(x => String(x.Url || '')), error: j.Message || j.message || (r.error && (r.error.message || r.error)) || '' }; } catch (e) { return { ok: false, urls: [], error: '' }; } })();
+// BL-C (P2-5, backlinks audit 2026-12-10): the HTTP node hands back Bing's answer already parsed, so an error answer IS the item
+// ({"ErrorCode":3,"Message":"ERROR!!! InvalidApiKey"}); it used to be re-parsed from '{}' and the message was lost, so the report told the client
+// to add a site that is already in the account. The error now comes from the parsed body; ErrorCode 3 / InvalidApiKey / 401 / 403 is OUR access
+// failing (`auth_failed`), said as such, never the client's to fix.
+const bingBody = (r) => { if (!r) return {}; if (r.body && typeof r.body === 'object') return r.body; if (r.d || r.ErrorCode != null || r.Message) return r;
+  const raw = r.body ?? r.data; if (raw && typeof raw === 'object') return raw; try { return JSON.parse(String(raw || '{}')); } catch (e) { return {}; } };
+const bingAuth = (j, r) => Number(j.ErrorCode) === 3 || /invalid ?api ?key|api ?key (is )?(invalid|not valid|revoked|expired|missing)|unauthori[sz]ed|forbidden/i.test(String(j.Message || j.message || '')) || [401, 403].includes(Number((r || {}).statusCode || ((r || {}).error || {}).httpCode || 0));
+const bingSites = (() => { try { const r = $('Fetch Bing Sites').first().json || {}; const j = bingBody(r); const err = String(j.Message || j.message || (r.error && (r.error.message || r.error)) || '').replace(/^ERROR!+\s*/i, '');
+  return { ok: Array.isArray(j.d), urls: (j.d || []).map(x => String(x.Url || '')), error: err, auth_failed: !Array.isArray(j.d) && bingAuth(j, r) }; } catch (e) { return { ok: false, urls: [], error: '', auth_failed: false }; } })();
 const greqs = all('Referral Requests'), gresps = all('GA4 Referrals');
 const ledger = all('Load Backlinks').filter(r => r && r.site_id && r.ref_domain);
 const imports = all('Load Link Imports').filter(r => r && r.site_id && (r.ref_domain || r.from_url));
@@ -71,9 +79,10 @@ for (const p of plans) {
   }
   // ---- Bing Webmaster Tools (GetUrlLinks per linked page; when the API key is set and the site is in the key's Bing account)
   const inBing = bingSites.urls.some(u => LK.hostOf(u) === p.domain);
-  const bing = { connected: false, in_account: inBing, error: p.bing && !bingSites.ok ? String(bingSites.error || 'Bing Webmaster API did not answer').slice(0, 160) : '', pages: 0, links: 0 };
+  const bing = { connected: false, in_account: bingSites.ok ? inBing : null, auth_failed: !!(p.bing && bingSites.auth_failed), error: p.bing && !bingSites.ok ? (bingSites.auth_failed ? 'our Bing access failed (on us): ' + (bingSites.error || 'access refused') : String(bingSites.error || 'Bing Webmaster API did not answer')).slice(0, 160) : '', pages: 0, links: 0 };
   for (const [r, resp] of [...mine(bcresps, bcreqs), ...mine(bresps, breqs)]) {
-    const j = json(resp) || {}; const d = j.d;
+    const j = bingBody(resp) || {}; const d = j.d;
+    if (!d && bingAuth(j, resp)) bing.auth_failed = true;
     if (!d) { const msg = String(j.Message || j.message || (resp && resp.error && (resp.error.message || resp.error)) || '').slice(0, 160); if (msg && !bing.error) bing.error = msg; continue; }
     bing.connected = true;
     if (r.kind === 'bing_counts') bing.pages += (d.Links || []).length;
@@ -103,12 +112,20 @@ for (const p of plans) {
     const j = json(resp) || {};
     if (r.kind === 'wiki') for (const x of ((j.query || {}).exturlusage || [])) { if (Number(x.ns) !== 0 || !LK.sameSite(LK.hostOf(x.url), p.domain)) continue; const host = r.lang + '.wikipedia.org'; const e = get(host); if (!e) continue; seen(e, 'wiki', today); e.rel = 'nofollow'; e.placement = 'content';
       page(e, 'https://' + host + '/wiki/' + encodeURIComponent(String(x.title || '').replace(/ /g, '_')), 'wiki'); if (!e.to_url) e.to_url = x.url; e.anchor = e.anchor || String(x.title || '').slice(0, 160); e.link_type = 'resource'; wiki.pages++; }
-    if (r.kind === 'hn') for (const x of (j.hits || [])) { if (!LK.sameSite(LK.hostOf(x.url), p.domain)) continue; const e = get('news.ycombinator.com'); if (!e) continue; seen(e, 'hn', x.created_at); page(e, 'https://news.ycombinator.com/item?id=' + x.objectID, 'hn'); if (!e.to_url) e.to_url = x.url; e.anchor = e.anchor || String(x.title || '').slice(0, 160); e.link_type = 'forum'; hn.stories++; }
+    if (r.kind === 'hn') for (const x of (j.hits || [])) { if (!LK.sameSite(LK.hostOf(x.url), p.domain)) continue; const e = get('news.ycombinator.com'); if (!e) continue; seen(e, 'hn', x.created_at); page(e, 'https://news.ycombinator.com/item?id=' + x.objectID, 'hn'); { const hp = e.pages.find(y => y.url === 'https://news.ycombinator.com/item?id=' + x.objectID); if (hp && !hp.date) hp.date = ymd(x.created_at); /* R2-E2: the story's date (mentions of the last 30 days) */ } if (!e.to_url) e.to_url = x.url; e.anchor = e.anchor || String(x.title || '').slice(0, 160); e.link_type = 'forum'; hn.stories++; }
     if (r.kind === 'searx_mention' || r.kind === 'searx_list') for (const x of (j.results || []).slice(0, 20)) { const host = LK.hostOf(x.url); if (!host || LK.sameSite(host, p.domain) || LK.domainKind(host, p.domain) !== 'web' || LK.isScraper(host) || DOC.test(x.url) || /^\[pdf\]/i.test(String(x.title || '')) || (p.competitors || []).some(c => LK.sameSite(host, c))) continue;
       if (r.kind === 'searx_list' && !listy(x.title, x.url)) continue;   // R86: the title or the address says it is a list, with whole words
-      (r.kind === 'searx_list' ? listPages : mentionPages).push({ url: x.url, domain: LK.refKey(host), title: String(x.title || '').slice(0, 160), source: r.kind === 'searx_list' ? 'web_list' : 'web', topic: r.topic || '' }); }
+      (r.kind === 'searx_list' ? listPages : mentionPages).push({ url: x.url, domain: LK.refKey(host), title: String(x.title || '').slice(0, 160), source: r.kind === 'searx_list' ? 'web_list' : 'web', topic: r.topic || '', ...(r.owner ? { owner: true } : {}) }); }   // R3-P2: found by the owner's name
   }
-  for (const [r, resp] of mine(nresps, nreqs)) { const j = json(resp) || {}; for (const a of (j.articles || [])) { const host = LK.hostOf(a.url); if (!host || LK.sameSite(host, p.domain) || DOC.test(a.url) || LK.isScraper(host)) continue;
+  // BL-C (backlinks audit 2026-12-10): GDELT answered its rate-limit text ("Please limit requests to one every 5 seconds") on every run on record
+  // and the run read it as "no news". A text answer, an error or anything without an `articles` list is now "unavailable this run", said
+  // plainly in the report and the callback, never zero results.
+  const news = { asked: 0, answered: 0, unavailable: '' };
+  for (const [r, resp] of mine(nresps, nreqs)) { news.asked++; const raw = resp && (typeof resp.data === 'string' ? resp.data : typeof resp.body === 'string' ? resp.body : '');
+    const j = json(resp) || {};
+    const failText = String(raw || (resp && resp.error && (resp.error.message || resp.error)) || '');
+    if (!Array.isArray(j.articles) && ((raw && !/^\s*[{\[]/.test(raw)) || (resp && resp.error) || /limit requests/i.test(failText))) { news.unavailable = /limit requests|rate limit|too many/i.test(failText) ? 'rate_limited' : 'no_answer'; continue; }   // an empty {} is GDELT's "no articles"
+    news.answered++; for (const a of (j.articles || [])) { const host = LK.hostOf(a.url); if (!host || LK.sameSite(host, p.domain) || DOC.test(a.url) || LK.isScraper(host)) continue;
     mentionPages.push({ url: a.url, domain: LK.refKey(host), title: String(a.title || '').slice(0, 160), source: 'news', date: String(a.seendate || '').replace(/^(\d{4})(\d{2})(\d{2}).*/, '$1-$2-$3'), language: a.language || '' }); } }
   for (const [r, resp] of mine(resps, reqs)) { if (r.kind !== 'mentions') continue; const res = dfsRes(resp); for (const x of ((res || {}).items || [])) { const host = String(x.domain || ''); if (!host || LK.sameSite(host, p.domain) || BIG.test(host)) continue;
     if (DOC.test(x.url || '') || LK.isScraper(host) || (p.competitors || []).some(c => LK.sameSite(host, c))) continue;
@@ -131,8 +148,9 @@ for (const p of plans) {
   const fp = LK.footprints(entries.map(e => ({ ref_domain: e.ref_domain, from_url: e.from_url || (e.prev || {}).from_url || '', anchor: e.anchor || (e.prev || {}).anchor || '', page_title: (e.prev || {}).page_title || '' })), { domain: p.domain, brands: (p.brand_names || []).filter(b => !String(b).includes('.')) });
   for (const e of entries) if (fp.has(e.ref_domain) || (e.prev && e.prev.link_type === 'spam')) e.footprint = fp.get(e.ref_domain) || 'labelled spam';
   const counts = {}; for (const e of entries) for (const s of e.sources) counts[s] = (counts[s] || 0) + 1;
-  out.push({ json: { site_id: p.site_id, domain: p.domain, mode: p.mode, entries, mention_pages: dedupe(mentionPages).filter(m => !linkedDomains.has(m.domain) || m.source === 'news').slice(0, 120), list_pages: dedupe(listPages).slice(0, 20),
+  const won_domains = [...new Set(prospects.filter(x => x.site_id === p.site_id && x.status === 'won').map(x => LK.refKey(String(x.prospect_domain || ''))).filter(Boolean))];   // BL-C: watched every week
+  out.push({ json: { site_id: p.site_id, domain: p.domain, mode: p.mode, entries, won_domains, mention_pages: dedupe(mentionPages).filter(m => !linkedDomains.has(m.domain) || m.source === 'news').slice(0, 120), list_pages: dedupe(listPages).slice(0, 20),
     cc_gap: ccGap.filter(g => !linkedDomains.has(g.domain)).sort((a, b) => (b.links_to.length - a.links_to.length) || (a.cc_rank - b.cc_rank)).slice(0, 60), cc_rank: Object.fromEntries([...ccRank].slice(0, 3000)),
-    sources: { cc: { release, links: myGraph.filter(r => r.kind === 'link' && r.release === release).length, checked_at: myGraph.map(r => String(r.checked_at || '')).sort().pop() || '' }, counts, bing: { ...bing, enabled: !!p.bing }, gsc: { rows: gsc.rows, domains: gsc.domains.size, uploaded_at: gsc.uploaded_at }, ga4: { ...ga4, property: p.ga4_property_id || '', excluded: [...new Set(ga4.excluded)].slice(0, 10) }, wiki, hn } } });
+    sources: { news, cc: { release, links: myGraph.filter(r => r.kind === 'link' && r.release === release).length, checked_at: myGraph.map(r => String(r.checked_at || '')).sort().pop() || '' }, counts, bing: { ...bing, enabled: !!p.bing }, gsc: { rows: gsc.rows, domains: gsc.domains.size, uploaded_at: gsc.uploaded_at }, ga4: { ...ga4, property: p.ga4_property_id || '', excluded: [...new Set(ga4.excluded)].slice(0, 10) }, wiki, hn } } });
 }
 return out.length ? out : [{ json: { skip: true } }];

@@ -4804,6 +4804,12 @@
     "operation": "create",
     "table": null
    },
+   "Ensure Ops Alerts Table (BL)": {
+    "filters": null,
+    "mapping": null,
+    "operation": "create",
+    "table": null
+   },
    "Ensure Profiles Table": {
     "filters": null,
     "mapping": null,
@@ -4983,6 +4989,12 @@
     "operation": "get",
     "table": "seo_ops_alerts"
    },
+   "Load Pages (BL)": {
+    "filters": null,
+    "mapping": null,
+    "operation": "get",
+    "table": "seo_pages"
+   },
    "Load Profiles": {
     "filters": null,
     "mapping": null,
@@ -5047,6 +5059,20 @@
     "mapping": "defineBelow",
     "operation": "update",
     "table": "seo_ops_alerts"
+   },
+   "Save BL Pages (Cache)": {
+    "filters": {
+     "conditions": [
+      {
+       "condition": "eq",
+       "keyName": "key",
+       "keyValue": "={{ $json.key }}"
+      }
+     ]
+    },
+    "mapping": "autoMapInputData",
+    "operation": "upsert",
+    "table": "seo_cache"
    },
    "Save BL Snapshot": {
     "filters": null,
@@ -5125,6 +5151,20 @@
     "operation": "update",
     "table": "seo_ops_alerts"
    },
+   "Save Source Alert": {
+    "filters": {
+     "conditions": [
+      {
+       "condition": "eq",
+       "keyName": "alert_key",
+       "keyValue": "={{ $json.alert_key }}"
+      }
+     ]
+    },
+    "mapping": "autoMapInputData",
+    "operation": "upsert",
+    "table": "seo_ops_alerts"
+   },
    "Settle Run Ledger (BL)": {
     "filters": {
      "conditions": [
@@ -5150,6 +5190,12 @@
  "SEO_Agent_Link_Builder.json": {
   "connections": {},
   "dt": {
+   "Ensure Backlink Scorecard Table": {
+    "filters": null,
+    "mapping": null,
+    "operation": "create",
+    "table": null
+   },
    "Ensure Cache Table": {
     "filters": null,
     "mapping": null,
@@ -5302,6 +5348,20 @@
     "mapping": null,
     "operation": "get",
     "table": "seo_cycles"
+   },
+   "Load Data Reports (LB)": {
+    "filters": {
+     "conditions": [
+      {
+       "condition": "={{ (((t) => String(t.site_id || '').trim() || (String(t.domain || '').trim() ? 'site_' + String(t.domain).toLowerCase().trim().replace(/^https?:\\/\\//, '').replace(/^www\\./, '').replace(/[\\/?#].*$/, '').replace(/[^a-z0-9]+/g, '-') : '%'))(Object.assign({}, $('Manual Run').first().json || {}, ($('Manual Run').first().json || {}).body || {}))) === '%' ? 'like' : 'eq' }}",
+       "keyName": "site_id",
+       "keyValue": "={{ ((t) => String(t.site_id || '').trim() || (String(t.domain || '').trim() ? 'site_' + String(t.domain).toLowerCase().trim().replace(/^https?:\\/\\//, '').replace(/^www\\./, '').replace(/[\\/?#].*$/, '').replace(/[^a-z0-9]+/g, '-') : '%'))(Object.assign({}, $('Manual Run').first().json || {}, ($('Manual Run').first().json || {}).body || {})) }}"
+      }
+     ]
+    },
+    "mapping": null,
+    "operation": "get",
+    "table": "seo_data_reports"
    },
    "Load Index Pages (LB)": {
     "filters": null,
@@ -5476,6 +5536,39 @@
     },
     "mapping": "defineBelow",
     "operation": "update",
+    "table": "seo_ops_alerts"
+   },
+   "Save Backlink Scorecard": {
+    "filters": {
+     "conditions": [
+      {
+       "condition": "eq",
+       "keyName": "site_id",
+       "keyValue": "={{ $json.site_id }}"
+      },
+      {
+       "condition": "eq",
+       "keyName": "week",
+       "keyValue": "={{ $json.week }}"
+      }
+     ]
+    },
+    "mapping": "autoMapInputData",
+    "operation": "upsert",
+    "table": "seo_backlink_scorecard"
+   },
+   "Save LB Alert": {
+    "filters": {
+     "conditions": [
+      {
+       "condition": "eq",
+       "keyName": "alert_key",
+       "keyValue": "={{ $json.alert_key }}"
+      }
+     ]
+    },
+    "mapping": "autoMapInputData",
+    "operation": "upsert",
     "table": "seo_ops_alerts"
    },
    "Save LB Cache": {

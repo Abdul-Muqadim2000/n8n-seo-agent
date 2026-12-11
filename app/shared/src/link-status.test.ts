@@ -133,3 +133,23 @@ describe('CR17-E link status (F9 / C4)', () => {
     expect(src.includes("'Your brand name'")).toBe(false);
   });
 });
+
+describe('R2-APP R-13: a to-do is its own state', () => {
+  it('is not counted as a found site', () => {
+    const c = linkStatusCounts({ outreach: [{ prospect_domain: 'dir.example', type: 'listing', status: 'todo' }, { prospect_domain: 'new.example', type: 'gap', status: 'recheck' }] });
+    expect(c.todo).toBe(1);
+    expect(c.found).toBe(1);
+  });
+  it('R2-4: a directory to-do is not turned into "Left out: competitor" by an older sibling row, but a sells-links verdict still wins', () => {
+    const rows = linkStates({ outreach: [
+      { prospect_domain: 'dir.example', type: 'gap_listing', status: 'todo', reason_code: 'gap_listing' },
+      { prospect_domain: 'dir.example', type: 'gap', status: 'not_fit', reason_code: 'competitor', fit_reason: 'a competing provider' },
+    ] });
+    expect(rows.find((r) => r.type === 'gap_listing')?.state).toBe('todo');
+    const sold = linkStates({ outreach: [
+      { prospect_domain: 'paid.example', type: 'gap_listing', status: 'todo', reason_code: 'gap_listing' },
+      { prospect_domain: 'paid.example', type: 'gap', status: 'not_fit', reason_code: 'sells_links', fit_reason: 'sells links' },
+    ] });
+    expect(sold.find((r) => r.type === 'gap_listing')?.state).toBe('left_out');
+  });
+});

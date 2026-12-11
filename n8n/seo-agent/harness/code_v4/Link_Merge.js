@@ -117,11 +117,42 @@ const LK = (() => {
     for (const m of String(html).matchAll(/"email"\s*:\s*"([^"]+)"/gi)) add(m[1], 2);
     return [...found.entries()].sort((a, b) => b[1] - a[1]).map(([e]) => e).slice(0, 3);
   }
+  // BL-C (backlinks upgrade 2026-12-10, contract 4 "ledger truth"): the Backlink Monitor reads a linking page WITHOUT following redirects, so a
+  // page that answers 301 / 302 says where it goes. 46 of techand.ai's 50 linking pages answered a redirect to one link-farm doorway on another
+  // site (cvgorilla.com/?src=<host>) and were shown live: the link is not on any page of the site we were told about. hopOf(page, url, domain):
+  // { kind: 'away' (another site: the link is not here), 'to_site' (the redirect goes to the client: a redirect link), 'same' (the same site:
+  // read the next hop), 'none' (no redirect) , to }. Callers that follow redirects themselves (the Link Builder) never see a 3xx here.
+  const headerOf = (page, name) => { const h = (page && page.headers) || {}; const k = Object.keys(h).find(x => x.toLowerCase() === name); return k ? String(h[k] == null ? '' : h[k]).trim() : ''; };
+  const absUrl = (loc, from) => { const l = String(loc || '').trim(); if (!l) return ''; if (/^https?:\/\//i.test(l)) return l; if (/^\/\//.test(l)) return 'https:' + l;
+    const o = (String(from || '').match(/^https?:\/\/[^\/?#]+/i) || [''])[0]; if (!o) return ''; if (l.startsWith('/')) return o + l;
+    const base = String(from || '').replace(/[?#].*$/, '').replace(/[^\/]*$/, ''); return (base.length > o.length ? base : o + '/') + l; };
+  // FX-E (R-1): a redirect to a bot check, sign-in, consent or infrastructure host is a wall (blocked), never a miss
+  const WALL_H = /(^|\.)(perfdrive\.com|shieldsquare\.net|captcha-delivery\.com|hcaptcha\.com|recaptcha\.net|challenges\.cloudflare\.com|login\.(microsoftonline|live|microsoft)\.com|(accounts|consent)\.google\.com|consent\.(youtube|yahoo)\.com|guce\.[a-z0-9.-]+|okta(preview)?\.com|auth0\.com|onelogin\.com|duosecurity\.com|incapsula\.com|imperva\.com|perimeterx\.net|datadome\.co)$|^(log(in|on)|sign-?in|accounts?|auth|sso|idp|consent|cmp|captcha|challenge|validate|security-check)\./i;
+  const WALL_P = /^\/(cdn-cgi\/|captcha|challenge|log-?in|sign-?in|sso|auth|oauth|saml|adfs|account\/login|users?\/(login|sign_in)|wp-login|consent|cookie-?consent|gdpr|_incapsula)/i;
+  const isWall = (to) => { const h = hostOf(to); return !!h && (WALL_H.test(h) || isInfra(h) || WALL_P.test((String(to).match(/^https?:\/\/[^\/?#]+(\/[^?#]*)/i) || [])[1] || '')); };
+  function hopOf(page, url, domain) {
+    const status = Number((page || {}).statusCode || (page || {}).status || 0);
+    if (!(status >= 300 && status < 400)) return { kind: 'none', to: '' };
+    const to = absUrl(headerOf(page, 'location'), url); const th = hostOf(to);
+    if (!to || !th) return { kind: 'none', to: '', status };
+    if (domain && sameSite(th, domain)) return { kind: 'to_site', to, status };
+    if (isWall(to)) return { kind: 'wall', to, status };
+    const fh = hostOf(url);
+    if (fh && refKey(th) === refKey(fh)) return { kind: 'same', to, status };
+    return { kind: 'away', to, status };
+  }
   // one fetched page against the site: was the link found, how, and where
   function verify(page, domain, opts = {}) {
     const status = Number(page.statusCode || page.status || 0); const html = String(page.body ?? page.data ?? '');
     const err = page.error ? String(page.error.message || page.error.description || page.error).slice(0, 160) : '';
     if (err && !html) { const gone = /ENOTFOUND|getaddrinfo ENOTFOUND|NXDOMAIN|certificate has expired|ERR_TLS_CERT_ALTNAME|ECONNREFUSED/i.test(err); return { verify: gone ? 'gone' : 'error', status, error: err }; }
+    // BL-C: a redirect we did not follow. Another site = the link is not here (a miss toward "lost = two misses"); to the client = a redirect
+    // link; the same site with no next hop read = not checked (an error, never a miss)
+    if (status >= 300 && status < 400) { const h = hopOf(page, opts.url || '', domain);
+      if (h.kind === 'away') return { verify: 'redirected_away', status, redirect_to: h.to.slice(0, 300) };
+      if (h.kind === 'wall') return { verify: 'blocked', status, error: 'redirect to a wall', redirect_to: h.to.slice(0, 300) };
+      if (h.kind === 'to_site') return { verify: 'found', status, to_url: h.to.slice(0, 300), anchor: '', rel: 'redirect', placement: 'body', image: false, links_on_page: 1, context: '', redirect_to: h.to.slice(0, 300) };
+      return { verify: 'error', status, error: 'redirect not followed', redirect_to: h.to.slice(0, 300) }; }
     if (status === 404 || status === 410) return { verify: 'gone', status };
     if (challenge(status, html)) return { verify: 'blocked', status };
     if (status >= 500 || (status && status >= 400)) return { verify: 'error', status };
@@ -134,8 +165,8 @@ const LK = (() => {
     return { verify: 'found', status, ...facts, to_url: best.href, anchor: best.anchor, rel: relKind, placement: best.placement, image: best.image, links_on_page: links.length, context: contextAt(html, best.index) };
   }
   // a page that names the brand: with or without a link to the site (unlinked mentions are the warmest outreach)
-  function mention(page, domain, brandRes) {
-    const v = verify(page, domain); const html = String(page.body ?? page.data ?? '');
+  function mention(page, domain, brandRes, url) {
+    const v = verify(page, domain, { url: url || '' }); const html = String(page.body ?? page.data ?? '');
     if (v.verify === 'found') return { ...v, named: true };
     if (v.verify !== 'missing') return { ...v, named: false };
     const t = text(html); let at = -1; for (const re of brandRes) { const i = t.search(re); if (i >= 0 && (at < 0 || i < at)) at = i; }
@@ -229,6 +260,16 @@ const LK = (() => {
   // clusters, nor do brand / URL / generic anchors or anchors under 4 words (every partner page and every brand mention would); an anchor
   // that is one of the site's own page titles is a citation, not a footprint. One list of link-selling words for every consumer (SPAM_RE).
   const SPAM_RE = /\b(?:pbn|private blog network|buy (?:cheap |quality |high[- ]quality )?(?:backlinks?|links?)|backlinks? (?:service|package|for sale|provider)|dofollow (?:backlinks?|links?)|high[- ]quality (?:backlinks?|links?)|link ?farms?|guest post services?|link building services?|da ?\d{1,2}\W{0,3}pa ?\d{1,2}|casinos?|betting|slots?|gambling|poker|jackpot|sportsbook|bookmakers?|porn|xxx|viagra|cialis|payday loans?|escorts?|essay writing)\b/i;
+  // BL-C (contract 4, part 4 of the backlinks audit): a SOLD-LINK ADVERT that names the client's domain inside its text ("Premium Link Building
+  // Services to Help devaicon.com Websites Rank Higher", 496 devaicon.com rows; "High Quality Dofollow Backlinks DA 50 PA 40 Premium PBN Network
+  // Service devaicon.com Rank First Page ...", 31). anchorKind read the domain and called it a naked web address ("url"): 540 rows. It is an
+  // advert: at least three words of its own besides the domain and the link-selling words (SPAM_RE) or the advert words below.
+  const SOLD_AD = /\b(?:premium|backlinks?|dofollow|rank (?:higher|first)|first page|da ?\d{1,2}|pa ?\d{1,2}|seo (?:services?|packages?)|telegram|whatsapp|niche edits?|guest posts?)\b/i;
+  const soldAnchor = (anchor, domain) => { const a = String(anchor || '').toLowerCase().replace(/\s+/g, ' ').trim(); const d = String(domain || '').toLowerCase().replace(/^www\./, '');
+    if (!a || !d || !a.includes(d)) return false;
+    const rest = a.split(d).join(' ').replace(/https?:\/\/|www\./g, ' ').replace(/\s+/g, ' ').trim();
+    if (rest.split(' ').filter(w => /[a-z]/.test(w)).length < 3) return false;
+    return SPAM_RE.test(rest) || SOLD_AD.test(rest); };
   const GAMBLING = /casino|poker|gambl|jackpot|sportsbook|bookmaker|roulette|blackjack|baccarat|betwinner|1xbet|mostbet|melbet|parimatch|bet365|betway|unibet|bwin|slotgacor/i;   // unambiguous substrings only ("alphabet" is not a bet)
   const isGambling = (d) => { const x = String(d || '').toLowerCase().replace(/^www\./, ''); return GAMBLING.test(x) || x.split(/[.-]/).some(t => /^(bets?|betting|slots?|lotto|lottery|toto|togel|judi|gacor)$/.test(t)); };
   const GENERIC = /^(en|de|fr|es|it|ar|nl|pt|ru|zh|ja|blog|news|partners?|links?|resources?|clients?|about|about-us|directory|members?|sponsors?|vendors?|tools?|category|tag|page|pages|home|contact|sitemap|index|posts?|articles?|press|media|portfolio|services?|products?|solutions?|team|company)$/;
@@ -248,7 +289,8 @@ const LK = (() => {
     for (const [p, ds] of byPath) if (ds.size >= 3) for (const d of ds) set(d, 'the same page path on ' + ds.size + ' sites (' + p.slice(0, 60) + ')');
     for (const [a, ds] of byAnchor) if (ds.size >= 3) for (const d of ds) set(d, 'the same keyword anchor on ' + ds.size + ' sites ("' + a.slice(0, 60) + '")');
     for (const x of items) { const txt = String(x.r.anchor || '') + ' | ' + String(x.r.page_title || x.r.title || '');
-      if (SPAM_RE.test(txt)) set(x.d, 'the anchor or page title sells links or gambling ("' + String(x.r.anchor || x.r.page_title || x.r.title || '').replace(/\s+/g, ' ').slice(0, 60) + '")');
+      if (opts.domain && soldAnchor(x.r.anchor, opts.domain)) set(x.d, 'a sold-link advert that names your site ("' + String(x.r.anchor || '').replace(/\s+/g, ' ').slice(0, 60) + '")');
+      else if (SPAM_RE.test(txt)) set(x.d, 'the anchor or page title sells links or gambling ("' + String(x.r.anchor || x.r.page_title || x.r.title || '').replace(/\s+/g, ' ').slice(0, 60) + '")');
       else if (isGambling(x.d)) set(x.d, 'a gambling site'); }
     for (const [p, ds] of byPath) if (ds.size >= 2 && [...ds].some(d => out.has(d))) for (const d of ds) set(d, 'shares its page path with a link-farm page (' + p.slice(0, 60) + ')');
     return out;
@@ -379,7 +421,7 @@ const LK = (() => {
     if (!a) return own.slice(0, Math.max(max, own.length));
     return own.length + NOTE_MARK.length + a.length <= max ? own + NOTE_MARK + a : own.length + NOTE_MARK.length + 20 <= max ? own + NOTE_MARK + a.slice(0, max - own.length - NOTE_MARK.length) : own;   // the person's text is never cut
   };
-  return { isJobBoard, profilePage, junkLink, wonCheck, noteWith, personNote, text, ent, attr, hostOf, regDomain, isSuffix, refKey, sameSite, isInfra, isScraper, isAutoReport, isSearchPage, isWire, normUrl, cleanUrl, placementAt, anchorPlacements, linksTo, pageFacts, contextAt, challenge, emailsIn, verify, mention, domainKind, quality, values, anchorKind, SPAM_RE, isGambling, footPath, footprints };
+  return { hopOf, absUrl, soldAnchor, isJobBoard, profilePage, junkLink, wonCheck, noteWith, personNote, text, ent, attr, hostOf, regDomain, isSuffix, refKey, sameSite, isInfra, isScraper, isAutoReport, isSearchPage, isWire, normUrl, cleanUrl, placementAt, anchorPlacements, linksTo, pageFacts, contextAt, challenge, emailsIn, verify, mention, domainKind, quality, values, anchorKind, SPAM_RE, isGambling, footPath, footprints };
 })();
 
 const plans = $('BL Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
@@ -388,7 +430,15 @@ const reqs = all('BL Requests'), resps = all('Run BL Requests Answers');
 const sreqs = all('Source Requests'), sresps = all('Fetch Sources');
 const nreqs = all('News Requests'), nresps = all('Fetch News');
 const bcreqs = all('Bing Requests'), bcresps = all('Fetch Bing Counts'), breqs = all('Bing Link Requests'), bresps = all('Fetch Bing');
-const bingSites = (() => { try { const r = $('Fetch Bing Sites').first().json || {}; const j = (r.body && typeof r.body === 'object') ? r.body : (r.d ? r : JSON.parse(String(r.body ?? r.data ?? '{}'))); return { ok: Array.isArray(j.d), urls: (j.d || []).map(x => String(x.Url || '')), error: j.Message || j.message || (r.error && (r.error.message || r.error)) || '' }; } catch (e) { return { ok: false, urls: [], error: '' }; } })();
+// BL-C (P2-5, backlinks audit 2026-12-10): the HTTP node hands back Bing's answer already parsed, so an error answer IS the item
+// ({"ErrorCode":3,"Message":"ERROR!!! InvalidApiKey"}); it used to be re-parsed from '{}' and the message was lost, so the report told the client
+// to add a site that is already in the account. The error now comes from the parsed body; ErrorCode 3 / InvalidApiKey / 401 / 403 is OUR access
+// failing (`auth_failed`), said as such, never the client's to fix.
+const bingBody = (r) => { if (!r) return {}; if (r.body && typeof r.body === 'object') return r.body; if (r.d || r.ErrorCode != null || r.Message) return r;
+  const raw = r.body ?? r.data; if (raw && typeof raw === 'object') return raw; try { return JSON.parse(String(raw || '{}')); } catch (e) { return {}; } };
+const bingAuth = (j, r) => Number(j.ErrorCode) === 3 || /invalid ?api ?key|api ?key (is )?(invalid|not valid|revoked|expired|missing)|unauthori[sz]ed|forbidden/i.test(String(j.Message || j.message || '')) || [401, 403].includes(Number((r || {}).statusCode || ((r || {}).error || {}).httpCode || 0));
+const bingSites = (() => { try { const r = $('Fetch Bing Sites').first().json || {}; const j = bingBody(r); const err = String(j.Message || j.message || (r.error && (r.error.message || r.error)) || '').replace(/^ERROR!+\s*/i, '');
+  return { ok: Array.isArray(j.d), urls: (j.d || []).map(x => String(x.Url || '')), error: err, auth_failed: !Array.isArray(j.d) && bingAuth(j, r) }; } catch (e) { return { ok: false, urls: [], error: '', auth_failed: false }; } })();
 const greqs = all('Referral Requests'), gresps = all('GA4 Referrals');
 const ledger = all('Load Backlinks').filter(r => r && r.site_id && r.ref_domain);
 const imports = all('Load Link Imports').filter(r => r && r.site_id && (r.ref_domain || r.from_url));
@@ -447,9 +497,10 @@ for (const p of plans) {
   }
   // ---- Bing Webmaster Tools (GetUrlLinks per linked page; when the API key is set and the site is in the key's Bing account)
   const inBing = bingSites.urls.some(u => LK.hostOf(u) === p.domain);
-  const bing = { connected: false, in_account: inBing, error: p.bing && !bingSites.ok ? String(bingSites.error || 'Bing Webmaster API did not answer').slice(0, 160) : '', pages: 0, links: 0 };
+  const bing = { connected: false, in_account: bingSites.ok ? inBing : null, auth_failed: !!(p.bing && bingSites.auth_failed), error: p.bing && !bingSites.ok ? (bingSites.auth_failed ? 'our Bing access failed (on us): ' + (bingSites.error || 'access refused') : String(bingSites.error || 'Bing Webmaster API did not answer')).slice(0, 160) : '', pages: 0, links: 0 };
   for (const [r, resp] of [...mine(bcresps, bcreqs), ...mine(bresps, breqs)]) {
-    const j = json(resp) || {}; const d = j.d;
+    const j = bingBody(resp) || {}; const d = j.d;
+    if (!d && bingAuth(j, resp)) bing.auth_failed = true;
     if (!d) { const msg = String(j.Message || j.message || (resp && resp.error && (resp.error.message || resp.error)) || '').slice(0, 160); if (msg && !bing.error) bing.error = msg; continue; }
     bing.connected = true;
     if (r.kind === 'bing_counts') bing.pages += (d.Links || []).length;
@@ -479,12 +530,20 @@ for (const p of plans) {
     const j = json(resp) || {};
     if (r.kind === 'wiki') for (const x of ((j.query || {}).exturlusage || [])) { if (Number(x.ns) !== 0 || !LK.sameSite(LK.hostOf(x.url), p.domain)) continue; const host = r.lang + '.wikipedia.org'; const e = get(host); if (!e) continue; seen(e, 'wiki', today); e.rel = 'nofollow'; e.placement = 'content';
       page(e, 'https://' + host + '/wiki/' + encodeURIComponent(String(x.title || '').replace(/ /g, '_')), 'wiki'); if (!e.to_url) e.to_url = x.url; e.anchor = e.anchor || String(x.title || '').slice(0, 160); e.link_type = 'resource'; wiki.pages++; }
-    if (r.kind === 'hn') for (const x of (j.hits || [])) { if (!LK.sameSite(LK.hostOf(x.url), p.domain)) continue; const e = get('news.ycombinator.com'); if (!e) continue; seen(e, 'hn', x.created_at); page(e, 'https://news.ycombinator.com/item?id=' + x.objectID, 'hn'); if (!e.to_url) e.to_url = x.url; e.anchor = e.anchor || String(x.title || '').slice(0, 160); e.link_type = 'forum'; hn.stories++; }
+    if (r.kind === 'hn') for (const x of (j.hits || [])) { if (!LK.sameSite(LK.hostOf(x.url), p.domain)) continue; const e = get('news.ycombinator.com'); if (!e) continue; seen(e, 'hn', x.created_at); page(e, 'https://news.ycombinator.com/item?id=' + x.objectID, 'hn'); { const hp = e.pages.find(y => y.url === 'https://news.ycombinator.com/item?id=' + x.objectID); if (hp && !hp.date) hp.date = ymd(x.created_at); /* R2-E2: the story's date (mentions of the last 30 days) */ } if (!e.to_url) e.to_url = x.url; e.anchor = e.anchor || String(x.title || '').slice(0, 160); e.link_type = 'forum'; hn.stories++; }
     if (r.kind === 'searx_mention' || r.kind === 'searx_list') for (const x of (j.results || []).slice(0, 20)) { const host = LK.hostOf(x.url); if (!host || LK.sameSite(host, p.domain) || LK.domainKind(host, p.domain) !== 'web' || LK.isScraper(host) || DOC.test(x.url) || /^\[pdf\]/i.test(String(x.title || '')) || (p.competitors || []).some(c => LK.sameSite(host, c))) continue;
       if (r.kind === 'searx_list' && !listy(x.title, x.url)) continue;   // R86: the title or the address says it is a list, with whole words
-      (r.kind === 'searx_list' ? listPages : mentionPages).push({ url: x.url, domain: LK.refKey(host), title: String(x.title || '').slice(0, 160), source: r.kind === 'searx_list' ? 'web_list' : 'web', topic: r.topic || '' }); }
+      (r.kind === 'searx_list' ? listPages : mentionPages).push({ url: x.url, domain: LK.refKey(host), title: String(x.title || '').slice(0, 160), source: r.kind === 'searx_list' ? 'web_list' : 'web', topic: r.topic || '', ...(r.owner ? { owner: true } : {}) }); }   // R3-P2: found by the owner's name
   }
-  for (const [r, resp] of mine(nresps, nreqs)) { const j = json(resp) || {}; for (const a of (j.articles || [])) { const host = LK.hostOf(a.url); if (!host || LK.sameSite(host, p.domain) || DOC.test(a.url) || LK.isScraper(host)) continue;
+  // BL-C (backlinks audit 2026-12-10): GDELT answered its rate-limit text ("Please limit requests to one every 5 seconds") on every run on record
+  // and the run read it as "no news". A text answer, an error or anything without an `articles` list is now "unavailable this run", said
+  // plainly in the report and the callback, never zero results.
+  const news = { asked: 0, answered: 0, unavailable: '' };
+  for (const [r, resp] of mine(nresps, nreqs)) { news.asked++; const raw = resp && (typeof resp.data === 'string' ? resp.data : typeof resp.body === 'string' ? resp.body : '');
+    const j = json(resp) || {};
+    const failText = String(raw || (resp && resp.error && (resp.error.message || resp.error)) || '');
+    if (!Array.isArray(j.articles) && ((raw && !/^\s*[{\[]/.test(raw)) || (resp && resp.error) || /limit requests/i.test(failText))) { news.unavailable = /limit requests|rate limit|too many/i.test(failText) ? 'rate_limited' : 'no_answer'; continue; }   // an empty {} is GDELT's "no articles"
+    news.answered++; for (const a of (j.articles || [])) { const host = LK.hostOf(a.url); if (!host || LK.sameSite(host, p.domain) || DOC.test(a.url) || LK.isScraper(host)) continue;
     mentionPages.push({ url: a.url, domain: LK.refKey(host), title: String(a.title || '').slice(0, 160), source: 'news', date: String(a.seendate || '').replace(/^(\d{4})(\d{2})(\d{2}).*/, '$1-$2-$3'), language: a.language || '' }); } }
   for (const [r, resp] of mine(resps, reqs)) { if (r.kind !== 'mentions') continue; const res = dfsRes(resp); for (const x of ((res || {}).items || [])) { const host = String(x.domain || ''); if (!host || LK.sameSite(host, p.domain) || BIG.test(host)) continue;
     if (DOC.test(x.url || '') || LK.isScraper(host) || (p.competitors || []).some(c => LK.sameSite(host, c))) continue;
@@ -507,8 +566,9 @@ for (const p of plans) {
   const fp = LK.footprints(entries.map(e => ({ ref_domain: e.ref_domain, from_url: e.from_url || (e.prev || {}).from_url || '', anchor: e.anchor || (e.prev || {}).anchor || '', page_title: (e.prev || {}).page_title || '' })), { domain: p.domain, brands: (p.brand_names || []).filter(b => !String(b).includes('.')) });
   for (const e of entries) if (fp.has(e.ref_domain) || (e.prev && e.prev.link_type === 'spam')) e.footprint = fp.get(e.ref_domain) || 'labelled spam';
   const counts = {}; for (const e of entries) for (const s of e.sources) counts[s] = (counts[s] || 0) + 1;
-  out.push({ json: { site_id: p.site_id, domain: p.domain, mode: p.mode, entries, mention_pages: dedupe(mentionPages).filter(m => !linkedDomains.has(m.domain) || m.source === 'news').slice(0, 120), list_pages: dedupe(listPages).slice(0, 20),
+  const won_domains = [...new Set(prospects.filter(x => x.site_id === p.site_id && x.status === 'won').map(x => LK.refKey(String(x.prospect_domain || ''))).filter(Boolean))];   // BL-C: watched every week
+  out.push({ json: { site_id: p.site_id, domain: p.domain, mode: p.mode, entries, won_domains, mention_pages: dedupe(mentionPages).filter(m => !linkedDomains.has(m.domain) || m.source === 'news').slice(0, 120), list_pages: dedupe(listPages).slice(0, 20),
     cc_gap: ccGap.filter(g => !linkedDomains.has(g.domain)).sort((a, b) => (b.links_to.length - a.links_to.length) || (a.cc_rank - b.cc_rank)).slice(0, 60), cc_rank: Object.fromEntries([...ccRank].slice(0, 3000)),
-    sources: { cc: { release, links: myGraph.filter(r => r.kind === 'link' && r.release === release).length, checked_at: myGraph.map(r => String(r.checked_at || '')).sort().pop() || '' }, counts, bing: { ...bing, enabled: !!p.bing }, gsc: { rows: gsc.rows, domains: gsc.domains.size, uploaded_at: gsc.uploaded_at }, ga4: { ...ga4, property: p.ga4_property_id || '', excluded: [...new Set(ga4.excluded)].slice(0, 10) }, wiki, hn } } });
+    sources: { news, cc: { release, links: myGraph.filter(r => r.kind === 'link' && r.release === release).length, checked_at: myGraph.map(r => String(r.checked_at || '')).sort().pop() || '' }, counts, bing: { ...bing, enabled: !!p.bing }, gsc: { rows: gsc.rows, domains: gsc.domains.size, uploaded_at: gsc.uploaded_at }, ga4: { ...ga4, property: p.ga4_property_id || '', excluded: [...new Set(ga4.excluded)].slice(0, 10) }, wiki, hn } } });
 }
 return out.length ? out : [{ json: { skip: true } }];

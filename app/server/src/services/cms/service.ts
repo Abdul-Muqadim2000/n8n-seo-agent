@@ -615,3 +615,53 @@ export async function annotatePublishNeeds(orgId: string, siteId: string, items:
     if (r && it.action) it.action = { label: held ? `Publish from ${held.connectionLabel}` : 'Send to your CMS', reportId: r.id };
   }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// R3-P6 (backlinks round 3, item 6): an approved data report sent to the CMS as a DRAFT. Never live: the owner publishes it there. A page
+// already live in the CMS under the same slug is never touched (in WordPress an update of a live post is live at once).
+// ---------------------------------------------------------------------------------------------------------------------------
+/** R3-3: the one answer when the CMS already holds a page at the report's address that this report did not create, or ours went live */
+export const assetAddressTaken = (where: string) => `A page with this address is already in ${where}. Nothing was changed. Rename the report title, or change that page there yourself.`;
+export interface AssetDraftResult { ok: boolean; message: string; connectionId: string; connectionLabel: string; remoteId: string; remoteUrl: string; status: CmsRemoteStatus | ''; notes: string[] }
+export async function pushAssetDraft(a: SiteAccess, connectionId: unknown, page: CmsPage, opts: { key: string; remoteId?: string; appUrl: string }, log?: Log): Promise<AssetDraftResult> {
+  requireVerified(a.site);
+  const conn = await connectionOf(a.org.id, a.site.id, connectionId);
+  const connector = connectorFor(conn.kind);
+  if (!connector) throw badRequest('Unknown CMS');
+  const settings = (conn.settings ?? {}) as CmsConnectionSettings;
+  const base = { connectionId: conn.id, connectionLabel: label(conn) };
+  if (conn.kind === 'webflow' || conn.kind === 'contentful') {
+    const problems = fieldMapProblems(conn.kind, settings.fieldMap ?? {}, settings.remoteFields ?? []);
+    if (!settings.remoteFields?.length) problems.unshift('Test the connection first: the fields of your CMS have not been read yet');
+    if (problems.length) return { ok: false, message: `Finish the field mapping in Website settings > Publishing: ${problems.join('; ')}.`, ...base, remoteId: '', remoteUrl: '', status: '', notes: [] };
+  }
+  try {
+    const ctx = ctxOf(conn);
+    // review of round 3 (R3-3): only the item this report created (its id kept in the report's cms_json) is ever updated, and only while it
+    // is not live. Any other item at the address, live, scheduled, private or a draft of the owner's, is never touched: WordPress reads a
+    // scheduled or private post as a draft, so "not published" alone would overwrite a client's own page and unschedule it.
+    let remote: RemoteItem | null = null;
+    if (opts.remoteId && conn.kind !== 'webhook') remote = await connector.status(ctx, opts.remoteId);
+    const other = conn.kind !== 'webhook' ? await connector.find(ctx, page) : null;
+    const taken = (item: RemoteItem) => ({ ok: false, message: assetAddressTaken(label(conn)), ...base, remoteId: '', remoteUrl: item.url, status: item.status, notes: [] as string[] });
+    if (remote?.status === 'published') return taken(remote);
+    if (other && (!remote || other.id !== remote.id)) return taken(other);
+    const result = await connector.push(ctx, page, {
+      mode: 'draft',
+      remote,
+      idempotencyKey: `asset:${opts.key}`,
+      images: [],
+      media: {},
+      publicUrl: cmsPublicUrl(settings.publicUrlTemplate, page, a.site.domain),
+      domain: a.site.domain,
+      report: { id: opts.key, url: opts.appUrl },
+      sentBy: a.user.name,
+    });
+    audit(log, 'asset.draft_sent', { orgId: a.org.id, siteId: a.site.id, connectionId: conn.id, key: opts.key, remoteId: result.id, by: a.user.id });
+    return { ok: true, message: `Sent to ${label(conn)} as a draft. Publish it there when you are ready.`, ...base, remoteId: result.id, remoteUrl: result.url, status: result.status, notes: result.notes };
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    if (!(e instanceof CmsError) && !(e instanceof CmsHttpError)) log?.warn({ err: String((e as Error)?.message ?? e), connectionId: conn.id }, 'cms asset draft failed');
+    return { ok: false, message: errText(e), ...base, remoteId: '', remoteUrl: '', status: '', notes: [] };
+  }
+}

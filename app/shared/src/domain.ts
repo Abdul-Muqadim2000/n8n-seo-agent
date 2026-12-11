@@ -19,6 +19,29 @@ export function domainOk(d: string): boolean {
   return /^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(xn--[a-z0-9-]+|[a-z]{2,24})$/.test(d);
 }
 
+/**
+ * The host of an address a customer typed that a server of ours will fetch, or null when it may not be fetched. The rules of the app's safe
+ * fetcher (server services/verify.ts publicHttpsHost, site tasks 2026-10-28), shared so the app and the forms refuse the same addresses:
+ * parsed the way the request itself parses it (WHATWG URL: `https://good.com:x@10.0.0.5/` goes to 10.0.0.5), no user name or password, no IP
+ * literal (v4 in any notation the parser turns into one, v6), and a public host name (`domainOk`: no localhost, .local, .internal, ...).
+ * `http` also allows http://; `ports` limits the port (an address with no port, the scheme's own, is always fine).
+ * Review of backlinks round 3 (R3-4): the brand profile address a member types is read by the engine on every Link Builder run.
+ */
+export function publicUrlHost(url: string, opts: { http?: boolean; ports?: readonly number[] } = {}): string | null {
+  let u: URL;
+  try {
+    u = new URL(String(url ?? '').trim());
+  } catch {
+    return null;
+  }
+  if (!(u.protocol === 'https:' || (opts.http && u.protocol === 'http:'))) return null;
+  if (u.username || u.password) return null;
+  if (opts.ports && u.port && !opts.ports.includes(Number(u.port))) return null;
+  const host = u.hostname.toLowerCase();
+  if (!host || host.startsWith('[') || host.includes(':') || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || /^[\d.]+$/.test(host)) return null;
+  return domainOk(cleanDomain(host)) ? host : null;
+}
+
 /** The id the n8n workflows use for a site (Admin Action, Site Row): `site_` + domain with every non-alphanumeric run as `-`. */
 export function n8nSiteId(domain: string): string {
   return 'site_' + cleanDomain(domain).replace(/[^a-z0-9]+/g, '-');

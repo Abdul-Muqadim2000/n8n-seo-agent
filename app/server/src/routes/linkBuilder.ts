@@ -6,8 +6,11 @@ import {
   outreachItemId,
   approveSchema,
   draftDismissSchema,
+  linkTodoSchema,
+  draftSaveSchema,
   manualSentSchema,
   linkBuilderRunSchema,
+  pitchRequestSchema,
   linkSettingsSchema,
   listingStatusSchema,
   isOauthProvider,
@@ -15,6 +18,8 @@ import {
   mailboxPatchSchema,
   mailboxSchema,
   n8nSiteId,
+  cleanPressTopics,
+  profileUrlProblem,
   OPEN_SEQUENCE_STATUSES,
   sequenceOutcomeSchema,
   sequencePatchSchema,
@@ -32,16 +37,37 @@ import { db, schema } from '../db';
 import { badRequest, forbidden, HttpError, notFound, parse } from '../lib/errors';
 import { secretsReady, seal, unseal } from '../lib/secretBox';
 import { invalidateSite, linkBuilderRun, upsertRow } from '../n8n/client';
-import { approve, linkBuildingData, linkSettingsOf, mailboxView, manualFollowupSent, manualSent, sequenceFor, setProspectStatus, suppress, updateSequence } from '../services/linkBuilder';
+import { approve, pitchRequest, pitchNotStarted, linkBuildingData, linkSettingsOf, mailboxView, manualFollowupSent, manualSent, markTodo, saveDraft, sequenceFor, setProspectStatus, suppress, updateSequence } from '../services/linkBuilder';
+import type { FastifyRequest } from 'fastify';
+import type { OrgRow, SiteRow } from '../db/schema';
 import { testMailbox } from '../services/mail';
 import { exchangeMailCode, isOauthMailbox, MAIL_PROVIDERS, mailAuthUrl, mailProviderInfo, oauthProviderOf, revokeMailTokens, testOauthMailbox } from '../services/mailOauth';
 import { sendManual } from '../services/outreachJobs';
+import { savePressTopics } from '../services/brandLinks';
 import { requireClientApproval } from '../services/approvals';
 
 // v4.13 Link Builder (n8n/seo-agent/LINK_BUILDER_SPEC.md): the company's mailboxes, a website's link-building board, approving / editing /
 // pausing sequences, answering replies in the thread, opt-outs, the listings checklist and "find opportunities now".
 
 type P = { orgId: string; siteId: string; id: string };
+
+/**
+ * BL-A (P2-8): a link-building action refused with a 4xx leaves a trace: one log line (the route, the code, the held reasons; no address or
+ * name, the gate masks an address it names) and an `outreach.refused` audit event. Production's two refused approvals of 2026-12-08 left none.
+ */
+export async function refusalLogged<T>(req: FastifyRequest, org: OrgRow, site: SiteRow, route: string, prospectDomain: string, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof HttpError && e.statusCode >= 400 && e.statusCode < 500) {
+      const held = Array.isArray(e.extra?.held) ? (e.extra!.held as unknown[]).map(String).slice(0, 20) : [];
+      const code = e.code ?? String(e.statusCode);
+      req.log.warn({ route, code, status: e.statusCode, held, site: site.id, prospect: prospectDomain }, 'link building action refused');
+      await audit(req, org.id, { action: 'outreach.refused', outcome: 'failure', target: { type: 'site', id: site.id, label: site.domain }, details: { route, refusal: code, status: e.statusCode, held, prospectDomain } });   // `refusal`: a key named like a code is left out of audit details as a secret
+    }
+    throw e;
+  }
+}
 /** L4: the short-lived cookies of the OAuth round trip (sent to the callback path only) */
 const MB_COOKIE = { path: '/api/mailbox-oauth', httpOnly: true, sameSite: 'lax' as const, secure: config.cookieSecure, maxAge: 900 };
 const mailboxErr = (t: Awaited<ReturnType<typeof testMailbox>>) => [!t.smtp.ok ? `Sending (SMTP) failed: ${t.smtp.error}` : '', !t.imap.ok ? `Reading replies (IMAP) failed: ${t.imap.error}` : ''].filter(Boolean).join(' · ');
@@ -223,8 +249,10 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
       // MKT I2 (2026-10-27): outreach for this website sent from an address of another website
       if (mb.id !== site.linkSettings?.mailboxId) await checkIntegration(req, { org, site }, { kind: 'mailbox', address: mb.fromEmail });
     }
-    const next = { ...site.linkSettings, ...Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined)) };
+    const next = { ...site.linkSettings, ...Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined)), ...(b.pressTopics !== undefined ? { pressTopics: cleanPressTopics(b.pressTopics) } : {}) };
     await db.update(schema.sites).set({ linkSettings: next, updatedAt: new Date() }).where(eq(schema.sites.id, site.id));
+    // R3-P5 (item 7): the Link Builder reads the topic watch list from the engine's cache (seo_cache lbtopics:<site>); [] = from the services
+    if (b.pressTopics !== undefined) await savePressTopics(site.domain, cleanPressTopics(b.pressTopics)).catch((err) => req.log.warn({ err: String(err) }, 'press topics not saved in the engine'));
     return linkSettingsOf({ ...site, linkSettings: next });
   });
 
@@ -232,9 +260,11 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
     const p = req.params as P; const { org, site, user } = await siteAccess(req, p.orgId, p.siteId, 'member');
     requireVerified(site);
     const body = parse(approveSchema, req.body);
-    // G5: a client workspace that approves outreach first: this draft needs the client's approval
-    await requireClientApproval(org, 'outreach', outreachItemId(body.prospectDomain, body.type));
-    const q = await approve(org, site, user.id, body);
+    const q = await refusalLogged(req, org, site, 'approve', body.prospectDomain, async () => {
+      // G5: a client workspace that approves outreach first: this draft needs the client's approval
+      await requireClientApproval(org, 'outreach', outreachItemId(body.prospectDomain, body.type));
+      return approve(org, site, user.id, body);
+    });
     return { ok: true, id: q.id };
   });
 
@@ -244,10 +274,24 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
     const p = req.params as P; const { org, site, user } = await siteAccess(req, p.orgId, p.siteId, 'member');
     requireVerified(site);
     const body = parse(manualSentSchema, req.body);
-    await requireClientApproval(org, 'outreach', outreachItemId(body.prospectDomain, body.type));
-    const q = await manualSent(org, site, user.id, body, req.log);
+    const q = await refusalLogged(req, org, site, 'manual-sent', body.prospectDomain, async () => {
+      await requireClientApproval(org, 'outreach', outreachItemId(body.prospectDomain, body.type));
+      return manualSent(org, site, user.id, body, req.log);
+    });
     invalidateSite(site.domain);
     return { ok: true, id: q.id };
+  });
+
+  // BL-A (P2-2): an edited pitch is saved back to the engine's row; the draft gate runs again (passes -> ready for approval, else held with
+  // the new reasons). Nothing is sent here.
+  app.patch('/api/orgs/:orgId/sites/:siteId/link-building/drafts', { config: { rateLimit: { max: 120, timeWindow: '1 hour' } } }, async (req) => {
+    const p = req.params as P; const { org, site } = await siteAccess(req, p.orgId, p.siteId, 'member');
+    requireVerified(site);
+    const body = parse(draftSaveSchema, req.body);
+    const r = await refusalLogged(req, org, site, 'draft-save', body.prospectDomain, () => saveDraft(site, body));
+    invalidateSite(site.domain);
+    await audit(req, org.id, { action: 'outreach.draft_edited', target: { type: 'site', id: site.id, label: site.domain }, details: { prospectDomain: body.prospectDomain, type: body.type, status: r.status, held: r.held.length } });
+    return { ok: true, status: r.status, held: r.held };
   });
   app.post('/api/orgs/:orgId/sites/:siteId/link-building/sequences/:id/followup-sent', async (req) => {
     const p = req.params as P; const { org, site } = await siteAccess(req, p.orgId, p.siteId, 'member');
@@ -262,6 +306,17 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
     await setProspectStatus(site.domain, b.prospectDomain, b.type, 'rejected', 'not a fit (marked in the app)', req.log);
     invalidateSite(site.domain);   // the board reads the prospects again: the draft disappears at once
     return { ok: true };
+  });
+
+  // FX-A (review R-5): a "do it yourself" step marked done or not for us (written to the engine's row, as a saved edit is)
+  app.post('/api/orgs/:orgId/sites/:siteId/link-building/todo', async (req) => {
+    const p = req.params as P; const { org, site } = await siteAccess(req, p.orgId, p.siteId, 'member');
+    requireVerified(site);
+    const b = parse(linkTodoSchema, req.body);
+    const r = await markTodo(site, b);
+    invalidateSite(site.domain);
+    await audit(req, org.id, { action: 'outreach.todo_marked', target: { type: 'site', id: site.id, label: site.domain }, details: { prospectDomain: b.prospectDomain, type: b.type, marked: b.action } });
+    return { ok: true, status: r.status };
   });
 
   app.patch('/api/orgs/:orgId/sites/:siteId/link-building/sequences/:id', async (req) => {
@@ -313,8 +368,13 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
     const p = req.params as P; const { site } = await siteAccess(req, p.orgId, p.siteId, 'member');
     requireVerified(site);
     const b = parse(listingStatusSchema, req.body);
+    // R3-P5 (item 11): "I'm listed" takes the profile address; the Link Builder reads it on its next run (free) and marks it linked when it
+    // finds the link. The day it was marked listed is kept (the AI "Named" share before it is recorded from that day).
+    const urlWhy = b.profileUrl ? profileUrlProblem(b.profileUrl, site.domain) : '';
+    if (urlWhy) throw badRequest(urlWhy);
+    const now = new Date().toISOString();
     await upsertRow('listings', [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(site.domain) }, { columnName: 'listing_id', condition: 'eq', value: p.id }],
-      { status: b.status, ...(b.status === 'submitted' ? { submitted_at: new Date().toISOString() } : {}), ...(b.note !== undefined ? { note: b.note } : {}) });
+      { status: b.status, ...(b.status === 'submitted' ? { submitted_at: now } : {}), ...(b.status === 'listed' ? { listed_at: now } : {}), ...(b.profileUrl ? { profile_url: b.profileUrl } : {}), ...(b.note !== undefined ? { note: b.note } : {}) });
     return { ok: true };
   });
 
@@ -325,6 +385,26 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
     const r = await linkBuilderRun({ domain: site.domain, free_only: b.freeOnly, callback_url: `${config.callbackBaseUrl}/api/hooks/n8n/${org.hookToken}`, request_id: `app-lb-${Date.now().toString(36)}` });
     if (!r.ok) throw new HttpError(502, r.error || 'The Link Builder did not start.');
     return { ok: true, requestId: r.requestId };
+  });
+
+  // R3-P2 (contract 9, PITCH ON DEMAND): "Make a pitch" for one prospect (a mention, a backlink gap site, a lost link, a data report outlet).
+  // The Link Builder reads that page, judges it and writes ONE pitch into the review queue (drafted / held for an edit / left out with the
+  // reason); nothing is sent. No callback: the board reads the queue. Members may ask.
+  // Review of round 3 (R3-2): the limit is per person (an office behind one address shares nothing), and pitchRequest caps a website at
+  // PITCH_DAILY_MAX a day and one pitch being written at a time; the request is recorded so the automatic mode never sends its draft (R3-1).
+  app.post('/api/orgs/:orgId/sites/:siteId/link-building/pitch', { config: { rateLimit: { max: 20, timeWindow: '1 hour', keyGenerator: (req: { user?: { id: string } | null; ip: string }) => 'pitch:' + (req.user?.id ?? req.ip) } } }, async (req) => {
+    const p = req.params as P; const { org, site } = await siteAccess(req, p.orgId, p.siteId, 'member');
+    requireVerified(site);
+    const body = parse(pitchRequestSchema, req.body ?? {});
+    const { only, requestId, pitchId } = await refusalLogged(req, org, site, 'pitch', body.prospectDomain, () => pitchRequest(org, site, body, req.user?.id ?? null));
+    const r = await linkBuilderRun({ domain: site.domain, free_only: false, callback_url: '', request_id: requestId, only }).catch(() => ({ ok: false as const, requestId: null, error: 'no answer' }));
+    if (!r.ok) {
+      await pitchNotStarted(pitchId);
+      throw new HttpError(502, 'The pitch could not be started. Try again in a few minutes.');
+    }
+    await audit(req, org.id, { action: 'outreach.pitch_requested', target: { type: 'site', id: site.id, label: site.domain }, details: { prospectDomain: only.prospect_domain, type: only.type, pageUrl: only.page_url, targetUrl: only.target_url } });
+    invalidateSite(site.domain);
+    return { ok: true, requestId: r.requestId ?? requestId };
   });
 
 }

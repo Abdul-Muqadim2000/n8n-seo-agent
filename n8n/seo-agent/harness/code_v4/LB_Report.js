@@ -186,6 +186,60 @@ const CT = (() => {
       read: list.filter(r => !['too_early', 'cant_tell'].includes(r.verdict)).length }; };
   return { compare, label, summary, method, LABELS, NOTES, MIN_WEEKS, MIN_OTHERS, r1, median };
 })();
+// ---- LBF: the link-building funnel per tactic (BL-B 2026-12-10, contract 3) ----
+// The engine's report and callback count the same stages, with the same names, as the app's linkFunnel() (app/shared/src/link-funnel.ts):
+// found -> qualified (not left out) -> pitch_ready (in the client's review queue: drafted, held for the client's edit, or a "do it yourself" to-do) -> contacted (prospect contacted
+// or later) -> replied -> won -> live (our own check found the link on the page, rel follow, no noindex). A later stage counts toward every
+// earlier one, so the numbers never grow from left to right. Tactic = the outreach row's type (redirect rows are fixes on our own site, not
+// a tactic). As in the app, a pitch held for the client's edit IS pitch_ready (the app lets the client edit, save and approve it); the
+// held count is reported apart ("why nothing went out"), and the stall alert counts approvable drafts, not this stage. Inlined by build_monitors.py (marker LB_FUNNEL in a block comment). Pure.
+const LBF = (() => {
+  const STAGES = ['found', 'qualified', 'pitch_ready', 'contacted', 'replied', 'won', 'live'];
+  const S = (v) => String(v == null ? '' : v);
+  const zero = () => ({ found: 0, qualified: 0, pitch_ready: 0, contacted: 0, replied: 0, won: 0, live: 0 });
+  const jp = (t) => { try { return JSON.parse(t || '{}') || {}; } catch (e) { return {}; } };
+  const key = (d, t) => S(d).toLowerCase() + '|' + S(t);
+  const follow = (rel) => !/\b(nofollow|ugc|sponsored)\b/i.test(S(rel));
+  /** rows: the site's outreach rows (stored merged with this run's); prospects: its prospect rows; ledger: its seo_backlinks rows */
+  function count(rows, prospects, ledger) {
+    const P = new Map((prospects || []).map(p => [key(p.prospect_domain, p.type), p]));
+    const live = new Set((ledger || []).filter(l => S(l.verify) === 'found' && follow(l.rel) && !(l.noindex === true || /^(true|1)$/i.test(S(l.noindex))) && !/^(lost|gone)$/i.test(S(l.status))).map(l => S(l.ref_domain).toLowerCase().replace(/^www\./, '')));
+    const by = {}; const total = zero(); const held = {}; const left = {}; let open = 0;
+    for (const o of rows || []) {
+      const type = S(o.type); if (!type || type === 'redirect') continue;
+      const st = S(o.status); const pr = P.get(key(o.prospect_domain, type)) || {}; const ps = S(pr.status);
+      const ck = jp(o.checks_json); const w = ck.won || {};
+      const won = ps === 'won' || (w.state === 'live' && !!w.won_at);
+      const replied = won || ps === 'replied';
+      const contacted = replied || ps === 'contacted' || !!S(pr.contacted_at) || ['contacted', 'replied', 'won', 'lost', 'done'].includes(st);   // FX-E: a to-do the client did (done) is a step taken, as in the app's linkFunnel
+      const ready = contacted || st === 'drafted' || st === 'needs_edit' || st === 'todo';
+      const qualified = ready || st !== 'not_fit';
+      const isLive = won && ((w.state === 'live' && follow(w.rel) && !w.noindex) || live.has(S(o.prospect_domain).toLowerCase().replace(/^www\./, '')));
+      if (st === 'drafted' && !contacted) open++;   // a draft not sent yet (a won row may still read drafted)
+      const c = by[type] || (by[type] = zero());
+      for (const [k, on] of [['found', true], ['qualified', qualified], ['pitch_ready', ready], ['contacted', contacted], ['replied', replied], ['won', won], ['live', isLive]]) if (on) { c[k]++; total[k]++; }
+      if (st === 'needs_edit') for (const h of S(o.fit_reason).replace(/^held for your edit:\s*/i, '').split(/;\s+/).filter(Boolean)) held[h] = (held[h] || 0) + 1;
+      if (st === 'not_fit') { const rc = S(o.reason_code) || 'other'; left[rc] = (left[rc] || 0) + 1; }
+    }
+    const statusN = (x) => (rows || []).filter(o => S(o.status) === x && S(o.type) !== 'redirect').length;
+    return { by, total, held, left, needs_edit: statusN('needs_edit'), needs_contact: statusN('needs_contact'), drafted: open, todo: statusN('todo') };
+  }
+  const top = (m) => Object.entries(m || {}).sort((a, b) => b[1] - a[1])[0] || null;
+  const LEFT_WORDS = { competitor: 'a competitor of yours', competitor_list: "a competitor's own list", government: 'a government site', platform: 'a platform page', off_topic: 'off your topics',
+    sells_links: 'it sells links or is a link farm', page_gone: 'the page is gone', homepage_only: 'only a homepage', job_board: 'a job listing', low_authority: 'too little authority', writer_skip: 'the writer saw no fit' };
+  /** one plain line: why no pitch can go out this week ('' when one can) */
+  function whyNothing(f, o) {
+    const x = f || {}; const opt = o || {};
+    if (opt.free_only) return 'This was a free check: pitches are only written in the weekly run.';
+    if ((x.drafted || 0) > 0) return '';
+    if ((x.needs_edit || 0) > 0) { const h = top(x.held); return 'Every pitch written waits for your edit (' + x.needs_edit + ' held' + (h ? '; most often: ' + String(h[0]).replace(/^needs you:\s*/i, 'fill in ') : '') + '). Open Link building to fix and approve them.'; }
+    if ((x.needs_contact || 0) > 0) return 'The sites worth a pitch have no e-mail address on their own site (' + x.needs_contact + '): use their contact forms in Link building.';
+    if ((x.total || {}).found && !(x.total || {}).qualified) { const l = top(x.left); return 'Every site found was left out' + (l ? ' (most often: ' + (LEFT_WORDS[l[0]] || l[0].replace(/_/g, ' ')) + ')' : '') + '.'; }
+    if ((x.todo || 0) > 0) return 'No e-mail pitch this week. ' + x.todo + ' listing step(s) wait for you to do yourself.';
+    return 'No site worth a pitch was found this week.';
+  }
+  return { STAGES, count, whyNothing };
+})();
 // reads LB Assemble and LB Rows explicitly: the node before this one saves Data Table rows and outputs those rows
 const A = $('LB Assemble').all().map(i => i.json).filter(s => !s.skip); const R = $('LB Rows').all().map(i => i.json);
 const parse = (t, d) => { try { return JSON.parse(t || ''); } catch (e) { return d; } };
@@ -194,7 +248,7 @@ const ASSET_KIND = { data: 'Data study', tool: 'Free tool', template: 'Template'
 const VERDICT = CT.LABELS;   // G12: one set of graded verdicts for links and page changes
 const CHANGE = { published: 'Published', rewritten: 'Rewritten' };
 const WON_STATE = { live: 'Still live', at_risk: 'Not found this week', lost: 'Gone', not_checked: 'Could not be read', not_won: 'Not counted as won' };   // B11-2; CR17-E (195): a "won" that was a junk page or that nobody was written to
-const STATUS = { linked: 'Linked', listed: 'Listed (no link seen)', missing: 'Not listed', submitted: 'Submitted', unknown: 'Not checked (the site blocks checks)', ignored: 'Not relevant' };
+const STATUS = { linked: 'Linked', listed: 'Listed (no link seen)', missing: 'Not listed', submitted: 'Submitted', unknown: 'To check and claim (we could not check it)', ignored: 'Not relevant' };
 return A.map(s => {
   const r = R.find(x => x.site_id === s.site_id) || { outreach_rows: s.outreach_rows, drafted: 0, skipped: 0 };
   const rows = r.outreach_rows || [];
@@ -204,17 +258,37 @@ return A.map(s => {
   const podcasts = rows.filter(o => o.type === 'podcast' && o.status !== 'not_fit');
   const podcastsOut = rows.filter(o => o.type === 'podcast' && o.status === 'not_fit');
   const ideas = s.asset_ideas || [];
+  // R2-E1 (contract 6): an idea no competitor page proves yet (proven:false) says so in its own row, and the heading text follows
+  const provenIdeas = ideas.filter(i => i.proven !== false), unprovenIdeas = ideas.filter(i => i.proven === false);
+  const UNPROVEN = 'Not yet proven in your market';
   const fixes = rows.filter(o => o.type === 'redirect');
   const listings = (s.listing_rows || []).slice().sort((a, b) => (a.status === 'linked') - (b.status === 'linked') || a.priority - b.priority);
   const wonChecks = (s.won_checks || []).slice().sort((a, b) => ['lost', 'at_risk', 'not_checked', 'live'].indexOf(a.state) - ['lost', 'at_risk', 'not_checked', 'live'].indexOf(b.state));   // B11-2: what needs the owner first
   const reads = (s.impact_rows || []).filter(x => x.kind !== 'page_change');
   const changeReads = (s.impact_rows || []).filter(x => x.kind === 'page_change');
   const sm = s.summary;
+  // BL-B (contract 3): the funnel per tactic, from the stored rows with this run's on top, and one plain line when nothing can go out
+  const fb = s.funnel_base || { rows: [], prospects: [], live: [] };
+  const kk = (o) => String(o.prospect_domain || '').toLowerCase() + '|' + String(o.type || '');
+  const mergeBy = (a, b) => { const m = new Map(); for (const o of a) m.set(kk(o), o); for (const o of b) m.set(kk(o), o); return [...m.values()]; };
+  const allRows = mergeBy(fb.rows || [], rows); const allProspects = fb.prospects || [];
+  const F = LBF.count(allRows, allProspects, fb.live || []);
+  const why_nothing = LBF.whyNothing(F, { free_only: s.free_only });
+  const stall = r.stall || null;
+  const todos = allRows.filter(o => o.status === 'todo').map(o => { const ck = parse(o.checks_json, {}) || {}; const t = ck.todo || {};
+    return { prospect_domain: o.prospect_domain, type: o.type, reason_code: o.reason_code, url: t.url || o.page_url || '', steps: t.steps || [], competitors: t.competitors || [], why: o.fit_reason }; });
   let html = '<div style="font-family:Arial,Helvetica,sans-serif;max-width:860px;color:#0f172a">';
   html += '<h2 style="margin:0 0 4px">Link building — ' + esc(s.domain) + '</h2>' + p_(esc(s.checked_at.slice(0, 10)) + ' · new link opportunities, pitches ready for your approval, and what your links did', true);
   if (s.free_only) html += p_('<b>Free check</b>: opportunities, contacts, listings and redirects only — no e-mails drafted and no DataForSEO.', true);
   html += '<table style="border-collapse:collapse;margin:8px 0"><tr>' + tile('Pitches ready', n(r.drafted || 0), (r.held ? r.held + ' more need your edit' : 'approve them in the app')) + tile('Journalist requests', n(sm.press), 'on your topics') + tile('Not listed yet', n(sm.listings_missing), 'places to add yourself') + tile('Redirects to add', n(sm.redirects), 'old URLs that 404')
-    + (podcasts.length ? tile('Podcast shows', n(podcasts.length), 'that take guests') : '') + (ideas.length ? tile('Asset ideas', n(ideas.length), 'from your market') : '') + '</tr></table>';
+    + (podcasts.length ? tile('Podcast shows', n(podcasts.length), 'that take guests') : '') + (ideas.length ? tile('Asset ideas', n(ideas.length), provenIdeas.length ? 'from your market' : 'not yet proven in your market') : '') + '</tr></table>';
+  if (why_nothing) html += p_('<b>Why nothing went out:</b> ' + esc(why_nothing), true);
+  if ((s.profile_problems || []).length) html += p_('<b>' + esc(s.profile_step || 'Fix your business profile first.') + '</b> ' + esc(s.profile_problems.join(' ')) + (sm.profile_hold ? ' ' + n(sm.profile_hold) + (sm.profile_hold === 1 ? ' listing that shows your address waits' : ' listings that show your address wait') + ' for it.' : '') + ' Other pitches go on as usual.', true);   // R3-P5 (rules)
+  if (stall) html += p_('<b>No pitch has been ready for ' + n(stall.weeks) + ' runs in a row</b> (since ' + esc(stall.since) + ', ' + n(stall.written) + ' written). We have been told and are looking at it; the held pitches below say what each one needs.', true);
+  html += h3('Your link funnel') + table(['Kind', 'Found', 'Worth a pitch', 'Ready for you', 'Sent', 'Replied', 'Won', 'Live and counted'],
+    Object.entries(F.by).sort((a, b) => b[1].found - a[1].found).map(([t, c]) => [esc(ANGLE[t] || t), n(c.found), n(c.qualified), n(c.pitch_ready), n(c.contacted), n(c.replied), n(c.won), n(c.live)]), 'nothing found yet');
+  if (todos.length) html += h3('Do it yourself: free profiles and lists') + table(['Where', 'What to do'], todos.slice(0, 20).map(t => [link(t.url, t.prospect_domain), esc((t.steps || []).join(' ')) + (t.competitors.length ? '<div style="font-size:12px;color:#64748b">Already lists ' + esc(t.competitors.join(', ')) + '</div>' : '')]), '')
+    + p_('These are places where companies are listed. Claim or add your free profile yourself; we never pay for a listing or a link.', true);
   html += h3('Pitches drafted this week') + table(['Site', 'Why them', 'Your page', 'First subject'], drafted.map(o => { const seq = parse(o.sequence_json, []) || []; return [link(o.page_url || ('https://' + o.prospect_domain + '/'), o.prospect_domain), esc(ANGLE[o.type] || o.type) + (o.evidence ? '<div style="font-size:12px;color:#64748b">' + esc(o.evidence.slice(0, 160)) + '</div>' : ''), link(o.target_url), esc((seq[0] || {}).subject || '')]; }),
     s.free_only ? 'free check: no drafts' : 'no new pitches this week');
   if (heldRows.length) html += h3('Pitches that need your edit before they go out') + table(['Site', 'Why it is held', 'First subject'], heldRows.map(o => { const seq = parse(o.sequence_json, []) || [];
@@ -227,9 +301,14 @@ return A.map(s => {
       esc(o.fit_reason) + (o.evidence ? '<div style="font-size:12px;color:#64748b">' + esc(o.evidence.slice(0, 200)) + '</div>' : ''),
       o.contact_email ? esc(o.contact_email) : o.contact_form_url ? link(o.contact_form_url, 'their contact form') : 'no contact on their own domain']; }), '')
     + p_('A guest appearance is agreed by you, never by us: the pitch offers you as a guest and waits for your approval.' + (podcastsOut.length ? ' ' + n(podcastsOut.length) + ' show(s) were set aside (off your topics, finished, no contact on their own domain) — the app lists the reason.' : ''), true);
-  if (ideas.length) html += h3('Assets that earn links in your market') + table(['Idea', 'What it takes', 'What this is based on'], ideas.map(i => [esc(ASSET_KIND[i.kind] || i.kind) + ': ' + esc(i.idea),
+  if (provenIdeas.length) html += h3('Assets that earn links in your market') + table(['Idea', 'What it takes', 'What this is based on'], provenIdeas.map(i => [esc(ASSET_KIND[i.kind] || i.kind) + ': ' + esc(i.idea),
     esc(i.how), esc(i.basis) + '<div style="font-size:12px;color:#64748b">' + (i.examples || []).map(x => link(x.url, (x.title || x.url).slice(0, 70)) + ' (' + n(x.rds) + ')').join('<br>') + '</div>']), '')
     + p_('These are the kinds of page that have earned links for your competitors, with the pages that prove it and the number of websites linking to each. Making one is work, and no asset is a promise of links — it is the best-evidenced bet in your market.', true);
+  if (unprovenIdeas.length) html += h3('Ideas for a page that could earn links (' + UNPROVEN.toLowerCase() + ')') + table(['Idea', 'What it takes', 'What this is based on'], unprovenIdeas.map(i => [esc(ASSET_KIND[i.kind] || i.kind) + ': ' + esc(i.idea)
+    + '<div style="font-size:12px;color:#b45309;font-weight:bold">' + UNPROVEN + '</div>', esc(i.how), esc(i.basis)]), '')
+    + p_('Your competitors\' pages do not show which kind of page earns links here yet, so these ideas come from what you sell. They are not proven in your market. If you make one, start small, and we will tell you if it earns links. We never write or publish these pages for you.', true);
+  const brandRows = listings.filter(l => l.category === 'brand');   // R3-P5 (item 11): brand links help trust and AI answers, not rankings
+  if (brandRows.length) html += p_('<b>Brand links</b>: ' + n(brandRows.filter(l => l.status === 'linked').length) + ' of ' + n(brandRows.length) + ' profiles link to your website. They help people and AI answers trust you, not your rankings.', true);
   if (listings.length) html += h3('Links you can add yourself') + table(['Where', 'Status', 'Competitors there', 'Why'], listings.slice(0, 20).map(l => [l.submit_url && l.status !== 'linked' ? link(l.submit_url, l.name) : esc(l.name), esc(STATUS[l.status] || l.status) + (l.profile_url ? ' · ' + link(l.profile_url, 'profile') : ''), esc(l.competitors || '—'), esc(String(l.why).slice(0, 200))]), '');
   if (fixes.length) html += h3('Redirects to add (old URLs that now answer 404)') + table(['Old URL', 'Redirect to', ''], fixes.slice(0, 20).map(f => [esc(f.page_url), link(f.target_url), esc(f.target_reason)]), '');
   // B11-2: the links you already have, read again on their own page this week. A link is "live" because we fetched the page and
@@ -244,7 +323,8 @@ return A.map(s => {
       + p_('One reading is never a loss: a link we cannot find is checked again the following week and only called gone when it is missing twice running — and a page behind a bot wall or one that needs JavaScript is reported as "not checked", never as gone. Links a backlink index already reports are re-read by the backlink monitor instead, so no page is fetched twice.', true)
       + (sm.won_lost ? p_('Losing one is normal and not a reflection on the work: of 865,000 links tracked by Linkody (June 2026), about 63% were still live a year on and a third had gone. What is worth doing is asking: a link removed in an edit often goes back when you ask the person who put it there.', true) : '');
   }
-  if (reads.length) html += h3('What your links did') + table(['Link from', 'Your page', 'Weeks', 'Position', 'Verdict'], reads.slice(0, 15).map(x => [esc(x.ref_domain), link(x.target_url), n(x.weeks), x.base_position ? x.base_position + ' → ' + x.position : '—', esc(VERDICT[x.verdict] || x.verdict) + (x.note ? '<div style="font-size:12px;color:#64748b">' + esc(x.note) + '</div>' : '')]), '');
+  const ba = (b, a) => (b == null || b === '') ? '-' : esc(b + ' → ' + (a == null || a === '' ? 'not yet' : a));   // R3-P4 (item 9): the 28 days before → the 28 days after
+  if (reads.length) html += h3('What your links did') + table(['Link from', 'Your page', 'Weeks', 'Impressions', 'Clicks', 'Position', 'Verdict'], reads.slice(0, 15).map(x => [esc(x.ref_domain), link(x.target_url), n(x.weeks), ba(x.base_impressions, x.impressions), ba(x.base_clicks, x.basis === 'search_console' ? x.clicks : ''), x.base_position ? x.base_position + ' → ' + (x.position || 'not yet') : '-', esc(VERDICT[x.verdict] || x.verdict) + (x.note ? '<div style="font-size:12px;color:#64748b">' + esc(x.note) + '</div>' : '')]), '');
   if (changeReads.length) html += h3('What your page changes did') + table(['Page', 'Change', 'Since', 'Weeks', 'Position', 'Verdict'], changeReads.slice(0, 15).map(x => [link(x.target_url), esc(CHANGE[x.change] || x.change || 'changed'), esc(x.t0), n(x.weeks),
     x.base_position ? x.base_position + ' → ' + x.position : '—', esc(VERDICT[x.verdict] || x.verdict) + (x.note ? '<div style="font-size:12px;color:#64748b">' + esc(x.note) + '</div>' : '')]), '')
     + p_(esc(CT.method), true);
@@ -254,7 +334,9 @@ return A.map(s => {
     LN.of('Position before and after, for links and page changes', 'gsc_history', { basis: 'measured', period: 'the stored 28-day periods, the last one ending ' + esc(s.checked_at.slice(0, 10)),
       sample: LN.sample(reads.length + changeReads.length, 'readings (' + reads.length + ' links, ' + changeReads.length + ' page changes)'), note: 'impression-weighted average position per page; the control group is the site\'s other pages over the same weeks' }),
     LN.of('New opportunities, journalist requests and listings', 'web', { basis: 'measured', period: LN.asOf(s.checked_at), sample: LN.sample(rows.length, 'prospects read this run'), note: 'pages we fetched ourselves; a page behind a bot wall is reported as "not checked", never as "missing"' }),
-    ...(ideas.length ? [LN.of('Which kind of page earns links here', 'backlink_index', { basis: 'reported', period: 'read monthly, last ' + LN.asOf(s.checked_at),
+    ...(unprovenIdeas.length ? [LN.of('Ideas for a page that could earn links', 'crawl', { basis: 'modelled', period: LN.asOf(s.checked_at), sample: LN.sample(unprovenIdeas.length, 'ideas from what you sell'),
+      note: 'not yet proven in your market: no competitor page of this kind had enough linking sites, so each idea is matched to the services on your site' })] : []),
+    ...(provenIdeas.length ? [LN.of('Which kind of page earns links here', 'backlink_index', { basis: 'reported', period: 'read monthly, last ' + LN.asOf(s.checked_at),
       sample: LN.sample(sm.asset_pages || 0, 'competitor pages with 3 or more linking sites'), note: 'one crawler\'s index of the web; the idea is what worked for them, never a forecast for you' })] : []),
     ...(wonChecks.length ? [LN.of('Whether the links you won are still on the page', 'web', { basis: 'measured', period: LN.asOf(s.checked_at),
       sample: LN.sample(wonChecks.length, 'linking pages we fetched ourselves this run'), note: 'our own fetch of the linking page, not an index\'s memory of it; a page we could not read counts as neither live nor lost, and a link is called gone only after two readings in a row missed it' })] : []),
@@ -266,12 +348,13 @@ return A.map(s => {
   html += LN.block(lineage) + '</div>';
   const subject = '[Link building] ' + s.domain + ' — ' + (r.drafted ? r.drafted + ' pitch(es) ready' : 'weekly opportunities') + (sm.press ? ' · ' + sm.press + ' journalist request(s)' : '');
   const file_name = 'link-building-' + s.domain.replace(/[^a-z0-9]+/gi, '-') + '-' + s.checked_at.slice(0, 10) + '.html';
-  return { json: { site_id: s.site_id, domain: s.domain, email: s.email, callback_url: s.callback_url, request_id: s.request_id, checked_at: s.checked_at, free_only: s.free_only, summary: { ...sm, drafted: r.drafted || 0, held: r.held || 0, writer_skipped: r.skipped || 0, writer_error: r.writer_error || '' },
+  return { json: { site_id: s.site_id, domain: s.domain, email: s.email, callback_url: s.callback_url, request_id: s.request_id, checked_at: s.checked_at, free_only: s.free_only, funnel: F.by, funnel_total: F.total, why_nothing, stall, todos, summary: { ...sm, pitch_ready: F.total.pitch_ready, why_nothing, stall_weeks: stall ? stall.weeks : 0, drafted: r.drafted || 0, held: r.held || 0, writer_skipped: r.skipped || 0, writer_error: r.writer_error || '' },
     drafted: drafted.map(o => ({ prospect_domain: o.prospect_domain, type: o.type, target_url: o.target_url })), listings: listings.map(l => ({ listing_id: l.listing_id, name: l.name, status: l.status })), redirects: fixes.map(f => ({ from: f.page_url, to: f.target_url })),
-    impact: reads.map(x => ({ ref_domain: x.ref_domain, target_url: x.target_url, weeks: x.weeks, verdict: x.verdict })),
+    impact: reads.map(x => ({ ref_domain: x.ref_domain, target_url: x.target_url, weeks: x.weeks, verdict: x.verdict, basis: x.basis || '', base_impressions: x.base_impressions ?? null, impressions: x.impressions ?? null, base_clicks: x.base_clicks ?? null, clicks: x.clicks ?? null, base_position: x.base_position ?? null, position: x.position ?? null, other_changes: x.other_changes ?? 0 })),   // R3-P4 (item 9)
     won_checks: wonChecks.map(w => ({ prospect_domain: w.prospect_domain, type: w.type, url: w.url, state: w.state, why: w.why, rel: w.rel, anchor: w.anchor, checked_at: w.at, won_at: w.won_at })),
     podcasts: podcasts.map(o => ({ prospect_domain: o.prospect_domain, show: o.page_title, page_url: o.page_url, status: o.status })), asset_ideas: ideas,
     page_changes: changeReads.map(x => ({ target_url: x.target_url, change: x.change, t0: x.t0, weeks: x.weeks, effect: x.effect, verdict: x.verdict, verdict_label: CT.label(x.verdict), note: x.note })),
+    expert_requests_new: s.expert_new || [], profile_problems: s.profile_problems || [], profile_step: s.profile_step || '',   // R3-P5 (item 7: an alert in the app for each new request; rules: the profile gate)
     change_method: CT.method, lineage, subject, html, file_name, status: 'progress', stage: 'link_builder' },
     binary: { data: { data: b64(wrapDoc(subject, html)), mimeType: 'text/html', fileName: file_name, fileExtension: 'html' } } };
 });

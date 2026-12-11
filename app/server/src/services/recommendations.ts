@@ -38,6 +38,12 @@ import {
   type ScoreInput,
   autopilotRuns,
   redirectTaskKey,
+  BL_INTERNAL_PAGES_MAX,
+  backlinkedCountText,
+  blInternalPageLabel,
+  blInternalPath,
+  blInternalRecId,
+  blInternalTaskKey,
   type SiteTask,
   findingAsksSameFix,
   INDEX_CAUSE_INFO,
@@ -112,7 +118,7 @@ export interface SiteBundle {
   /** the engine tracks the site but its weekly reports go to another address (an older setup): they never reach this app */
   reportsElsewhere: boolean;
   /** v4.13 Link Builder: pitches waiting, a mailbox, replies waiting, listings competitors have */
-  links?: { drafted: number; mailbox: boolean; repliesWaiting: number; listingsMissing: { name: string; competitors: string[] }[]; counts: LinkStatusCounts | null;
+  links?: { drafted: number; mailbox: boolean; repliesWaiting: number; listingsMissing: { name: string; competitors: string[] }[]; counts: LinkStatusCounts | null; todo?: number;
     /** CR26-R: the Link Builder's verdicts (site -> reason code of its not_fit rows) and the sites it wrote a pitch for */
     refused?: Record<string, string>; pitched?: string[] };
   /** keyword-first: when the website's latest keyword research arrived (null: none yet) */
@@ -432,6 +438,11 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
       action: { label: 'See the pitches', page: 'links' } });
   else if (L && L.drafted)
     add({ id: 'links:approve', category: 'backlinks', priority: 'high', title: `${L.drafted} link-building pitch${L.drafted === 1 ? '' : 'es'} ready for your approval`, detail: 'Each one is written for one site (a dead link to replace, a list that leaves you out, a mention without a link) with the right page of yours and the right person. Read, edit and approve: they go out from your mailbox, a few a day.', action: { label: 'Review the pitches', page: 'links' } });
+  // BL-D: pitches held for the client's edit (no pitch is ready to approve, so the rule above is silent) and steps on other sites (no e-mail)
+  if (L && !L.drafted && L.mailbox && L.counts && L.counts.needsEdit)
+    add({ id: 'links:edit', category: 'backlinks', priority: 'high', title: `${L.counts.needsEdit} link-building pitch${L.counts.needsEdit === 1 ? ' needs' : 'es need'} your edit`, detail: 'The pitch is written but one check stopped it, for example a name or a claim we could not prove. Open it, fix the marked part and approve it.', action: { label: 'Edit the pitches', page: 'links' } });
+  if (L && L.todo)
+    add({ id: 'links:todo', category: 'backlinks', priority: 'medium', title: `${L.todo} link${L.todo === 1 ? '' : 's'} you can add yourself`, detail: 'These sites take a profile or a suggestion through a form, not an e-mail. The Link building page lists each one with its address and the steps. Mark each one Done or Not for us there.', action: { label: 'Open the list', page: 'links' } });
   for (const l of (L?.listingsMissing ?? []).slice(0, 2))
     add({ id: `links:listing:${l.name}`, category: 'backlinks', priority: 'medium', title: `Get listed on ${l.name}`, detail: `${l.competitors.join(' and ')} ${l.competitors.length === 1 ? 'is' : 'are'} there and you are not. You add this listing yourself. The submission page and a ready description are on the Link building page.`, action: { label: 'Open the checklist', page: 'links' } });
   if (!x.backlinks.snapshots.length && !auto.backlinks)
@@ -771,6 +782,22 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
     });
   for (const r of (bl.report?.reclaim ?? []).filter((r) => taskOpen(redirectTaskKey(r.brokenUrl))).slice(0, 2))
     add({ id: `bl:reclaim:${r.brokenUrl}`, taskKey: redirectTaskKey(r.brokenUrl), guideVars: { brokenUrl: r.brokenUrl, redirectTo: r.redirectTo }, category: 'backlinks', priority: 'medium', title: `Redirect ${r.brokenUrl.replace(/^https?:\/\/[^/]+/, '') || '/'}: ${plural(r.links, 'link')} ${r.links === 1 ? 'points' : 'point'} to a broken page`, detail: `A 301 redirect to ${r.redirectTo.replace(/^https?:\/\/[^/]+/, '') || '/'} keeps the value of those links.`, evidence: r.domains.slice(0, 3).join(', '), action: { label: 'Open backlinks', page: 'backlinks' } });
+  // R3-P3 (backlinks spec item 1): links from the pages other websites link to, to the pages that sell (step bl_internal, done when our
+  // own check finds one of the suggested links on the page)
+  for (const p of (bl.latest?.internal?.pages ?? []).filter((p) => p.links.length && taskOpen(blInternalTaskKey(p.url))).slice(0, BL_INTERNAL_PAGES_MAX)) {
+    const path = blInternalPageLabel(p.url);
+    add({
+      id: blInternalRecId(p.url),
+      taskKey: blInternalTaskKey(p.url),
+      guideVars: { pageUrl: p.links[0]!.target, sourceUrl: p.url },
+      category: 'backlinks',
+      priority: 'medium',
+      title: `Add links from ${path} to the pages that sell`,
+      detail: `${backlinkedCountText(p)}. Add ${p.links.length === 1 ? 'a link' : `up to ${p.links.length} links`} from it to ${p.links.slice(0, 3).map((l) => blInternalPath(l.target)).join(', ')}, with the suggested text, in the text of the page (a menu or footer link does not count). We tick this off once one of them is there.${p.fewerWhy ? ` ${p.fewerWhy}` : ''}`,
+      evidence: p.links.slice(0, 2).map((l) => `"${l.anchor}"`).join(', '),
+      action: { label: 'Open backlinks', page: 'backlinks' },
+    });
+  }
   if (lastBl && lastBl.spammyNew > 2)
     add({ id: 'bl:spam', category: 'backlinks', priority: 'low', title: `${plural(lastBl.spammyNew, 'new spammy link')}: nothing to do unless they keep coming`, detail: 'Google ignores most link spam on its own; disavow only after a manual action or for a paid-link pattern you did not create.', action: { label: 'Review links', page: 'backlinks' } });
   const missingLists = (bl.latest?.lists ?? []).filter((l) => !l.named && l.competitors.length);

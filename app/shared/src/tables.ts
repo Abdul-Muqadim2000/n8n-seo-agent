@@ -117,6 +117,8 @@ export interface ProfileRow extends DtRow {
   /** G31: the stored style guide, the brand's written form, wrong forms to catch, the spelling variant, words to avoid, the tone, other rules */
   style_brand_form: string; style_legal_name?: string; style_brand_wrong: string; style_spelling: string; style_avoid: string; style_tone: string; style_notes: string;
   updated_at: string; request_id: string;
+  /** R3-P5 (item 11): the brand profile texts (tagline <= 80, description <= 300), written by the app, absent before sync_tables ran */
+  tagline?: string; description?: string;
 }
 export interface CaseStudyRow extends DtRow {
   case_id: string; site_id: string; domain: string; keyword: string; title: string; client_name: string; client_public: boolean;
@@ -255,6 +257,8 @@ export interface BacklinkSnapshotRow extends DtRow {
   /** v4.10 (n8n/seo-agent/BACKLINKS_SPEC.md): every source merged + the link check */
   union_domains: number | null; best_links: number | null; verified_live: number | null; at_risk: number | null; confirmed_lost: number | null;
   referral_visits: number | null; referral_key_events: number | null; coverage_json: string; anchors_json: string; pages_json: string; values_json: string;
+  /** BL-C (2026-12-10, absent before sync_tables adds them): real linking sites, and the weekly alerts on the won and best links */
+  real_domains?: number | null; link_alerts_json?: string;
 }
 export interface ProspectRow extends DtRow {
   site_id: string; domain: string; prospect_domain: string; type: string; rank: number; spam_score: number; detail: string;
@@ -524,6 +528,10 @@ export const TABLES = {
   linkOutreach: 'seo_link_outreach',
   listings: 'seo_listings',
   linkImpact: 'seo_link_impact',
+  /** R3-P4 (contract 12): one row per site and ISO week, written by the Link Builder (backlink-scorecard.ts) */
+  backlinkScorecard: 'seo_backlink_scorecard',
+  /** R3-P6 (items 6 and 8): the monthly data report and free tool plan per website (written by the Link Assets workflow; the app writes approval, address and CMS draft) */
+  dataReports: 'seo_data_reports',
   /** the engine's key/value store; the app reads its `cost:*` rows (the rolling per-mode figures the engine reserves, R100) and the
    * `ai_brands:<site_id>` rows (the names AI uses for other companies, for the cadence mirror's fit gate) */
   cache: 'seo_cache',

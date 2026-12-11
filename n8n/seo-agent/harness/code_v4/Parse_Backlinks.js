@@ -126,11 +126,42 @@ const LK = (() => {
     for (const m of String(html).matchAll(/"email"\s*:\s*"([^"]+)"/gi)) add(m[1], 2);
     return [...found.entries()].sort((a, b) => b[1] - a[1]).map(([e]) => e).slice(0, 3);
   }
+  // BL-C (backlinks upgrade 2026-12-10, contract 4 "ledger truth"): the Backlink Monitor reads a linking page WITHOUT following redirects, so a
+  // page that answers 301 / 302 says where it goes. 46 of techand.ai's 50 linking pages answered a redirect to one link-farm doorway on another
+  // site (cvgorilla.com/?src=<host>) and were shown live: the link is not on any page of the site we were told about. hopOf(page, url, domain):
+  // { kind: 'away' (another site: the link is not here), 'to_site' (the redirect goes to the client: a redirect link), 'same' (the same site:
+  // read the next hop), 'none' (no redirect) , to }. Callers that follow redirects themselves (the Link Builder) never see a 3xx here.
+  const headerOf = (page, name) => { const h = (page && page.headers) || {}; const k = Object.keys(h).find(x => x.toLowerCase() === name); return k ? String(h[k] == null ? '' : h[k]).trim() : ''; };
+  const absUrl = (loc, from) => { const l = String(loc || '').trim(); if (!l) return ''; if (/^https?:\/\//i.test(l)) return l; if (/^\/\//.test(l)) return 'https:' + l;
+    const o = (String(from || '').match(/^https?:\/\/[^\/?#]+/i) || [''])[0]; if (!o) return ''; if (l.startsWith('/')) return o + l;
+    const base = String(from || '').replace(/[?#].*$/, '').replace(/[^\/]*$/, ''); return (base.length > o.length ? base : o + '/') + l; };
+  // FX-E (R-1): a redirect to a bot check, sign-in, consent or infrastructure host is a wall (blocked), never a miss
+  const WALL_H = /(^|\.)(perfdrive\.com|shieldsquare\.net|captcha-delivery\.com|hcaptcha\.com|recaptcha\.net|challenges\.cloudflare\.com|login\.(microsoftonline|live|microsoft)\.com|(accounts|consent)\.google\.com|consent\.(youtube|yahoo)\.com|guce\.[a-z0-9.-]+|okta(preview)?\.com|auth0\.com|onelogin\.com|duosecurity\.com|incapsula\.com|imperva\.com|perimeterx\.net|datadome\.co)$|^(log(in|on)|sign-?in|accounts?|auth|sso|idp|consent|cmp|captcha|challenge|validate|security-check)\./i;
+  const WALL_P = /^\/(cdn-cgi\/|captcha|challenge|log-?in|sign-?in|sso|auth|oauth|saml|adfs|account\/login|users?\/(login|sign_in)|wp-login|consent|cookie-?consent|gdpr|_incapsula)/i;
+  const isWall = (to) => { const h = hostOf(to); return !!h && (WALL_H.test(h) || isInfra(h) || WALL_P.test((String(to).match(/^https?:\/\/[^\/?#]+(\/[^?#]*)/i) || [])[1] || '')); };
+  function hopOf(page, url, domain) {
+    const status = Number((page || {}).statusCode || (page || {}).status || 0);
+    if (!(status >= 300 && status < 400)) return { kind: 'none', to: '' };
+    const to = absUrl(headerOf(page, 'location'), url); const th = hostOf(to);
+    if (!to || !th) return { kind: 'none', to: '', status };
+    if (domain && sameSite(th, domain)) return { kind: 'to_site', to, status };
+    if (isWall(to)) return { kind: 'wall', to, status };
+    const fh = hostOf(url);
+    if (fh && refKey(th) === refKey(fh)) return { kind: 'same', to, status };
+    return { kind: 'away', to, status };
+  }
   // one fetched page against the site: was the link found, how, and where
   function verify(page, domain, opts = {}) {
     const status = Number(page.statusCode || page.status || 0); const html = String(page.body ?? page.data ?? '');
     const err = page.error ? String(page.error.message || page.error.description || page.error).slice(0, 160) : '';
     if (err && !html) { const gone = /ENOTFOUND|getaddrinfo ENOTFOUND|NXDOMAIN|certificate has expired|ERR_TLS_CERT_ALTNAME|ECONNREFUSED/i.test(err); return { verify: gone ? 'gone' : 'error', status, error: err }; }
+    // BL-C: a redirect we did not follow. Another site = the link is not here (a miss toward "lost = two misses"); to the client = a redirect
+    // link; the same site with no next hop read = not checked (an error, never a miss)
+    if (status >= 300 && status < 400) { const h = hopOf(page, opts.url || '', domain);
+      if (h.kind === 'away') return { verify: 'redirected_away', status, redirect_to: h.to.slice(0, 300) };
+      if (h.kind === 'wall') return { verify: 'blocked', status, error: 'redirect to a wall', redirect_to: h.to.slice(0, 300) };
+      if (h.kind === 'to_site') return { verify: 'found', status, to_url: h.to.slice(0, 300), anchor: '', rel: 'redirect', placement: 'body', image: false, links_on_page: 1, context: '', redirect_to: h.to.slice(0, 300) };
+      return { verify: 'error', status, error: 'redirect not followed', redirect_to: h.to.slice(0, 300) }; }
     if (status === 404 || status === 410) return { verify: 'gone', status };
     if (challenge(status, html)) return { verify: 'blocked', status };
     if (status >= 500 || (status && status >= 400)) return { verify: 'error', status };
@@ -143,8 +174,8 @@ const LK = (() => {
     return { verify: 'found', status, ...facts, to_url: best.href, anchor: best.anchor, rel: relKind, placement: best.placement, image: best.image, links_on_page: links.length, context: contextAt(html, best.index) };
   }
   // a page that names the brand: with or without a link to the site (unlinked mentions are the warmest outreach)
-  function mention(page, domain, brandRes) {
-    const v = verify(page, domain); const html = String(page.body ?? page.data ?? '');
+  function mention(page, domain, brandRes, url) {
+    const v = verify(page, domain, { url: url || '' }); const html = String(page.body ?? page.data ?? '');
     if (v.verify === 'found') return { ...v, named: true };
     if (v.verify !== 'missing') return { ...v, named: false };
     const t = text(html); let at = -1; for (const re of brandRes) { const i = t.search(re); if (i >= 0 && (at < 0 || i < at)) at = i; }
@@ -238,6 +269,16 @@ const LK = (() => {
   // clusters, nor do brand / URL / generic anchors or anchors under 4 words (every partner page and every brand mention would); an anchor
   // that is one of the site's own page titles is a citation, not a footprint. One list of link-selling words for every consumer (SPAM_RE).
   const SPAM_RE = /\b(?:pbn|private blog network|buy (?:cheap |quality |high[- ]quality )?(?:backlinks?|links?)|backlinks? (?:service|package|for sale|provider)|dofollow (?:backlinks?|links?)|high[- ]quality (?:backlinks?|links?)|link ?farms?|guest post services?|link building services?|da ?\d{1,2}\W{0,3}pa ?\d{1,2}|casinos?|betting|slots?|gambling|poker|jackpot|sportsbook|bookmakers?|porn|xxx|viagra|cialis|payday loans?|escorts?|essay writing)\b/i;
+  // BL-C (contract 4, part 4 of the backlinks audit): a SOLD-LINK ADVERT that names the client's domain inside its text ("Premium Link Building
+  // Services to Help devaicon.com Websites Rank Higher", 496 devaicon.com rows; "High Quality Dofollow Backlinks DA 50 PA 40 Premium PBN Network
+  // Service devaicon.com Rank First Page ...", 31). anchorKind read the domain and called it a naked web address ("url"): 540 rows. It is an
+  // advert: at least three words of its own besides the domain and the link-selling words (SPAM_RE) or the advert words below.
+  const SOLD_AD = /\b(?:premium|backlinks?|dofollow|rank (?:higher|first)|first page|da ?\d{1,2}|pa ?\d{1,2}|seo (?:services?|packages?)|telegram|whatsapp|niche edits?|guest posts?)\b/i;
+  const soldAnchor = (anchor, domain) => { const a = String(anchor || '').toLowerCase().replace(/\s+/g, ' ').trim(); const d = String(domain || '').toLowerCase().replace(/^www\./, '');
+    if (!a || !d || !a.includes(d)) return false;
+    const rest = a.split(d).join(' ').replace(/https?:\/\/|www\./g, ' ').replace(/\s+/g, ' ').trim();
+    if (rest.split(' ').filter(w => /[a-z]/.test(w)).length < 3) return false;
+    return SPAM_RE.test(rest) || SOLD_AD.test(rest); };
   const GAMBLING = /casino|poker|gambl|jackpot|sportsbook|bookmaker|roulette|blackjack|baccarat|betwinner|1xbet|mostbet|melbet|parimatch|bet365|betway|unibet|bwin|slotgacor/i;   // unambiguous substrings only ("alphabet" is not a bet)
   const isGambling = (d) => { const x = String(d || '').toLowerCase().replace(/^www\./, ''); return GAMBLING.test(x) || x.split(/[.-]/).some(t => /^(bets?|betting|slots?|lotto|lottery|toto|togel|judi|gacor)$/.test(t)); };
   const GENERIC = /^(en|de|fr|es|it|ar|nl|pt|ru|zh|ja|blog|news|partners?|links?|resources?|clients?|about|about-us|directory|members?|sponsors?|vendors?|tools?|category|tag|page|pages|home|contact|sitemap|index|posts?|articles?|press|media|portfolio|services?|products?|solutions?|team|company)$/;
@@ -257,7 +298,8 @@ const LK = (() => {
     for (const [p, ds] of byPath) if (ds.size >= 3) for (const d of ds) set(d, 'the same page path on ' + ds.size + ' sites (' + p.slice(0, 60) + ')');
     for (const [a, ds] of byAnchor) if (ds.size >= 3) for (const d of ds) set(d, 'the same keyword anchor on ' + ds.size + ' sites ("' + a.slice(0, 60) + '")');
     for (const x of items) { const txt = String(x.r.anchor || '') + ' | ' + String(x.r.page_title || x.r.title || '');
-      if (SPAM_RE.test(txt)) set(x.d, 'the anchor or page title sells links or gambling ("' + String(x.r.anchor || x.r.page_title || x.r.title || '').replace(/\s+/g, ' ').slice(0, 60) + '")');
+      if (opts.domain && soldAnchor(x.r.anchor, opts.domain)) set(x.d, 'a sold-link advert that names your site ("' + String(x.r.anchor || '').replace(/\s+/g, ' ').slice(0, 60) + '")');
+      else if (SPAM_RE.test(txt)) set(x.d, 'the anchor or page title sells links or gambling ("' + String(x.r.anchor || x.r.page_title || x.r.title || '').replace(/\s+/g, ' ').slice(0, 60) + '")');
       else if (isGambling(x.d)) set(x.d, 'a gambling site'); }
     for (const [p, ds] of byPath) if (ds.size >= 2 && [...ds].some(d => out.has(d))) for (const d of ds) set(d, 'shares its page path with a link-farm page (' + p.slice(0, 60) + ')');
     return out;
@@ -388,9 +430,63 @@ const LK = (() => {
     if (!a) return own.slice(0, Math.max(max, own.length));
     return own.length + NOTE_MARK.length + a.length <= max ? own + NOTE_MARK + a : own.length + NOTE_MARK.length + 20 <= max ? own + NOTE_MARK + a.slice(0, max - own.length - NOTE_MARK.length) : own;   // the person's text is never cut
   };
-  return { isJobBoard, profilePage, junkLink, wonCheck, noteWith, personNote, text, ent, attr, hostOf, regDomain, isSuffix, refKey, sameSite, isInfra, isScraper, isAutoReport, isSearchPage, isWire, normUrl, cleanUrl, placementAt, anchorPlacements, linksTo, pageFacts, contextAt, challenge, emailsIn, verify, mention, domainKind, quality, values, anchorKind, SPAM_RE, isGambling, footPath, footprints };
+  return { hopOf, absUrl, soldAnchor, isJobBoard, profilePage, junkLink, wonCheck, noteWith, personNote, text, ent, attr, hostOf, regDomain, isSuffix, refKey, sameSite, isInfra, isScraper, isAutoReport, isSearchPage, isWire, normUrl, cleanUrl, placementAt, anchorPlacements, linksTo, pageFacts, contextAt, challenge, emailsIn, verify, mention, domainKind, quality, values, anchorKind, SPAM_RE, isGambling, footPath, footprints };
 })();
 
+// ---- BLA: the anchor mix of the live links (R3-P4, backlinks round 3, item 10, 2026-12-11) ----
+// Inlined into Parse Backlinks only (marker BL_ANCHOR in a block comment, build_monitors.py), after LK. Never in the main workflow (round-3 rules:
+// _link_kit.js stays as it is; LK.anchorKind keeps sorting the ledger rows). The mix groups the link text of every live referring site our own
+// data holds (not only the index's top 15 anchors, link farms left out) into: brand, domain (the web address), page title (one of our own pages'
+// titles or H1s, the brand suffix removed), generic ("click here"), exact keyword (the whole text is a tracked keyword or a ladder's head
+// search), other text, and image / empty. Each exact keyword gets its share of the referring sites; a share above the limit (default 10%, a site
+// setting the app applies) is a warning, with no minimum sample: a small sample is said plainly instead.
+const BLA = (() => {
+  const LIMIT = 10, SMALL = 10;
+  const GROUPS = ['brand', 'domain', 'title', 'generic', 'exact', 'other', 'image_or_empty'];
+  const norm = (t) => String(t || '').toLowerCase().replace(/&amp;/g, '&').replace(/&/g, ' and ').replace(/[^a-z0-9À-ɏ؀-ۿ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const listOf = (v) => (Array.isArray(v) ? v : String(v || '').split(/[\n,;]+/)).map(x => String(x).trim()).filter(Boolean);
+  /** our pages' titles and H1s, whole and without the brand part ("AI automation | Devaicon" -> "ai automation") */
+  function titleSet(pages, brandWords) {
+    const set = new Set(); const brandN = (brandWords || []).map(norm).filter(Boolean);
+    for (const pg of pages || []) for (const t of [pg && pg.title, pg && pg.h1]) {
+      const raw = String(t || '').trim(); if (!raw) continue;
+      const whole = norm(raw); if (whole.length >= 3) set.add(whole);
+      for (const part of raw.split(/\s+[|\-–—:·]+\s+/)) { const x = norm(part); if (x.length >= 3 && !brandN.some(b => x === b)) set.add(x); }
+    }
+    return set;
+  }
+  /** the searches an exact anchor is judged against (BL Plan's anchor_keywords: tracked keywords + ladder heads), normalised -> as written */
+  function keywordMap(list) {
+    const m = new Map();
+    for (const k of listOf(list)) { const x = norm(k); if (x && !m.has(x)) m.set(x, k.toLowerCase()); }
+    return m;
+  }
+  /** ctx: { domain, brands, titles (Set), keywords (Map) } -> one of GROUPS (+ the keyword for exact) */
+  function classify(anchor, ctx) {
+    const c = ctx || {}; const k = LK.anchorKind(anchor, c.domain, c.brands || []);
+    if (k === 'image_or_empty') return { group: 'image_or_empty' };
+    if (k === 'url') return { group: 'domain' };
+    if (k === 'brand') return { group: 'brand' };
+    if (k === 'generic') return { group: 'generic' };
+    const a = norm(anchor);
+    if (c.keywords && c.keywords.has(a)) return { group: 'exact', keyword: c.keywords.get(a) };
+    if (c.titles && c.titles.has(a)) return { group: 'title' };
+    return { group: 'other' };
+  }
+  /** rows: the live, clean ledger rows (one per referring site). Shares are of those sites, in percent with one decimal. */
+  function mix(rows, ctx, limit) {
+    const lim = Number.isFinite(Number(limit)) && Number(limit) > 0 ? Number(limit) : LIMIT;
+    const groups = Object.fromEntries(GROUPS.map(g => [g, 0])); const kw = new Map(); let sites = 0;
+    for (const r of rows || []) { if (!r) continue; sites++; const c = classify(r.anchor, ctx); groups[c.group]++; if (c.keyword) kw.set(c.keyword, (kw.get(c.keyword) || 0) + 1); }
+    const pct = (n) => sites ? Math.round(1000 * n / sites) / 10 : 0;
+    const by_keyword = [...kw].map(([keyword, n]) => ({ keyword, sites: n, share: pct(n) })).sort((a, b) => b.sites - a.sites || a.keyword.localeCompare(b.keyword));
+    const over = by_keyword.filter(x => x.share > lim);
+    return { groups, shares: Object.fromEntries(GROUPS.map(g => [g, pct(groups[g])])), sites, by_keyword, keywords_checked: ctx && ctx.keywords ? ctx.keywords.size : 0,
+      limit_default: LIMIT, small_sample: sites < SMALL, over,
+      note: !sites ? 'No live link with its text read yet.' : sites < SMALL ? 'Only ' + sites + ' linking site' + (sites === 1 ? '' : 's') + ' so far: one new link moves these shares a lot.' : '' };
+  }
+  return { mix, classify, titleSet, keywordMap, norm, GROUPS, LIMIT, SMALL };
+})();
 // ---- the in-200 retry gate, for every provider that answers "failed" with HTTP 200 (R18 / R19, 2026-10-14, FIX_PLAN §3.12) ----
 // n8n's `retryOnFail` only fires when a node FAILS. DataForSEO answers a dead task with HTTP 200 and `status_code` 40101
 // ("Internal SE Server Error."), Google's URL Inspection answers HTTP 200 with an `error` object ("Internal error
@@ -1275,7 +1371,7 @@ const OK = (() => {
   const OFF_TOPIC = 0.25;   // gap / competitor / resource / broken prospects below this topic match are not pitched (live 2026-10-11: Navan, Stripe, WEF from the Common Crawl gap)
   const contactForm = (html, url) => /<form\b[\s\S]{0,4000}?<textarea\b/i.test(String(html || '')) && /contact|enquir|inquir|get-in-touch|reach|write-for-us|contribute/i.test(String(url || '')) ? url : '';
   // signs a site sells links or is a link farm (Google: "sites used for the purpose of passing outgoing links"; research 2026-10-10)
-  function sellSignals(html, facts) {
+  function sellSignals(html, facts, o) {
     const t = LK.text(html).toLowerCase().slice(0, 60000); const r = [];
     if (/(sponsored|guest) post[^.]{0,80}(\$|usd|eur|£|price|pricing|rate card|fee)|(\$|usd)\s?\d+[^.]{0,40}(per|a) (post|article|link)|dofollow (link|backlink)s? (guaranteed|included)|buy (a )?(guest post|backlink)|link insertion/.test(t)) r.push('sells posts or links');
     // LIVE1 (2026-11-07): read without the choices of a form's drop-down (<select>): code-brew.ae, a software firm, was refused as gambling
@@ -1284,7 +1380,33 @@ const OK = (() => {
     if (/\b(casino|betting|sportsbook|cbd oil|essay writing|payday loan|escort|replica watches)\b/.test(tg)) r.push('gambling / CBD / essay-mill topics');
     if (facts && facts.outbound_domains > 150) r.push(facts.outbound_domains + ' different sites linked from one page');
     if (/(write for us|guest post|sponsored post|contribute)[^.]{0,150}(\$\s?\d|usd\s?\d|€\s?\d|£\s?\d|\bfee\b|\bpaid\b|\bpricing\b)|(\$\s?\d+|\bfee\b)[^.]{0,80}(guest post|sponsored post|write for us)/.test(t)) r.push('paid guest posts');   // a price next to the offer (S30: "with prices and setup time" on an ordinary list page)
+    const pay = paysToList(html, o); if (pay && !r.length) r.push(pay);   // BL-B: a list that charges companies to be on it (Google's link-spam policy)
     return r; }
+  // BL-B (2026-12-10, orchestrator: dubaitop10.ae passed every draft check, but such "top 10" sites charge to list a company): a list page
+  // that charges for inclusion is a paid link. Signals, any one: a paid / featured listing offered for money; "get listed" / "list your
+  // company" next to a price (AED, USD, $, per year, /month); a link from the list page to its "get listed" / "list your company" / listing
+  // pricing page (never a bare "get listed": the big directories list for free); an "advertise" or "pricing" link only when the site itself is a list site (its name says top / best / list / directory),
+  // because ordinary news sites carry "Advertise with us" in every footer. Only list pages are judged (a news story or a blog post is not).
+  const LIST_SITE_RE = /(top|best)\d|\d(best|top)|^(top|best)[a-z]|(directory|directories|listings?|rankings?|toplist)/;
+  const OFFER_RE = /\b(get (?:your (?:company|business|firm|agency) )?listed|list your (?:company|business|firm|agency|brand)|add your (?:company|business|firm|agency|listing)|submit your (?:company|business|firm|agency|listing)|featured (?:listing|spot|placement)|claim (?:a|your) (?:featured |top )?(?:spot|position))\b/i;
+  const PRICE_RE = /(\$|usd|aed|€|£|pkr|sar|eur)\s?\d|\d[\d,.]*\s?(aed|usd|dirhams?|pkr|sar|eur)\b|\bper (year|month|annum)\b|\/\s?(year|yr|month|mo)\b|\b(annual|yearly|monthly) (fee|plan|package)\b/i;
+  function paysToList(html, o) {
+    const h = String(html || ''); if (!h) return '';
+    const x = o || {}; const title = String(x.title || (h.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '').replace(/\s+/g, ' ').trim(); const url = String(x.url || '');
+    const t = LK.text(h).slice(0, 60000);
+    const why = 'sells posts or links: a list that charges companies to be on it (a paid link breaks Google\'s rules)';
+    const listed = isRoundup({ title, url }) || /\b(top|best)\s+\d+\b|\b\d+\s+(best|top)\b/i.test(title);
+    if (!listed) return '';
+    if (PAID_LISTING_RE.test(t)) return why;
+    for (const m of t.matchAll(new RegExp(OFFER_RE.source, 'gi'))) { const win = t.slice(Math.max(0, m.index - 140), m.index + m[0].length + 140); if (PRICE_RE.test(win)) return why; }
+    const dom = String(x.domain || ((url.match(/^https?:\/\/([^\/?#]+)/i) || [])[1] || '')).toLowerCase().replace(/^www\./, '');
+    const listSite = LIST_SITE_RE.test(dom.split('.')[0] || '');
+    for (const a of h.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+      const href = ((a[1].match(/\bhref\s*=\s*["']?([^"'\s>]+)/i) || [])[1] || '').toLowerCase(); const txt = LK.text(a[2]).toLowerCase().trim();
+      if (/(featured-?listing|listing-?(pricing|plans?|packages?|fees?)|(pricing|plans?|packages?)-?(for-?)?listing)/.test(href) || /\b(featured listing|listing (plans?|packages?|pricing|fees?))\b/.test(txt)) return why;   // a free "get listed" link alone is not paid (Clutch, G2)
+      if (listSite && (/\/(advertise|advertising|advertise-with-us|pricing|plans|packages|sponsor(ship)?)(\/|$|\?|#|\.html?)/.test(href) || /^(advertise( with us)?|pricing|our packages|sponsorship)$/.test(txt))) return why;
+    }
+    return ''; }
   // the recipient's country from the top-level domain (else the site's own market) — for the consent rules the app applies
   const CC = { de: 'DE', at: 'AT', ch: 'CH', fr: 'FR', uk: 'GB', ie: 'IE', es: 'ES', it: 'IT', nl: 'NL', be: 'BE', se: 'SE', no: 'NO', dk: 'DK', fi: 'FI', pl: 'PL', pt: 'PT', cz: 'CZ', gr: 'GR', ro: 'RO', hu: 'HU',
     ae: 'AE', sa: 'SA', qa: 'QA', kw: 'KW', bh: 'BH', om: 'OM', eg: 'EG', jo: 'JO', in: 'IN', pk: 'PK', sg: 'SG', my: 'MY', au: 'AU', nz: 'NZ', ca: 'CA', us: 'US', za: 'ZA', ng: 'NG', ke: 'KE', br: 'BR', mx: 'MX', jp: 'JP', cn: 'CN', tr: 'TR' };
@@ -1702,11 +1824,67 @@ const OK = (() => {
     return caps / w.length < 0.45 && !(turns >= 2 && pairs >= 2); };   // menu items run together: "with ease Finance Tools Empower"
   // M31: a resource page names itself one (a links / resources / tools / reading list page, a guide or a list)
   const RESOURCE_RE = /\b(resources?|useful links|links|directory|tools|toolkit|reading list|further reading|bibliograph\w*|recommended|guides?|lists?|top \d+|best|vs\.?|versus|compar\w+)\b/i;
-  const isResourcePage = (title, url, text, outbound, blocked) => RESOURCE_RE.test(String(title || '') + ' ' + String(url || '')) || /\b(resource list|useful links|further reading|reading list|recommended (?:reading|resources|tools))\b/i.test(String(text || '').slice(0, 20000)) || (!blocked && Number(outbound) >= 8);
+  // BL-B (2026-12-10, P2-12): a resource page is a page that LINKS OUT to several third-party sites and calls itself a list / resources /
+  // guide. Production exec 24354: a news item ("Electra Announces Key Leadership Appointments", timesofdubai.ae) passed on its 8+ outbound
+  // links alone (ads, social, sister titles), and two vendor product pages passed on their titles. Now: at least RESOURCE_MIN_OUT other sites
+  // linked, never a news announcement, never a vendor's product / pricing page.
+  const RESOURCE_MIN_OUT = 3;
+  const NEWS_RE = /\b(announces?|announced|announcement|appoints?|appointed|appointments?|press release|acquires?|acquisition of|earnings|quarterly results|final results|succession|joins as|steps down|names new|launches|unveils?)\b/i;
+  const NEWS_PATH = /\/(?:news|press|press-releases?|newsroom|media-centre|media-center|pr)\/(?:\d{4}\/)?/i;
+  const PRODUCT_RE = /\b(pricing|price list|plans and pricing|free trial|request a demo|book a demo|buy now|add to cart|download now|product tour|features and benefits|datasheet|data sheet)\b/i;
+  const PRODUCT_TITLE = /\b(software|platform|solution|app|suite|edition|module|add-?on|plugin)\b\s*(?:[|–—-]|$)/i;
+  const isNewsItem = (title, url) => NEWS_RE.test(String(title || '')) || (NEWS_PATH.test(String(url || '').replace(/^https?:\/\/[^\/]+/i, '')) && !RESOURCE_RE.test(String(title || '')));
+  const isProductPage = (title, url, text) => PRODUCT_RE.test(String(title || '') + ' ' + String(url || '')) || (PRODUCT_TITLE.test(String(title || '')) && !RESOURCE_RE.test(String(title || '')))
+    || (PRODUCT_RE.test(String(text || '').slice(0, 4000)) && !RESOURCE_RE.test(String(title || '')));
+  const isResourcePage = (title, url, text, outbound, blocked) => !blocked && Number(outbound) >= RESOURCE_MIN_OUT && !isNewsItem(title, url) && !isProductPage(title, url, text)
+    && (RESOURCE_RE.test(String(title || '') + ' ' + String(url || '')) || /\b(resource list|useful links|further reading|reading list|recommended (?:reading|resources|tools))\b/i.test(String(text || '').slice(0, 20000)) || Number(outbound) >= 8);
+  // BL-B (research 2D): a prospect AI answers already cite for the site's questions is worth more than one nobody reads ("AI cites this
+  // review 4x", "Cited 3x in AI answers"): the citations multiply its place in the writer's queue, up to 1.5x. A tie-breaker, never a pass.
+  const aiCitations = (detail) => { const m = String(detail || '').match(/\b(?:cites? this[^0-9]{0,40}|cited\s+)(\d{1,4})\s*x\b/i); return m ? Number(m[1]) || 0 : 0; };
+  const aiBoost = (origin, detail) => { if (!/^ai_/.test(String(origin || ''))) return 1; const n = aiCitations(detail); return n ? 1 + Math.min(0.5, 0.1 * n) : 1; };
+  // ---- BL-B (2026-12-10, contract 2): directories and listings are the client's own to-dos, never "not a fit" ----------------------
+  // Production 2026-12-10: 11 outreach rows refused as "a directory ... add yourself to it instead" and 6 link-gap sites that link to 2 or 3
+  // competitors but not to us (topsoftwarecompanies.co, techreviewer.co, appdevelopmentcompanies.co, topdevelopers.co, hiredeveloper.ae,
+  // partnerbase.com) were left out, so nobody was ever asked to claim or submit the free profile. A directory / "top companies" list /
+  // company-profile site is a to-do (status `todo`) with its address and plain steps. A paid placement is never one: a page that shows a
+  // price, a "sponsored" or "featured" paid slot next to the listing stays refused.
+  const DIR_LABEL = /(directory|directories|listings?|reviews|reviewer|ratings|firms|companies|agencies|vendors)$|^partners?base$|^(top|best)[a-z]*(companies|firms|agencies|developers|vendors|partners)|^hire(developers?|devs?|talent|coders?|programmers?)/;
+  const DIR_TITLE = /\b(directory|marketplace|company profiles?|business listings?|find (?:a|the) (?:partner|provider|company|developer|agency))\b|\b(?:top|best|leading)\s+(?:\d+\s+)?[\w\s&.,-]{0,50}?\b(?:companies|firms|agencies|providers|developers|vendors|partners|consultants)\b|\bhire (?:top |the best )?(?:remote )?(?:developers?|talent|programmers?)\b/i;
+  /** OK.isDirectorySite(domain, title, url) -> '' or the kind ('directory' | 'list' | 'profile'): a place where companies are listed */
+  function isDirectorySite(domain, title, url) {
+    const d = domOf(domain); if (!d) return '';
+    const r = (typeof CMP === 'object' && CMP && CMP.role) ? CMP.role(d, {}) : null;
+    if (r && r.role === 'listing') return 'directory';
+    const lab = (LK.regDomain(d) || d).split('.')[0].replace(/[^a-z0-9]/g, '');
+    if (DIR_LABEL.test(lab)) return 'directory';
+    if (DIR_TITLE.test(String(title || ''))) return /\b(top|best|leading)\b/i.test(String(title || '')) ? 'list' : 'directory';
+    if (typeof CMP === 'object' && CMP && CMP.partnerDirectory && CMP.partnerDirectory(url || '')) return 'directory';
+    return '';
+  }
+  /** the competitors a link-gap prospect links to, read from its stored detail ("Links to a.com, b.com (16 links), not to you") */
+  const gapCompetitors = (detail) => { const m = String(detail || '').match(/links to ([^()]+?)\s*(?:\(\d[\d,]* links?\))?,?\s*not to you/i); if (!m) return [];
+    return [...new Set(m[1].split(/\s*,\s*|\s+and\s+/).map(x => domOf(x)).filter(x => /\./.test(x)))]; };
+  // a paid placement next to the listing: a price, a "sponsored" / "featured" / "premium" listing or a pay-to-be-listed offer
+  const PAID_LISTING_RE = /\b(sponsored|featured|premium|paid|promoted|boost(?:ed)?)\s+(listing|placement|profile|spot|position|slot)s?\b[^.]{0,100}(\$|usd|eur|€|£|aed|pkr|\bprice\b|per month|\/mo\b|a month|per year)|(\$|usd|aed|€|£)\s?\d[\d,.]*[^.]{0,60}\b(listing|placement|to be listed|to get listed|featured)\b|\bpay(?:ment)? (?:to|for) (?:be|get) listed\b|\blisting fee\b/i;
+  const paidPlacement = (html) => { const t = String(html || ''); if (!t) return ''; const x = LK.text(t).slice(0, 60000); return PAID_LISTING_RE.test(x) ? 'a paid placement: the page offers listings for money, and we never pay for a link' : ''; };
+  const SELLS_WHY_RE = /sells posts or links|paid guest posts|paid placement|offers links|link-farm|spam score|gambling|essay-mill|press-release wire|different sites linked from one page/i;
+  /** the plain steps of a to-do (claim / submit a free profile, or ask a list to include you through its own form) */
+  function todoSteps(kind, o) {
+    const x = o || {}; const url = String(x.url || '').trim() || ('https://' + domOf(x.domain) + '/'); const brand = String(x.brand || '').trim() || 'your business';
+    const where = domOf(x.domain) || url;
+    const steps = kind === 'list'
+      ? ['Open ' + url + ' and look for how companies are added (a "submit", "get listed" or contact form on the site).',
+        'Ask to be included with the facts a reader needs: what ' + brand + ' does, for whom and where.',
+        'Use the free route only. If they ask for money to list you, leave it.']
+      : ['Open ' + url + ' and search for ' + brand + '.',
+        'If a profile is there, claim it and add your website, services and location. If not, create a free profile.',
+        'Use the free listing only. If a paid or "featured" slot is the only way in, leave it.'];
+    return { url, where, steps, text: (kind === 'list' ? 'Ask ' + where + ' to include you: ' : 'Claim or submit your free profile on ' + where + ': ') + steps.join(' ') };
+  }
   // L22: one contact per address (the same address read on the article, /contact and /about was three contacts)
   const uniqContacts = (list) => { const seen = new Set(); return (list || []).filter(c => { const e = String(c && c.email || '').toLowerCase().trim(); if (!e || seen.has(e)) return false; seen.add(e); return true; }); };
   return { OFF_TOPIC, TOPIC_FLOOR, TOPIC_FLOOR_TYPES, MIN_RANK, lowAuthority, reasonCode, DOMAIN_CODES, requalify, domainVerdicts, PLATFORM_WHY, NO_PAGE, anchorText, stripBrand, isGov, words, stem, fit, contactsIn, placementVet, PLATFORM, rankContacts, authorUrl, contactForm, sellSignals, countryOf, pickTarget, kindOf,
-    badHost, isHomeUrl, homepageOnly, accreditedList, accredited, sellsSame, competitorCheck, siteOffer, rivalOf, isRoundup, LIST_TYPES, namesUs, nameRe, MIN_NAME_RUN, noPitch, gapTopic, SELLWORD, cleanHref, webUrl, topicPhrase, brandIn, proseQuote, uniqContacts, RESOURCE_RE, isResourcePage };
+    badHost, isHomeUrl, homepageOnly, accreditedList, accredited, sellsSame, competitorCheck, siteOffer, rivalOf, isRoundup, LIST_TYPES, namesUs, nameRe, MIN_NAME_RUN, noPitch, gapTopic, SELLWORD, cleanHref, webUrl, topicPhrase, brandIn, proseQuote, uniqContacts, RESOURCE_RE, isResourcePage, isDirectorySite, gapCompetitors, paidPlacement, PAID_LISTING_RE, SELLS_WHY_RE, todoSteps, isNewsItem, isProductPage, RESOURCE_MIN_OUT, aiCitations, aiBoost, paysToList };
 })();
 
 // ---- the one site model (G19, 2026-10-12; see SITE_MODEL_SPEC.md; the builders inline this file where a node asks for the SITE_MODEL kit) ----
@@ -2145,15 +2323,143 @@ const SM = (() => {
     titleShare, titleGap, canonUrl, isListing, pageScore, pageStep, isGone, isMoved, gonePages, confirmPage,
     helpers: { bare, normHost, hostOf, siteIdFor, termsOf, pathOf, orgFromHtml, navFromHtml, matchTerms, coreTerms } };
 })();
+// ---- LBP: pitch on demand, unlinked mentions and the backlink gap (round 3 of the backlinks upgrade, 2026-12-11, package R3-P2) ----
+// Inlined (marker LB_PITCH in a block comment, build_monitors.py) into the Link Builder (LB API Validate, LB Plan, LB Page Requests,
+// LB Assemble) and the Backlink Monitor (BL Plan, Source Requests, Verify Links, Gap Page Requests, Parse Backlinks), after LK / OK where
+// those nodes have them. Never in the main workflow (round-2 contract 5): the shared kits are wrapped here, not edited.
+//  1. contract 9 PITCH ON DEMAND: `trigger.only = { prospect_domain, type, page_url, target_url }` asks the Link Builder to read, qualify and
+//     draft ONE prospect (a person pressed "Make a pitch"); the result lands in the review queue, nothing is sent.
+//  2. item 3 unlinked mentions: the owner's own name (the business profile's author when it is a person's name of 2+ words) is searched with
+//     the brand and a topic; job boards, spam and farms leave the mention list itself; the pitch asks for OUR page the mention is about.
+//  3. item 5 backlink gap: a site counts only when it links to 2+ tracked competitors and not to us; the page that links to a competitor is
+//     looked up (one capped paid call per competitor, quarterly) so the pitch is never refused as "only their homepage".
+const LBP = (() => {
+  const low = (x) => String(x || '').toLowerCase().trim();
+  const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+  const TYPE = /^[a-z][a-z_]{1,23}$/;
+  const http = (u) => /^https?:\/\/[^\s"<>]+$/i.test(String(u || '').trim()) ? String(u).trim().slice(0, 500) : '';
+  const normD = (x) => low(x).replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, '').replace(/\.$/, '');
+  // ---- 1. contract 9: the one prospect a person asked a pitch for (null when the run is a normal one) ----
+  function onlyOf(t) {
+    let o = t && t.only; if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { o = null; } }
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+    const prospect_domain = normD(o.prospect_domain || o.prospectDomain); const type = low(o.type);
+    if (!DOMAIN.test(prospect_domain) || !TYPE.test(type)) return null;
+    return { prospect_domain, type, page_url: http(o.page_url || o.pageUrl), target_url: http(o.target_url || o.targetUrl) };
+  }
+  // the reason an `only` request is refused before the run starts ('' = fine): the API answers 400 with it
+  function onlyError(o) {
+    if (o == null || o === '') return '';
+    let x = o; if (typeof x === 'string') { try { x = JSON.parse(x); } catch (e) { return 'only must be an object'; } }
+    if (typeof x !== 'object' || Array.isArray(x)) return 'only must be an object';
+    if (!DOMAIN.test(normD(x.prospect_domain || x.prospectDomain))) return 'only.prospect_domain must be a domain';
+    if (!TYPE.test(low(x.type))) return 'only.type is not a pitch type';
+    for (const k of ['page_url', 'target_url']) if (x[k] && !http(x[k])) return 'only.' + k + ' must be an http(s) URL';
+    return '';
+  }
+  // ---- 2. the owner's name: a person's name of two words or more, never a team, a role or the business itself ----
+  const NOT_PERSON = /\b(team|staff|editorial|editor|editors|admin|administrator|support|sales|marketing|company|ltd|llc|inc|fzco|fze|fz|group|technical|department|desk|office|official|founder|ceo|owner|manager|the)\b/i;
+  function ownerName(author, brand) {
+    const n = String(author || '').replace(/\s+/g, ' ').trim();
+    const words = n.split(' ').filter(Boolean);
+    if (words.length < 2 || words.length > 4 || n.length > 60 || NOT_PERSON.test(n) || /[@\d&\/|]/.test(n)) return '';
+    if (!words.every(w => /^[\p{L}][\p{L}'.-]*$/u.test(w))) return '';
+    const b = low(brand).replace(/[^a-z0-9]+/g, ''); if (b && low(n).replace(/[^a-z0-9]+/g, '') === b) return '';
+    return n;
+  }
+  const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // the regex source a page is searched with (the same shape as the brand regexes BL Plan builds: words joined by any whitespace)
+  const ownerRe = (name) => name ? String(name).trim().split(/\s+/).map(esc).join('\\s+') : '';
+  // the free web searches for the owner: with the business name (or the domain) and with the site's first topic
+  function ownerQueries(owner, brand, topic, domain) {
+    if (!owner) return [];
+    const q = ['"' + owner + '" "' + String(brand || domain || '').replace(/"/g, '') + '"'];
+    const t = String(topic || '').replace(/"/g, '').trim(); if (t) q.push('"' + owner + '" ' + t);
+    return [...new Set(q)].map(x => x + (domain ? ' -site:' + domain : ''));
+  }
+  // a page that names the owner is a mention of the business only when it also carries the business name or a topic word near it:
+  // a common name alone ("Ali Khan") is somebody else as often as not
+  function ownerMention(text, owner, ctx = {}) {
+    const re = owner ? new RegExp(ownerRe(owner), 'i') : null; const t = String(text || '');
+    if (!re) return null; const at = t.search(re); if (at < 0) return null;
+    const near = t.slice(Math.max(0, at - 600), at + 600);
+    const brandHit = (ctx.brand_res || []).some(s => { try { return new RegExp(s, 'i').test(near); } catch (e) { return false; } });
+    const stems = (ctx.topics || []).flatMap(x => String(x).toLowerCase().split(/[^a-z0-9]+/)).filter(w => w.length >= 5 && !/^(services?|solutions?|company|companies|software|business)$/.test(w));
+    const topicHit = stems.some(w => near.toLowerCase().includes(w));
+    if (!brandHit && !topicHit) return null;
+    return { at, context: t.slice(Math.max(0, at - 160), at + 200), by: brandHit ? 'owner_brand' : 'owner_topic' };
+  }
+  // ---- job boards, spam and farms never stay on the mention list (item 3: "skip job boards and spam") ----
+  // m: { domain, url, title }; ctx: { junk: Set of ref_domains our own link data labels spam / scraper, farms: the footprint map of our own ledger }
+  function mentionJunk(m, ctx = {}) {
+    const d = normD(m.domain || LK.hostOf(m.url));
+    if (!d) return 'no address';
+    if (ctx.junk && (ctx.junk.has(d) || ctx.junk.has(LK.refKey(d)))) return 'a link-farm, scraper or spam site in your own link data';
+    const k = LK.refKey(d);
+    if (ctx.farms && ctx.farms.has && (ctx.farms.has(k) || ctx.farms.has(d))) return 'a link-farm or spam page';
+    if (LK.isScraper(d) || LK.isAutoReport(d, { from_url: m.url || '' })) return 'an automatic report page';
+    if (LK.isJobBoard(m.url || d, m.title || '')) return 'a job listing';
+    if (LK.SPAM_RE && LK.SPAM_RE.test(String(m.title || '') + ' ' + String(m.url || ''))) return 'a page that sells links';
+    return '';
+  }
+  // ---- the page of ours a mention is about (item 3): by the words around the mention, a 40% topic match, else the homepage ----
+  // fitFn(a, b) -> 0..1 (OK.fit with the run's IDF); pages: LB Plan's pages ({ url, title, keyword, kind })
+  const MENTION_FIT = 0.4;
+  function mentionTarget(context, pages, fitFn, home) {
+    const probe = String(context || '').replace(/\s+/g, ' ').trim();
+    const inner = (pages || []).filter(x => x && x.url && x.kind !== 'home');
+    let best = null;
+    if (probe) for (const x of inner) { const f = fitFn(probe, [x.title, x.keyword, String(x.url).replace(/^https?:\/\/[^\/]+/, '').replace(/[\/_.-]+/g, ' ')].join(' ')); if (!best || f > best.f) best = { x, f }; }
+    if (best && best.f >= MENTION_FIT) return { url: best.x.url, title: best.x.title || '', fit: Math.round(100 * best.f) / 100, home: false, reason: 'their mention is about what this page covers (topic match ' + Math.round(best.f * 100) + '%)' };
+    return { url: home, title: '', fit: best ? Math.round(100 * best.f) / 100 : 0, home: true, reason: 'their mention names the business, and no single page of yours matches it closely: the homepage' };
+  }
+  // ---- 3. the backlink gap ----
+  const GAP_MIN = 2, GAP_MAX_COMPETITORS = 5, GAP_PAGE_DOMAINS = 30, GAP_PAGE_CALLS = 5;
+  const gapKeep = (g) => !!g && Array.isArray(g.links_to) && new Set(g.links_to.map(low).filter(Boolean)).size >= GAP_MIN;
+  // the competitors one gap call compares (declared / chosen first, then the ones the last full report kept), up to 5
+  const gapCompetitors = (declared, kept, own) => [...new Set([...(declared || []), ...(kept || [])].map(normD).filter(d => d && d !== normD(own)))].slice(0, GAP_MAX_COMPETITORS);
+  // which competitor each gap domain is looked up under: as few calls as possible (the competitor with the most uncovered domains first)
+  function gapPagePlan(gap) {
+    const want = (gap || []).filter(gapKeep).slice(0, GAP_PAGE_DOMAINS);
+    const left = new Set(want.map(g => g.domain)); const calls = [];
+    while (left.size && calls.length < GAP_PAGE_CALLS) {
+      const tally = new Map(); for (const g of want) if (left.has(g.domain)) for (const c of g.links_to) tally.set(c, (tally.get(c) || 0) + 1);
+      const top = [...tally.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))[0]; if (!top) break;
+      const hit = want.filter(g => left.has(g.domain) && g.links_to.includes(top[0])); const doms = hit.map(g => g.domain);
+      for (const d of doms) left.delete(d); calls.push({ competitor: top[0], domains: doms, hosts: [...new Set(hit.flatMap(g => Array.isArray(g.hosts) ? g.hosts : []))] });
+    }
+    return calls;
+  }
+  // one DataForSEO request: the pages of those domains that link to the competitor (one per domain, the strongest first)
+  // R3-10 (review of round 3): domain_from is the linking HOST (www.example.com, blog.example.com), so the filter carries every host the gap
+  // read reported for those sites plus each site's bare and www. form; the answer is matched back by registrable domain (gapPagesOf). Same
+  // row cap as before (the cost cap): one page per site is all that is kept.
+  const fromHosts = (domains, hosts) => [...new Set([...domains.slice(0, GAP_PAGE_DOMAINS).flatMap(d => [low(d), 'www.' + low(d)]), ...(hosts || []).map(low)].filter(h => DOMAIN.test(h)))].slice(0, GAP_PAGE_DOMAINS * 3);
+  const gapPageBody = (competitor, domains, hosts) => [{ target: competitor, mode: 'one_per_domain', backlinks_status_type: 'live', include_subdomains: true,
+    filters: [['domain_from', 'in', fromHosts(domains, hosts)], 'and', ['is_broken', '=', false]], order_by: ['domain_from_rank,desc'], limit: Math.min(100, Math.max(10, domains.length * 2)) }];
+  // the answers -> Map(gap domain -> { url, competitor, anchor, title })
+  function gapPagesOf(pairs) {
+    const m = new Map();
+    for (const { req, res } of pairs || []) {
+      const items = ((((res || {}).tasks || [])[0] || {}).result || []).flatMap(r => (r || {}).items || []);
+      for (const it of items) { const d = LK.refKey(normD(it.domain_from)); const u = http(it.url_from); if (!d || !u || m.has(d)) continue;
+        m.set(d, { url: u, competitor: String(req.competitor || ''), anchor: String(it.anchor || '').slice(0, 120), title: String(it.page_from_title || '').slice(0, 160) }); }
+    }
+    return m;
+  }
+  return { onlyOf, onlyError, ownerName, ownerRe, ownerQueries, ownerMention, mentionJunk, mentionTarget, MENTION_FIT, GAP_MIN, GAP_MAX_COMPETITORS, GAP_PAGE_CALLS, GAP_PAGE_DOMAINS, gapKeep, gapCompetitors, gapPagePlan, gapPageBody, gapPagesOf, normD, fromHosts };
+})();
 const plans = $('BL Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 const all = (n) => { try { return $(n).all().map(i => i.json || {}); } catch (e) { return []; } };
 const reqs = all('BL Requests'), resps = all('Run BL Requests Answers');
 const greqs = all('Gap Requests'), gresps = all('Run Gap Requests Answers');
+const gpreqs = all('Gap Page Requests').filter(r => !r.skip), gpresps = all('Run Gap Pages Answers');   // R3-P2 (item 5): the page on each gap site that links to a competitor
 const areqs = all('Authority Requests'), aresps = all('Run Authority Answers');
 const dreqs = all('DR Requests'), dresps = all('Fetch DR');
 const merged = all('Link Merge').filter(m => !m.skip);
 const ver = all('Verify Links').filter(v => !v.skip);
 const ljobs = all('Link Analyst Jobs').filter(j => !j.skip), louts = all('Link Analyst');
+const sreqs = all('Source Requests').filter(r => !r.skip), snaps = all('Load Backlink Snapshots').filter(x => x && x.site_id);   // R2-E2: which mention sources ran; the mentions found by earlier runs
 const SPAM_WORDS = LK.SPAM_RE;   // one list of link-selling words for new links, the ledger gate and the Link Builder (D3)
 const BIG = /(^|\.)(google|youtube|facebook|linkedin|wikipedia|amazon|apple|microsoft|reddit|quora|instagram|twitter|x|tiktok|medium|github|pinterest|blogspot|wordpress|tumblr)\.[a-z.]+$/i;
 // B-A10 / R28 (2026-10-15): the cost is both attempts of the in-200 gate, each task counted once by its own id — the gate
@@ -2174,7 +2480,7 @@ return plans.map(p => {
   const get = (kind) => { const out = []; reqs.forEach((r, i) => { if (r.site_id === p.site_id && r.kind === kind) out.push({ ...result(resps, i), req: r }); }); return out; };
   const one = (kind) => get(kind)[0] || { ok: false, res: null, cost: 0, error: 'not requested' };
   const costOf = (rq, rs) => rq.reduce((s, r, i) => s + (r.site_id === p.site_id ? result(rs, i).cost : 0), 0);
-  const cost = costOf(reqs, resps) + costOf(greqs, gresps) + costOf(areqs, aresps);
+  const cost = costOf(reqs, resps) + costOf(greqs, gresps) + costOf(gpreqs, gpresps) + costOf(areqs, aresps);   // R3-P2: + the gap pages (capped, quarterly)
   const m = merged.find(x => x.site_id === p.site_id) || { entries: [], mention_pages: [], list_pages: [], cc_gap: [], sources: {} };
   const now = p.checked_at; const today = now.slice(0, 10);
   // ---------------- DataForSEO view (as before) ----------------
@@ -2194,35 +2500,55 @@ return plans.map(p => {
   // ---------------- authority from this run (bulk ranks / spam, Ahrefs DR) and the Link Analyst's labels ----------------
   const rankOf = new Map(), spamOfD = new Map(), drOf = new Map();
   areqs.forEach((r, i) => { if (r.site_id !== p.site_id || r.skip) return; const res = result(aresps, i).res; for (const it of ((res || {}).items || [])) { const d = LK.refKey(LK.hostOf('//' + String(it.target || '').replace(/^https?:\/\//, ''))); if (!d) continue; if (r.kind === 'ranks') rankOf.set(d, Number(it.rank) || 0); if (r.kind === 'spam') spamOfD.set(d, Number(it.spam_score) || 0); } });
-  let dr_error = ''; dreqs.forEach((r, i) => { if (r.site_id !== p.site_id || r.skip) return; const x = dresps[i] || {}; const j = (x.body && typeof x.body === 'object') ? x.body : (x.domain_rating ? x : parseJ(x.data));
-    if (!j || !j.domain_rating) { dr_error = String((x.error && (x.error.message || x.error)) || (j && (j.error || j.message)) || 'no answer').slice(0, 160); return; } for (const t of (j.domain_rating.targets || [])) drOf.set(LK.refKey(String(t.target || '').toLowerCase().replace(/^https?:\/\//, '').replace(/[\/?#].*$/, '')), Number(t.domain_rating) || 0); });   // Ahrefs answers 'techand.ai/' (trailing slash, live 2026-10-08)
+  let dr_error = '', dr_auth_failed = false; dreqs.forEach((r, i) => { if (r.site_id !== p.site_id || r.skip) return; const x = dresps[i] || {}; const j = (x.body && typeof x.body === 'object') ? x.body : (x.domain_rating ? x : parseJ(x.data));
+    if (!j || !j.domain_rating) { dr_error = String((x.error && (x.error.message || x.error)) || (j && (j.error || j.message)) || 'no answer').slice(0, 160);
+      if ([401, 403].includes(Number((x.error || {}).httpCode || x.statusCode || 0)) || /\b(401|403)\b|unauthori[sz]ed|forbidden|invalid (api )?key/i.test(dr_error)) dr_auth_failed = true; return; }   /* BL-C (P2-6): our Ahrefs access failed */ for (const t of (j.domain_rating.targets || [])) drOf.set(LK.refKey(String(t.target || '').toLowerCase().replace(/^https?:\/\//, '').replace(/[\/?#].*$/, '')), Number(t.domain_rating) || 0); });   // Ahrefs answers 'techand.ai/' (trailing slash, live 2026-10-08)
   const labels = new Map(); ljobs.forEach((j, k) => { if (j.site_id !== p.site_id) return; const o = louts[k] || {}; const parsed = o.error ? null : parseJ(o.output); for (const a of ((parsed || {}).links || [])) { const d = j.ids[Number(a.n) - 1]; if (d) labels.set(d, { link_type: String(a.type || 'other').toLowerCase(), relevance: Math.max(0, Math.min(3, Number(a.relevance) || 0)) / 3, note: String(a.note || '').slice(0, 140) }); } });
   // ---------------- the link check results ----------------
   const vLink = new Map(), vMention = [], vList = [], vTarget = [];
-  for (const v of ver) { if (v.site_id !== p.site_id) continue; if (v.purpose === 'link') vLink.set(v.ref_domain, v); else if (v.purpose === 'mention') vMention.push(v); else if (v.purpose === 'list') vList.push(v); else if (v.purpose === 'target') vTarget.push(v); }
+  // R2-E2 (URL-LESS ROWS): a page *Locate Requests* found for a row with no address is a candidate, not the row's page: when the link is not
+  // on it, nothing is recorded (no miss, no "not on the page"); the row stays `unverified` and another page may be found on a later run
+  const locNoLink = (v) => !!v.located && v.verify !== 'found' && !m.entries.some(e => e.ref_domain === v.ref_domain && (e.from_url || (e.prev || {}).from_url));
+  const located = { asked: 0, found: 0 };
+  for (const v of ver) { if (v.site_id !== p.site_id) continue; if (v.purpose === 'link' && v.located) { located.asked++; if (v.verify === 'found') located.found++; } if (v.purpose === 'link' && locNoLink(v)) continue; if (v.purpose === 'link') vLink.set(v.ref_domain, v); else if (v.purpose === 'mention') vMention.push(v); else if (v.purpose === 'list') vList.push(v); else if (v.purpose === 'target') vTarget.push(v); }
   // mention pages that link: they join the entries as a new referrer (source news / web)
   const entries = [...m.entries];
   for (const v of vMention) if (v.verify === 'found' && v.ref_domain && !entries.some(e => e.ref_domain === v.ref_domain)) { entries.push({ ref_domain: v.ref_domain, kind: 'web', sources: [v.source === 'news' ? 'news' : 'web'], from_url: v.url, to_url: v.to_url || '', anchor: v.anchor || '', first_seen: today, last_seen: today, authority: 0, visits: 0, visits_28d: 0, key_events: 0, pages: [{ url: v.url }], prev: null, ai_cited: false }); vLink.set(v.ref_domain, v); }
   // ---------------- the ledger ----------------
   const brands = (p.brand_names || []).filter(b => !String(b).includes('.'));
+  // R3-P1 (round 3, spec item 2): our own page behind a link. A page of ours that answers 404 / 410 this run is a Lost-row reason (`target_gone`:
+  // the link is still on their page, but it lands on nothing) and a redirect to add (reclaim). Only a clear 404 / 410 counts (a timeout is not
+  // a gone page); a page not checked this run keeps the reason it had; a page that answers again ends it (the row is live again, no "restored"
+  // win: nothing came back on their side).
+  const tKey = (u) => String(u || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+  const tState = new Map(); for (const t of vTarget) { const st = Number(t.status) || 0; tState.set(tKey(t.url), st === 404 || st === 410 ? 'gone' : st > 0 && st < 400 ? 'ok' : (tState.get(tKey(t.url)) || '')); }
+  const TGT = /^target_/;
   const ledger = [], lostNow = [], atRisk = [], relChanged = [], wins = [], dormant = [];
+  // BL-C (backlinks upgrade 2026-12-10): the links watched every week for an alert: the ones we won and the best ones (SEO value 50+ at the last check)
+  const wonSet = new Set((m.won_domains || []).map(String));   // from Link Merge (the won prospects, by ledger key)
+  const watched = [];
   for (const e of entries) {
     const pv = e.prev || {}; const v = vLink.get(e.ref_domain); const lab = labels.get(e.ref_domain) || {};
-    const prevStatus = pv.status || ''; const freshEvidence = e.sources.some(s => ['dfs', 'bing', 'gsc', 'import', 'cc'].includes(s)) && !e.dfs_lost || (e.visits_28d || 0) > 0;
-    let status = prevStatus || 'live', miss = Number(pv.miss_count) || 0, lost_reason = pv.lost_reason || '', lost_at = pv.lost_at || '', verify = pv.verify || 'unchecked', verified_at = pv.verified_at || '';
-    let from_url = e.from_url || pv.from_url || '', to_url = e.to_url || pv.to_url || '', anchor = e.anchor || pv.anchor || '', rel = e.rel || pv.rel || '', placement = e.placement || pv.placement || '';
+    const prevStatus = pv.status === 'unverified' ? 'live' : (pv.status || ''); const freshEvidence = e.sources.some(s => ['dfs', 'bing', 'gsc', 'import', 'cc'].includes(s)) && !e.dfs_lost || (e.visits_28d || 0) > 0;
+    let status = prevStatus || 'live', miss = Number(pv.miss_count) || 0, lost_reason = pv.lost_reason || '', lost_at = pv.lost_at || '', verify = pv.verify || 'unchecked', verified_at = pv.verified_at || '', checked_at = pv.checked_at || '';   // R2-5: checked_at = our last attempt (any reading), verified_at = our last reading that answered
+    // BL-C (contract 4): what our own reading of the page found wins over the index's claim (one devaicon.com row read nofollow on the page and
+    // kept the index's "follow"): the rel and placement of a row last found on its page are the page's, until our next reading
+    const pageRead = pv.verify === 'found' && !!pv.rel;
+    let from_url = e.from_url || pv.from_url || '', to_url = e.to_url || pv.to_url || '', anchor = e.anchor || pv.anchor || '', rel = pageRead ? pv.rel : (e.rel || pv.rel || ''), placement = pageRead && pv.placement ? pv.placement : (e.placement || pv.placement || '');
     let noindex = pv.noindex === true || pv.noindex === 'true', canon = pv.canonical_elsewhere === true || pv.canonical_elsewhere === 'true', outbound = Number(e.outbound || pv.outbound) || 0, title = pv.page_title || '', context = pv.context || '';
     if (v) {
-      verify = v.verify;
+      verify = v.verify; checked_at = now;
       if (v.verify === 'found') {
-        if (prevStatus === 'lost') wins.push({ ref_domain: e.ref_domain, url: v.url, why: 'restored' });
+        if (prevStatus === 'lost' && !TGT.test(String(pv.lost_reason || ''))) wins.push({ ref_domain: e.ref_domain, url: v.url, why: 'restored' });   // R3-P1: our page coming back is not their link restored
         if (pv.verify === 'found' && (pv.rel || 'follow') === 'follow' && v.rel !== 'follow' && Number(pv.seo_value) >= 25) relChanged.push({ ref_domain: e.ref_domain, url: v.url, rel: v.rel, was: 'follow' });
         if (pv.verify === 'found' && !noindex && v.noindex && Number(pv.seo_value) >= 25) relChanged.push({ ref_domain: e.ref_domain, url: v.url, rel: 'noindex', was: 'indexed' });
         status = 'live'; miss = 0; lost_reason = ''; lost_at = ''; verified_at = now; from_url = v.url; to_url = v.to_url || to_url; anchor = v.anchor || anchor; rel = v.rel; placement = v.placement; noindex = !!v.noindex; canon = !!v.canonical_elsewhere; outbound = v.outbound_domains || outbound; title = v.title || title; context = String(v.context || '').slice(0, 400);
-      } else if (v.verify === 'missing' || v.verify === 'gone') {
+      } else if (v.verify === 'missing' || v.verify === 'gone' || v.verify === 'redirected_away') {
+        // BL-C (contract 4): a page that redirects to another site is a miss like a missing link (the link is not on the page we were told about)
         miss += 1; verified_at = now;
         const confirmed = miss >= 2 || !!e.dfs_lost;
-        if (confirmed && !(freshEvidence && v.verify === 'missing' && e.pages.some(x => x.url !== v.url))) { if (prevStatus !== 'lost') { lost_at = now; lostNow.push({ e, v, reason: v.verify === 'gone' ? 'page_gone' : 'link_removed' }); } status = 'lost'; lost_reason = v.verify === 'gone' ? (/ENOTFOUND/i.test(v.error || '') ? 'domain_gone' : 'page_gone') : 'link_removed'; }
+        const why = v.verify === 'gone' ? (/ENOTFOUND/i.test(v.error || '') ? 'domain_gone' : 'page_gone') : v.verify === 'redirected_away' ? 'redirected_away' : 'link_removed';
+        if (confirmed && !(freshEvidence && v.verify !== 'gone' && e.pages.some(x => x.url !== v.url))) { if (prevStatus !== 'lost') { lost_at = now; lostNow.push({ e, v, reason: why === 'domain_gone' ? 'page_gone' : why }); } status = 'lost'; lost_reason = why; }
         else if (confirmed) { status = 'live'; miss = 0; const other = e.pages.find(x => x.url !== v.url); from_url = other ? other.url : from_url; }   // the link moved to another page of the same site: check that one next time
         else { status = 'at_risk'; atRisk.push({ e, v }); }
       }
@@ -2246,22 +2572,35 @@ return plans.map(p => {
       else if (pv.verify === 'missing' || pv.verify === 'gone') { if (prevStatus !== 'lost') { lost_at = now; lostNow.push({ e, v: { url: pv.from_url || from_url, verify: pv.verify }, reason: 'not_seen' }); } status = 'lost'; }
       else { status = 'at_risk'; dormant.push({ ref_domain: e.ref_domain, url: from_url || (e.pages[0] || {}).url || '', last_seen: String(pv.last_seen).slice(0, 10), days: silent, checked: String(pv.verify || 'unchecked') }); }
     }
-    else if (e.sources.length && prevStatus === 'lost' && !['link_removed', 'page_gone', 'domain_gone'].includes(pv.lost_reason)) { status = 'live'; lost_reason = ''; lost_at = ''; }
+    else if (e.sources.length && prevStatus === 'lost' && !['link_removed', 'page_gone', 'domain_gone', 'redirected_away', 'target_gone'].includes(pv.lost_reason)) { status = 'live'; lost_reason = ''; lost_at = ''; }
+    // R3-P1: our own page behind the link (see tState). Only a link that is there (live / not read yet) or already lost for this reason takes
+    // it: a link missed on their page keeps the two-miss rule, and a loss on their side (taken out, page gone) keeps its own reason.
+    { const ts = tState.get(tKey(to_url)) || ''; const was = TGT.test(String(pv.lost_reason || ''));
+      if (ts === 'gone' && (['live', 'unverified'].includes(status) || (status === 'lost' && TGT.test(lost_reason)))) {
+        if (!(prevStatus === 'lost' && was)) lost_at = now; else lost_at = pv.lost_at || lost_at || now;   // their link is still there: no "restore it" (reclaim says add the redirect), the ledger row carries the reason
+        status = 'lost'; lost_reason = 'target_gone'; }
+      else if (was && prevStatus === 'lost' && (status === 'lost' ? TGT.test(lost_reason) : status === 'live')) {
+        if (ts === 'ok') { status = 'live'; lost_reason = ''; lost_at = ''; } else { status = 'lost'; lost_reason = pv.lost_reason; lost_at = pv.lost_at || lost_at; } } }
+    // BL-C (contract 4): a row with no page address is never "live": nobody, us included, can open the page that would carry the link (773
+    // devaicon.com rows are domain-level index rows). It stays in the ledger as `unverified` until a source gives the page and we read it.
+    if (!from_url && status === 'live') status = 'unverified';
     const sources = [...new Set([...String(pv.sources || '').split(',').filter(Boolean), ...e.sources])];
     const authority = Math.max(Number(e.authority) || 0, rankOf.get(e.ref_domain) || 0, (rankOf.has(e.ref_domain) || e.authority > 0) ? 0 : Number(pv.authority) || 0);
     const dr = drOf.has(e.ref_domain) ? drOf.get(e.ref_domain) : Number(pv.dr) || 0;
     const cc_rank = Number(e.cc_rank) || Number(pv.cc_rank) || 0;
     const spam = Math.max(Number(e.spam) || 0, spamOfD.get(e.ref_domain) || 0, e.spam ? 0 : Number(pv.spam_score) || 0);
     const link_type = lab.link_type || e.link_type || pv.link_type || ''; const relevance = lab.relevance != null ? lab.relevance : (pv.relevance !== '' && pv.relevance != null ? Number(pv.relevance) : null);
-    const anchor_kind = LK.anchorKind(anchor, p.domain, brands);
+    const anchor_kind = LK.soldAnchor(anchor, p.domain) ? 'money' : LK.anchorKind(anchor, p.domain, brands);   // BL-C: a sold-link advert naming the site is a keyword anchor, not a web address
     const row = { site_id: p.site_id, domain: p.domain, ref_domain: e.ref_domain, kind: e.kind || 'web', from_url: String(from_url).slice(0, 500), to_url: String(to_url).slice(0, 500), anchor: String(anchor).slice(0, 160), anchor_kind,
       rel: rel || (sources.every(s => s === 'ga4' || s === 'cc' || s === 'gsc' || s === 'bing') ? '' : 'follow'), placement: placement || '', link_type, relevance: relevance == null ? '' : +Number(relevance).toFixed(2), note: lab.note || pv.note || '',
       sources: sources.join(','), source_count: e.sources.length, first_seen: [e.first_seen, String(pv.first_seen || '').slice(0, 10)].filter(Boolean).sort()[0] || today, last_seen: [e.last_seen, String(pv.last_seen || '').slice(0, 10), v && v.verify === 'found' ? today : ''].filter(Boolean).sort().pop() || today,
-      status, lost_at, lost_reason, miss_count: miss, verify, verified_at, noindex, canonical_elsewhere: canon, outbound, page_title: String(title).slice(0, 160), context: String(context).slice(0, 400),
+      status, lost_at, lost_reason, miss_count: miss, verify, verified_at, checked_at, noindex, canonical_elsewhere: canon, outbound, page_title: String(title).slice(0, 160), context: String(context).slice(0, 400),
       authority, dr, cc_rank, page_keywords: Number(e.page_keywords) || Number(pv.page_keywords) || 0, spam_score: spam, original: e.original === false ? false : (e.original === true ? true : (pv.original === false || pv.original === 'false' ? false : true)), sitewide: Number(e.sitewide) || Number(pv.sitewide) || 0, links: Number(e.links) || Number(pv.links) || 0,
       visits: Number(e.visits) || (e.sources.includes('ga4') ? 0 : Number(pv.visits) || 0), key_events: Number(e.key_events) || 0, ai_cited: !!e.ai_cited, updated_at: now };
     row.visits_28d = e.visits_28d || 0; row._prev_status = prevStatus; row._new = !e.prev; row._dfs_new = !!e.dfs_new; row._sources_now = e.sources; row._found_new = !!(v && v.verify === 'found' && !e.prev); row._url = v ? v.url : '';
     ledger.push(row);
+    // BL-C: weekly live-link monitoring of the won and best links (the alert list is built after the labels, below)
+    if (wonSet.has(e.ref_domain) || Number(pv.seo_value) >= 50) watched.push({ row, pv, v, won: wonSet.has(e.ref_domain) });
   }
   // ---------------- the footprint gate (D3): link-farm clusters over the whole ledger, before scoring ----------------
   const fp = LK.footprints(ledger, { domain: p.domain, brands, titles: (p.assets || []).map(a => a.title) });
@@ -2292,6 +2631,21 @@ return plans.map(p => {
   }
   const spamSet = new Set(ledger.filter(r => r.link_type === 'spam').map(r => r.ref_domain));
   const junkSet = new Set(ledger.filter(r => r.link_type === 'spam' || r.link_type === 'scraper').map(r => r.ref_domain));   // 188: farms and automatic report pages
+  // ---- BL-C (contract 4, part 4 of the backlinks audit): the REAL linking domains next to the raw count ----
+  // devaicon.com's ledger held 1,338 referring domains and 1,328 of them (99%) were automatic report pages or link farms that Google ignores.
+  // A real linking domain is one that is live / at risk / not yet verified and is not a farm or spam page, not an automatic report page and
+  // not the client's own or sister site (a credit link "by <brand>" on a site of their own, zynbox.cloud "by Devaicon"). Counted by the
+  // kit's own labels (link_type, LK.isAutoReport) so the report, the snapshot, the callback and the app agree.
+  const brandRx = (p.brand_res || []).map(x => { try { return new RegExp(x, 'i'); } catch (e) { return null; } }).filter(Boolean);
+  const CREDIT = /^(?:(?:website|site|app|design(?:ed)?|develop(?:ed|ment)|built|made|created|crafted|powered|a product|a project)\s+)?by\s+(.{2,60})$/i;
+  const isSister = (r) => { const m = CREDIT.exec(String(r.anchor || '').replace(/\s+/g, ' ').trim()); if (!m) return false; const who = m[1];
+    return brandRx.some(re => re.test(who)) || ['brand', 'url'].includes(LK.anchorKind(who, p.domain, brands)); };
+  const realOf = (r) => r.status !== 'lost' && r.kind === 'web' && !['spam', 'scraper'].includes(r.link_type) && !LK.isAutoReport(r.ref_domain, r) && !isSister(r);
+  const real_domains = ledger.filter(realOf).length;
+  const raw_domains = ledger.filter(r => r.status !== 'lost' && r.kind === 'web').length;
+  const unverified_domains = ledger.filter(r => r.status === 'unverified' && r.kind === 'web').length;
+  // R3-P3 (round 3, item 1): the pages other websites link to, by the same real rule, live and read on the page by our own check (BLI ranks them)
+  const landing = ledger.filter(r => realOf(r) && r.status === 'live' && r.verify === 'found' && r.to_url).map(r => ({ to_url: r.to_url, ref_domain: r.ref_domain, rel: r.rel }));
   const farms = ledger.filter(r => spamSet.has(r.ref_domain)).map(r => ({ ref_domain: r.ref_domain, from_url: r.from_url, status: r.status, reason: fp.get(r.ref_domain) || 'labelled spam by the Link Analyst', authority: r.authority, spam: r.spam_score }));
   const liveRows = ledger.filter(r => r.status !== 'lost' && r.kind === 'web');
   const importantOf = (r) => Number(r.spam_score || r.spam) < 40 && !['spam', 'scraper'].includes(r.link_type) && (Number(r.seo_value) >= 35 || r.authority >= 150 || r.dr >= 40 || Number(r.visits) >= 5 || ['editorial', 'press'].includes(r.link_type));   // spam links are never "important", whatever their authority
@@ -2299,7 +2653,7 @@ return plans.map(p => {
   // restore it" and drove the "referring sites fell 17 -> 4" alert. The footprint gate (D3) has labelled them by now, so they are dropped here
   // from the lost list, from the reclaim advice and from the referring-sites drop, exactly as they already were from best / wins / at-risk.
   const lostRows = lostNow.filter(({ e }) => !junkSet.has(e.ref_domain)).map(({ e, v, reason }) => { const r = ledger.find(x => x.ref_domain === e.ref_domain) || {}; const pv = e.prev || {};
-    return { from_domain: e.ref_domain, from_url: v.url || r.from_url, to_url: r.to_url, anchor: r.anchor, dofollow: (pv.rel || r.rel || 'follow') === 'follow', domain_rank: r.authority, dr: r.dr, spam: r.spam_score, last_seen: String(pv.last_seen || '').slice(0, 10) || (e.dfs_lost || {}).last_seen || '', reason: r.lost_reason || reason,
+    return { from_domain: e.ref_domain, from_url: v.url || r.from_url, to_url: r.to_url, anchor: r.anchor, dofollow: (pv.rel || r.rel || 'follow') === 'follow', rel: pv.rel || r.rel || '', domain_rank: r.authority, dr: r.dr, spam: r.spam_score, last_seen: String(pv.last_seen || '').slice(0, 10) || (e.dfs_lost || {}).last_seen || '', reason: r.lost_reason || reason,
       seo_value: Number(pv.seo_value) || r.seo_value, visits: r.visits, title: pv.page_title || '', important: importantOf({ ...r, seo_value: Number(pv.seo_value) || r.seo_value }) }; });
   const important_lost = lostRows.filter(l => l.important);
   // the DataForSEO-reported losses still unconfirmed are listed as "reported lost — checking"
@@ -2313,10 +2667,40 @@ return plans.map(p => {
   const linking = new Set(liveRows.map(r => r.ref_domain));
   const mentions = [];
   const brandNames = (p.brand_res || []).map(x => String(x).replace(/\\s\+/g, ' ').replace(/\\(.)/g, '$1'));   // TR28-G M31: the names the check searched for (an OCR scan's "deVaicon-" is not your name)
-  for (const v of vMention) { if (!v.named || v.verify === 'found' || linking.has(v.ref_domain) || mentions.some(x => x.domain === v.ref_domain) || (v.context && !OK.brandIn(v.context, brandNames, p.domain))) continue; mentions.push({ domain: v.ref_domain, url: v.url, title: String(v.title || '').slice(0, 140), source: v.source, date: v.date || '', context: String(v.context || '').slice(0, 300), verified: true, domain_rank: rankOf.get(v.ref_domain) || 0, dr: drOf.get(v.ref_domain) || 0 }); }
+  for (const v of vMention) { if (!v.named || v.verify === 'found' || linking.has(v.ref_domain) || mentions.some(x => x.domain === v.ref_domain) || (v.who !== 'owner' && v.context && !OK.brandIn(v.context, brandNames, p.domain))) continue; mentions.push({ domain: v.ref_domain, url: v.url, title: String(v.title || '').slice(0, 140), source: v.source, date: v.date || '', context: String(v.context || '').slice(0, 300), verified: true, who: v.who === 'owner' ? 'owner' : 'brand', domain_rank: rankOf.get(v.ref_domain) || 0, dr: drOf.get(v.ref_domain) || 0 }); }
   const fetchedMention = new Set(vMention.map(v => v.url));
   for (const mp of (m.mention_pages || []).filter(x => x.source === 'dfs_mention' && !fetchedMention.has(x.url))) { if (linking.has(mp.domain) || mentions.some(x => x.domain === mp.domain)) continue; mentions.push({ domain: mp.domain, url: mp.url, title: mp.title, source: mp.source, verified: false, domain_rank: mp.authority || rankOf.get(mp.domain) || 0, dr: drOf.get(mp.domain) || 0 }); }
   mentions.sort((a, b) => (b.verified - a.verified) || ((b.dr || 0) - (a.dr || 0)) || ((b.domain_rank || 0) - (a.domain_rank || 0)));   // checked on the page first, then by authority
+  // R3-P2 (item 3): job boards, spam and link farms leave the mention list itself (they were shown and only refused later, in the Link Builder)
+  const mentions_removed = [];
+  for (let i = mentions.length - 1; i >= 0; i--) { const why = LBP.mentionJunk(mentions[i], { junk: junkSet, farms: fp }); if (why) { mentions_removed.push({ domain: mentions[i].domain, url: mentions[i].url, why }); mentions.splice(i, 1); } }
+  // ---- R2-E2 (round 2 contract 8, MENTIONS): brand mentions found in the last 30 days, with a link to you and without ----
+  // Branded web mentions track AI visibility more closely than links do (Ahrefs, 75k brands: 0.66-0.71 against about 0.22, correlational),
+  // and the monitor already reads them: news (GDELT, every run), web search, Wikipedia and Hacker News (full runs), and the pages an index
+  // reports naming you (full runs), each news / web / index page checked on the page. A mention counts when a run of the last 30 days found
+  // it: this run's finds plus the ones earlier snapshots kept (coverage_json.mentions_found, by page address; this run's reading wins). A
+  // dated find (a news article, a Hacker News story) counts only when its own date is inside the 30 days. Leaves out a page that is the
+  // site's own, an automatic report page, a farm, and an unlinked page whose text around the name is not the name (TR28-G M31). Omitted
+  // (undefined) when no mention source ran this run, so "0 mentions" is never said for a week nobody looked.
+  const MONTH_DAYS = 30; const nowT = Date.parse(now) || Date.now();
+  const inMonth = (d) => { if (!d) return true; const t = Date.parse(String(d).slice(0, 10) + 'T00:00:00Z'); return !Number.isFinite(t) || (nowT - t) / 864e5 <= MONTH_DAYS; };
+  const MSRC = { news: 'news', web: 'web', dfs_mention: 'index', wiki: 'wikipedia', hn: 'hacker_news' };
+  const ranM = new Set();
+  if (Number(((m.sources || {}).news || {}).answered) > 0) ranM.add('news');
+  for (const r of sreqs) if (r.site_id === p.site_id) { if (r.kind === 'searx_mention') ranM.add('web'); if (r.kind === 'wiki') ranM.add('wikipedia'); if (r.kind === 'hn') ranM.add('hacker_news'); }
+  if (one('mentions').ok) ranM.add('index');
+  const junkM = (d) => !d || LK.sameSite(d, p.domain) || LK.isScraper(d) || LK.isAutoReport(d, {}) || junkSet.has(d);
+  const foundNow = new Map();
+  const putM = (x) => { if (!x.url || junkM(x.domain) || !inMonth(x.date)) return; const k = LK.cleanUrl(x.url); const was = foundNow.get(k); foundNow.set(k, { url: k, domain: x.domain, linked: !!(x.linked || (was && was.linked)), source: x.source, date: x.date || '', found_at: today }); };
+  for (const v of vMention) { if (!v.named) continue; const linkedM = v.verify === 'found'; if (!linkedM && v.context && !OK.brandIn(v.context, brandNames, p.domain)) continue; putM({ url: v.url, domain: v.ref_domain, linked: linkedM, source: MSRC[v.source] || 'web', date: v.date || '' }); }
+  for (const e of entries) for (const pg of (e.pages || [])) if (pg && (pg.src === 'wiki' || pg.src === 'hn')) putM({ url: pg.url, domain: e.ref_domain, linked: true, source: MSRC[pg.src], date: pg.date || '' });
+  const keptM = new Map();
+  for (const sn of snaps) { if (sn.site_id !== p.site_id || String(sn.checked_at || '') >= String(now)) continue; let cj = {}; try { cj = typeof sn.coverage_json === 'string' ? JSON.parse(sn.coverage_json || '{}') : (sn.coverage_json || {}); } catch (e) { cj = {}; }
+    for (const x of (cj.mentions_found || [])) { if (!x || !x.url || !inMonth(x.found_at) || !inMonth(x.date) || junkM(x.domain)) continue; const was = keptM.get(x.url); if (!was || String(x.found_at) < String(was.found_at)) keptM.set(x.url, { ...x, found_at: was && String(was.found_at) < String(x.found_at) ? was.found_at : x.found_at }); } }
+  const monthList = [...keptM.values()].filter(x => !foundNow.has(x.url)).concat([...foundNow.values()].map(x => keptM.has(x.url) ? { ...x, found_at: keptM.get(x.url).found_at } : x))
+    .sort((a, b) => String(b.found_at).localeCompare(String(a.found_at))).slice(0, 200);
+  const mentions_month = ranM.size ? (() => { const bySrc = {}; for (const k of ranM) bySrc[k] = 0; for (const x of monthList) bySrc[x.source] = (bySrc[x.source] || 0) + 1;
+    const linkedN = monthList.filter(x => x.linked).length; return { linked: linkedN, unlinked: monthList.length - linkedN, total: monthList.length, sources: bySrc }; })() : undefined;
   const lists = vList.filter(v => v.verify !== 'gone' && v.verify !== 'error').map(v => ({ domain: v.ref_domain, url: v.url, title: v.title, topic: v.topic, competitors: v.competitors_named || [], named: !!v.named, linked: !!v.linked, domain_rank: rankOf.get(v.ref_domain) || 0, dr: drOf.get(v.ref_domain) || 0 }));
   // D23 (2026-10-11 system review): a competitor's sister domain is never a prospect. Comparing the first label missed clear.in next to
   // cleartax.com, so a shared brand stem of at least 5 characters counts too (clear ~ cleartax), and so does a page that canonicalises or
@@ -2363,6 +2747,11 @@ return plans.map(p => {
   const ccGap = (m.cc_gap || []).filter(g => !linking.has(g.domain) && !BIG.test(g.domain) && !LK.isInfra(g.domain) && !LK.isWire(g.domain) && !sibling(g.domain) && (spamOfD.get(g.domain) || 0) < 30).map(g => ({ domain: g.domain, rank: rankOf.get(g.domain) || 0, spam: spamOfD.get(g.domain) || 0, links_to: g.links_to, backlinks: 0, cc_rank: g.cc_rank, source: 'cc' }));
   const gapBase = gi >= 0 ? freshGap : (p.stored_gap || []).filter(g => !linking.has(g.domain) && !LK.isWire(g.domain)).map(g => ({ ...g, source: 'dfs' }));
   const gap = [...gapBase]; for (const g of ccGap) { const x = gap.find(y => y.domain === g.domain); if (x) { x.source = 'both'; x.cc_rank = g.cc_rank; x.links_to = [...new Set([...x.links_to, ...g.links_to])]; } else gap.push(g); }
+  // R3-P2 (item 5): a gap site counts only when it links to 2+ of your competitors (and not to you); link farms and spam out
+  const gap_single = gap.filter(g => !LBP.gapKeep(g)).length;
+  for (let i = gap.length - 1; i >= 0; i--) if (!LBP.gapKeep(gap[i]) || junkSet.has(gap[i].domain) || fp.has(gap[i].domain)) gap.splice(i, 1);
+  const gapPages = LBP.gapPagesOf(gpreqs.map((r, i) => ({ r, res: gpresps[i] })).filter(o => o.r.site_id === p.site_id).map(o => ({ req: o.r, res: o.res })));
+  for (const g of gap) { const pg = gapPages.get(g.domain); if (pg) { g.page_url = pg.url; g.page_competitor = pg.competitor; g.page_title = pg.title; } }
   gap.sort((a, b) => (b.links_to.length - a.links_to.length) || ((b.source === 'both') - (a.source === 'both')) || (b.rank - a.rank) || ((a.cc_rank || 9e9) - (b.cc_rank || 9e9)));
   const weAreAccredited = OK.accredited(p.accreditation);
   for (const g of gap) { const v = onTopic(g.domain); g.off_topic = !v.ok; g.topic_reason = v.why;
@@ -2404,8 +2793,25 @@ return plans.map(p => {
   const liveSet = new Set(liveRows.map(r => r.ref_domain));
   const idxAges = sorted(entries.filter(e => e.dfs_last_seen && liveSet.has(e.ref_domain)).map(e => ageOf(e.dfs_last_seen)));
   const ownAges = sorted(liveRows.filter(r => r.verify === 'found' && r.verified_at).map(r => ageOf(r.verified_at)));
+  const ROLL_WEEKS = 4;   // R2-E2: the same N as Verify Requests (build_monitors.py asserts both files say 4)
+  // R2-5 (round 2 review): only the rows Verify Requests can read count (the same filters: not a Wikipedia / Hacker News row, whose own
+  // source answers, not a document or media address, not junk); a row whose last attempt was refused (blocked / needs a browser) or failed
+  // is said with its own cause, never as "more were due than one run reads"
+  const RDOC = /\.(pdf|docx?|xlsx?|pptx?|odt|rtf|zip|rar|7z|gz|csv|mp4|mp3|mov|jpe?g|png|gif|webp|svg)(?:[?#]|$)/i;
+  const runSrc = new Map(entries.map(e => [e.ref_domain, e.sources || []]));
+  const ownSrc = (r) => { const s = runSrc.get(r.ref_domain) || []; return (s.length && s.every(x => x === 'wiki' || x === 'hn')) || ['en.wikipedia.org', 'news.ycombinator.com'].includes(r.ref_domain) || /wikipedia\.org$/.test(String(r.ref_domain || '')); };
+  const rollRows = ledger.filter(r => realOf(r) && r.from_url && /^https?:\/\//i.test(r.from_url) && !RDOC.test(r.from_url) && !ownSrc(r));
+  const stale = rollRows.filter(r => { const a = ageOf(r.verified_at); return a == null || a > ROLL_WEEKS * 7; });
+  const triedLately = (r) => { const a = ageOf(r.checked_at); return a != null && a <= ROLL_WEEKS * 7; };
+  const shutRows = stale.filter(r => r.verify === 'blocked' || r.verify === 'js');
+  const failRows = stale.filter(r => r.verify === 'error' && triedLately(r));
   const freshness = {
-    own: { checked_this_run: [...vLink.values()].length, median_days: median(ownAges), oldest_days: ownAges.length ? ownAges[ownAges.length - 1] : null, never_checked: liveRows.filter(r => !r.verified_at).length, rows: ownAges.length },
+    own: { checked_this_run: [...vLink.values()].length, median_days: median(ownAges), oldest_days: ownAges.length ? ownAges[ownAges.length - 1] : null, never_checked: liveRows.filter(r => !r.verified_at).length, rows: ownAges.length,
+      // R2-E2 (ROLLING VERIFICATION): every real row with a page address is read at least every ROLL_WEEKS weeks (Verify Requests); `overdue`
+      // counts the real rows with an address whose last reading is older than that after this run (more were due than one run could read)
+      // R2-5: `unreadable` = the site refused automatic visits or needs a browser (tried again every backoff_weeks), `failed` = the page did not
+      // answer at our last attempt (tried again within rolling_weeks), `overdue` = the rest, not tried for N weeks (more were due than one run reads)
+      rolling_weeks: ROLL_WEEKS, backoff_weeks: 2 * ROLL_WEEKS, rolling_rows: rollRows.length, overdue: stale.length - shutRows.length - failRows.length, unreadable: shutRows.length, failed: failRows.length, located },
     index: { rows: idxAges.length, newest_days: idxAges.length ? idxAges[0] : null, median_days: median(idxAges), oldest_days: idxAges.length ? idxAges[idxAges.length - 1] : null },
     gsc_days: ageOf((((m.sources || {}).gsc) || {}).uploaded_at), cc_release: String((((m.sources || {}).cc) || {}).release || ''), cc_days: ageOf((((m.sources || {}).cc) || {}).checked_at) };
   // ---- B10-2: live precision, measured by us, with a refusal path ----
@@ -2428,7 +2834,8 @@ return plans.map(p => {
   const coverage = { union: liveRows.length, social: ledger.filter(r => r.status !== 'lost' && r.kind === 'social').length, per_source: per, only_in: only, dfs_share: liveRows.length ? Math.round(100 * dfsSet.size / liveRows.length) : 0,
     freshness, check: linkCheck,
     gsc_sample: gscSet.size, dfs_sees_google: gscSet.size ? Math.round(100 * [...gscSet].filter(d => dfsSet.has(d)).length / gscSet.size) : null, all_see_google: gscSet.size ? Math.round(100 * [...gscSet].filter(d => srcNow(liveRows.find(r => r.ref_domain === d)).length > 1).length / gscSet.size) : null,
-    verified: liveRows.filter(r => r.verify === 'found').length, checked_now: [...vLink.values()].length, blocked: [...vLink.values()].filter(v => v.verify === 'blocked' || v.verify === 'js').length, status: m.sources || {} };
+    real_domains, raw_domains, unverified: unverified_domains, mentions_found: monthList, mentions_month,   // R2-E2: the 30-day list travels in the snapshot's coverage_json
+    verified: liveRows.filter(r => r.verify === 'found').length, checked_now: [...vLink.values()].length, blocked: [...vLink.values()].filter(v => v.verify === 'blocked' || v.verify === 'js').length, status: m.sources || {}, dr_auth_failed: dreqs.some(r => r.site_id === p.site_id && !r.skip) ? dr_auth_failed : null };   // FX-E (R-10): null = Ahrefs not asked this run
   // ---------------- anchors, pages, values ----------------
   // B10-3 (2026-10-15, benchmark area 10): the two halves of the anchor block were computed on different sets - the percentages
   // over the ledger, the table straight out of the index - so a link farm's anchor ("High Quality Dofollow Backlinks DA 50 PA 40
@@ -2448,7 +2855,13 @@ return plans.map(p => {
   // table is the link index's anchor list. The table keeps the farm anchors MARKED (B10-3: shown for what they are), and what it marks
   // is counted in the table's own unit — anchors and the referring domains the index gives them — so the sentence can say so.
   const idxAnchors = ((one('anchors').res || {}).items || []).map(a => ({ anchor: String(a.anchor || '').slice(0, 80), referring_domains: Number(a.referring_domains) || 0, backlinks: Number(a.backlinks) || 0, kind: LK.anchorKind(a.anchor, p.domain, brands), farm: farmAnchors.has(normA(a.anchor)) }));
-  const anchors = { kinds, set_aside: liveRows.length - cleanAnchors.length, checked_sites: cleanAnchors.length, base: ANCHOR_BASE,
+  // R3-P4 (item 10): the mix of the live links' text in five groups (brand, domain, page title, generic, exact keyword; plus other and image),
+  // each exact keyword's share of the referring sites, and a plain note when the sample is small (BLA, v5/code/_bl_anchor.js). The limit is the
+  // site's own setting, applied by the app (default 10%); the report uses the default.
+  const blaCtx = { domain: p.domain, brands, titles: BLA.titleSet(all('Load Pages (BL)').filter(x => x && x.site_id === p.site_id), [p.business_name, ...brands, String(p.domain || '').split('.')[0]]),
+    keywords: BLA.keywordMap(p.anchor_keywords || []) };
+  const mix = BLA.mix(cleanAnchors.filter(r => r.kind === 'web' || !r.kind), blaCtx);
+  const anchors = { kinds, mix, set_aside: liveRows.length - cleanAnchors.length, checked_sites: cleanAnchors.length, base: ANCHOR_BASE,
     top: idxAnchors.slice(0, 15),
     top_farm: { anchors: idxAnchors.slice(0, 10).filter(a => a.farm).length, referring_domains: idxAnchors.slice(0, 10).filter(a => a.farm).reduce((n, a) => n + a.referring_domains, 0) } };   // over the 10 rows the report prints
   const pages = ((one('pages').res || {}).items || []).slice(0, 15).map(x => ({ url: x.page, referring_domains: Number((x.page_summary || {}).referring_domains) || 0, backlinks: Number((x.page_summary || {}).backlinks) || 0, status: (vTarget.find(t => t.url === x.page) || {}).status || Number(x.status_code) || null }));
@@ -2461,6 +2874,19 @@ return plans.map(p => {
   const referral = { visits: liveRows.reduce((s, r) => s + (Number(r.visits) || 0), 0), visits_28d: liveRows.reduce((s, r) => s + (Number(r.visits_28d) || 0), 0), key_events: liveRows.reduce((s, r) => s + (Number(r.key_events) || 0), 0) };
   // ---------------- alerts ----------------
   const prev = p.previous; const alerts = [];
+  // ---- BL-C: weekly live-link monitoring. A link we won or one of the best links that is lost, turns nofollow / sponsored / ugc, gets
+  // noindex or now redirects to another site raises its own alert, with the site, the page and the change (callback `link_alerts` and each
+  // alert item carries { domain, url, change }) ----
+  const link_alerts = [];
+  for (const w of watched) { const r = w.row, pv = w.pv, v = w.v; if (['spam', 'scraper'].includes(r.link_type)) continue;
+    const who = (w.won ? 'A link you won' : 'One of your best links') + ' (' + r.ref_domain + ')'; const url = (v && v.url) || r.from_url || '';
+    const add = (change, level, text) => link_alerts.push({ domain: r.ref_domain, url, change, level, won: w.won, text });
+    if (r.status === 'lost' && pv.status !== 'lost') add('lost', 'high', who + ' is lost (' + ({ link_removed: 'link removed', page_gone: 'page gone', domain_gone: 'site gone', redirected_away: 'the page now sends visitors to another site', not_seen: 'not seen by any index for 4 months and not on the page', target_gone: 'your page it pointed to answers 404: add a redirect' }[r.lost_reason] || 'checked twice and not found') + ').');
+    else if (v && v.verify === 'redirected_away' && pv.verify !== 'redirected_away' && pv.status !== 'lost') add('redirected_away', 'high', who + ': the page now sends visitors to another site (' + LK.hostOf(v.redirect_to || '') + '), so the link is not there. We check it again next week.');   // FX-E (review R-2): only on the change (the last read was not a redirect away and the row is not already lost), never every week
+    else if (v && v.verify === 'found' && pv.verify === 'found' && (pv.rel || 'follow') === 'follow' && ['nofollow', 'sponsored', 'ugc'].includes(v.rel)) add(v.rel, 'medium', who + ' is now marked ' + v.rel + ': it passes little in search.');
+    else if (v && v.verify === 'found' && pv.verify === 'found' && !(pv.noindex === true || pv.noindex === 'true') && v.noindex) add('noindex', 'medium', who + ': the page is now hidden from search engines (noindex).'); }
+  const alerted = new Set(link_alerts.map(a => a.domain));
+  for (const a of link_alerts) alerts.push({ level: a.level, text: a.text, domain: a.domain, url: a.url, change: a.change });
   // ---- B-L5 (2026-10-15, INVARIANTS rule 1, lineage_lint.py "like_for_like"): two snapshots are compared only when they were
   // built the same way. R20's shape on a different figure: a free_only check reads the free sources and our own fetch of every
   // page and buys NOTHING from DataForSEO, so its link count, its spam score and its union of referring sites come from a
@@ -2478,11 +2904,12 @@ return plans.map(p => {
   const not_compared = [];
   const spamLike = !!(prev && summary.available && sameSources.comparable && sameIndex.comparable);
   if (prev && summary.available && prev.spam_score && !spamLike) not_compared.push('Link spam score (' + prev.spam_score + ' then, ' + summary.spam_score + ' now): ' + (sameSources.comparable ? sameIndex.why : sameSources.why) + '.');
-  const REASON = { link_removed: 'link removed', page_gone: 'page gone', domain_gone: 'site gone', not_seen: 'no index has seen it for 4 months, and it was not on the page when we last read it' };
-  const actionable = important_lost.filter(l => l.reason !== 'domain_gone'), siteGone = important_lost.filter(l => l.reason === 'domain_gone');
+  const REASON = { link_removed: 'link removed', page_gone: 'page gone', domain_gone: 'site gone', redirected_away: 'the page now sends visitors to another site', target_gone: 'your page it pointed to is gone: add a redirect', not_seen: 'no index has seen it for 4 months, and it was not on the page when we last read it' };
+  const actionable = important_lost.filter(l => l.reason !== 'domain_gone' && !alerted.has(l.from_domain)), siteGone = important_lost.filter(l => l.reason === 'domain_gone');
   if (actionable.length) alerts.push({ level: 'high', text: actionable.length + ' important link(s) lost (checked twice): ' + actionable.slice(0, 3).map(l => l.from_domain + ' (' + (REASON[l.reason] || l.reason) + ')').join(', ') + '.' });
   if (siteGone.length) alerts.push({ level: 'low', text: siteGone.length + ' linking site(s) no longer exist (' + siteGone.slice(0, 3).map(l => l.from_domain).join(', ') + '): those links cannot be won back.' });
-  if (relChanged.length) alerts.push({ level: 'medium', text: relChanged.length + ' valuable link(s) changed: ' + relChanged.slice(0, 3).map(r => r.ref_domain + ' is now ' + r.rel).join(', ') + '.' });
+  const relOther = relChanged.filter(r => !alerted.has(r.ref_domain));
+  if (relOther.length) alerts.push({ level: 'medium', text: relOther.length + ' valuable link(s) changed: ' + relOther.slice(0, 3).map(r => r.ref_domain + ' is now ' + r.rel).join(', ') + '.' });
   if (spammy.length >= 3) alerts.push({ level: 'medium', text: spammy.length + ' new spammy links (PBN / link-farm pages) since ' + p.since.slice(0, 10) + '. Google ignores most of them; nothing to do unless you get a manual action.' });
   const newMoney = ledger.filter(r => r._new && r.anchor_kind === 'money' && (r.spam_score >= 30 || (r.relevance !== '' && r.relevance < 0.34)));
   if (newMoney.length >= 10) alerts.push({ level: 'medium', text: newMoney.length + ' new off-topic links with keyword anchors at once — a possible negative-SEO pattern. Keep watching; disavow only if a manual action follows.' });
@@ -2491,7 +2918,11 @@ return plans.map(p => {
   // the farm pages that were live at the last check are taken off it too; the alert says so when any were.
   const farmLiveNow = ledger.filter(r => spamSet.has(r.ref_domain) && r.kind === 'web' && r.status !== 'lost').length;
   const farmLivePrev = ledger.filter(r => spamSet.has(r.ref_domain) && r.kind === 'web' && !r._new && r._prev_status !== 'lost').length;
-  const cleanNow = liveRows.length - farmLiveNow, cleanPrev = Math.max(0, (prev ? Number(prev.union_domains) || 0 : 0) - farmLivePrev);
+  // R3P1: a link to our page that is gone still stands (the fix is the redirect), so it counts. R3-12 (review of round 3): farms are taken off
+  // BEFORE it is added: the clean count is one filter over the live and target_gone rows, never a farm (the footprint gate's spam label)
+  const farmOf = (r) => spamSet.has(r.ref_domain) || fp.has(r.ref_domain);
+  const tgtGone = ledger.filter(r => r.status === 'lost' && r.lost_reason === 'target_gone' && r.kind === 'web' && !farmOf(r)).length;
+  const cleanNow = liveRows.filter(r => !farmOf(r)).length + tgtGone, cleanPrev = Math.max(0, (prev ? Number(prev.union_domains) || 0 : 0) - farmLivePrev);
   if (prev && !sameUnion.comparable && cleanPrev >= 10) not_compared.push('Referring sites (' + cleanPrev + ' then, ' + cleanNow + ' now): ' + sameUnion.why + '.');
   if (prev && sameUnion.comparable && cleanPrev >= 10 && cleanNow < cleanPrev * 0.9) alerts.push({ level: 'medium', text: 'Referring sites (all sources) fell from ' + cleanPrev + ' to ' + cleanNow + '.' + (farmLivePrev || farmLiveNow ? ' (Link-farm pages are not counted.)' : '') });
   else if (prev && sameSources.comparable && !prev.union_domains && summary.available && prev.referring_domains >= 10 && summary.referring_domains < prev.referring_domains * 0.9) alerts.push({ level: 'medium', text: 'Referring domains fell from ' + prev.referring_domains + ' to ' + summary.referring_domains + '.' });
@@ -2506,24 +2937,36 @@ return plans.map(p => {
   disavow.splice(0, disavow.length, ...disavow.filter(d => d && /\./.test(d) && !LK.isSuffix(d)));   // RV-8 (2026-10-21): never `domain:us.com` (a stored ref_domain from before the suffix fix, or any other suffix on its own)
   const disavow_text = disavow.length ? '# Disavow candidates for ' + p.domain + ' (' + today + ')\n# Review before uploading at https://search.google.com/search-console/disavow-links — Google ignores most spam links on its own;\n# disavow only for a manual action or a clear paid-link pattern you did not create.\n' + disavow.map(d => 'domain:' + d).join('\n') + '\n' : '';
   // ---------------- prospects: value x likelihood ----------------
+  // R3-P1 (round 3, spec item 2): a pitch to ask for a link back for EVERY real link that was taken out (their page answers, our link is no longer
+  // on it), not only the "important" ones: devaicon.com's three were all below the bar, so nobody was ever asked. The important ones keep the
+  // lost score; the others score low (at most 25), so they never push a better pitch out. Never a farm, an automatic page, a job listing, a
+  // profile or a code host (LK.junkLink), never the client's own or sister site. The page we ask for is our page as before, or, when that page
+  // is gone, the page the redirect to add sends it to (reclaim). Their page gone, their site down: no pitch here (the app's Lost row offers
+  // "Ask where it moved" or "Dismiss" on demand).
+  const redirOf = new Map(reclaim.map(r => [tKey(r.broken_url), r.redirect_to]));
+  const lostAsks = ledger.filter(r => r.status === 'lost' && r.lost_reason === 'link_removed' && r.kind === 'web' && r.from_url && !junkSet.has(r.ref_domain) && !isSister(r) && !LK.junkLink(r, { farms: fp }))
+    .map(r => { const imp = importantOf(r); const base = scoreOf('lost', { authority: r.authority, dr: r.dr }); const to = redirOf.get(tKey(r.to_url)) || r.to_url;
+      return { prospect_domain: r.ref_domain, type: 'lost', origin: 'check', rank: r.authority, spam_score: r.spam_score, score: imp ? base : Math.min(25, Math.round(base * 0.4)), detail: 'link removed: linked to ' + pathOf(r.to_url) + ' from ' + r.from_url + (r.last_seen ? ' until ' + String(r.last_seen).slice(0, 10) : '') + (r.anchor ? ' ("' + String(r.anchor).slice(0, 60) + '")' : ''), source_url: r.from_url, target_url: to }; });
   const target0 = home;   // C-10: no prospect is pointed at the first asset by default any more (targetFor, above)
   const candidates = [
-    ...important_lost.map(l => ({ prospect_domain: l.from_domain, type: 'lost', origin: 'check', rank: l.domain_rank, spam_score: l.spam, score: scoreOf('lost', { authority: l.domain_rank, dr: l.dr }), detail: (REASON[l.reason] || 'lost') + ': linked to ' + pathOf(l.to_url) + ' from ' + l.from_url + (l.last_seen ? ' until ' + l.last_seen : ''), source_url: l.from_url, target_url: l.to_url })),
+    ...lostAsks,
     ...reclaim.flatMap(r => r.domains.slice(0, 3).map(d => ({ prospect_domain: d, type: 'reclaim', origin: 'check', rank: 0, spam_score: 0, score: scoreOf('reclaim', ledger.find(x => x.ref_domain === d) || {}), detail: 'Links to ' + pathOf(r.broken_url) + ' (HTTP ' + (r.status || 'error') + '): 301-redirect it to ' + pathOf(r.redirect_to), source_url: '', target_url: r.redirect_to }))),
     ...mentions.slice(0, 12).map(x => ({ prospect_domain: x.domain, type: 'mention', origin: x.source, rank: x.domain_rank, spam_score: 0, score: scoreOf('mention', { authority: x.domain_rank, dr: x.dr }, x.verified ? 1 : 0.8), detail: 'Mentions you without a link' + (x.verified ? ' (checked on the page)' : '') + ': ' + x.title, source_url: x.url, target_url: home })),
     ...lists.filter(l => !l.named && l.competitors.length).slice(0, 8).map(l => ({ prospect_domain: l.domain, type: 'list', origin: 'web', rank: l.domain_rank, spam_score: 0, score: scoreOf('list', { authority: l.domain_rank, dr: l.dr }, (1 + 0.15 * (l.competitors.length - 1)) * localOf(l.domain)), detail: '"' + String(l.title).slice(0, 90) + '" lists ' + l.competitors.join(', ') + ', not you', source_url: l.url, target_url: targetFor([l.title, l.topic].filter(Boolean).join(' ')) })),
     ...lists.filter(l => l.named && !l.linked).slice(0, 4).map(l => ({ prospect_domain: l.domain, type: 'mention', origin: 'web', rank: l.domain_rank, spam_score: 0, score: scoreOf('mention', { authority: l.domain_rank, dr: l.dr }), detail: 'Lists you without a link: ' + String(l.title).slice(0, 100), source_url: l.url, target_url: home })),
     ...compNew.filter(c => !c.off_topic).slice(0, 10).map(c => ({ prospect_domain: c.domain, type: 'comp_new', origin: 'dfs', rank: c.domain_rank, spam_score: 0, score: scoreOf('comp_new', { authority: c.domain_rank, dr: c.dr }, localOf(c.domain)), detail: 'Linked to ' + c.competitor + ' on ' + c.first_seen + (c.title ? ': ' + c.title : ''), source_url: c.url, target_url: targetFor([c.title, c.anchor].filter(Boolean).join(' ')) })),
-    ...gap.filter(g => !g.off_topic && !g.no_pitch && (g.source !== 'cc' ? gi >= 0 : true)).slice(0, 25).map(g => ({ prospect_domain: g.domain, type: 'gap', origin: g.source, rank: g.rank, spam_score: g.spam, score: scoreOf('gap', { authority: g.rank, dr: drOf.get(g.domain) || 0, cc_rank: g.cc_rank }, (1 + 0.6 * (g.links_to.length - 1)) * localOf(g.domain)),   /* links to several competitors: the strongest intent signal; on the market's own domain ending: more relevant */ detail: 'Links to ' + g.links_to.join(', ') + (g.backlinks ? ' (' + g.backlinks + ' links)' : '') + ', not to you' + (g.source === 'cc' ? ' (Common Crawl)' : ''), source_url: '', target_url: targetFor(titleOfD.get(LK.refKey(g.domain)) || '') }))];
+    ...gap.filter(g => !g.off_topic && !g.no_pitch && (g.source !== 'cc' ? gi >= 0 : true)).slice(0, 25).map(g => ({ prospect_domain: g.domain, type: 'gap', origin: g.source, rank: g.rank, spam_score: g.spam, score: scoreOf('gap', { authority: g.rank, dr: drOf.get(g.domain) || 0, cc_rank: g.cc_rank }, (1 + 0.6 * (g.links_to.length - 1)) * localOf(g.domain)),   /* links to several competitors: the strongest intent signal; on the market's own domain ending: more relevant */ detail: 'Links to ' + g.links_to.join(', ') + (g.backlinks ? ' (' + g.backlinks + ' links)' : '') + ', not to you' + (g.source === 'cc' ? ' (Common Crawl)' : ''), source_url: g.page_url || '', target_url: targetFor(titleOfD.get(LK.refKey(g.domain)) || '') }))];
   // C-2: the rival gate on everything we would pitch (a lost link and a reclaim are our own links: never refused here)
   const rival_refused = [];
   for (let i = candidates.length - 1; i >= 0; i--) { const c = candidates[i]; if (['lost', 'reclaim'].includes(c.type)) continue;
     const why = rivalWhy(c.prospect_domain, String(c.detail || ''), c.source_url); if (why) { rival_refused.push({ domain: c.prospect_domain, type: c.type, why: why.slice(0, 200) }); candidates.splice(i, 1); } }
+  // R3-P2 (item 5): each gap row says why it will not be pitched, when it will not (off topic, nobody to pitch, a rival)
+  for (const g of gap) { const rv = rival_refused.find(x => x.type === 'gap' && x.domain === g.domain); g.refused = g.off_topic ? String(g.topic_reason || 'off topic for you') : g.no_pitch ? String(g.no_pitch) : rv ? rv.why : ''; }
   const ledger_rows = ledger.map(({ visits_28d, _prev_status, _new, _dfs_new, _sources_now, _found_new, _url, ...r }) => r);
   const new_links = [...news.map(n => ({ ...n, verified: (vLink.get(LK.refKey(n.from_domain)) || {}).verify || '' })),
-    ...ledger.filter(r => r._new && !r._dfs_new && r.kind === 'web' && r.status !== 'lost').map(r => ({ from_domain: r.ref_domain, from_url: r.from_url, to_url: r.to_url, anchor: r.anchor, dofollow: r.rel === 'follow', domain_rank: r.authority, dr: r.dr, page_rank: 0, spam: r.spam_score, first_seen: r.first_seen, last_seen: r.last_seen, title: r.page_title, spammy: r.link_type === 'spam', sources: r.sources, verified: r.verify }))]
+    ...ledger.filter(r => r._new && !r._dfs_new && r.kind === 'web' && r.status !== 'lost').map(r => ({ from_domain: r.ref_domain, from_url: r.from_url, to_url: r.to_url, anchor: r.anchor, dofollow: r.rel === 'follow', rel: r.rel || '', domain_rank: r.authority, dr: r.dr, page_rank: 0, spam: r.spam_score, first_seen: r.first_seen, last_seen: r.last_seen, title: r.page_title, spammy: r.link_type === 'spam', sources: r.sources, verified: r.verify }))]
     .filter((x, i, a) => a.findIndex(y => LK.refKey(y.from_domain) === LK.refKey(x.from_domain)) === i);
   return { json: { ...p, competitors, summary, lost, important_lost, new_links, spammy, reclaim, refdomains: [...linking].slice(0, 2000), timeseries: ts, mentions, gap, gap_off_topic, gap_stored: gi < 0 && gapBase.length > 0, gap_checked: gi < 0 ? ((p.stored_gap || [])[0] || {}).last_seen || '' : p.checked_at.slice(0, 10),
-    lists, comp_new: compNew.slice(0, 20), coverage, anchors, pages, values, best_links, referral, dormant: dormant.slice(0, 25), wins: wins.filter(w => !spamSet.has(w.ref_domain)), at_risk: atRiskOut.map(({ e, v }) => ({ ref_domain: e.ref_domain, url: v.url, verify: v.verify })), rel_changed: relChanged.filter(r => !spamSet.has(r.ref_domain)), farms, dr_enabled: drOf.size > 0, dr_error,
-    ledger_rows, alerts, not_compared, deliver, disavow_text, candidates, rival_refused, gap_error: G && !G.ok ? G.error : null, cost_usd: +cost.toFixed(4) } };
+    lists, comp_new: compNew.slice(0, 20), mentions_removed: mentions_removed.slice(0, 30), gap_single, coverage, anchors, pages, values, best_links, referral, dormant: dormant.slice(0, 25), wins: wins.filter(w => !spamSet.has(w.ref_domain)), at_risk: atRiskOut.map(({ e, v }) => ({ ref_domain: e.ref_domain, url: v.url, verify: v.verify })), rel_changed: relChanged.filter(r => !spamSet.has(r.ref_domain)), farms, dr_enabled: drOf.size > 0, dr_error, dr_auth_failed,
+    ledger_rows, landing, alerts, link_alerts, real_domains, raw_domains, unverified_domains, mentions_month, not_compared, deliver, disavow_text, candidates, rival_refused, gap_error: G && !G.ok ? G.error : null, cost_usd: +cost.toFixed(4) } };
 });

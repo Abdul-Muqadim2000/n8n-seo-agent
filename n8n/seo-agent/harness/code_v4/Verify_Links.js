@@ -115,11 +115,42 @@ const LK = (() => {
     for (const m of String(html).matchAll(/"email"\s*:\s*"([^"]+)"/gi)) add(m[1], 2);
     return [...found.entries()].sort((a, b) => b[1] - a[1]).map(([e]) => e).slice(0, 3);
   }
+  // BL-C (backlinks upgrade 2026-12-10, contract 4 "ledger truth"): the Backlink Monitor reads a linking page WITHOUT following redirects, so a
+  // page that answers 301 / 302 says where it goes. 46 of techand.ai's 50 linking pages answered a redirect to one link-farm doorway on another
+  // site (cvgorilla.com/?src=<host>) and were shown live: the link is not on any page of the site we were told about. hopOf(page, url, domain):
+  // { kind: 'away' (another site: the link is not here), 'to_site' (the redirect goes to the client: a redirect link), 'same' (the same site:
+  // read the next hop), 'none' (no redirect) , to }. Callers that follow redirects themselves (the Link Builder) never see a 3xx here.
+  const headerOf = (page, name) => { const h = (page && page.headers) || {}; const k = Object.keys(h).find(x => x.toLowerCase() === name); return k ? String(h[k] == null ? '' : h[k]).trim() : ''; };
+  const absUrl = (loc, from) => { const l = String(loc || '').trim(); if (!l) return ''; if (/^https?:\/\//i.test(l)) return l; if (/^\/\//.test(l)) return 'https:' + l;
+    const o = (String(from || '').match(/^https?:\/\/[^\/?#]+/i) || [''])[0]; if (!o) return ''; if (l.startsWith('/')) return o + l;
+    const base = String(from || '').replace(/[?#].*$/, '').replace(/[^\/]*$/, ''); return (base.length > o.length ? base : o + '/') + l; };
+  // FX-E (R-1): a redirect to a bot check, sign-in, consent or infrastructure host is a wall (blocked), never a miss
+  const WALL_H = /(^|\.)(perfdrive\.com|shieldsquare\.net|captcha-delivery\.com|hcaptcha\.com|recaptcha\.net|challenges\.cloudflare\.com|login\.(microsoftonline|live|microsoft)\.com|(accounts|consent)\.google\.com|consent\.(youtube|yahoo)\.com|guce\.[a-z0-9.-]+|okta(preview)?\.com|auth0\.com|onelogin\.com|duosecurity\.com|incapsula\.com|imperva\.com|perimeterx\.net|datadome\.co)$|^(log(in|on)|sign-?in|accounts?|auth|sso|idp|consent|cmp|captcha|challenge|validate|security-check)\./i;
+  const WALL_P = /^\/(cdn-cgi\/|captcha|challenge|log-?in|sign-?in|sso|auth|oauth|saml|adfs|account\/login|users?\/(login|sign_in)|wp-login|consent|cookie-?consent|gdpr|_incapsula)/i;
+  const isWall = (to) => { const h = hostOf(to); return !!h && (WALL_H.test(h) || isInfra(h) || WALL_P.test((String(to).match(/^https?:\/\/[^\/?#]+(\/[^?#]*)/i) || [])[1] || '')); };
+  function hopOf(page, url, domain) {
+    const status = Number((page || {}).statusCode || (page || {}).status || 0);
+    if (!(status >= 300 && status < 400)) return { kind: 'none', to: '' };
+    const to = absUrl(headerOf(page, 'location'), url); const th = hostOf(to);
+    if (!to || !th) return { kind: 'none', to: '', status };
+    if (domain && sameSite(th, domain)) return { kind: 'to_site', to, status };
+    if (isWall(to)) return { kind: 'wall', to, status };
+    const fh = hostOf(url);
+    if (fh && refKey(th) === refKey(fh)) return { kind: 'same', to, status };
+    return { kind: 'away', to, status };
+  }
   // one fetched page against the site: was the link found, how, and where
   function verify(page, domain, opts = {}) {
     const status = Number(page.statusCode || page.status || 0); const html = String(page.body ?? page.data ?? '');
     const err = page.error ? String(page.error.message || page.error.description || page.error).slice(0, 160) : '';
     if (err && !html) { const gone = /ENOTFOUND|getaddrinfo ENOTFOUND|NXDOMAIN|certificate has expired|ERR_TLS_CERT_ALTNAME|ECONNREFUSED/i.test(err); return { verify: gone ? 'gone' : 'error', status, error: err }; }
+    // BL-C: a redirect we did not follow. Another site = the link is not here (a miss toward "lost = two misses"); to the client = a redirect
+    // link; the same site with no next hop read = not checked (an error, never a miss)
+    if (status >= 300 && status < 400) { const h = hopOf(page, opts.url || '', domain);
+      if (h.kind === 'away') return { verify: 'redirected_away', status, redirect_to: h.to.slice(0, 300) };
+      if (h.kind === 'wall') return { verify: 'blocked', status, error: 'redirect to a wall', redirect_to: h.to.slice(0, 300) };
+      if (h.kind === 'to_site') return { verify: 'found', status, to_url: h.to.slice(0, 300), anchor: '', rel: 'redirect', placement: 'body', image: false, links_on_page: 1, context: '', redirect_to: h.to.slice(0, 300) };
+      return { verify: 'error', status, error: 'redirect not followed', redirect_to: h.to.slice(0, 300) }; }
     if (status === 404 || status === 410) return { verify: 'gone', status };
     if (challenge(status, html)) return { verify: 'blocked', status };
     if (status >= 500 || (status && status >= 400)) return { verify: 'error', status };
@@ -132,8 +163,8 @@ const LK = (() => {
     return { verify: 'found', status, ...facts, to_url: best.href, anchor: best.anchor, rel: relKind, placement: best.placement, image: best.image, links_on_page: links.length, context: contextAt(html, best.index) };
   }
   // a page that names the brand: with or without a link to the site (unlinked mentions are the warmest outreach)
-  function mention(page, domain, brandRes) {
-    const v = verify(page, domain); const html = String(page.body ?? page.data ?? '');
+  function mention(page, domain, brandRes, url) {
+    const v = verify(page, domain, { url: url || '' }); const html = String(page.body ?? page.data ?? '');
     if (v.verify === 'found') return { ...v, named: true };
     if (v.verify !== 'missing') return { ...v, named: false };
     const t = text(html); let at = -1; for (const re of brandRes) { const i = t.search(re); if (i >= 0 && (at < 0 || i < at)) at = i; }
@@ -227,6 +258,16 @@ const LK = (() => {
   // clusters, nor do brand / URL / generic anchors or anchors under 4 words (every partner page and every brand mention would); an anchor
   // that is one of the site's own page titles is a citation, not a footprint. One list of link-selling words for every consumer (SPAM_RE).
   const SPAM_RE = /\b(?:pbn|private blog network|buy (?:cheap |quality |high[- ]quality )?(?:backlinks?|links?)|backlinks? (?:service|package|for sale|provider)|dofollow (?:backlinks?|links?)|high[- ]quality (?:backlinks?|links?)|link ?farms?|guest post services?|link building services?|da ?\d{1,2}\W{0,3}pa ?\d{1,2}|casinos?|betting|slots?|gambling|poker|jackpot|sportsbook|bookmakers?|porn|xxx|viagra|cialis|payday loans?|escorts?|essay writing)\b/i;
+  // BL-C (contract 4, part 4 of the backlinks audit): a SOLD-LINK ADVERT that names the client's domain inside its text ("Premium Link Building
+  // Services to Help devaicon.com Websites Rank Higher", 496 devaicon.com rows; "High Quality Dofollow Backlinks DA 50 PA 40 Premium PBN Network
+  // Service devaicon.com Rank First Page ...", 31). anchorKind read the domain and called it a naked web address ("url"): 540 rows. It is an
+  // advert: at least three words of its own besides the domain and the link-selling words (SPAM_RE) or the advert words below.
+  const SOLD_AD = /\b(?:premium|backlinks?|dofollow|rank (?:higher|first)|first page|da ?\d{1,2}|pa ?\d{1,2}|seo (?:services?|packages?)|telegram|whatsapp|niche edits?|guest posts?)\b/i;
+  const soldAnchor = (anchor, domain) => { const a = String(anchor || '').toLowerCase().replace(/\s+/g, ' ').trim(); const d = String(domain || '').toLowerCase().replace(/^www\./, '');
+    if (!a || !d || !a.includes(d)) return false;
+    const rest = a.split(d).join(' ').replace(/https?:\/\/|www\./g, ' ').replace(/\s+/g, ' ').trim();
+    if (rest.split(' ').filter(w => /[a-z]/.test(w)).length < 3) return false;
+    return SPAM_RE.test(rest) || SOLD_AD.test(rest); };
   const GAMBLING = /casino|poker|gambl|jackpot|sportsbook|bookmaker|roulette|blackjack|baccarat|betwinner|1xbet|mostbet|melbet|parimatch|bet365|betway|unibet|bwin|slotgacor/i;   // unambiguous substrings only ("alphabet" is not a bet)
   const isGambling = (d) => { const x = String(d || '').toLowerCase().replace(/^www\./, ''); return GAMBLING.test(x) || x.split(/[.-]/).some(t => /^(bets?|betting|slots?|lotto|lottery|toto|togel|judi|gacor)$/.test(t)); };
   const GENERIC = /^(en|de|fr|es|it|ar|nl|pt|ru|zh|ja|blog|news|partners?|links?|resources?|clients?|about|about-us|directory|members?|sponsors?|vendors?|tools?|category|tag|page|pages|home|contact|sitemap|index|posts?|articles?|press|media|portfolio|services?|products?|solutions?|team|company)$/;
@@ -246,7 +287,8 @@ const LK = (() => {
     for (const [p, ds] of byPath) if (ds.size >= 3) for (const d of ds) set(d, 'the same page path on ' + ds.size + ' sites (' + p.slice(0, 60) + ')');
     for (const [a, ds] of byAnchor) if (ds.size >= 3) for (const d of ds) set(d, 'the same keyword anchor on ' + ds.size + ' sites ("' + a.slice(0, 60) + '")');
     for (const x of items) { const txt = String(x.r.anchor || '') + ' | ' + String(x.r.page_title || x.r.title || '');
-      if (SPAM_RE.test(txt)) set(x.d, 'the anchor or page title sells links or gambling ("' + String(x.r.anchor || x.r.page_title || x.r.title || '').replace(/\s+/g, ' ').slice(0, 60) + '")');
+      if (opts.domain && soldAnchor(x.r.anchor, opts.domain)) set(x.d, 'a sold-link advert that names your site ("' + String(x.r.anchor || '').replace(/\s+/g, ' ').slice(0, 60) + '")');
+      else if (SPAM_RE.test(txt)) set(x.d, 'the anchor or page title sells links or gambling ("' + String(x.r.anchor || x.r.page_title || x.r.title || '').replace(/\s+/g, ' ').slice(0, 60) + '")');
       else if (isGambling(x.d)) set(x.d, 'a gambling site'); }
     for (const [p, ds] of byPath) if (ds.size >= 2 && [...ds].some(d => out.has(d))) for (const d of ds) set(d, 'shares its page path with a link-farm page (' + p.slice(0, 60) + ')');
     return out;
@@ -377,10 +419,139 @@ const LK = (() => {
     if (!a) return own.slice(0, Math.max(max, own.length));
     return own.length + NOTE_MARK.length + a.length <= max ? own + NOTE_MARK + a : own.length + NOTE_MARK.length + 20 <= max ? own + NOTE_MARK + a.slice(0, max - own.length - NOTE_MARK.length) : own;   // the person's text is never cut
   };
-  return { isJobBoard, profilePage, junkLink, wonCheck, noteWith, personNote, text, ent, attr, hostOf, regDomain, isSuffix, refKey, sameSite, isInfra, isScraper, isAutoReport, isSearchPage, isWire, normUrl, cleanUrl, placementAt, anchorPlacements, linksTo, pageFacts, contextAt, challenge, emailsIn, verify, mention, domainKind, quality, values, anchorKind, SPAM_RE, isGambling, footPath, footprints };
+  return { hopOf, absUrl, soldAnchor, isJobBoard, profilePage, junkLink, wonCheck, noteWith, personNote, text, ent, attr, hostOf, regDomain, isSuffix, refKey, sameSite, isInfra, isScraper, isAutoReport, isSearchPage, isWire, normUrl, cleanUrl, placementAt, anchorPlacements, linksTo, pageFacts, contextAt, challenge, emailsIn, verify, mention, domainKind, quality, values, anchorKind, SPAM_RE, isGambling, footPath, footprints };
 })();
 
+// ---- LBP: pitch on demand, unlinked mentions and the backlink gap (round 3 of the backlinks upgrade, 2026-12-11, package R3-P2) ----
+// Inlined (marker LB_PITCH in a block comment, build_monitors.py) into the Link Builder (LB API Validate, LB Plan, LB Page Requests,
+// LB Assemble) and the Backlink Monitor (BL Plan, Source Requests, Verify Links, Gap Page Requests, Parse Backlinks), after LK / OK where
+// those nodes have them. Never in the main workflow (round-2 contract 5): the shared kits are wrapped here, not edited.
+//  1. contract 9 PITCH ON DEMAND: `trigger.only = { prospect_domain, type, page_url, target_url }` asks the Link Builder to read, qualify and
+//     draft ONE prospect (a person pressed "Make a pitch"); the result lands in the review queue, nothing is sent.
+//  2. item 3 unlinked mentions: the owner's own name (the business profile's author when it is a person's name of 2+ words) is searched with
+//     the brand and a topic; job boards, spam and farms leave the mention list itself; the pitch asks for OUR page the mention is about.
+//  3. item 5 backlink gap: a site counts only when it links to 2+ tracked competitors and not to us; the page that links to a competitor is
+//     looked up (one capped paid call per competitor, quarterly) so the pitch is never refused as "only their homepage".
+const LBP = (() => {
+  const low = (x) => String(x || '').toLowerCase().trim();
+  const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+  const TYPE = /^[a-z][a-z_]{1,23}$/;
+  const http = (u) => /^https?:\/\/[^\s"<>]+$/i.test(String(u || '').trim()) ? String(u).trim().slice(0, 500) : '';
+  const normD = (x) => low(x).replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, '').replace(/\.$/, '');
+  // ---- 1. contract 9: the one prospect a person asked a pitch for (null when the run is a normal one) ----
+  function onlyOf(t) {
+    let o = t && t.only; if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { o = null; } }
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+    const prospect_domain = normD(o.prospect_domain || o.prospectDomain); const type = low(o.type);
+    if (!DOMAIN.test(prospect_domain) || !TYPE.test(type)) return null;
+    return { prospect_domain, type, page_url: http(o.page_url || o.pageUrl), target_url: http(o.target_url || o.targetUrl) };
+  }
+  // the reason an `only` request is refused before the run starts ('' = fine): the API answers 400 with it
+  function onlyError(o) {
+    if (o == null || o === '') return '';
+    let x = o; if (typeof x === 'string') { try { x = JSON.parse(x); } catch (e) { return 'only must be an object'; } }
+    if (typeof x !== 'object' || Array.isArray(x)) return 'only must be an object';
+    if (!DOMAIN.test(normD(x.prospect_domain || x.prospectDomain))) return 'only.prospect_domain must be a domain';
+    if (!TYPE.test(low(x.type))) return 'only.type is not a pitch type';
+    for (const k of ['page_url', 'target_url']) if (x[k] && !http(x[k])) return 'only.' + k + ' must be an http(s) URL';
+    return '';
+  }
+  // ---- 2. the owner's name: a person's name of two words or more, never a team, a role or the business itself ----
+  const NOT_PERSON = /\b(team|staff|editorial|editor|editors|admin|administrator|support|sales|marketing|company|ltd|llc|inc|fzco|fze|fz|group|technical|department|desk|office|official|founder|ceo|owner|manager|the)\b/i;
+  function ownerName(author, brand) {
+    const n = String(author || '').replace(/\s+/g, ' ').trim();
+    const words = n.split(' ').filter(Boolean);
+    if (words.length < 2 || words.length > 4 || n.length > 60 || NOT_PERSON.test(n) || /[@\d&\/|]/.test(n)) return '';
+    if (!words.every(w => /^[\p{L}][\p{L}'.-]*$/u.test(w))) return '';
+    const b = low(brand).replace(/[^a-z0-9]+/g, ''); if (b && low(n).replace(/[^a-z0-9]+/g, '') === b) return '';
+    return n;
+  }
+  const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // the regex source a page is searched with (the same shape as the brand regexes BL Plan builds: words joined by any whitespace)
+  const ownerRe = (name) => name ? String(name).trim().split(/\s+/).map(esc).join('\\s+') : '';
+  // the free web searches for the owner: with the business name (or the domain) and with the site's first topic
+  function ownerQueries(owner, brand, topic, domain) {
+    if (!owner) return [];
+    const q = ['"' + owner + '" "' + String(brand || domain || '').replace(/"/g, '') + '"'];
+    const t = String(topic || '').replace(/"/g, '').trim(); if (t) q.push('"' + owner + '" ' + t);
+    return [...new Set(q)].map(x => x + (domain ? ' -site:' + domain : ''));
+  }
+  // a page that names the owner is a mention of the business only when it also carries the business name or a topic word near it:
+  // a common name alone ("Ali Khan") is somebody else as often as not
+  function ownerMention(text, owner, ctx = {}) {
+    const re = owner ? new RegExp(ownerRe(owner), 'i') : null; const t = String(text || '');
+    if (!re) return null; const at = t.search(re); if (at < 0) return null;
+    const near = t.slice(Math.max(0, at - 600), at + 600);
+    const brandHit = (ctx.brand_res || []).some(s => { try { return new RegExp(s, 'i').test(near); } catch (e) { return false; } });
+    const stems = (ctx.topics || []).flatMap(x => String(x).toLowerCase().split(/[^a-z0-9]+/)).filter(w => w.length >= 5 && !/^(services?|solutions?|company|companies|software|business)$/.test(w));
+    const topicHit = stems.some(w => near.toLowerCase().includes(w));
+    if (!brandHit && !topicHit) return null;
+    return { at, context: t.slice(Math.max(0, at - 160), at + 200), by: brandHit ? 'owner_brand' : 'owner_topic' };
+  }
+  // ---- job boards, spam and farms never stay on the mention list (item 3: "skip job boards and spam") ----
+  // m: { domain, url, title }; ctx: { junk: Set of ref_domains our own link data labels spam / scraper, farms: the footprint map of our own ledger }
+  function mentionJunk(m, ctx = {}) {
+    const d = normD(m.domain || LK.hostOf(m.url));
+    if (!d) return 'no address';
+    if (ctx.junk && (ctx.junk.has(d) || ctx.junk.has(LK.refKey(d)))) return 'a link-farm, scraper or spam site in your own link data';
+    const k = LK.refKey(d);
+    if (ctx.farms && ctx.farms.has && (ctx.farms.has(k) || ctx.farms.has(d))) return 'a link-farm or spam page';
+    if (LK.isScraper(d) || LK.isAutoReport(d, { from_url: m.url || '' })) return 'an automatic report page';
+    if (LK.isJobBoard(m.url || d, m.title || '')) return 'a job listing';
+    if (LK.SPAM_RE && LK.SPAM_RE.test(String(m.title || '') + ' ' + String(m.url || ''))) return 'a page that sells links';
+    return '';
+  }
+  // ---- the page of ours a mention is about (item 3): by the words around the mention, a 40% topic match, else the homepage ----
+  // fitFn(a, b) -> 0..1 (OK.fit with the run's IDF); pages: LB Plan's pages ({ url, title, keyword, kind })
+  const MENTION_FIT = 0.4;
+  function mentionTarget(context, pages, fitFn, home) {
+    const probe = String(context || '').replace(/\s+/g, ' ').trim();
+    const inner = (pages || []).filter(x => x && x.url && x.kind !== 'home');
+    let best = null;
+    if (probe) for (const x of inner) { const f = fitFn(probe, [x.title, x.keyword, String(x.url).replace(/^https?:\/\/[^\/]+/, '').replace(/[\/_.-]+/g, ' ')].join(' ')); if (!best || f > best.f) best = { x, f }; }
+    if (best && best.f >= MENTION_FIT) return { url: best.x.url, title: best.x.title || '', fit: Math.round(100 * best.f) / 100, home: false, reason: 'their mention is about what this page covers (topic match ' + Math.round(best.f * 100) + '%)' };
+    return { url: home, title: '', fit: best ? Math.round(100 * best.f) / 100 : 0, home: true, reason: 'their mention names the business, and no single page of yours matches it closely: the homepage' };
+  }
+  // ---- 3. the backlink gap ----
+  const GAP_MIN = 2, GAP_MAX_COMPETITORS = 5, GAP_PAGE_DOMAINS = 30, GAP_PAGE_CALLS = 5;
+  const gapKeep = (g) => !!g && Array.isArray(g.links_to) && new Set(g.links_to.map(low).filter(Boolean)).size >= GAP_MIN;
+  // the competitors one gap call compares (declared / chosen first, then the ones the last full report kept), up to 5
+  const gapCompetitors = (declared, kept, own) => [...new Set([...(declared || []), ...(kept || [])].map(normD).filter(d => d && d !== normD(own)))].slice(0, GAP_MAX_COMPETITORS);
+  // which competitor each gap domain is looked up under: as few calls as possible (the competitor with the most uncovered domains first)
+  function gapPagePlan(gap) {
+    const want = (gap || []).filter(gapKeep).slice(0, GAP_PAGE_DOMAINS);
+    const left = new Set(want.map(g => g.domain)); const calls = [];
+    while (left.size && calls.length < GAP_PAGE_CALLS) {
+      const tally = new Map(); for (const g of want) if (left.has(g.domain)) for (const c of g.links_to) tally.set(c, (tally.get(c) || 0) + 1);
+      const top = [...tally.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))[0]; if (!top) break;
+      const hit = want.filter(g => left.has(g.domain) && g.links_to.includes(top[0])); const doms = hit.map(g => g.domain);
+      for (const d of doms) left.delete(d); calls.push({ competitor: top[0], domains: doms, hosts: [...new Set(hit.flatMap(g => Array.isArray(g.hosts) ? g.hosts : []))] });
+    }
+    return calls;
+  }
+  // one DataForSEO request: the pages of those domains that link to the competitor (one per domain, the strongest first)
+  // R3-10 (review of round 3): domain_from is the linking HOST (www.example.com, blog.example.com), so the filter carries every host the gap
+  // read reported for those sites plus each site's bare and www. form; the answer is matched back by registrable domain (gapPagesOf). Same
+  // row cap as before (the cost cap): one page per site is all that is kept.
+  const fromHosts = (domains, hosts) => [...new Set([...domains.slice(0, GAP_PAGE_DOMAINS).flatMap(d => [low(d), 'www.' + low(d)]), ...(hosts || []).map(low)].filter(h => DOMAIN.test(h)))].slice(0, GAP_PAGE_DOMAINS * 3);
+  const gapPageBody = (competitor, domains, hosts) => [{ target: competitor, mode: 'one_per_domain', backlinks_status_type: 'live', include_subdomains: true,
+    filters: [['domain_from', 'in', fromHosts(domains, hosts)], 'and', ['is_broken', '=', false]], order_by: ['domain_from_rank,desc'], limit: Math.min(100, Math.max(10, domains.length * 2)) }];
+  // the answers -> Map(gap domain -> { url, competitor, anchor, title })
+  function gapPagesOf(pairs) {
+    const m = new Map();
+    for (const { req, res } of pairs || []) {
+      const items = ((((res || {}).tasks || [])[0] || {}).result || []).flatMap(r => (r || {}).items || []);
+      for (const it of items) { const d = LK.refKey(normD(it.domain_from)); const u = http(it.url_from); if (!d || !u || m.has(d)) continue;
+        m.set(d, { url: u, competitor: String(req.competitor || ''), anchor: String(it.anchor || '').slice(0, 120), title: String(it.page_from_title || '').slice(0, 160) }); }
+    }
+    return m;
+  }
+  return { onlyOf, onlyError, ownerName, ownerRe, ownerQueries, ownerMention, mentionJunk, mentionTarget, MENTION_FIT, GAP_MIN, GAP_MAX_COMPETITORS, GAP_PAGE_CALLS, GAP_PAGE_DOMAINS, gapKeep, gapCompetitors, gapPagePlan, gapPageBody, gapPagesOf, normD, fromHosts };
+})();
 const reqs = $('Verify Requests').all().map(i => i.json); let resps = []; try { resps = $('Fetch Linking Pages').all().map(i => i.json || {}); } catch (e) {}
+// BL-C: a same-site redirect was read once more (*Link Hop Requests* / *Fetch Link Hops*): that answer stands for the page
+let hreqs = [], hresps = []; try { hreqs = $('Link Hop Requests').all().map(i => i.json).filter(h => !h.skip); hresps = $('Fetch Link Hops').all().map(i => i.json || {}); } catch (e) {}
+hreqs.forEach((h, k) => { if (h.index >= 0 && hresps[k]) resps[h.index] = { ...hresps[k], hop_from: h.of_url, hop_to: h.url }; });
 let rreqs = [], rresps = []; try { rreqs = $('Render Requests').all().map(i => i.json).filter(r => !r.skip); rresps = $('Render Pages').all().map(i => i.json || {}); } catch (e) {}
 const plans = $('BL Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 const rendered = new Map(); rreqs.forEach((r, k) => { const x = rresps[k] || {}; const body = typeof x === 'string' ? x : (x.data ?? x.body ?? x.rendered ?? ''); if (body && String(body).length > 100) rendered.set(r.index, { statusCode: 200, body: String(body), headers: {} }); });
@@ -391,7 +562,11 @@ reqs.forEach((r, i) => {
   if (rendered.has(i)) { page = rendered.get(i); via = 'render'; }
   const base = { site_id: r.site_id, domain: r.domain, purpose: r.purpose, ref_domain: r.ref_domain, url: r.url, why: r.why || '', source: r.source || '', via, checked_at: p.checked_at || new Date().toISOString() };
   if (r.purpose === 'target') { const st = Number(page.statusCode) || 0; out.push({ json: { ...base, status: st, broken: st === 404 || st === 410 || (!st && !!page.error), referring: r.referring || 0 } }); return; }
-  if (r.purpose === 'mention') { const res = LK.mention(page, r.domain, (p.brand_res || []).map(s => new RegExp(s, 'i'))); out.push({ json: { ...base, ...res, title: res.title || r.title || '', date: r.date || '' } }); return; }
+  if (r.purpose === 'mention') { const res = LK.mention(page, r.domain, (p.brand_res || []).map(s => new RegExp(s, 'i')), r.url);
+    // R3-P2 (item 3): a page that names the owner (with the business name or a topic beside it) mentions the business too
+    if (!res.named && res.verify === 'missing' && p.owner_name) { const om = LBP.ownerMention(LK.text(String(page.body ?? page.data ?? '')), p.owner_name, { brand_res: p.brand_res || [], topics: p.topics || [] });
+      if (om) Object.assign(res, { named: true, context: om.context, who: 'owner', by: om.by }); }
+    out.push({ json: { ...base, ...res, title: res.title || r.title || '', date: r.date || '' } }); return; }
   if (r.purpose === 'list') {
     const html = String(page.body ?? page.data ?? ''); const v = LK.verify(page, r.domain, { url: r.url }); const t = LK.text(html).toLowerCase();
     const comps = (p.competitors || []).filter(c => LK.linksTo(html, c).length || (c.split('.')[0].length >= 5 && t.includes(c.split('.')[0].toLowerCase())));

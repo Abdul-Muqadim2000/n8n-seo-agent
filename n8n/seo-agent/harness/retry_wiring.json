@@ -282,6 +282,12 @@
    "Wait Before Run Gap Requests Retry",
    "Run Gap Requests (Retry)",
    "Run Gap Requests Answers",
+   "Run Gap Pages",
+   "Run Gap Pages Retry Plan",
+   "Any Run Gap Pages Retries?",
+   "Wait Before Run Gap Pages Retry",
+   "Run Gap Pages (Retry)",
+   "Run Gap Pages Answers",
    "Run Authority",
    "Run Authority Retry Plan",
    "Any Run Authority Retries?",
@@ -296,6 +302,14 @@
    "Wait Before Run Assess Requests Retry",
    "Run Assess Requests (Retry)",
    "Run Assess Requests Answers"
+  ],
+  "SEO Agent \u2014 Link Assets": [
+   "Run Tool Links DFS",
+   "Run Tool Links DFS Retry Plan",
+   "Any Run Tool Links DFS Retries?",
+   "Wait Before Run Tool Links DFS Retry",
+   "Run Tool Links DFS (Retry)",
+   "Run Tool Links DFS Answers"
   ],
   "SEO Agent \u2014 Link Builder": [
    "Run LB DFS",
@@ -3016,6 +3030,17 @@
    },
    {
     "allowed": false,
+    "maxTries": null,
+    "name": "Run Gap Pages",
+    "onError": "continueRegularOutput",
+    "paid": true,
+    "per_item": true,
+    "retryOnFail": false,
+    "timeout": 120000,
+    "waitBetweenTries": null
+   },
+   {
+    "allowed": false,
     "maxTries": 3,
     "name": "Fetch Sources",
     "onError": "continueRegularOutput",
@@ -3105,6 +3130,17 @@
    {
     "allowed": false,
     "maxTries": 3,
+    "name": "Fetch Link Hops",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 20000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
     "name": "Render Pages (reader)",
     "onError": "continueRegularOutput",
     "paid": false,
@@ -3149,6 +3185,17 @@
    {
     "allowed": false,
     "maxTries": 3,
+    "name": "Fetch Home (BL)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 20000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
     "name": "Render PDF BL",
     "onError": "continueRegularOutput",
     "paid": false,
@@ -3183,6 +3230,17 @@
     "allowed": false,
     "maxTries": null,
     "name": "Run Gap Requests (Retry)",
+    "onError": "continueRegularOutput",
+    "paid": true,
+    "per_item": true,
+    "retryOnFail": false,
+    "timeout": 120000,
+    "waitBetweenTries": null
+   },
+   {
+    "allowed": false,
+    "maxTries": null,
+    "name": "Run Gap Pages (Retry)",
     "onError": "continueRegularOutput",
     "paid": true,
     "per_item": true,
@@ -3742,6 +3800,118 @@
     "waitBetweenTries": null
    }
   ],
+  "SEO Agent \u2014 Link Assets": [
+   {
+    "allowed": false,
+    "maxTries": null,
+    "name": "Run Tool Links DFS",
+    "onError": "continueRegularOutput",
+    "paid": true,
+    "per_item": true,
+    "retryOnFail": false,
+    "timeout": 90000,
+    "waitBetweenTries": null
+   },
+   {
+    "allowed": false,
+    "maxTries": null,
+    "name": "Run Tool Links DFS (Retry)",
+    "onError": "continueRegularOutput",
+    "paid": true,
+    "per_item": true,
+    "retryOnFail": false,
+    "timeout": 90000,
+    "waitBetweenTries": null
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "Count Prompt (Data Report Writer)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 20000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "Count Answer (Data Report Writer)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 20000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "Count Prompt (Tool Plan Writer)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 20000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "Count Answer (Tool Plan Writer)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 20000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "DFS Balance (LA)",
+    "onError": "continueRegularOutput",
+    "paid": true,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 15000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "Post Refusal (LA)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 30000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "DFS Balance End (LA)",
+    "onError": "continueRegularOutput",
+    "paid": true,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 15000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "Post Alert Retry (LA)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 15000,
+    "waitBetweenTries": 5000
+   }
+  ],
   "SEO Agent \u2014 Link Builder": [
    {
     "allowed": false,
@@ -3785,6 +3955,17 @@
     "per_item": false,
     "retryOnFail": true,
     "timeout": 12000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "GSC LB Impact Query",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
     "waitBetweenTries": 5000
    },
    {

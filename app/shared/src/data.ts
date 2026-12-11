@@ -10,11 +10,15 @@ import type { PageChangeTest } from './change-test';
 import type { Lineage } from './lineage';
 import type { RecommendationScore } from './queue';
 import type { AiPanelInfo, AiSegments } from './ai-panel';
+import type { BacklinkedPagesReading } from './bl-internal';
 import type { AiRankPlanData, AiRankSettings } from './ai-rank';
 import type { LinkState, LinkStatusCounts } from './link-status';
+import type { AnchorMix } from './anchor-mix';
+import type { ScorecardWeek } from './backlink-scorecard';
 import type { AiAnswerDetail, AiEngineRate, AiLatestExtras, AiSovPoint } from './ai-detail';
 import type { AiFilter, AiFilterDim } from './ai-trends';
 import type { FindingLive } from './technical-live';
+import type { RedirectToAdd } from './lost-links';
 
 export interface MetricsPoint {
   periodStart: string;
@@ -946,6 +950,8 @@ export interface BacklinkLink {
   firstSeen: string;
   lastSeen: string;
   title: string;
+  /** R3-P4 (contract 11): the rel our check read ('' = not read; older rows: from the dofollow flag) */
+  rel?: string;
 }
 
 export interface BacklinkSnapshot {
@@ -970,6 +976,20 @@ export interface BacklinkSnapshot {
   atRisk: number | null;
   confirmedLost: number | null;
   referralVisits: number | null;
+  /** BL-C (2026-12-10): referring sites that are real (not link farms, automatic report pages or the client's own sites); null before */
+  realDomains?: number | null;
+}
+
+/** BL-C (2026-12-10): a change to a link the client won or one of its best links, found by the weekly check of that page. */
+export interface BacklinkLinkAlert {
+  domain: string;
+  url: string;
+  /** lost | redirected_away | nofollow | sponsored | ugc | noindex */
+  change: string;
+  /** high | medium */
+  level: string;
+  won: boolean;
+  text: string;
 }
 
 /** v4.10: one referring site in the link ledger (every source merged, checked on the linking page; n8n/seo-agent/BACKLINKS_SPEC.md) */
@@ -995,12 +1015,12 @@ export interface BacklinkRef {
   sources: string[];
   firstSeen: string;
   lastSeen: string;
-  /** live | at_risk (missed once) | lost (two misses, with the reason) */
+  /** live | at_risk (missed once) | lost (two misses, with the reason) | unverified (no page address: nobody can open the page yet) */
   status: string;
   lostAt: string;
-  /** link_removed | page_gone | domain_gone | not_seen */
+  /** link_removed | page_gone | domain_gone | redirected_away | not_seen */
   lostReason: string;
-  /** found | missing | gone | blocked | js | error | unchecked */
+  /** found | missing | gone | redirected_away (the page sends visitors to another site) | blocked | js | error | unchecked */
   verify: string;
   verifiedAt: string;
   noindex: boolean;
@@ -1024,7 +1044,8 @@ export interface BacklinkRef {
 }
 
 export interface BacklinkSourceStatus {
-  bing: { enabled: boolean; connected: boolean; inAccount: boolean | null; error: string; pages: number; links: number };
+  /** authFailed (BL-C): Bing refused our own access key, which is on us, not the client */
+  bing: { enabled: boolean; connected: boolean; inAccount: boolean | null; error: string; pages: number; links: number; authFailed?: boolean };
   gsc: { rows: number; domains: number; uploadedAt: string };
   ga4: { connected: boolean; error: string; property: string; sources: number; visits: number; excluded: string[] };
   cc: { release: string; links: number; checkedAt: string };
@@ -1049,6 +1070,10 @@ export interface BacklinkCoverage {
   verified: number;
   checkedNow: number;
   blocked: number;
+  /** BL-C (2026-12-10): real linking sites, every linking site (raw) and the ones with no page to open yet; null before */
+  realDomains?: number | null;
+  rawDomains?: number | null;
+  unverified?: number | null;
   status: BacklinkSourceStatus | null;
 }
 
@@ -1090,38 +1115,74 @@ export interface BacklinksData {
     timeseries: { month: string; backlinks: number; referringDomains: number; rank: number }[];
     /** v4.10 (null before) */
     coverage: BacklinkCoverage | null;
-    anchors: { kinds: Record<string, number>; top: { anchor: string; referringDomains: number; backlinks: number; kind: string; farm?: boolean }[] } | null;
+    anchors: { kinds: Record<string, number>; top: { anchor: string; referringDomains: number; backlinks: number; kind: string; farm?: boolean }[]; /** R3-P4 (item 10): the live links' mix (null before the release) */ mix?: AnchorMix | null } | null;
     pages: { url: string; referringDomains: number; backlinks: number; status: number | null }[];
     wins: { refDomain: string; url: string; why: string; seo: number; linkType: string }[];
     relChanged: { refDomain: string; url: string; rel: string; was: string }[];
     compNew: { domain: string; competitor: string; url: string; firstSeen: string; domainRank: number; title: string }[];
     lists: { domain: string; url: string; title: string; topic: string; competitors: string[]; named: boolean; linked: boolean }[];
+    /** BL-C: changes to the won and best links found by the latest check */
+    linkAlerts?: BacklinkLinkAlert[];
+    /** R3-P3 (item 1): the pages other websites link to and the links to add from them to the pages that sell (the newest snapshot that
+     *  carries them; null: none yet) */
+    internal?: BacklinkedPagesReading | null;
   } | null;
   /** v4.10: the link ledger (every referring site, every source, checked on the page) */
   refs: BacklinkRef[];
+  /** R3-P4 (contract 12): the last 8 weekly scorecard rows, oldest first */
+  scorecard?: ScorecardWeek[];
+  /** R3-P4 (item 10): the site's exact-keyword limit (percent of linking sites, link settings) */
+  anchorLimit?: number;
   /** v4.10: the uploads (latest per kind) */
   imports: { source: string; rows: number; importedAt: string }[];
   /** N45 (2026-11-11): the e-mail address of the Bing account the engine reads, to add as a Read only user ('' = not set) */
   bingShareWith?: string;
   /** v4.10: the Common Crawl graph rows written for this site (monthly job) */
   linkGraph: { release: string; checkedAt: string; counts: Record<string, number> } | null;
+  /** R3-P1 (backlinks round 3, item 2): the one "Redirects to add" list (reclaim + Wayback, through the redirect plan) */
+  redirects?: RedirectToAdd[];
   prospects: Prospect[];
   /** CR17-E (F9): the link-building counts from the one status model (shared link-status.ts): the Backlinks page and the Pipeline read these */
   linkCounts?: LinkStatusCounts;
   /** from the latest backlink report delivered to the app */
   report: {
     receivedAt: string;
-    alerts: { level: string; text: string }[];
-    gap: { domain: string; rank: number; spam: number; linksTo: string[]; backlinks: number; source: string; ccRank: number | null }[];
+    /** BL-C: a link alert also names the site, the page and the change (domain / url / change) */
+    alerts: { level: string; text: string; domain?: string; url?: string; change?: string }[];
+    /** R3-P2 (item 5): only sites that link to 2+ of your competitors and not to you; `pageUrl` is their page that links to one of them,
+     *  `refused` why it will not be pitched ('' = it may be), `pitch` what the Link Builder made of it (contract 9) */
+    gap: { domain: string; rank: number; spam: number; linksTo: string[]; backlinks: number; source: string; ccRank: number | null; pageUrl?: string; refused?: string; pitch?: BacklinkPitch }[];
+    /** R3-P2: how many sites linked to only one competitor (left out of the gap) */
+    gapSingle?: number;
     spammy: BacklinkLink[];
     disavowFileId: string | null;
     prospectsCsvFileId: string | null;
     /** v4.10 */
-    mentions: { domain: string; url: string; title: string; source: string; verified: boolean; context: string }[];
+    /** R3-P2 (item 3): `who` owner = the page names the business owner by name; `pitch` the draft (excerpt, our page) or what became of it */
+    mentions: { domain: string; url: string; title: string; source: string; verified: boolean; context: string; who?: 'brand' | 'owner'; pitch?: BacklinkPitch }[];
+    /** R3-P2 (item 3): pages taken off the mention list (a job listing, spam, a link farm), with the reason */
+    mentionsRemoved?: { domain: string; url: string; why: string }[];
     atRisk: { refDomain: string; url: string; verify: string }[];
     reclaim: { brokenUrl: string; status: number | null; links: number; domains: string[]; redirectTo: string }[];
     drEnabled: boolean;
   } | null;
+}
+
+/**
+ * R3-P2 (contract 9): what the Link Builder made of one prospect, read from its review queue. `draft`: a pitch is written (Approve opens the
+ * review dialog); `queued`: judged fit, the pitch is being written or waits for a contact; `refused`: left out, with the reason; `todo`: a
+ * step on their site; `talks`: a conversation is under way; `none`: nothing yet ("Make a pitch").
+ */
+export interface BacklinkPitch {
+  state: 'none' | 'queued' | 'draft' | 'refused' | 'todo' | 'talks';
+  type: string;
+  /** the first e-mail's opening lines (draft only) */
+  excerpt?: string;
+  subject?: string;
+  /** our page the pitch asks them to link to */
+  targetUrl?: string;
+  /** why it was left out or held */
+  reason?: string;
 }
 
 export interface ConsoleAlert {

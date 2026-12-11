@@ -198,6 +198,11 @@ PROFILE_COLS = [('site_id', 'string'), ('domain', 'string'), ('business_name', '
                 # a style_brand_form stored as "X (legal name: Y)" is read as the two. Run sync_tables.py after deploying.
                 ('style_legal_name', 'string'),
                 ('updated_at', 'string'), ('request_id', 'string')]
+# R3-P5 (backlinks round 3, item 11, 2026-12-11): the short texts a person copies into brand profiles (tagline <= 80, description <= 300),
+# written by the web app straight into seo_profiles (never through the main workflow's profile run, whose Save Profile maps PROFILE_COLS).
+# Kept OUT of PROFILE_COLS on purpose (main may not change); sync_tables.py merges every <NAME>_COLS of a table, so they reach the live table.
+PROFILE_BRAND_TABLE = 'seo_profiles'
+PROFILE_BRAND_COLS = [('site_id', 'string'), ('domain', 'string'), ('tagline', 'string'), ('description', 'string')]
 CASE_COLS = [('case_id', 'string'), ('site_id', 'string'), ('domain', 'string'), ('keyword', 'string'), ('title', 'string'), ('client_name', 'string'), ('client_public', 'boolean'), ('industry', 'string'),
              ('location', 'string'), ('service', 'string'), ('challenge', 'string'), ('solution', 'string'), ('timeline', 'string'), ('results', 'string'), ('quote', 'string'), ('quote_by', 'string'),
              ('page_url', 'string'), ('status', 'string'), ('created_at', 'string'), ('request_id', 'string')]
@@ -448,7 +453,10 @@ BL_SNAP_COLS = [('site_id', 'string'), ('domain', 'string'), ('checked_at', 'str
                 ('spam_score', 'number'), ('broken_backlinks', 'number'), ('new_links', 'number'), ('lost_links', 'number'), ('important_lost', 'number'), ('spammy_new', 'number'), ('lost_json', 'string'), ('new_json', 'string'),
                 ('competitors_json', 'string'), ('timeseries_json', 'string'), ('cost_usd', 'number'),
                 ('union_domains', 'number'), ('best_links', 'number'), ('verified_live', 'number'), ('at_risk', 'number'), ('confirmed_lost', 'number'), ('referral_visits', 'number'),
-                ('referral_key_events', 'number'), ('coverage_json', 'string'), ('anchors_json', 'string'), ('pages_json', 'string'), ('values_json', 'string')]   # v4.10 (BACKLINKS_SPEC.md): all sources merged + verified
+                ('referral_key_events', 'number'), ('coverage_json', 'string'), ('anchors_json', 'string'), ('pages_json', 'string'), ('values_json', 'string'),   # v4.10 (BACKLINKS_SPEC.md): all sources merged + verified
+                # BL-C (backlinks upgrade 2026-12-10, contract 4): the real linking domains (not farm / spam / automatic / own or sister) next to
+                # union_domains (the raw count), and the won / best links that changed this week (sync_tables.py adds them to the live table)
+                ('real_domains', 'number'), ('link_alerts_json', 'string')]
 PROSPECT_COLS = [('site_id', 'string'), ('domain', 'string'), ('prospect_domain', 'string'), ('type', 'string'), ('rank', 'number'), ('spam_score', 'number'), ('detail', 'string'), ('source_url', 'string'), ('target_url', 'string'),
                  ('status', 'string'), ('first_seen', 'string'), ('last_seen', 'string'), ('won_at', 'string'), ('outreach_subject', 'string'), ('outreach_body', 'string'), ('note', 'string'),
                  ('score', 'number'), ('origin', 'string'), ('contact_email', 'string'), ('contact_url', 'string'), ('contacted_at', 'string'), ('followup_step', 'number'),
@@ -464,7 +472,10 @@ LINKS_COLS = [('site_id', 'string'), ('domain', 'string'), ('ref_domain', 'strin
               ('first_seen', 'string'), ('last_seen', 'string'), ('status', 'string'), ('lost_at', 'string'), ('lost_reason', 'string'), ('miss_count', 'number'),
               ('verify', 'string'), ('verified_at', 'string'), ('noindex', 'boolean'), ('canonical_elsewhere', 'boolean'), ('outbound', 'number'), ('page_title', 'string'), ('context', 'string'),
               ('authority', 'number'), ('dr', 'number'), ('cc_rank', 'number'), ('page_keywords', 'number'), ('spam_score', 'number'), ('original', 'boolean'), ('sitewide', 'number'), ('links', 'number'),
-              ('visits', 'number'), ('key_events', 'number'), ('ai_cited', 'boolean'), ('seo_value', 'number'), ('referral_value', 'number'), ('brand_value', 'number'), ('updated_at', 'string')]
+              ('visits', 'number'), ('key_events', 'number'), ('ai_cited', 'boolean'), ('seo_value', 'number'), ('referral_value', 'number'), ('brand_value', 'number'), ('updated_at', 'string'),
+              # R2-5 (backlinks round 2 review): our last attempt on the linking page (any reading, a blocked one included); verified_at stays the
+              # last reading that answered. Verify Requests counts `due` from it and backs off a page that refused us. sync_tables.py adds it on deploy.
+              ('checked_at', 'string')]
 # v4.10: links the person uploads in the web app (Search Console Links report exports: "Latest links", "More sample links", "Top linking sites";
 # or any CSV of linking pages). Raw evidence; the Backlink Monitor merges the latest import per site and source into the ledger.
 # v4.10: the Common Crawl web graph per site, written by the linkgraph job (n8n/seo-agent/linkgraph/, once per graph release): the site's
@@ -487,7 +498,11 @@ LINK_OUTREACH_COLS = [('site_id', 'string'), ('domain', 'string'), ('prospect_do
 LISTINGS_TABLE = 'seo_listings'
 LISTINGS_COLS = [('site_id', 'string'), ('domain', 'string'), ('listing_id', 'string'), ('name', 'string'), ('category', 'string'), ('status', 'string'),
                  ('profile_url', 'string'), ('rel', 'string'), ('competitors', 'string'), ('submit_url', 'string'), ('priority', 'number'), ('why', 'string'),
-                 ('checked_at', 'string'), ('submitted_at', 'string'), ('note', 'string')]
+                 ('checked_at', 'string'), ('submitted_at', 'string'), ('note', 'string'),
+                 # R3-P5 (backlinks round 3, item 11, 2026-12-11): brand links. When the person marked the profile listed (listed_at, set by the
+                 # app's "I'm listed") and when our own reading first found its link (linked_at); the AI visibility "Named" share (a percent,
+                 # seo_ai_visibility.mention_rate) at the reading on or before listed_at and at the first reading 4+ weeks after linked_at
+                 ('listed_at', 'string'), ('linked_at', 'string'), ('named_before', 'number'), ('named_before_at', 'string'), ('named_after', 'number'), ('named_after_at', 'string')]
 LINK_IMPACT_TABLE = 'seo_link_impact'
 LINK_IMPACT_COLS = [('site_id', 'string'), ('domain', 'string'), ('ref_domain', 'string'), ('from_url', 'string'), ('target_url', 'string'), ('t0', 'string'),
                     ('weeks', 'number'), ('base_position', 'number'), ('base_clicks', 'number'), ('position', 'number'), ('clicks', 'number'),
@@ -496,7 +511,33 @@ LINK_IMPACT_COLS = [('site_id', 'string'), ('domain', 'string'), ('ref_domain', 
                     # G12 (2026-10-13, FIX_PLAN): the same control-group reading now also measures a PAGE CHANGE, so each row says
                     # which it is — kind `link` (a won link, ref_domain set) or `page_change` (a page that went live or was rewritten,
                     # ref_domain empty), and `change` names the change (published | rewritten).
-                    ('kind', 'string'), ('change', 'string')]
+                    ('kind', 'string'), ('change', 'string'),
+                    # R3-P4 (backlinks round 3, item 9, 2026-12-11): the page's Search Console numbers for the 28 days before and the 28 days from the
+                    # day the link was first seen (base_clicks / clicks / base_position / position hold the same windows when basis = search_console),
+                    # the days per window read (28, or 0 before both are in), other links / page changes that reached the page in those weeks, the
+                    # page's and the site's other pages' impression change in percent, and basis (search_console | positions). sync_tables.py adds them.
+                    ('base_impressions', 'number'), ('impressions', 'number'), ('window_days', 'number'), ('other_changes', 'number'),
+                    ('page_lift', 'number'), ('control_lift', 'number'), ('basis', 'string'),
+                    ('rel', 'string')]   # R3-P4 (contract 11): the rel our check read on the new link ('' = not read), so the app labels it dofollow / nofollow
+# R3-P4 (round-3 contract 12): one row per site and week, written by the Link Builder run (upsert by site_id + week): real referring sites, impressions
+# of the pages real links point to (last 28 complete days, Search Console), links won (the funnel's won stage), the AI "Named" rate (percent).
+BL_SCORECARD_TABLE = 'seo_backlink_scorecard'
+BL_SCORECARD_COLS = [('site_id', 'string'), ('domain', 'string'), ('week', 'string'), ('real_domains', 'number'), ('linked_pages_impressions', 'number'),
+                     ('links_won', 'number'), ('named_rate', 'number'), ('created_at', 'string')]
+# R3-P6 (backlinks round 3, 2026-12-11, items 6 and 8): the month's link assets per website, written by SEO Agent - Link Assets (SEOagentLinkAst1).
+# One row per website x kind x month (key `<site_id>:<kind>:<YYYY-MM>`): kind `data_report` (datasets with samples and method, the figures the
+# writer may use, the page draft and press summary with the real numbers filled in, pitch lines that each quote one number and the known sites
+# they go to) or `tool_plan` (one search with tool intent, its monthly searches, the outline, a single-file calculator draft with [bracketed]
+# assumptions, the ranking pages read and the sites likely to link). status: draft | needs_edit (the gate's reasons in reason_text / gate_json) |
+# skipped (too little data: reason_code + reason_text) | failed | approved | published | dismissed | built. The engine writes every column but the
+# last four; the app writes status (approved / published / dismissed / built), approved_at, approved_by, published_url and cms_json. Never
+# published or sent by the engine.
+DATA_REPORTS_TABLE = 'seo_data_reports'
+DATA_REPORTS_COLS = [('key', 'string'), ('site_id', 'string'), ('domain', 'string'), ('kind', 'string'), ('month', 'string'), ('status', 'string'),
+                     ('reason_code', 'string'), ('reason_text', 'string'), ('title', 'string'), ('datasets_json', 'string'), ('figures_json', 'string'),
+                     ('method_text', 'string'), ('page_md', 'string'), ('press_summary', 'string'), ('pitches_json', 'string'), ('prospects_json', 'string'),
+                     ('tool_json', 'string'), ('gate_json', 'string'), ('run_id', 'string'), ('created_at', 'string'), ('updated_at', 'string'),
+                     ('approved_at', 'string'), ('approved_by', 'string'), ('published_url', 'string'), ('cms_json', 'string')]
 LINK_GRAPH_TABLE = 'seo_link_graph'
 LINK_GRAPH_COLS = [('site_id', 'string'), ('domain', 'string'), ('release', 'string'), ('kind', 'string'), ('ref_domain', 'string'), ('hc_pos', 'number'), ('pr_pos', 'number'),
                    ('n_hosts', 'number'), ('links_to', 'string'), ('checked_at', 'string')]
@@ -746,6 +787,9 @@ LEDGER_EST = {
     # Cadence does, and the guard still sees every audit through the row each spawned run makes before its own crawl.
     'audit_schedule':  {'ai': 0.0,  'dfs': 0.0},     # it plans and spawns; every spawned audit reserves its own row (the crawl is $0.09 there)
     'link_builder':    {'ai': 0.30, 'dfs': 0.05},    # $0.35 / site / month (LINK_BUILDER_SPEC)
+    # R3-P6 (2026-12-11, items 6 and 8): at most two Claude Sonnet calls a website a month (the data report ~$0.08, the free tool plan ~$0.09) and
+    # at most three DataForSEO Backlinks reads of 20 rows (~$0.0206 each, $0.062 cap); a week with nothing due spends nothing
+    'link_assets':     {'ai': 0.17, 'dfs': 0.062},
     # B6-7 (2026-10-15, benchmark area 6): Monitor_Ledger_Row multiplies this by the number of PLAN ITEMS, and the Rank Tracker's
     # plan emits one item per keyword check - so $0.15 reserved $0.15 a CHECK and a ten-check week held $1.50 of the day's budget
     # for $0.15 of work. It is the measured per-check price now (depth 50, $0.015), so the reservation is what the run will spend,
@@ -1462,8 +1506,8 @@ SITE_PURGE = [
     (MONITORS_TABLE, _PD), (AI_PROMPTS_TABLE, _PD), (AI_ANSWERS_TABLE, _PD), (AI_VIS_TABLE, _PD), (AI_DAILY_TABLE, _PD), (AI_IMPORTS_TABLE, _PD),
     (AI_PAGES_TABLE, _PD), (AI_TARGETS_TABLE, _PD), (AI_GROWTH_TABLE, _PD),
     (AI_RANK_RUNS_TABLE, _PD), (AI_RANK_QUESTIONS_TABLE, _PD), (AI_RANK_ACTIONS_TABLE, _PD), (AI_RANK_SOURCES_TABLE, _PD),
-    (BL_SNAP_TABLE, _PD), (PROSPECT_TABLE, _PD), (LINKS_TABLE, _PD), (LINK_OUTREACH_TABLE, _PD), (LISTINGS_TABLE, _PD), (LINK_IMPACT_TABLE, _PD),
-    (LINK_GRAPH_TABLE, _PD), (LINK_IMPORTS_TABLE, _PD),
+    (BL_SNAP_TABLE, _PD), (PROSPECT_TABLE, _PD), (LINKS_TABLE, _PD), (LINK_OUTREACH_TABLE, _PD), (LISTINGS_TABLE, _PD), (LINK_IMPACT_TABLE, _PD), (BL_SCORECARD_TABLE, _PD),
+    (LINK_GRAPH_TABLE, _PD), (LINK_IMPORTS_TABLE, _PD), (DATA_REPORTS_TABLE, _PD),
     (AUDITS_TABLE, _PD), (AUDIT_FINDINGS_TABLE, _PD), (PAGE_WATCH_TABLE, _PD),
     (INDEX_PAGES_TABLE, _PD), (INDEX_HISTORY_TABLE, [('site_id', 'id')]), (INDEX_RUNS_TABLE, _PD), (UPDATE_IMPACT_TABLE, _PD),
     (CACHE_TABLE, [('site_id', 'id'), ('site_id', 'domain')]),              # the website's own keys (site id) and its publish / keyword idempotency keys (domain)

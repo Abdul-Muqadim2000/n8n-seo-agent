@@ -20,6 +20,7 @@ for (const p of plans) {
   add(p, 'hn', 'https://hn.algolia.com/api/v1/search?restrictSearchableAttributes=url&tags=story&hitsPerPage=100&query=' + enc(p.domain));
   add(p, 'searx_mention', 'http://searxng:8080/search?format=json&q=' + enc('"' + p.brand_query + '" -site:' + p.domain));
   if (p.brand_query !== p.domain) add(p, 'searx_mention', 'http://searxng:8080/search?format=json&q=' + enc('"' + p.domain + '" -site:' + p.domain));
+  for (const q of (p.owner_queries || []).slice(0, 2)) add(p, 'searx_mention', 'http://searxng:8080/search?format=json&q=' + enc(q), { owner: true });   // R3-P2 (item 3): the owner's own name with the business / a topic (free)
   for (const t of (p.topics || []).slice(0, 2)) add(p, 'searx_list', 'http://searxng:8080/search?format=json&q=' + enc('best ' + t + (p.country_name && !t.includes(p.country_name.toLowerCase()) ? ' ' + p.country_name : '')), { topic: t });
 }
 return out.length ? out : [{ json: { skip: true } }];

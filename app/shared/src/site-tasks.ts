@@ -34,6 +34,7 @@ import { clientText } from './client-copy';
 import { aiClaimEndText, aiClaimStatus, type AiClaim, type AiClaimEnd, type AiClaimPhase } from './ai-claims';
 import { duplicateStepGuide, duplicateStepWords, SEARCH_DUPLICATE_KINDS, type SearchDuplicateKind } from './search-duplicates';
 import { planRefusal, redirectPlan, type RedirectAdvice, type RedirectPlan } from './redirect-plan';
+import { BL_INTERNAL_LINKS_MAX, BL_INTERNAL_PAGES_MAX, backlinkedCountText, blInternalPageLabel, blInternalPath, blInternalTaskKey, type BacklinkedPagesReading } from './bl-internal';
 
 /** `index_links` (wave 2, DESIGN_WAVE2 §3.2): the one step `indexing:links`, pages that need a link from another page of the website */
 /** AIR (2026-11-06, docs/ai-ranking-2026-11-05/DESIGN.md §6.7): `ai_rank` = a step the AI-ranking plan needs from the client on their website or
@@ -41,8 +42,10 @@ import { planRefusal, redirectPlan, type RedirectAdvice, type RedirectPlan } fro
  *  Both appended (never renamed): an app build from before them ignores rows of these kinds (deriveSiteTasks lists only the kinds it drafts). */
 /** CR1201-CLAIM (2026-12-01): `ai_claim` = an AI answer says something about the business that differs from its facts, and the words that make
  *  it wrong ("18+ years") may still be on the client's own pages (`ai_claim:<words>`; ai-claims.ts). Appended: an older build ignores it. */
-export type SiteTaskKind = 'indexnow' | 'ai_crawlers' | 'redirect' | 'indexing' | 'index_links' | 'index_merge' | 'ai_rank' | 'ai_export' | 'ai_claim';
-export const SITE_TASK_KINDS: readonly SiteTaskKind[] = ['indexnow', 'ai_crawlers', 'redirect', 'indexing', 'index_links', 'index_merge', 'ai_rank', 'ai_export', 'ai_claim'];
+/** R3-P3 (backlinks spec item 1): `bl_internal` = add links from a page other websites link to, to the pages that sell
+ *  (`bl_internal:<path>`; bl-internal.ts). Appended: an older build ignores it. */
+export type SiteTaskKind = 'indexnow' | 'ai_crawlers' | 'redirect' | 'indexing' | 'index_links' | 'index_merge' | 'ai_rank' | 'ai_export' | 'ai_claim' | 'bl_internal';
+export const SITE_TASK_KINDS: readonly SiteTaskKind[] = ['indexnow', 'ai_crawlers', 'redirect', 'indexing', 'index_links', 'index_merge', 'ai_rank', 'ai_export', 'ai_claim', 'bl_internal'];
 /** AIR: at most this many new AI-ranking steps a week (owner default 2026-11-06) and this many open at once per website */
 export const AI_RANK_STEPS_NEW_PER_WEEK = 3;
 export const AI_RANK_STEPS_OPEN_MAX = 8;
@@ -136,7 +139,7 @@ export interface SiteTaskInputs {
   access: { checkedAt: string; bots: { bot: string; owner: string; group: 'answer' | 'training'; allowed: boolean; rule: string; blockedPaths: string[] }[] } | null;
   /** the latest FULL backlink report's broken pages that other sites link to (the weekly light watch does not look for broken pages,
    *  so its silence says nothing; the server passes only a full report) */
-  reclaim: { receivedAt: string; items: { brokenUrl: string; redirectTo: string; links: number; domains: string[] }[] } | null;
+  reclaim: { receivedAt: string; items: { brokenUrl: string; redirectTo: string; links: number; domains: string[]; /** R3-5: what the address answered (absent: 404) */ status?: number | null }[] } | null;
   /** Index coverage (2026-10-29): the engine's daily index check, its pages grouped by the cause only the client can fix (absent or null:
    *  the check has not run for this website, or could not be read; a step already stored keeps its last state then) */
   indexing?: {
@@ -170,6 +173,9 @@ export interface SiteTaskInputs {
    *  the engine closed and why (perception.closed); `listed`: the step keys of every claim the reading lists (a listed claim our judge drops
    *  ends as 'facts'). Absent or null: not read (a stored step keeps its state). */
   aiClaims?: { checkedAt: string; claims: AiClaim[]; ended: Record<string, AiClaimEnd>; listed: string[] } | null;
+  /** R3-P3 (item 1): the Backlink Monitor's newest reading of the pages other websites link to, with the links to add from them (absent or
+   *  null: not read; a stored step keeps its state) */
+  blInternal?: BacklinkedPagesReading | null;
 }
 
 /** One stored row (services/siteTasks.ts), in the shape this rule reads. */
@@ -398,14 +404,21 @@ function mergeDraft(m: SiteTaskInputs['merges'], stored: StoredSiteTask | undefi
  * TR28-F H17: the one redirect plan of the website's steps (`redirect-plan.ts`): the merge step's pairs (as read, or as stored), then the
  * broken-page steps, against the redirects the website serves (Index coverage's readings and the merge pairs our daily check found done).
  */
-export function siteRedirectPlan(inputs: Pick<SiteTaskInputs, 'merges' | 'reclaim' | 'served'>, stored: readonly StoredSiteTask[]): RedirectPlan {
+export function siteRedirectPlan(inputs: Pick<SiteTaskInputs, 'merges' | 'reclaim' | 'served'>, stored: readonly StoredSiteTask[], extra: readonly RedirectAdvice[] = []): RedirectPlan {
   const st = stored.find((x) => x.key === INDEXING_MERGE_KEY);
   const fresh = inputs.merges?.pairs?.length ? inputs.merges.pairs : Array.isArray(st?.payload?.pairs) ? (st!.payload.pairs as Record<string, unknown>[]) : [];
   const advice: RedirectAdvice[] = [
     ...fresh.map((x) => ({ from: str(x.from), to: str(x.to), source: 'merge' as const })),
     ...(inputs.reclaim?.items ?? []).map((x) => ({ from: x.brokenUrl, to: x.redirectTo, source: 'reclaim' as const })),
+    // review of backlinks round 3 (R3-5): the Link Builder's Wayback addresses join the SAME plan ("Redirects to add" reads it). Their source
+    // is the last authority, so they never change what the plan decides for the merge step or the broken-page steps.
+    ...extra,
   ];
-  return redirectPlan(advice, [...(inputs.served ?? []), ...mergedPairsOf(st)]);
+  return redirectPlan(advice, siteServedRedirects(inputs, stored));
+}
+/** R3-5: the redirects the website serves today as the plan reads them (Index coverage's readings, and the merge pairs our check found done) */
+export function siteServedRedirects(inputs: Pick<SiteTaskInputs, 'served'>, stored: readonly StoredSiteTask[]): { from: string; to: string }[] {
+  return [...(inputs.served ?? []), ...mergedPairsOf(stored.find((x) => x.key === INDEXING_MERGE_KEY))];
 }
 /** One pair of the merge step. CR23 (client report 2026-11-23): `why` / `keyword` / `also` from searchDuplicatesOf (absent on a step stored
  *  before, which keeps its old words). */
@@ -694,6 +707,58 @@ function linksDraft(l: IndexingLinksReading | null | undefined, st: StoredSiteTa
   return { key, kind: 'index_links', engine, payload: { pairs, total: Math.max(total, pairs.length) } };
 }
 
+/** R3-P3: a pair of a backlinked page's step (the page to add the link on, the page to link to, the link text and the sentence). */
+export interface BlInternalPair {
+  source: string;
+  target: string;
+  anchor: string;
+  sentence: string;
+  since: string;
+}
+export function blInternalPairsOf(p: Record<string, unknown> | null | undefined): BlInternalPair[] {
+  return (Array.isArray(p?.pairs) ? (p!.pairs as Record<string, unknown>[]) : [])
+    .map((x) => ({ source: str(x?.source), target: str(x?.target), anchor: str(x?.anchor), sentence: str(x?.sentence), since: str(x?.since) }))
+    .filter((x) => /^https?:\/\//i.test(x.target) && /^https?:\/\//i.test(x.source))
+    .slice(0, BL_INTERNAL_LINKS_MAX);
+}
+const BL_INTERNAL_NOT_NEEDED = 'The latest backlink check no longer lists this page among the pages other websites link to, so this step is not needed any more.';
+
+/**
+ * R3-P3 (backlinks spec item 1): one step per page other websites link to (`bl_internal:<path>`, at most 3 new), asking for links from it to
+ * the pages that sell. The rules:
+ * - Our own check opens the page and looks for the links (the same check as the links step); one of them is enough to tick it off.
+ * - The links are kept as they were first listed, so the list does not change under the client; the counts follow the newest reading.
+ * - The engine never says a link is there. A stored step the newest reading no longer lists (made after the step) closes as not needed,
+ *   unless our check already found it done.
+ */
+function blInternalDrafts(r: SiteTaskInputs['blInternal'], stored: StoredSiteTask[]): Draft[] {
+  const mine = stored.filter((s) => s.kind === 'bl_internal');
+  const byKey = new Map(mine.map((s) => [s.key, s]));
+  const out: Draft[] = [];
+  const listed = new Set<string>();
+  let fresh = 0;
+  for (const p of r?.pages ?? []) {
+    if (!p.links.length) continue;
+    const key = blInternalTaskKey(p.url);
+    if (listed.has(key)) continue;
+    const st = byKey.get(key);
+    if (!st && fresh >= BL_INTERNAL_PAGES_MAX) continue;
+    if (!st) fresh++;
+    listed.add(key);
+    const kept = blInternalPairsOf(st?.payload);
+    const pairs: BlInternalPair[] = kept.length
+      ? kept
+      : p.links.slice(0, BL_INTERNAL_LINKS_MAX).map((l) => ({ source: p.url, target: l.target, anchor: l.anchor, sentence: l.sentence, since: r!.at }));
+    out.push({ key, kind: 'bl_internal', engine: null, payload: { source: p.url, path: blInternalPath(p.url), title: p.title, domains: p.domains, dofollow: p.dofollow, pairs } });
+  }
+  for (const s of mine.filter((s) => !listed.has(s.key))) {
+    const doneByUs = !!s.doneAt || !!s.lastCheck?.ok;
+    const later = !!r && !!r.at && r.at > s.createdAt && !doneByUs;
+    out.push({ key: s.key, kind: 'bl_internal', engine: later ? { at: r!.at, ok: true, by: 'weekly', notNeeded: true, message: BL_INTERNAL_NOT_NEEDED } : null, payload: s.payload });
+  }
+  return out;
+}
+
 const isSitemapStep = (p: Record<string, unknown>) => str(p.cause) === 'sitemap';
 /** wave 3 (§3.3): the sitemap dates step (`indexing:sitemap_dates`), a site-level step that names no cause of a page */
 const isSitemapDatesStep = (p: Record<string, unknown>) => str(p.cause) === 'sitemap_dates';
@@ -769,6 +834,11 @@ function doneDetail(d: Draft, domain: string): string {
       return "This month's AI reports are uploaded. The AI visibility page reads them beside our own checks.";
     case 'ai_claim':
       return str(p.gone) ? aiClaimEndText({ engines: strs(p.engines) }, str(p.gone) as AiClaimEnd) : 'Your website no longer says it. AI answers change after the assistants read your site again.';
+    case 'bl_internal': {
+      const n = Number(p.domains) || 0;
+      const label = blInternalPageLabel(str(p.path) || pathOfUrl(str(p.source)));
+      return `${label.charAt(0).toUpperCase()}${label.slice(1)} links to the pages that sell in its text, so the value from the ${n === 1 ? 'website' : `${n} websites`} linking to it reaches them too. Our daily check keeps reading it.`;
+    }
     default: {
       const never: never = d.kind;
       return String(never);
@@ -796,6 +866,8 @@ function present(d: Draft, domain: string): Pick<SiteTask, 'title' | 'detail' | 
       return presentAiExport(d.payload);
     case 'ai_claim':
       return presentAiClaim(d.key, d.payload);
+    case 'bl_internal':
+      return presentBlInternal(d.payload);
     default: {
       const never: never = d.kind;
       throw new Error(`Unknown step kind ${String(never)}`);
@@ -881,6 +953,25 @@ function presentLinks(p: Record<string, unknown>): Pick<SiteTask, 'title' | 'det
     values: pairs.map((x) => ({ label: `On ${indexPath(x.source)}, add a link to`, value: x.target })),
     guide: 'index-add-internal-links',
     guideVars: { pageUrl: pairs[0]?.target ?? '', sourceUrl: pairs[0]?.source ?? '' },
+  };
+}
+
+function presentBlInternal(p: Record<string, unknown>): Pick<SiteTask, 'title' | 'detail' | 'values' | 'guide' | 'guideVars'> {
+  const pairs = blInternalPairsOf(p);
+  const path = blInternalPageLabel(str(p.path) || pathOfUrl(str(p.source)));
+  const count = backlinkedCountText({ domains: Number(p.domains) || 0, dofollow: Number(p.dofollow) || 0 });
+  return {
+    title: `Add links from ${path} to the pages that sell`,
+    detail:
+      `${count}. A link from this page to your service pages passes some of that value on to them and helps visitors find what you sell. ` +
+      `Add ${pairs.length === 1 ? 'the link below' : 'the links below'} in the text of ${path}, with the link text we suggest and a short sentence around it. A link in the menu, the header or the footer does not count. ` +
+      'We open the page and tick this step off once at least one of them is there.',
+    values: pairs.flatMap((x) => [
+      { label: `Link "${x.anchor}" to`, value: x.target },
+      { label: 'A sentence to add', value: x.sentence },
+    ]),
+    guide: 'index-add-internal-links',
+    guideVars: { pageUrl: pairs[0]?.target ?? '', sourceUrl: str(p.source) },
   };
 }
 
@@ -1040,6 +1131,7 @@ export function deriveSiteTasks(inputs: SiteTaskInputs, stored: StoredSiteTask[]
     ...aiRankDrafts(inputs.aiRank, stored),
     aiExportDraft(inputs.aiExport, stored),
     ...aiClaimDrafts(inputs.aiClaims, stored),
+    ...blInternalDrafts(inputs.blInternal, stored),
   ].filter(
     (d): d is Draft => !!d,
   );
@@ -1127,6 +1219,9 @@ export function siteTaskPayload(inputs: SiteTaskInputs, stored: StoredSiteTask[]
     case 'ai_claim':
       d = aiClaimDrafts(inputs.aiClaims, stored).find((x) => x.key === key) ?? null;
       break;
+    case 'bl_internal':
+      d = blInternalDrafts(inputs.blInternal, stored).find((x) => x.key === key) ?? null;
+      break;
     default: {
       const never: never = kind;
       return never;
@@ -1145,6 +1240,7 @@ export function siteTaskKindOfKey(key: string): SiteTaskKind | null {
   if (/^ai_rank:L\d{2}:/.test(key)) return 'ai_rank';
   if (/^ai_export:\d{4}-\d{2}$/.test(key)) return 'ai_export';
   if (/^ai_claim:[a-z0-9-]+$/.test(key)) return 'ai_claim';
+  if (/^bl_internal:\//.test(key)) return 'bl_internal';
   if (indexingCauseOfKey(key) || key === INDEXING_SITEMAP_KEY || key === INDEXING_SITEMAP_DATES_KEY) return 'indexing';
   return null;
 }

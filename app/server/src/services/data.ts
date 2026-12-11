@@ -1,5 +1,6 @@
 import {
   clientText,   // CR17-H (F1): the client-copy guard
+  anchorLimitOf, parseAnchorMix, scorecardWeeks, type BacklinkScorecardRow,   // R3-P4 (item 10, contract 12)
   INDEXING_MERGE_KEY,
   effectiveSeverity,
   liveResolved,
@@ -75,6 +76,7 @@ import {
   type AuditRow,
   type BacklinkLink,
   type BacklinkSnapshot,
+  type BacklinkLinkAlert,
   type BacklinkSnapshotRow,
   type BacklinksData,
   type BacklinkRef,
@@ -188,7 +190,9 @@ import {
   engineAlertsOf,
   sinceReport,
 } from '@seo/shared';
-import { aiAnswerNamesYou, fixPlurals } from '@seo/shared';   // TR28-E (H10): one names-you rule
+import { aiAnswerNamesYou, backlinkPitchOf, backlinkedPagesOfSnapshots, fixPlurals } from '@seo/shared';   // TR28-E (H10): one names-you rule
+import { redirectsToAdd } from '@seo/shared';   // R3-P1 (item 2): the one "Redirects to add" list
+import { redirectPlanInputs } from './siteTasks';   // R3-5: the inputs of the one redirect plan
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { config } from '../config';
@@ -957,6 +961,8 @@ export function profileFromRow(r: ProfileRow | null | undefined): ProfileFields 
     serviceAreas: splitList(r.service_areas),
     mapUrl: s(r.map_url),
     logoUrl: s(r.logo_url),
+    tagline: s(r.tagline).slice(0, 80),   // R3-P5 (item 11): brand profile texts, written by the app on the same row
+    description: s(r.description).slice(0, 300),
     // G31: the stored style guide. The variant is stored as free text by the engine, so anything else reads as "follow your market".
     style: {
       // H2 (2026-10-27): a brand stored as "Nova& (legal name: Novaand systems LLC)" is read as the brand and the legal name
@@ -1956,6 +1962,8 @@ const toLink = (l: P): BacklinkLink => ({
   firstSeen: s(l.first_seen),
   lastSeen: s(l.last_seen),
   title: s(l.title),
+  // R3-P4 (contract 11): the rel our check read when the engine wrote it ('' = not read); an index row: from its dofollow flag
+  rel: l.rel != null ? s(l.rel) : l.dofollow == null ? '' : b(l.dofollow) ? 'follow' : 'nofollow',
 });
 
 const toSnapshot = (r: BacklinkSnapshotRow, cs: CreditSettings): BacklinkSnapshot => ({
@@ -1978,7 +1986,11 @@ const toSnapshot = (r: BacklinkSnapshotRow, cs: CreditSettings): BacklinkSnapsho
   atRisk: nn(r.at_risk),
   confirmedLost: nn(r.confirmed_lost),
   referralVisits: nn(r.referral_visits),
+  realDomains: r.real_domains == null || (r.real_domains as unknown) === '' ? null : n(r.real_domains),   // BL-C: null on checks before 2026-12-10
 });
+
+/** BL-C (2026-12-10): one link alert of the weekly check of the won and best links (engine Parse Backlinks `link_alerts`). */
+const toLinkAlert = (a: P): BacklinkLinkAlert => ({ domain: s(a.domain), url: s(a.url), change: s(a.change), level: s(a.level) || 'medium', won: b(a.won), text: s(a.text) });
 
 const toRef = (r: BacklinkRow): BacklinkRef => ({
   refDomain: s(r.ref_domain),
@@ -2034,9 +2046,12 @@ const toCoverage = (c: P | null): BacklinkCoverage | null => {
     verified: n(c.verified),
     checkedNow: n(c.checked_now),
     blocked: n(c.blocked),
+    realDomains: nn(c.real_domains),
+    rawDomains: nn(c.raw_domains),
+    unverified: nn(c.unverified),
     status: st
       ? {
-          bing: { enabled: b(sub('bing').enabled), connected: b(sub('bing').connected), inAccount: sub('bing').in_account == null ? null : b(sub('bing').in_account), error: s(sub('bing').error), pages: n(sub('bing').pages), links: n(sub('bing').links) },
+          bing: { enabled: b(sub('bing').enabled), connected: b(sub('bing').connected), inAccount: sub('bing').in_account == null ? null : b(sub('bing').in_account), error: s(sub('bing').error), pages: n(sub('bing').pages), links: n(sub('bing').links), ...(b(sub('bing').auth_failed) ? { authFailed: true } : {}) },
           gsc: { rows: n(sub('gsc').rows), domains: n(sub('gsc').domains), uploadedAt: s(sub('gsc').uploaded_at) },
           ga4: { connected: b(sub('ga4').connected), error: s(sub('ga4').error), property: s(sub('ga4').property), sources: n(sub('ga4').sources), visits: n(sub('ga4').visits), excluded: arr<string>(sub('ga4').excluded).map(String) },
           cc: { release: s(sub('cc').release), links: n(sub('cc').links), checkedAt: s(sub('cc').checked_at) },
@@ -2064,6 +2079,8 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
     siteRows<MonitorsRow>('monitors', d, { max: 5 }).catch(() => [] as MonitorsRow[]),
     kiCompetitorRows(d),
   ]);
+  // R3-P4 (contract 12): the weekly scorecard, last 8 weeks (a failed read: no strip, never zeros)
+  const scoreRows = await siteRows<BacklinkScorecardRow>('backlinkScorecard', d, { sortBy: 'week:desc', max: 20 }).catch(() => [] as BacklinkScorecardRow[]);
   // CR17-F: a prospect retired with its AI question is kept for the record, never offered
   const prospects = prospectsAll.filter((p) => !isRetiredProspect(p));
   const blCtx = competitorSiteOf(site, Array.isArray(blMons) ? blMons[0] : undefined, kiComps);
@@ -2094,6 +2111,7 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
             ? {
                 kinds: Object.fromEntries(Object.entries((anchors.kinds ?? {}) as P).map(([k, v]) => [k, n(v)])),
                 top: arr(anchors.top).map((a) => ({ anchor: s(a.anchor), referringDomains: n(a.referring_domains), backlinks: n(a.backlinks), kind: s(a.kind), ...(a.farm === true ? { farm: true } : {}) })),   // TR28-G M32: the engine marks link-farm anchors
+                mix: parseAnchorMix(anchors.mix),   // R3-P4 (item 10): the live links' mix in five groups, per keyword shares
               }
             : null,
           pages: arr(safeJson(last.pages_json, [])).map((x) => ({ url: s(x.url), referringDomains: n(x.referring_domains), backlinks: n(x.backlinks), status: nn(x.status) })),
@@ -2101,9 +2119,13 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
           relChanged: arr(values.rel_changed).map((r) => ({ refDomain: s(r.ref_domain), url: s(r.url), rel: s(r.rel), was: s(r.was) })),
           compNew: arr(values.comp_new).map((c) => ({ domain: s(c.domain), competitor: s(c.competitor), url: s(c.url), firstSeen: s(c.first_seen), domainRank: n(c.domain_rank), title: s(c.title) })),
           lists: arr(values.lists).map((l) => ({ domain: s(l.domain), url: s(l.url), title: s(l.title), topic: s(l.topic), competitors: arr<string>(l.competitors).map(String), named: b(l.named), linked: b(l.linked) })),
+          linkAlerts: arr(safeJson(last.link_alerts_json, [])).map(toLinkAlert).filter((a) => a.domain && a.change),
+          internal: backlinkedPagesOfSnapshots(snaps),
         }
       : null,
     refs: refs.map(toRef).sort((a, c) => c.seoValue - a.seoValue || c.referralValue - a.referralValue),
+    scorecard: scorecardWeeks(scoreRows),
+    anchorLimit: anchorLimitOf(site.linkSettings?.anchorKeywordLimit),
     imports: [...latestAt].map(([source, at]) => ({ source, rows: imports.filter((r) => s(r.source) === source && s(r.imported_at) === at).length, importedAt: at })),
     bingShareWith: config.bing.shareWith,
     linkGraph: graphRow
@@ -2141,15 +2163,27 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
       }))
       .sort((a, c) => c.score - a.score || c.rank - a.rank),
     linkCounts: linkStatusCounts(linkRows),
+    // R3-P1 (item 2): one "Redirects to add" list: the backlink check's broken addresses of yours that sites link to, then the Link
+    // Builder's old addresses (Wayback) that now answer 404, each with its 301 rule
+    // review of round 3 (R3-5): read from the website's ONE redirect plan (siteRedirectPlan, TR28 H17: the Pipeline's merge step, the broken
+    // pages of the latest full backlink check, the redirects the website serves), the Wayback addresses added last
+    redirects: redirectsToAdd({ ...(await redirectPlanInputs(org, site).catch(() => ({ merges: null, reclaim: null, served: null, stored: [] }))),
+      wayback: outreach.filter((r) => s(r.type) === 'redirect').map((r) => ({ from: s(r.page_url), to: s(r.target_url), reason: s(r.target_reason) })) }),
     report: rp
       ? {
           receivedAt: report!.report.receivedAt,
-          alerts: arr(rp.alerts).map((a) => ({ level: s(a.level), text: s(a.text) })),
-          gap: arr(rp.gap).map((g) => ({ domain: s(g.domain), rank: n(g.rank), spam: n(g.spam), linksTo: arr<string>(g.links_to).map(String), backlinks: n(g.backlinks), source: s(g.source) || 'dfs', ccRank: nn(g.cc_rank) })),
+          // BL-C: a link alert keeps the site, the page and the change
+          alerts: arr(rp.alerts).map((a) => ({ level: s(a.level), text: s(a.text), ...(s(a.domain) && s(a.change) ? { domain: s(a.domain), url: s(a.url), change: s(a.change) } : {}) })),
+          // R3-P2 (item 5): the competitors each site links to, the page that links to one of them, why it will not be pitched, the pitch itself
+          gap: arr(rp.gap).map((g) => ({ domain: s(g.domain), rank: n(g.rank), spam: n(g.spam), linksTo: arr<string>(g.links_to).map(String), backlinks: n(g.backlinks), source: s(g.source) || 'dfs', ccRank: nn(g.cc_rank),
+            ...(s(g.page_url) ? { pageUrl: s(g.page_url) } : {}), refused: s(g.refused) || (b(g.off_topic) ? s(g.topic_reason) || 'Off topic for you.' : s(g.no_pitch)), pitch: backlinkPitchOf(linkRows, outreach, s(g.domain), 'gap') })),
+          ...(rp.gap_single != null ? { gapSingle: n(rp.gap_single) } : {}),
           spammy: arr(rp.spammy).map(toLink),
           disavowFileId: fileId('disavow'),
           prospectsCsvFileId: fileId('prospects'),
-          mentions: arr(rp.mentions).map((m) => ({ domain: s(m.domain), url: s(m.url), title: s(m.title), source: s(m.source), verified: b(m.verified), context: s(m.context) })),
+          // R3-P2 (item 3): who is named (the business or its owner), the pitch written for the mention or "Make a pitch"; removed pages listed apart
+          mentions: arr(rp.mentions).map((m) => ({ domain: s(m.domain), url: s(m.url), title: s(m.title), source: s(m.source), verified: b(m.verified), context: s(m.context), who: s(m.who) === 'owner' ? 'owner' as const : 'brand' as const, pitch: backlinkPitchOf(linkRows, outreach, s(m.domain), 'mention') })),
+          ...(Array.isArray(rp.mentions_removed) ? { mentionsRemoved: arr(rp.mentions_removed).map((x) => ({ domain: s(x.domain), url: s(x.url), why: s(x.why) })) } : {}),
           atRisk: arr(rp.at_risk).map((a) => ({ refDomain: s(a.ref_domain), url: s(a.url), verify: s(a.verify) })),
           reclaim: arr(rp.reclaim).map((r) => ({ brokenUrl: s(r.broken_url), status: nn(r.status), links: n(r.links), domains: arr<string>(r.domains).map(String), redirectTo: s(r.redirect_to) })),
           drEnabled: b(rp.dr_enabled),

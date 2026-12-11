@@ -2,8 +2,10 @@
 // server (sender, inbox poller) and the web app (what the page explains). Rules come from the research of 2026-10-10: low, steady volume
 // from the customer's own mailbox, 3 e-mails at most in one thread, stop on any reply, plain text, identity + postal address + a working
 // opt-out in every e-mail, consent where the law asks for it (Germany, Austria, Saudi Arabia, named people in the UAE).
+import type { LinkFunnel, LinkTodoItem } from './link-funnel';
 import type { DtRow } from './tables';
 import type { LinkState, LinkStatusCounts } from './link-status';
+import type { RedirectToAdd } from './lost-links';
 
 // ---- n8n Data Tables written by the Link Builder workflow (SEOagentLinkBld1) ----
 export interface LinkOutreachRow extends DtRow {
@@ -19,6 +21,8 @@ export interface ListingRow extends DtRow {
   site_id: string; domain: string; listing_id: string; name: string; category: string;
   /** linked | listed | missing | submitted | unknown (the platform blocks checks) | ignored */
   status: string; profile_url: string; rel: string; competitors: string; submit_url: string; priority: number | null; why: string; checked_at: string; submitted_at: string; note: string;
+  /** R3-P5 (item 11): when it was marked listed / first found linked, and the AI "Named" share (percent) before and 4+ weeks after */
+  listed_at?: string; linked_at?: string; named_before?: number | null; named_before_at?: string; named_after?: number | null; named_after_at?: string;
 }
 export interface LinkImpactRow extends DtRow {
   site_id: string; domain: string; ref_domain: string; from_url: string; target_url: string; t0: string; weeks: number | null; base_position: number | null; base_clicks: number | null;
@@ -30,13 +34,21 @@ export interface LinkImpactRow extends DtRow {
   kind?: string;
   /** G12: a page change says what changed, published | rewritten */
   change?: string;
+  /** R3-P4 (item 9): Search Console for the 28 days before and the 28 days from the day the link was first seen (empty on older rows) */
+  base_impressions?: number | null; impressions?: number | null; window_days?: number | null; other_changes?: number | null; page_lift?: number | null; control_lift?: number | null;
+  /** search_console (read on the two windows) | positions (no Search Console reading: the older position reading) */
+  basis?: string;
+  /** R3-P4 (contract 11): the rel our check read on the new link ('' = not read) */
+  rel?: string;
 }
 export const LINK_OUTREACH_TABLE_COLUMNS = ['site_id', 'domain', 'prospect_domain', 'type', 'status', 'score', 'fit', 'fit_reason', 'checks_json', 'page_url', 'page_title', 'evidence', 'contacts_json',
   'contact_email', 'contact_form_url', 'country', 'language', 'target_url', 'target_reason', 'anchor_hint', 'sequence_json', 'deadline', 'drafted_at', 'checked_at', 'request_id', 'anchor_text', 'reason_code'] as const;
 
 // ---- labels ----
 export const OPPORTUNITY_LABEL: Record<string, string> = { lost: 'Link to restore', mention: 'Mentions you without a link', list: 'List that leaves you out', comp_new: 'Just linked to a competitor', gap: 'Links to your competitors',
-  ai_source: 'Page AI assistants cite', resource: 'Resource page', broken: 'Dead link to replace', press: 'Journalist request', reclaim: 'Broken page of yours', manual: 'Added by you' };
+  ai_source: 'Page AI assistants cite', resource: 'Resource page', broken: 'Dead link to replace', press: 'Journalist request', reclaim: 'Broken page of yours', manual: 'Added by you',
+  // R3-P6 (contract 10): a pitch that offers the site's own data report (one number from it) or its free tool
+  data_report: 'Your data report', tool: 'Your free tool' };
 export const REPLY_CLASSES = ['says_linked', 'interested', 'question', 'wants_payment', 'link_swap', 'not_now', 'declined', 'unsubscribe', 'wrong_person', 'out_of_office', 'other'] as const;
 export type ReplyClass = (typeof REPLY_CLASSES)[number];
 export const REPLY_LABEL: Record<ReplyClass, string> = { says_linked: 'Says the link is live', interested: 'Interested', question: 'Has a question', wants_payment: 'Asks for payment', link_swap: 'Asks for a link swap',
@@ -68,6 +80,13 @@ export interface OutreachDraft {
   anchorText: string;
   /** CR17-E: the one link-building state (shared link-status.ts) and the verdict's code */
   state: LinkState; reasonCode: string;
+  /** BL-A (P2-2): why a pitch is held for an edit, one reason each (empty when it may go out); the missing name is left out when the
+   *  sending mailbox carries one (the app signs with it) */
+  held: string[];
+  /** R3-P5 (item 7): 'bluesky' when the answer is a reply the person copies and posts on Bluesky by hand (no e-mail in the request) */
+  replyBy?: 'bluesky' | '';
+  /** R3-P4 (contract 11): the rel of this site's link to us when our check has read it (a won link, a lost link), '' when not known */
+  rel?: string;
 }
 export interface OutreachMessageView { id: string; direction: 'out' | 'in'; step: number; kind: string; subject: string; body: string; from: string; to: string; at: string; error: string | null }
 export interface OutreachSequence {
@@ -104,8 +123,31 @@ export interface MailboxView {
 export interface SuppressionView { id: string; kind: 'email' | 'domain'; hint: string; reason: string; createdAt: string }
 export interface MailboxTestResult { ok: boolean; smtp: { ok: boolean; error: string }; imap: { ok: boolean; error: string }; dns: DnsCheck }
 export interface DnsCheck { spf: 'pass' | 'missing' | 'weak'; dmarc: 'pass' | 'missing' | 'none'; dkim: 'found' | 'unknown'; checkedAt: string; notes: string[] }
-export interface LinkSettings { mode: 'approve' | 'auto'; mailboxId: string | null; autoDailyMax: number }
-export const DEFAULT_LINK_SETTINGS: LinkSettings = { mode: 'approve', mailboxId: null, autoDailyMax: 5 };
+export interface LinkSettings { mode: 'approve' | 'auto'; mailboxId: string | null; autoDailyMax: number;
+  /** R3-P5 (item 7): the topic watch list for journalist requests ([] = from the website's services and market) */
+  pressTopics?: string[];
+  /** R3-P4 (item 10): the share of linking sites one exact keyword may have as its link text before the Backlinks page warns (percent, 1-50) */
+  anchorKeywordLimit: number }
+export const DEFAULT_LINK_SETTINGS: LinkSettings = { mode: 'approve', mailboxId: null, autoDailyMax: 5, anchorKeywordLimit: 10 };
+/** R3-P4 (item 9): one new link as the "What your new links did" panel reads it. The before / after figures are the 28 days before and the 28
+ *  days from the day the link was first seen (basis search_console); older rows and sites without Search Console have positions only. */
+export interface LinkImpactView {
+  refDomain: string; fromUrl: string; targetUrl: string; t0: string; weeks: number; basePosition: number | null; position: number | null; pageChange: number | null; controlChange: number | null; effect: number | null; verdict: string; note: string; keyword: string;
+  baseImpressions: number | null; impressions: number | null; baseClicks: number | null; clicks: number | null; windowDays: number; otherChanges: number; pageLift: number | null; controlLift: number | null;
+  basis: 'search_console' | 'positions' | '';
+  /** contract 11: the rel our check read on the link ('' = not read); the page shows relLabel() */
+  rel: string;
+}
+/** R3-P4 (item 9): the three before / after lines of a new link, in the client's words ("not yet" while the second 28 days run). */
+export function impactLines(r: Pick<LinkImpactView, 'baseImpressions' | 'impressions' | 'baseClicks' | 'clicks' | 'basePosition' | 'position' | 'basis' | 'windowDays'>): { label: string; before: string; after: string }[] {
+  const f = (v: number | null, d = 0) => (v == null ? '-' : d ? v.toFixed(d).replace(/\.0$/, '') : Math.round(v).toLocaleString('en-US'));
+  const sc = r.basis === 'search_console';
+  const full = sc && r.windowDays > 0;
+  const after = (v: number | null, d = 0) => (sc && !full ? 'not yet' : f(v, d));
+  const lines = [{ label: 'Position', before: f(r.basePosition || null, 1), after: after(r.position || null, 1) }];   // a position of 0 = the page had no impressions
+  if (sc) lines.unshift({ label: 'Impressions', before: f(r.baseImpressions), after: after(r.impressions) }, { label: 'Clicks', before: f(r.baseClicks), after: after(r.clicks) });
+  return lines;
+}
 export interface LinkBuildingKpis { wonMonth: number; wonAll: number; sentMonth: number; contactedDomains: number; replied: number; positive: number;
   /** B11-1: null until the sample reaches `OUTREACH_RATE_MIN`, the page shows `rates.*.note` instead of an invented percentage */
   replyRate: number | null; winRate: number | null; bounceRate: number | null;
@@ -114,9 +156,12 @@ export interface LinkBuildingKpis { wonMonth: number; wonAll: number; sentMonth:
   unsubscribes: number; medianDaysToLink: number | null; byType: { type: string; sent: number; replied: number; won: number }[] }
 export interface LinkBuildingData {
   settings: LinkSettings; mailboxes: MailboxView[]; drafts: OutreachDraft[]; sequences: OutreachSequence[]; kpis: LinkBuildingKpis;
-  listings: { id: string; name: string; category: string; status: string; profileUrl: string; rel: string; competitors: string[]; submitUrl: string; priority: number; why: string; checkedAt: string; submittedAt: string; note: string }[];
-  redirects: { from: string; to: string; reason: string }[];
-  impact: { refDomain: string; fromUrl: string; targetUrl: string; t0: string; weeks: number; basePosition: number | null; position: number | null; pageChange: number | null; controlChange: number | null; effect: number | null; verdict: string; note: string; keyword: string }[];
+  listings: { id: string; name: string; category: string; status: string; profileUrl: string; rel: string; competitors: string[]; submitUrl: string; priority: number; why: string; checkedAt: string; submittedAt: string; note: string;
+    /** R3-P5 (item 11) */ listedAt?: string; linkedAt?: string; namedBefore?: number | null; namedBeforeAt?: string; namedAfter?: number | null; namedAfterAt?: string }[];
+  /** R3-P5 (item 11 / rules): the texts to copy into brand profiles, held while the business profile disagrees with itself */
+  brandCopy?: import('./brand-links').BrandCopy;
+  redirects: RedirectToAdd[];
+  impact: LinkImpactView[];
   /** G12 (2026-10-13): the same control-group reading for a page that went live or was rewritten (never mixed into the link readings) */
   pageChanges: { targetUrl: string; change: string; t0: string; weeks: number; basePosition: number | null; position: number | null; pageChange: number | null; controlChange: number | null; effect: number | null; verdict: string; note: string; keyword: string }[];
   /** L7: the reply rate per subject style, or why it may not be read yet */
@@ -128,6 +173,10 @@ export interface LinkBuildingData {
   brand: string;
   /** CR17-E: first e-mails sent by hand this week and the weekly limit they count against (owner decision: the same limit as the app's sender) */
   manualWeek: { sent: number; limit: number };
+  /** BL-D: found -> live per opportunity type and in total, with the one reason it stops */
+  funnel: LinkFunnel;
+  /** BL-D: steps the client does on another site (no e-mail) */
+  todo: LinkTodoItem[];
 }
 
 // ---- L7: subject-line A/B (mirrors n8n/seo-agent/v5/code/_ab.js, the two must change together) ----

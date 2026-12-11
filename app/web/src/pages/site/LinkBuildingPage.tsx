@@ -23,6 +23,10 @@ import { InProgress, needsAnswer, Replies, sequenceGroups } from './_components/
 import { Impact, Listings, Redirects } from './_components/links/listings';
 import { LinkSettingsCard, RunDialog } from './_components/links/settings';
 import { jumpTo, typeLabel } from './_components/links/common';
+import { DoItYourself, Funnel } from './_components/links/funnel';
+import { ExpertRequests } from './_components/links/expert';
+import { PROFILE_FIRST } from '@seo/shared';
+import { LinkAssets } from './_components/links/assets';
 
 export default function LinkBuildingPage() {
   const { org, site, can } = useSitePage();
@@ -90,7 +94,7 @@ function HeroJump({ to, children }: { to: string; children: string }) {
 }
 
 function LinkBuilding({ d, onRun }: { d: LinkBuildingData; onRun?: () => void }) {
-  const { org, role, can } = useSitePage();
+  const { org, site, role, can } = useSitePage();
   const day = useCycleDay();
   const k = d.kpis;
   const counts = draftCounts(d);
@@ -166,6 +170,21 @@ function LinkBuilding({ d, onRun }: { d: LinkBuildingData; onRun?: () => void })
             {d.manualWeek.sent > 0 && ` First e-mails this week: ${d.manualWeek.sent} of ${d.manualWeek.limit}.`}
           </Callout>
         ))}
+
+      {d.brandCopy?.held && role !== 'viewer' && (
+        // R3-P5 (rules, narrowed): only what copies the business profile waits for it (brand texts, local listings, a pitch quoting the address)
+        <Callout
+          tone="warning"
+          title={PROFILE_FIRST}
+          action={
+            <ButtonLink size="sm" variant="secondary" to={paths.site(org.id, site.id, 'settings/profile')}>
+              Open the business profile
+            </ButtonLink>
+          }
+        >
+          {d.brandCopy.problems[0]} Until it agrees, no text is offered for your brand links, listings that show your address wait, and a pitch that shows your address or phone is held. Other pitches go on as usual.
+        </Callout>
+      )}
 
       <SummaryHero
         tone="blue"
@@ -252,11 +271,15 @@ function LinkBuilding({ d, onRun }: { d: LinkBuildingData; onRun?: () => void })
         )}
       </div>
 
+      <Funnel d={d} />
+      <ExpertRequests d={d} />
       <ReadyToSend d={d} onRun={onRun} />
       <InProgress d={d} />
       <Replies d={d} />
+      <DoItYourself d={d} />
+      <LinkAssets />
       <Listings d={d} />
-      <Redirects d={d} />
+      <Redirects items={d.redirects} />
       <Impact d={d} />
       <LinkSettingsCard d={d} onRun={onRun} />
     </Stagger>

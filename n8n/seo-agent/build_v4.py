@@ -3371,9 +3371,17 @@ log('A fix list a customer can act on (2026-10-12, FIX_PLAN G18-2, measured in A
 #       and `heavy`). release_stale_runs.py clears rows left over from before this deploy (--dry-run by default).
 # =============================================================================
 LK_SRC = _rd0('code/_link_kit.js').rstrip('\n'); OK_SRC = _rd0('code/_outreach_kit.js').rstrip('\n')
+# R2-E2 (2026-12-11, contract 5 MAIN-WORKFLOW SIZE): every copy of the link kit and the outreach kit INLINED INTO THE MAIN WORKFLOW leaves
+# out its whole-line // comments and blank lines (kit_inline.code_lines, the rule build_ki.py uses; lines inside a template literal or a
+# block comment and the /*__MARKERS__*/ are kept). The kit files keep every comment; the harness shim below and every other workflow
+# inline them as written. Harness R2M-1 parses both forms with acorn and requires the same syntax tree.
+import kit_inline as _kin
+LK_LEAN, OK_LEAN = _kin.code_lines(LK_SRC), _kin.code_lines(OK_SRC)
+assert LK_LEAN and OK_LEAN and len(LK_LEAN) < len(LK_SRC) and len(OK_LEAN) < len(OK_SRC), 'R2-E2: a kit could not be inlined without its comment lines'
+assert '/*__RIVALS__*/' in OK_LEAN, 'R2-E2: the lean outreach kit lost its /*__RIVALS__*/ marker'
 assert 'function noPitch' in OK_SRC and 'function gapTopic' in OK_SRC, 'the outreach kit has no gap gate (P34-4)'
 assert 'const LK = (() => {' not in code('Analyze Backlinks'), 'Analyze Backlinks: the link kit is already inlined'
-setcode('Analyze Backlinks', LK_SRC + '\n' + OK_SRC + '\n' + code('Analyze Backlinks'))
+setcode('Analyze Backlinks', LK_LEAN + '\n' + OK_LEAN + '\n' + code('Analyze Backlinks'))   # R2-E2: lean kits in main
 patch('Analyze Backlinks', """const gapItems = gapRes.tasks?.[0]?.result?.[0]?.items || [];
 const gap = gapItems.map(it => {
   const vals = Object.values(it.domain_intersection || {});
@@ -4648,7 +4656,7 @@ log('Two small lies from the re-rating ("Also seen", 2026-10-13): a ladder row s
 #     CONFIG.render_diff_pages (5) pages per audit; both carry the G1 retry rule.
 # =============================================================================
 import retry_lint as _rl54
-LK_SRC54 = _rd0('code/_link_kit.js').rstrip('\n')
+LK_SRC54 = LK_LEAN   # R2-E2: the main workflow's copy without comment lines (Render Diff, Client Render Plan / More, Collect Client Pages)
 
 # how many key pages are read twice (free; the cap travels with the run like every other limit)
 patch('Normalize Input', "  live_serp_checks: 16,\n",
@@ -5273,7 +5281,7 @@ def _r17_r29_checks():
         _check_ledger_order55(files55[wname55], wiring55); checked55 += 1
     # R32's companion (section 59): Page Watch joined the chain, so it is ten — the nine that spend plus the daily watch, which keeps a
     # $0 row so the guard and the day's reconciliation can see that it ran at all.
-    assert checked55 == 15, 'R17: ' + str(checked55) + ' workflows checked, expected 15 (the nine of R17, Page Watch, the Reply Reader since W3-F, the AI Repeat Pilot since W2-E2, the Page Finalize since H3, Index Coverage since 2026-10-29, and Keyword Intelligence since KI E2 2026-11-08)'
+    assert checked55 == 16, 'R17: ' + str(checked55) + ' workflows checked, expected 16 (the nine of R17, Page Watch, the Reply Reader since W3-F, the AI Repeat Pilot since W2-E2, the Page Finalize since H3, Index Coverage since 2026-10-29, and Keyword Intelligence since KI E2 2026-11-08, and Link Assets since R3-P6 2026-12-11)'
     hits55 = _secret_scan55([os.path.join(HERE0, 'workflows'), os.path.join(HERE0, 'harness', 'code_v4')])
     assert not hits55, 'R29: a secret reached the generated files:\n  ' + '\n  '.join(hits55)
     # R30 (2026-10-14): a shape scan only catches the secrets we thought of. The alert channel is checked positively as well — what is
@@ -6533,7 +6541,7 @@ def _b64_checks():
             'B-A7: ' + wname64 + ' does not write the retry state back: ' + str(wr64)
         out64[wname64] = {'guard': g64, 'retry': r64, 'writes': wr64, 'if_outputs': if64,
                           'refuse_values': sorted(ref64['columns']['value'].keys())}
-    assert len(out64) == 15, 'B-A7 / B-A9: ' + str(len(out64)) + ' workflows carry the gate and the sweep, expected 15 (the ten schedules, the Reply Reader since W3-F, the AI Repeat Pilot since W2-E2, the Page Finalize since H3, Index Coverage since 2026-10-29 and Keyword Intelligence since KI E2 2026-11-08)'
+    assert len(out64) == 16, 'B-A7 / B-A9: ' + str(len(out64)) + ' workflows carry the gate and the sweep, expected 16 (Link Assets since R3-P6 2026-12-11, the ten schedules, the Reply Reader since W3-F, the AI Repeat Pilot since W2-E2, the Page Finalize since H3, Index Coverage since 2026-10-29 and Keyword Intelligence since KI E2 2026-11-08)'
     json.dump({'monitors': out64, 'n_minutes': 30, 'k_attempts': 3, 'max_attempts': 10, 'per_sweep': 5,
                'error_handler': _ops64['retry'], 'columns': [c for c, _t in _OAC64],
                'page_watch_delivery': {'code': 'Watch Ops Delivery', 'save': 'Save Watch Ops Delivery'}},
@@ -6932,7 +6940,7 @@ assert [t['node'] for l in conns['Ladder Pool']['main'] for t in l] == ['Ladder 
 assert [t['node'] for l in conns['Ladder Clusters']['main'] for t in l] == ['Ladder Relevance Chunks'], 'B2-4: the clusters do not reach the relevance screen'
 # B2-5: the registrable-domain helper the competitor gate uses (R21), in the node that counts the SERP's owners
 if 'const LK = (() => {' not in code('Ladder Plan'):
-    patch('Ladder Plan', "const base = $('Parse Verdict').first().json;", LK_SRC + "\nconst base = $('Parse Verdict').first().json;")
+    patch('Ladder Plan', "const base = $('Parse Verdict').first().json;", LK_LEAN + "\nconst base = $('Parse Verdict').first().json;")
 assert 'const LK = (() => {' in code('Ladder Plan') and 'LK.regDomain(' in code('Ladder Plan'), 'B2-5: the registrable-domain helper is not in Ladder Plan'
 # the kits each new node needs, and no placeholder left behind
 for _n70, _needs70 in (('Ladder Cluster Requests', ('const KWI = (() => {', 'const RAD = (() => {', 'KWI.ladderChecks(')),
@@ -13648,7 +13656,7 @@ _specs179 = {
     'Fetch Refresh Sources': {'label': 'the sources a refreshed page cites'},
     'Render Key Pages': {'label': 'key pages after their scripts ran (audit render check)'},
 }
-_wiring179 = _rf179.apply(_wf179, _specs179)
+_wiring179 = _rf179.apply(_wf179, _specs179, lean_kits=True)   # R2-E2: the main workflow inlines the link kit without comment lines
 nodes.clear(); nodes.update({n['name']: n for n in _wf179['nodes']})
 for _n179 in _specs179:
     _h179 = nodes[_n179 + _rf179.SUFFIX]
@@ -14530,6 +14538,32 @@ assert "typeof DUP === 'object' && DUP && typeof DUP.targets === 'function'" in 
 assert 'const HOLD_OC = (MODEL && improving) ? SP.searchHolder(' in code('Originality Check') and 'SP.searchHolder = (o) =>' in code('Originality Check'), 'section 212: the last check does not ask the one holder rule (plan and hold would disagree again)'
 assert "page_action.source === 'search_page' ? 'search_page' : 'named'" in code('Own Coverage (Run)') and "PAC.search_page && String(PAC.existing_url" in code('Content Log Row'), 'section 212: the decided page does not travel to the run and the content log'
 log('One page decision before writing (LR28 E, section 212): SP.searchHolder (the pages the title rule finds and the page improved; the page Google shows most first, then indexed, then the ladder\'s page, titles only as a tie-break; a page another search owns is never one) is asked by the plan (SP.pageAction) and the last check (Originality Check): an improve run is held only by a page that holds the search more, a weaker page is advice, and a page that holds it more is improved at its own address (search_page, recorded on the content log)')
+
+# =============================================================================
+# 225. R3-P3 (backlinks round 3, 2026-12-11, owner spec item 1 "internal links to backlinked pages", the content engine's "same rule"): the
+#      "I published a page" check's "Add a link to the new page from" PREFERS the pages other websites link to. The Backlink Monitor ranks
+#      them (BL Internal Links: real, live, verified linking sites per page, home page and non-200 pages out) into seo_cache `bl_pages:<site_id>`;
+#      Load BL Pages (Published) reads that one row and Publish Check orders its related pages: the ladder's own pages first, then pages with
+#      linking sites (most first), then by relevance. Ordering only: the related pool is the same top 5 plus at most 3 more related pages that
+#      have linking sites; no page text changes. Harness: scenarios_r3_p3.js R3P3-4 (pin) and R3P3-5 (wiring, size).
+# =============================================================================
+_lp225 = pos('Load Pages (Published)')
+add_node('Load BL Pages (Published)', DT_TYPE, DT_VERSION, dt_get_where_params(CACHE_TABLE, 'key', 'eq',
+    "={{ 'bl_pages:site_' + String($('Normalize Input').first().json.domain || '').toLowerCase().trim().replace(/^https?:\\/\\//, '').replace(/^www\\./, '').replace(/[\\/?#].*$/, '').replace(/[^a-z0-9]+/g, '-') }}"),
+    [_lp225[0] + 110, _lp225[1] + 120], LOAD13)
+disconnect('Load Pages (Published)', 'Updated Address Plan')
+connect('Load Pages (Published)', 'Load BL Pages (Published)'); connect('Load BL Pages (Published)', 'Updated Address Plan')
+patch('Publish Check', """const link_from = LPF.candidates.filter(c => c.relevance > 0 && c.role !== 'call_to_action').slice(0, 5).map(c => ({ page: c.url, impressions: imprPC.get(c.path) || 0, related: true, ladder: ladderPC.has(c.path) }))
+  .sort((x, y) => (y.ladder ? 1 : 0) - (x.ladder ? 1 : 0));   // the ladder's own pages first, then the site's pages by relevance to this page
+""", """const blPC = (() => { try { const r = rowsOf('Load BL Pages (Published)').find(x => String(x.key || '') === 'bl_pages:' + site_id); return new Map(((r ? JSON.parse(String(r.value || '{}')) : {}).pages || []).map(p => [LP.pathOf(p.path || p.url), Number(p.domains) || 0])); } catch (e) { return new Map(); } })();   // R3-P3 (section 225): pages other websites link to
+const relPC = LPF.candidates.filter(c => c.relevance > 0 && c.role !== 'call_to_action');
+const link_from = [...relPC.slice(0, 5), ...relPC.slice(5, 8).filter(c => blPC.get(c.path) > 0)].map((c, i) => ({ page: c.url, impressions: imprPC.get(c.path) || 0, related: true, ladder: ladderPC.has(c.path), i, ...(blPC.get(c.path) > 0 ? { linked_sites: blPC.get(c.path), reason: 'Other websites link to this page (' + blPC.get(c.path) + '), so a link from it passes on the most value.' } : {}) }))
+  .sort((x, y) => (y.ladder ? 1 : 0) - (x.ladder ? 1 : 0) || (y.linked_sites || 0) - (x.linked_sites || 0) || x.i - y.i).slice(0, 5).map(({ i, ...x }) => x);   // the ladder's own pages first, then pages other websites link to, then by relevance
+""")
+assert code('Publish Check').count("rowsOf('Load BL Pages (Published)')") == 1 and '(y.linked_sites || 0) - (x.linked_sites || 0)' in code('Publish Check'), 'section 225: Publish Check does not prefer the pages other websites link to'
+assert [t['node'] for t in conns['Load Pages (Published)']['main'][0]] == ['Load BL Pages (Published)'] and [t['node'] for t in conns['Load BL Pages (Published)']['main'][0]] == ['Updated Address Plan'], 'section 225: Load BL Pages (Published) must sit between the page inventory and the old-address plan'
+assert 'const BLI = (() => {' not in ''.join(code(n) for n in nodes if nodes[n]['type'] == 'n8n-nodes-base.code'), 'section 225: the BLI kit must not reach the main workflow (its size budget)'
+log('The publish check prefers the pages other websites link to (R3-P3, section 225): Load BL Pages (Published) reads the Backlink Monitor\'s seo_cache row bl_pages:<site_id>; "Add a link to the new page from" lists the ladder\'s pages first, then related pages with linking sites, then by relevance (ordering only)')
 
 # =============================================================================
 # 9. WRITE
@@ -15504,7 +15538,7 @@ def _tr28d_checks():
     pr = open(os.path.join(HERE0, 'v5', 'prompts', 'answer_analyst.txt'), encoding='utf-8').read()
     assert 'services it does not list' not in pr and 'simply missing from the facts is unknown, never wrong' in pr, 'section 217: the Answer Analyst calls a service missing from the facts wrong'
     assert 'services: SM.services(site_model).slice(0, 30), business_facts:' in _rd0('code/AI_Plan.js'), 'section 217: the analyst sheet cuts the services at 20'
-    assert "p.services.slice(0, 30).join(', ')" in _rd0('code/LB_Writer_Input.js'), 'section 217: the outreach writer sees only the first 8 services'
+    assert "x.services.slice(0, 30).join(', ')" in _rd0('code/_lb_voice.js') and 'LBV.facts(p)' in _rd0('code/LB_Writer_Input.js'), 'section 217: the outreach writer sees only the first 8 services'   # BL-B: the facts live in _lb_voice.js (LBV)
     cq = code('Content QA')
     assert "const napClash = !!(phoneIso && PA.country_code" in cq and "...(napClash ? {} : { addressCountry:" in cq, 'section 217: the LocalBusiness schema prints a country its phone contradicts'
     _sz217 = os.path.getsize(os.path.join(HERE0, 'workflows', 'SEO_Agent_v4.json'))
@@ -15530,7 +15564,7 @@ _tr28k_checks()
 def _tr28g_checks():
     import json as _j220
     ok_src, lk_src = _rd0('code/_outreach_kit.js'), _rd0('code/_link_kit.js')
-    assert 'personNote, text, ent, attr,' in lk_src and 'cleanHref, webUrl, topicPhrase, brandIn, proseQuote, uniqContacts, RESOURCE_RE, isResourcePage };' in ok_src, 'section 220: the kits do not export the TR28-G rules'
+    assert 'personNote, text, ent, attr,' in lk_src and 'cleanHref, webUrl, topicPhrase, brandIn, proseQuote, uniqContacts, RESOURCE_RE, isResourcePage, ' in ok_src, 'section 220: the kits do not export the TR28-G rules'
     for f, needle in (('SEO_Agent_Link_Builder.json', 'OK.webUrl(href)'), ('SEO_Agent_Link_Builder.json', 'OK.proseQuote(s)'), ('SEO_Agent_Link_Builder.json', 'const clean = (t, n) => LK.ent(t)'),
                       ('SEO_Agent_Backlink_Monitor.json', 'OK.brandIn(v.context, brandNames, p.domain)')):
         assert needle in open(os.path.join(HERE0, 'workflows', f), encoding='utf-8').read().replace('\\"', '"'), 'section 220: ' + f + ' lacks ' + needle
@@ -15654,3 +15688,32 @@ def _cr1201cov_checks():
     assert all(v < 15_500_000 for v in _sz.values()), 'section 223: a workflow is too close to n8n\'s 16 MiB limit: ' + str(_sz)
     print('CR1201-COV (section 223): the owner chooses which topics the AI questions measure (pick / skip), covered = 2+ questions after the plan, the panel size that covers them; sizes ' + str(_sz))
 _cr1201cov_checks()
+# 224. MAIN-WORKFLOW HEADROOM (R2-E2, backlinks upgrade round 2, contract 5, 2026-12-11): the main workflow stood at 15,491,676 bytes against
+#      the 15,500,000 guard. Every copy of the link kit (17 nodes: Analyze Backlinks, Ladder Plan, Render Diff, the client-render nodes and the
+#      11 page-reader fallbacks) and of the outreach kit (Analyze Backlinks) inlined in it now leaves out its whole-line comments and blank
+#      lines (kit_inline.code_lines; the kit files and every other workflow keep them). The lints cut this form too (kit_inline.forms).
+#      Harness: scenarios_r2e2.js R2M-1 (same syntax tree by acorn, same keys, same answers, 150 KB+ under the guard).
+# =============================================================================
+def _r2e2_checks():
+    import json as _j224
+    wf = _j224.load(open(os.path.join(HERE0, 'workflows', 'SEO_Agent_v4.json'), encoding='utf-8')); wf = wf[0] if isinstance(wf, list) else wf
+    lk_raw, ok_raw = _rd0('code/_link_kit.js').rstrip('\n'), _rd0('code/_outreach_kit.js').rstrip('\n')
+    lk_lean, ok_lean = _kin.code_lines(lk_raw), _kin.code_lines(ok_raw)
+    assert lk_lean in _kin.forms(_rd0('code/_link_kit.js')) and ok_lean in _kin.forms(_rd0('code/_outreach_kit.js')), 'section 224: the lints would not recognise the lean kits'
+    lk_nodes = [n['name'] for n in wf['nodes'] if 'const LK = (() => {' in ((n.get('parameters') or {}).get('jsCode') or '')]
+    ok_nodes = [n['name'] for n in wf['nodes'] if 'const OK = (() => {' in ((n.get('parameters') or {}).get('jsCode') or '')]
+    js = {n['name']: ((n.get('parameters') or {}).get('jsCode') or '') for n in wf['nodes']}
+    assert len(lk_nodes) >= 17 and all(lk_lean in js[n] and lk_raw not in js[n] for n in lk_nodes), 'section 224: a main-workflow node inlines the link kit with its comments: ' + str([n for n in lk_nodes if lk_lean not in js[n] or lk_raw in js[n]])
+    assert ok_nodes and all(ok_lean in js[n] and ok_raw not in js[n] for n in ok_nodes), 'section 224: a main-workflow node inlines the outreach kit with its comments'
+    # R2-11 (round 2 review): the strip fails closed at build time. A slash after `)` / `]` / `}` / `++` / `--` followed on its line by a
+    # backtick, `${`, `/*` or `*/` could be a regular expression read as a division (or the reverse) and move the template state: refused.
+    for _t in ('if (ok) /`/.test(s);\nconst t = `a\n// in template\nb`;\nif (ok) /`/.test(s);', 'if (ok) /`/.test(s);\nconst t = `a\n// in template\nb`;', 'const a = (b) / 2 + `x`;\n// c', 'i++ / 2; const s = `x\n// y\n`;',
+               'const r = xs[0] /`/.test(s) ? 1 : 2;\n// c', 'const o = { a: 1 } / `${x}`;'):
+        assert _kin.code_lines(_t) is None, 'section 224: kit_inline guessed an ambiguous slash before a template / comment mark: ' + repr(_t)
+    assert _kin.code_lines('const a = (b) / 2;\n// c\nconst d = `e`;') == 'const a = (b) / 2;\nconst d = `e`;', 'section 224: kit_inline refused a plain division'
+    assert _kin.code_lines('const t = `a\n// kept\n`;\n// dropped\nconst r = /`/.test(t);') == 'const t = `a\n// kept\n`;\nconst r = /`/.test(t);', 'section 224: kit_inline lost a template line'
+    sz = os.path.getsize(os.path.join(HERE0, 'workflows', 'SEO_Agent_v4.json'))
+    assert sz < 15_500_000, 'section 224: the main workflow is too close to n8n\'s 16 MiB limit: ' + str(sz)
+    assert sz <= 15_350_000, 'section 224: contract 5 wants at least 150 KB of headroom under the guard: ' + str(sz)
+    print('R2-E2 (section 224): the main workflow inlines the link kit (%d nodes) and the outreach kit (%d) without comment lines; %d bytes, %d under the guard' % (len(lk_nodes), len(ok_nodes), sz, 15_500_000 - sz))
+_r2e2_checks()

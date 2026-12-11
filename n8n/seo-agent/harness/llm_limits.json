@@ -140,6 +140,40 @@
    "cost_think": "seen",
    "effort": "low",
    "head": 24000,
+   "kind": "data report page + press summary + pitch lines (JSON, figure ids only)",
+   "max": 128000,
+   "model": "claude-sonnet-5-5",
+   "node": "Claude \u2014 Data Report Writer",
+   "old": {
+    "max": 0,
+    "stream": false,
+    "think": null
+   },
+   "stream": true,
+   "think": 48000,
+   "workflow": "SEO_Agent_Link_Assets.json"
+  },
+  {
+   "cost_think": "seen",
+   "effort": "low",
+   "head": 24000,
+   "kind": "free tool outline + one single-file HTML calculator (JSON)",
+   "max": 128000,
+   "model": "claude-sonnet-5-5",
+   "node": "Claude \u2014 Tool Plan Writer",
+   "old": {
+    "max": 0,
+    "stream": false,
+    "think": null
+   },
+   "stream": true,
+   "think": 48000,
+   "workflow": "SEO_Agent_Link_Assets.json"
+  },
+  {
+   "cost_think": "seen",
+   "effort": "low",
+   "head": 24000,
    "kind": "outreach sequences (JSON, up to 10 x 3 e-mails)",
    "max": 128000,
    "model": "claude-sonnet-5-5",
@@ -447,6 +481,14 @@
   [
    "SEO_Agent_Keyword_Check.json",
    "Claude \u2014 Keyword Fit"
+  ],
+  [
+   "SEO_Agent_Link_Assets.json",
+   "Claude \u2014 Data Report Writer"
+  ],
+  [
+   "SEO_Agent_Link_Assets.json",
+   "Claude \u2014 Tool Plan Writer"
   ],
   [
    "SEO_Agent_Link_Builder.json",

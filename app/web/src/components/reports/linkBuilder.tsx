@@ -2,7 +2,7 @@
 // journalist requests (on Bluesky and from the digests in your own mailbox), podcast shows that take guests, the kinds of page that earn
 // links in your market, listings to add, redirects for old URLs that 404, and what won links did. The work happens on the Link building page.
 import { ArrowRight, BarChart3, ClipboardList, CornerDownRight, Handshake, Lightbulb, Mail, Mic } from 'lucide-react';
-import { OPPORTUNITY_LABEL, titleCase, type ReportDetail } from '@seo/shared';
+import { BRAND_LINKS_WHY, isBrandLink, OPPORTUNITY_LABEL, impactLines, titleCase, type ReportDetail } from '@seo/shared';
 import { useOrgCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
 import { Badge, StatusBadge, type Tone } from '@/components/ui/badge';
@@ -36,6 +36,9 @@ export function LinkBuilderReport({ report }: { report: ReportDetail }) {
   const s = obj(p.summary);
   const drafted = objs(p.drafted);
   const listings = objs(p.listings);
+  // R3-P5 (item 11): brand links (profiles people and AI assistants read) are their own group
+  const brandRows = listings.filter((l) => isBrandLink({ id: str(l.listing_id) || str(l.id), category: str(l.category) }));
+  const otherRows = listings.filter((l) => !brandRows.includes(l));
   const redirects = objs(p.redirects);
   const impact = objs(p.impact);
   const podcasts = objs(p.podcasts);   // L5
@@ -114,10 +117,10 @@ export function LinkBuilderReport({ report }: { report: ReportDetail }) {
 
       {ideas.length > 0 && (
         <Block
-          title="Assets that earn links in your market"
+          title={ideas.some((i) => i.proven !== false) ? 'Assets that earn links in your market' : 'Page ideas to earn links'}
           icon={<Lightbulb />}
-          description="The kinds of page your competitors have earned links with, with the pages that prove it"
-          info="Read from the pages of your competitors that have the most websites linking to them. Making one of these is real work, and no asset is a promise of links. It is the best-evidenced bet in your market."
+          description="Page ideas for earning links; the ones your competitors have earned links with come with the pages that prove it"
+          info={ideas.some((i) => i.proven !== false) ? 'Read from the pages of your competitors that have the most websites linking to them. Making one of these is real work, and no asset is a promise of links. It is the best-evidenced bet in your market.' : 'Proposed from your own services. No competitor page has shown that these earn links, so treat them as ideas to try, not proven bets. Making one is real work, and no asset is a promise of links.'}
           flush
         >
           <ul className="divide-y divide-line text-[13px]">
@@ -125,9 +128,10 @@ export function LinkBuilderReport({ report }: { report: ReportDetail }) {
               <li key={i} className="flex flex-col gap-1 px-5 py-2.5">
                 <span className="font-medium text-ink">{str(it.idea)}</span>
                 <span className="text-ink-3">{str(it.how)}</span>
+                {it.proven === false && <span className="text-xs font-medium text-ink-3">Not yet proven in your market</span>}
                 <span className="text-xs text-ink-3">{str(it.basis)}</span>
                 <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                  {objs(it.examples).map((x, j) => (
+                  {it.proven !== false && objs(it.examples).map((x, j) => (
                     <span key={j} className="flex min-w-0 items-center gap-1">
                       <ExternalLink href={str(x.url)}>{str(x.title) ? str(x.title).slice(0, 60) : shortUrl(str(x.url))}</ExternalLink>
                       <span className="tabular text-ink-3">{num(x.rds) ?? 0}</span>
@@ -140,10 +144,29 @@ export function LinkBuilderReport({ report }: { report: ReportDetail }) {
         </Block>
       )}
 
-      {listings.length > 0 && (
-        <Block title="Links you can add yourself" icon={<ClipboardList />} description="Directories and platforms worth being on; we check every week whether your listing is live" flush>
+      {str(p.profile_step) && (
+        <Callout tone="warning" title="Fix your business profile first">
+          {str(p.profile_step)}
+        </Callout>
+      )}
+
+      {brandRows.length > 0 && (
+        <Block title="Brand links" icon={<ClipboardList />} description={BRAND_LINKS_WHY} flush>
           <ul className="divide-y divide-line text-[13px]">
-            {listings.slice(0, 25).map((l, i) => (
+            {brandRows.slice(0, 25).map((l, i) => (
+              <li key={i} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
+                <span className="text-ink">{str(l.name) || str(l.listing_id)}</span>
+                {tag(LISTING[str(l.status)] ?? { label: titleCase(str(l.status) || 'unknown'), tone: 'neutral' })}
+              </li>
+            ))}
+          </ul>
+        </Block>
+      )}
+
+      {otherRows.length > 0 && (
+        <Block title="Links you can add yourself" icon={<ClipboardList />} description="Directories and lists worth being on; we check every week whether your listing is live" flush>
+          <ul className="divide-y divide-line text-[13px]">
+            {otherRows.slice(0, 25).map((l, i) => (
               <li key={i} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5">
                 <span className="text-ink">{str(l.name) || str(l.listing_id)}</span>
                 {tag(LISTING[str(l.status)] ?? { label: titleCase(str(l.status) || 'unknown'), tone: 'neutral' })}
@@ -172,7 +195,7 @@ export function LinkBuilderReport({ report }: { report: ReportDetail }) {
           title="What your links did"
           icon={<BarChart3 />}
           description="The page each new link points to, against your pages without a new link (links that appeared since we started watching, whoever placed them)"
-          info="We say &quot;likely helped&quot;, never &quot;caused&quot;: the page's position is compared with your other pages over the same weeks, so site-wide swings cancel out."
+          info="Impressions, clicks and position of the page in the 28 days before the link and the 28 days after, against your other pages. We say &quot;likely helped&quot; only when impressions rose and nothing else changed on the page; never &quot;caused&quot;."
           flush
         >
           <ul className="divide-y divide-line text-[13px]">
@@ -180,6 +203,13 @@ export function LinkBuilderReport({ report }: { report: ReportDetail }) {
               <li key={i} className="flex flex-col gap-1 px-5 py-2.5 sm:flex-row sm:items-center sm:gap-3">
                 <span className="min-w-0 text-ink [overflow-wrap:anywhere]">
                   {str(r.ref_domain)} to {str(r.target_url) ? shortUrl(str(r.target_url)) : 'your page'}
+                  {str(r.basis) === 'search_console' && (
+                    <span className="block text-xs text-ink-3 tabular">
+                      {impactLines({ baseImpressions: num(r.base_impressions), impressions: num(r.impressions), baseClicks: num(r.base_clicks), clicks: num(r.clicks), basePosition: num(r.base_position), position: num(r.position), basis: 'search_console', windowDays: num(r.impressions) == null ? 0 : 28 })
+                        .map((x) => `${x.label} ${x.before} before, ${x.after} after`)
+                        .join(' · ')}
+                    </span>
+                  )}
                 </span>
                 <span className="flex shrink-0 items-center gap-2 sm:ml-auto">
                   <span className="text-xs text-ink-3">{num(r.weeks) ?? 0} weeks</span>

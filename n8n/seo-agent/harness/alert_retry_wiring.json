@@ -566,6 +566,62 @@
     "severity"
    ]
   },
+  "SEO Agent \u2014 Link Assets": {
+   "guard": {
+    "gate": "After Run Ledger (LA)",
+    "if": "Run Allowed? (LA)",
+    "kit": "RG",
+    "load": "Load Open Runs (LA)",
+    "notice": "Refusal Notice (LA)",
+    "post": "Post Refusal (LA)",
+    "post_max_tries": 3,
+    "refusal_path": [
+     "Post Refusal (LA)",
+     "Refusal Notice (LA)",
+     "Refuse Run Ledger (LA)",
+     "Tell Caller (LA)?"
+    ],
+    "refuse": "Refuse Run Ledger (LA)",
+    "tell": "Tell Caller (LA)?"
+   },
+   "if_outputs": [
+    [
+     "Any Assets?"
+    ],
+    [
+     "Refuse Run Ledger (LA)"
+    ]
+   ],
+   "refuse_values": [
+    "cost_basis",
+    "dfs_usd",
+    "estimated_usd",
+    "measured_usd",
+    "settled_at",
+    "settled_usd",
+    "status"
+   ],
+   "retry": {
+    "from": "Settle Run Ledger (LA)",
+    "gate": "Any Alert Retry (LA)?",
+    "load": "Load Open Alerts (LA)",
+    "plan": "Alert Retry Plan (LA)",
+    "post": "Post Alert Retry (LA)",
+    "result": "Alert Retry Result (LA)",
+    "save": "Save Alert Retry (LA)",
+    "table": "seo_ops_alerts"
+   },
+   "writes": [
+    "attempt_log",
+    "attempts",
+    "channels",
+    "delivered",
+    "last_attempt_at",
+    "next_attempt_at",
+    "notes",
+    "severity"
+   ]
+  },
   "SEO Agent \u2014 Link Builder": {
    "guard": {
     "gate": "After Run Ledger (LB)",
