@@ -57,6 +57,7 @@ def src(p):   # a Code node source with the shared snippets inlined
     s = s.replace('/*__PODCAST__*/', rd('code/_podcast.js').rstrip('\n'))   # L5: podcast guest opportunities (free directory, the show's own feed and site)
     s = s.replace('/*__AB__*/', rd('code/_ab.js').rstrip('\n'))   # L7: two subjects a batch, and no verdict under 30 sends per variant
     s = s.replace('/*__DFS_RETRY__*/', rd('code/_dfs_retry.js').rstrip('\n'))   # R18 / R19 / B-L4 / B-L5: the in-200 retry rule and the two like-for-like guards (RT.comparable, RT.likeForLike)
+    s = s.replace('/*__BL_INTERNAL__*/', rd('code/_link_pick.js').rstrip('\n') + '\n' + rd('code/_bl_internal.js').rstrip('\n'))   # R3-P3 (round 3, item 1): the one link rule (LP) + the backlinked pages' internal links (BLI); Backlink Monitor only
     s = s.replace('/*__LINK_KIT__*/', rd('code/_link_kit.js')).replace('/*__OUTREACH_KIT__*/', rd('code/_outreach_kit.js')).replace('/*__LISTINGS__*/', rd('code/_listings.js')).replace('/*__CLAIMS__*/', rd('code/_claims.js')).replace('/*__DRAFT_QA__*/', rd('code/_draft_qa.js')).replace('__BING_ENABLED__', 'true' if BING_ON else 'false').replace('__AHREFS_ENABLED__', 'true' if AHREFS_ON else 'false')
     s = s.replace('/*__AI_ENTITIES__*/', rd('code/_ai_entities.js').rstrip('\n'))   # F1a (2026-10-23): who an AI answer names - one entity per business, its role, the client's position (ENGINE_AUDIT E3 E4 E5 E8 E10 E16)
     s = s.replace('/*__AI_ANSWER_DATA__*/', rd('code/_ai_answer_data.js').rstrip('\n'))   # W2-E1 (2026-10-23): the answer-level data (full text, cited / read pages, fan-out, product / ad / local cards, source types)
@@ -723,7 +724,8 @@ ens = [('Ensure Monitors Table', MONITORS_TABLE, MONITORS_COLS), ('Ensure Snapsh
        ('Ensure Ops Alerts Table (BL)', OPS_ALERTS_TABLE, OPS_ALERTS_COLS)]   # BL-C (P2-6): a refused free source records an ops alert
 for i, (nm, t, c) in enumerate(ens): B.ensure(nm, t, c, at(1 + i, 0))
 loads = [('Load Sites', SITES_TABLE), ('Load Ladders', LADDER_TABLE), ('Load Monitors', MONITORS_TABLE), ('Load Profiles', PROFILE_TABLE), ('Load Backlink Snapshots', BL_SNAP_TABLE), ('Load Link Prospects', PROSPECT_TABLE), ('Load Content Log', LOG_TABLE), ('Load Case Studies', CASE_TABLE),
-         ('Load Backlinks', LINKS_TABLE), ('Load Link Imports', LINK_IMPORTS_TABLE), ('Load Link Graph', LINK_GRAPH_TABLE), ('Load AI Visibility (BL)', AI_VIS_TABLE), ('Load KI Competitors (Mon)', KI_COMP_TABLE)]   # C-2 (2026-10-17): the AI-named rivals
+         ('Load Backlinks', LINKS_TABLE), ('Load Link Imports', LINK_IMPORTS_TABLE), ('Load Link Graph', LINK_GRAPH_TABLE), ('Load AI Visibility (BL)', AI_VIS_TABLE), ('Load KI Competitors (Mon)', KI_COMP_TABLE),
+         ('Load Pages (BL)', _PAGES_TABLE_RV1)]   # C-2 (2026-10-17): the AI-named rivals. R3-P3 (round 3, item 1): the page inventory (titles, statuses) for the internal links from backlinked pages
 for i, (nm, t) in enumerate(loads): vis_scoped(B, nm, at(1 + i, 1), 60) if nm == 'Load AI Visibility (BL)' else B.load(nm, t, at(1 + i, 1))   # W2-E3: scoped (F2 'Not fixed')
 B.node('Load Cache (BL Rivals)', DT_TYPE, DT_VERSION, dt_get_where_params(CACHE_TABLE, 'kind', 'eq', 'ai'), at(12, 2), **LOAD)   # C-2: the Answer Analyst's learned names (ai_brands:)
 B.code('BL Plan', 'BL_Plan.js', at(12, 1)); B.iff('Any Sites (BL)?', '{{ !$json.nothing_to_do }}', at(13, 1)); B.node('Nothing To Do (BL)', 'n8n-nodes-base.noOp', 1, {}, at(14, 2))
@@ -782,6 +784,11 @@ B.node('Save Backlinks', DT_TYPE, DT_VERSION, dt_upsert_params_keys(LINKS_TABLE,
 # BL-C (P2-6): one ops alert per refused free source (Bing, Ahrefs), recorded before the settle so this run's own alert sweep delivers it
 B.code('Source Alert Rows', 'Source_Alert_Rows.js', at(71, 0)); B.iff('Any Source Alerts?', '{{ !$json.skip }}', at(72, 0))
 B.node('Save Source Alert', DT_TYPE, DT_VERSION, dt_upsert_params(OPS_ALERTS_TABLE, OPS_ALERTS_COLS, 'alert_key'), at(73, -1), onError='continueRegularOutput', alwaysOutputData=True)
+# R3-P3 (backlinks round 3, 2026-12-11, item 1): the pages other websites link to (real, live, verified) and 3-5 internal links on each to the
+# pages that sell (BLI + LP, free); one seo_cache row per website (`bl_pages:<site_id>`) for the main workflow's publish check, the snapshot's
+# values_json `internal` for the app's card (bl:internal:<path>) and Backlinks panel
+B.code('BL Internal Links', 'BL_Internal_Links.js', at(73, 2)); B.iff('Any BL Pages?', '{{ !$json.skip }}', at(74, 2))
+B.node('Save BL Pages (Cache)', DT_TYPE, DT_VERSION, dt_upsert_params(CACHE_TABLE, CACHE_COLS, 'key'), at(75, 1), onError='continueRegularOutput', alwaysOutputData=True)
 B.code('BL Snapshot Rows', 'BL_Snapshot_Rows.js', at(14, 3)); B.node('Save BL Snapshot', DT_TYPE, DT_VERSION, dt_insert_params(BL_SNAP_TABLE, BL_SNAP_COLS), at(15, 3), onError='continueRegularOutput')
 B.code('BL Report', 'BL_Report.js', at(16, 3)); B.pdf_chain('BL', at(17, 3))
 B.code('Build BL Callback', 'Build_BL_Callback.js', at(20, 4)); B.deliver('BL', at(20, 3), "={{ ['pdf', 'prospects_csv', 'disavow_txt'].filter(k => $binary[k]).join(',') || 'data' }}")
@@ -812,7 +819,8 @@ step('Contact Requests', 'Any Contacts?', 'Fetch Contacts', 'Outreach Input')
 step('Outreach Input', 'Any Outreach?', 'Outreach Writer', 'Prospect Rows')
 step('Prospect Rows', 'Any Prospect Rows?', 'Save Prospects', 'Ledger Rows')
 step('Ledger Rows', 'Any Ledger Rows?', 'Save Backlinks', 'Source Alert Rows')
-step('Source Alert Rows', 'Any Source Alerts?', 'Save Source Alert', 'BL Snapshot Rows')
+step('Source Alert Rows', 'Any Source Alerts?', 'Save Source Alert', 'BL Internal Links')
+step('BL Internal Links', 'Any BL Pages?', 'Save BL Pages (Cache)', 'BL Snapshot Rows')   # R3-P3 (item 1)
 B.chain('BL Snapshot Rows', 'Save BL Snapshot', 'BL Report', 'Prepare PDF BL', 'Render PDF BL', 'Attach PDF BL', 'Has Email (BL)?'); B.link('Attach PDF BL', 'Build BL Callback'); B.link('Build BL Callback', 'Has Callback (BL)?')
 # client reports 2026-11-11 (N7): BL Report returns nothing on a quiet week (no site to deliver), so a settle hung only on it never ran and the
 # weekly watch left its cost row reserved every week (dispatcher alarms 10-29 and 11-05). The snapshot save always answers for a site the run
