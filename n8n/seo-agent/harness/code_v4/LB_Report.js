@@ -258,6 +258,9 @@ return A.map(s => {
   const podcasts = rows.filter(o => o.type === 'podcast' && o.status !== 'not_fit');
   const podcastsOut = rows.filter(o => o.type === 'podcast' && o.status === 'not_fit');
   const ideas = s.asset_ideas || [];
+  // R2-E1 (contract 6): an idea no competitor page proves yet (proven:false) says so in its own row, and the heading text follows
+  const provenIdeas = ideas.filter(i => i.proven !== false), unprovenIdeas = ideas.filter(i => i.proven === false);
+  const UNPROVEN = 'Not yet proven in your market';
   const fixes = rows.filter(o => o.type === 'redirect');
   const listings = (s.listing_rows || []).slice().sort((a, b) => (a.status === 'linked') - (b.status === 'linked') || a.priority - b.priority);
   const wonChecks = (s.won_checks || []).slice().sort((a, b) => ['lost', 'at_risk', 'not_checked', 'live'].indexOf(a.state) - ['lost', 'at_risk', 'not_checked', 'live'].indexOf(b.state));   // B11-2: what needs the owner first
@@ -278,7 +281,7 @@ return A.map(s => {
   html += '<h2 style="margin:0 0 4px">Link building — ' + esc(s.domain) + '</h2>' + p_(esc(s.checked_at.slice(0, 10)) + ' · new link opportunities, pitches ready for your approval, and what your links did', true);
   if (s.free_only) html += p_('<b>Free check</b>: opportunities, contacts, listings and redirects only — no e-mails drafted and no DataForSEO.', true);
   html += '<table style="border-collapse:collapse;margin:8px 0"><tr>' + tile('Pitches ready', n(r.drafted || 0), (r.held ? r.held + ' more need your edit' : 'approve them in the app')) + tile('Journalist requests', n(sm.press), 'on your topics') + tile('Not listed yet', n(sm.listings_missing), 'places to add yourself') + tile('Redirects to add', n(sm.redirects), 'old URLs that 404')
-    + (podcasts.length ? tile('Podcast shows', n(podcasts.length), 'that take guests') : '') + (ideas.length ? tile('Asset ideas', n(ideas.length), 'from your market') : '') + '</tr></table>';
+    + (podcasts.length ? tile('Podcast shows', n(podcasts.length), 'that take guests') : '') + (ideas.length ? tile('Asset ideas', n(ideas.length), provenIdeas.length ? 'from your market' : 'not yet proven in your market') : '') + '</tr></table>';
   if (why_nothing) html += p_('<b>Why nothing went out:</b> ' + esc(why_nothing), true);
   if (stall) html += p_('<b>No pitch has been ready for ' + n(stall.weeks) + ' runs in a row</b> (since ' + esc(stall.since) + ', ' + n(stall.written) + ' written). We have been told and are looking at it; the held pitches below say what each one needs.', true);
   html += h3('Your link funnel') + table(['Kind', 'Found', 'Worth a pitch', 'Ready for you', 'Sent', 'Replied', 'Won', 'Live and counted'],
@@ -297,9 +300,12 @@ return A.map(s => {
       esc(o.fit_reason) + (o.evidence ? '<div style="font-size:12px;color:#64748b">' + esc(o.evidence.slice(0, 200)) + '</div>' : ''),
       o.contact_email ? esc(o.contact_email) : o.contact_form_url ? link(o.contact_form_url, 'their contact form') : 'no contact on their own domain']; }), '')
     + p_('A guest appearance is agreed by you, never by us: the pitch offers you as a guest and waits for your approval.' + (podcastsOut.length ? ' ' + n(podcastsOut.length) + ' show(s) were set aside (off your topics, finished, no contact on their own domain) — the app lists the reason.' : ''), true);
-  if (ideas.length) html += h3('Assets that earn links in your market') + table(['Idea', 'What it takes', 'What this is based on'], ideas.map(i => [esc(ASSET_KIND[i.kind] || i.kind) + ': ' + esc(i.idea),
+  if (provenIdeas.length) html += h3('Assets that earn links in your market') + table(['Idea', 'What it takes', 'What this is based on'], provenIdeas.map(i => [esc(ASSET_KIND[i.kind] || i.kind) + ': ' + esc(i.idea),
     esc(i.how), esc(i.basis) + '<div style="font-size:12px;color:#64748b">' + (i.examples || []).map(x => link(x.url, (x.title || x.url).slice(0, 70)) + ' (' + n(x.rds) + ')').join('<br>') + '</div>']), '')
     + p_('These are the kinds of page that have earned links for your competitors, with the pages that prove it and the number of websites linking to each. Making one is work, and no asset is a promise of links — it is the best-evidenced bet in your market.', true);
+  if (unprovenIdeas.length) html += h3('Ideas for a page that could earn links (' + UNPROVEN.toLowerCase() + ')') + table(['Idea', 'What it takes', 'What this is based on'], unprovenIdeas.map(i => [esc(ASSET_KIND[i.kind] || i.kind) + ': ' + esc(i.idea)
+    + '<div style="font-size:12px;color:#b45309;font-weight:bold">' + UNPROVEN + '</div>', esc(i.how), esc(i.basis)]), '')
+    + p_('Your competitors\' pages do not show which kind of page earns links here yet, so these ideas come from what you sell. They are not proven in your market. If you make one, start small, and we will tell you if it earns links. We never write or publish these pages for you.', true);
   if (listings.length) html += h3('Links you can add yourself') + table(['Where', 'Status', 'Competitors there', 'Why'], listings.slice(0, 20).map(l => [l.submit_url && l.status !== 'linked' ? link(l.submit_url, l.name) : esc(l.name), esc(STATUS[l.status] || l.status) + (l.profile_url ? ' · ' + link(l.profile_url, 'profile') : ''), esc(l.competitors || '—'), esc(String(l.why).slice(0, 200))]), '');
   if (fixes.length) html += h3('Redirects to add (old URLs that now answer 404)') + table(['Old URL', 'Redirect to', ''], fixes.slice(0, 20).map(f => [esc(f.page_url), link(f.target_url), esc(f.target_reason)]), '');
   // B11-2: the links you already have, read again on their own page this week. A link is "live" because we fetched the page and
@@ -324,7 +330,9 @@ return A.map(s => {
     LN.of('Position before and after, for links and page changes', 'gsc_history', { basis: 'measured', period: 'the stored 28-day periods, the last one ending ' + esc(s.checked_at.slice(0, 10)),
       sample: LN.sample(reads.length + changeReads.length, 'readings (' + reads.length + ' links, ' + changeReads.length + ' page changes)'), note: 'impression-weighted average position per page; the control group is the site\'s other pages over the same weeks' }),
     LN.of('New opportunities, journalist requests and listings', 'web', { basis: 'measured', period: LN.asOf(s.checked_at), sample: LN.sample(rows.length, 'prospects read this run'), note: 'pages we fetched ourselves; a page behind a bot wall is reported as "not checked", never as "missing"' }),
-    ...(ideas.length ? [LN.of('Which kind of page earns links here', 'backlink_index', { basis: 'reported', period: 'read monthly, last ' + LN.asOf(s.checked_at),
+    ...(unprovenIdeas.length ? [LN.of('Ideas for a page that could earn links', 'crawl', { basis: 'modelled', period: LN.asOf(s.checked_at), sample: LN.sample(unprovenIdeas.length, 'ideas from what you sell'),
+      note: 'not yet proven in your market: no competitor page of this kind had enough linking sites, so each idea is matched to the services on your site' })] : []),
+    ...(provenIdeas.length ? [LN.of('Which kind of page earns links here', 'backlink_index', { basis: 'reported', period: 'read monthly, last ' + LN.asOf(s.checked_at),
       sample: LN.sample(sm.asset_pages || 0, 'competitor pages with 3 or more linking sites'), note: 'one crawler\'s index of the web; the idea is what worked for them, never a forecast for you' })] : []),
     ...(wonChecks.length ? [LN.of('Whether the links you won are still on the page', 'web', { basis: 'measured', period: LN.asOf(s.checked_at),
       sample: LN.sample(wonChecks.length, 'linking pages we fetched ourselves this run'), note: 'our own fetch of the linking page, not an index\'s memory of it; a page we could not read counts as neither live nor lost, and a link is called gone only after two readings in a row missed it' })] : []),
