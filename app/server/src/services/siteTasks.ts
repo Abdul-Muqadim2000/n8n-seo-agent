@@ -123,38 +123,68 @@ export function mergeReadingOf(o: { logs: readonly ContentLogRow[]; ladders: rea
   return { pairs: searchDuplicatesOf(o).map((p) => ({ from: p.from, to: p.to, at: p.at, why: p.why, keyword: p.keyword, ...(p.also?.length ? { also: p.also } : {}), ...(p.improved ? { improved: true } : {}), ...(p.otherText ? { otherText: p.otherText, keepSearch: p.keepSearch ?? '' } : {}) })) };   // CR26 U1: a copy holding another search's text
 }
 
+/** the latest FULL backlink report (the weekly light watch does not look for broken pages, so its silence would read as "fixed") */
+function fullBacklinkReport(org: Pick<OrgRow, 'id'>, site: Pick<SiteRow, 'id'>) {
+  return db.query.reports.findFirst({
+    where: and(eq(schema.reports.orgId, org.id), eq(schema.reports.siteId, site.id), eq(schema.reports.stage, 'backlinks'), sql`${schema.reports.payload}->>'mode' = 'full'`),
+    orderBy: desc(schema.reports.receivedAt),
+    columns: { payload: true, receivedAt: true },
+  });
+}
+/** the broken pages of ours that other sites link to, from the latest full backlink report (null: none yet) */
+function reclaimReading(full: { payload: unknown; receivedAt: Date } | null | undefined): SiteTaskInputs['reclaim'] {
+  const rp = (full?.payload ?? null) as P | null;
+  return rp && full
+    ? { receivedAt: full.receivedAt.toISOString(), items: arrOf(rp.reclaim).map((r) => ({ brokenUrl: s(r.broken_url), redirectTo: s(r.redirect_to), links: Number(r.links) || 0, domains: Array.isArray(r.domains) ? r.domains.map(String) : [], ...(Number(r.status) ? { status: Number(r.status) } : {}) })) }
+    : null;
+}
+function mergesReading(site: Pick<SiteRow, 'domain'> & Partial<Pick<SiteRow, 'country'>>, mergeDone: readonly { from: string; to: string }[]): Promise<SiteTaskInputs['merges']> {
+  const d = site.domain;
+  // 2026-11-05: improvements the client confirmed at another address than the page they update (null: not read, a stored step stands)
+  return Promise.all([
+    siteRows<ContentLogRow>('contentLog', d, { extra: [{ columnName: 'status', condition: 'eq', value: 'published' }], max: 1000 }),
+    // LADDER PACKAGE (review H5, 2026-11-10): a ladder's main page moved off an address that did not rank (a blog address, a "-2" copy) asks
+    // the client to redirect the old address once the main page is live: its row's target_why says "moved from <old>" and it is published
+    siteRows<LadderRow>('ladders', d, { max: 2000 }).catch(() => [] as LadderRow[]),   // every row: a moved main page never asks to redirect another ladder page's address
+    // CR23 (client report 2026-11-23): the page inventory (live or not, titles for copies, planned addresses that are live pages). Unread =
+    // the whole reading is not read (a stored step keeps its state), never fewer pairs that a check would then call done
+    n8nRows<SitePageRow>('pages', { filters: [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(d) }], max: 3000 }),   // seo_pages has no domain column
+  ])
+    // CR23: every pair of live pages of one search (improvements published elsewhere, our pages of one search at two addresses, copies,
+    // the ladder's structured advice), not only the content log's confirmed improvements
+    // CR23 fix round (K4): the pairs our own check already found one page stay done: never reversed or reopened by a stale inventory reading
+    .then(([xs, ls, pages]) => mergeReadingOf({ logs: xs, ladders: ls, pages, market: site.country, done: mergeDone }))
+    .catch(() => null);
+}
+/** TR28-F H17: the redirects the website serves (Index coverage's newest reading of each moved address): no step may loop with them.
+ *  review M2 (TR28 integration): the SAME rows the Indexing page reads (indexPageRows: every row, its cap), so the two never disagree */
+function servedReading(d: string): Promise<SiteTaskInputs['served']> {
+  return indexPageRows(d)
+    .then((xs) => servedRedirectsOf({ index: xs }))
+    .catch(() => null);
+}
+
+/**
+ * Review of backlinks round 3 (R3-5): the inputs of the website's ONE redirect plan (`siteRedirectPlan`), for the Backlinks and Link
+ * building pages' "Redirects to add": the same readings and stored steps the Pipeline's redirect steps come from. A failed read gives
+ * what the steps would use then (the stored merge step, no served redirects).
+ */
+export async function redirectPlanInputs(org: Pick<OrgRow, 'id'>, site: Pick<SiteRow, 'id' | 'domain'> & Partial<Pick<SiteRow, 'country'>>): Promise<Pick<SiteTaskInputs, 'merges' | 'reclaim' | 'served'> & { stored: StoredSiteTask[] }> {
+  const rows = await rowsOf(site.id);
+  const [full, merges, served, stored] = await Promise.all([fullBacklinkReport(org, site).catch(() => undefined), mergesReading(site, mergeDoneOf(rows)), servedReading(site.domain), storedOf(rows)]);
+  return { merges, reclaim: reclaimReading(full), served, stored };
+}
+
 export async function engineReadings(org: Pick<OrgRow, 'id'>, site: SiteFacts, opts: { mergeDone?: readonly { from: string; to: string }[] } = {}): Promise<SiteTaskInputs> {
   const d = site.domain;
   const [growth, vis, full, indexing, merges, air, served, profiles, blSnaps] = await Promise.all([
     siteRows<AiGrowthRow>('aiGrowth', d, { sortBy: 'checked_at:desc', max: 1 }).catch(() => [] as AiGrowthRow[]),
     siteRows<AiVisibilityRow>('aiVisibility', d, { sortBy: 'checked_at:desc', max: 10 }).catch(() => [] as AiVisibilityRow[]),
-    db.query.reports.findFirst({
-      where: and(eq(schema.reports.orgId, org.id), eq(schema.reports.siteId, site.id), eq(schema.reports.stage, 'backlinks'), sql`${schema.reports.payload}->>'mode' = 'full'`),
-      orderBy: desc(schema.reports.receivedAt),
-      columns: { payload: true, receivedAt: true },
-    }),
+    fullBacklinkReport(org, site),
     indexingReading(d),
-    // 2026-11-05: improvements the client confirmed at another address than the page they update (null: not read, a stored step stands)
-    Promise.all([
-      siteRows<ContentLogRow>('contentLog', d, { extra: [{ columnName: 'status', condition: 'eq', value: 'published' }], max: 1000 }),
-      // LADDER PACKAGE (review H5, 2026-11-10): a ladder's main page moved off an address that did not rank (a blog address, a "-2" copy) asks
-      // the client to redirect the old address once the main page is live: its row's target_why says "moved from <old>" and it is published
-      siteRows<LadderRow>('ladders', d, { max: 2000 }).catch(() => [] as LadderRow[]),   // every row: a moved main page never asks to redirect another ladder page's address
-      // CR23 (client report 2026-11-23): the page inventory (live or not, titles for copies, planned addresses that are live pages). Unread =
-      // the whole reading is not read (a stored step keeps its state), never fewer pairs that a check would then call done
-      n8nRows<SitePageRow>('pages', { filters: [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(d) }], max: 3000 }),   // seo_pages has no domain column
-    ])
-      // CR23: every pair of live pages of one search (improvements published elsewhere, our pages of one search at two addresses, copies,
-      // the ladder's structured advice), not only the content log's confirmed improvements
-      // CR23 fix round (K4): the pairs our own check already found one page stay done: never reversed or reopened by a stale inventory reading
-      .then(([xs, ls, pages]) => mergeReadingOf({ logs: xs, ladders: ls, pages, market: site.country, done: opts.mergeDone ?? [] }))
-      .catch(() => null),
+    mergesReading(site, opts.mergeDone ?? []),
     aiRankReading(org, site),
-    // TR28-F H17: the redirects the website serves (Index coverage's newest reading of each moved address): no step may loop with them.
-    // review M2 (TR28 integration): the SAME rows the Indexing page reads (indexPageRows: every row, its cap), so the two never disagree
-    indexPageRows(d)
-      .then((xs) => servedRedirectsOf({ index: xs }))
-      .catch(() => null),
+    servedReading(d),
     // CR1201-CLAIM: the business profile, a part of the facts a claim is judged with (null: not read, so no claim is judged this time)
     'businessFacts' in site ? siteRows<ProfileRow>('profiles', d, { max: 5 }).catch(() => null) : Promise.resolve(null),
     // R3-P3 (item 1): the Backlink Monitor's newest snapshots, for the pages other websites link to (null: not read, a stored step stands)
@@ -166,7 +196,6 @@ export async function engineReadings(org: Pick<OrgRow, 'id'>, site: SiteFacts, o
   const key = (keyUrl.match(/\/([a-f0-9]{32})\.txt$/) || [])[1] || '';
   const accessRow = vis.find((v) => s((v as unknown as P).access_json).length > 2);
   const acc = accessRow ? safeJson<P>(s((accessRow as unknown as P).access_json), {}) : null;
-  const rp = (full?.payload ?? null) as P | null;
   return {
     domain: cleanDomain(d),
     indexnow: g && key ? { keyUrl, key, verified: inx.verified === true || inx.verified === 'true', checkedAt: s(g.checked_at) } : null,
@@ -184,9 +213,7 @@ export async function engineReadings(org: Pick<OrgRow, 'id'>, site: SiteFacts, o
           })),
         }
       : null,
-    reclaim: rp && full
-      ? { receivedAt: full.receivedAt.toISOString(), items: arrOf(rp.reclaim).map((r) => ({ brokenUrl: s(r.broken_url), redirectTo: s(r.redirect_to), links: Number(r.links) || 0, domains: Array.isArray(r.domains) ? r.domains.map(String) : [] })) }
-      : null,
+    reclaim: reclaimReading(full),
     indexing,
     merges,
     served,

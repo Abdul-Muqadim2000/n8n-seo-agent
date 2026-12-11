@@ -27,6 +27,8 @@ export interface DraftInput {
   deadUrl?: string;
   /** R3-P1: the pitch's angle (`broken` = a dead link on their page, also on a resource / gap page); a dead-link pitch must name the dead link */
   angle?: string;
+  /** R3-P5 / review of round 3 (R3-11): 'bluesky' when the answer is a reply the person posts by hand on Bluesky (checks.reply_by) */
+  replyBy?: string;
 }
 export interface DraftContext {
   /** our website's bare domain */
@@ -208,6 +210,9 @@ const deadLabel = (dead: { url?: string; anchor?: string }): string => {
   return s(dead.url).replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/[?#].*$/, '').slice(0, 80) || 'the dead link';
 };
 
+/** R3-11: the most characters a Bluesky reply may have (the engine's LB Draft QA holds a longer one with the same words) */
+export const BLUESKY_REPLY_MAX = 300;
+
 /** Every check an outreach e-mail passes before it is sent. `held` is empty when it may go out. */
 export function draftGate(d: DraftInput, ctx: DraftContext): DraftVerdict {
   const held: string[] = [];
@@ -283,6 +288,12 @@ export function draftGate(d: DraftInput, ctx: DraftContext): DraftVerdict {
     const dd = { url: s(d.deadUrl), anchor: s(d.deadAnchor) };
     if (!dd.url.trim() && !dd.anchor.trim()) add('a dead-link pitch with no dead link on file: there is nothing to point them to');
     else if (!deadNamed(`${steps[0]!.subject}\n${steps[0]!.body}`, dd)) add(`the first e-mail does not name the dead link on their page (${deadLabel(dd)})`);
+  }
+  // 6c. review of round 3 (R3-11, the engine's LB Draft QA twin): a Bluesky reply is posted by hand and Bluesky takes 300 characters at most,
+  // counted as the engine counts them (characters, the sender slot as a name)
+  if (s(d.replyBy) === 'bluesky') {
+    const len = [...steps[0]!.body.replace(/\{\{sender\}\}/g, 'A sender name')].length;
+    if (len > BLUESKY_REPLY_MAX) add(`the Bluesky reply is ${len} characters (at most ${BLUESKY_REPLY_MAX})`);
   }
   // 7. length, subject, one clear ask
   const w0 = wordCount(steps[0]!.body);
