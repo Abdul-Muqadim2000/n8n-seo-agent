@@ -936,6 +936,18 @@ export function useDismissOutreach(orgId: string, siteId: string) {
   });
 }
 
+/** R3-P1 (item 2): a Lost row's action. "Ask for it back" / "Ask where it moved" ask the Link Builder to draft a pitch to that one site
+ *  (contract 9 route, built with package P2; nothing is sent, the draft waits for approval); "Dismiss" marks the lost site not worth
+ *  asking (its prospect becomes rejected). */
+export function useLostLinkAction(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (a: { kind: 'pitch'; body: { prospectDomain: string; type: 'lost'; pageUrl: string; targetUrl: string } } | { kind: 'dismiss'; body: { prospectDomain: string; type: 'lost' } }) =>
+      api<{ ok: boolean }>(`/api/orgs/${orgId}/sites/${siteId}/link-building/${a.kind === 'pitch' ? 'pitch' : 'dismiss'}`, { method: 'POST', body: a.body }),
+    onSettled: () => qc.invalidateQueries({ queryKey: linkBuildingKey(siteId) }),
+  });
+}
+
 /** CR17-E (C4a): "I sent it myself" - the person sent the pitch from their own mail: the app records it, the follow-ups become reminders, the won check reads their page. 409 codes: not_written, draft_held, consent_needed, suppressed, weekly_limit (FX-LINKS: the same rules as approve). */
 export const useManualSent = (orgId: string, siteId: string) =>
   useLinkMutation<{ prospectDomain: string; type: string; toEmail: string; consent?: boolean; steps?: OutreachStep[]; senderName?: string }, { ok: boolean; id: string }>(orgId, siteId, (body) => ({ method: 'POST', path: '/manual-sent', body }));

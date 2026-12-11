@@ -16,6 +16,10 @@ for (const p of plans) {
   reqs.forEach((r, i) => {
     if (r.site_id !== p.site_id || r.kind !== 'prospect') return;
     const x = resps[i] || {}; const html = String(x.body ?? x.data ?? ''); const status = Number(x.statusCode) || 0;
+    // R3-P1 (spec item 2): a lost link whose page is gone is asked where it moved, so the site's own /contact and /about are read even though
+    // that page answers 404 (the site linked to us before; nothing else is read from the gone page)
+    if (r.type === 'lost' && (status === 404 || status === 410) && nContact < 15) { nContact++; const base = String(r.url).replace(/^(https?:\/\/[^\/?#]+).*$/i, '$1');
+      for (const u of [base + '/contact', base + '/contact-us', base + '/about']) out.push({ json: { site_id: p.site_id, kind: 'contact', url: u, prospect_domain: r.prospect_domain, type: r.type } }); return; }
     if (!html || status >= 400 || LK.challenge(status, html)) return;
     const facts = LK.pageFacts(html, x.headers, r.url);
     if (OK.sellSignals(html, facts).length || OK.isGov(r.prospect_domain)) return;

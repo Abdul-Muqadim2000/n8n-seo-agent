@@ -20,8 +20,10 @@ import { improveStateOf, INDEX_CAUSE_INFO, indexPath, samePageUrl } from './inde
 import type { IndexPageRow } from './tables';
 
 /** Where a piece of redirect advice comes from, in order of authority (the first wins a conflict). */
-export type RedirectSource = 'merge' | 'reclaim' | 'index_moved';
-export const REDIRECT_SOURCE_ORDER: readonly RedirectSource[] = ['merge', 'reclaim', 'index_moved'];
+export type RedirectSource = 'merge' | 'reclaim' | 'index_moved' | 'wayback';
+/** R3-P1 (backlinks round 3): `wayback` = an old address of ours the Link Builder found in the Wayback Machine that now answers 404 (its
+ *  closest-page guess is the weakest evidence, so it comes last) */
+export const REDIRECT_SOURCE_ORDER: readonly RedirectSource[] = ['merge', 'reclaim', 'index_moved', 'wayback'];
 
 export interface RedirectAdvice {
   from: string;

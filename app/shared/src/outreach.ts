@@ -5,6 +5,7 @@
 import type { LinkFunnel, LinkTodoItem } from './link-funnel';
 import type { DtRow } from './tables';
 import type { LinkState, LinkStatusCounts } from './link-status';
+import type { RedirectToAdd } from './lost-links';
 
 // ---- n8n Data Tables written by the Link Builder workflow (SEOagentLinkBld1) ----
 export interface LinkOutreachRow extends DtRow {
@@ -121,7 +122,8 @@ export interface LinkBuildingKpis { wonMonth: number; wonAll: number; sentMonth:
 export interface LinkBuildingData {
   settings: LinkSettings; mailboxes: MailboxView[]; drafts: OutreachDraft[]; sequences: OutreachSequence[]; kpis: LinkBuildingKpis;
   listings: { id: string; name: string; category: string; status: string; profileUrl: string; rel: string; competitors: string[]; submitUrl: string; priority: number; why: string; checkedAt: string; submittedAt: string; note: string }[];
-  redirects: { from: string; to: string; reason: string }[];
+  /** R3-P1: the one "Redirects to add" list (the backlink check's reclaim + the Wayback addresses, through the redirect plan) */
+  redirects: RedirectToAdd[];
   impact: { refDomain: string; fromUrl: string; targetUrl: string; t0: string; weeks: number; basePosition: number | null; position: number | null; pageChange: number | null; controlChange: number | null; effect: number | null; verdict: string; note: string; keyword: string }[];
   /** G12 (2026-10-13): the same control-group reading for a page that went live or was rewritten (never mixed into the link readings) */
   pageChanges: { targetUrl: string; change: string; t0: string; weeks: number; basePosition: number | null; position: number | null; pageChange: number | null; controlChange: number | null; effect: number | null; verdict: string; note: string; keyword: string }[];
