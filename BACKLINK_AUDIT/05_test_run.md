@@ -73,3 +73,19 @@ re-checks them, so that line moves on to the owner-fact holds.
 
 Not run: `app/scripts/outreach_e2e.py` (needs the local GreenMail mail stack, which is not running on this machine); the 2026-10-11 run of
 it passed 31 of 31 and the send path itself did not change, only what reaches it.
+
+## 4. Round 2 (2026-12-11)
+
+| Suite | After round 1 | After round 2 (full runs on the merged branch) |
+|---|---|---|
+| Engine harness | 21,702 passed, 2 failed | **21,850 passed, 1 failed** (S56 G12 date window, fails on `main` too; AD10 speed passed this time) |
+| New engine scenarios | - | R2E1-1..4 (Link Builder: junk per host, directory rule, unproven ideas, review fixes) and R2M-1..5 (main-workflow headroom, rolling checks, page lookup, mentions, readable rows only): each failed on the code before it |
+| App typecheck | clean | clean |
+| App shared | 2,156 passed | **2,161 passed**, 1 failed in the full run (`appCopy` Monday scan, a timing failure under load; passes alone) |
+| App server | 2,514 passed, 1 failed | **2,506 passed**, 2 failed (`pagePlanRunDb`, failing before this work; `consistencyMore` D4 under load, 16 of 16 alone) |
+| App web | 650 passed | **650 passed** |
+
+Dry run on the production exports (same commands as section 1-2): the same numbers as round 1. Round 2 changes which refused sites can
+become free-listing steps (appdevelopmentcompanies.co for devaicon; the dry-run script mirrors round 1's routing, the new rule is proven
+on the real pages in harness R2E1-2) and how often our own check reads each link, not the pitches.
+

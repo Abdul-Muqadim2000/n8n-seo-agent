@@ -10,9 +10,41 @@ production. Production was only read. The AEO / SEO / GEO engine was not changed
 | [03_gap_analysis.md](03_gap_analysis.md) | Phase 3: the gap table and the ranked root causes |
 | [05_test_run.md](05_test_run.md) | Phase 5: the upgraded pipeline replayed on real production rows, sending in dry-run mode; test results |
 | [parts/6_review.md](parts/6_review.md) | Phase 5: the independent review of the code, and what was fixed from it |
-| [review_queue/](review_queue/) | 74 opportunities to approve or reject (38 devaicon.com, 36 techand.ai) |
+| [parts/7_review_round2.md](parts/7_review_round2.md) | Round 2: the second independent review (13 findings, all fixed) |
+| [review_queue/](review_queue/) | 86 opportunities to approve or reject (46 devaicon.com, 40 techand.ai; the last 12 added in round 2) |
+| [assets/](assets/) | Round 2: build briefs for the pages these clients could earn links with, and the real pages that link to such pages today |
 | [disavow_candidates.txt](disavow_candidates.txt) | For reference only; every line commented out; recommendation: submit nothing |
-| [decisions.md](decisions.md) | Choices made while you were away |
+| [decisions.md](decisions.md) | Choices made while you were away (12-17 are round 2) |
+
+## Round 2 (2026-12-11): the second pass
+
+You asked whether this was the best it could be and for workarounds. Round 1 fixed why nothing was sent. Round 2 went after what was
+still weak or blocked, without new accounts or money:
+
+| Weakness after round 1 | Round 2 answer | Where |
+|---|---|---|
+| The main workflow was 15.49 MB against the 15.5 MB build guard, so the next engine change by anyone would fail the build | The two link kits are inlined into the main workflow without their comment lines: **15.25 MB, 253 KB under the guard**. Behaviour is unchanged (same syntax tree for every code file; the strip refuses anything it cannot read for sure, at build time) | `n8n/seo-agent/kit_inline.py`, `build_v4.py` section 224 |
+| Two real directories were labelled competitors by the shared classifier, which belongs to the AEO engine | A rule inside the Link Builder turns a refused site into a free-listing step only with page evidence: 5+ profiles of other companies, a real get-listed link, no price. **appdevelopmentcompanies.co is now a step for devaicon.** topsoftwarecompanies.co stays refused: it links to a paid sponsorship page and never says listing is free | `v5/code/_lb_directory.js`, `LB_Assemble.js` |
+| No linkable assets, and the idea step found nothing (competitors' pages earn almost no links) | Two build briefs per site with the data the client must supply, and real pages that link to comparable pages today (the launch-day targets). The Link Builder may now suggest up to two ideas from the client's own services, always marked "Not yet proven in your market". It never writes a page | [assets/](assets/), `LB_Assemble.js` 4b |
+| Our own link check reached about 20% of real links | Every real link with a known page is read at least every 4 weeks; won and best links still weekly; pages that refuse us wait 8 weeks and never take the slot of a readable one | `Verify_Requests.js`, new column `seo_backlinks.checked_at` |
+| 773 devaicon rows had no page to check | A free lookup through our own search finds the page for real rows. Finding: all 773 are scraper rows, so there is nothing real to look up there; the ledger's real links are the 4 already known | `Locate_Requests.js` |
+| Mentions were invisible | The backlinks report (engine and app) counts brand mentions of the last 30 days, linked and not linked | `Parse_Backlinks.js`, `BL_Report.js`, app `components/reports/backlinks.tsx` |
+| Five Low review items left open in round 1 (R-12 to R-15, R-18) | All fixed: own names in the draft gate are the services and the brand, not free text; quotes are exempt only when they are on their page; to-dos are their own state; the to-do link comes from the engine; the page reads only the ledger rows it needs | app `draft-qa.ts`, `link-status.ts`, `link-funnel.ts`, `linkFunnelView.ts`, `linkBuilder.ts`, engine `_draft_qa.js` |
+
+Checked and not needed: both clients already have an active mailbox with a sender name on production (connected 2026-12-03, never
+used), so the 6 ready pitches can go out right after deploy. The journalist source (Bluesky) works; it finds nothing because these
+topics are narrow. Mastodon's journalist tag is close to dead, so it was not added.
+
+The second independent review ([parts/7_review_round2.md](parts/7_review_round2.md)) found 13 problems (2 High, 5 Medium, 6 Low), all
+fixed and covered by tests. The two High ones were in the new directory rule: an agency page with a company menu could pass as a
+directory, and the sponsorship exception let a paid list through. Both now refuse.
+
+Round 2 test results (full runs on the merged branch after every fix): engine harness **21,850 passed, 1 failed** (S56 G12, the
+weekly-report date window that also fails on `main`; round 1 ended at 21,702); app typecheck clean; shared **2,161 passed**, server
+**2,506 passed**, web **650 passed**. Three app tests failed in the full run: `pagePlanRunDb` (failing before this work) and two timing
+checks (`appCopy` Monday scan, `consistencyMore` D4) that ran while the engine harness loaded the machine and pass when run alone. The
+offline dry run on the production exports gives the same numbers as round 1: round 2 changes which refused sites can become steps and
+how often links are checked, not the pitches.
 
 ## 1. What we already had that works (keep)
 
@@ -111,20 +143,20 @@ R-18 (the Link building page reads up to 3,000 ledger rows to count live won lin
 ## 5. What needs your approval
 
 1. **Merge and deploy** `backlinks-upgrade` (PR to `main`). Deploy order as usual: backup, API, web (Vercel via `main`), then the engine
-   with `deploy/gcp/deploy_engine.py --apply` after merging `origin/main` and a node diff against production. The engine deploy adds two
-   Data Table columns (`seo_backlink_snapshots.real_domains`, `link_alerts_json`) through `sync_tables.py`. The main workflow is now
-   15.49 MB against the 15.5 MB build guard (it inlines the link kits): the next engine change that grows it will need the guard raised or
-   the kits trimmed.
+   with `deploy/gcp/deploy_engine.py --apply` after merging `origin/main` and a node diff against production. The engine deploy adds three
+   Data Table columns (`seo_backlink_snapshots.real_domains`, `seo_backlink_snapshots.link_alerts_json`, `seo_backlinks.checked_at`)
+   through `sync_tables.py`, before the import. After round 2 the main workflow is 15.25 MB, 253 KB under the 15.5 MB build guard.
 2. **Push the rotated Bing Webmaster key to production** (it was rotated locally on 2026-11-28; production still answers `InvalidApiKey`).
    Free. Then one free `GetUserSites` check.
 3. **The review queue** ([review_queue/](review_queue/)): 74 opportunities, every one "to review". Approve, reject or hand to the clients.
    Two costs are flagged there for you: P@SHA and Dubai Chamber memberships. techand's Microsoft partner status and its UAE e-invoicing
    accreditation (a 90-working-day process) need the client first.
-4. **After deploy, in the app:** each client sets a sender name on its mailbox (company settings, Mailboxes), then approves the 6 ready
-   pitches and fills the 11 owner facts. The first real send is your call (techand.ai or devaicon.com, a handful of pitches).
+4. **After deploy, in the app:** both clients already have a mailbox with a sender name (checked on production 2026-12-11), so they can
+   approve the 6 ready pitches straight away and fill the 11 owner facts. The first real send is your call (techand.ai or devaicon.com, a handful of pitches).
 5. **The shared competitor classifier labels two real directories as competitors** (topsoftwarecompanies.co and
-   appdevelopmentcompanies.co, each linking to 3 of devaicon's rivals), so they are not to-dos. It is part of the AEO engine, so I left it
-   alone; both are in the manual review queue. Worth a look when the AEO side is next changed.
+   appdevelopmentcompanies.co). It is part of the AEO engine, so it is unchanged. Round 2 works around it inside the Link Builder:
+   appdevelopmentcompanies.co becomes a free-listing step from its own page; topsoftwarecompanies.co stays refused because it links to a
+   paid sponsorship page and never says listing is free. A person can still choose to list there by hand.
 6. **Two doubtful to-dos** the new routing produces for devaicon.com: sap.com and brandmentions.pk. A person decides every to-do, but you
    may want them rejected once.
 7. **Disavow: submit nothing.** No manual action is known; 563 domains would only matter if one appeared. The list is commented out.
@@ -135,7 +167,13 @@ R-18 (the Link building page reads up to 3,000 ledger rows to count live won lin
      turn `SEO_LINKGRAPH` on.
    - A paid backlink index with better coverage than DataForSEO (for example an Ahrefs API plan; price not checked in this work). Not
      recommended yet: the problem was never coverage.
-9. **Tutorials backlog row** in the video-skills repo is committed locally, not pushed.
+9. **Tutorials backlog rows** (round 1 and round 2) in the video-skills repo are committed locally, not pushed.
+10. **The asset briefs** ([assets/](assets/)) need the clients: devaicon's real project cost and hosting figures, techand's own
+    Dynamics 365 steps. **techand's e-invoicing dates and fines must be read from the Ministry of Finance's October 2026 files first**:
+    secondary sources disagree after the 2026 changes and none could be confirmed from a Ministry text. The briefs say what must never be
+    invented.
+11. **The round-2 queue additions** (12) and the asset briefs' launch-day targets include two Open edX forum threads. Answering there is
+    for a person who answers the question first, under the forum's rules; nothing is posted for you.
 
 ## 6. Next steps and the metrics for 30 / 60 / 90 days
 
