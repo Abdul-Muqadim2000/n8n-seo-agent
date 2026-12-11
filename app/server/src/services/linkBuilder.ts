@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import {
   addWorkingDays,
   anchorDisplay,
@@ -52,6 +52,8 @@ import {
   pitchUsesProfile,
   replyByOf,
   pitchOnly,
+  pitchKey,
+  PITCH_REQUEST_PREFIX,
   urlOnDomain,
   type PitchRequest,
   redirectsToAdd,
@@ -62,7 +64,7 @@ import { sha256 } from '../lib/crypto';
 import { badRequest, conflict, HttpError, notFound } from '../lib/errors';
 import { siteAdmin, siteRows, updateRows } from '../n8n/client';
 import { funnelPart } from './linkFunnelView';
-import { latestReport } from './runs';
+import { redirectPlanInputs } from './siteTasks';
 import { mxCheck } from './mail';
 import { isOauthMailbox } from './mailOauth';
 
@@ -223,10 +225,6 @@ function kpisOf(seqs: OutreachSequence[], counts: LinkStatusCounts): LinkBuildin
 }
 
 /** A filter that keeps the first item of each key (lists are sorted best first before it runs). */
-/** R3-P1 (item 2): the backlink report's reclaim plan in the shape the one redirects list reads (no report: none). */
-const reclaimOf = (rep: { payload?: Record<string, unknown> | null } | null) =>
-  (Array.isArray(rep?.payload?.reclaim) ? (rep!.payload!.reclaim as Record<string, unknown>[]) : [])
-    .map((r) => ({ brokenUrl: s(r.broken_url), redirectTo: s(r.redirect_to), links: n(r.links), domains: Array.isArray(r.domains) ? r.domains.map(String) : [], status: Number.isFinite(Number(r.status)) && r.status != null ? Number(r.status) : null }));
 export const firstOf = <T,>(key: (x: T) => string) => {
   const seen = new Set<string>();
   return (x: T): boolean => {
@@ -282,7 +280,7 @@ export function linkStatusOf(outreach0: readonly LinkOutreachRow[], prospects0: 
 
 export async function linkBuildingData(org: OrgRow, site: SiteRow, role: Role): Promise<LinkBuildingData> {
   const d = site.domain;
-  const reclaimP = latestReport(org.id, site.id, ['backlinks']).catch(() => null);
+  const planP = redirectPlanInputs(org, site).catch(() => ({ merges: null, reclaim: null, served: null, stored: [] }));
   const [outreach, prospects, listings, impact, mbs, seqs0, supp, brand, weekFirst] = await Promise.all([
     siteRows<LinkOutreachRow>('linkOutreach', d, { max: 1500 }), siteRows<ProspectRow>('prospects', d, { max: 1500 }), siteRows<ListingRow>('listings', d, { max: 200 }), siteRows<LinkImpactRow>('linkImpact', d, { max: 300 }),
     db.select().from(schema.mailboxes).where(eq(schema.mailboxes.orgId, org.id)), sequencesOf(site.id),
@@ -335,7 +333,8 @@ export async function linkBuildingData(org: OrgRow, site: SiteRow, role: Role): 
       listedAt: s(l.listed_at), linkedAt: s(l.linked_at), namedBefore: numOrNull(l.named_before), namedBeforeAt: s(l.named_before_at), namedAfter: numOrNull(l.named_after), namedAfterAt: s(l.named_after_at) })).sort((a, b) => a.priority - b.priority),
     brandCopy,
     // R3-P1 (item 2): the same one list as the Backlinks page (the backlink check's reclaim plan first, then the Wayback addresses)
-    redirects: redirectsToAdd(reclaimOf(await reclaimP), outreach.filter((r) => s(r.type) === 'redirect').map((r) => ({ from: s(r.page_url), to: s(r.target_url), reason: s(r.target_reason) }))),
+    // review of round 3 (R3-5): read from the website's one redirect plan (the Pipeline's merge step, the broken pages, the redirects served)
+    redirects: redirectsToAdd({ ...(await planP), wayback: outreach.filter((r) => s(r.type) === 'redirect').map((r) => ({ from: s(r.page_url), to: s(r.target_url), reason: s(r.target_reason) })) }),
     // G12 (2026-10-13): the table now holds two kinds of reading, won links and page changes. They are never mixed: a page that went
     // live is not a link. Rows written before the `kind` column exist are link readings (they all had a linking site).
     // TR28-G M35: a new link from a site checker / WHOIS page (scamadviser) is not a link anyone placed: never followed as one
@@ -386,7 +385,7 @@ async function outreachRow(site: SiteRow, prospectDomain: string, type: string):
 }
 const gateInput = (row: LinkOutreachRow, type: string, prospectDomain: string, to: string, steps: readonly OutreachStep[]) => {
   const ck = json<{ dead?: { url?: string; anchor?: string }; heads?: unknown; angle?: string }>(row.checks_json, {}) || {};
-  return { heads: Array.isArray(ck.heads) ? ck.heads.map(s).slice(0, 12) : [], type, angle: s(ck.angle), steps: steps.map((x) => ({ subject: x.subject, body: x.body })), to, prospectDomain, pageUrl: s(row.page_url), pageTitle: s(row.page_title), evidence: s(row.evidence), deadAnchor: s(ck.dead?.anchor), deadUrl: s(ck.dead?.url) };
+  return { heads: Array.isArray(ck.heads) ? ck.heads.map(s).slice(0, 12) : [], type, angle: s(ck.angle), replyBy: replyByOf(row.checks_json), steps: steps.map((x) => ({ subject: x.subject, body: x.body })), to, prospectDomain, pageUrl: s(row.page_url), pageTitle: s(row.page_title), evidence: s(row.evidence), deadAnchor: s(ck.dead?.anchor), deadUrl: s(ck.dead?.url) };
 };
 
 export interface DraftSaveInput { prospectDomain: string; type: string; steps: OutreachStep[] }
@@ -472,8 +471,24 @@ export async function approve(org: OrgRow, site: SiteRow, userId: string | null,
  * R3-P2 (contract 9, PITCH ON DEMAND): what "Make a pitch" sends to the Link Builder, after the checks that need no engine: never the site
  * itself, their page on their own site, our page on ours, never an opted-out site, never a second pitch while one waits for review or a
  * conversation is open. The engine then reads, judges and drafts that one prospect; the result lands in the review queue, nothing is sent.
+ *
+ * Review of round 3 (R3-2): each pitch starts a paid run (the pitch writer, and the data report / free tool step after it), so a website
+ * asks for at most PITCH_DAILY_MAX a day, and one at a time: while the engine has not written the row of the last one (and for at most
+ * PITCH_IN_FLIGHT_MINUTES), the next is refused. Every pitch asked is recorded (link_pitch_requests): R3-1 keeps its draft out of the
+ * automatic mode. The caller starts the run with `requestId` and calls `pitchNotStarted` when the engine refused it.
  */
-export async function pitchRequest(org: OrgRow, site: SiteRow, a: PitchRequest): Promise<{ only: ReturnType<typeof pitchOnly> }> {
+export const PITCH_DAILY_MAX = 10;
+export const PITCH_IN_FLIGHT_MINUTES = 30;
+export const PITCH_DAILY_CAP_TEXT = `This website has asked for ${PITCH_DAILY_MAX} pitches today, the most in one day. Try again tomorrow.`;
+export const PITCH_RUNNING_TEXT = 'A pitch for this website is still being written. Try again in a few minutes, when it is in your review list.';
+const pitchLock = (tx: Tx, siteId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'alaventra.pitch:' + siteId}))`);
+/** the engine wrote the row of this pitch request (its run's request id, or a check of that site and type after it was asked) */
+async function pitchLanded(site: SiteRow, q: { prospectDomain: string; prospectType: string; requestId: string; createdAt: Date }): Promise<boolean> {
+  const rows = await siteRows<LinkOutreachRow>('linkOutreach', site.domain, { extra: [{ columnName: 'prospect_domain', condition: 'eq', value: q.prospectDomain }], fresh: true }).catch(() => null);
+  if (!rows) return false;
+  return rows.some((r) => s(r.type) === q.prospectType && (s(r.request_id) === q.requestId || Date.parse(s(r.checked_at)) >= q.createdAt.getTime() - 5_000));
+}
+export async function pitchRequest(org: OrgRow, site: SiteRow, a: PitchRequest, userId: string | null = null): Promise<{ only: ReturnType<typeof pitchOnly>; requestId: string; pitchId: string }> {
   const d = a.prospectDomain;
   if (urlOnDomain('https://' + d, site.domain) || urlOnDomain('https://' + site.domain, d)) throw badRequest('That is your own website: there is nobody to pitch.');
   if (a.pageUrl && !urlOnDomain(a.pageUrl, d)) throw badRequest(`Their page must be on ${d}.`);
@@ -485,7 +500,30 @@ export async function pitchRequest(org: OrgRow, site: SiteRow, a: PitchRequest):
   const rows = await siteRows<LinkOutreachRow>('linkOutreach', site.domain, { extra: [{ columnName: 'prospect_domain', condition: 'eq', value: d }], fresh: true }).catch(() => [] as LinkOutreachRow[]);
   const row = rows.find((r) => s(r.type) === a.type);
   if (row && ['drafted', 'needs_edit'].includes(s(row.status)) && s(row.sequence_json).trim()) throw conflict('A pitch for this site is already written and waiting for your review.', 'draft_waiting');
-  return { only: pitchOnly(a) };
+  const requestId = `${PITCH_REQUEST_PREFIX}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const T = schema.linkPitchRequests;
+  const pitchId = await db.transaction(async (tx) => {
+    await pitchLock(tx, site.id);
+    const today = await tx.select({ c: sql<number>`count(*)::int` }).from(T).where(and(eq(T.siteId, site.id), gte(T.createdAt, new Date(Date.now() - 864e5))));
+    if ((today[0]?.c ?? 0) >= PITCH_DAILY_MAX) throw conflict(PITCH_DAILY_CAP_TEXT, 'pitch_daily_cap');
+    const running = await tx.select().from(T).where(and(eq(T.siteId, site.id), isNull(T.doneAt), gte(T.createdAt, new Date(Date.now() - PITCH_IN_FLIGHT_MINUTES * 60_000))));
+    for (const q of running) {
+      if (!(await pitchLanded(site, q))) throw conflict(PITCH_RUNNING_TEXT, 'pitch_running');
+      await tx.update(T).set({ doneAt: new Date() }).where(eq(T.id, q.id));
+    }
+    const [ins] = await tx.insert(T).values({ orgId: org.id, siteId: site.id, userId, prospectDomain: d, prospectType: a.type, requestId }).returning({ id: T.id });
+    return ins!.id;
+  });
+  return { only: pitchOnly(a), requestId, pitchId };
+}
+/** the engine did not start the run: the request is forgotten (it counts toward nothing and holds nothing) */
+export async function pitchNotStarted(pitchId: string): Promise<void> {
+  await db.delete(schema.linkPitchRequests).where(eq(schema.linkPitchRequests.id, pitchId));
+}
+/** R3-1: the prospect|type keys a person asked a pitch for on this website (their drafts are never sent by the automatic mode) */
+export async function pitchedKeys(siteId: string): Promise<Set<string>> {
+  const xs = await db.select({ d: schema.linkPitchRequests.prospectDomain, t: schema.linkPitchRequests.prospectType }).from(schema.linkPitchRequests).where(eq(schema.linkPitchRequests.siteId, siteId));
+  return new Set(xs.map((x) => pitchKey(x.d, x.t)));
 }
 
 export async function sequenceFor(org: OrgRow, site: SiteRow, id: string): Promise<OutreachSequenceRow> {

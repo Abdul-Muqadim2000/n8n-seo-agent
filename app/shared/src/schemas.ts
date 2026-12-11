@@ -20,6 +20,7 @@ import { aiAlertRulesSchema } from './ai-trends';
 import { SERVICE_MAX_CHARS, SERVICES_MAX } from './list-entries';
 import { isPlaceholderJobTitle, PLACEHOLDER_JOB_TITLE_MESSAGE, profileLocationProblems } from './profile';
 import { TERMS_REQUIRED_MESSAGE } from './legal';
+import { isPitchType, PITCH_TYPE_REFUSED } from './pitch-types';
 
 // ---------- building blocks ----------
 const opt = (max: number) => z.string().trim().max(max, `At most ${max} characters`).default('');
@@ -920,11 +921,11 @@ export const linkBuilderRunSchema = z.object({ freeOnly: z.boolean().default(fal
  * report outlet...). The Link Builder reads that page, judges it and writes one pitch into the review queue; nothing is ever sent from here.
  * The same shape and the same engine path for every caller (mentions, gap rows, lost links, data reports).
  */
-const PITCH_TYPE = /^[a-z][a-z_]{1,23}$/;
 const httpUrl = z.string().trim().max(500).refine((u) => /^https?:\/\/[^\s"<>]+$/i.test(u), 'Use a full web address (https://...).');
 export const pitchRequestSchema = z.object({
   prospectDomain: z.string().trim().min(3).max(200).transform(cleanDomain).refine(domainOk, 'Use the site\'s domain, for example news-site.com.'),
-  type: z.string().trim().toLowerCase().refine((t) => PITCH_TYPE.test(t), 'Not a pitch type.'),
+  // R3-13: only a type the Link Builder drafts (a journalist request, a broken page of yours or a redirect would start a run that writes nothing)
+  type: z.string().trim().toLowerCase().refine(isPitchType, PITCH_TYPE_REFUSED),
   pageUrl: httpUrl.or(z.literal('')).optional(),   // '' = not given (a Lost row may carry no address)
   targetUrl: httpUrl.or(z.literal('')).optional(),
 });
