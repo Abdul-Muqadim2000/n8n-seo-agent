@@ -4774,6 +4774,12 @@
     "operation": "create",
     "table": null
    },
+   "Ensure Competitor Links Table": {
+    "filters": null,
+    "mapping": null,
+    "operation": "create",
+    "table": null
+   },
    "Ensure Link Graph Table": {
     "filters": null,
     "mapping": null,
@@ -4890,6 +4896,12 @@
     "mapping": null,
     "operation": "get",
     "table": "seo_case_studies"
+   },
+   "Load Competitor Links": {
+    "filters": null,
+    "mapping": null,
+    "operation": "get",
+    "table": "seo_competitor_links"
    },
    "Load Content Log": {
     "filters": null,
@@ -5098,6 +5110,30 @@
     "mapping": "autoMapInputData",
     "operation": "upsert",
     "table": "seo_backlinks"
+   },
+   "Save Competitor Links": {
+    "filters": {
+     "conditions": [
+      {
+       "condition": "eq",
+       "keyName": "site_id",
+       "keyValue": "={{ $json.site_id }}"
+      },
+      {
+       "condition": "eq",
+       "keyName": "competitor",
+       "keyValue": "={{ $json.competitor }}"
+      },
+      {
+       "condition": "eq",
+       "keyName": "ref_domain",
+       "keyValue": "={{ $json.ref_domain }}"
+      }
+     ]
+    },
+    "mapping": "autoMapInputData",
+    "operation": "upsert",
+    "table": "seo_competitor_links"
    },
    "Save Prospects": {
     "filters": {

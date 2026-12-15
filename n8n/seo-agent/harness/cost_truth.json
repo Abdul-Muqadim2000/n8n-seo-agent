@@ -213,8 +213,8 @@
    "dead_ends": [],
    "est": {
     "ai": 0.05,
-    "dfs": 0.05,
-    "dfs_full": 0.45
+    "dfs": 0.12,
+    "dfs_full": 0.59
    },
    "settle": "Settle Run Ledger (BL)",
    "settle_from": [

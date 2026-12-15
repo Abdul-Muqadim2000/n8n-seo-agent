@@ -4,6 +4,10 @@
 // v4.10: full runs also read one link per referring domain with its details (placement on the page, inserted later or there from the start,
 // the linking page's own rankings = indexed and visited), the anchor texts, the site's most-linked pages, and each competitor's new links
 // since the last full run (a site that just linked to a competitor is the warmest prospect).
+// B3 (launch gaps 2026-12-16, competitor link intelligence): the competitors' linking sites, one call per competitor: full runs up to 5
+// (`comp_links`, the strongest 100), light runs the first 3 (`comp_watch`, the ones first seen since the last check). Their cost is in the
+// run's DataForSEO figure (Parse Backlinks counts every BL request) and in the run ledger; the answers are read by Comp Links.
+/*__COMP_LINKS__*/
 const API = 'https://api.dataforseo.com/v3/';
 const plans = $('BL Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 const out = [];
@@ -15,6 +19,7 @@ for (const p of plans) {
   add(p, 'summary', 'backlinks/summary/live', { target: t, include_subdomains: true, internal_list_limit: 10, backlinks_status_type: 'live' });
   add(p, 'lost', 'backlinks/backlinks/live', { target: t, mode: 'as_is', backlinks_status_type: 'lost', filters: ['last_seen', '>', p.since], order_by: ['domain_from_rank,desc'], limit: 100 });
   add(p, 'new', 'backlinks/backlinks/live', { target: t, mode: 'one_per_domain', backlinks_status_type: 'live', filters: ['first_seen', '>', p.since], order_by: ['domain_from_rank,desc'], limit: 100 });
+  for (const q of CPL.requests(p)) add(p, q.kind, 'backlinks/backlinks/live', q.body, { competitor: q.competitor });   // B3: before the full-only part (the weekly watch runs on light weeks)
   if (p.mode !== 'full') continue;
   add(p, 'broken', 'backlinks/backlinks/live', { target: t, mode: 'as_is', filters: ['is_broken', '=', true], order_by: ['domain_from_rank,desc'], limit: 50 });
   add(p, 'refdomains', 'backlinks/referring_domains/live', { target: t, backlinks_status_type: 'live', order_by: ['rank,desc'], limit: 1000 });
