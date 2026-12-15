@@ -21,6 +21,7 @@ import { SERVICE_MAX_CHARS, SERVICES_MAX } from './list-entries';
 import { isPlaceholderJobTitle, PLACEHOLDER_JOB_TITLE_MESSAGE, profileLocationProblems } from './profile';
 import { TERMS_REQUIRED_MESSAGE } from './legal';
 import { isPitchType, PITCH_TYPE_REFUSED } from './pitch-types';
+import { RANK_CHOICES, RANK_PROTECT_MODES } from './rank-protect';
 
 // ---------- building blocks ----------
 const opt = (max: number) => z.string().trim().max(max, `At most ${max} characters`).default('');
@@ -936,3 +937,20 @@ export type PitchRequestBody = z.input<typeof pitchRequestSchema>;
 export function pitchOnly(r: PitchRequest): { prospect_domain: string; type: string; page_url: string; target_url: string } {
   return { prospect_domain: r.prospectDomain, type: r.type, page_url: r.pageUrl ?? '', target_url: r.targetUrl ?? '' };
 }
+
+// ---------- rank protection (2026-12-15, n8n/seo-agent/docs/rank-protect-2026-12-15/CONTRACTS.md C2, C7, C9) ----------
+/** PATCH .../rank/mode (platform admins only): the website's switch, and how many clean readings a week it may buy (0-100, the engine's read_cap) */
+export const rankModeSchema = z
+  .object({ mode: z.enum(RANK_PROTECT_MODES, { message: 'Choose Off, Shadow or On' }), readCap: z.number().int().min(0, 'At least 0').max(100, 'At most 100').optional() })
+  .strict();
+/** PATCH .../ladders/:ladderId/look-after (owner / admin): "Look after this ladder" on or off, and its refreshes a month (0-4) */
+export const lookAfterSchema = z.object({ on: z.boolean(), cap: z.number().int().min(0, 'At least 0').max(4, 'At most 4 a month').optional() }).strict();
+/** POST .../rank/decision (member): the client's choice on one fall, for the episode the card was shown in (`acknowledge` travels beside it) */
+export const rankDecisionSchema = z.object({
+  state_key: z.string().trim().min(3).max(400),
+  episode: z.string().trim().min(1).max(120),
+  choice: z.enum(RANK_CHOICES, { message: 'Choose leave, refresh, replan, stop, snooze or remind' }),
+  /** remind: until when (ISO date or time, at most 60 days ahead); absent = the end of the Google update the row names, else 2 weeks */
+  until: z.string().trim().max(40).optional(),
+});
+export type RankDecisionBody = z.infer<typeof rankDecisionSchema>;

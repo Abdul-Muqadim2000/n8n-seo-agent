@@ -107,3 +107,4 @@ export * from './lost-links';   // R3-P1 (backlinks round 3, 2026-12-11, item 2)
 export * from './link-assets';   // R3-P6 (backlinks round 3, items 6 and 8): the monthly data report and the free tool plan, reviewed and approved in Link building
 export * from './rank-protect';
 export * from './rank-state';   // rank protection (2026-12-15): the engine's states of a protected search (v5/code/_rank_state.js), generated
+export * from './rank-decisions';   // RANK PROTECTION A2 (2026-12-15): decisions, cards, suppression, Look after, page snapshots (CONTRACTS C7, C9-C11)

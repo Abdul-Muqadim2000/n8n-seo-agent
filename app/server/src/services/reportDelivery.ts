@@ -426,7 +426,9 @@ async function sendDigest(org: OrgRow, s: DeliverySettings, since: Date, now: Da
     log.info({ org: org.id, held: held.length }, 'scheduled delivery: every report was held');
     return false;
   }
-  const payload: DeliveryPayload = { company: org.name, kind: s.frequency, generatedAt: now.toISOString(), reports: ready, held };
+  // RANK PROTECTION A2 (C9.6): the weekly digest carries the open decision cards ("Needs your decision"); websites where it is on only
+  const decisions = s.frequency === 'weekly' ? await import('./rankProtect').then((m) => m.decisionBlockFor(org.id)).catch(() => []) : [];
+  const payload: DeliveryPayload = { company: org.name, kind: s.frequency, generatedAt: now.toISOString(), reports: ready, held, ...(decisions.length ? { decisions } : {}) };
   const res = await send(org, s, payload, log, null);
   return res.delivered;
 }

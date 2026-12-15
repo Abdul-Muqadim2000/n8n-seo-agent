@@ -33,7 +33,11 @@ async function main() {
   const auditPurge = () =>
     purgeAudit()
       .then((n) => n && app.log.info({ events: n }, 'audit events past their retention removed'))
-      .catch((err) => app.log.warn({ err: String(err) }, 'audit retention purge failed'));
+      .catch((err) => app.log.warn({ err: String(err) }, 'audit retention purge failed'))
+      // RANK PROTECTION A2 (C11): page snapshots older than 12 months, in the same daily job
+      .then(() => import('./services/rankProtect').then((m) => m.purgeOldPageVersions()))
+      .then((n) => n && app.log.info({ snapshots: n }, 'page snapshots past 12 months removed'))
+      .catch((err) => app.log.warn({ err: String(err) }, 'page snapshot purge failed'));
   const auditFirst = setTimeout(() => void auditPurge(), 60 * 1000);
   const auditTimer = setInterval(() => void auditPurge(), 24 * 60 * 60 * 1000);
   const staleTimer = setInterval(
