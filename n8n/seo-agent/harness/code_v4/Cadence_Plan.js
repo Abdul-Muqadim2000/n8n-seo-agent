@@ -4170,7 +4170,10 @@ const RST = (() => {
     bands: [['top3', 3], ['p1', 10], ['p2', 20], ['p3', 30], ['deep', 50]],
     noise: { top3: 3, p1: 5, p2: 8, p3: 8, deep: 8, beyond: 8 },
     honeymoon_days: 56,                 // V1 F4: the first 8 weeks after a page's first publish count toward neither earned nor baseline
-    thin: { min_impr: 20, min_days: 5 }, // Search Console thin: under 20 impressions over cur + base, or under 5 days with impressions in either
+    // R5 (2026-12-15, prod data: 21 tracked searches, 3 strong, 5 thin, 11 never shown): thin = under 4 impressions in the cur 14 days or under
+    // 3 days with impressions in the last 28; strong = 10+ in 14 days (a 3-place move counts); moderate = 4-9 (needs 2 more places past the line)
+    thin: { cur_min_impr: 4, days28_min: 3, strong_impr: 10, moderate_margin: 2, base_min_impr: 8 },
+    agree_places: 12,                   // R5: our clean reading and Google's figure agree within 12 places (our check is one moment, Google a 14-day mean)
     windows: { cur: 14, base: 28, baseline_n: 4, baseline_len: 14, last: 7, week: 7, lag_days: 3, range_days: 73 },
     alpha: 0.05, binom_min_n: 20, share_fall: 0.5,
     lost: { lambda_k: 4.6, min_days: 14, min_lambda: 1 / 7, clean_n: 3, span_days: 14 },
@@ -4316,8 +4319,10 @@ const RST = (() => {
     const cur = qWin(q, cw.from, cw.to, target), base = qWin(q, bw.from, bw.to, target), last7 = qWin(q, lw.from, lw.to, target), prev = qWin(q, pw.from, pw.to, target);
     const baseline = bl.map(b => qWin(q, b.from, b.to, target));
     const weeks = []; for (let i = 3; i >= 0; i--) { const ww = w(i * W.week, W.week); weeks.push(qWin(q, ww.from, ww.to, target)); }
-    const thin = cur.impressions + base.impressions < CONFIG.thin.min_impr || cur.days < CONFIG.thin.min_days || base.days < CONFIG.thin.min_days;
-    const thin_why = !thin ? '' : cur.impressions + base.impressions < CONFIG.thin.min_impr ? 'few_impressions' : 'few_days';
+    const m28w = qWin(q, w(0, CONFIG.earned.window).from, E, target);
+    const thin = cur.impressions < CONFIG.thin.cur_min_impr || m28w.days < CONFIG.thin.days28_min;
+    const thin_why = !thin ? '' : cur.impressions < CONFIG.thin.cur_min_impr ? 'few_impressions' : 'few_days';
+    const strength = thin ? 'thin' : cur.impressions >= CONFIG.thin.strong_impr ? 'strong' : 'moderate';
     // the page (the target address, no query filter: keeps anonymised searches); without rp_p rows, the target's rows of the search
     const pageWin = (from, to) => { if (pm) return dWin(pm, from, to); const v = qWin(q, from, to, target); return { from, to, impressions: v.target_impressions, clicks: null, days: null, position: v.target_position, last: '' }; };
     const pc = pageWin(cw.from, cw.to), pb = pageWin(bw.from, bw.to);
@@ -4330,11 +4335,11 @@ const RST = (() => {
     const sc = sm ? dWin(sm, cw.from, cw.to) : null, sb = sm ? dWin(sm, bw.from, bw.to) : null;
     const st = shareTest(pc.impressions, pb.impressions, sc ? sc.impressions : 0, sb ? sb.impressions : 0);
     const clicks_fall = sc && sb && sb.clicks > 0 ? Math.round((1 - (sc.clicks / W.cur) / (sb.clicks / W.base)) * 1000) / 1000 : null;
-    const demand_fell = cur.impressions + base.impressions >= CONFIG.thin.min_impr && cur.impressions / W.cur < CONFIG.share_fall * (base.impressions / W.base);
-    const m28 = qWin(q, w(0, CONFIG.earned.window).from, E, target);
+    const demand_fell = !thin && base.impressions >= CONFIG.thin.base_min_impr && cur.impressions / W.cur < CONFIG.share_fall * (base.impressions / W.base);
+    const m28 = m28w;
     const daily = []; eachDay(rangeFrom, E, (d) => { const rs = (q.get(d) || []).filter(r => r.impressions > 0 && r.position != null && r.position > 0); if (!rs.length) return;
       const b = rs.reduce((a, v) => (v.position < a.position ? v : a)); daily.push({ date: d, position: b.position, impressions: rs.reduce((s, v) => s + v.impressions, 0), page: b.page }); });
-    return { read: true, end: E, thin, thin_why, windows: { cur, base, last7, prev, baseline, weeks }, median28: { position: m28.median, days: m28.days },
+    return { read: true, end: E, thin, thin_why, strength, windows: { cur, base, last7, prev, baseline, weeks }, median28: { position: m28.median, days: m28.days },
       page: { read: !!pm, cur: pc, base: pb, lambda, last_impression: lastImp, zero_days },
       site: sc ? { cur: sc, base: sb, clicks_fall } : null, share: st.share, share_prev: st.share_prev, share_test: st, demand_fell, daily }; };
 
@@ -4358,7 +4363,7 @@ const RST = (() => {
     const g = x.google && x.google.read ? x.google : null;
     if (g) { const ws = g.windows.baseline.filter(w => w.days > 0 && w.position != null && (!hm || w.from >= hm));
       const imp = ws.reduce((s, w) => s + w.impressions, 0), days = ws.reduce((s, w) => s + w.days, 0);
-      if (ws.length >= 2 && imp >= CONFIG.thin.min_impr && days >= CONFIG.thin.min_days) return { baseline: r1(median(ws.map(w => w.position))), baseline_src: 'gsc' }; }
+      if (ws.length >= 2 && imp >= CONFIG.thin.base_min_impr && days >= CONFIG.thin.days28_min) return { baseline: r1(median(ws.map(w => w.position))), baseline_src: 'gsc' }; }
     const cl = cleanSince(x.readings, x.now, hm); let best = null;
     for (let i = 0; i + 2 < cl.length; i++) { const t = cl.slice(i, i + 3).map(r => (r.site_position > 0 ? r.site_position : Infinity)).sort((a, b) => a - b);
       if (Number.isFinite(t[1]) && (best == null || t[1] < best)) best = t[1]; }
@@ -4465,8 +4470,10 @@ const RST = (() => {
     const epFrom = wasOpen ? dayOf(p.episode_at) : '';
     // signals past the line
     const gPast = L.can_slip && gCur != null && gCur > line;
-    const gConf = gPast && g7 != null && g7 > line;
-    const gGone = L.can_slip && !!g && g.windows.base.days >= C.thin.min_days && g.windows.cur.impressions === 0;
+    // R5: a moderate figure (4-9 impressions in 14 days) must be 2 more places past the line than a strong one
+    const gMargin = g && g.strength === 'moderate' ? C.thin.moderate_margin : 0;
+    const gConf = gPast && gCur > line + gMargin && g7 != null && g7 > line;
+    const gGone = L.can_slip && !!g && g.windows.base.days >= C.thin.days28_min && g.windows.cur.impressions === 0;
     const cPastLatest = L.can_slip && !!latest && daysBetween(latest.day, today) <= C.recent_days && past(latest);
     const pastList = recent.filter(past);
     const cPast2 = cPastLatest && pastList.length >= 2 && daysBetween(pastList[0].day, pastList[pastList.length - 1].day) >= C.clean_apart_days;
@@ -4511,7 +4518,7 @@ const RST = (() => {
     else if (lostOk) raw = 'lost';
     else if (slip) raw = 'slipping';
     else if (gPast || gGone || (thin && cPastLatest) || lostUnsure) { raw = 'watch'; hold = lostUnsure ? 'lost_unsure' : thin ? 'thin' : ''; }
-    else { raw = nonFall(); if (!thin && cPastLatest) hold = 'our_check_disagrees'; }
+    else { raw = nonFall(); if (!thin && cPastLatest && gCur != null && latest.site_position > 0 && Math.abs(latest.site_position - gCur) > C.agree_places) hold = 'our_check_disagrees'; }
     // the client's decision for this episode (C9): stop -> parked; a refresh that went live -> recovering until outcome_at
     const dec = x.decision && typeof x.decision === 'object' && S(x.decision.choice) && (!p || !S(x.decision.episode) || S(x.decision.episode) === S(p.episode)) ? x.decision : null;
     const choice = dec ? S(dec.choice) : '';
