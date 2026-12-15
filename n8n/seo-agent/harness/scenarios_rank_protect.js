@@ -312,7 +312,7 @@ module.exports = async (ctx) => {
     console.log('      ms 365 erp weekly: ' + out.map(r => r.updated_at.slice(5, 10) + ' ' + r.state + (r.hold_reason ? '(' + r.hold_reason + ')' : '')).join(' | '));
     check('never slipping or lost, never a card, across 15 weekly runs (2026-10-25 .. 2027-02-04)', out.every(r => !RST.fell(r.state) && r.tier < 2), J(out.map(r => [r.state, r.tier])));
     check('never even watch (nothing holds the page): new in its 8-week honeymoon, then holding', out.every(r => r.state === 'new' || r.state === 'holding') && out[0].state === 'new' && out[out.length - 1].state === 'holding', states(out));
-    check('not earned (Search Console thin: median ~31 on 7 days, then 4 days; live readings never count), Google thin every week', out.every(r => r.earned === false) && out.every(r => JSON.parse(r.basis_json).g_thin !== false), J(out.map(r => [r.earned, r.g_impressions, r.g_days])));
+    check('not earned (Search Console median ~31, never <= 20 on 5 days; live readings never count); Google thin (R5: < 4 impressions in 14 days) exactly on the weeks with under 4, moderate on the 7-9 weeks, never strong', out.every(r => r.earned === false) && out.every(r => { const bj = JSON.parse(r.basis_json); return (Number(r.g_impressions) < 4) === (bj.g_thin !== false) && Number(r.g_impressions) < 10; }), J(out.map(r => [r.earned, r.g_impressions, r.g_days, JSON.parse(r.basis_json).g_thin])));
     check('no clean reading counted (live readings are shown, never used)', out.every(r => JSON.parse(r.basis_json).clean_n === 0), '');
     // the fragile variant (V1 section 1): the same positions as if they were CLEAN queue readings, a #5 and a #9 next to each other, judged after the
     // honeymoon with Search Console still at one impression a week: two not-found readings 14 days apart must not make a fall
@@ -334,6 +334,18 @@ module.exports = async (ctx) => {
     ['2026-12-10', 2, 10], ['2026-12-11', 4, 18], ['2026-12-12', 4, 20], ['2026-12-13', 1, 24]].map(([date, imp, pos]) => ({ date, page: P0, impressions: imp, clicks: 0, position: pos }));
   const D365 = [['2026-10-25', 4, 25.5], ['2026-10-26', 2, 14], ['2026-10-28', 2, 23], ['2026-10-29', 1, 25], ['2026-10-31', 2, 27], ['2026-11-02', 5, 15.8], ['2026-11-04', 7, 20.86], ['2026-11-08', 3, 29.67],
     ['2026-11-09', 2, 10], ['2026-11-11', 3, 30.67], ['2026-11-16', 3, 9.33], ['2026-11-18', 3, 5.67], ['2026-11-23', 2, 29], ['2026-11-30', 7, 10.14], ['2026-12-07', 5, 10.6]].map(([date, imp, pos]) => ({ date, page: P0, impressions: imp, clicks: 0, position: pos }));
+  await guard('RP10 R5 calibration', async () => {
+    reset(); const SN = 'RP10 (R5 2026-12-15) Google strength: thin < 4 impressions in 14 days or < 3 days in 28; moderate 4-9; strong 10+'; begin(SN); const check = mkCheck(SN);
+    const at = (every, imp) => goog(gen('2026-09-01', '2026-12-31', (d, i) => (i % every === 0 ? { pos: 8, imp } : null)), '2026-12-10');
+    const t = at(7, 1), m = at(2, 1), st = at(1, 1);
+    check('one impression a week: thin (few_impressions)', t.thin && t.strength === 'thin' && t.thin_why === 'few_impressions', J([t.windows.cur.impressions, t.strength]));
+    check('one impression every other day (7 in 14): moderate, not thin', !m.thin && m.strength === 'moderate', J([m.windows.cur.impressions, m.strength]));
+    check('one impression a day (14 in 14): strong', !st.thin && st.strength === 'strong', J([st.windows.cur.impressions, st.strength]));
+    const burst = goog(gen('2026-09-01', '2026-12-31', (d) => (d === '2026-12-05' ? { pos: 8, imp: 9 } : null)), '2026-12-10');
+    check('9 impressions on one day: thin (few_days: under 3 days with impressions in 28)', burst.thin && burst.thin_why === 'few_days', J([burst.windows.cur.impressions, burst.windows.cur.days, burst.thin_why]));
+    check('the kit keeps the agreement tolerance and the moderate margin in CONFIG', RST.CONFIG.agree_places === 12 && RST.CONFIG.thin.moderate_margin === 2, '');
+  });
+
   await guard('RP9 production-based fall', async () => {
     reset(); const SN = 'RP9 PRODUCTION-BASED: "microsoft dynamics erp" (UAE, real rows at about 16) then a fall to about 32 reaches slipping within 3-4 weekly cycles; "dynamics 365 erp system" never falls'; begin(SN); const check = mkCheck(SN);
     // the real rows as the settled before-period (the guide treated as published 2026-08-01, so the honeymoon is over), the same impressions
