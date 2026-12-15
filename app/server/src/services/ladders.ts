@@ -1,5 +1,7 @@
 import {
   NO_RERUN_NEEDED,
+  confirmedDropOf,
+  ONE_READING_NOT_FOUND,
   calendarDaysSince,
   estimateRunCost,
   DEFAULT_AUTOPILOT_LEVEL,
@@ -712,7 +714,12 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
     const prev = valid.length > 1 ? valid[valid.length - 2].position : null;
     // 0 = not in the top 50: counts as 51 when the keyword enters or leaves the top 50
     const eff = (p: number) => (p === 0 ? 51 : p);
-    const headChange = headPosition != null && prev != null && (headPosition > 0 || prev > 0) ? eff(prev) - eff(headPosition) : null;
+    const rawChange = headPosition != null && prev != null && (headPosition > 0 || prev > 0) ? eff(prev) - eff(headPosition) : null;
+    // RANK PROTECTION C1.3 (2026-12-15): a fall of the main keyword is shown as a change only when it is a confirmed drop (two readings
+    // past the line, rank-move.ts confirmedDropOf); otherwise the change is withheld and the note says what was seen (one reading)
+    const headDrop = rawChange != null && rawChange < 0 ? confirmedDropOf(valid) : null;
+    const headChange = headDrop && !headDrop.drop ? null : rawChange;
+    const headChangeNote = headDrop && !headDrop.drop ? headDrop.label || (headPosition === 0 ? ONE_READING_NOT_FOUND : `#${headPosition} in this week's check, within normal movement`) : '';
     const ranked = pages.map((p) => p.position).filter((p): p is number => p != null && p > 0);
     const hasHeadPage = pages.some((p) => norm(p.keyword) === norm(b.head));
     if (!hasHeadPage && headPosition != null && headPosition > 0) ranked.push(headPosition);
@@ -750,6 +757,7 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
       counts,
       headPosition,
       headChange,
+      ...(headChangeNote ? { headChangeNote } : {}),
       // the chart keeps the checks from before the page went live (marked); the position and its change count only the others
       headSeries: b.headChart,
       top10: ranked.filter((p) => p <= 10).length,
@@ -786,10 +794,14 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
       const top3 = h.find((x) => x.position > 0 && x.position <= 3);
       if (top10) ev.push({ at: top10.checkedAt, kind: 'top10', text: `${q(p.keyword)} reached the top 10 (#${top10.position})`, future: false, keyword: p.keyword });
       if (top3) ev.push({ at: top3.checkedAt, kind: 'top3', text: `${q(p.keyword)} reached the top 3 (#${top3.position})`, future: false, keyword: p.keyword });
-      for (let j = 1; j < h.length; j++) {
-        const [a, c] = [h[j - 1].position, h[j].position];
-        if (a > 0 && eff(c) - a >= 5)
-          ev.push({ at: h[j].checkedAt, kind: 'drop', text: c === 0 ? `${q(p.keyword)} dropped out of the top 50 (was #${a})` : `${q(p.keyword)} dropped from #${a} to #${c}`, future: false, keyword: p.keyword });
+      // RANK PROTECTION C1.3 (2026-12-15): a drop event only where a drop was confirmed (two readings in a row past the line of the reading
+      // before them, rank-move.ts confirmedDropOf), dated at the confirming reading; one reading past the line is no event
+      let wasDrop = false;
+      for (let j = 2; j < h.length; j++) {
+        const c = confirmedDropOf(h.slice(0, j + 1));
+        if (c.drop && !wasDrop && c.latestAt === h[j].checkedAt)
+          ev.push({ at: h[j].checkedAt, kind: 'drop', text: c.latest === 0 ? `${q(p.keyword)} dropped out of the top 50 (was #${c.baseline}; seen in two checks in a row)` : `${q(p.keyword)} dropped from #${c.baseline} to #${c.latest} (seen in two checks in a row)`, future: false, keyword: p.keyword });
+        wasDrop = c.drop;
       }
     }
     for (const m of mine) ev.push({ at: m.at!, kind: 'next', text: `Writes page ${pageNoOf(m.item.keyword)}: ${q(m.item.keyword)}`, future: true, keyword: m.item.keyword });

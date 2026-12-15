@@ -312,7 +312,8 @@ export const features: Feature[] = [
     benefits: [
       'A plan of supporting pages that climbs to your head term',
       'Pages written in order, each linking up the ladder, only to rungs that are already live',
-      'Weekly rank tracking for every rung and for the head term, with a reminder the week a rung goes live and its link can be added',
+      'Weekly rank tracking for every rung and for the head term (every 4 weeks once a ladder is won), with a reminder the week a rung goes live and its link can be added',
+      'A fall counts as a drop only when two checks in a row find the page lower; a single low reading is shown as one reading, never as a drop',
       'The keywords you named when you set tracking up are tracked too, in their own weekly report with the same depth, and a keyword that is also a rung is checked once, with the ladder',
       'Every check records the whole results page: AI Overview (and whether it cites you), featured snippet, People Also Ask, local pack and video',
       'The other sites on page one with their positions, the competitors ranking above you and a share-of-voice estimate per keyword',

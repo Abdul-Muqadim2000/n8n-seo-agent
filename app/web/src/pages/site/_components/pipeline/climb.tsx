@@ -1,7 +1,7 @@
 // Keyword-ladder page: "the climb" (rungs side by side, the main page last) and the panel of one page with its actions.
 import { Fragment, useMemo, useState } from 'react';
 import { ArrowDown, ArrowRight, ExternalLink as ExternalIcon, FileText, Flag, Inbox, Mountain, PenSquare, Play } from 'lucide-react';
-import { compactNumber, DRAFT_BY_HAND, googleReadingLine, googleResultLines, googleSearchLink, NO_RERUN_NEEDED, noPositionReason, type LadderDetail, type LadderPage } from '@seo/shared';
+import { compactNumber, confirmedDropOf, DRAFT_BY_HAND, googleReadingLine, googleResultLines, googleSearchLink, NO_RERUN_NEEDED, noPositionReason, type LadderDetail, type LadderPage } from '@seo/shared';
 import { ButtonLink, Button } from '@/components/ui/button';
 import { ExternalLink, KeyValue, Meter } from '@/components/ui/misc';
 import { IconTile } from '@/components/insight';
@@ -16,6 +16,14 @@ import { PositionHistoryCard } from '../history';
 import { asPageType, PageStateBadge, PositionChange, positionWords, rungLabel } from './common';
 import { BEFORE_PUBLISH_NOTE, pageGscText } from './rank-notes';
 import type { WriteNowItem } from './WriteNowDialog';
+
+/** RANK PROTECTION C1.3 (2026-12-15): a page's change since the last check; a fall is shown only when two readings confirm it (shared
+ *  confirmedDropOf), so one low reading never shows as a drop on the climb. */
+function pageChange(p: LadderPage): number | null {
+  if (p.previousPosition == null || p.position == null || !(p.position > 0) || !(p.previousPosition > 0)) return null;
+  const d = p.previousPosition - p.position;
+  return d < 0 && !confirmedDropOf(p.history).drop ? null : d;
+}
 import { TwoPagesNote } from '@/components/site/TwoPages';
 import { RungTip } from '@/components/site/PageUpdate';
 
@@ -145,7 +153,7 @@ export function Climb({ ladder, onWrite }: { ladder: LadderDetail; onWrite: (i: 
                           </span>
                           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-3">
                             {pageLine(p, day.on)}
-                            {p.state === 'published' && <PositionChange change={p.previousPosition != null && p.position != null && p.position > 0 && p.previousPosition > 0 ? p.previousPosition - p.position : null} />}
+                            {p.state === 'published' && <PositionChange change={pageChange(p)} />}
                           </span>
                         </button>
                       </li>

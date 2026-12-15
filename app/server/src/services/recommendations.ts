@@ -83,6 +83,7 @@ import {
   daysAgo,
   plural,
   rankBoardOf,
+  confirmedDropOf,
   rankSourcesOf,
   closeToPageOne,
   aiAccuracyCard,
@@ -852,9 +853,14 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
     if (next && lastDone)
       add({ id: `rank:next:${l.ladderId}`, category: 'rankings', priority: 'medium', title: `Next ${next.rung >= 4 ? 'page' : 'rung'} of "${l.headKeyword}": ${next.keyword}`, detail: `${ladderStepName(next.rung)} of the ladder (${next.pageType || 'page'}). Each published page adds internal links and topical authority for the head term. The pipeline writes it with the ladder's links and marks it, so the weekly pages move on.`, evidence: `${l.live ?? l.published} of ${l.pages} pages published`, action: { label: 'Open the ladder', page: `pipeline/ladders/${l.ladderId}` } });
   }
-  for (const k of x.rankings.keywords.filter((k) => k.previousPosition && k.latestPosition != null && (k.latestPosition === 0 || k.latestPosition - k.previousPosition >= 5)).slice(0, 3)) {
+  // RANK PROTECTION C1.3 (2026-12-15): a drop is a card only when it is CONFIRMED (two readings in a row past the line of the reading before
+  // them, the whole results page not rewritten in between: rank-move.ts confirmedDropOf). Before, one reading of 0 or 5+ places down was a
+  // "dropped" card with "Refresh the page" (techand.ai "ms 365 erp", a measurement artefact, 2026-12-14).
+  const dropsConfirmed = x.rankings.keywords.map((k) => ({ k, c: confirmedDropOf(k.history) })).filter(({ c }) => c.drop);
+  for (const { k, c } of dropsConfirmed.slice(0, 3)) {
     if (settleGate(k.url, `refresh the page for "${k.keyword}"`, k.latestPosition) !== 'go') continue;   // CR26: a fall right after a change waits
-    add({ id: `rank:drop:${k.keyword}`, category: 'rankings', priority: 'medium', title: `"${k.keyword}" dropped`, detail: 'Check the ranking page and what moved above it.', evidence: `position ${k.previousPosition} to ${k.latestPosition === 0 ? 'out of the top 50' : k.latestPosition}`, action: { label: 'Refresh the page', mode: 'keyword', prefill: { keyword: k.keyword, ...(k.url && urlOnHost(k.url, site.domain) ? { existingPageUrl: k.url } : {}) } } });
+    const seen = c.latest === 0 ? 'not in the top 50 in the last two checks' : `#${c.previous} and #${c.latest} in the last two checks`;
+    add({ id: `rank:drop:${k.keyword}`, category: 'rankings', priority: 'medium', title: `"${k.keyword}" dropped`, detail: 'Two checks in a row found it lower. Check the ranking page and what moved above it.', evidence: `#${c.baseline} before, then ${seen}`, action: { label: 'Refresh the page', mode: 'keyword', prefill: { keyword: k.keyword, ...(k.url && urlOnHost(k.url, site.domain) ? { existingPageUrl: k.url } : {}) } } });
   }
 
   // ---------- keyword intelligence (On websites only: kiForRecs is null for Off and Trial) ----------

@@ -202,6 +202,7 @@ function LadderCardView({ card: c, rank, controls }: { card: LadderCard; rank: n
               )}
             </span>
             <PositionChange change={c.headChange} className="mt-1" />
+            {c.headChange == null && c.headChangeNote && <span className="mt-1 block text-xs font-medium text-ink-3">{c.headChangeNote}</span>}
             {c.headNote && <span className="mt-1 block text-[11px] leading-snug text-ink-3">{c.headNote}</span>}
           </Fact>
           <Fact label="In the top 10">

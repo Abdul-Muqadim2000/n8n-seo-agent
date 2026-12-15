@@ -119,7 +119,7 @@ export const LADDER_STATUS: Record<LadderStatus, { label: string; tone: Tone; ic
   planning: { label: 'Planning', tone: 'neutral', icon: <ListOrdered className="size-3" aria-hidden />, hint: 'The plan is ready; no page written yet.' },
   writing: { label: 'Writing', tone: 'accent', icon: <PenLine className="size-3" aria-hidden />, hint: 'Pages are being written; none is live yet.' },
   climbing: { label: 'Climbing', tone: 'accent', icon: <TrendingUp className="size-3" aria-hidden />, hint: 'Pages are live and moving up on Google.' },
-  won: { label: 'Won', tone: 'good', icon: <Trophy className="size-3" aria-hidden />, hint: 'The main keyword has been in the top 3 for four weekly checks.' },
+  won: { label: 'Won', tone: 'good', icon: <Trophy className="size-3" aria-hidden />, hint: 'The main keyword has been in the top 3 for four weekly checks; it is now checked every 4 weeks.' },
   paused: { label: 'Paused', tone: 'neutral', icon: <PauseCircle className="size-3" aria-hidden />, hint: 'No new pages; positions are still checked.' },
   queued: { label: 'Queued', tone: 'neutral', icon: <Clock className="size-3" aria-hidden />, hint: 'Starts when one of the active ladders is done or paused.' },
   stuck: { label: 'Stuck', tone: 'serious', icon: <AlertTriangle className="size-3" aria-hidden />, hint: 'No live page has improved for 8 weeks.' },

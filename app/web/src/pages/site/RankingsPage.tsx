@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Activity, ArrowDownRight, ArrowRight, ArrowUpDown, ArrowUpRight, BarChart3, Check, Circle, ExternalLink as ExternalIcon, Flag, History, Hourglass, Info, LineChart, ListOrdered, Loader, PenSquare, Plus, Send, TrendingUp, X } from 'lucide-react';
-import { COMPETITOR_ROLE_LABELS, PAGE_TYPE_VALUES, compactNumber, noPositionReason, type Ladder, type LadderRung, type RankPoint, type RankingsData, type SerpReading, type TrackedKeyword } from '@seo/shared';
+import { COMPETITOR_ROLE_LABELS, PAGE_TYPE_VALUES, compactNumber, noPositionReason, type Ladder, type LadderRung, type RankMove, type RankPoint, type RankingsData, type SerpReading, type TrackedKeyword } from '@seo/shared';
 import { paths } from '@/lib/paths';
 import { useSiteData } from '@/lib/queries';
 import { useCycleDay } from '@/lib/cycle-day';
@@ -66,6 +66,8 @@ interface Kw {
   serp?: SerpReading | null;
   /** TR28-A (H14): the newest reading is from the latest weekly check (only these count as moves); absent from older servers */
   thisCycle?: boolean;
+  /** RANK PROTECTION C1.3: the board's move (a fall is a move only when two readings confirm it); absent from older servers */
+  move?: RankMove;
 }
 
 /**
@@ -94,6 +96,7 @@ function collect(d: RankingsData): Kw[] {
         history: r?.history ?? own?.history ?? [],
         serp: r?.serp ?? own?.serp ?? null,
         thisCycle: b.thisCycle,
+        move: b.move,
       };
     });
   }
@@ -156,7 +159,9 @@ function Rankings({ d, refetching }: { d: RankingsData; refetching: boolean }) {
   const counts: Record<Bucket, number> = { top3: 0, top10: 0, top20: 0, top50: 0, out: 0, unknown: 0 };
   for (const k of all) counts[bucketOf(k.latest)]++;
   // TR28-A (H14): a move is a change at the latest weekly check (a keyword last read a month ago is no move this week)
-  const moves = all.filter((k) => k.thisCycle !== false).map((k) => moveOf(k.prev, k.latest).kind);
+  // RANK PROTECTION C1.3: the board's move (or the same rule on the readings): a fall counts as "down" only when two readings confirm it
+  const moveOfKw = (k: Kw) => k.move ?? moveOf(k.prev, k.latest, k.history);
+  const moves = all.filter((k) => k.thisCycle !== false).map((k) => moveOfKw(k).kind);
   const up = moves.filter((m) => m === 'up' || m === 'entered').length;
   const down = moves.filter((m) => m === 'down' || m === 'dropped').length;
   const lastCheck = sortByDate(all.filter((k) => k.lastChecked), (k) => k.lastChecked, 'desc')[0]?.lastChecked ?? null;
@@ -171,7 +176,7 @@ function Rankings({ d, refetching }: { d: RankingsData; refetching: boolean }) {
   const ladderPages = d.ladders.reduce((a, l) => a + l.rungs.length, 0);
   const movers = all
     .filter((k) => k.thisCycle !== false)
-    .map((k) => ({ k, m: moveOf(k.prev, k.latest) }))
+    .map((k) => ({ k, m: moveOfKw(k) }))
     // a keyword checked for the first time is no move (moveOf calls it "entered"): only real changes since the previous check
     .filter(({ k, m }) => m.kind === 'up' || m.kind === 'down' || m.kind === 'dropped' || (m.kind === 'entered' && k.prev != null && k.prev >= 0))
     .sort((a, b) => b.m.places - a.m.places);
@@ -245,7 +250,7 @@ function Rankings({ d, refetching }: { d: RankingsData; refetching: boolean }) {
       {movers.length > 0 && (
         <Panel title="Biggest moves" icon={<ArrowUpDown />} description="Keywords that moved since the previous weekly check" flush>
           <ul className="grid grid-cols-1 divide-y divide-line border-t border-line lg:grid-cols-2 lg:divide-y-0">
-            {movers.slice(0, 8).map(({ k }) => (
+            {movers.slice(0, 8).map(({ k, m }) => (
               <li key={k.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-2.5 transition-colors duration-150 ease-brand hover:bg-surface-2/50 lg:border-b lg:border-line">
                 <span className="min-w-0 basis-full truncate text-sm text-ink sm:basis-0 sm:flex-1" title={k.keyword}>
                   {k.keyword}
@@ -255,7 +260,7 @@ function Rankings({ d, refetching }: { d: RankingsData; refetching: boolean }) {
                   <ArrowRight className="size-3" aria-hidden />
                   <PositionPill p={k.latest} />
                 </span>
-                <PositionMove prev={k.prev} cur={k.latest} className="ml-auto shrink-0 justify-end sm:ml-0 sm:w-28" />
+                <PositionMove prev={k.prev} cur={k.latest} move={m} className="ml-auto shrink-0 justify-end sm:ml-0 sm:w-28" />
               </li>
             ))}
           </ul>
@@ -314,7 +319,7 @@ function Rankings({ d, refetching }: { d: RankingsData; refetching: boolean }) {
           <KeyValue
             className="mb-4"
             items={[
-              { label: 'Latest position', value: <span className="inline-flex items-center gap-2"><PositionPill p={dialog.latest} /> <PositionMove prev={dialog.prev} cur={dialog.latest} /></span> },
+              { label: 'Latest position', value: <span className="inline-flex items-center gap-2"><PositionPill p={dialog.latest} /> <PositionMove prev={dialog.prev} cur={dialog.latest} move={dialog.move} history={dialog.history} /></span> },
               { label: 'Best position', value: posText(dialog.best) },
               { label: 'Ranking page', value: dialog.url ? <ExternalLink href={dialog.url}>{urlPath(dialog.url)}</ExternalLink> : '-' },
               { label: 'Last checked', value: dialog.lastChecked ? fmtDate(dialog.lastChecked) : 'not checked yet' },
@@ -613,7 +618,7 @@ export function LadderCard({ ladder, readiness, onHistory }: { ladder: Ladder; r
                           {r.latestPosition == null && <NoPositionWhy history={r.history} />}
                           {r.latestNote && <span className="text-[11px] text-ink-3">last check: {r.latestNote}</span>}
                           <div className="mt-1 flex items-center justify-end gap-2">
-                            <PositionMove prev={r.previousPosition} cur={r.latestPosition} />
+                            <PositionMove prev={r.previousPosition} cur={r.latestPosition} history={r.history} />
                           </div>
                         </div>
                         <div className="hidden text-right sm:block">
@@ -795,7 +800,7 @@ function KeywordTable({ rows, onOpen }: { rows: TrackedKeyword[]; onOpen: (k: Tr
           {r.latestNote && <span className="mt-0.5 text-[11px] text-ink-3">last check: {r.latestNote}</span>}
         </span>
       ) },
-    { key: 'move', header: 'Change', align: 'right', sortValue: (r) => (ranked(r.latestPosition) && ranked(r.previousPosition) ? r.previousPosition - r.latestPosition : null), cell: (r) => <PositionMove prev={r.previousPosition} cur={r.latestPosition} /> },
+    { key: 'move', header: 'Change', align: 'right', sortValue: (r) => (ranked(r.latestPosition) && ranked(r.previousPosition) ? r.previousPosition - r.latestPosition : null), cell: (r) => <PositionMove prev={r.previousPosition} cur={r.latestPosition} history={r.history} /> },
     { key: 'best', header: 'Best', align: 'right', hideOnMobile: true, sortValue: (r) => posSort(r.bestPosition), cell: (r) => posText(r.bestPosition) },
     {
       key: 'trend',

@@ -1,4 +1,5 @@
 import { LRU } from './ladder-rules';
+import { confirmedDropOf, ONE_READING_NOT_FOUND, type RankReading } from './rank-move';
 
 // CR17-I (client report 2026-11-17, F8): what "tracked keywords" means, once, for every screen and report.
 //
@@ -102,11 +103,14 @@ export interface RankSource {
   status?: string | null;
   ladderId?: string;
   rung?: number;
-  /** the checks, any order: position 0 = not in the top 50, -1 = the check failed (skipped), > 0 = the position */
-  history: readonly { checkedAt: string; position: number }[];
+  /** the checks, any order: position 0 = not in the top 50, -1 = the check failed (skipped), > 0 = the position (rank-move.ts RankReading:
+   *  a poisoned reading and the results page overlap ride along for the confirmed-drop rule) */
+  history: readonly RankReading[];
 }
 
-export type RankMoveKind = 'up' | 'down' | 'same' | 'entered' | 'dropped' | 'unknown';
+/** RANK PROTECTION C1.3: `unconfirmed` = a fall that is not a confirmed drop (rank-move.ts confirmedDropOf): shown muted, never counted
+ *  as a drop or listed as a mover. */
+export type RankMoveKind = 'up' | 'down' | 'same' | 'entered' | 'dropped' | 'unconfirmed' | 'unknown';
 export interface RankMove {
   kind: RankMoveKind;
   /** places moved (up / down); for entered / dropped, the places gained or lost against position 51 (only used to sort) */
@@ -131,6 +135,21 @@ export function rankMoveOf(prev: number | null | undefined, cur: number | null |
   if (Math.abs(d) < 0.05) return { kind: 'same', places: 0, label: 'no change' };
   const n = Math.round(Math.abs(d) * 10) / 10;
   return { kind: d > 0 ? 'up' : 'down', places: Math.abs(d), label: `${d > 0 ? 'up' : 'down'} ${n} place${n === 1 ? '' : 's'}` };
+}
+
+/**
+ * RANK PROTECTION C1.3 (2026-12-15): the movement between two readings with the confirmed-drop rule applied (rank-move.ts). A fall that
+ * is not a confirmed drop (one reading past the line, the whole results page changed, a move within the normal range or below the top 20)
+ * is `unconfirmed`, with its reason in the label; gains and steady readings are rankMoveOf's own. Without a history: rankMoveOf.
+ */
+export function confirmedMoveOf(prev: number | null | undefined, cur: number | null | undefined, history: readonly RankReading[] | null | undefined): RankMove {
+  const m = rankMoveOf(prev, cur);
+  if (!history || (m.kind !== 'down' && m.kind !== 'dropped')) return m;
+  const c = confirmedDropOf(history);
+  if (c.drop) return m;
+  if (cur === 0 && c.reason !== 'page_changed') return { kind: 'unconfirmed', places: m.places, label: ONE_READING_NOT_FOUND };
+  const why = c.reason === 'one_reading' ? 'one reading' : c.reason === 'page_changed' ? 'the whole results page changed' : c.reason === 'deep' || (prev != null && prev > 20) ? 'outside the top 20' : 'within normal movement';
+  return { kind: 'unconfirmed', places: m.places, label: `${m.kind === 'down' ? m.label : 'left the top 50'} (${why})` };
 }
 
 export interface RankBoardRow {
@@ -228,7 +247,8 @@ export function rankBoardOf(input: { own: readonly string[]; sources: readonly R
       latestAt: last?.checkedAt ?? null,
       lastChecked: best?.r.last ?? null,
       thisCycle,
-      move: thisCycle ? rankMoveOf(previous, latest) : { kind: 'unknown', places: 0, label: '' },
+      // RANK PROTECTION C1.3: a fall is a move only when it is a confirmed drop (two readings past the line); else `unconfirmed`
+      move: thisCycle ? confirmedMoveOf(previous, latest, ok) : { kind: 'unknown', places: 0, label: '' },
       readAs,
     };
   });
@@ -252,7 +272,7 @@ export function rankBoardOf(input: { own: readonly string[]; sources: readonly R
 }
 
 /** The board's sources from the rankings the server already built (ladder rungs + your own keywords; desktop series). */
-export function rankSourcesOf(d: { ladders: readonly { ladderId: string; rungs: readonly { keyword: string; status: string; rung: number; history: readonly { checkedAt: string; position: number }[] }[] }[]; keywords: readonly { keyword: string; history: readonly { checkedAt: string; position: number }[] }[] }): RankSource[] {
+export function rankSourcesOf(d: { ladders: readonly { ladderId: string; rungs: readonly { keyword: string; status: string; rung: number; history: readonly RankReading[] }[] }[]; keywords: readonly { keyword: string; history: readonly RankReading[] }[] }): RankSource[] {
   return [
     ...d.ladders.flatMap((l) => l.rungs.map((r): RankSource => ({ keyword: r.keyword, source: 'ladder', status: r.status, ladderId: l.ladderId, rung: r.rung, history: r.history }))),
     ...d.keywords.map((k): RankSource => ({ keyword: k.keyword, source: 'own', history: k.history })),
