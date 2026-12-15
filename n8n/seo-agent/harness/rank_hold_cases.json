@@ -1,0 +1,4324 @@
+{
+ "_doc": "RANK PROTECTION cadence hold (2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C8): ONE case file run by the engine harness (scenarios_rp_cadence.js, the real Cadence Plan node) and by the app mirror (app/server/test/rankHold.test.ts through app/server/src/services/cadence.ts + rankHold.ts). Tables as in air_cadence_cases.json plus rank_protect (seo_rank_protect rows), keyword_state (seo_keyword_state rows; null = could not be read), rank_decisions (seo_rank_decisions rows), rp_cache (seo_cache rp:kill rows). expect.same_as_base names an air_cadence_cases.json case whose picks and suggestions the plan must equal.",
+ "contract": "app/server/src/services/cadence.ts",
+ "cases": [
+  {
+   "name": "rp_off_identical",
+   "doc": "Rank protection off (the switch row says off): an earned search on the striking page changes nothing; the plan is exactly air_off_identical.",
+   "level": 2,
+   "now": "2026-10-21T10:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"CRM implementation services\", \"CRM consulting for sales teams\", \"CRM data migration\", \"Customer support desk setup\", \"Sales pipeline automation\", \"CRM training and adoption\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 3,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 1,
+      "page_no": 1,
+      "keyword": "crm implementation cost uae",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     },
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 4,
+      "page_no": 0,
+      "keyword": "crm service provider uae",
+      "supporting": "",
+      "page_type": "Pillar Page",
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     }
+    ],
+    "ladder_settings": [],
+    "content_log": [],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm consulting dubai",
+      "position": 7,
+      "impressions": 400,
+      "clicks": 6,
+      "page": "https://techand.ai/crm-consulting/"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "sales pipeline automation tips",
+      "position": 12,
+      "impressions": 300,
+      "clicks": 2,
+      "page": ""
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm service provider",
+      "position": 25,
+      "impressions": 90,
+      "clicks": 0,
+      "page": "https://techand.ai/"
+     }
+    ],
+    "trends": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm",
+      "direction": "rising",
+      "rising": "crm adoption training (+80%), office coffee machines (+60%)",
+      "change_pct": 80,
+      "checked_at": "2026-10-19T09:00:00.000Z"
+     }
+    ],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://techand.ai/crm-implementation/",
+      "title": "CRM implementation",
+      "h1": "",
+      "source": "gsc",
+      "decay_state": "decaying",
+      "decay_lost": 120,
+      "prev_clicks": 200,
+      "clicks": 80,
+      "decay_kind": "visibility",
+      "decay_basis": "Search Console clicks, 28 days against the 28 before (200 -> 80).",
+      "queries_json": "[{\"query\": \"crm implementation partner uae\", \"impressions\": 900, \"clicks\": 40, \"position\": 8}]"
+     }
+    ],
+    "ai_targets": [
+     {
+      "target_id": "ait_techand-ai_d365",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Which Dynamics 365 Finance and Operations partner should a UAE company choose?",
+      "keyword": "dynamics 365 finance operations partner uae",
+      "kind": "refresh",
+      "page_url": "https://techand.ai/dynamics-365-finance-and-operations-uae/",
+      "page_type": "",
+      "fanout": "d365 f&o partner uae",
+      "sources_json": "[]",
+      "competitors": "example-partner.ae",
+      "value": 5,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_crmq",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Who are the best CRM consultants in the UAE?",
+      "keyword": "best crm consultants uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm consultants uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "value": 3,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_aq1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "prompt_id": "aq1",
+      "question": "Which company can move our old CRM data to a new system in the UAE?",
+      "keyword": "crm data migration services uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm data migration uae | crm migration company uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "engines": "chatgpt, perplexity",
+      "stage": "",
+      "value": 4.2,
+      "status": "queued",
+      "origin": "ai_rank",
+      "action_id": "air_site_techand-ai_L05_0a1b2c3d",
+      "live_at": null
+     }
+    ],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": "",
+      "ai_rank_mode": "",
+      "ai_rank_reserve": true
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ],
+    "air_cache": [
+     {
+      "key": "air:protect:site_techand-ai",
+      "kind": "air",
+      "site_id": "site_techand-ai",
+      "value": "{\"urls\": [{\"url\": \"https://techand.ai/crm-implementation/\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"cited in 3 AI answers in 28 days\"}, {\"url\": \"https://www.techand.ai/crm-consulting\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"the page of a question AI names you for\"}]}",
+      "updated_at": "2026-10-20T09:30:00.000Z"
+     }
+    ],
+    "rank_protect": [
+     {
+      "key": "site_techand-ai|_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ladder_id": "_site",
+      "mode": "off",
+      "read_cap": 40,
+      "look_after": null,
+      "look_after_cap": null,
+      "look_after_since": "",
+      "look_after_by": "",
+      "updated_at": "2026-10-20T00:00:00.000Z",
+      "updated_by": "u1"
+     }
+    ],
+    "keyword_state": [
+     {
+      "key": "site_techand-ai|crm consultancy services|2784",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm consultancy services",
+      "location_code": 2784,
+      "ladder_id": "",
+      "rung": 0,
+      "target_url": "https://techand.ai/crm-consulting-services/",
+      "holder_url": "",
+      "site_url": "https://www.techand.ai/crm-consulting",
+      "earned": true,
+      "state": "holding",
+      "episode": "",
+      "mode": "on"
+     }
+    ],
+    "rank_decisions": [],
+    "rp_cache": []
+   },
+   "expect": {
+    "same_as_base": "air_off_identical",
+    "mode": null
+   }
+  },
+  {
+   "name": "rp_no_row_identical",
+   "doc": "No switch row for the website (the default): the plan is exactly air_off_identical.",
+   "level": 2,
+   "now": "2026-10-21T10:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"CRM implementation services\", \"CRM consulting for sales teams\", \"CRM data migration\", \"Customer support desk setup\", \"Sales pipeline automation\", \"CRM training and adoption\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 3,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 1,
+      "page_no": 1,
+      "keyword": "crm implementation cost uae",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     },
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 4,
+      "page_no": 0,
+      "keyword": "crm service provider uae",
+      "supporting": "",
+      "page_type": "Pillar Page",
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     }
+    ],
+    "ladder_settings": [],
+    "content_log": [],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm consulting dubai",
+      "position": 7,
+      "impressions": 400,
+      "clicks": 6,
+      "page": "https://techand.ai/crm-consulting/"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "sales pipeline automation tips",
+      "position": 12,
+      "impressions": 300,
+      "clicks": 2,
+      "page": ""
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm service provider",
+      "position": 25,
+      "impressions": 90,
+      "clicks": 0,
+      "page": "https://techand.ai/"
+     }
+    ],
+    "trends": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm",
+      "direction": "rising",
+      "rising": "crm adoption training (+80%), office coffee machines (+60%)",
+      "change_pct": 80,
+      "checked_at": "2026-10-19T09:00:00.000Z"
+     }
+    ],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://techand.ai/crm-implementation/",
+      "title": "CRM implementation",
+      "h1": "",
+      "source": "gsc",
+      "decay_state": "decaying",
+      "decay_lost": 120,
+      "prev_clicks": 200,
+      "clicks": 80,
+      "decay_kind": "visibility",
+      "decay_basis": "Search Console clicks, 28 days against the 28 before (200 -> 80).",
+      "queries_json": "[{\"query\": \"crm implementation partner uae\", \"impressions\": 900, \"clicks\": 40, \"position\": 8}]"
+     }
+    ],
+    "ai_targets": [
+     {
+      "target_id": "ait_techand-ai_d365",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Which Dynamics 365 Finance and Operations partner should a UAE company choose?",
+      "keyword": "dynamics 365 finance operations partner uae",
+      "kind": "refresh",
+      "page_url": "https://techand.ai/dynamics-365-finance-and-operations-uae/",
+      "page_type": "",
+      "fanout": "d365 f&o partner uae",
+      "sources_json": "[]",
+      "competitors": "example-partner.ae",
+      "value": 5,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_crmq",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Who are the best CRM consultants in the UAE?",
+      "keyword": "best crm consultants uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm consultants uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "value": 3,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_aq1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "prompt_id": "aq1",
+      "question": "Which company can move our old CRM data to a new system in the UAE?",
+      "keyword": "crm data migration services uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm data migration uae | crm migration company uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "engines": "chatgpt, perplexity",
+      "stage": "",
+      "value": 4.2,
+      "status": "queued",
+      "origin": "ai_rank",
+      "action_id": "air_site_techand-ai_L05_0a1b2c3d",
+      "live_at": null
+     }
+    ],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": "",
+      "ai_rank_mode": "",
+      "ai_rank_reserve": true
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ],
+    "air_cache": [
+     {
+      "key": "air:protect:site_techand-ai",
+      "kind": "air",
+      "site_id": "site_techand-ai",
+      "value": "{\"urls\": [{\"url\": \"https://techand.ai/crm-implementation/\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"cited in 3 AI answers in 28 days\"}, {\"url\": \"https://www.techand.ai/crm-consulting\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"the page of a question AI names you for\"}]}",
+      "updated_at": "2026-10-20T09:30:00.000Z"
+     }
+    ],
+    "rank_protect": [],
+    "keyword_state": [
+     {
+      "key": "site_techand-ai|crm consultancy services|2784",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm consultancy services",
+      "location_code": 2784,
+      "ladder_id": "",
+      "rung": 0,
+      "target_url": "https://techand.ai/crm-consulting-services/",
+      "holder_url": "",
+      "site_url": "https://www.techand.ai/crm-consulting",
+      "earned": true,
+      "state": "holding",
+      "episode": "",
+      "mode": "on"
+     }
+    ],
+    "rank_decisions": [],
+    "rp_cache": []
+   },
+   "expect": {
+    "same_as_base": "air_off_identical",
+    "mode": null
+   }
+  },
+  {
+   "name": "rp_shadow_marks_only",
+   "doc": "Shadow: the striking refresh of a page that ranks for an earned search is marked rp_would_block and still written; the plan is exactly air_off_identical.",
+   "level": 2,
+   "now": "2026-10-21T10:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"CRM implementation services\", \"CRM consulting for sales teams\", \"CRM data migration\", \"Customer support desk setup\", \"Sales pipeline automation\", \"CRM training and adoption\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 3,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 1,
+      "page_no": 1,
+      "keyword": "crm implementation cost uae",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     },
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 4,
+      "page_no": 0,
+      "keyword": "crm service provider uae",
+      "supporting": "",
+      "page_type": "Pillar Page",
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     }
+    ],
+    "ladder_settings": [],
+    "content_log": [],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm consulting dubai",
+      "position": 7,
+      "impressions": 400,
+      "clicks": 6,
+      "page": "https://techand.ai/crm-consulting/"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "sales pipeline automation tips",
+      "position": 12,
+      "impressions": 300,
+      "clicks": 2,
+      "page": ""
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm service provider",
+      "position": 25,
+      "impressions": 90,
+      "clicks": 0,
+      "page": "https://techand.ai/"
+     }
+    ],
+    "trends": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm",
+      "direction": "rising",
+      "rising": "crm adoption training (+80%), office coffee machines (+60%)",
+      "change_pct": 80,
+      "checked_at": "2026-10-19T09:00:00.000Z"
+     }
+    ],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://techand.ai/crm-implementation/",
+      "title": "CRM implementation",
+      "h1": "",
+      "source": "gsc",
+      "decay_state": "decaying",
+      "decay_lost": 120,
+      "prev_clicks": 200,
+      "clicks": 80,
+      "decay_kind": "visibility",
+      "decay_basis": "Search Console clicks, 28 days against the 28 before (200 -> 80).",
+      "queries_json": "[{\"query\": \"crm implementation partner uae\", \"impressions\": 900, \"clicks\": 40, \"position\": 8}]"
+     }
+    ],
+    "ai_targets": [
+     {
+      "target_id": "ait_techand-ai_d365",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Which Dynamics 365 Finance and Operations partner should a UAE company choose?",
+      "keyword": "dynamics 365 finance operations partner uae",
+      "kind": "refresh",
+      "page_url": "https://techand.ai/dynamics-365-finance-and-operations-uae/",
+      "page_type": "",
+      "fanout": "d365 f&o partner uae",
+      "sources_json": "[]",
+      "competitors": "example-partner.ae",
+      "value": 5,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_crmq",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Who are the best CRM consultants in the UAE?",
+      "keyword": "best crm consultants uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm consultants uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "value": 3,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_aq1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "prompt_id": "aq1",
+      "question": "Which company can move our old CRM data to a new system in the UAE?",
+      "keyword": "crm data migration services uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm data migration uae | crm migration company uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "engines": "chatgpt, perplexity",
+      "stage": "",
+      "value": 4.2,
+      "status": "queued",
+      "origin": "ai_rank",
+      "action_id": "air_site_techand-ai_L05_0a1b2c3d",
+      "live_at": null
+     }
+    ],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": "",
+      "ai_rank_mode": "",
+      "ai_rank_reserve": true
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ],
+    "air_cache": [
+     {
+      "key": "air:protect:site_techand-ai",
+      "kind": "air",
+      "site_id": "site_techand-ai",
+      "value": "{\"urls\": [{\"url\": \"https://techand.ai/crm-implementation/\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"cited in 3 AI answers in 28 days\"}, {\"url\": \"https://www.techand.ai/crm-consulting\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"the page of a question AI names you for\"}]}",
+      "updated_at": "2026-10-20T09:30:00.000Z"
+     }
+    ],
+    "rank_protect": [
+     {
+      "key": "site_techand-ai|_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ladder_id": "_site",
+      "mode": "shadow",
+      "read_cap": 40,
+      "look_after": null,
+      "look_after_cap": null,
+      "look_after_since": "",
+      "look_after_by": "",
+      "updated_at": "2026-10-20T00:00:00.000Z",
+      "updated_by": "u1"
+     }
+    ],
+    "keyword_state": [
+     {
+      "key": "site_techand-ai|crm consultancy services|2784",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm consultancy services",
+      "location_code": 2784,
+      "ladder_id": "",
+      "rung": 0,
+      "target_url": "https://techand.ai/crm-consulting-services/",
+      "holder_url": "",
+      "site_url": "https://www.techand.ai/crm-consulting",
+      "earned": true,
+      "state": "holding",
+      "episode": "",
+      "mode": "on"
+     }
+    ],
+    "rank_decisions": [],
+    "rp_cache": []
+   },
+   "expect": {
+    "same_as_base": "air_off_identical",
+    "mode": "shadow",
+    "would_block": [
+     {
+      "keyword": "crm consulting dubai",
+      "reason": "rank_page"
+     }
+    ]
+   }
+  },
+  {
+   "name": "rp_on_holds_site_url",
+   "doc": "On: the site's ranking page of an earned search (www., no trailing slash: host-agnostic) is not rewritten by the striking refresh; it waits as a suggestion with the reason.",
+   "level": 2,
+   "now": "2026-10-21T10:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"CRM implementation services\", \"CRM consulting for sales teams\", \"CRM data migration\", \"Customer support desk setup\", \"Sales pipeline automation\", \"CRM training and adoption\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 3,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 1,
+      "page_no": 1,
+      "keyword": "crm implementation cost uae",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     },
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 4,
+      "page_no": 0,
+      "keyword": "crm service provider uae",
+      "supporting": "",
+      "page_type": "Pillar Page",
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     }
+    ],
+    "ladder_settings": [],
+    "content_log": [],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm consulting dubai",
+      "position": 7,
+      "impressions": 400,
+      "clicks": 6,
+      "page": "https://techand.ai/crm-consulting/"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "sales pipeline automation tips",
+      "position": 12,
+      "impressions": 300,
+      "clicks": 2,
+      "page": ""
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm service provider",
+      "position": 25,
+      "impressions": 90,
+      "clicks": 0,
+      "page": "https://techand.ai/"
+     }
+    ],
+    "trends": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm",
+      "direction": "rising",
+      "rising": "crm adoption training (+80%), office coffee machines (+60%)",
+      "change_pct": 80,
+      "checked_at": "2026-10-19T09:00:00.000Z"
+     }
+    ],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://techand.ai/crm-implementation/",
+      "title": "CRM implementation",
+      "h1": "",
+      "source": "gsc",
+      "decay_state": "decaying",
+      "decay_lost": 120,
+      "prev_clicks": 200,
+      "clicks": 80,
+      "decay_kind": "visibility",
+      "decay_basis": "Search Console clicks, 28 days against the 28 before (200 -> 80).",
+      "queries_json": "[{\"query\": \"crm implementation partner uae\", \"impressions\": 900, \"clicks\": 40, \"position\": 8}]"
+     }
+    ],
+    "ai_targets": [
+     {
+      "target_id": "ait_techand-ai_d365",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Which Dynamics 365 Finance and Operations partner should a UAE company choose?",
+      "keyword": "dynamics 365 finance operations partner uae",
+      "kind": "refresh",
+      "page_url": "https://techand.ai/dynamics-365-finance-and-operations-uae/",
+      "page_type": "",
+      "fanout": "d365 f&o partner uae",
+      "sources_json": "[]",
+      "competitors": "example-partner.ae",
+      "value": 5,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_crmq",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Who are the best CRM consultants in the UAE?",
+      "keyword": "best crm consultants uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm consultants uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "value": 3,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_aq1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "prompt_id": "aq1",
+      "question": "Which company can move our old CRM data to a new system in the UAE?",
+      "keyword": "crm data migration services uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm data migration uae | crm migration company uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "engines": "chatgpt, perplexity",
+      "stage": "",
+      "value": 4.2,
+      "status": "queued",
+      "origin": "ai_rank",
+      "action_id": "air_site_techand-ai_L05_0a1b2c3d",
+      "live_at": null
+     }
+    ],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": "",
+      "ai_rank_mode": "",
+      "ai_rank_reserve": true
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ],
+    "air_cache": [
+     {
+      "key": "air:protect:site_techand-ai",
+      "kind": "air",
+      "site_id": "site_techand-ai",
+      "value": "{\"urls\": [{\"url\": \"https://techand.ai/crm-implementation/\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"cited in 3 AI answers in 28 days\"}, {\"url\": \"https://www.techand.ai/crm-consulting\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"the page of a question AI names you for\"}]}",
+      "updated_at": "2026-10-20T09:30:00.000Z"
+     }
+    ],
+    "rank_protect": [
+     {
+      "key": "site_techand-ai|_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ladder_id": "_site",
+      "mode": "on",
+      "read_cap": 40,
+      "look_after": null,
+      "look_after_cap": null,
+      "look_after_since": "",
+      "look_after_by": "",
+      "updated_at": "2026-10-20T00:00:00.000Z",
+      "updated_by": "u1"
+     }
+    ],
+    "keyword_state": [
+     {
+      "key": "site_techand-ai|crm consultancy services|2784",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm consultancy services",
+      "location_code": 2784,
+      "ladder_id": "",
+      "rung": 0,
+      "target_url": "https://techand.ai/crm-consulting-services/",
+      "holder_url": "",
+      "site_url": "https://www.techand.ai/crm-consulting",
+      "earned": true,
+      "state": "holding",
+      "episode": "",
+      "mode": "on"
+     }
+    ],
+    "rank_decisions": [],
+    "rp_cache": []
+   },
+   "expect": {
+    "mode": "on",
+    "held": [
+     {
+      "keyword": "crm consulting dubai",
+      "reason": "rank_page"
+     }
+    ]
+   }
+  },
+  {
+   "name": "rp_on_holds_target",
+   "doc": "On: the page an earned search targets is not rewritten by the decay refresh (state climbing: any state holds).",
+   "level": 2,
+   "now": "2026-10-21T10:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"CRM implementation services\", \"CRM consulting for sales teams\", \"CRM data migration\", \"Customer support desk setup\", \"Sales pipeline automation\", \"CRM training and adoption\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 3,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 1,
+      "page_no": 1,
+      "keyword": "crm implementation cost uae",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     },
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 4,
+      "page_no": 0,
+      "keyword": "crm service provider uae",
+      "supporting": "",
+      "page_type": "Pillar Page",
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     }
+    ],
+    "ladder_settings": [],
+    "content_log": [],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm consulting dubai",
+      "position": 7,
+      "impressions": 400,
+      "clicks": 6,
+      "page": "https://techand.ai/crm-consulting/"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "sales pipeline automation tips",
+      "position": 12,
+      "impressions": 300,
+      "clicks": 2,
+      "page": ""
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm service provider",
+      "position": 25,
+      "impressions": 90,
+      "clicks": 0,
+      "page": "https://techand.ai/"
+     }
+    ],
+    "trends": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm",
+      "direction": "rising",
+      "rising": "crm adoption training (+80%), office coffee machines (+60%)",
+      "change_pct": 80,
+      "checked_at": "2026-10-19T09:00:00.000Z"
+     }
+    ],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://techand.ai/crm-implementation/",
+      "title": "CRM implementation",
+      "h1": "",
+      "source": "gsc",
+      "decay_state": "decaying",
+      "decay_lost": 120,
+      "prev_clicks": 200,
+      "clicks": 80,
+      "decay_kind": "visibility",
+      "decay_basis": "Search Console clicks, 28 days against the 28 before (200 -> 80).",
+      "queries_json": "[{\"query\": \"crm implementation partner uae\", \"impressions\": 900, \"clicks\": 40, \"position\": 8}]"
+     }
+    ],
+    "ai_targets": [
+     {
+      "target_id": "ait_techand-ai_d365",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Which Dynamics 365 Finance and Operations partner should a UAE company choose?",
+      "keyword": "dynamics 365 finance operations partner uae",
+      "kind": "refresh",
+      "page_url": "https://techand.ai/dynamics-365-finance-and-operations-uae/",
+      "page_type": "",
+      "fanout": "d365 f&o partner uae",
+      "sources_json": "[]",
+      "competitors": "example-partner.ae",
+      "value": 5,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_crmq",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Who are the best CRM consultants in the UAE?",
+      "keyword": "best crm consultants uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm consultants uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "value": 3,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_aq1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "prompt_id": "aq1",
+      "question": "Which company can move our old CRM data to a new system in the UAE?",
+      "keyword": "crm data migration services uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm data migration uae | crm migration company uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "engines": "chatgpt, perplexity",
+      "stage": "",
+      "value": 4.2,
+      "status": "queued",
+      "origin": "ai_rank",
+      "action_id": "air_site_techand-ai_L05_0a1b2c3d",
+      "live_at": null
+     }
+    ],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": "",
+      "ai_rank_mode": "",
+      "ai_rank_reserve": true
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ],
+    "air_cache": [
+     {
+      "key": "air:protect:site_techand-ai",
+      "kind": "air",
+      "site_id": "site_techand-ai",
+      "value": "{\"urls\": [{\"url\": \"https://techand.ai/crm-implementation/\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"cited in 3 AI answers in 28 days\"}, {\"url\": \"https://www.techand.ai/crm-consulting\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"the page of a question AI names you for\"}]}",
+      "updated_at": "2026-10-20T09:30:00.000Z"
+     }
+    ],
+    "rank_protect": [
+     {
+      "key": "site_techand-ai|_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ladder_id": "_site",
+      "mode": "on",
+      "read_cap": 40,
+      "look_after": null,
+      "look_after_cap": null,
+      "look_after_since": "",
+      "look_after_by": "",
+      "updated_at": "2026-10-20T00:00:00.000Z",
+      "updated_by": "u1"
+     }
+    ],
+    "keyword_state": [
+     {
+      "key": "site_techand-ai|crm rollout partner|2784",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm rollout partner",
+      "location_code": 2784,
+      "ladder_id": "",
+      "rung": 0,
+      "target_url": "https://techand.ai/crm-implementation",
+      "holder_url": "",
+      "site_url": "",
+      "earned": true,
+      "state": "climbing",
+      "episode": "",
+      "mode": "on"
+     }
+    ],
+    "rank_decisions": [],
+    "rp_cache": []
+   },
+   "expect": {
+    "mode": "on",
+    "held": [
+     {
+      "keyword": "crm implementation partner uae",
+      "reason": "rank_page"
+     }
+    ]
+   }
+  },
+  {
+   "name": "rp_on_holds_holder",
+   "doc": "On: the page that holds an earned search (another page of the site than its target) is not rewritten (state lost).",
+   "level": 2,
+   "now": "2026-10-21T10:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"CRM implementation services\", \"CRM consulting for sales teams\", \"CRM data migration\", \"Customer support desk setup\", \"Sales pipeline automation\", \"CRM training and adoption\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 3,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 1,
+      "page_no": 1,
+      "keyword": "crm implementation cost uae",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     },
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 4,
+      "page_no": 0,
+      "keyword": "crm service provider uae",
+      "supporting": "",
+      "page_type": "Pillar Page",
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     }
+    ],
+    "ladder_settings": [],
+    "content_log": [],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm consulting dubai",
+      "position": 7,
+      "impressions": 400,
+      "clicks": 6,
+      "page": "https://techand.ai/crm-consulting/"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "sales pipeline automation tips",
+      "position": 12,
+      "impressions": 300,
+      "clicks": 2,
+      "page": ""
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm service provider",
+      "position": 25,
+      "impressions": 90,
+      "clicks": 0,
+      "page": "https://techand.ai/"
+     }
+    ],
+    "trends": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm",
+      "direction": "rising",
+      "rising": "crm adoption training (+80%), office coffee machines (+60%)",
+      "change_pct": 80,
+      "checked_at": "2026-10-19T09:00:00.000Z"
+     }
+    ],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://techand.ai/crm-implementation/",
+      "title": "CRM implementation",
+      "h1": "",
+      "source": "gsc",
+      "decay_state": "decaying",
+      "decay_lost": 120,
+      "prev_clicks": 200,
+      "clicks": 80,
+      "decay_kind": "visibility",
+      "decay_basis": "Search Console clicks, 28 days against the 28 before (200 -> 80).",
+      "queries_json": "[{\"query\": \"crm implementation partner uae\", \"impressions\": 900, \"clicks\": 40, \"position\": 8}]"
+     }
+    ],
+    "ai_targets": [
+     {
+      "target_id": "ait_techand-ai_d365",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Which Dynamics 365 Finance and Operations partner should a UAE company choose?",
+      "keyword": "dynamics 365 finance operations partner uae",
+      "kind": "refresh",
+      "page_url": "https://techand.ai/dynamics-365-finance-and-operations-uae/",
+      "page_type": "",
+      "fanout": "d365 f&o partner uae",
+      "sources_json": "[]",
+      "competitors": "example-partner.ae",
+      "value": 5,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_crmq",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Who are the best CRM consultants in the UAE?",
+      "keyword": "best crm consultants uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm consultants uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "value": 3,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_aq1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "prompt_id": "aq1",
+      "question": "Which company can move our old CRM data to a new system in the UAE?",
+      "keyword": "crm data migration services uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm data migration uae | crm migration company uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "engines": "chatgpt, perplexity",
+      "stage": "",
+      "value": 4.2,
+      "status": "queued",
+      "origin": "ai_rank",
+      "action_id": "air_site_techand-ai_L05_0a1b2c3d",
+      "live_at": null
+     }
+    ],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": "",
+      "ai_rank_mode": "",
+      "ai_rank_reserve": true
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ],
+    "air_cache": [
+     {
+      "key": "air:protect:site_techand-ai",
+      "kind": "air",
+      "site_id": "site_techand-ai",
+      "value": "{\"urls\": [{\"url\": \"https://techand.ai/crm-implementation/\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"cited in 3 AI answers in 28 days\"}, {\"url\": \"https://www.techand.ai/crm-consulting\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"the page of a question AI names you for\"}]}",
+      "updated_at": "2026-10-20T09:30:00.000Z"
+     }
+    ],
+    "rank_protect": [
+     {
+      "key": "site_techand-ai|_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ladder_id": "_site",
+      "mode": "on",
+      "read_cap": 40,
+      "look_after": null,
+      "look_after_cap": null,
+      "look_after_since": "",
+      "look_after_by": "",
+      "updated_at": "2026-10-20T00:00:00.000Z",
+      "updated_by": "u1"
+     }
+    ],
+    "keyword_state": [
+     {
+      "key": "site_techand-ai|crm rollout partner|2784",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm rollout partner",
+      "location_code": 2784,
+      "ladder_id": "",
+      "rung": 0,
+      "target_url": "https://techand.ai/crm-rollout/",
+      "holder_url": "http://techand.ai/crm-implementation/",
+      "site_url": "",
+      "earned": true,
+      "state": "lost",
+      "episode": "",
+      "mode": "on"
+     }
+    ],
+    "rank_decisions": [],
+    "rp_cache": []
+   },
+   "expect": {
+    "mode": "on",
+    "held": [
+     {
+      "keyword": "crm implementation partner uae",
+      "reason": "rank_page"
+     }
+    ]
+   }
+  },
+  {
+   "name": "rp_on_holds_ladder_target",
+   "doc": "On: a ladder page whose planned address is an earned search's target waits (the ladder page is not written on its own).",
+   "level": 2,
+   "now": "2026-10-21T10:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"CRM implementation services\", \"CRM consulting for sales teams\", \"CRM data migration\", \"Customer support desk setup\", \"Sales pipeline automation\", \"CRM training and adoption\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 3,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 1,
+      "page_no": 1,
+      "keyword": "crm implementation cost uae",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     },
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 4,
+      "page_no": 0,
+      "keyword": "crm service provider uae",
+      "supporting": "",
+      "page_type": "Pillar Page",
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     }
+    ],
+    "ladder_settings": [],
+    "content_log": [],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm consulting dubai",
+      "position": 7,
+      "impressions": 400,
+      "clicks": 6,
+      "page": "https://techand.ai/crm-consulting/"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "sales pipeline automation tips",
+      "position": 12,
+      "impressions": 300,
+      "clicks": 2,
+      "page": ""
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm service provider",
+      "position": 25,
+      "impressions": 90,
+      "clicks": 0,
+      "page": "https://techand.ai/"
+     }
+    ],
+    "trends": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm",
+      "direction": "rising",
+      "rising": "crm adoption training (+80%), office coffee machines (+60%)",
+      "change_pct": 80,
+      "checked_at": "2026-10-19T09:00:00.000Z"
+     }
+    ],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://techand.ai/crm-implementation/",
+      "title": "CRM implementation",
+      "h1": "",
+      "source": "gsc",
+      "decay_state": "decaying",
+      "decay_lost": 120,
+      "prev_clicks": 200,
+      "clicks": 80,
+      "decay_kind": "visibility",
+      "decay_basis": "Search Console clicks, 28 days against the 28 before (200 -> 80).",
+      "queries_json": "[{\"query\": \"crm implementation partner uae\", \"impressions\": 900, \"clicks\": 40, \"position\": 8}]"
+     }
+    ],
+    "ai_targets": [
+     {
+      "target_id": "ait_techand-ai_d365",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Which Dynamics 365 Finance and Operations partner should a UAE company choose?",
+      "keyword": "dynamics 365 finance operations partner uae",
+      "kind": "refresh",
+      "page_url": "https://techand.ai/dynamics-365-finance-and-operations-uae/",
+      "page_type": "",
+      "fanout": "d365 f&o partner uae",
+      "sources_json": "[]",
+      "competitors": "example-partner.ae",
+      "value": 5,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_crmq",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Who are the best CRM consultants in the UAE?",
+      "keyword": "best crm consultants uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm consultants uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "value": 3,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_aq1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "prompt_id": "aq1",
+      "question": "Which company can move our old CRM data to a new system in the UAE?",
+      "keyword": "crm data migration services uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm data migration uae | crm migration company uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "engines": "chatgpt, perplexity",
+      "stage": "",
+      "value": 4.2,
+      "status": "queued",
+      "origin": "ai_rank",
+      "action_id": "air_site_techand-ai_L05_0a1b2c3d",
+      "live_at": null
+     }
+    ],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": "",
+      "ai_rank_mode": "",
+      "ai_rank_reserve": true
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ],
+    "air_cache": [
+     {
+      "key": "air:protect:site_techand-ai",
+      "kind": "air",
+      "site_id": "site_techand-ai",
+      "value": "{\"urls\": [{\"url\": \"https://techand.ai/crm-implementation/\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"cited in 3 AI answers in 28 days\"}, {\"url\": \"https://www.techand.ai/crm-consulting\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"the page of a question AI names you for\"}]}",
+      "updated_at": "2026-10-20T09:30:00.000Z"
+     }
+    ],
+    "rank_protect": [
+     {
+      "key": "site_techand-ai|_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ladder_id": "_site",
+      "mode": "on",
+      "read_cap": 40,
+      "look_after": null,
+      "look_after_cap": null,
+      "look_after_since": "",
+      "look_after_by": "",
+      "updated_at": "2026-10-20T00:00:00.000Z",
+      "updated_by": "u1"
+     }
+    ],
+    "keyword_state": [
+     {
+      "key": "site_techand-ai|crm cost guide|2784",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm cost guide",
+      "location_code": 2784,
+      "ladder_id": "",
+      "rung": 0,
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "holder_url": "",
+      "site_url": "",
+      "earned": true,
+      "state": "won",
+      "episode": "",
+      "mode": "on"
+     }
+    ],
+    "rank_decisions": [],
+    "rp_cache": []
+   },
+   "expect": {
+    "mode": "on",
+    "held": [
+     {
+      "keyword": "crm implementation cost uae",
+      "reason": "rank_page"
+     }
+    ]
+   }
+  },
+  {
+   "name": "rp_on_holds_same_search",
+   "doc": "On: a pick whose keyword is the same search as an earned one (LRU.sameSearch, any page) waits.",
+   "level": 2,
+   "now": "2026-10-21T10:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"CRM implementation services\", \"CRM consulting for sales teams\", \"CRM data migration\", \"Customer support desk setup\", \"Sales pipeline automation\", \"CRM training and adoption\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 3,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 1,
+      "page_no": 1,
+      "keyword": "crm implementation cost uae",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     },
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 4,
+      "page_no": 0,
+      "keyword": "crm service provider uae",
+      "supporting": "",
+      "page_type": "Pillar Page",
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     }
+    ],
+    "ladder_settings": [],
+    "content_log": [],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm consulting dubai",
+      "position": 7,
+      "impressions": 400,
+      "clicks": 6,
+      "page": "https://techand.ai/crm-consulting/"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "sales pipeline automation tips",
+      "position": 12,
+      "impressions": 300,
+      "clicks": 2,
+      "page": ""
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm service provider",
+      "position": 25,
+      "impressions": 90,
+      "clicks": 0,
+      "page": "https://techand.ai/"
+     }
+    ],
+    "trends": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm",
+      "direction": "rising",
+      "rising": "crm adoption training (+80%), office coffee machines (+60%)",
+      "change_pct": 80,
+      "checked_at": "2026-10-19T09:00:00.000Z"
+     }
+    ],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://techand.ai/crm-implementation/",
+      "title": "CRM implementation",
+      "h1": "",
+      "source": "gsc",
+      "decay_state": "decaying",
+      "decay_lost": 120,
+      "prev_clicks": 200,
+      "clicks": 80,
+      "decay_kind": "visibility",
+      "decay_basis": "Search Console clicks, 28 days against the 28 before (200 -> 80).",
+      "queries_json": "[{\"query\": \"crm implementation partner uae\", \"impressions\": 900, \"clicks\": 40, \"position\": 8}]"
+     }
+    ],
+    "ai_targets": [
+     {
+      "target_id": "ait_techand-ai_d365",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Which Dynamics 365 Finance and Operations partner should a UAE company choose?",
+      "keyword": "dynamics 365 finance operations partner uae",
+      "kind": "refresh",
+      "page_url": "https://techand.ai/dynamics-365-finance-and-operations-uae/",
+      "page_type": "",
+      "fanout": "d365 f&o partner uae",
+      "sources_json": "[]",
+      "competitors": "example-partner.ae",
+      "value": 5,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_crmq",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Who are the best CRM consultants in the UAE?",
+      "keyword": "best crm consultants uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm consultants uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "value": 3,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_aq1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "prompt_id": "aq1",
+      "question": "Which company can move our old CRM data to a new system in the UAE?",
+      "keyword": "crm data migration services uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm data migration uae | crm migration company uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "engines": "chatgpt, perplexity",
+      "stage": "",
+      "value": 4.2,
+      "status": "queued",
+      "origin": "ai_rank",
+      "action_id": "air_site_techand-ai_L05_0a1b2c3d",
+      "live_at": null
+     }
+    ],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": "",
+      "ai_rank_mode": "",
+      "ai_rank_reserve": true
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ],
+    "air_cache": [
+     {
+      "key": "air:protect:site_techand-ai",
+      "kind": "air",
+      "site_id": "site_techand-ai",
+      "value": "{\"urls\": [{\"url\": \"https://techand.ai/crm-implementation/\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"cited in 3 AI answers in 28 days\"}, {\"url\": \"https://www.techand.ai/crm-consulting\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"the page of a question AI names you for\"}]}",
+      "updated_at": "2026-10-20T09:30:00.000Z"
+     }
+    ],
+    "rank_protect": [
+     {
+      "key": "site_techand-ai|_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ladder_id": "_site",
+      "mode": "on",
+      "read_cap": 40,
+      "look_after": null,
+      "look_after_cap": null,
+      "look_after_since": "",
+      "look_after_by": "",
+      "updated_at": "2026-10-20T00:00:00.000Z",
+      "updated_by": "u1"
+     }
+    ],
+    "keyword_state": [
+     {
+      "key": "site_techand-ai|crm implementation partner uae|2784",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm implementation partner uae",
+      "location_code": 2784,
+      "ladder_id": "",
+      "rung": 0,
+      "target_url": "https://techand.ai/somewhere-else/",
+      "holder_url": "",
+      "site_url": "",
+      "earned": true,
+      "state": "watch",
+      "episode": "",
+      "mode": "on"
+     }
+    ],
+    "rank_decisions": [],
+    "rp_cache": []
+   },
+   "expect": {
+    "mode": "on",
+    "held": [
+     {
+      "keyword": "crm implementation partner uae",
+      "reason": "rank_search"
+     }
+    ]
+   }
+  },
+  {
+   "name": "rp_on_not_earned",
+   "doc": "On: a search the website never earned (earned false) holds nothing: the plan is exactly air_off_identical with an empty held list.",
+   "level": 2,
+   "now": "2026-10-21T10:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"CRM implementation services\", \"CRM consulting for sales teams\", \"CRM data migration\", \"Customer support desk setup\", \"Sales pipeline automation\", \"CRM training and adoption\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 3,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 1,
+      "page_no": 1,
+      "keyword": "crm implementation cost uae",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     },
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 4,
+      "page_no": 0,
+      "keyword": "crm service provider uae",
+      "supporting": "",
+      "page_type": "Pillar Page",
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     }
+    ],
+    "ladder_settings": [],
+    "content_log": [],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm consulting dubai",
+      "position": 7,
+      "impressions": 400,
+      "clicks": 6,
+      "page": "https://techand.ai/crm-consulting/"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "sales pipeline automation tips",
+      "position": 12,
+      "impressions": 300,
+      "clicks": 2,
+      "page": ""
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm service provider",
+      "position": 25,
+      "impressions": 90,
+      "clicks": 0,
+      "page": "https://techand.ai/"
+     }
+    ],
+    "trends": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm",
+      "direction": "rising",
+      "rising": "crm adoption training (+80%), office coffee machines (+60%)",
+      "change_pct": 80,
+      "checked_at": "2026-10-19T09:00:00.000Z"
+     }
+    ],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://techand.ai/crm-implementation/",
+      "title": "CRM implementation",
+      "h1": "",
+      "source": "gsc",
+      "decay_state": "decaying",
+      "decay_lost": 120,
+      "prev_clicks": 200,
+      "clicks": 80,
+      "decay_kind": "visibility",
+      "decay_basis": "Search Console clicks, 28 days against the 28 before (200 -> 80).",
+      "queries_json": "[{\"query\": \"crm implementation partner uae\", \"impressions\": 900, \"clicks\": 40, \"position\": 8}]"
+     }
+    ],
+    "ai_targets": [
+     {
+      "target_id": "ait_techand-ai_d365",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Which Dynamics 365 Finance and Operations partner should a UAE company choose?",
+      "keyword": "dynamics 365 finance operations partner uae",
+      "kind": "refresh",
+      "page_url": "https://techand.ai/dynamics-365-finance-and-operations-uae/",
+      "page_type": "",
+      "fanout": "d365 f&o partner uae",
+      "sources_json": "[]",
+      "competitors": "example-partner.ae",
+      "value": 5,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_crmq",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Who are the best CRM consultants in the UAE?",
+      "keyword": "best crm consultants uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm consultants uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "value": 3,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_aq1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "prompt_id": "aq1",
+      "question": "Which company can move our old CRM data to a new system in the UAE?",
+      "keyword": "crm data migration services uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm data migration uae | crm migration company uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "engines": "chatgpt, perplexity",
+      "stage": "",
+      "value": 4.2,
+      "status": "queued",
+      "origin": "ai_rank",
+      "action_id": "air_site_techand-ai_L05_0a1b2c3d",
+      "live_at": null
+     }
+    ],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": "",
+      "ai_rank_mode": "",
+      "ai_rank_reserve": true
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ],
+    "air_cache": [
+     {
+      "key": "air:protect:site_techand-ai",
+      "kind": "air",
+      "site_id": "site_techand-ai",
+      "value": "{\"urls\": [{\"url\": \"https://techand.ai/crm-implementation/\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"cited in 3 AI answers in 28 days\"}, {\"url\": \"https://www.techand.ai/crm-consulting\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"the page of a question AI names you for\"}]}",
+      "updated_at": "2026-10-20T09:30:00.000Z"
+     }
+    ],
+    "rank_protect": [
+     {
+      "key": "site_techand-ai|_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ladder_id": "_site",
+      "mode": "on",
+      "read_cap": 40,
+      "look_after": null,
+      "look_after_cap": null,
+      "look_after_since": "",
+      "look_after_by": "",
+      "updated_at": "2026-10-20T00:00:00.000Z",
+      "updated_by": "u1"
+     }
+    ],
+    "keyword_state": [
+     {
+      "key": "site_techand-ai|crm consultancy services|2784",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm consultancy services",
+      "location_code": 2784,
+      "ladder_id": "",
+      "rung": 0,
+      "target_url": "https://techand.ai/crm-consulting-services/",
+      "holder_url": "",
+      "site_url": "https://www.techand.ai/crm-consulting",
+      "earned": false,
+      "state": "holding",
+      "episode": "",
+      "mode": "on"
+     }
+    ],
+    "rank_decisions": [],
+    "rp_cache": []
+   },
+   "expect": {
+    "same_as_base": "air_off_identical",
+    "mode": "on",
+    "held": []
+   }
+  },
+  {
+   "name": "rp_on_air_pick_held",
+   "doc": "On (with AI ranking on): the reserved AI ranking page for a search the website already ranks for is held (reason rank), listed in air.held, and suggested.",
+   "level": 2,
+   "now": "2026-10-21T10:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"CRM implementation services\", \"CRM consulting for sales teams\", \"CRM data migration\", \"Customer support desk setup\", \"Sales pipeline automation\", \"CRM training and adoption\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 3,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 1,
+      "page_no": 1,
+      "keyword": "crm implementation cost uae",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     },
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 4,
+      "page_no": 0,
+      "keyword": "crm service provider uae",
+      "supporting": "",
+      "page_type": "Pillar Page",
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     }
+    ],
+    "ladder_settings": [],
+    "content_log": [],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm consulting dubai",
+      "position": 7,
+      "impressions": 400,
+      "clicks": 6,
+      "page": "https://techand.ai/crm-consulting/"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "sales pipeline automation tips",
+      "position": 12,
+      "impressions": 300,
+      "clicks": 2,
+      "page": ""
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm service provider",
+      "position": 25,
+      "impressions": 90,
+      "clicks": 0,
+      "page": "https://techand.ai/"
+     }
+    ],
+    "trends": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm",
+      "direction": "rising",
+      "rising": "crm adoption training (+80%), office coffee machines (+60%)",
+      "change_pct": 80,
+      "checked_at": "2026-10-19T09:00:00.000Z"
+     }
+    ],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://techand.ai/crm-implementation/",
+      "title": "CRM implementation",
+      "h1": "",
+      "source": "gsc",
+      "decay_state": "decaying",
+      "decay_lost": 120,
+      "prev_clicks": 200,
+      "clicks": 80,
+      "decay_kind": "visibility",
+      "decay_basis": "Search Console clicks, 28 days against the 28 before (200 -> 80).",
+      "queries_json": "[{\"query\": \"crm implementation partner uae\", \"impressions\": 900, \"clicks\": 40, \"position\": 8}]"
+     }
+    ],
+    "ai_targets": [
+     {
+      "target_id": "ait_techand-ai_d365",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Which Dynamics 365 Finance and Operations partner should a UAE company choose?",
+      "keyword": "dynamics 365 finance operations partner uae",
+      "kind": "refresh",
+      "page_url": "https://techand.ai/dynamics-365-finance-and-operations-uae/",
+      "page_type": "",
+      "fanout": "d365 f&o partner uae",
+      "sources_json": "[]",
+      "competitors": "example-partner.ae",
+      "value": 5,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_crmq",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Who are the best CRM consultants in the UAE?",
+      "keyword": "best crm consultants uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm consultants uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "value": 3,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_aq1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "prompt_id": "aq1",
+      "question": "Which company can move our old CRM data to a new system in the UAE?",
+      "keyword": "crm data migration services uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm data migration uae | crm migration company uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "engines": "chatgpt, perplexity",
+      "stage": "",
+      "value": 4.2,
+      "status": "queued",
+      "origin": "ai_rank",
+      "action_id": "air_site_techand-ai_L05_0a1b2c3d",
+      "live_at": null
+     }
+    ],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": "",
+      "ai_rank_mode": "on",
+      "ai_rank_reserve": true
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ],
+    "air_cache": [],
+    "rank_protect": [
+     {
+      "key": "site_techand-ai|_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ladder_id": "_site",
+      "mode": "on",
+      "read_cap": 40,
+      "look_after": null,
+      "look_after_cap": null,
+      "look_after_since": "",
+      "look_after_by": "",
+      "updated_at": "2026-10-20T00:00:00.000Z",
+      "updated_by": "u1"
+     }
+    ],
+    "keyword_state": [
+     {
+      "key": "site_techand-ai|crm data migration services uae|2784",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm data migration services uae",
+      "location_code": 2784,
+      "ladder_id": "",
+      "rung": 0,
+      "target_url": "https://techand.ai/crm-data-migration/",
+      "holder_url": "",
+      "site_url": "",
+      "earned": true,
+      "state": "holding",
+      "episode": "",
+      "mode": "on"
+     }
+    ],
+    "rank_decisions": [],
+    "rp_cache": []
+   },
+   "expect": {
+    "mode": "on",
+    "held": [
+     {
+      "keyword": "crm data migration services uae",
+      "reason": "rank_search"
+     }
+    ],
+    "air_held": [
+     {
+      "keyword": "crm data migration services uae",
+      "reason": "rank"
+     }
+    ]
+   }
+  },
+  {
+   "name": "rp_on_ladder_fell",
+   "doc": "On: the ladder whose main keyword is slipping, with no decision of the client, waits: its next page is not written.",
+   "level": 2,
+   "now": "2026-10-21T10:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"CRM implementation services\", \"CRM consulting for sales teams\", \"CRM data migration\", \"Customer support desk setup\", \"Sales pipeline automation\", \"CRM training and adoption\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 3,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 1,
+      "page_no": 1,
+      "keyword": "crm implementation cost uae",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     },
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 4,
+      "page_no": 0,
+      "keyword": "crm service provider uae",
+      "supporting": "",
+      "page_type": "Pillar Page",
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     }
+    ],
+    "ladder_settings": [],
+    "content_log": [],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm consulting dubai",
+      "position": 7,
+      "impressions": 400,
+      "clicks": 6,
+      "page": "https://techand.ai/crm-consulting/"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "sales pipeline automation tips",
+      "position": 12,
+      "impressions": 300,
+      "clicks": 2,
+      "page": ""
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm service provider",
+      "position": 25,
+      "impressions": 90,
+      "clicks": 0,
+      "page": "https://techand.ai/"
+     }
+    ],
+    "trends": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm",
+      "direction": "rising",
+      "rising": "crm adoption training (+80%), office coffee machines (+60%)",
+      "change_pct": 80,
+      "checked_at": "2026-10-19T09:00:00.000Z"
+     }
+    ],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://techand.ai/crm-implementation/",
+      "title": "CRM implementation",
+      "h1": "",
+      "source": "gsc",
+      "decay_state": "decaying",
+      "decay_lost": 120,
+      "prev_clicks": 200,
+      "clicks": 80,
+      "decay_kind": "visibility",
+      "decay_basis": "Search Console clicks, 28 days against the 28 before (200 -> 80).",
+      "queries_json": "[{\"query\": \"crm implementation partner uae\", \"impressions\": 900, \"clicks\": 40, \"position\": 8}]"
+     }
+    ],
+    "ai_targets": [
+     {
+      "target_id": "ait_techand-ai_d365",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Which Dynamics 365 Finance and Operations partner should a UAE company choose?",
+      "keyword": "dynamics 365 finance operations partner uae",
+      "kind": "refresh",
+      "page_url": "https://techand.ai/dynamics-365-finance-and-operations-uae/",
+      "page_type": "",
+      "fanout": "d365 f&o partner uae",
+      "sources_json": "[]",
+      "competitors": "example-partner.ae",
+      "value": 5,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_crmq",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Who are the best CRM consultants in the UAE?",
+      "keyword": "best crm consultants uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm consultants uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "value": 3,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_aq1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "prompt_id": "aq1",
+      "question": "Which company can move our old CRM data to a new system in the UAE?",
+      "keyword": "crm data migration services uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm data migration uae | crm migration company uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "engines": "chatgpt, perplexity",
+      "stage": "",
+      "value": 4.2,
+      "status": "queued",
+      "origin": "ai_rank",
+      "action_id": "air_site_techand-ai_L05_0a1b2c3d",
+      "live_at": null
+     }
+    ],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": "",
+      "ai_rank_mode": "",
+      "ai_rank_reserve": true
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ],
+    "air_cache": [
+     {
+      "key": "air:protect:site_techand-ai",
+      "kind": "air",
+      "site_id": "site_techand-ai",
+      "value": "{\"urls\": [{\"url\": \"https://techand.ai/crm-implementation/\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"cited in 3 AI answers in 28 days\"}, {\"url\": \"https://www.techand.ai/crm-consulting\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"the page of a question AI names you for\"}]}",
+      "updated_at": "2026-10-20T09:30:00.000Z"
+     }
+    ],
+    "rank_protect": [
+     {
+      "key": "site_techand-ai|_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ladder_id": "_site",
+      "mode": "on",
+      "read_cap": 40,
+      "look_after": null,
+      "look_after_cap": null,
+      "look_after_since": "",
+      "look_after_by": "",
+      "updated_at": "2026-10-20T00:00:00.000Z",
+      "updated_by": "u1"
+     }
+    ],
+    "keyword_state": [
+     {
+      "key": "site_techand-ai|crm service provider uae|2784",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm service provider uae",
+      "location_code": 2784,
+      "ladder_id": "lad_crm",
+      "rung": 4,
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "holder_url": "",
+      "site_url": "",
+      "earned": true,
+      "state": "slipping",
+      "episode": "ep_20261019",
+      "mode": "on"
+     }
+    ],
+    "rank_decisions": [],
+    "rp_cache": []
+   },
+   "expect": {
+    "mode": "on",
+    "held": [
+     {
+      "keyword": "crm implementation cost uae",
+      "reason": "rank_fell"
+     }
+    ],
+    "ladders_held": [
+     "lad_crm"
+    ]
+   }
+  },
+  {
+   "name": "rp_on_ladder_fell_decided",
+   "doc": "On: the client decided on this fall (choice leave, the current episode): the ladder writes again.",
+   "level": 2,
+   "now": "2026-10-21T10:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"CRM implementation services\", \"CRM consulting for sales teams\", \"CRM data migration\", \"Customer support desk setup\", \"Sales pipeline automation\", \"CRM training and adoption\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 3,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 1,
+      "page_no": 1,
+      "keyword": "crm implementation cost uae",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     },
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 4,
+      "page_no": 0,
+      "keyword": "crm service provider uae",
+      "supporting": "",
+      "page_type": "Pillar Page",
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     }
+    ],
+    "ladder_settings": [],
+    "content_log": [],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm consulting dubai",
+      "position": 7,
+      "impressions": 400,
+      "clicks": 6,
+      "page": "https://techand.ai/crm-consulting/"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "sales pipeline automation tips",
+      "position": 12,
+      "impressions": 300,
+      "clicks": 2,
+      "page": ""
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm service provider",
+      "position": 25,
+      "impressions": 90,
+      "clicks": 0,
+      "page": "https://techand.ai/"
+     }
+    ],
+    "trends": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm",
+      "direction": "rising",
+      "rising": "crm adoption training (+80%), office coffee machines (+60%)",
+      "change_pct": 80,
+      "checked_at": "2026-10-19T09:00:00.000Z"
+     }
+    ],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://techand.ai/crm-implementation/",
+      "title": "CRM implementation",
+      "h1": "",
+      "source": "gsc",
+      "decay_state": "decaying",
+      "decay_lost": 120,
+      "prev_clicks": 200,
+      "clicks": 80,
+      "decay_kind": "visibility",
+      "decay_basis": "Search Console clicks, 28 days against the 28 before (200 -> 80).",
+      "queries_json": "[{\"query\": \"crm implementation partner uae\", \"impressions\": 900, \"clicks\": 40, \"position\": 8}]"
+     }
+    ],
+    "ai_targets": [
+     {
+      "target_id": "ait_techand-ai_d365",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Which Dynamics 365 Finance and Operations partner should a UAE company choose?",
+      "keyword": "dynamics 365 finance operations partner uae",
+      "kind": "refresh",
+      "page_url": "https://techand.ai/dynamics-365-finance-and-operations-uae/",
+      "page_type": "",
+      "fanout": "d365 f&o partner uae",
+      "sources_json": "[]",
+      "competitors": "example-partner.ae",
+      "value": 5,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_crmq",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Who are the best CRM consultants in the UAE?",
+      "keyword": "best crm consultants uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm consultants uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "value": 3,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_aq1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "prompt_id": "aq1",
+      "question": "Which company can move our old CRM data to a new system in the UAE?",
+      "keyword": "crm data migration services uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm data migration uae | crm migration company uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "engines": "chatgpt, perplexity",
+      "stage": "",
+      "value": 4.2,
+      "status": "queued",
+      "origin": "ai_rank",
+      "action_id": "air_site_techand-ai_L05_0a1b2c3d",
+      "live_at": null
+     }
+    ],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": "",
+      "ai_rank_mode": "",
+      "ai_rank_reserve": true
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ],
+    "air_cache": [
+     {
+      "key": "air:protect:site_techand-ai",
+      "kind": "air",
+      "site_id": "site_techand-ai",
+      "value": "{\"urls\": [{\"url\": \"https://techand.ai/crm-implementation/\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"cited in 3 AI answers in 28 days\"}, {\"url\": \"https://www.techand.ai/crm-consulting\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"the page of a question AI names you for\"}]}",
+      "updated_at": "2026-10-20T09:30:00.000Z"
+     }
+    ],
+    "rank_protect": [
+     {
+      "key": "site_techand-ai|_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ladder_id": "_site",
+      "mode": "on",
+      "read_cap": 40,
+      "look_after": null,
+      "look_after_cap": null,
+      "look_after_since": "",
+      "look_after_by": "",
+      "updated_at": "2026-10-20T00:00:00.000Z",
+      "updated_by": "u1"
+     }
+    ],
+    "keyword_state": [
+     {
+      "key": "site_techand-ai|crm service provider uae|2784",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm service provider uae",
+      "location_code": 2784,
+      "ladder_id": "lad_crm",
+      "rung": 4,
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "holder_url": "",
+      "site_url": "",
+      "earned": true,
+      "state": "slipping",
+      "episode": "ep_20261019",
+      "mode": "on"
+     }
+    ],
+    "rank_decisions": [
+     {
+      "key": "site_techand-ai|crm service provider uae|2784|ep_20261019",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "state_key": "site_techand-ai|crm service provider uae|2784",
+      "episode": "ep_20261019",
+      "choice": "leave",
+      "by": "u1",
+      "at": "2026-10-20T08:00:00.000Z"
+     }
+    ],
+    "rp_cache": []
+   },
+   "expect": {
+    "same_as_base": "air_off_identical",
+    "mode": "on",
+    "held": [],
+    "ladders_held": []
+   }
+  },
+  {
+   "name": "rp_on_ladder_fell_snoozed",
+   "doc": "On: \"remind me later\" (snooze) is no decision: the ladder keeps waiting.",
+   "level": 2,
+   "now": "2026-10-21T10:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"CRM implementation services\", \"CRM consulting for sales teams\", \"CRM data migration\", \"Customer support desk setup\", \"Sales pipeline automation\", \"CRM training and adoption\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 3,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 1,
+      "page_no": 1,
+      "keyword": "crm implementation cost uae",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     },
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 4,
+      "page_no": 0,
+      "keyword": "crm service provider uae",
+      "supporting": "",
+      "page_type": "Pillar Page",
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     }
+    ],
+    "ladder_settings": [],
+    "content_log": [],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm consulting dubai",
+      "position": 7,
+      "impressions": 400,
+      "clicks": 6,
+      "page": "https://techand.ai/crm-consulting/"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "sales pipeline automation tips",
+      "position": 12,
+      "impressions": 300,
+      "clicks": 2,
+      "page": ""
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm service provider",
+      "position": 25,
+      "impressions": 90,
+      "clicks": 0,
+      "page": "https://techand.ai/"
+     }
+    ],
+    "trends": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm",
+      "direction": "rising",
+      "rising": "crm adoption training (+80%), office coffee machines (+60%)",
+      "change_pct": 80,
+      "checked_at": "2026-10-19T09:00:00.000Z"
+     }
+    ],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://techand.ai/crm-implementation/",
+      "title": "CRM implementation",
+      "h1": "",
+      "source": "gsc",
+      "decay_state": "decaying",
+      "decay_lost": 120,
+      "prev_clicks": 200,
+      "clicks": 80,
+      "decay_kind": "visibility",
+      "decay_basis": "Search Console clicks, 28 days against the 28 before (200 -> 80).",
+      "queries_json": "[{\"query\": \"crm implementation partner uae\", \"impressions\": 900, \"clicks\": 40, \"position\": 8}]"
+     }
+    ],
+    "ai_targets": [
+     {
+      "target_id": "ait_techand-ai_d365",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Which Dynamics 365 Finance and Operations partner should a UAE company choose?",
+      "keyword": "dynamics 365 finance operations partner uae",
+      "kind": "refresh",
+      "page_url": "https://techand.ai/dynamics-365-finance-and-operations-uae/",
+      "page_type": "",
+      "fanout": "d365 f&o partner uae",
+      "sources_json": "[]",
+      "competitors": "example-partner.ae",
+      "value": 5,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_crmq",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Who are the best CRM consultants in the UAE?",
+      "keyword": "best crm consultants uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm consultants uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "value": 3,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_aq1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "prompt_id": "aq1",
+      "question": "Which company can move our old CRM data to a new system in the UAE?",
+      "keyword": "crm data migration services uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm data migration uae | crm migration company uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "engines": "chatgpt, perplexity",
+      "stage": "",
+      "value": 4.2,
+      "status": "queued",
+      "origin": "ai_rank",
+      "action_id": "air_site_techand-ai_L05_0a1b2c3d",
+      "live_at": null
+     }
+    ],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": "",
+      "ai_rank_mode": "",
+      "ai_rank_reserve": true
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ],
+    "air_cache": [
+     {
+      "key": "air:protect:site_techand-ai",
+      "kind": "air",
+      "site_id": "site_techand-ai",
+      "value": "{\"urls\": [{\"url\": \"https://techand.ai/crm-implementation/\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"cited in 3 AI answers in 28 days\"}, {\"url\": \"https://www.techand.ai/crm-consulting\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"the page of a question AI names you for\"}]}",
+      "updated_at": "2026-10-20T09:30:00.000Z"
+     }
+    ],
+    "rank_protect": [
+     {
+      "key": "site_techand-ai|_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ladder_id": "_site",
+      "mode": "on",
+      "read_cap": 40,
+      "look_after": null,
+      "look_after_cap": null,
+      "look_after_since": "",
+      "look_after_by": "",
+      "updated_at": "2026-10-20T00:00:00.000Z",
+      "updated_by": "u1"
+     }
+    ],
+    "keyword_state": [
+     {
+      "key": "site_techand-ai|crm service provider uae|2784",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm service provider uae",
+      "location_code": 2784,
+      "ladder_id": "lad_crm",
+      "rung": 4,
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "holder_url": "",
+      "site_url": "",
+      "earned": true,
+      "state": "slipping",
+      "episode": "ep_20261019",
+      "mode": "on"
+     }
+    ],
+    "rank_decisions": [
+     {
+      "key": "site_techand-ai|crm service provider uae|2784|ep_20261019",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "state_key": "site_techand-ai|crm service provider uae|2784",
+      "episode": "ep_20261019",
+      "choice": "snooze",
+      "by": "u1",
+      "at": "2026-10-20T08:00:00.000Z"
+     }
+    ],
+    "rp_cache": []
+   },
+   "expect": {
+    "mode": "on",
+    "held": [
+     {
+      "keyword": "crm implementation cost uae",
+      "reason": "rank_fell"
+     }
+    ],
+    "ladders_held": [
+     "lad_crm"
+    ]
+   }
+  },
+  {
+   "name": "rp_on_ladder_fell_old_episode",
+   "doc": "On: a decision of an earlier fall (another episode) does not release this one.",
+   "level": 2,
+   "now": "2026-10-21T10:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"CRM implementation services\", \"CRM consulting for sales teams\", \"CRM data migration\", \"Customer support desk setup\", \"Sales pipeline automation\", \"CRM training and adoption\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 3,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 1,
+      "page_no": 1,
+      "keyword": "crm implementation cost uae",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     },
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 4,
+      "page_no": 0,
+      "keyword": "crm service provider uae",
+      "supporting": "",
+      "page_type": "Pillar Page",
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     }
+    ],
+    "ladder_settings": [],
+    "content_log": [],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm consulting dubai",
+      "position": 7,
+      "impressions": 400,
+      "clicks": 6,
+      "page": "https://techand.ai/crm-consulting/"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "sales pipeline automation tips",
+      "position": 12,
+      "impressions": 300,
+      "clicks": 2,
+      "page": ""
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm service provider",
+      "position": 25,
+      "impressions": 90,
+      "clicks": 0,
+      "page": "https://techand.ai/"
+     }
+    ],
+    "trends": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm",
+      "direction": "rising",
+      "rising": "crm adoption training (+80%), office coffee machines (+60%)",
+      "change_pct": 80,
+      "checked_at": "2026-10-19T09:00:00.000Z"
+     }
+    ],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://techand.ai/crm-implementation/",
+      "title": "CRM implementation",
+      "h1": "",
+      "source": "gsc",
+      "decay_state": "decaying",
+      "decay_lost": 120,
+      "prev_clicks": 200,
+      "clicks": 80,
+      "decay_kind": "visibility",
+      "decay_basis": "Search Console clicks, 28 days against the 28 before (200 -> 80).",
+      "queries_json": "[{\"query\": \"crm implementation partner uae\", \"impressions\": 900, \"clicks\": 40, \"position\": 8}]"
+     }
+    ],
+    "ai_targets": [
+     {
+      "target_id": "ait_techand-ai_d365",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Which Dynamics 365 Finance and Operations partner should a UAE company choose?",
+      "keyword": "dynamics 365 finance operations partner uae",
+      "kind": "refresh",
+      "page_url": "https://techand.ai/dynamics-365-finance-and-operations-uae/",
+      "page_type": "",
+      "fanout": "d365 f&o partner uae",
+      "sources_json": "[]",
+      "competitors": "example-partner.ae",
+      "value": 5,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_crmq",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Who are the best CRM consultants in the UAE?",
+      "keyword": "best crm consultants uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm consultants uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "value": 3,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_aq1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "prompt_id": "aq1",
+      "question": "Which company can move our old CRM data to a new system in the UAE?",
+      "keyword": "crm data migration services uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm data migration uae | crm migration company uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "engines": "chatgpt, perplexity",
+      "stage": "",
+      "value": 4.2,
+      "status": "queued",
+      "origin": "ai_rank",
+      "action_id": "air_site_techand-ai_L05_0a1b2c3d",
+      "live_at": null
+     }
+    ],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": "",
+      "ai_rank_mode": "",
+      "ai_rank_reserve": true
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ],
+    "air_cache": [
+     {
+      "key": "air:protect:site_techand-ai",
+      "kind": "air",
+      "site_id": "site_techand-ai",
+      "value": "{\"urls\": [{\"url\": \"https://techand.ai/crm-implementation/\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"cited in 3 AI answers in 28 days\"}, {\"url\": \"https://www.techand.ai/crm-consulting\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"the page of a question AI names you for\"}]}",
+      "updated_at": "2026-10-20T09:30:00.000Z"
+     }
+    ],
+    "rank_protect": [
+     {
+      "key": "site_techand-ai|_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ladder_id": "_site",
+      "mode": "on",
+      "read_cap": 40,
+      "look_after": null,
+      "look_after_cap": null,
+      "look_after_since": "",
+      "look_after_by": "",
+      "updated_at": "2026-10-20T00:00:00.000Z",
+      "updated_by": "u1"
+     }
+    ],
+    "keyword_state": [
+     {
+      "key": "site_techand-ai|crm service provider uae|2784",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm service provider uae",
+      "location_code": 2784,
+      "ladder_id": "lad_crm",
+      "rung": 4,
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "holder_url": "",
+      "site_url": "",
+      "earned": true,
+      "state": "slipping",
+      "episode": "ep_20261019",
+      "mode": "on"
+     }
+    ],
+    "rank_decisions": [
+     {
+      "key": "site_techand-ai|crm service provider uae|2784|ep_20260901",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "state_key": "site_techand-ai|crm service provider uae|2784",
+      "episode": "ep_20260901",
+      "choice": "refresh",
+      "by": "u1",
+      "at": "2026-09-02T08:00:00.000Z"
+     }
+    ],
+    "rp_cache": []
+   },
+   "expect": {
+    "mode": "on",
+    "held": [
+     {
+      "keyword": "crm implementation cost uae",
+      "reason": "rank_fell"
+     }
+    ],
+    "ladders_held": [
+     "lad_crm"
+    ]
+   }
+  },
+  {
+   "name": "rp_on_client_approved",
+   "doc": "On: the client approved the held striking refresh for this cycle: it is written (the exemption), nothing is held.",
+   "level": 2,
+   "now": "2026-10-21T10:00:00.000Z",
+   "trigger": {
+    "trigger": "cycle",
+    "domain": "techand.ai",
+    "cycle_key": "cyc_site_techand-ai_2026-10-21",
+    "scheduled_for": "2026-10-21T10:00:00.000Z",
+    "request_id": "cyc_techand-ai_20261021_content_cadence"
+   },
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"CRM implementation services\", \"CRM consulting for sales teams\", \"CRM data migration\", \"Customer support desk setup\", \"Sales pipeline automation\", \"CRM training and adoption\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 3,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 1,
+      "page_no": 1,
+      "keyword": "crm implementation cost uae",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     },
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 4,
+      "page_no": 0,
+      "keyword": "crm service provider uae",
+      "supporting": "",
+      "page_type": "Pillar Page",
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     }
+    ],
+    "ladder_settings": [],
+    "content_log": [],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm consulting dubai",
+      "position": 7,
+      "impressions": 400,
+      "clicks": 6,
+      "page": "https://techand.ai/crm-consulting/"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "sales pipeline automation tips",
+      "position": 12,
+      "impressions": 300,
+      "clicks": 2,
+      "page": ""
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm service provider",
+      "position": 25,
+      "impressions": 90,
+      "clicks": 0,
+      "page": "https://techand.ai/"
+     }
+    ],
+    "trends": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm",
+      "direction": "rising",
+      "rising": "crm adoption training (+80%), office coffee machines (+60%)",
+      "change_pct": 80,
+      "checked_at": "2026-10-19T09:00:00.000Z"
+     }
+    ],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://techand.ai/crm-implementation/",
+      "title": "CRM implementation",
+      "h1": "",
+      "source": "gsc",
+      "decay_state": "decaying",
+      "decay_lost": 120,
+      "prev_clicks": 200,
+      "clicks": 80,
+      "decay_kind": "visibility",
+      "decay_basis": "Search Console clicks, 28 days against the 28 before (200 -> 80).",
+      "queries_json": "[{\"query\": \"crm implementation partner uae\", \"impressions\": 900, \"clicks\": 40, \"position\": 8}]"
+     }
+    ],
+    "ai_targets": [
+     {
+      "target_id": "ait_techand-ai_d365",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Which Dynamics 365 Finance and Operations partner should a UAE company choose?",
+      "keyword": "dynamics 365 finance operations partner uae",
+      "kind": "refresh",
+      "page_url": "https://techand.ai/dynamics-365-finance-and-operations-uae/",
+      "page_type": "",
+      "fanout": "d365 f&o partner uae",
+      "sources_json": "[]",
+      "competitors": "example-partner.ae",
+      "value": 5,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_crmq",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Who are the best CRM consultants in the UAE?",
+      "keyword": "best crm consultants uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm consultants uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "value": 3,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_aq1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "prompt_id": "aq1",
+      "question": "Which company can move our old CRM data to a new system in the UAE?",
+      "keyword": "crm data migration services uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm data migration uae | crm migration company uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "engines": "chatgpt, perplexity",
+      "stage": "",
+      "value": 4.2,
+      "status": "queued",
+      "origin": "ai_rank",
+      "action_id": "air_site_techand-ai_L05_0a1b2c3d",
+      "live_at": null
+     }
+    ],
+    "skips": [
+     {
+      "site_id": "site_techand-ai",
+      "item_key": "crm consulting dubai",
+      "decision": "approve",
+      "scope": "cycle",
+      "cycle_key": "cyc_site_techand-ai_2026-10-21",
+      "source": "striking"
+     }
+    ],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": "",
+      "ai_rank_mode": "",
+      "ai_rank_reserve": true
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ],
+    "air_cache": [
+     {
+      "key": "air:protect:site_techand-ai",
+      "kind": "air",
+      "site_id": "site_techand-ai",
+      "value": "{\"urls\": [{\"url\": \"https://techand.ai/crm-implementation/\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"cited in 3 AI answers in 28 days\"}, {\"url\": \"https://www.techand.ai/crm-consulting\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"the page of a question AI names you for\"}]}",
+      "updated_at": "2026-10-20T09:30:00.000Z"
+     }
+    ],
+    "rank_protect": [
+     {
+      "key": "site_techand-ai|_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ladder_id": "_site",
+      "mode": "on",
+      "read_cap": 40,
+      "look_after": null,
+      "look_after_cap": null,
+      "look_after_since": "",
+      "look_after_by": "",
+      "updated_at": "2026-10-20T00:00:00.000Z",
+      "updated_by": "u1"
+     }
+    ],
+    "keyword_state": [
+     {
+      "key": "site_techand-ai|crm consultancy services|2784",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm consultancy services",
+      "location_code": 2784,
+      "ladder_id": "",
+      "rung": 0,
+      "target_url": "https://techand.ai/crm-consulting-services/",
+      "holder_url": "",
+      "site_url": "https://www.techand.ai/crm-consulting",
+      "earned": true,
+      "state": "holding",
+      "episode": "",
+      "mode": "on"
+     }
+    ],
+    "rank_decisions": [],
+    "rp_cache": []
+   },
+   "expect": {
+    "mode": "on",
+    "held": [],
+    "approved": [
+     "crm consulting dubai"
+    ]
+   }
+  },
+  {
+   "name": "rp_on_kill_keeps_holds",
+   "doc": "On with the kill switch on: every hold stays (G5); the plan only says killed.",
+   "level": 2,
+   "now": "2026-10-21T10:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"CRM implementation services\", \"CRM consulting for sales teams\", \"CRM data migration\", \"Customer support desk setup\", \"Sales pipeline automation\", \"CRM training and adoption\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 3,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 1,
+      "page_no": 1,
+      "keyword": "crm implementation cost uae",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     },
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 4,
+      "page_no": 0,
+      "keyword": "crm service provider uae",
+      "supporting": "",
+      "page_type": "Pillar Page",
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     }
+    ],
+    "ladder_settings": [],
+    "content_log": [],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm consulting dubai",
+      "position": 7,
+      "impressions": 400,
+      "clicks": 6,
+      "page": "https://techand.ai/crm-consulting/"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "sales pipeline automation tips",
+      "position": 12,
+      "impressions": 300,
+      "clicks": 2,
+      "page": ""
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm service provider",
+      "position": 25,
+      "impressions": 90,
+      "clicks": 0,
+      "page": "https://techand.ai/"
+     }
+    ],
+    "trends": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm",
+      "direction": "rising",
+      "rising": "crm adoption training (+80%), office coffee machines (+60%)",
+      "change_pct": 80,
+      "checked_at": "2026-10-19T09:00:00.000Z"
+     }
+    ],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://techand.ai/crm-implementation/",
+      "title": "CRM implementation",
+      "h1": "",
+      "source": "gsc",
+      "decay_state": "decaying",
+      "decay_lost": 120,
+      "prev_clicks": 200,
+      "clicks": 80,
+      "decay_kind": "visibility",
+      "decay_basis": "Search Console clicks, 28 days against the 28 before (200 -> 80).",
+      "queries_json": "[{\"query\": \"crm implementation partner uae\", \"impressions\": 900, \"clicks\": 40, \"position\": 8}]"
+     }
+    ],
+    "ai_targets": [
+     {
+      "target_id": "ait_techand-ai_d365",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Which Dynamics 365 Finance and Operations partner should a UAE company choose?",
+      "keyword": "dynamics 365 finance operations partner uae",
+      "kind": "refresh",
+      "page_url": "https://techand.ai/dynamics-365-finance-and-operations-uae/",
+      "page_type": "",
+      "fanout": "d365 f&o partner uae",
+      "sources_json": "[]",
+      "competitors": "example-partner.ae",
+      "value": 5,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_crmq",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Who are the best CRM consultants in the UAE?",
+      "keyword": "best crm consultants uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm consultants uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "value": 3,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_aq1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "prompt_id": "aq1",
+      "question": "Which company can move our old CRM data to a new system in the UAE?",
+      "keyword": "crm data migration services uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm data migration uae | crm migration company uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "engines": "chatgpt, perplexity",
+      "stage": "",
+      "value": 4.2,
+      "status": "queued",
+      "origin": "ai_rank",
+      "action_id": "air_site_techand-ai_L05_0a1b2c3d",
+      "live_at": null
+     }
+    ],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": "",
+      "ai_rank_mode": "",
+      "ai_rank_reserve": true
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ],
+    "air_cache": [
+     {
+      "key": "air:protect:site_techand-ai",
+      "kind": "air",
+      "site_id": "site_techand-ai",
+      "value": "{\"urls\": [{\"url\": \"https://techand.ai/crm-implementation/\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"cited in 3 AI answers in 28 days\"}, {\"url\": \"https://www.techand.ai/crm-consulting\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"the page of a question AI names you for\"}]}",
+      "updated_at": "2026-10-20T09:30:00.000Z"
+     }
+    ],
+    "rank_protect": [
+     {
+      "key": "site_techand-ai|_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ladder_id": "_site",
+      "mode": "on",
+      "read_cap": 40,
+      "look_after": null,
+      "look_after_cap": null,
+      "look_after_since": "",
+      "look_after_by": "",
+      "updated_at": "2026-10-20T00:00:00.000Z",
+      "updated_by": "u1"
+     }
+    ],
+    "keyword_state": [
+     {
+      "key": "site_techand-ai|crm consultancy services|2784",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm consultancy services",
+      "location_code": 2784,
+      "ladder_id": "",
+      "rung": 0,
+      "target_url": "https://techand.ai/crm-consulting-services/",
+      "holder_url": "",
+      "site_url": "https://www.techand.ai/crm-consulting",
+      "earned": true,
+      "state": "holding",
+      "episode": "",
+      "mode": "on"
+     }
+    ],
+    "rank_decisions": [],
+    "rp_cache": [
+     {
+      "key": "rp:kill",
+      "kind": "rp",
+      "value": "1"
+     }
+    ]
+   },
+   "expect": {
+    "mode": "on",
+    "killed": true,
+    "held": [
+     {
+      "keyword": "crm consulting dubai",
+      "reason": "rank_page"
+     }
+    ]
+   }
+  },
+  {
+   "name": "rp_on_states_unread",
+   "doc": "On, the keyword states could not be read: no existing page is rewritten on its own (decay and striking refreshes wait); new pages are written.",
+   "level": 2,
+   "now": "2026-10-21T10:00:00.000Z",
+   "trigger": {},
+   "tables": {
+    "sites": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "country": "United Arab Emirates",
+      "status": "active",
+      "email": "",
+      "callback_url": "https://hooks.example.com/cb",
+      "services_json": "[\"CRM implementation services\", \"CRM consulting for sales teams\", \"CRM data migration\", \"Customer support desk setup\", \"Sales pipeline automation\", \"CRM training and adoption\"]",
+      "declared_services": "",
+      "competitors": "",
+      "brand_names": "",
+      "business_facts": "Founded in 2015; 25 CRM consultants; certified partner since 2017; fixed-price CRM implementation packages from 10 weeks; offices in Dubai and Abu Dhabi."
+     }
+    ],
+    "cadence": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "pages_per_week": 3,
+      "status": "active"
+     }
+    ],
+    "ladders": [
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 1,
+      "page_no": 1,
+      "keyword": "crm implementation cost uae",
+      "supporting": "",
+      "page_type": "Guide",
+      "target_url": "https://techand.ai/crm-implementation-cost-uae/",
+      "page_exists": false,
+      "status": "planned",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     },
+     {
+      "ladder_id": "lad_crm",
+      "domain": "techand.ai",
+      "head_keyword": "crm service provider uae",
+      "rung": 4,
+      "page_no": 0,
+      "keyword": "crm service provider uae",
+      "supporting": "",
+      "page_type": "Pillar Page",
+      "target_url": "https://techand.ai/crm-service-provider-uae/",
+      "page_exists": false,
+      "status": "published",
+      "start_date": "2026-09-01T00:00:00.000Z",
+      "request_id": "r-lad_crm"
+     }
+    ],
+    "ladder_settings": [],
+    "content_log": [],
+    "query_history": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm consulting dubai",
+      "position": 7,
+      "impressions": 400,
+      "clicks": 6,
+      "page": "https://techand.ai/crm-consulting/"
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "sales pipeline automation tips",
+      "position": 12,
+      "impressions": 300,
+      "clicks": 2,
+      "page": ""
+     },
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "period_end": "2026-10-18",
+      "query": "crm service provider",
+      "position": 25,
+      "impressions": 90,
+      "clicks": 0,
+      "page": "https://techand.ai/"
+     }
+    ],
+    "trends": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "keyword": "crm",
+      "direction": "rising",
+      "rising": "crm adoption training (+80%), office coffee machines (+60%)",
+      "change_pct": 80,
+      "checked_at": "2026-10-19T09:00:00.000Z"
+     }
+    ],
+    "pages": [
+     {
+      "site_id": "site_techand-ai",
+      "url": "https://techand.ai/crm-implementation/",
+      "title": "CRM implementation",
+      "h1": "",
+      "source": "gsc",
+      "decay_state": "decaying",
+      "decay_lost": 120,
+      "prev_clicks": 200,
+      "clicks": 80,
+      "decay_kind": "visibility",
+      "decay_basis": "Search Console clicks, 28 days against the 28 before (200 -> 80).",
+      "queries_json": "[{\"query\": \"crm implementation partner uae\", \"impressions\": 900, \"clicks\": 40, \"position\": 8}]"
+     }
+    ],
+    "ai_targets": [
+     {
+      "target_id": "ait_techand-ai_d365",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Which Dynamics 365 Finance and Operations partner should a UAE company choose?",
+      "keyword": "dynamics 365 finance operations partner uae",
+      "kind": "refresh",
+      "page_url": "https://techand.ai/dynamics-365-finance-and-operations-uae/",
+      "page_type": "",
+      "fanout": "d365 f&o partner uae",
+      "sources_json": "[]",
+      "competitors": "example-partner.ae",
+      "value": 5,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_crmq",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "question": "Who are the best CRM consultants in the UAE?",
+      "keyword": "best crm consultants uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm consultants uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "value": 3,
+      "status": "queued"
+     },
+     {
+      "target_id": "ait_techand-ai_aq1",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "prompt_id": "aq1",
+      "question": "Which company can move our old CRM data to a new system in the UAE?",
+      "keyword": "crm data migration services uae",
+      "kind": "answer",
+      "page_url": "",
+      "page_type": "Guide",
+      "fanout": "crm data migration uae | crm migration company uae",
+      "sources_json": "[]",
+      "competitors": "example-crm.ae",
+      "engines": "chatgpt, perplexity",
+      "stage": "",
+      "value": 4.2,
+      "status": "queued",
+      "origin": "ai_rank",
+      "action_id": "air_site_techand-ai_L05_0a1b2c3d",
+      "live_at": null
+     }
+    ],
+    "skips": [],
+    "monitors": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ai_visibility": true,
+      "ai_growth": true,
+      "ai_pages_month": "",
+      "ai_rank_mode": "",
+      "ai_rank_reserve": true
+     }
+    ],
+    "profiles": [
+     {
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "author_name": "Sara Haddad",
+      "author_job_title": "Head of CRM delivery",
+      "author_bio": "Sara leads the CRM delivery team and has run more than 60 CRM rollouts for sales and service teams in the Gulf."
+     }
+    ],
+    "air_cache": [
+     {
+      "key": "air:protect:site_techand-ai",
+      "kind": "air",
+      "site_id": "site_techand-ai",
+      "value": "{\"urls\": [{\"url\": \"https://techand.ai/crm-implementation/\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"cited in 3 AI answers in 28 days\"}, {\"url\": \"https://www.techand.ai/crm-consulting\", \"until\": \"2026-11-15T00:00:00.000Z\", \"why\": \"the page of a question AI names you for\"}]}",
+      "updated_at": "2026-10-20T09:30:00.000Z"
+     }
+    ],
+    "rank_protect": [
+     {
+      "key": "site_techand-ai|_site",
+      "site_id": "site_techand-ai",
+      "domain": "techand.ai",
+      "ladder_id": "_site",
+      "mode": "on",
+      "read_cap": 40,
+      "look_after": null,
+      "look_after_cap": null,
+      "look_after_since": "",
+      "look_after_by": "",
+      "updated_at": "2026-10-20T00:00:00.000Z",
+      "updated_by": "u1"
+     }
+    ],
+    "keyword_state": null,
+    "rank_decisions": [],
+    "rp_cache": []
+   },
+   "expect": {
+    "mode": "on",
+    "unread": true,
+    "held": [
+     {
+      "keyword": "crm implementation partner uae",
+      "reason": "rank_unread"
+     },
+     {
+      "keyword": "crm consulting dubai",
+      "reason": "rank_unread"
+     }
+    ]
+   }
+  }
+ ]
+}

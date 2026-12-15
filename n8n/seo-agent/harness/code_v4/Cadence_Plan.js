@@ -4102,6 +4102,66 @@ const AIRF = (() => {
   return { VERSION, RULE_VERSION, MODES, COLS, settingsOf, validate, CACHE_KIND, KILL_KEY, protectKey, mentionsKey, killed, runs, writesSinks, mayPay,
     ENGINES, EXCLUDED_ENGINES, GROUP_OF, GROUPS, STAGES, STAGE_LABELS, ACTION_STATUSES, ARMS, usable, hash, urlKey, refKey, actionId, runId, priorId, targetId };
 })();
+// ---- RST: rank protection's one rule (2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C2 / C5) ----
+// Inlined ONLY in the Rank Tracker, the Site Tracker and the Content Cadence through the marker /*__RANK_STATE__*/ (never in the main
+// workflow: ground rule G1). The app's copy (app/shared/src/rank-state.generated.js) is written from this file by rank_state_app.py.
+// Pure: no node access, no clock (callers pass `now` as an ISO string or ms), no network; n8n sandbox rules (no URL constructor, no
+// Object.defineProperty / setPrototypeOf, no structuredClone).
+// SKELETON by the orchestrator (switch, kill, keys, markets); package E1 adds CONFIG-driven readings, Google figures, states, diagnosis,
+// choices, verdict and the tests. Packages E2 / E4 rely only on the functions marked [stable] below: never change their meaning.
+const RST = (() => {
+  const VERSION = 'rst-1';
+  const S = (v) => (v == null ? '' : String(v)).trim();
+  // ---- the switch [stable] ----
+  const MODES = ['off', 'shadow', 'on'];
+  const modeOf = (v) => { const m = S(v).toLowerCase(); return m === 'shadow' || m === 'on' ? m : 'off'; };
+  const siteKey = (site_id) => S(site_id) + '|_site';
+  const ladderKey = (site_id, ladder_id) => S(site_id) + '|' + S(ladder_id);
+  // rows: seo_rank_protect rows (any sites); null = the table could not be read -> off (nothing new happens on an unread switch)
+  const mode = (rows, site_id) => { if (!Array.isArray(rows)) return 'off';
+    const r = rows.find(x => x && !x.error && S(x.key) === siteKey(site_id)); return r ? modeOf(r.mode) : 'off'; };
+  const readCap = (rows, site_id) => { const r = (Array.isArray(rows) ? rows : []).find(x => x && S(x.key) === siteKey(site_id)) || {};
+    const n = Number(r.read_cap); return S(r.read_cap) !== '' && Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 40; };
+  const lookAfter = (rows, site_id, ladder_id) => { const r = (Array.isArray(rows) ? rows : []).find(x => x && S(x.key) === ladderKey(site_id, ladder_id)) || {};
+    const on = r.look_after === true || /^(true|1|yes|on)$/i.test(S(r.look_after)); const cap = Number(r.look_after_cap);
+    return { on, cap: S(r.look_after_cap) !== '' && Number.isFinite(cap) ? Math.max(0, Math.min(4, Math.round(cap))) : 1, since: S(r.look_after_since) }; };
+  // ---- the kill switch [stable]: seo_cache key `rp:kill`; null (unread) or any error row = killed (fails closed, as KI_Gate.js) ----
+  const KILL_KEY = 'rp:kill';
+  const killed = (cacheRows) => cacheRows == null || !Array.isArray(cacheRows) || cacheRows.some(r => r && r.error)
+    || cacheRows.some(r => r && S(r.key) === KILL_KEY && /^(1|true|on|yes)$/i.test(S(r.value)));
+  // shadow pays on purpose (unlike AIR): the clean readings are what the shadow weeks are for
+  const mayPay = (m, kill) => !kill && (m === 'shadow' || m === 'on');
+  const writes = (m) => m === 'shadow' || m === 'on';          // the RP tables only
+  const clientVisible = (m) => m === 'on';                     // cards, holds, suppression, callback field
+  const holds = (m) => m === 'on';                             // the cadence hold; a killed site keeps its holds (G5)
+  // ---- keys [stable] ----
+  const norm = (kw) => S(kw).toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim();
+  const stateKey = (site_id, kw, loc) => S(site_id) + '|' + norm(kw) + '|' + (Number(loc) || 0);
+  const readingKey = (site_id, kw, loc, day) => stateKey(site_id, kw, loc) + '|' + S(day).slice(0, 10);
+  const decisionKey = (state_key, episode) => S(state_key) + '|' + S(episode);
+  // url_key: no scheme, no www., host lower-cased, no query / fragment / trailing slash (host-agnostic comparison, as AIRF.urlKey)
+  const urlKey = (url) => { const m = S(url).match(/^https?:\/\/([^\/?#]+)([^?#]*)/i); if (!m) return '';
+    const host = m[1].toLowerCase().replace(/^www\./, '').replace(/:\d+$/, '').replace(/\.$/, ''); const path = m[2].replace(/\/+$/, '');
+    return (host + path).slice(0, 300); };
+  const sameUrl = (a, b) => { const x = urlKey(a); return !!x && x === urlKey(b); };
+  // ---- states and their groups [stable] ----
+  const STATES = ['new', 'climbing', 'holding', 'won', 'watch', 'slipping', 'lost', 'volatile', 'recovering', 'parked'];
+  const HELD = ['watch', 'slipping', 'lost', 'recovering', 'parked'];   // nothing rewrites the page by itself; parallel advice suppressed
+  const FELL = ['slipping', 'lost'];                                     // a confirmed fall (ladder hold, card)
+  const isHeld = (state) => HELD.includes(S(state));
+  const fell = (state) => FELL.includes(S(state));
+  // ---- markets [stable]: DataForSEO location_code (2000 + ISO numeric) -> Search Console country (ISO alpha-3, lower case) ----
+  const ALPHA3 = { 2784: 'are', 2586: 'pak', 2682: 'sau', 2634: 'qat', 2414: 'kwt', 2512: 'omn', 2048: 'bhr', 2818: 'egy', 2400: 'jor',
+    2840: 'usa', 2826: 'gbr', 2356: 'ind', 2124: 'can', 2036: 'aus', 2554: 'nzl', 2372: 'irl', 2276: 'deu', 2250: 'fra', 2724: 'esp',
+    2380: 'ita', 2528: 'nld', 2056: 'bel', 2756: 'che', 2040: 'aut', 2752: 'swe', 2578: 'nor', 2208: 'dnk', 2246: 'fin', 2616: 'pol',
+    2620: 'prt', 2792: 'tur', 2710: 'zaf', 2566: 'nga', 2404: 'ken', 2702: 'sgp', 2458: 'mys', 2360: 'idn', 2608: 'phl', 2764: 'tha',
+    2704: 'vnm', 2392: 'jpn', 2410: 'kor', 2344: 'hkg', 2050: 'bgd', 2144: 'lka', 2076: 'bra', 2484: 'mex', 2032: 'arg', 2152: 'chl',
+    2170: 'col', 2604: 'per' };
+  const alpha3 = (loc) => ALPHA3[Number(loc)] || '';
+
+  return { VERSION, MODES, modeOf, siteKey, ladderKey, mode, readCap, lookAfter, KILL_KEY, killed, mayPay, writes, clientVisible, holds,
+    norm, stateKey, readingKey, decisionKey, urlKey, sameUrl, STATES, HELD, FELL, isHeld, fell, ALPHA3, alpha3 };
+})();
 const CONFIG = { default_pages_per_week: 1, max_pages_per_week: 3, skip_recent_days: 90, striking_min_impressions: 30, striking_min_position: 4, striking_max_position: 20, publish_reminder_days: 7, upcoming: 4,
   max_active: 2, max_waiting: 3, waiting_days: 120, gate_head_position: 30, won_checks: 4, won_position: 3, suggestions: 5,
   // B4-3 (2026-10-15, benchmark area 4): at most this many refreshes of decaying pages offered in one week, and the days a page
@@ -4165,6 +4225,25 @@ const aiBrandRows = rowsOf('Load AI Brands (Cadence)').filter(r => r.key);
 //     item the client approved, and AIR's own refresh of that page, are not held.
 const airCacheRows = rowsOf('Load AIR Cache (Cadence)').filter(r => r.key);
 const airKill = AIRF.killed(airCacheRows);
+// ---- RANK PROTECTION (2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C8; mirror app/server/src/services/cadence.ts + rankHold.ts, shared
+// cases harness/rank_hold_cases.json). Owner rule: nothing that ranked is rewritten without the client's yes. Per website (seo_rank_protect, the
+// `_site` row, RST.mode; no row or an unread switch = off):
+//   * on: a pick is HELD (a suggestion with the reason) when its page (existing_page_url, or a ladder page's target_url; host-agnostic) is the
+//     target, the holder or the site's ranking page of a search the website EARNED (seo_keyword_state earned, any state), or its keyword is
+//     such a search (LRU.sameSearch in the website's market); and every pick of a ladder whose main keyword fell (slipping / lost) with no
+//     decision of the client in that fall's episode (seo_rank_decisions; snooze / remind is no decision) waits, new rungs included. One choke
+//     point: pageHeld (picks, the level-3 AI page) and the reserved AI ranking slot. Exempt: an item the client approved for this cycle (a
+//     held item may be approved). The keyword states could not be read: no existing page is rewritten on its own that week.
+//   * shadow: the same rule marks `rp_would_block` on the item and in `rank_protect.would_block`, and holds nothing.
+//   * off: exactly today's plan. The kill switch (seo_cache `rp:kill`, unread = killed) never lifts a hold (G5): it only says so.
+const rawRowsOf = (name) => { try { return $(name).all().map(i => (i && i.json) || {}); } catch (e) { return null; } };
+const rpSwitchRows = rawRowsOf('Load Rank Protect (Cadence)');
+const rpKilled = RST.killed(rawRowsOf('Load RP Kill (Cadence)'));
+const rpStateRaw = rawRowsOf('Load Keyword State (Cadence)');
+const rpStateUnread = rpStateRaw === null || rpStateRaw.some(r => r && r.error);
+const rpEarned = (rpStateRaw || []).filter(r => r && !r.error && r.key && (r.earned === true || /^(true|1|yes)$/i.test(String(r.earned == null ? '' : r.earned))));
+const rpDecisions = rowsOf('Load Rank Decisions (Cadence)').filter(r => r.state_key);
+const RP_UNDECIDED = new Set(['snooze', 'remind']);   // "ask me later" is not a decision: the ladder keeps waiting
 const AIR_TOPIC_REASONS = new Set(['too broad']);   // FX-C RC-6: the only gate verdict the reserved slot honours, and only on a service word (never off topic, never a safety refusal)
 // the words that never make a keyword "about a service" of the site (stop, seller and place words); mirrored word for word in app/server/src/services/cadence.ts
 const AIR_SVC_STOP = new Set(['the', 'and', 'for', 'with', 'what', 'how', 'which', 'are', 'can', 'does', 'your', 'you', 'that', 'this', 'from', 'into', 'best', 'top', 'list', 'guide', 'who', 'near', 'online', 'free', 'cost', 'price', 'prices',
@@ -4381,6 +4460,36 @@ for (const s of list) {
   const mainPage = (u) => { const k = String(u || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, ''); if (!k) return false;
     return !/\//.test(k) || navKeys.has(k); };
   const MAIN_WHY = '; it is your homepage or a main menu page, so it is only suggested and never rewritten on its own';
+  // ---- RANK PROTECTION (C8, see the top): this website's switch, its earned searches by page address, the ladders whose main keyword fell ----
+  const rpMode = RST.mode(rpSwitchRows, s.site_id);
+  const rpOn = rpMode === 'on';
+  const rpMine = rpMode === 'off' ? [] : rpEarned.filter(r => String(r.site_id || '') === s.site_id || normD(r.domain) === s.domain);
+  const rpByUrl = new Map();
+  for (const r of rpMine) for (const u of [r.target_url, r.holder_url, r.site_url]) { const k = RST.urlKey(u); if (k && !rpByUrl.has(k)) rpByUrl.set(k, r); }
+  const rpDecided = (r) => rpDecisions.some(d => String(d.state_key) === String(r.key) && String(d.episode || '') === String(r.episode || '') && !RP_UNDECIDED.has(lc(d.choice)));
+  const rpHead = (r) => Number(r.rung) === 4 || lrows.some(l => String(l.ladder_id) === String(r.ladder_id) && isTop(l) && norm(l.keyword) === norm(r.keyword));
+  const rpFell = new Map();
+  for (const r of rpMine) { const lid = String(r.ladder_id || ''); if (lid && !rpFell.has(lid) && RST.fell(r.state) && rpHead(r) && !rpDecided(r)) rpFell.set(lid, r); }
+  // -> { code: rank_fell | rank_page | rank_search | rank_unread, search, state, url } or null
+  const rpRule = (p) => { if (rpMode === 'off' || !p || p.approved) return null;
+    const lid = String(p.ladder_id || '');
+    if (lid && rpFell.has(lid)) { const r = rpFell.get(lid); return { code: 'rank_fell', search: String(r.keyword || ''), state: String(r.state || ''), url: '' }; }
+    for (const u of [p.existing_page_url, p.source === 'ladder' ? p.target_url : '']) { const k = RST.urlKey(u); const r = k ? rpByUrl.get(k) : null;
+      if (r) return { code: 'rank_page', search: String(r.keyword || ''), state: String(r.state || ''), url: String(u) }; }
+    const r = rpMine.find(x => LRU.sameSearch(p.keyword, x.keyword, marketC));
+    if (r) return { code: 'rank_search', search: String(r.keyword || ''), state: String(r.state || ''), url: String(p.existing_page_url || '') };
+    if (rpStateUnread && String(p.existing_page_url || '').trim()) return { code: 'rank_unread', search: '', state: '', url: String(p.existing_page_url) };
+    return null; };
+  const rankWhy = (h) => h.code === 'rank_fell' ? '; the main keyword "' + h.search + '" of this ladder dropped in Google, so the ladder\'s pages wait until you choose what to do about it on the ladder\'s page'
+    : h.code === 'rank_page' ? '; ' + h.url + ' ranks in Google for "' + h.search + '", so it is not rewritten on its own: it is only suggested'
+    : h.code === 'rank_search' ? '; your website already ranks in Google for "' + h.search + '", so a page for it is not written on its own: it is only suggested'
+    : '; we could not read which of your pages rank in Google this week, so ' + h.url + ' is not rewritten on its own: it is only suggested';
+  const rank_held = [], rp_would = [];
+  // on: the holder for pageHeld (listed in rank_protect.held); shadow: the mark on the item, nothing held
+  const rankHeld = (p) => { const h = rpRule(p); if (!h) return null;
+    if (!rpOn) { if (!p.rp_would_block) { p.rp_would_block = h.code; rp_would.push({ keyword: p.keyword, source: p.source, reason: h.code, search: h.search, url: h.url }); } return null; }
+    if (!rank_held.some(x => norm(x.keyword) === norm(p.keyword) && x.source === p.source)) rank_held.push({ keyword: p.keyword, source: p.source, reason: h.code, search: h.search, state: h.state, url: h.url });
+    return { kind: 'rank', ...h }; };
   // ---- skips and approvals (seo_skips): the client's word on the "Coming up" plan ----
   const mySkips = skipRows.filter(r => r.site_id === s.site_id);
   const skipAlways = new Set(mySkips.filter(r => lc(r.decision) === 'skip' && lc(r.scope) === 'always').map(r => cycleNorm(r.item_key)));
@@ -4655,7 +4764,9 @@ for (const s of list) {
   // shown as a suggestion, so the client may approve it too, and the approval is honoured (protOf skips approved items)
   const protUrlOf = (x) => { const u = x.existing_page_url || (x.source === 'ladder' ? x.target_url : '') || ''; return !!u && airProtect.has(keyOfU(u)); };
   const protApprovable = (airOn && airProtect.size) ? [...autoOpps, ...cands].filter(protUrlOf) : [];
-  const approvable = [...needOk, ...(waiting_for_keyword ? autoOpps : []), ...[...manualL, ...unchosenL].flatMap(x => x.eligible.filter(l => !isSkipped(l.keyword)).map(l => ladderCand(x, l))), ...protApprovable];
+  // RANK PROTECTION (on only): an automatic item or an active ladder's page the rank hold would stop is offered for the client's OK (like RC-5)
+  const rankApprovable = rpOn ? [...autoOpps, ...cands].filter(x => !protApprovable.includes(x) && !!rpRule(x)) : [];
+  const approvable = [...needOk, ...(waiting_for_keyword ? autoOpps : []), ...[...manualL, ...unchosenL].flatMap(x => x.eligible.filter(l => !isSkipped(l.keyword)).map(l => ladderCand(x, l))), ...protApprovable, ...rankApprovable];
   const approvedSeen = new Set(); const approval_ambiguous = [];
   // F-KW (finding 9): the approval row that names this item (source / ladder), or a keyword-only row when no other item shares the keyword
   const approvalFor = (o) => { const k = cycleNorm(o.keyword); const rows0 = approveRows.filter(r => cycleNorm(r.item_key) === k); if (!rows0.length) return false;
@@ -4668,6 +4779,7 @@ for (const s of list) {
     .map(o => ({ ...o, approved: true, why: o.why + '; approved by you for this cycle' }));
   // RC-5: an active ladder's protected rung the client approved is already in cands: that item itself is marked approved (uniq keeps the first)
   if (protApprovable.length) for (const c of cands) if (approvedSeen.has(cycleNorm(c.keyword)) && protUrlOf(c) && !c.approved) { c.approved = true; c.why += '; approved by you for this cycle'; }
+  if (rankApprovable.length) for (const c of cands) if (approvedSeen.has(cycleNorm(c.keyword)) && rankApprovable.includes(c) && !c.approved) { c.approved = true; c.why += '; approved by you for this cycle'; }
   cands.push(...approved, ...autoOpps.filter(o => !approvedSeen.has(cycleNorm(o.keyword))));
   // D11: one search, one page — a candidate a live page of the site already answers is written as a refresh of that page (ladder) or left out
   const invRows = pageRows.filter(r => r.site_id === s.site_id);
@@ -4771,10 +4883,10 @@ for (const s of list) {
   const weekU = new Map(); if (airOn) for (const l of slog) if ((at - new Date(l.started_at || 0)) < 7 * 864e5 && !stoppedRun(l)) for (const u of [l.existing_page_url, l.published_url]) { const k = keyOfU(u); if (k && !weekU.has(k)) weekU.set(k, l); }
   const seenU = new Map();
   // -> the holder ({ kind: 'plan' | 'running' | 'held' | 'earlier', keyword, at }) or null (the pick takes its page)
-  const pageHeld = (p) => { const u = pageOfPick(p); if (!u) return null; if (seenU.has(u)) return { kind: 'plan', keyword: seenU.get(u).keyword };
+  const pageHeld = (p) => { const rk = rankHeld(p); if (rk) return rk; const u = pageOfPick(p); if (!u) return null; if (seenU.has(u)) return { kind: 'plan', keyword: seenU.get(u).keyword };
     const l = weekU.get(u); if (l && norm(l.keyword) !== norm(p.keyword)) { const st = String(l.status || ''); return { kind: st === 'started' ? 'running' : st === 'held' ? 'held' : 'earlier', keyword: String(l.keyword || ''), at: String(l.started_at || '').slice(0, 10) }; }
     seenU.set(u, p); return null; };
-  const holdWhy = (url, h) => h && h.kind === 'running' ? '; an earlier page run for "' + h.keyword + '" is still writing ' + url + ' (started ' + h.at + '), so it waits'
+  const holdWhy = (url, h) => h && h.kind === 'rank' ? rankWhy(h) : h && h.kind === 'running' ? '; an earlier page run for "' + h.keyword + '" is still writing ' + url + ' (started ' + h.at + '), so it waits'
     : h && h.kind === 'held' ? '; an earlier page run for "' + h.keyword + '" on ' + url + ' waits for your OK (' + h.at + '), and a page is changed only once a week, so it waits'
     : h && h.kind === 'earlier' ? '; a page for "' + h.keyword + '" already changed ' + url + ' on ' + h.at + ', and a page is changed only once a week, so it waits'
     : '; another page of this week\'s plan' + (h && h.keyword ? ' ("' + h.keyword + '")' : '') + ' already rewrites ' + url + ', so it waits';
@@ -4795,6 +4907,7 @@ for (const s of list) {
   const air_held = []; const airHeldSug = [];
   let airCand = null;
   if (airClaims && pages > 0 && !blocked) for (const o of airQueue) { if (o.main_page) continue;
+    const rk = rankHeld(o); if (rk) { air_held.push({ keyword: o.keyword, target_id: o.target_id || '', reason: 'rank' }); airHeldSug.push({ ...o, why: o.why + rankWhy(rk) }); continue; }   // RANK PROTECTION (C8.1)
     const ss = picks.find(x => norm(x.keyword) === norm(o.keyword) || sameSearch(x.keyword, o.keyword));
     const sp = !ss && pageOfPick(o) ? picks.find(x => pageOfPick(x) === pageOfPick(o)) : null;
     const cv = !ss && !sp && o.source === 'ai_answer' ? coverOf(o) : null;
@@ -4882,7 +4995,11 @@ for (const s of list) {
     // AIR (on only; an off or shadow website's output carries no such key): the reserved slot, the honoured topic verdicts, the protected pages
     ...(airOn ? { air: { mode: 'on', reserve: airReserve, reserved: airPick ? { keyword: airPick.keyword, source: airPick.source, target_id: airPick.target_id || '' } : null,
       next: airQueue[0] ? { keyword: airQueue[0].keyword, source: airQueue[0].source, target_id: airQueue[0].target_id || '', why: airQueue[0].why } : null, queued: airQueue.length,
-      honoured: air_honoured, protected: air_protected, held: air_held, protect_urls: airProtect.size } } : {}) };
+      honoured: air_honoured, protected: air_protected, held: air_held, protect_urls: airProtect.size } } : {}),
+    // RANK PROTECTION (on / shadow only; an off website's output carries no such key): what the hold stopped, or would have stopped
+    ...(rpOn ? { rank_protect: { mode: 'on', killed: rpKilled, unread: rpStateUnread, held: rank_held.slice(0, 20),
+      ladders_held: [...rpFell.values()].map(r => ({ ladder_id: String(r.ladder_id), keyword: String(r.keyword || ''), state: String(r.state || ''), episode: String(r.episode || '') })) } }
+      : rpMode === 'shadow' ? { rank_protect: { mode: 'shadow', killed: rpKilled, unread: rpStateUnread, would_block: rp_would.slice(0, 20) } } : {}) };
   const ridOf = (i) => 'cad_' + week.replace(/-/g, '') + '_' + s.site_id.replace(/^site_/, '') + '_' + i;
   // ---- preview: ONE item per site, what the cycle would write — nothing is started, logged or marked ----
   if (preview) {
@@ -4903,7 +5020,7 @@ for (const s of list) {
   const ownUrls = new Set(slog.filter(l => String(l.published_url || '').trim()).map(l => ownKey(l.published_url)));
   const ownPage = (u) => !!String(u || '').trim() && ownUrls.has(ownKey(u));
   picks.forEach((p, i) => { const request_id = ridOf(spent + i + 1);
-    out.push({ json: { site_id: s.site_id, domain: s.domain, email: s.email || '', callback_url: s.callback_url || '', country: s.country || '', source: p.source, keyword: p.keyword, page_type: p.page_type, existing_page_url: p.existing_page_url || '', ladder_id: p.ladder_id || '', rung: p.rung || 0, page_no: p.page_no || 0, target_id: p.target_id || '', why: p.why, request_id, pages_per_week: pages, upcoming, pending_publish: pending, candidates: uniq.length, dry_run, week, item_key: cycleNorm(p.keyword), auto: !p.approved, approved: !!p.approved, est_usd: EST_PAGE_USD, ...facts,
+    out.push({ json: { site_id: s.site_id, domain: s.domain, email: s.email || '', callback_url: s.callback_url || '', country: s.country || '', source: p.source, keyword: p.keyword, page_type: p.page_type, existing_page_url: p.existing_page_url || '', ladder_id: p.ladder_id || '', rung: p.rung || 0, page_no: p.page_no || 0, target_id: p.target_id || '', why: p.why, request_id, pages_per_week: pages, upcoming, pending_publish: pending, candidates: uniq.length, dry_run, week, item_key: cycleNorm(p.keyword), auto: !p.approved, approved: !!p.approved, est_usd: EST_PAGE_USD, ...(p.rp_would_block ? { rp_would_block: p.rp_would_block } : {}), ...facts,
       body: { mode: 'keyword', keyword: p.keyword, page_type: p.page_type, country: s.country || '', domain: s.domain, receive: ['Keyword Report', 'Page Content'], existing_page_url: p.existing_page_url || '', email: s.email || '', callback_url: s.callback_url || '', business: '', customers: '', request_id, client_ip: 'cadence:' + s.site_id, force_content: true,
         business_facts: String(s.business_facts || '').trim().slice(0, 2000), cta: String(s.cta || '').trim().slice(0, 200),   // P1: the stored facts reach every page run (Normalize Input matches `business` first, so it is sent, empty, before them)
         ...FA.forRun(s),   // H3 (2026-10-28): the client's stored answers (business_facts_kv, stored_fact_keys): confirmed facts are on file, no page asks a decided one again
