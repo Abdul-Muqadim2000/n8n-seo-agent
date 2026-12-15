@@ -105,3 +105,4 @@ export * from './bl-internal';   // R3-P3 (backlinks spec item 1): internal link
 export * from './lost-links';   // R3-P1 (backlinks round 3, 2026-12-11, item 2): a reason and one action per Lost row; one "Redirects to add" list (reclaim + Wayback)
 export * from './link-assets';   // R3-P6 (backlinks round 3, items 6 and 8): the monthly data report and the free tool plan, reviewed and approved in Link building
 export * from './rank-protect';
+export * from './rank-state';   // rank protection (2026-12-15): the engine's states of a protected search (v5/code/_rank_state.js), generated

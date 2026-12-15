@@ -14295,6 +14295,15 @@ import site_pages_app
 site_pages_app.write_app_files(_rd0('code/_site_pages.js'))
 log('One search, one page (CR23, section 202): the engine decides which page a page run writes (SP.pageAction in Own Coverage (Run): the named page, the ladder\'s live address, our own live page of the same search, else a new page; a copy is never written onto) whatever the caller sent; our own published pages are pages of the site in every page-path node (SP.siteModel, site_pages_lint.py); the content log and the ladder row record the decision; LRU.sameSearch is market-aware; a page a ladder row or our publish holds is never rewritten for another search (SP.mayRefresh); the app copy is generated (site-pages.generated.js)')
 
+# --- RANK PROTECTION E1 (2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C5): the rank state kit v5/code/_rank_state.js (RST) is ----
+#     written for the app here (app/shared/src/rank-state.generated.js + .d.ts, rank_state_app.py); no workflow inlines it yet (E2 wires the
+#     Rank Tracker), so the main workflow must not carry it.
+import rank_state_app
+rank_state_app.write_app_files(_rd0('code/_rank_state.js'))
+assert not any('const RST = (' in (n.get('parameters', {}).get('jsCode') or '') for n in nodes.values()), 'RP E1: the main workflow carries the rank state kit (E1 changes no workflow)'
+log('Rank protection E1: the rank state kit (RST, _rank_state.js) is generated for the app (rank-state.generated.js); no workflow changed')
+# --- end RANK PROTECTION E1 ---
+
 # =============================================================================
 # 203. ONE SEARCH, ONE PAGE ON THE PUBLISH PATH (CR23, client report 2026-11-23, techand.ai "the CRM ladder is stuck"; package E2; private:
 #      ~/seo-agent-secrets/client-reports-2026-11-23/PLAN.md D4 / D5 / D6 / D9 / D12, INV_3_engine.md C). Production exec 15695: the ladder's main
