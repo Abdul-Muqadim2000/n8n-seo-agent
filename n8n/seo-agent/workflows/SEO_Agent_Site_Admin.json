@@ -7901,6 +7901,158 @@
       },
       {
         "parameters": {
+          "resource": "row",
+          "operation": "deleteRows",
+          "dataTableId": {
+            "__rl": true,
+            "mode": "name",
+            "value": "seo_rank_protect"
+          },
+          "matchType": "anyCondition",
+          "filters": {
+            "conditions": [
+              {
+                "keyName": "domain",
+                "condition": "eq",
+                "keyValue": "={{ $('Admin Action').first().json.purge_domain }}"
+              },
+              {
+                "keyName": "domain",
+                "condition": "eq",
+                "keyValue": "={{ 'www.' + $('Admin Action').first().json.purge_domain }}"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "id": "5061af37-c512-5259-ac29-3d4d41454a10",
+        "name": "Purge seo_rank_protect (Admin)",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          1120,
+          -1360
+        ],
+        "alwaysOutputData": true,
+        "onError": "continueRegularOutput",
+        "executeOnce": true
+      },
+      {
+        "parameters": {
+          "resource": "row",
+          "operation": "deleteRows",
+          "dataTableId": {
+            "__rl": true,
+            "mode": "name",
+            "value": "seo_rank_readings"
+          },
+          "matchType": "anyCondition",
+          "filters": {
+            "conditions": [
+              {
+                "keyName": "domain",
+                "condition": "eq",
+                "keyValue": "={{ $('Admin Action').first().json.purge_domain }}"
+              },
+              {
+                "keyName": "domain",
+                "condition": "eq",
+                "keyValue": "={{ 'www.' + $('Admin Action').first().json.purge_domain }}"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "id": "fa02a2ed-2dce-5b04-b896-2d09eed31269",
+        "name": "Purge seo_rank_readings (Admin)",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          1240,
+          -1360
+        ],
+        "alwaysOutputData": true,
+        "onError": "continueRegularOutput",
+        "executeOnce": true
+      },
+      {
+        "parameters": {
+          "resource": "row",
+          "operation": "deleteRows",
+          "dataTableId": {
+            "__rl": true,
+            "mode": "name",
+            "value": "seo_keyword_state"
+          },
+          "matchType": "anyCondition",
+          "filters": {
+            "conditions": [
+              {
+                "keyName": "domain",
+                "condition": "eq",
+                "keyValue": "={{ $('Admin Action').first().json.purge_domain }}"
+              },
+              {
+                "keyName": "domain",
+                "condition": "eq",
+                "keyValue": "={{ 'www.' + $('Admin Action').first().json.purge_domain }}"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "id": "3621d20d-bb6e-5998-998e-28726c6a52b3",
+        "name": "Purge seo_keyword_state (Admin)",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          1360,
+          -1360
+        ],
+        "alwaysOutputData": true,
+        "onError": "continueRegularOutput",
+        "executeOnce": true
+      },
+      {
+        "parameters": {
+          "resource": "row",
+          "operation": "deleteRows",
+          "dataTableId": {
+            "__rl": true,
+            "mode": "name",
+            "value": "seo_rank_decisions"
+          },
+          "matchType": "anyCondition",
+          "filters": {
+            "conditions": [
+              {
+                "keyName": "domain",
+                "condition": "eq",
+                "keyValue": "={{ $('Admin Action').first().json.purge_domain }}"
+              },
+              {
+                "keyName": "domain",
+                "condition": "eq",
+                "keyValue": "={{ 'www.' + $('Admin Action').first().json.purge_domain }}"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "id": "f75ed79c-9ba2-524a-80d6-d5f39d455461",
+        "name": "Purge seo_rank_decisions (Admin)",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          1480,
+          -1360
+        ],
+        "alwaysOutputData": true,
+        "onError": "continueRegularOutput",
+        "executeOnce": true
+      },
+      {
+        "parameters": {
           "conditions": {
             "options": {
               "caseSensitive": true,
@@ -9178,6 +9330,50 @@
         ]
       },
       "Purge seo_ki_gaps (Admin)": {
+        "main": [
+          [
+            {
+              "node": "Purge seo_rank_protect (Admin)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Purge seo_rank_protect (Admin)": {
+        "main": [
+          [
+            {
+              "node": "Purge seo_rank_readings (Admin)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Purge seo_rank_readings (Admin)": {
+        "main": [
+          [
+            {
+              "node": "Purge seo_keyword_state (Admin)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Purge seo_keyword_state (Admin)": {
+        "main": [
+          [
+            {
+              "node": "Purge seo_rank_decisions (Admin)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Purge seo_rank_decisions (Admin)": {
         "main": [
           [
             {

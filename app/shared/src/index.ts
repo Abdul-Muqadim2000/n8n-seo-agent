@@ -104,3 +104,4 @@ export * from './report-since';   // LT-TR-F2 / F1 (launch test 2026-12-01): a s
 export * from './bl-internal';   // R3-P3 (backlinks spec item 1): internal links from the pages other websites link to (step bl_internal, card bl:internal)
 export * from './lost-links';   // R3-P1 (backlinks round 3, 2026-12-11, item 2): a reason and one action per Lost row; one "Redirects to add" list (reclaim + Wayback)
 export * from './link-assets';   // R3-P6 (backlinks round 3, items 6 and 8): the monthly data report and the free tool plan, reviewed and approved in Link building
+export * from './rank-protect';

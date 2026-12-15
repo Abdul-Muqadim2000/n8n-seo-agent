@@ -1557,7 +1557,8 @@ export interface DetectedPage {
  *  Needs you: pages waiting to be published for 7+ days (or the pile-up guard stopped the writing) */
 // CR23-L (client report 2026-11-23, techand.ai): `no_pages_left` = not won, nothing planned / gated / writing / waiting, and at least one page
 // left out (stopped by our check, set aside, failed): the ladder cannot climb further on its own plan; its page shows the ways forward
-export type LadderStatus = 'planning' | 'writing' | 'climbing' | 'won' | 'paused' | 'queued' | 'stuck' | 'needs_you' | 'no_pages_left';
+/** `fell` (rank protection, CONTRACTS C10.2): display only, derived from the head's state row; never stored in seo_ladder_settings */
+export type LadderStatus = 'planning' | 'writing' | 'climbing' | 'won' | 'paused' | 'queued' | 'stuck' | 'needs_you' | 'no_pages_left' | 'fell';
 export type LadderMode = 'auto' | 'manual';
 export type PlanType = 'direct' | 'short' | 'full';
 /** planned · writing (run in progress) · waiting (written, not published) · published · gated (main page waiting for support) ·
@@ -1774,7 +1775,9 @@ export interface NeedsYouItem {
     /** KI (2026-11-08, A1): keyword intelligence on an On website: choose your competitors, quick wins found (ids `ki:competitors`, `ki:quick-wins`) */
     | 'ki'
     /** CR23-L (2026-11-23): a keyword ladder has no pages left to write while pages were left out: its ways forward */
-    | 'ladder_pages';
+    | 'ladder_pages'
+    /** rank protection (2026-12-15, CONTRACTS C9.4): a search that had ranked fell (confirmed); the client chooses what we do */
+    | 'rank_fall';
   severity: 'warning' | 'info';
   title: string;
   detail: string;

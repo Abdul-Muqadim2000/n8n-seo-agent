@@ -185,6 +185,7 @@ const KIND_ICON: Record<NeedsYouItem['kind'], ReactNode> = {
   hold: <Hand className="size-4" />,   // W0-D (2026-10-29): a page that waits for your OK before it is written
   ki: <Users className="size-4" />,   // KI (2026-11-08, A1): choose your competitors, quick wins found
   ladder_pages: <Signpost className="size-4" />,   // CR23-L (2026-11-23): a ladder with no pages left: its ways forward
+  rank_fall: <Signpost className="size-4" />,   // rank protection (2026-12-15): a search that had ranked fell; you choose what we do
 };
 
 /** Older servers: the pages waiting to be published. */

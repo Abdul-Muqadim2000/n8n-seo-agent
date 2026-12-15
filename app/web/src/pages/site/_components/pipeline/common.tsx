@@ -126,6 +126,8 @@ export const LADDER_STATUS: Record<LadderStatus, { label: string; tone: Tone; ic
   needs_you: { label: 'Needs you', tone: 'warning', icon: <Hand className="size-3" aria-hidden />, hint: 'Something only you can do is holding it up.' },
   // CR23-L (2026-11-23): nothing planned or on its way while pages were left out
   no_pages_left: { label: 'No pages left', tone: 'warning', icon: <Signpost className="size-3" aria-hidden />, hint: 'Nothing is left to write: some pages were left out. Its page shows the ways forward.' },
+  // rank protection (2026-12-15): display only, the main search had ranked and fell (confirmed); nothing is rewritten until you choose
+  fell: { label: 'Fell', tone: 'warning', icon: <AlertTriangle className="size-3" aria-hidden />, hint: 'The main search ranked and then fell. Nothing is rewritten until you choose what to do.' },
 };
 
 export function LadderStatusBadge({ status, className }: { status: LadderStatus; className?: string }) {
@@ -313,6 +315,7 @@ export const STATUS_STRIPE: Record<LadderStatus, string> = {
   stuck: 'bg-serious',
   needs_you: 'bg-warning',
   no_pages_left: 'bg-warning',
+  fell: 'bg-warning',
 };
 
 export function LadderProgress({ counts, className, legend = true }: { counts: LadderCard['counts']; className?: string; legend?: boolean }) {

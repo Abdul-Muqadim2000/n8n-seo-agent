@@ -553,6 +553,12 @@ export const TABLES = {
   kiCompetitors: 'seo_ki_competitors',
   kiKeywords: 'seo_ki_keywords',
   kiGaps: 'seo_ki_gaps',
+  /** rank protection (2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md; row types in shared/src/rank-protect.ts): the switch and
+   *  Look after rows (written by Site Admin), clean readings and states (written only by the engine), the client's decisions (written only by the app) */
+  rankProtect: 'seo_rank_protect',
+  rankReadings: 'seo_rank_readings',
+  keywordState: 'seo_keyword_state',
+  rankDecisions: 'seo_rank_decisions',
 } as const;
 export type TableKey = keyof typeof TABLES;
 
