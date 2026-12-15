@@ -4650,6 +4650,28 @@
    },
    {
     "allowed": false,
+    "maxTries": 3,
+    "name": "RP GSC Query",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "Post RP Alert",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 15000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
     "maxTries": null,
     "name": "Google Trends (Retry)",
     "onError": "continueRegularOutput",

@@ -1,0 +1,1632 @@
+{
+"source": "Search Console searchAnalytics/query, techand.ai, country are, dimensions [date, page], read 2026-12-15 (rank-protect R5); the API answer shape",
+"end": "2026-12-13",
+"queries": {
+"ms 365 erp": {
+"rows": [
+{
+"keys": [
+"2026-10-25",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 31.5
+},
+{
+"keys": [
+"2026-10-28",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 36.5
+},
+{
+"keys": [
+"2026-10-29",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 28.5
+},
+{
+"keys": [
+"2026-10-29",
+"https://www.techand.ai/ms-365-erp-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 1
+},
+{
+"keys": [
+"2026-10-30",
+"https://www.techand.ai/ms-365-erp-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 10
+},
+{
+"keys": [
+"2026-11-04",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 47
+},
+{
+"keys": [
+"2026-11-11",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 36
+},
+{
+"keys": [
+"2026-11-18",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 8
+},
+{
+"keys": [
+"2026-11-18",
+"https://www.techand.ai/ms-365-erp-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 27
+},
+{
+"keys": [
+"2026-11-25",
+"https://www.techand.ai/ms-365-erp-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 8
+}
+]
+},
+"microsoft dynamics erp": {
+"rows": [
+{
+"keys": [
+"2026-10-24",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 17
+},
+{
+"keys": [
+"2026-10-25",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 4,
+"ctr": 0.0,
+"position": 27.25
+},
+{
+"keys": [
+"2026-10-26",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 21.5
+},
+{
+"keys": [
+"2026-10-29",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 12
+},
+{
+"keys": [
+"2026-10-31",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 16
+},
+{
+"keys": [
+"2026-11-02",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 11
+},
+{
+"keys": [
+"2026-11-03",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 5,
+"ctr": 0.0,
+"position": 14
+},
+{
+"keys": [
+"2026-11-05",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 26.5
+},
+{
+"keys": [
+"2026-11-07",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 15.5
+},
+{
+"keys": [
+"2026-11-11",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 12
+},
+{
+"keys": [
+"2026-11-13",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 20.5
+},
+{
+"keys": [
+"2026-11-14",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 23
+},
+{
+"keys": [
+"2026-11-15",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 4,
+"ctr": 0.0,
+"position": 19.75
+},
+{
+"keys": [
+"2026-11-16",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 8,
+"ctr": 0.0,
+"position": 17.5
+},
+{
+"keys": [
+"2026-11-17",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 19
+},
+{
+"keys": [
+"2026-11-18",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 15
+},
+{
+"keys": [
+"2026-11-19",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 10
+},
+{
+"keys": [
+"2026-11-21",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 18
+},
+{
+"keys": [
+"2026-11-23",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 75
+},
+{
+"keys": [
+"2026-11-26",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 44
+},
+{
+"keys": [
+"2026-11-27",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 15.666666666666666
+},
+{
+"keys": [
+"2026-11-28",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 14
+},
+{
+"keys": [
+"2026-11-29",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 7,
+"ctr": 0.0,
+"position": 14.142857142857142
+},
+{
+"keys": [
+"2026-11-30",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 7,
+"ctr": 0.0,
+"position": 11.714285714285714
+},
+{
+"keys": [
+"2026-12-01",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 14.5
+},
+{
+"keys": [
+"2026-12-02",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 14.5
+},
+{
+"keys": [
+"2026-12-03",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 5,
+"ctr": 0.0,
+"position": 19.2
+},
+{
+"keys": [
+"2026-12-04",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 7,
+"ctr": 0.0,
+"position": 20
+},
+{
+"keys": [
+"2026-12-05",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 4,
+"ctr": 0.0,
+"position": 20.75
+},
+{
+"keys": [
+"2026-12-06",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 4,
+"ctr": 0.0,
+"position": 14.25
+},
+{
+"keys": [
+"2026-12-07",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 7,
+"ctr": 0.0,
+"position": 14.142857142857142
+},
+{
+"keys": [
+"2026-12-08",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 14
+},
+{
+"keys": [
+"2026-12-09",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 21.333333333333332
+},
+{
+"keys": [
+"2026-12-10",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 10
+},
+{
+"keys": [
+"2026-12-11",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 4,
+"ctr": 0.0,
+"position": 18
+},
+{
+"keys": [
+"2026-12-12",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 4,
+"ctr": 0.0,
+"position": 20
+},
+{
+"keys": [
+"2026-12-13",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 24
+}
+]
+},
+"dynamics 365 erp system": {
+"rows": [
+{
+"keys": [
+"2026-10-25",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 4,
+"ctr": 0.0,
+"position": 25.5
+},
+{
+"keys": [
+"2026-10-26",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 14
+},
+{
+"keys": [
+"2026-10-28",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 23
+},
+{
+"keys": [
+"2026-10-29",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 25
+},
+{
+"keys": [
+"2026-10-31",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 27
+},
+{
+"keys": [
+"2026-11-02",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 5,
+"ctr": 0.0,
+"position": 15.8
+},
+{
+"keys": [
+"2026-11-04",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 7,
+"ctr": 0.0,
+"position": 20.857142857142858
+},
+{
+"keys": [
+"2026-11-08",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 29.666666666666668
+},
+{
+"keys": [
+"2026-11-09",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 10
+},
+{
+"keys": [
+"2026-11-11",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 30.666666666666668
+},
+{
+"keys": [
+"2026-11-16",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 9.333333333333334
+},
+{
+"keys": [
+"2026-11-18",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 5.666666666666667
+},
+{
+"keys": [
+"2026-11-23",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 29
+},
+{
+"keys": [
+"2026-11-30",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 7,
+"ctr": 0.0,
+"position": 10.142857142857142
+},
+{
+"keys": [
+"2026-12-07",
+"https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system"
+],
+"clicks": 0,
+"impressions": 5,
+"ctr": 0.0,
+"position": 10.6
+}
+]
+},
+"dynamics crm partner in uae": {
+"rows": [
+{
+"keys": [
+"2026-10-15",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 64
+},
+{
+"keys": [
+"2026-10-16",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 65
+},
+{
+"keys": [
+"2026-10-17",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 64
+},
+{
+"keys": [
+"2026-10-19",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 65
+},
+{
+"keys": [
+"2026-10-20",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 64.5
+},
+{
+"keys": [
+"2026-10-21",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 66
+},
+{
+"keys": [
+"2026-10-22",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 62
+},
+{
+"keys": [
+"2026-10-23",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 65
+},
+{
+"keys": [
+"2026-10-25",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 67
+},
+{
+"keys": [
+"2026-10-26",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 63
+},
+{
+"keys": [
+"2026-10-27",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 63
+},
+{
+"keys": [
+"2026-11-04",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 96
+},
+{
+"keys": [
+"2026-11-06",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 97
+},
+{
+"keys": [
+"2026-11-07",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 98
+},
+{
+"keys": [
+"2026-11-08",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 100
+},
+{
+"keys": [
+"2026-11-09",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 4,
+"ctr": 0.0,
+"position": 97.25
+},
+{
+"keys": [
+"2026-11-11",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 97
+},
+{
+"keys": [
+"2026-11-12",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 96
+},
+{
+"keys": [
+"2026-11-13",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 92
+},
+{
+"keys": [
+"2026-11-13",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 12
+},
+{
+"keys": [
+"2026-11-14",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 76
+},
+{
+"keys": [
+"2026-11-14",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 57.333333333333336
+},
+{
+"keys": [
+"2026-11-14",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 13
+},
+{
+"keys": [
+"2026-11-15",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 76
+},
+{
+"keys": [
+"2026-11-15",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 37.5
+},
+{
+"keys": [
+"2026-11-15",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 18.666666666666668
+},
+{
+"keys": [
+"2026-11-16",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 77
+},
+{
+"keys": [
+"2026-11-16",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 44
+},
+{
+"keys": [
+"2026-11-16",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 12.666666666666666
+},
+{
+"keys": [
+"2026-11-17",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 10
+},
+{
+"keys": [
+"2026-11-19",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 91
+},
+{
+"keys": [
+"2026-11-19",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 77
+},
+{
+"keys": [
+"2026-11-19",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 11,
+"ctr": 0.0,
+"position": 13.454545454545455
+},
+{
+"keys": [
+"2026-11-20",
+"https://www.techand.ai/crm-service-provider-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 19
+},
+{
+"keys": [
+"2026-11-20",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 91
+},
+{
+"keys": [
+"2026-11-20",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 74
+},
+{
+"keys": [
+"2026-11-20",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 5,
+"ctr": 0.0,
+"position": 17.6
+},
+{
+"keys": [
+"2026-11-21",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 92
+},
+{
+"keys": [
+"2026-11-21",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 75
+},
+{
+"keys": [
+"2026-11-21",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 26.666666666666668
+},
+{
+"keys": [
+"2026-11-22",
+"https://www.techand.ai/crm-service-provider-uae"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 13
+},
+{
+"keys": [
+"2026-11-22",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 93
+},
+{
+"keys": [
+"2026-11-22",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 76
+},
+{
+"keys": [
+"2026-11-22",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 25.666666666666668
+},
+{
+"keys": [
+"2026-11-23",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 87.5
+},
+{
+"keys": [
+"2026-11-23",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 88
+},
+{
+"keys": [
+"2026-11-23",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 33
+},
+{
+"keys": [
+"2026-11-24",
+"https://www.techand.ai/crm-service-provider-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 8
+},
+{
+"keys": [
+"2026-11-24",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 74
+},
+{
+"keys": [
+"2026-11-24",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 4,
+"ctr": 0.0,
+"position": 22.25
+},
+{
+"keys": [
+"2026-11-25",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 91
+},
+{
+"keys": [
+"2026-11-25",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 75
+},
+{
+"keys": [
+"2026-11-25",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 4,
+"ctr": 0.0,
+"position": 22
+},
+{
+"keys": [
+"2026-11-26",
+"https://www.techand.ai/crm-service-provider-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 1
+},
+{
+"keys": [
+"2026-11-26",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 90
+},
+{
+"keys": [
+"2026-11-26",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 75
+},
+{
+"keys": [
+"2026-11-26",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 22
+},
+{
+"keys": [
+"2026-11-27",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 94
+},
+{
+"keys": [
+"2026-11-27",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 74
+},
+{
+"keys": [
+"2026-11-27",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 16.666666666666664
+},
+{
+"keys": [
+"2026-11-28",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 76.5
+},
+{
+"keys": [
+"2026-11-28",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 21.333333333333332
+},
+{
+"keys": [
+"2026-11-29",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 77
+},
+{
+"keys": [
+"2026-11-29",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 22
+},
+{
+"keys": [
+"2026-11-30",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 94
+},
+{
+"keys": [
+"2026-11-30",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 78
+},
+{
+"keys": [
+"2026-11-30",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 5,
+"ctr": 0.0,
+"position": 16.8
+},
+{
+"keys": [
+"2026-12-01",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 79
+},
+{
+"keys": [
+"2026-12-01",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 4,
+"ctr": 0.0,
+"position": 27.5
+},
+{
+"keys": [
+"2026-12-02",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 78
+},
+{
+"keys": [
+"2026-12-02",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 27.5
+},
+{
+"keys": [
+"2026-12-03",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 62
+},
+{
+"keys": [
+"2026-12-03",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 16.666666666666664
+},
+{
+"keys": [
+"2026-12-04",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 94
+},
+{
+"keys": [
+"2026-12-04",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 82
+},
+{
+"keys": [
+"2026-12-04",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 17
+},
+{
+"keys": [
+"2026-12-05",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 76
+},
+{
+"keys": [
+"2026-12-05",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 16
+},
+{
+"keys": [
+"2026-12-06",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 93
+},
+{
+"keys": [
+"2026-12-06",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 74
+},
+{
+"keys": [
+"2026-12-06",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 22
+},
+{
+"keys": [
+"2026-12-07",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 74.66666666666667
+},
+{
+"keys": [
+"2026-12-07",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 100
+},
+{
+"keys": [
+"2026-12-07",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 5,
+"ctr": 0.0,
+"position": 19.6
+},
+{
+"keys": [
+"2026-12-08",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 97
+},
+{
+"keys": [
+"2026-12-08",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 4,
+"ctr": 0.0,
+"position": 85.5
+},
+{
+"keys": [
+"2026-12-08",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 4,
+"ctr": 0.0,
+"position": 24.75
+},
+{
+"keys": [
+"2026-12-09",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 95
+},
+{
+"keys": [
+"2026-12-09",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 77
+},
+{
+"keys": [
+"2026-12-09",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 3,
+"ctr": 0.0,
+"position": 21.666666666666668
+},
+{
+"keys": [
+"2026-12-10",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 93
+},
+{
+"keys": [
+"2026-12-10",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 77
+},
+{
+"keys": [
+"2026-12-10",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 2,
+"ctr": 0.0,
+"position": 22
+},
+{
+"keys": [
+"2026-12-11",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 30
+},
+{
+"keys": [
+"2026-12-12",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 5,
+"ctr": 0.0,
+"position": 74.6
+},
+{
+"keys": [
+"2026-12-12",
+"https://www.techand.ai/dynamics-365-crm-uae-2"
+],
+"clicks": 0,
+"impressions": 4,
+"ctr": 0.0,
+"position": 88.25
+},
+{
+"keys": [
+"2026-12-12",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 6,
+"ctr": 0.0,
+"position": 19
+},
+{
+"keys": [
+"2026-12-13",
+"https://www.techand.ai/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 1,
+"ctr": 0.0,
+"position": 74
+},
+{
+"keys": [
+"2026-12-13",
+"https://www.techand.ai/insights/dynamics-365-crm-uae"
+],
+"clicks": 0,
+"impressions": 4,
+"ctr": 0.0,
+"position": 19.25
+}
+]
+}
+}
+}

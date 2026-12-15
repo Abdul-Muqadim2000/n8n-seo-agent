@@ -144,7 +144,8 @@ return list.slice(0, CONFIG.max_sites_per_run).map(s => {
         : 'the change is ' + age + ' days old, past the ' + CONFIG.change_test_max_age_days + ' days this test looks back' }; })
     .sort((a, b) => Number(b.readable) - Number(a.readable) || b.date.localeCompare(a.date));
   const cutoff = new Date(Date.now() - 35 * 864e5).toISOString();
-  const console_alerts = alertRows.filter(a => normD(a.domain) === s.domain && String(a.received_at) >= cutoff).sort((a, b) => String(b.received_at).localeCompare(String(a.received_at))).slice(0, 10).map(a => ({ kind: a.kind, severity: a.severity, subject: a.subject, summary: a.summary, received_at: a.received_at, source: a.source || 'mail' }));
+  // rank protection (CONTRACTS.md C9.5, V2 H5): a rank_fall row is never a Search Console notice (no such row is written in step 1; the filter stays)
+  const console_alerts = alertRows.filter(a => normD(a.domain) === s.domain && String(a.received_at) >= cutoff && String(a.kind) !== 'rank_fall').sort((a, b) => String(b.received_at).localeCompare(String(a.received_at))).slice(0, 10).map(a => ({ kind: a.kind, severity: a.severity, subject: a.subject, summary: a.summary, received_at: a.received_at, source: a.source || 'mail' }));
   const cks = checkinRows.filter(c => c.site_id === s.site_id).sort((a, b) => String(b.month).localeCompare(String(a.month)));
   // 2026-10-19: the website's own calendar - its time zone and its cycle day (the report says "every Wednesday", or "each week" without one)
   const tz = ST.tzOf(cycleRows, s); const cycle_weekday = ST.cycleWeekday(cycleRows, s);

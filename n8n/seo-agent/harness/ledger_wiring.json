@@ -1594,7 +1594,8 @@
      "count_set": "Prompt For Count (Site Brief)",
      "effort": "low",
      "fields": [
-      "facts"
+      "facts",
+      "rp_rule"
      ],
      "from": [],
      "input": "Brief Input",
@@ -1604,7 +1605,7 @@
      "node": "Site Brief",
      "ref": "$('Brief Input').item.json",
      "streaming": true,
-     "template_chars": 3590,
+     "template_chars": 3615,
      "think_model": "seen"
     }
    ],

@@ -10,6 +10,8 @@
 /*__SITE_PAGES__*/
 /*__SITE_STATS__*/
 /*__PAGE_WATCH__*/
+// rank protection (2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C9.5, package E3): RST, for the held searches of a site whose rank protection is `on`
+/*__RANK_STATE__*/
 // G12 / G29 (2026-10-13, FIX_PLAN): the events of the period are marked for every chart (pages published, audit fixes, Google
 // updates, data breaks — AN, from v5/data/seo_events.json and the stored rows), and every figure group carries its source, period
 // and sample (LN). A figure whose source nobody recorded says "source not recorded" instead of borrowing one.
@@ -55,6 +57,13 @@ const detErrors = (() => { const out = []; for (const nm of ['Save Detected (Log
 const detFail = (() => { for (const nm of ['Publish Candidates', 'Sitemap Children (Detect)', 'Match Slugs (Detect)', 'Detect Published']) { try { const e = $(nm).all().find(i => i.json && i.json.error); if (e) return nm + ': ' + gErr(e.json); } catch (x) {} } return ''; })();   // a failed detection step never stops the report
 const ukey = (u) => String(u || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/$/, '');   // host-agnostic
 const kwKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// C9.5: a site whose rank protection is `on` (RST.clientVisible) gets no position alert for a search its stored state holds (watch / slipping / lost /
+// recovering / parked: the rank protection card speaks for it). The states are those of the previous run (this run's are computed after this node);
+// off, shadow, an unread switch: the alerts are exactly as before.
+const rpProtect = (() => { try { return $('Load Rank Protect (Site)').all().map(i => i.json).filter(r => r && r.key && !r.error); } catch (e) { return null; } })();
+const rpStates = (() => { try { return $('Load Keyword State (Site)').all().map(i => i.json).filter(r => r && r.key && r.site_id && !r.error); } catch (e) { return []; } })();
+const rpHeldOf = (sid) => { if (!RST.clientVisible(RST.mode(rpProtect, sid))) return null;
+  const h = new Set(rpStates.filter(r => String(r.site_id) === String(sid) && RST.isHeld(r.state)).map(r => RST.norm(r.keyword))); return h.size ? h : null; };
 return sites.map((s, idx) => {
   const cfg = s.config || {}; const R = s.ranges;
   const baseModel = (siteModels.find(m => m.site_id === s.site_id) || {}).model || SM.from({ site_id: s.site_id, domain: s.domain }, {});
@@ -163,8 +172,10 @@ return sites.map((s, idx) => {
   // G28 follow-up (2026-10-13): the last fixed threshold in the site tracking. Search Console's position is an impression-weighted 28-day
   // average, so "5 places" on 12 impressions is one search, not a drop. ST.position needs min_impressions in BOTH periods before it calls a
   // move real, tests the same keyword's clicks over the same two periods, and the alert says what was tested and how sure it is.
+  const rpHeld = rpHeldOf(s.site_id);
   for (const t of tracked) {
     if (!(t.gsc_position > 0 && t.gsc_prev_position > 0 && t.gsc_prev_position <= 20)) continue;
+    if (rpHeld && rpHeld.has(RST.norm(t.keyword))) continue;
     const pc = ST.position(t.gsc_position, t.gsc_prev_position, { impressions: t.impressions, prev_impressions: t.prev_impressions, clicks: t.clicks, prev_clicks: t.prev_clicks,
       min_impressions: cfg.alert_min_position_impressions || 50, min_places: cfg.alert_min_places || 5 });
     if (pc.direction !== 'down' || !pc.big) continue;
@@ -172,7 +183,7 @@ return sites.map((s, idx) => {
     if (pc.real) alerts.push({ level: t.gsc_prev_position <= 10 ? 'medium' : 'info', text: moved + '. ' + pc.basis + '.' + ST.tested(pc.clicks, { source: 'Search Console clicks for this search' }) + upd, stat: 'position', keyword: t.keyword, tested: pc.basis });
     else alerts.push({ level: 'info', text: 'Watch: ' + moved + ', measured on too little data to call it a drop. ' + pc.basis + '.' + upd, stat: 'position', keyword: t.keyword, small_numbers: true, tested: pc.basis });
   }
-  for (const t of tracked) if (t.serp_position > 0 && t.gsc_position && Math.abs(t.serp_position - t.gsc_position) >= 10) alerts.push({ level: 'info', text: '"' + t.keyword + '": live check #' + t.serp_position + ' vs Search Console average #' + r1(t.gsc_position) + ' — positions vary by location and device' });
+  for (const t of tracked) if (!(rpHeld && rpHeld.has(RST.norm(t.keyword))) && t.serp_position > 0 && t.gsc_position && Math.abs(t.serp_position - t.gsc_position) >= 10) alerts.push({ level: 'info', text: '"' + t.keyword + '": live check #' + t.serp_position + ' vs Search Console average #' + r1(t.gsc_position) + ' — positions vary by location and device' });
   if (!ga4) alerts.push({ level: 'setup', text: 'Google Analytics 4 is not connected: ' + (acctErr || ga4Reason || 'no property id given or detected') });
   const notices = s.console_alerts || []; const ck = s.last_checkin || null;
   for (const n of notices) alerts.push({ level: n.severity === 'critical' ? 'high' : n.severity === 'high' ? 'high' : 'medium', text: 'Search Console notice (' + String(n.received_at).slice(0, 10) + '): ' + n.subject });
