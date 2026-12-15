@@ -454,10 +454,10 @@ N.append(node('Load Rank Protect (Site)', DT_TYPE, DT_VERSION, dt_get_all_params
 N.append(node('Load RP Kill (Site)', DT_TYPE, DT_VERSION, dt_get_where_params(CACHE_TABLE, 'key', 'eq', 'rp:kill'), at(12, 8), **LOAD))
 N.append(node('Ensure Keyword State Table (Site)', DT_TYPE, DT_VERSION, dt_create_params(KEYWORD_STATE_TABLE, KEYWORD_STATE_COLS), at(13, 8), executeOnce=True, onError='continueRegularOutput'))
 N.append(node('Load Keyword State (Site)', DT_TYPE, DT_VERSION, dt_get_all_params(KEYWORD_STATE_TABLE), at(14, 8), **LOAD))
-assert [t['node'] for t in C['Load Index Pages (Site)']['main'][0]] == ['Load Cycles'], 'rank protection: the Site Tracker load chain moved'
-C['Load Index Pages (Site)']['main'][0] = [{'node': 'Load Rank Protect (Site)', 'type': 'main', 'index': 0}]
+assert [t['node'] for t in C['Load Cycles']['main'][0]] == ['Site Plan'], 'rank protection: the Site Tracker load chain moved'
+C['Load Cycles']['main'][0] = [{'node': 'Load Rank Protect (Site)', 'type': 'main', 'index': 0}]   # (section 210 keeps Load Watch Cache -> Load Index Pages -> Load Cycles)
 for _a, _b in (('Load Rank Protect (Site)', 'Load RP Kill (Site)'), ('Load RP Kill (Site)', 'Ensure Keyword State Table (Site)'),
-               ('Ensure Keyword State Table (Site)', 'Load Keyword State (Site)'), ('Load Keyword State (Site)', 'Load Cycles')): link(C, _a, _b)
+               ('Ensure Keyword State Table (Site)', 'Load Keyword State (Site)'), ('Load Keyword State (Site)', 'Site Plan')): link(C, _a, _b)
 N.append(code('RP Plan', rd('code/RP_Plan.js'), at(20, 11), executeOnce=True))
 N.append(iff('Any RP Sites?', '{{ !$json.skip }}', at(21, 11)))
 N.append(node('Load RP Readings', DT_TYPE, DT_VERSION, dt_get_all_where_params(READINGS_TABLE, [('site_id', 'eq', '={{ $json.site_id }}'),
@@ -472,9 +472,21 @@ N.append(code('Keyword State Rows', rd('code/Keyword_State_Rows.js').replace('__
 N.append(iff('Any Keyword State Rows?', '{{ !$json.skip }}', at(30, 11)))
 N.append(node('Save Keyword State', DT_TYPE, DT_VERSION, dt_upsert_params(KEYWORD_STATE_TABLE, KEYWORD_STATE_COLS, 'key'), at(31, 11), alwaysOutputData=True, onError='continueRegularOutput'))
 N.append(node('Load Ops Alerts (RP)', DT_TYPE, DT_VERSION, dt_get_all_where_params(OPS_ALERTS_TABLE, [('last_seen_at', 'gte', '={{ new Date(Date.now() - 8 * 864e5).toISOString() }}')]), at(32, 11), **LOAD))
-N.append(code('RP Ops Alert', rd('code/RP_Ops_Alert.js'), at(33, 11), executeOnce=True))
+_rpo = lambda p_: rd(p_).replace('/*__OPS_ALERT__*/', _rdt('code/_ops_alert.js').rstrip('\n')).replace('/*__ALERT_RETRY__*/', _rdt('code/_alert_retry.js').rstrip('\n')).replace('__ALERT_WEBHOOK_URL__', ALERT_WEBHOOK_PLACEHOLDER)
+N.append(code('RP Ops Alert', _rpo('code/RP_Ops_Alert.js'), at(33, 11), executeOnce=True))
 N.append(iff('Any RP Ops Alert?', '{{ !$json.skip }}', at(34, 11)))
 N.append(node('Save RP Ops Alert', DT_TYPE, DT_VERSION, dt_upsert_params(OPS_ALERTS_TABLE, OPS_ALERTS_COLS, 'alert_key'), at(35, 11), alwaysOutputData=True, onError='continueRegularOutput'))
+# record first, then send (D25b / B-A7, the Page Watch's shape): the POST carries its status code (fullResponse) and RP Ops Delivery writes the result back
+N.append(code('RP Ops Channels', _rpo('code/RP_Ops_Channels.js'), at(36, 11), executeOnce=True))
+N.append(iff('Send RP Webhook?', '{{ $json.send_webhook }}', at(37, 11)))
+N.append(node('Post RP Alert', 'n8n-nodes-base.httpRequest', 4.5, {'method': 'POST', 'url': '={{ $json.webhook_url }}', 'sendBody': True, 'specifyBody': 'json',
+    'jsonBody': '={{ JSON.stringify($json.webhook_body) }}', 'options': {'timeout': 15000, 'response': {'response': {'fullResponse': True, 'neverError': True}}}},
+    at(38, 11), onError='continueRegularOutput', **retry_lint.RETRY))
+N.append(code('RP Ops Delivery', _rpo('code/RP_Ops_Delivery.js'), at(39, 11), executeOnce=True))
+N.append(node('Save RP Ops Delivery', DT_TYPE, DT_VERSION, dt_update_params(OPS_ALERTS_TABLE, OPS_ALERTS_COLS, [('alert_key', '={{ $json.alert_key }}')],
+    {'delivered': '={{ $json.delivered }}', 'channels': '={{ $json.channels }}', 'severity': '={{ $json.severity }}', 'attempts': '={{ $json.attempts }}',
+     'last_attempt_at': '={{ $json.last_attempt_at }}', 'next_attempt_at': '={{ $json.next_attempt_at }}', 'attempt_log': '={{ $json.attempt_log }}',
+     'notes': '={{ $json.notes }}'}), at(40, 11), onError='continueRegularOutput', alwaysOutputData=True))
 # splice: {Save Query Rows, Any Query Rows? output 1} -> RP Plan (was -> Trend Rows); the chain ends in Trend Rows on every path
 assert C['Save Query Rows']['main'] == [[{'node': 'Trend Rows', 'type': 'main', 'index': 0}]] and C['Any Query Rows?']['main'][1] == [{'node': 'Trend Rows', 'type': 'main', 'index': 0}], 'rank protection: the query rows no longer lead to Trend Rows'
 C['Save Query Rows']['main'] = [[{'node': 'RP Plan', 'type': 'main', 'index': 0}]]
@@ -485,7 +497,9 @@ link(C, 'RP GSC Requests', 'Any RP GSC?'); link(C, 'Any RP GSC?', 'RP GSC Query'
 link(C, 'RP State', 'Keyword State Rows'); link(C, 'Keyword State Rows', 'Any Keyword State Rows?')
 link(C, 'Any Keyword State Rows?', 'Save Keyword State', 0); link(C, 'Any Keyword State Rows?', 'Load Ops Alerts (RP)', 1); link(C, 'Save Keyword State', 'Load Ops Alerts (RP)')
 link(C, 'Load Ops Alerts (RP)', 'RP Ops Alert'); link(C, 'RP Ops Alert', 'Any RP Ops Alert?')
-link(C, 'Any RP Ops Alert?', 'Save RP Ops Alert', 0); link(C, 'Any RP Ops Alert?', 'Trend Rows', 1); link(C, 'Save RP Ops Alert', 'Trend Rows')
+link(C, 'Any RP Ops Alert?', 'Save RP Ops Alert', 0); link(C, 'Any RP Ops Alert?', 'Trend Rows', 1); link(C, 'Save RP Ops Alert', 'RP Ops Channels')
+link(C, 'RP Ops Channels', 'Send RP Webhook?'); link(C, 'Send RP Webhook?', 'Post RP Alert', 0); link(C, 'Send RP Webhook?', 'Trend Rows', 1)
+link(C, 'Post RP Alert', 'RP Ops Delivery'); link(C, 'RP Ops Delivery', 'Save RP Ops Delivery'); link(C, 'Save RP Ops Delivery', 'Trend Rows')
 _crp = {n_['name']: n_['parameters'].get('jsCode', '') for n_ in N if n_['type'] == 'n8n-nodes-base.code'}
 for _n in ('RP Plan', 'RP State', 'Site Metrics'): assert _crp[_n].count('const RST = (() => {') == 1, 'rank protection: RST not inlined in ' + _n
 assert 'FITR.rungs(' in _crp['RP Plan'] and 'RST.gscRange(' in _crp['RP Plan'] and 'RST.alpha3(' in _crp['RP Plan'], 'C4: RP Plan does not gate the rungs or build the requests by market'
@@ -494,10 +508,10 @@ assert '/*__GOOGLE_UPDATES__*/' not in _crp['RP State'] and 'const GOOGLE_UPDATE
 _rst_cols = re.search(r"const COLS = (\[[^\]]*\])", _rdt('code/_rank_state.js'))
 assert _rst_cols and json.loads(_rst_cols.group(1).replace("'", '"')) == [c_ for c_, _t in KEYWORD_STATE_COLS], 'C6: RST.COLS differs from KEYWORD_STATE_COLS'
 assert '__KEYWORD_STATE_TYPES__' not in _crp['Keyword State Rows'], 'C6: the column types are not baked into Keyword State Rows'
-_ops_keys = re.findall(r"(?:^|, |\n\s+)(\w+): ", _crp['RP Ops Alert'][_crp['RP Ops Alert'].index('rows.push({ json: { '):].split('} });')[0].replace('rows.push({ json: { ', ''))
-assert [k_ for k_ in _ops_keys if k_ in [c_ for c_, _t in OPS_ALERTS_COLS]] == _ops_keys and sorted(_ops_keys) == sorted(c_ for c_, _t in OPS_ALERTS_COLS), 'C5.9: the D0 ops alert row is not exactly the seo_ops_alerts columns: ' + str(_ops_keys)
+assert 'const OA = (() =>' in _crp['RP Ops Alert'] and 'OA.plan(' in _crp['RP Ops Alert'] and 'OA.keyOf(' in _crp['RP Ops Alert'], 'C5.9: the D0 ops alert row is not planned by the one alert-row rule (OA)'
 assert 'RST.isHeld(' in _crp['Site Metrics'] and 'RST.clientVisible(' in _crp['Site Metrics'] and "$('RP State')" in _crp['Brief Input'] and "$('RP State')" in _crp['Build Site Callback'], 'C9.5 / C6.5: suppression, brief or callback field missing'
-assert not any('/*__RANK_STATE__*/' in c_ or '/*__FIT_GATE__*/' in c_ for c_ in _crp.values()), 'rank protection: a kit placeholder left in the Site Tracker'
+assert not any('/*__RANK_STATE__*/' in c_ or '/*__FIT_GATE__*/' in c_ or '/*__OPS_ALERT__*/' in c_ or '/*__ALERT_RETRY__*/' in c_ or '__ALERT_WEBHOOK_URL__' in c_ for c_ in _crp.values()), 'rank protection: a kit placeholder left in the Site Tracker'
+assert 'AR.posted(' in _crp['RP Ops Delivery'], 'C5.9: the D0 alert POST is not judged on its status code'
 print('rank protection (E3): Search Console by market + RP State chain spliced before Trend Rows; Site Metrics / Brief Input / callback read the states')
 LEDGER_WIRING['SEO Agent — Site Tracker'] = ledger_nodes(N, C, 'site_tracker', 'Site', 'Site Plan', ['Site Report'], at(11, 9),
                                                          measured='!SERP Check (Site) Answers|Google Trends Answers')

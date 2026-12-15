@@ -39,6 +39,15 @@ const res = (() => { try { return $('RP GSC Query').all().map(i => i.json); } ca
 const answers = new Map();
 reqs.forEach((q, i) => { const r = res[i]; answers.set(q.req_key, r && typeof r === 'object' && !r.error ? (Array.isArray(r.rows) ? r.rows : []) : null); });
 const ans = (k) => (answers.has(k) ? answers.get(k) : null);
+// A stale answer is not this week's figure: when the website's own rows in that market (rp_site, no query filter) stop more than STALE_DAYS before
+// the range's end (Search Console has not processed the week yet, or it answered an old window again), or the market has no row at all, the
+// search's figure is "not read this week" ({ read: false, stale }), never "no impressions" (an empty recent window would read as a fall).
+const STALE_DAYS = 4;
+const lastDay = (rows) => (rows || []).reduce((m, r) => { const d = String((r && (r.date || (Array.isArray(r.keys) ? r.keys[0] : ''))) || '').slice(0, 10); return d > m ? d : m; }, '');
+const staleOf = (siteRows) => { if (siteRows == null) return '';
+  const last = lastDay(siteRows); if (!last) return 'Search Console has no row for this website in this market in the range';
+  const lag = Math.round((Date.parse(end) - Date.parse(last)) / 864e5);
+  return lag > STALE_DAYS ? 'Search Console\'s latest day for this website in this market is ' + last + ', ' + lag + ' days before ' + end + ': not read this week' : ''; };
 const out = [];
 for (const p of plans) {
   const sid = S(p.site_id), dom = normD(p.domain), mode = RST.modeOf(p.mode);
@@ -60,7 +69,7 @@ for (const p of plans) {
     const ds = logs.filter(l => S(l.status).toLowerCase() === 'published' && RST.sameUrl(l.published_url, u) && S(l.published_at)).map(l => S(l.published_at).slice(0, 10))
       .concat(ladders.filter(l => RST.sameUrl(l.target_url, u) && S(l.published_at)).map(l => S(l.published_at).slice(0, 10))).filter(Boolean).sort();
     return ds[0] || ''; };
-  const items = []; let unmeasured = 0;
+  const items = []; let unmeasured = 0; let staleN = 0;
   for (const c of (p.searches || [])) {
     const key = c.state_key; const prev = prevSite.find(r => S(r.key) === key) || null;
     const queue = readingsAll.filter(r => S(r.site_id) === sid && RST.stateKey(sid, r.keyword, r.location_code) === key);
@@ -68,8 +77,10 @@ for (const p of plans) {
     const live = hist.filter(h => normD(h.domain) === dom && RST.norm(h.keyword) === RST.norm(c.keyword) && S(h.device || 'desktop') !== 'mobile'
       && nowMs - (Date.parse(S(h.checked_at)) || 0) <= 120 * 864e5)
       .map(h => ({ checked_at: S(h.checked_at), site_position: Number(h.position), site_url: S(h.url), n: null, src: 'live' }));
-    const google = c.gsc ? RST.google({ q_rows: ans('q|' + key), p_rows: RST.urlKey(c.target_url) ? ans('p|' + c.alpha3 + '|' + RST.urlKey(c.target_url)) : null,
-      site_rows: ans('s|' + c.alpha3), target_url: c.target_url, domain: dom, end }) : { read: false };
+    const stale = c.gsc ? staleOf(ans('s|' + c.alpha3)) : '';
+    if (stale) staleN++;
+    const google = c.gsc && !stale ? RST.google({ q_rows: ans('q|' + key), p_rows: RST.urlKey(c.target_url) ? ans('p|' + c.alpha3 + '|' + RST.urlKey(c.target_url)) : null,
+      site_rows: ans('s|' + c.alpha3), target_url: c.target_url, domain: dom, end }) : { read: false, ...(stale ? { stale } : {}) };
     if (!prev && !queue.length && !google.read) { unmeasured++; continue; }
     const dec = decAll.filter(d => S(d.state_key) === key && S(d.site_id || sid) === sid).sort((a, b) => S(b.at).localeCompare(S(a.at)))[0] || null;
     const decision = dec ? { ...dec, published_at: S((logs.find(l => S(dec.request_id) && S(l.request_id) === S(dec.request_id) && S(l.published_at)) || {}).published_at) } : null;
@@ -83,6 +94,6 @@ for (const p of plans) {
   out.push({ json: { rp: true, site_id: sid, domain: dom, mode, visible: !!p.visible, killed: false, rows, computed: r.rows.length, changed: rows.length,
     open_decisions: r.rows.filter(x => Number(x.tier) >= 2).length, incident: S(r.incident), held: heldOf(r.rows),
     d0: r.rows.filter(x => S(x.diagnosis) === 'D0' || S(x.hold_reason) === 'our_check_disagrees').map(x => ({ keyword: x.keyword, location_code: x.location_code, g_position: x.g_position, site_position: x.site_position })),
-    unmeasured, freeze: freeze.frozen || freeze.verdicts_held ? S(freeze.reason) : '' } });
+    unmeasured, stale: staleN, skipped: p.skipped || [], freeze: freeze.frozen || freeze.verdicts_held ? S(freeze.reason) : '' } });
 }
 return out;
