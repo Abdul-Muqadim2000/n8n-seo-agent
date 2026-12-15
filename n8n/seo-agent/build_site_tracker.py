@@ -19,7 +19,7 @@ from ladder_common import ledger_mainline, ALERT_WEBHOOK_PLACEHOLDER   # R17 / R
 from ladder_common import site_time_src, CYCLES_TABLE, CYCLE_JOBS_TABLE   # 2026-10-19: the website's calendar (ST) and its cycle row (seo_cycles)
 from ladder_common import KI_RUNS_TABLE, KI_COMP_TABLE, KI_COMP_COLS, KI_KW_TABLE, KI_GAPS_TABLE, KI_GAPS_COLS   # KI E2 (2026-11-08, CONTRACTS.md §5): Site Admin's KI actions
 from ladder_common import INDEX_PAGES_TABLE, dt_delete_where_params   # build section 194 (client report 2026-11-17, F5 / F10): moves Steps on your website asked for; rows that follow a move
-from ladder_common import RANK_PROTECT_TABLE, RANK_PROTECT_COLS, KEYWORD_STATE_TABLE, KEYWORD_STATE_COLS, RANK_DECISIONS_TABLE   # rank protection (2026-12-15, CONTRACTS.md C2 / C8): Site Admin `rank_protect`, the Content Cadence's hold
+from ladder_common import RANK_PROTECT_TABLE, RANK_PROTECT_COLS, KEYWORD_STATE_TABLE, KEYWORD_STATE_COLS, RANK_DECISIONS_TABLE, READINGS_TABLE, GOOGLE_EVENTS_TABLE, dt_get_all_where_params   # rank protection (2026-12-15, CONTRACTS.md C2 / C8): Site Admin `rank_protect`, the Content Cadence's hold
 from ladder_common import SKIPS_TABLE, SKIPS_COLS   # keyword-first (2026-10-19, SCHEDULING_KEYWORDS_PLAN.md §5.7): the client's skips / approvals on the "Coming up" plan
 
 # R9 (2026-10-13, re-rating): the reserve / settle side branch, the same one build_monitors.py's WF.run_ledger builds. It hangs BESIDE the plan
@@ -442,6 +442,63 @@ N.append(node('Load Index Pages (Site)', DT_TYPE, DT_VERSION, dt_get_all_params(
 assert [t['node'] for t in C['Load Watch Cache (Site)']['main'][0]] == ['Load Cycles'], 'section 210: the Site Tracker load chain moved'
 C['Load Watch Cache (Site)']['main'][0] = [{'node': 'Load Index Pages (Site)', 'type': 'main', 'index': 0}]
 link(C, 'Load Index Pages (Site)', 'Load Cycles')
+# ---- rank protection (2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C4 / C6 / C9.5, package E3) ----
+# Head (load chain, before Site Plan): the switch rows (seo_rank_protect), the kill switch (seo_cache rp:kill; unread = killed), and the stored states
+# (seo_keyword_state, ensured first: RP Plan orders the searches it earned first, Site Metrics leaves out the position alerts of the held searches of an
+# RP-on site). The fenced chain (between the query rows and Trend Rows: runs on every path, before Brief Input) computes each protected search's state
+# with RST.site and upserts the CHANGED rows only; the free Search Console requests by market are separate nodes (RP GSC Requests / RP GSC Query), so
+# GSC Requests, Parse GSC, Site Metrics' figures and seo_query_history are exactly as before. Off: nothing is requested or written; shadow writes
+# seo_keyword_state only (no alert row, no callback field, no report line); on adds the callback field, the brief line, the alert suppression and
+# the D0 ops alert (one per website per week).
+N.append(node('Load Rank Protect (Site)', DT_TYPE, DT_VERSION, dt_get_all_params(RANK_PROTECT_TABLE), at(11, 8), **LOAD))
+N.append(node('Load RP Kill (Site)', DT_TYPE, DT_VERSION, dt_get_where_params(CACHE_TABLE, 'key', 'eq', 'rp:kill'), at(12, 8), **LOAD))
+N.append(node('Ensure Keyword State Table (Site)', DT_TYPE, DT_VERSION, dt_create_params(KEYWORD_STATE_TABLE, KEYWORD_STATE_COLS), at(13, 8), executeOnce=True, onError='continueRegularOutput'))
+N.append(node('Load Keyword State (Site)', DT_TYPE, DT_VERSION, dt_get_all_params(KEYWORD_STATE_TABLE), at(14, 8), **LOAD))
+assert [t['node'] for t in C['Load Index Pages (Site)']['main'][0]] == ['Load Cycles'], 'rank protection: the Site Tracker load chain moved'
+C['Load Index Pages (Site)']['main'][0] = [{'node': 'Load Rank Protect (Site)', 'type': 'main', 'index': 0}]
+for _a, _b in (('Load Rank Protect (Site)', 'Load RP Kill (Site)'), ('Load RP Kill (Site)', 'Ensure Keyword State Table (Site)'),
+               ('Ensure Keyword State Table (Site)', 'Load Keyword State (Site)'), ('Load Keyword State (Site)', 'Load Cycles')): link(C, _a, _b)
+N.append(code('RP Plan', rd('code/RP_Plan.js'), at(20, 11), executeOnce=True))
+N.append(iff('Any RP Sites?', '{{ !$json.skip }}', at(21, 11)))
+N.append(node('Load RP Readings', DT_TYPE, DT_VERSION, dt_get_all_where_params(READINGS_TABLE, [('site_id', 'eq', '={{ $json.site_id }}'),
+    ('checked_at', 'gte', '={{ new Date(Date.now() - 120 * 864e5).toISOString() }}')]), at(22, 11), alwaysOutputData=True, onError='continueRegularOutput'))   # once per RP site (no executeOnce)
+N.append(node('Load Rank Decisions (RP)', DT_TYPE, DT_VERSION, dt_get_all_params(RANK_DECISIONS_TABLE), at(23, 11), **LOAD))
+N.append(node('Load Google Events (RP)', DT_TYPE, DT_VERSION, dt_get_all_params(GOOGLE_EVENTS_TABLE), at(24, 11), **LOAD))
+N.append(code('RP GSC Requests', rd('code/RP_GSC_Requests.js'), at(25, 11), executeOnce=True))
+N.append(iff('Any RP GSC?', '{{ !$json.skip }}', at(26, 11)))
+N.append(node('RP GSC Query', 'n8n-nodes-base.httpRequest', 4.5, GOOGLE_POST('={{ $json.url }}'), at(27, 11), credentials=GOOGLE, **HTTP_X))
+N.append(code('RP State', rd('code/RP_State.js'), at(28, 11), executeOnce=True))
+N.append(code('Keyword State Rows', rd('code/Keyword_State_Rows.js').replace('__KEYWORD_STATE_TYPES__', json.dumps([[c_, t_] for c_, t_ in KEYWORD_STATE_COLS])), at(29, 11), executeOnce=True))
+N.append(iff('Any Keyword State Rows?', '{{ !$json.skip }}', at(30, 11)))
+N.append(node('Save Keyword State', DT_TYPE, DT_VERSION, dt_upsert_params(KEYWORD_STATE_TABLE, KEYWORD_STATE_COLS, 'key'), at(31, 11), alwaysOutputData=True, onError='continueRegularOutput'))
+N.append(node('Load Ops Alerts (RP)', DT_TYPE, DT_VERSION, dt_get_all_where_params(OPS_ALERTS_TABLE, [('last_seen_at', 'gte', '={{ new Date(Date.now() - 8 * 864e5).toISOString() }}')]), at(32, 11), **LOAD))
+N.append(code('RP Ops Alert', rd('code/RP_Ops_Alert.js'), at(33, 11), executeOnce=True))
+N.append(iff('Any RP Ops Alert?', '{{ !$json.skip }}', at(34, 11)))
+N.append(node('Save RP Ops Alert', DT_TYPE, DT_VERSION, dt_upsert_params(OPS_ALERTS_TABLE, OPS_ALERTS_COLS, 'alert_key'), at(35, 11), alwaysOutputData=True, onError='continueRegularOutput'))
+# splice: {Save Query Rows, Any Query Rows? output 1} -> RP Plan (was -> Trend Rows); the chain ends in Trend Rows on every path
+assert C['Save Query Rows']['main'] == [[{'node': 'Trend Rows', 'type': 'main', 'index': 0}]] and C['Any Query Rows?']['main'][1] == [{'node': 'Trend Rows', 'type': 'main', 'index': 0}], 'rank protection: the query rows no longer lead to Trend Rows'
+C['Save Query Rows']['main'] = [[{'node': 'RP Plan', 'type': 'main', 'index': 0}]]
+C['Any Query Rows?']['main'][1] = [{'node': 'RP Plan', 'type': 'main', 'index': 0}]
+link(C, 'RP Plan', 'Any RP Sites?'); link(C, 'Any RP Sites?', 'Load RP Readings', 0); link(C, 'Any RP Sites?', 'RP State', 1)
+link(C, 'Load RP Readings', 'Load Rank Decisions (RP)'); link(C, 'Load Rank Decisions (RP)', 'Load Google Events (RP)'); link(C, 'Load Google Events (RP)', 'RP GSC Requests')
+link(C, 'RP GSC Requests', 'Any RP GSC?'); link(C, 'Any RP GSC?', 'RP GSC Query', 0); link(C, 'Any RP GSC?', 'RP State', 1); link(C, 'RP GSC Query', 'RP State')
+link(C, 'RP State', 'Keyword State Rows'); link(C, 'Keyword State Rows', 'Any Keyword State Rows?')
+link(C, 'Any Keyword State Rows?', 'Save Keyword State', 0); link(C, 'Any Keyword State Rows?', 'Load Ops Alerts (RP)', 1); link(C, 'Save Keyword State', 'Load Ops Alerts (RP)')
+link(C, 'Load Ops Alerts (RP)', 'RP Ops Alert'); link(C, 'RP Ops Alert', 'Any RP Ops Alert?')
+link(C, 'Any RP Ops Alert?', 'Save RP Ops Alert', 0); link(C, 'Any RP Ops Alert?', 'Trend Rows', 1); link(C, 'Save RP Ops Alert', 'Trend Rows')
+_crp = {n_['name']: n_['parameters'].get('jsCode', '') for n_ in N if n_['type'] == 'n8n-nodes-base.code'}
+for _n in ('RP Plan', 'RP State', 'Site Metrics'): assert _crp[_n].count('const RST = (() => {') == 1, 'rank protection: RST not inlined in ' + _n
+assert 'FITR.rungs(' in _crp['RP Plan'] and 'RST.gscRange(' in _crp['RP Plan'] and 'RST.alpha3(' in _crp['RP Plan'], 'C4: RP Plan does not gate the rungs or build the requests by market'
+assert 'RST.site(' in _crp['RP State'] and 'RST.changed(' in _crp['RP State'] and _crp['RP State'].index('const LRU = (() =>') < _crp['RP State'].index('const SP = (() =>'), 'C6: RP State lacks RST.site / RST.changed / SP after LRU'
+assert '/*__GOOGLE_UPDATES__*/' not in _crp['RP State'] and 'const GOOGLE_UPDATES = [' in _crp['RP State'], 'C5: the dated Google updates are not inlined in RP State'
+_rst_cols = re.search(r"const COLS = (\[[^\]]*\])", _rdt('code/_rank_state.js'))
+assert _rst_cols and json.loads(_rst_cols.group(1).replace("'", '"')) == [c_ for c_, _t in KEYWORD_STATE_COLS], 'C6: RST.COLS differs from KEYWORD_STATE_COLS'
+assert '__KEYWORD_STATE_TYPES__' not in _crp['Keyword State Rows'], 'C6: the column types are not baked into Keyword State Rows'
+_ops_keys = re.findall(r"(?:^|, |\n\s+)(\w+): ", _crp['RP Ops Alert'][_crp['RP Ops Alert'].index('rows.push({ json: { '):].split('} });')[0].replace('rows.push({ json: { ', ''))
+assert [k_ for k_ in _ops_keys if k_ in [c_ for c_, _t in OPS_ALERTS_COLS]] == _ops_keys and sorted(_ops_keys) == sorted(c_ for c_, _t in OPS_ALERTS_COLS), 'C5.9: the D0 ops alert row is not exactly the seo_ops_alerts columns: ' + str(_ops_keys)
+assert 'RST.isHeld(' in _crp['Site Metrics'] and 'RST.clientVisible(' in _crp['Site Metrics'] and "$('RP State')" in _crp['Brief Input'] and "$('RP State')" in _crp['Build Site Callback'], 'C9.5 / C6.5: suppression, brief or callback field missing'
+assert not any('/*__RANK_STATE__*/' in c_ or '/*__FIT_GATE__*/' in c_ for c_ in _crp.values()), 'rank protection: a kit placeholder left in the Site Tracker'
+print('rank protection (E3): Search Console by market + RP State chain spliced before Trend Rows; Site Metrics / Brief Input / callback read the states')
 LEDGER_WIRING['SEO Agent — Site Tracker'] = ledger_nodes(N, C, 'site_tracker', 'Site', 'Site Plan', ['Site Report'], at(11, 9),
                                                          measured='!SERP Check (Site) Answers|Google Trends Answers')
 # ---- B-A10 (2026-10-15, INVARIANTS rule 3): the two paid DataForSEO calls of the week go through the in-200 retry gate ----
