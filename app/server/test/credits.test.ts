@@ -450,3 +450,27 @@ describe('companies from before credits are brought onto them (once, carefully)'
     expect((await signUp(app, 'nosy@align.test')).c ? (await (await signUp(app, 'nosy2@align.test')).c.post('/api/admin/credits/align')).status : 0).toBe(403);
   });
 });
+
+describe('AUDIT C-4: an expiry never takes credits a debit already used', () => {
+  it('a debit dated before the expiry draws on the lot after the due list was read: only what is left expires', async () => {
+    const { org } = await company('expire-race@credits.test', 'Expire Race Co');
+    const before = await creditBalance(db, org.id);
+    await addCreditEntry(db, { orgId: org.id, kind: 'grant', credits: 50, note: 'short', lot: { source: 'grant', expiresAt: new Date(Date.now() - 1000) } });
+    const short = (await lots(org.id)).find((x) => x.note === 'short')!;
+    const stale = { ...short, remaining: 50 };
+    // the cost sync's debit, dated an hour ago (before the expiry), draws 30 on the soonest-expiring lot valid then: this one
+    await addCreditEntry(db, { orgId: org.id, kind: 'usage', credits: -30, note: 'late debit', ref: { origin: 'autopilot' }, at: new Date(Date.now() - 3_600_000) });
+    expect((await lots(org.id)).find((x) => x.note === 'short')!.remaining).toBe(20);
+    // ...while the guard's list still says 50
+    const spy = vi.spyOn(db.query.creditLots, 'findMany').mockResolvedValueOnce([stale] as never);
+    try {
+      expect(await billing.expireLots()).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
+    const expired = await db.query.creditLedger.findFirst({ where: and(eq(schema.creditLedger.orgId, org.id), eq(schema.creditLedger.kind, 'expire')) });
+    expect(expired).toMatchObject({ credits: -20 });
+    expect(await creditBalance(db, org.id)).toBe(before); // +50 granted, 30 used, 20 expired
+  });
+});
+

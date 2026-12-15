@@ -155,6 +155,11 @@ export const CRAWLER_LIMITS = {
   pushMaxBytes: 100 * 1024 * 1024,
   /** lines read from one ingest at most (a 20-million-line file is several GB; split it) */
   maxLines: 20_000_000,
+  /** one line at most; a longer one is counted malformed and never held whole (AUDIT B-2: one 512 MB line crashed the API). A JSON log
+   *  drain (Vercel's) sends a whole batch as one array on one line, so this holds a batch of several thousand requests, still bounded */
+  maxLineBytes: 4 * 1024 * 1024,
+  /** bytes read from one ingest after gunzip at most (AUDIT B-2: a gzip of zeros expands about 1000:1) */
+  maxReadBytes: 16 * 1024 * 1024 * 1024,
   /** reverse-DNS checks one ingest may make (each distinct address once); beyond it the line is "unchecked" */
   dnsLookupsPerIngest: 2000,
   /** raw lines (one row per bot request) are kept this many days; the daily totals for `rollupDays` */

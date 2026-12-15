@@ -33,7 +33,7 @@ import {
 } from '@seo/shared';
 import { conflict, HttpError } from '../lib/errors';
 import { adminAudit } from '../services/admin/audit';
-import { addCreditEntry, creditBalance, listCreditEntries } from '../services/admin/credits';
+import { addCreditEntry, creditBalance, listCreditEntries, toCreditEntry } from '../services/admin/credits';
 import { syncCosts } from '../services/admin/costSync';
 import { periodRange } from '../services/admin/period';
 import { activity, companiesCsv, companyAbsorbed, companyDetail, companyRows, overview, runsPage, userRows } from '../services/admin/reports';
@@ -211,6 +211,17 @@ export async function adminRoutes(app: FastifyInstance) {
         : body.expires === 'pack'
           ? new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + s.packExpiryMonths, new Date().getUTCDate()))
           : new Date(Date.now() + body.expires * 86_400_000);
+    // AUDIT C-7 (2026-12-12): a plain grant had no idempotency key, so a double submit granted twice and issued two gap-free invoice
+    // numbers (undone only with a credit note). The dialog sends one id per opening; the same id again answers the entry already written.
+    const opKey = !request && body.opId ? `admin:${org.id}:${body.opId}` : null;
+    if (opKey) {
+      const done = await db.query.creditLedger.findFirst({ where: eq(schema.creditLedger.refKey, opKey) });
+      // the same id with other values is not a repeat: the first answer was lost and the amount edited since. Answering the first entry
+      // would show success for values that were never recorded
+      const same = done && done.kind === body.kind && Math.abs(done.credits - body.credits) < 0.005 && Math.abs((done.paidUsd ?? 0) - (body.kind === 'grant' ? body.paidUsd : 0)) < 0.005;
+      if (done && !same) throw conflict('Credits were already recorded from this form with other values. Reload the page to see them, then open the form again.', 'op_changed');
+      if (done) return (await listCreditEntries(org.id, 500)).find((e) => e.id === done.id) ?? toCreditEntry(done, await creditBalance(db, org.id));
+    }
     const source = request || body.paidUsd > 0 ? 'pack' : 'grant';
     // an adjustment down may take the balance below zero only on purpose: it is written as asked, and the panel shows the result.
     // A paid grant issues its invoice in the same transaction, so one never exists without the other (app/docs/CREDITS.md "Invoices").
@@ -222,7 +233,7 @@ export async function adminRoutes(app: FastifyInstance) {
         credits: body.credits,
         ref: body.kind === 'grant' ? { source, ...(request ? { requestId: request.id } : {}) } : null,
         lot: body.kind === 'grant' ? { source, expiresAt } : undefined,
-        refKey: request ? `request:${request.id}` : null,
+        refKey: request ? `request:${request.id}` : opKey,
         paidUsd: body.kind === 'grant' ? body.paidUsd : 0,
         note: body.note || (body.kind === 'grant' ? (body.paidUsd > 0 ? 'Credits bought' : 'Credits granted') : body.kind === 'refund' ? 'Credits refunded' : 'Balance corrected'),
         actor: { userId: admin.id, email: admin.email },
@@ -232,6 +243,8 @@ export async function adminRoutes(app: FastifyInstance) {
       await tx.execute(sql`update ${schema.creditLedger} set ref = coalesce(ref, '{}'::jsonb) || ${JSON.stringify({ invoice: { id: invoice.id, number: invoice.number } })}::jsonb where id = ${row.id}::uuid`);
       return { row, invoice };
     });
+    // the same operation id arriving twice at once: the other request wrote it
+    if (!row && opKey) throw conflict('These credits were already recorded. Reload the page to see them.', 'already_recorded');
     if (!row) throw new HttpError(500, 'The credits could not be written.');
     if (request)
       await db

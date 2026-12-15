@@ -7,6 +7,7 @@
 // 2026-10-15 (B4-1, benchmark area 4): a decaying page is now a TESTED and SEASONAL judgement (ST.decay), not a 25% threshold.
 /*__GSC_QUERIES__*/
 /*__SITE_STATS__*/
+/*__SAFE_PATTERN__*/
 const reqs = $('GSC Requests').all().map(i => i.json);
 const res = (() => { try { return $('GSC Query').all().map(i => i.json); } catch (e) { return $input.all().map(i => i.json); } })();
 const moreReqs = (() => { try { return $('GSC More Requests').all().map(i => i.json).filter(q => q && !q.skip); } catch (e) { return []; } })();
@@ -48,7 +49,14 @@ for (const a of acc.values()) {
   const qmap = new Map([...qmapAll.entries()].filter(([q]) => !GQ.isScraper(q)));
   const scraperRows = [...qmapAll.entries()].filter(([q]) => GQ.isScraper(q)).map(([q, m]) => ({ query: q, ...sum(m.rows) })).sort((x, y) => y.impressions - x.impressions);
   const prevQ = new Map(a.queries_prev.filter(r => !GQ.isScraper(r.keys[0])).map(r => [r.keys[0], r]));
-  const queries = [...qmap.values()].map(m => { const t = sum(m.rows); const p = prevQ.get(m.query); return { query: m.query, page: m.page, ...t, prev_clicks: p ? p.clicks : 0, prev_impressions: p ? p.impressions : 0, prev_position: p ? +p.position.toFixed(1) : 0, clicks_delta: t.clicks - (p ? p.clicks : 0), position_delta: (p && p.position > 0 && t.position > 0) ? +(p.position - t.position).toFixed(1) : null }; }).sort((x, y) => y.impressions - x.impressions);
+  // AUDIT F-3 (2026-12-12): a query's figures for the current period come from the query-only rows (property-aggregated, the same as
+  // the previous period's); summing the query x page rows counted a results page showing two of the site's pages twice and averaged
+  // their positions, so "erp uae" held at #5 read as #8.8 and +60% impressions. Without those rows (an older run, a failed request)
+  // the page rows are summed as before.
+  const curQOK = Array.isArray(a.queries_cur_q) && a.queries_cur_q.length > 0 && !a.errors.some(e => /^queries_cur_q\b/.test(e));
+  const curQ = new Map(curQOK ? a.queries_cur_q.map(r => [r.keys[0], r]) : []);
+  const oneRow = (r) => ({ clicks: r.clicks, impressions: r.impressions, ctr: r.impressions ? +(r.clicks / r.impressions).toFixed(4) : 0, position: r.impressions ? +r.position.toFixed(1) : 0 });
+  const queries = [...qmap.values()].map(m => { const t = curQ.has(m.query) ? oneRow(curQ.get(m.query)) : sum(m.rows); const p = prevQ.get(m.query); return { query: m.query, page: m.page, ...t, prev_clicks: p ? p.clicks : 0, prev_impressions: p ? p.impressions : 0, prev_position: p ? +p.position.toFixed(1) : 0, clicks_delta: t.clicks - (p ? p.clicks : 0), position_delta: (p && p.position > 0 && t.position > 0) ? +(p.position - t.position).toFixed(1) : null }; }).sort((x, y) => y.impressions - x.impressions);
   const lost = [...prevQ.values()].filter(p => p.clicks >= 5 && !qmap.has(p.keys[0])).map(p => ({ query: p.keys[0], prev_clicks: p.clicks, prev_position: +p.position.toFixed(1) })).sort((x, y) => y.prev_clicks - x.prev_clicks).slice(0, 10);
   const winners = queries.filter(q => q.clicks_delta >= 5 && q.prev_clicks > 0 && q.clicks_delta / q.prev_clicks >= 0.3).sort((x, y) => y.clicks_delta - x.clicks_delta).slice(0, 10);
   const losers = queries.filter(q => q.clicks_delta <= -5 && q.prev_clicks > 0 && -q.clicks_delta / q.prev_clicks >= 0.3).sort((x, y) => x.clicks_delta - y.clicks_delta).slice(0, 10);
@@ -239,13 +247,17 @@ for (const a of acc.values()) {
     const prevByKey = new Map(a.pages_prev.map(r => [pathKeyU(r.keys[0]), r]));
     const used = new Set();
     const groups = defs.map(d => {
-      let re = null, bad = '';
-      if (/(\+|\*|\})\)?[+*{]/.test(d.pattern)) bad = 'pattern refused: nested repetition can hang the run';
+      let re = null, bad = SAFEPAT.risk(d.pattern);   /* AUDIT B-3: the one rule, also for patterns saved before it */
+      if (bad) bad = 'pattern refused: ' + bad;
       else { try { re = new RegExp(d.pattern, 'i'); } catch (e) { bad = 'not a valid regular expression'; } }
       if (!re) return { name: d.name, pattern: d.pattern, valid: false, reason: bad };
-      const cur0 = a.pages_cur.filter(r => re.test(pathOf(r.keys[0])));
+      /* AUDIT B-3: a group that spends more than 2 s over this site's paths stops and is reported, so one pattern cannot stall the run of every site */
+      const t0 = Date.now(); let slow = false;
+      const hit = (r) => { if (slow) return false; if (Date.now() - t0 > 2000) { slow = true; return false; } return SAFEPAT.testPath(re, pathOf(r.keys[0])); };
+      const cur0 = a.pages_cur.filter(hit);
+      const prow = a.pages_prev.filter(hit);
+      if (slow) return { name: d.name, pattern: d.pattern, valid: false, reason: 'pattern refused: it took more than 2 seconds over this site\'s pages; simplify it' };
       cur0.forEach(r => used.add(pathKeyU(r.keys[0])));
-      const prow = a.pages_prev.filter(r => re.test(pathOf(r.keys[0])));
       prow.forEach(r => used.add(pathKeyU(r.keys[0])));
       const c = sum(cur0), p0 = sum(prow);
       return { name: d.name, pattern: d.pattern, valid: true, pages: cur0.length, clicks: c.clicks, impressions: c.impressions, position: +c.position.toFixed(1),
@@ -258,7 +270,7 @@ for (const a of acc.values()) {
       note: 'A page that matches several groups counts in each of them. Each group is judged on the same bar as the site-wide alerts: at least ' + opts.min_events + ' clicks across both periods and a ' + opts.min_pct + '% move that survives the significance test.' };
   })();
   // ---- G9: what Search Console does not name, and who searched the brand ----
-  const anonymised = { current: GQ.anonymised(cur, [...qmapAll.values()].flatMap(m => m.rows)), previous: GQ.anonymised(prev, a.queries_prev) };
+  const anonymised = { current: GQ.anonymised(cur, curQOK ? a.queries_cur_q : [...qmapAll.values()].flatMap(m => m.rows)), previous: GQ.anonymised(prev, a.queries_prev) };
   const brandSum = (list, want) => { const picked = list.filter(q => isBrand(q.query) === want); const t = sum(picked.map(q => ({ clicks: q.clicks, impressions: q.impressions, position: q.position }))); return { queries: picked.length, clicks: t.clicks, impressions: t.impressions, ctr: t.ctr, position: t.position, top: picked.slice(0, 5).map(q => ({ query: q.query, clicks: q.clicks, impressions: q.impressions, position: q.position })) }; };
   const prevList = [...prevQ.values()].map(r => ({ query: r.keys[0], clicks: r.clicks, impressions: r.impressions, position: r.position }));
   const brand_split = { names: BR.keys, brand: brandSum(queries, true), non_brand: brandSum(queries, false),

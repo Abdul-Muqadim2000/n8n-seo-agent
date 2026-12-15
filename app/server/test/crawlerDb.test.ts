@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { CrawlerData, SitePageRow } from '@seo/shared';
+import { CRAWLER_LIMITS, type CrawlerData, type SitePageRow } from '@seo/shared';
 
 // Server-log and AI-crawler analytics end to end against a real Postgres (app/docs/LOG_ANALYTICS.md): upload and push -> spool ->
 // worker -> crawler rows + daily totals -> the Crawlers answer, the CSV, the read API; isolation between companies, roles, CSRF,
@@ -348,4 +348,42 @@ describe.skipIf(!DB)('crawler logs against Postgres', () => {
     expect(Object.fromEntries(st.map((x) => [x.id, x.status]))).toEqual({ [a.id]: 'queued', [b.id]: 'failed' });
     await jobs.drain();
   });
+
+  it('AUDIT B-2: a job interrupted twice is set aside, not queued again on every start', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'crawl-rec2-'));
+    const f = join(dir, 'x.log');
+    writeFileSync(f, recent(fx('iis-w3c.log')));
+    const { hostname } = await import('node:os');
+    const [a] = await sql<{ id: string }[]>`insert into log_ingests (org_id, site_id, source, status, host, spool_path, sha256) values (${ids.orgA}, ${ids.siteA}, 'upload', 'processing', ${hostname()}, ${f}, 'rec2-a') returning id`;
+    await jobs.recover();
+    expect((await sql<{ status: string; error: string }[]>`select status, error from log_ingests where id = ${a.id}`)[0]).toEqual({ status: 'queued', error: jobs.REQUEUED_NOTE });
+    await sql`update log_ingests set status = 'processing' where id = ${a.id}`; // the second start finds it processing again
+    await jobs.recover();
+    const [row] = await sql<{ status: string; error: string; spool_path: string }[]>`select status, error, spool_path from log_ingests where id = ${a.id}`;
+    expect(row.status).toBe('failed');
+    expect(row.error).toMatch(/stopped twice/);
+    expect(row.spool_path).toBe('');
+  });
+
+  it('AUDIT B-2: a gzip of one 600 MB line is read as one unreadable line, the server stays up and the next lines count', async () => {
+    const { createGzip } = await import('node:zlib');
+    const dir = mkdtempSync(join(tmpdir(), 'crawl-huge-'));
+    const f = join(dir, 'huge.log.gz');
+    const gz = createGzip();
+    const out = createWriteStream(f);
+    const done = new Promise<void>((res, rej) => out.on('finish', () => res()).on('error', rej));
+    gz.pipe(out);
+    const mb = Buffer.alloc(1024 * 1024, 0x41);
+    for (let i = 0; i < 600; i++) if (!gz.write(mb)) await new Promise((res) => gz.once('drain', res));
+    gz.end('\n' + recent(fx('iis-w3c.log')));
+    await done;
+    const r = await req('member', 'POST', `${base(ids.siteA)}/upload?name=huge.log.gz`, { raw: readFileSync(f) });
+    expect(r.statusCode).toBe(202);
+    await jobs.drain();
+    const [row] = await sql<{ status: string; stats: { malformed: number; lines: number; samples: { reason: string }[] } }[]>`select status, stats from log_ingests where id = ${r.json().ingest.id}`;
+    expect(row.status).toBe('done');
+    expect(row.stats.malformed).toBeGreaterThanOrEqual(1);
+    expect(row.stats.samples[0].reason).toBe(`line longer than ${CRAWLER_LIMITS.maxLineBytes / 1024} KB`);
+    expect(row.stats.lines).toBeGreaterThan(1);
+  }, 120_000);
 });

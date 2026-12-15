@@ -15,6 +15,7 @@ import { Dialog } from '@/components/ui/overlay';
 import { ApiRequestError, DONE_INSTEAD, errorMessage, toastError } from '@/lib/api';
 import { useOrgCtx, useSiteCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
+import { siteTimezone } from '@/lib/cycle-day';
 import { PRICES } from '@/lib/prices';
 import { useKeywordProposals, useProposalAction, useRecommendedKeywords } from '@/lib/queries';
 import { Panel } from '../kit';
@@ -22,8 +23,9 @@ import { AUTOPILOT_SCREEN_GUIDES } from '@seo/shared/guide-links';
 import { GuideButton } from '@/components/guide';
 import { autopilotGuideVars } from '@/lib/guide-vars';
 
-/** "Thursday 23 October, 06:00" in the viewer's zone. */
-const fmtStart = (iso: string) => new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+/** "Thursday 23 October, 06:00" in the website's zone (AUDIT E-5: it was the viewer's, unlike every other time on the Pipeline). */
+const fmtStart = (iso: string, tz: string) =>
+  new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: tz }).format(new Date(iso));
 /** "in 2 days", "in 5 hours", "any minute now" */
 export function countdown(iso: string, now = Date.now()): string {
   const ms = Date.parse(iso) - now;
@@ -92,6 +94,7 @@ export function notStarted(e: unknown): void {
 function ProposalCard({ p }: { p: KeywordProposalView }) {
   const { org, can } = useOrgCtx();
   const { site } = useSiteCtx();
+  const tz = siteTimezone(site);
   const navigate = useNavigate();
   const act = useProposalAction(org.id, site.id);
   const [swapOpen, setSwapOpen] = useState(false);
@@ -127,7 +130,7 @@ function ProposalCard({ p }: { p: KeywordProposalView }) {
           <p className="mt-3 flex items-start gap-1.5 rounded-lg bg-warning-soft px-3 py-2 text-[13px] leading-snug text-warning-text">
             <Clock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             <span>
-              Starts on <span className="font-semibold">{fmtStart(p.startAt)}</span> ({countdown(p.startAt)}) unless you change it.
+              Starts on <span className="font-semibold">{fmtStart(p.startAt, tz)}</span> ({tz}, {countdown(p.startAt)}) unless you change it.
             </span>
           </p>
         )}

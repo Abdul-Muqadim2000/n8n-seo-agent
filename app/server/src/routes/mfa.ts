@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { maskEmail, MFA, mfaVerifySchema, passkeyNameSchema, passkeyRegisterSchema, stepUpSchema, totpConfirmSchema, type MfaMethod } from '@seo/shared';
-import { isUuid, requireRecentAuth, requireUser, stepUpMethods } from '../auth/access';
+import { isUuid, requireFactorProof, requireUser, stepUpMethods } from '../auth/access';
 import { bumpCounter, consumeFlow, createFlow, deleteFlow, failFlowAttempt, readFlow, updateFlowData } from '../auth/flows';
 import { verifyPassword } from '../auth/password';
 import { createSession, deleteSession, clearSessionCookie } from '../auth/session';
@@ -157,7 +157,7 @@ export async function mfaRoutes(app: FastifyInstance) {
 
   app.post('/api/me/mfa/totp/start', LIMIT, async (req) => {
     const user = requireUser(req);
-    await requireRecentAuth(req);
+    await requireFactorProof(req);   // AUDIT A-3
     return beginTotp(user);
   });
 
@@ -173,7 +173,7 @@ export async function mfaRoutes(app: FastifyInstance) {
 
   app.delete('/api/me/mfa/totp', async (req) => {
     const user = requireUser(req);
-    await requireRecentAuth(req);
+    await requireFactorProof(req);   // AUDIT A-3
     if (!user.mfaTotpEnabledAt) throw notFound('No authenticator app is set up');
     await guardLastFactor(user);
     await disableTotp(user);
@@ -183,7 +183,7 @@ export async function mfaRoutes(app: FastifyInstance) {
 
   app.post('/api/me/mfa/recovery-codes', LIMIT, async (req) => {
     const user = requireUser(req);
-    await requireRecentAuth(req);
+    await requireFactorProof(req);   // AUDIT A-3
     if ((await factorCount(user)) === 0) throw badRequest('Set up an authenticator app or a passkey first; recovery codes come with it.');
     const codes = await regenerateRecoveryCodes(user.id);
     await auditUser(req, user, { action: 'mfa.recovery.regenerated' });
@@ -192,7 +192,7 @@ export async function mfaRoutes(app: FastifyInstance) {
 
   app.post('/api/me/mfa/passkeys/options', LIMIT, async (req) => {
     const user = requireUser(req);
-    await requireRecentAuth(req);
+    await requireFactorProof(req);   // AUDIT A-3
     const options = await passkeyRegistrationOptions(user);
     await createFlow('webauthn_reg', { token: `reg:${req.sessionId}`, userId: user.id, data: { challenge: options.challenge }, ttlMinutes: MFA.flowMinutes });
     return options;
@@ -220,7 +220,7 @@ export async function mfaRoutes(app: FastifyInstance) {
 
   app.delete('/api/me/mfa/passkeys/:id', async (req) => {
     const user = requireUser(req);
-    await requireRecentAuth(req);
+    await requireFactorProof(req);   // AUDIT A-3
     const id = (req.params as { id: string }).id;
     if (!isUuid(id)) throw notFound('Passkey not found');
     const owned = await db.query.webauthnCredentials.findFirst({ where: eq(schema.webauthnCredentials.id, id) });

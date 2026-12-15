@@ -8,11 +8,27 @@ export interface BacklinkScorecardRow {
 }
 export interface ScorecardWeek { week: string; realDomains: number | null; linkedPagesImpressions: number | null; linksWon: number | null; namedRate: number | null; createdAt: string }
 export type ScorecardKey = 'realDomains' | 'linkedPagesImpressions' | 'linksWon' | 'namedRate';
-export const SCORECARD_TILES: { key: ScorecardKey; label: string; help: string; unit: '' | '%' }[] = [
+// AUDIT F-6 (2026-12-12): `noChange` says why a tile shows no change over the weeks. The AI "Named" rate of two weeks can come from
+// different question panels and engines and has no sample size here (the AI visibility page refuses exactly that comparison), and the
+// impressions of linked pages are summed over a page set that grows when a link to a new page is found, so their difference mixes "more
+// pages counted" with "pages shown more". Both show the latest value and the weeks' values, never a change.
+export const SCORECARD_TILES: { key: ScorecardKey; label: string; help: string; unit: '' | '%'; noChange?: string }[] = [
   { key: 'realDomains', label: 'Referring sites', help: 'Real websites that link to you (link farms and automatic report pages left out).', unit: '' },
-  { key: 'linkedPagesImpressions', label: 'Impressions of linked pages', help: 'How often Google showed the pages your links point to, over the last 28 days.', unit: '' },
+  {
+    key: 'linkedPagesImpressions',
+    label: 'Impressions of linked pages',
+    help: 'How often Google showed the pages your links point to, over the last 28 days.',
+    unit: '',
+    noChange: 'No change over the weeks is shown: the pages counted grow when a link to a new page is found, so a rise can be more pages, not pages shown more.',
+  },
   { key: 'linksWon', label: 'Links won', help: 'Sites we wrote to that now link to you, found on their page by our check.', unit: '' },
-  { key: 'namedRate', label: 'Named in AI answers', help: 'The share of AI answers to your questions that name you, from the latest AI visibility check.', unit: '%' },
+  {
+    key: 'namedRate',
+    label: 'Named in AI answers',
+    help: 'The share of AI answers to your questions that name you, from the latest AI visibility check.',
+    unit: '%',
+    noChange: 'No change over the weeks is shown: two weeks can ask different questions on different AI engines. The AI visibility page compares weeks only when that is fair.',
+  },
 ];
 export const SCORECARD_WEEKS = 8;
 
@@ -37,5 +53,6 @@ export function scorecardTile(weeks: readonly ScorecardWeek[], key: ScorecardKey
   const known = series.filter((v): v is number => v != null);
   const value = series.length ? series[series.length - 1] ?? null : null;
   const first = known[0];
-  return { value, change: value != null && first != null && known.length > 1 ? Math.round(10 * (value - first)) / 10 : null, series, measured: known.length };
+  const comparable = !SCORECARD_TILES.find((t) => t.key === key)?.noChange;
+  return { value, change: comparable && value != null && first != null && known.length > 1 ? Math.round(10 * (value - first)) / 10 : null, series, measured: known.length };
 }

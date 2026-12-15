@@ -204,9 +204,16 @@ const ST = (() => {
     const imps = change(num(x.impressions), num(x.prev_impressions), { min_events: minEvents * 10, min_pct: minPct });
     const yc = yoy == null ? null : change(cur, yoy, { min_events: minEvents, min_pct: minPct });
     const lost = Math.max(0, prev - cur);
-    const kind = ch.direction === 'down' ? ((imps.direction === 'down' && imps.significant) ? 'visibility' : 'clickthrough') : null;
+    // AUDIT F-5 (2026-12-12): the kind is read from what the impressions DID. Before, an impressions fall under the 400-impression volume
+    // bar could not be "significant", so 200 -> 120 (z -4.5, range excluding 0) was printed "Impressions held" and the advice was the
+    // title. Now: a fall outside 95% noise and at least min_pct is lost visibility (the volume bar is for claiming a page fell at all,
+    // which the CLICKS test already did); flat, up or within min_pct is held; a large fall inside the noise is said to be unclear.
+    const impZ = Math.abs(imps.z) >= 1.96;
+    const impHeld = imps.direction !== 'down' || imps.pct == null || Math.abs(imps.pct) < minPct;
+    const kind = ch.direction !== 'down' ? null : impHeld ? 'clickthrough' : impZ ? 'visibility' : 'unclear';
     const kindNote = kind === 'visibility' ? ' Impressions fell with the clicks (' + imps.text + '), so the page is being shown less often: this is lost visibility, not a snippet problem.'
-      : kind === 'clickthrough' ? ' Impressions held (' + imps.text + '), so the page is still being shown and fewer people click it: look at the title and the description before rewriting the page.' : '';
+      : kind === 'clickthrough' ? ' Impressions held (' + imps.text + '), so the page is still being shown and fewer people click it: look at the title and the description before rewriting the page.'
+      : kind === 'unclear' ? ' Impressions also fell (' + imps.text + '), but by less than sampling noise can rule out, so it cannot yet be told whether the page is shown less or clicked less.' : '';
     const base = (state, note) => ({ state, lost, pct: ch.pct, kind: (state === 'decaying' || state === 'watch') ? kind : null,
       clicks: cur, prev_clicks: prev, yoy_clicks: yoy, change: ch, yoy_change: yc, impressions: imps,
       basis: 'Search Console clicks for this page, ' + per + ' (' + prev + ' → ' + cur + ')'
@@ -215,6 +222,12 @@ const ST = (() => {
     if (!ch.measurable) return base('too_small', ' Not enough clicks to test: ' + (cur + prev) + ' over both periods together, against the ' + minEvents + ' this test needs. No fall is claimed.');
     if (ch.direction !== 'down') return base('steady', ' No fall to explain (' + ch.text + ').');
     if (ch.real) {
+      // AUDIT F-1 (2026-12-12): a page with NO clicks in the same weeks a year earlier (direction 'new': most pages we wrote this year)
+      // has no seasonal pattern to compare with, so its fall is a fall. Before, 'new' passed `!== 'down'` and every real fall of a
+      // young page was called seasonal, which also kept the Content Cadence from ever refreshing it.
+      if (yc && yc.direction === 'new')
+        return base('decaying', kindNote + tested(ch, { source: 'Search Console', period: per })
+          + ' The page had no clicks in ' + yper + ', so there is no seasonal pattern to compare this fall with.');
       if (yc && yc.measurable && yc.direction !== 'down')
         return base('seasonal', ' But against ' + yper + ' the page is ' + yc.text + ', so these weeks are simply quieter than the ones before them every year. Not decay.'
           + tested(yc, { source: 'Search Console', period: 'the last 28 days against ' + yper }));
@@ -288,6 +301,76 @@ const ST = (() => {
   };
   return { z, band, change, position, decay, tested, updatesIn, updateNote, UPDATES, lift, LIFT_LABEL, liftMethod };
 })();
+// AUDIT B-3 (2026-12-12): a customer's content-group pattern runs on JavaScript's backtracking engine over every page path of the site,
+// inside the one Site Tracker run that serves every website. The old guard (a quantifier right after another) let through (\w+\s?)+$
+// (36 s on a 29-character path), ([a-z]+-?)+\.html$ and (.*a){25}. SAFEPAT.risk(pattern) says why a pattern may not run, or '':
+//   - a group that repeats (*, +, {n}, {n,}, {n,m} with n or m > 1) may hold no repetition and no alternation: (a+)+, (\w+\s?)+, (a|ab)*, (.*a){25};
+//   - at most 2 open-ended repetitions (*, +, {n,}, {n,m}) and 4 in all (with ?) in the whole pattern (.*.*.*x took 1.5 s on a 300-character path);
+//   - no back-reference and no lookaround;
+//   - and SAFEPAT.MAX_PATH: only the first 300 characters of a path are ever tested.
+// The app refuses the same patterns on save (app/shared/src/safe-pattern.ts, held equal by safe-pattern.parity.test.ts).
+const SAFEPAT = (() => {
+  const MAX_PATH = 300;
+  const MAX_VARIABLE = 4;
+  const MAX_UNBOUNDED = 2;
+  const quantAt = (p, i) => {
+    const c = p[i];
+    if (c === '*' || c === '+') return { len: 1, unbounded: true, variable: true, repeats: true };
+    if (c === '?') return { len: 1, unbounded: false, variable: true, repeats: false };
+    if (c === '{') {
+      const m = /^\{(\d+)(,(\d*))?\}/.exec(p.slice(i, i + 24));
+      if (!m) return null;
+      const lo = Number(m[1]), hi = m[2] === undefined ? lo : (m[3] === '' ? Infinity : Number(m[3]));
+      return { len: m[0].length, unbounded: hi > 1 && hi !== lo, variable: hi !== lo, repeats: hi > 1 };
+    }
+    return null;
+  };
+  const risk = (pattern) => {
+    const p = String(pattern == null ? '' : pattern);
+    if (/\\[1-9]|\\k</.test(p)) return 'back-references are refused: they can hang the weekly run';
+    if (/\(\?<?[=!]/.test(p)) return 'lookarounds are refused: they can hang the weekly run';
+    const stack = [];
+    let variable = 0, unbounded = 0, inClass = false, last = null;
+    for (let i = 0; i < p.length;) {
+      const c = p[i];
+      if (inClass) { if (c === '\\') i += 2; else { if (c === ']') inClass = false; i++; } continue; }
+      if (c === '\\') { last = { group: false }; i += 2; continue; }
+      if (c === '[') { inClass = true; last = { group: false }; i++; continue; }
+      if (c === '(') {
+        stack.push({ quant: false, alt: false });
+        i++;
+        if (p[i] === '?') { const named = /^\?<[A-Za-z_$][\w$]*>/.exec(p.slice(i, i + 40)); i += named ? named[0].length : 2; }
+        last = null;
+        continue;
+      }
+      if (c === ')') {
+        const g = stack.pop() || { quant: false, alt: false };
+        if (stack.length) { const parent = stack[stack.length - 1]; parent.quant = parent.quant || g.quant; parent.alt = parent.alt || g.alt; }
+        last = { group: true, quant: g.quant, alt: g.alt };
+        i++;
+        continue;
+      }
+      if (c === '|') { if (stack.length) stack[stack.length - 1].alt = true; last = null; i++; continue; }
+      const q = quantAt(p, i);
+      if (q && last) {
+        if (q.repeats && last.group && (last.quant || last.alt)) return 'a repeated group that itself repeats or has alternatives (like (a+)+ or (a|b)*) is refused: it can hang the weekly run';
+        if (q.variable) variable++;
+        if (q.unbounded) unbounded++;
+        if (unbounded > MAX_UNBOUNDED || variable > MAX_VARIABLE) return 'more than ' + MAX_UNBOUNDED + ' open-ended repetitions (*, +, {n,m}) or ' + MAX_VARIABLE + ' repetitions in all are refused in one pattern: it can hang the weekly run';
+        if (q.variable) for (const g of stack) g.quant = true;
+        i += q.len;
+        if (p[i] === '?') i++;
+        last = null;
+        continue;
+      }
+      last = { group: false };
+      i++;
+    }
+    return '';
+  };
+  const testPath = (re, path) => re.test(String(path == null ? '' : path).slice(0, MAX_PATH));
+  return { risk, testPath, MAX_PATH, MAX_VARIABLE };
+})();
 const reqs = $('GSC Requests').all().map(i => i.json);
 const res = (() => { try { return $('GSC Query').all().map(i => i.json); } catch (e) { return $input.all().map(i => i.json); } })();
 const moreReqs = (() => { try { return $('GSC More Requests').all().map(i => i.json).filter(q => q && !q.skip); } catch (e) { return []; } })();
@@ -329,7 +412,14 @@ for (const a of acc.values()) {
   const qmap = new Map([...qmapAll.entries()].filter(([q]) => !GQ.isScraper(q)));
   const scraperRows = [...qmapAll.entries()].filter(([q]) => GQ.isScraper(q)).map(([q, m]) => ({ query: q, ...sum(m.rows) })).sort((x, y) => y.impressions - x.impressions);
   const prevQ = new Map(a.queries_prev.filter(r => !GQ.isScraper(r.keys[0])).map(r => [r.keys[0], r]));
-  const queries = [...qmap.values()].map(m => { const t = sum(m.rows); const p = prevQ.get(m.query); return { query: m.query, page: m.page, ...t, prev_clicks: p ? p.clicks : 0, prev_impressions: p ? p.impressions : 0, prev_position: p ? +p.position.toFixed(1) : 0, clicks_delta: t.clicks - (p ? p.clicks : 0), position_delta: (p && p.position > 0 && t.position > 0) ? +(p.position - t.position).toFixed(1) : null }; }).sort((x, y) => y.impressions - x.impressions);
+  // AUDIT F-3 (2026-12-12): a query's figures for the current period come from the query-only rows (property-aggregated, the same as
+  // the previous period's); summing the query x page rows counted a results page showing two of the site's pages twice and averaged
+  // their positions, so "erp uae" held at #5 read as #8.8 and +60% impressions. Without those rows (an older run, a failed request)
+  // the page rows are summed as before.
+  const curQOK = Array.isArray(a.queries_cur_q) && a.queries_cur_q.length > 0 && !a.errors.some(e => /^queries_cur_q\b/.test(e));
+  const curQ = new Map(curQOK ? a.queries_cur_q.map(r => [r.keys[0], r]) : []);
+  const oneRow = (r) => ({ clicks: r.clicks, impressions: r.impressions, ctr: r.impressions ? +(r.clicks / r.impressions).toFixed(4) : 0, position: r.impressions ? +r.position.toFixed(1) : 0 });
+  const queries = [...qmap.values()].map(m => { const t = curQ.has(m.query) ? oneRow(curQ.get(m.query)) : sum(m.rows); const p = prevQ.get(m.query); return { query: m.query, page: m.page, ...t, prev_clicks: p ? p.clicks : 0, prev_impressions: p ? p.impressions : 0, prev_position: p ? +p.position.toFixed(1) : 0, clicks_delta: t.clicks - (p ? p.clicks : 0), position_delta: (p && p.position > 0 && t.position > 0) ? +(p.position - t.position).toFixed(1) : null }; }).sort((x, y) => y.impressions - x.impressions);
   const lost = [...prevQ.values()].filter(p => p.clicks >= 5 && !qmap.has(p.keys[0])).map(p => ({ query: p.keys[0], prev_clicks: p.clicks, prev_position: +p.position.toFixed(1) })).sort((x, y) => y.prev_clicks - x.prev_clicks).slice(0, 10);
   const winners = queries.filter(q => q.clicks_delta >= 5 && q.prev_clicks > 0 && q.clicks_delta / q.prev_clicks >= 0.3).sort((x, y) => y.clicks_delta - x.clicks_delta).slice(0, 10);
   const losers = queries.filter(q => q.clicks_delta <= -5 && q.prev_clicks > 0 && -q.clicks_delta / q.prev_clicks >= 0.3).sort((x, y) => x.clicks_delta - y.clicks_delta).slice(0, 10);
@@ -520,13 +610,17 @@ for (const a of acc.values()) {
     const prevByKey = new Map(a.pages_prev.map(r => [pathKeyU(r.keys[0]), r]));
     const used = new Set();
     const groups = defs.map(d => {
-      let re = null, bad = '';
-      if (/(\+|\*|\})\)?[+*{]/.test(d.pattern)) bad = 'pattern refused: nested repetition can hang the run';
+      let re = null, bad = SAFEPAT.risk(d.pattern);   /* AUDIT B-3: the one rule, also for patterns saved before it */
+      if (bad) bad = 'pattern refused: ' + bad;
       else { try { re = new RegExp(d.pattern, 'i'); } catch (e) { bad = 'not a valid regular expression'; } }
       if (!re) return { name: d.name, pattern: d.pattern, valid: false, reason: bad };
-      const cur0 = a.pages_cur.filter(r => re.test(pathOf(r.keys[0])));
+      /* AUDIT B-3: a group that spends more than 2 s over this site's paths stops and is reported, so one pattern cannot stall the run of every site */
+      const t0 = Date.now(); let slow = false;
+      const hit = (r) => { if (slow) return false; if (Date.now() - t0 > 2000) { slow = true; return false; } return SAFEPAT.testPath(re, pathOf(r.keys[0])); };
+      const cur0 = a.pages_cur.filter(hit);
+      const prow = a.pages_prev.filter(hit);
+      if (slow) return { name: d.name, pattern: d.pattern, valid: false, reason: 'pattern refused: it took more than 2 seconds over this site\'s pages; simplify it' };
       cur0.forEach(r => used.add(pathKeyU(r.keys[0])));
-      const prow = a.pages_prev.filter(r => re.test(pathOf(r.keys[0])));
       prow.forEach(r => used.add(pathKeyU(r.keys[0])));
       const c = sum(cur0), p0 = sum(prow);
       return { name: d.name, pattern: d.pattern, valid: true, pages: cur0.length, clicks: c.clicks, impressions: c.impressions, position: +c.position.toFixed(1),
@@ -539,7 +633,7 @@ for (const a of acc.values()) {
       note: 'A page that matches several groups counts in each of them. Each group is judged on the same bar as the site-wide alerts: at least ' + opts.min_events + ' clicks across both periods and a ' + opts.min_pct + '% move that survives the significance test.' };
   })();
   // ---- G9: what Search Console does not name, and who searched the brand ----
-  const anonymised = { current: GQ.anonymised(cur, [...qmapAll.values()].flatMap(m => m.rows)), previous: GQ.anonymised(prev, a.queries_prev) };
+  const anonymised = { current: GQ.anonymised(cur, curQOK ? a.queries_cur_q : [...qmapAll.values()].flatMap(m => m.rows)), previous: GQ.anonymised(prev, a.queries_prev) };
   const brandSum = (list, want) => { const picked = list.filter(q => isBrand(q.query) === want); const t = sum(picked.map(q => ({ clicks: q.clicks, impressions: q.impressions, position: q.position }))); return { queries: picked.length, clicks: t.clicks, impressions: t.impressions, ctr: t.ctr, position: t.position, top: picked.slice(0, 5).map(q => ({ query: q.query, clicks: q.clicks, impressions: q.impressions, position: q.position })) }; };
   const prevList = [...prevQ.values()].map(r => ({ query: r.keys[0], clicks: r.clicks, impressions: r.impressions, position: r.position }));
   const brand_split = { names: BR.keys, brand: brandSum(queries, true), non_brand: brandSum(queries, false),

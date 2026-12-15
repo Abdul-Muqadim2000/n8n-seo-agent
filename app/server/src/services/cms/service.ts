@@ -385,14 +385,22 @@ async function imagesWithBytes(orgId: string, page: CmsPage): Promise<ImageWithB
  * After a page is live: the engine's "I published a page" run (mode `published`, free). It reads the live page, marks the content
  * log row and the ladder row published, and the pile-up guard counts one page fewer. The address must be on the website's domain, * the engine refuses any other, so a CMS address elsewhere (a Webflow staging domain, a headless CMS without a pattern) is said.
  */
-async function tellEngine(a: OrgAccess, site: SiteRow, page: CmsPage, url: string, log?: Log): Promise<{ told: boolean; runId: string | null; note: string }> {
+/** The run id of the report being published (the draft the engine compares the live page with), when it is one the run input accepts. */
+function draftRequestId(report: { requestId: string | null; payload: unknown }): string {
+  const id = report.requestId || String((report.payload as Record<string, unknown> | null)?.request_id ?? '');
+  return /^[A-Za-z0-9:_.-]{1,120}$/.test(id) ? id : '';
+}
+
+async function tellEngine(a: OrgAccess, site: SiteRow, page: CmsPage, url: string, draftId: string, log?: Log): Promise<{ told: boolean; runId: string | null; note: string }> {
   if (!url || !urlOnDomain(url, site.domain))
     return { told: false, runId: null, note: `The engine was not told: the page's address${url ? ` (${url})` : ''} is not on ${site.domain}. Set the address pattern of this connection, or use "I published a page" with the live address.` };
   // CR26 fix round (REVIEW_APP L5): a new version of a live page is reported only at that page's own address, never at a copy or another
   // address the CMS put it at (the server would refuse a copy anyway, and "the engine could not be told" said nothing useful)
   if (page.update && !samePageUrl(url, page.update.url)) return { told: false, runId: null, note: cmsUpdateElsewhere(indexPath(url), page.update.path) };
   const keyword = (page.keyword || page.title).slice(0, 120);
-  const input = parseRunInput({ mode: 'published', siteId: site.id, keyword, publishedUrl: url, emailCopy: false });
+  // AUDIT (2026-12-12): the engine checks the live page against the draft of THIS report (its title, heading and images); without the id it
+  // took the newest content report for the keyword, which is another draft when the keyword was written twice
+  const input = parseRunInput({ mode: 'published', siteId: site.id, keyword, publishedUrl: url, emailCopy: false, contentRequestId: draftId });
   if (!input.success) return { told: false, runId: null, note: 'The engine was not told: the page address could not be used. Use "I published a page".' };
   try {
     const run = await createRun(a, input.data);
@@ -512,7 +520,7 @@ export async function publishReport(a: OrgAccess, reportId: unknown, body: unkno
     let engine: CmsPublishResult['engine'] = { told: false, runId: null, note: '' };
     if (result.status === 'published') {
       const liveUrl = result.url && urlOnDomain(result.url, site.domain) ? result.url : publicUrl;
-      engine = await tellEngine(a, site, page, liveUrl, log);
+      engine = await tellEngine(a, site, page, liveUrl, draftRequestId(report), log);
       if (engine.told) await db.update(schema.cmsItems).set({ engineToldAt: new Date() }).where(eq(schema.cmsItems.id, item.id));
       if (engine.note) notes.push(engine.note);
     }
@@ -556,7 +564,7 @@ export async function refreshReport(a: OrgAccess, reportId: unknown, body: unkno
     let engine: CmsPublishResult['engine'] = { told: false, runId: null, note: '' };
     if (remote.status === 'published' && !item.engineToldAt) {
       const url = remote.url && urlOnDomain(remote.url, site.domain) ? remote.url : cmsPublicUrl(settings.publicUrlTemplate, page, site.domain);
-      engine = await tellEngine(a, site, page, url, log);
+      engine = await tellEngine(a, site, page, url, draftRequestId(report), log);
       if (engine.note) notes.push(engine.note);
     }
     const [saved] = await db

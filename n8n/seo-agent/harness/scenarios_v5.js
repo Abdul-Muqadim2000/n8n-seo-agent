@@ -4778,9 +4778,10 @@ await guard('d20-d21-g9-g24-g28', async () => {
   const paged = greq.filter(q => q.json.paged);
   console.log('   gsc requests ->', JSON.stringify(greq.map(q => q.json.kind + (q.json.paged ? ':' + q.json.body.rowLimit + '@' + q.json.body.startRow : ''))));
   check('G9: the query and page kinds ask for Search Console\'s maximum of 25,000 rows from row 0 (it was a 500-row sample)',
+    // AUDIT F-3 (2026-12-12): `queries_cur_q` (the current period per query alone, like `queries_prev`) joins them
     // B4-1 (2026-10-15, benchmark area 4): `pages_yoy` joins them — the same 28 days a year earlier, per page, free, and the only
     // thing that can tell a decaying page from weeks that are quiet every year
-    paged.length === 5 && eq(paged.map(q => q.json.kind).sort(), ['pages_cur', 'pages_prev', 'pages_yoy', 'queries_cur', 'queries_prev']) && paged.every(q => q.json.body.rowLimit === 25000 && q.json.body.startRow === 0 && q.json.page === 1 && q.json.max_pages === 3), JSON.stringify(paged.map(q => [q.json.kind, q.json.body.rowLimit, q.json.max_pages])));
+    paged.length === 6 && eq(paged.map(q => q.json.kind).sort(), ['pages_cur', 'pages_prev', 'pages_yoy', 'queries_cur', 'queries_cur_q', 'queries_prev']) && paged.every(q => q.json.body.rowLimit === 25000 && q.json.body.startRow === 0 && q.json.page === 1 && q.json.max_pages === 3), JSON.stringify(paged.map(q => [q.json.kind, q.json.body.rowLimit, q.json.max_pages])));
   // the paging itself, on a page size of 2 so the fixtures stay small
   const PAGE_A = W + '/erp-implementation-dubai/', PAGE_B = W + '/', PAGE_C = W + '/e-invoicing-uae/', PAGE_D = W + '/contact/', PAGE_E = W + '/wms/';
   const qrow = (keys, clicks, impressions, position) => ({ keys, clicks, impressions, ctr: impressions ? clicks / impressions : 0, position });
@@ -4823,6 +4824,27 @@ await guard('d20-d21-g9-g24-g28', async () => {
     && PG.brand_split.brand_clicks_pct === 25 && PG.brand_split.previous.non_brand.clicks === 30, JSON.stringify({ names: PG.brand_split.names, brand: PG.brand_split.brand.clicks, non: PG.brand_split.non_brand.clicks }));
   check('G9 / D24: a query with a search operator is counted apart and never appears as a customer search (the audit\'s own rule, shared kit)',
     PG.scraper_queries.count === 1 && PG.scraper_queries.clicks === 2 && PG.scraper_queries.impressions === 90 && !PG.queries.some(q => /site:/.test(q.query)) && !PG.striking.some(q => /site:/.test(q.query)), JSON.stringify(PG.scraper_queries));
+  // AUDIT F-3 (2026-12-12): two of the site's pages in one results page. Query x page rows (page-aggregated) say 100 + 60 impressions at
+  // #5 and #15; the query-only rows (property-aggregated, like the previous period) say 100 impressions at #5, the same as before.
+  {
+    const req1c = (kind, dims) => ({ json: { ...req1(kind, dims).json, body: { ...req1(kind, dims).json.body, rowLimit: 25000 }, page_rows: 25000 } });
+    const REQS3 = [REQS1[0], req1c('queries_cur', ['query', 'page']), req1c('queries_prev', ['query']), req1c('queries_cur_q', ['query'])];
+    const RES3 = [RES1[0],
+      { rows: [qrow(['erp uae', PAGE_A], 10, 100, 5), qrow(['erp uae', PAGE_B], 0, 60, 15)] },
+      { rows: [qrow(['erp uae'], 10, 100, 5)] },
+      { rows: [qrow(['erp uae'], 10, 100, 5)] }];
+    mock('GSC Requests', REQS3); mock('GSC Query', RES3.map(r => ({ json: r }))); mock('GSC More Requests', [{ json: { skip: true } }]); mock('GSC Query (More)', []);
+    const P3 = (await run('Parse GSC', store['GSC Query']))[0].json;
+    const e3 = (P3.queries || []).find(q => q.query === 'erp uae') || {};
+    check('AUDIT F-3: a query held at #5 by one page while a second page also shows is compared like with like: position 5 both periods, impressions 100 both periods, no move, the strongest page kept',
+      e3.position === 5 && e3.prev_position === 5 && e3.impressions === 100 && e3.prev_impressions === 100 && (e3.position_delta === 0 || e3.position_delta == null) && e3.page === PAGE_A,
+      JSON.stringify(e3));
+    const RES3b = [RES1[0], RES3[1], RES3[2], { error: { message: 'backend error' } }];
+    mock('GSC Requests', REQS3); mock('GSC Query', RES3b.map(r => ({ json: r })));
+    const P3b = (await run('Parse GSC', store['GSC Query']))[0].json;
+    const e3b = (P3b.queries || []).find(q => q.query === 'erp uae') || {};
+    check('AUDIT F-3: when the query-only read failed, the page rows are summed as before (no crash, the old figure)', e3b.impressions === 160, JSON.stringify(e3b));
+  }
   // a kind still full on the last allowed page is reported as truncated, never as "all of it"
   mock('GSC Query (More)', [{ json: { rows: [qrow(['e invoicing software uae', PAGE_C], 5, 150, 12), qrow(['site:northwind-erp.com erp', PAGE_A], 2, 90, 1.1)] } }, { json: { rows: [qrow(['wms dubai', PAGE_E], 0, 40, 22), qrow(['erp dubai cost', PAGE_C], 1, 50, 18)] } }, { json: { rows: [] } }, { json: { rows: [] } }]);
   mock('GSC Requests', REQS1); mock('GSC Query', RES1.map(r => ({ json: r }))); mock('GSC More Requests', more);
@@ -7305,7 +7327,10 @@ await guard('g12-g29-annotations-change-tests-lineage', async () => {
     /Google Search Console · \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2} \(28 days\)/.test(rep56.html) && /Google Analytics 4 · /.test(rep56.html), (rep56.html.match(/Google Search Console · [^<]{0,160}/) || [''])[0]);
   check('G12 / 3.5: the weekly report lists what happened in the period — the page that went live, the audit fixes and the Google update — each with its date',
     /What happened in this period/.test(rep56.html) && /Published: "erp for distributors"/.test(rep56.html) && /Audit fixes: 6 findings gone/.test(rep56.html)
-    && m56.annotations.some(a => a.kind === 'google_update') && /Every chart in your dashboard is marked with these dates/.test(rep56.html)
+    // AUDIT 2026-12-12: the Google update is expected only when a dated one really falls in the 56-day window (the newest in
+    // v5/data/seo_events.json ended 2026-10-07, so from early December the old "some update" made this a calendar time bomb)
+    && m56.annotations.some(a => a.kind === 'google_update') === require('../v5/data/seo_events.json').google_updates.some(u => u.start <= m56.period.current.end && u.end >= m56.period.previous.start)
+    && /Every chart in your dashboard is marked with these dates/.test(rep56.html)
     && m56.annotations.every(a => !CAUSAL.test(a.label)), JSON.stringify(m56.annotations.map(a => [a.date, a.label])));
   // the same run without Google Analytics: the figure says "source not recorded", it does not borrow Search Console's
   delete store['Parse GA4'];
@@ -11465,6 +11490,21 @@ await guard('b4-decay-tested-stored-and-written', async () => {
     season.state === 'seasonal' && season.change.real === true && /these weeks are simply quieter than the ones before them every year. Not decay/.test(season.basis)
     && /up 20%/.test(season.basis), JSON.stringify([season.state, season.basis]));
 
+  // AUDIT F-1 (2026-12-12): a page with no clicks a year ago (a page written this year) has no season to blame
+  const young = await judge({ clicks: 45, prev_clicks: 100, yoy_clicks: 0, impressions: 2000, prev_impressions: 4200 });
+  check('AUDIT F-1: a real fall on a page with no clicks in the same weeks a year earlier is decay, never "seasonal" (the year-ago 0 is no seasonal pattern)',
+    young.state === 'decaying' && young.change.real === true && /no clicks in the same 28 days a year earlier, so there is no seasonal pattern/.test(young.basis),
+    JSON.stringify([young.state, young.basis]));
+
+  // AUDIT F-5 (2026-12-12): impressions 200 -> 120 is a real 40% fall (z -4.47) even under the 400-impression volume bar: never "held"
+  const small = await judge({ clicks: 20, prev_clicks: 60, yoy_clicks: 70, impressions: 120, prev_impressions: 200 });
+  check('AUDIT F-5: clicks 60 -> 20 with impressions 200 -> 120 is LOST VISIBILITY, and the word "held" is never printed beside a 40% fall',
+    small.state === 'decaying' && small.kind === 'visibility' && !/Impressions held/.test(small.basis) && /this is lost visibility/.test(small.basis),
+    JSON.stringify([small.state, small.kind, small.basis]));
+  const fuzzy = await judge({ clicks: 20, prev_clicks: 60, yoy_clicks: 70, impressions: 7, prev_impressions: 12 });
+  check('AUDIT F-5: a large impressions fall inside the noise (12 -> 7) is "unclear", never "held" and never "visibility"',
+    fuzzy.state === 'decaying' && fuzzy.kind === 'unclear' && !/Impressions held/.test(fuzzy.basis) && /cannot yet be told whether the page is shown less or clicked less/.test(fuzzy.basis),
+    JSON.stringify([fuzzy.state, fuzzy.kind, fuzzy.basis]));
   // clicks lost while the page is still shown as often: a different job
   const ctr = await judge({ clicks: 200, prev_clicks: 500, yoy_clicks: 520, impressions: 10000, prev_impressions: 10100 });
   check('B4-1: clicks down 60% while impressions held is a CLICK-THROUGH loss — the advice is the title and the description, not a rewrite',
@@ -12865,6 +12905,19 @@ await guard('b1-verdict-numbers-and-topic-reach', async () => {
     JSON.stringify(aio87.click_loss.ai_overview));
   check('B1-3: the figure says what was taken off it and on whose authority, in the note the customer reads',
     /Click loss applied: an AI Overview \(-52% of the clicks, measured: Ahrefs/.test(aio87.traffic_note) && /Modelled, not measured/.test(aio87.traffic_note), aio87.traffic_note);
+  // AUDIT F-2 (2026-12-12): impressions off page one are a floor on the demand, never the demand itself
+  const deep87 = await loss87(['organic'], { volume: 1000, gsc: { impressions: 40, clicks: 0, position: 34, period_days: 28 } });
+  check('AUDIT F-2: 40 impressions at #34 for a 1,000-a-month search are NOT the demand: the model (300) is used, labelled modelled, and the note says why the impressions were not used',
+    deep87.traffic_potential === 300 && deep87.traffic_basis === 'modelled' && /undercount the demand/.test(deep87.traffic_note) && /average position 34/.test(deep87.traffic_note),
+    JSON.stringify([deep87.traffic_potential, deep87.traffic_basis, deep87.traffic_note]));
+  const deepNoVol87 = await loss87(['organic'], { volume: null, gsc: { impressions: 40, clicks: 0, position: 34, period_days: 28 } });
+  check('AUDIT F-2: with no provider volume the measured figure stays, labelled calibrated AND a lower bound',
+    deepNoVol87.traffic_basis === 'calibrated' && deepNoVol87.traffic_potential === Math.round(40 * (30 / 28) * 0.3) && /lower bound on the demand/.test(deepNoVol87.traffic_note),
+    JSON.stringify([deepNoVol87.traffic_potential, deepNoVol87.traffic_note]));
+  const top87 = await loss87(['organic'], { volume: 1000, gsc: { impressions: 2000, clicks: 90, position: 4, period_days: 28 } });
+  check('AUDIT F-2: on page one the measurement is the demand, as before (calibrated, no lower-bound note)',
+    top87.traffic_basis === 'calibrated' && top87.traffic_potential === Math.round(2000 * (30 / 28) * 0.3) && !/lower bound/.test(top87.traffic_note),
+    JSON.stringify([top87.traffic_potential, top87.traffic_note]));
   const fs87 = await loss87(['organic', 'featured_snippet'], { volume: 1000 });
   check('B1-3: the four features with no measurement we could verify keep their values and say so — a stated rule is not dressed up as a measurement',
     fs87.ctr === 0.85 && fs87.click_loss.featured_snippet.basis === 'stated rule' && /a featured snippet \(-15% of the clicks, stated rule/.test(fs87.text)
@@ -18040,13 +18093,22 @@ await guard('S158 B6-14 share of voice weighted by the site\'s own impressions',
   const s = R.serp_summary || {};
   const sHead = posOf(R, HEAD).share_of_voice;
   const others = ['peppol access point uae', 'peppol invoice format'].map(k => posOf(R, k).share_of_voice);
-  const want = Math.round((sHead * 900 + others[0] * 100) / 1000 * 10) / 10;
   console.log('   sov ->', JSON.stringify({ head: sHead, others, value: s.share_of_voice, unweighted: s.share_of_voice_unweighted, weight: s.share_of_voice_weight, note: s.share_of_voice_note }));
-  check('B6-14: the ladder\'s share of voice is weighted by the newest period\'s impressions (900 / 100 / 0); the older period\'s 50,000 is ignored',
-    s.share_of_voice_weight === 'impressions' && Math.abs(s.share_of_voice - want) < 0.11 && s.share_of_voice !== s.share_of_voice_unweighted, JSON.stringify(s));
-  check('B6-14: it says which weight was used, over how many keywords, and keeps the unweighted figure beside it',
-    /weighted by your Search Console impressions: 1000 impressions over 2 of the 3 keywords, 28 days to 2026-10-12/.test(s.share_of_voice_note || '') && /1 keyword with no impressions weigh/.test(s.share_of_voice_note || '')
-    && s.share_of_voice_unweighted != null && R.html.indexOf('weighted by your Search Console impressions') > 0, s.share_of_voice_note);
+  // AUDIT F-4 (2026-12-12): one keyword with no impressions (0% share where the site is not shown) is not dropped by the weight: the
+  // figure is the plain average and says why. Before, 900 / 100 / 0 weighted the third keyword to nothing and raised the headline.
+  check('AUDIT F-4: with one of the 3 keywords at 0 impressions in the newest period, the share of voice is the UNWEIGHTED mean, labelled with the reason (the older period\'s 50,000 is still ignored)',
+    s.share_of_voice_weight === 'none' && s.share_of_voice === s.share_of_voice_unweighted
+    && /unweighted: 1 of these 3 keywords had no Search Console impressions in the 28 days to 2026-10-12/.test(s.share_of_voice_note || '')
+    && /would let the keywords where you are not shown weigh nothing/.test(s.share_of_voice_note || ''), JSON.stringify(s));
+  const queriesAll = [q(HEAD, 900, '2026-10-12'), q('peppol access point uae', 100, '2026-10-12'), q('peppol invoice format', 50, '2026-10-12')];
+  const { R: RA } = await report([], { positions: { [HEAD]: 2 }, queries: queriesAll });
+  const sA = RA.serp_summary || {};
+  const sovA = [HEAD, 'peppol access point uae', 'peppol invoice format'].map(k => posOf(RA, k).share_of_voice);
+  const wantA = Math.round((sovA[0] * 900 + sovA[1] * 100 + sovA[2] * 50) / 1050 * 10) / 10;
+  check('B6-14: when every keyword has impressions the figure is weighted by them (900 / 100 / 50), says so, and keeps the unweighted figure beside it',
+    sA.share_of_voice_weight === 'impressions' && Math.abs(sA.share_of_voice - wantA) < 0.11
+    && /weighted by your Search Console impressions: 1050 impressions over all 3 keywords, 28 days to 2026-10-12/.test(sA.share_of_voice_note || '')
+    && sA.share_of_voice_unweighted != null && RA.html.indexOf('weighted by your Search Console impressions') > 0, JSON.stringify(sA));
   const { R: R0 } = await report([], { positions: { [HEAD]: 2 } });
   const s0 = R0.serp_summary || {};
   check('B6-14: with no Search Console data stored the figure is the unweighted mean and says so',
@@ -18300,7 +18362,14 @@ await guard('S160 B7-5 content groups', async () => {
   const g = Object.fromEntries(pg.content_groups.groups.map(x => [x.name, x]));
   check('B7-5: the blog group sums its pages over both periods and is judged "real" on the usual bar (360 → 180 clicks)', g.Blog.valid && g.Blog.pages === 2 && g.Blog.clicks === 180 && g.Blog.prev_clicks === 360 && g.Blog.change.real === true && g.Blog.change.direction === 'down', JSON.stringify(g.Blog));
   check('B7-5: a steady group (60 → 60) is not a finding', g.Services.change.real === false, JSON.stringify(g.Services.change));
-  check('B7-5: an invalid or catastrophic pattern is refused with its reason, not run', g.Bad.valid === false && /not a valid/.test(g.Bad.reason) && g.Nasty.valid === false && /nested repetition/.test(g.Nasty.reason), JSON.stringify([g.Bad, g.Nasty]));
+  check('B7-5: an invalid or catastrophic pattern is refused with its reason, not run', g.Bad.valid === false && /not a valid/.test(g.Bad.reason) && g.Nasty.valid === false && /repeated group that itself repeats/.test(g.Nasty.reason), JSON.stringify([g.Bad, g.Nasty]));
+  { /* AUDIT B-3 (2026-12-12): patterns the old guard let through ((\w+\s?)+$ took 36 s on a 29-character path) are refused at run time too, with the reason; a plain one still runs */
+    const plan3 = await W3D.plan({ site: { content_groups_json: JSON.stringify([{ name: 'Words', pattern: '(\\w+\\s?)+$' }, { name: 'Html', pattern: '([a-z]+-?)+\\.html$' }, { name: 'Fixed', pattern: '(.*a){25}' }, { name: 'Blog', pattern: '^/blog/' }]) } });
+    const t3 = Date.now();
+    const { pg: pg3 } = await W3D.parse(plan3, {});
+    const g3 = Object.fromEntries(pg3.content_groups.groups.map(x => [x.name, x]));
+    check('AUDIT B-3: (\\w+\\s?)+$, ([a-z]+-?)+\\.html$ and (.*a){25} are refused with a reason, not run; ^/blog/ still groups its pages; all within 2 s', ['Words', 'Html', 'Fixed'].every(n => g3[n].valid === false && /pattern refused/.test(g3[n].reason)) && g3.Blog.valid && g3.Blog.pages === 2 && Date.now() - t3 < 2000, JSON.stringify(pg3.content_groups.groups.map(x => [x.name, x.valid, x.reason || x.pages])));
+  }
   check('B7-5: the pages in no group are one line beside them (host-variant pricing page)', pg.content_groups.ungrouped.pages === 1 && pg.content_groups.ungrouped.clicks === 20, JSON.stringify(pg.content_groups.ungrouped));
   const REP = await W3D.report(await W3D.metrics(RP, pg, W3D.GA4));
   check('B7-5: the report has the group table with the verdict and the overlap note', /How each part of the site is doing/.test(REP.html) && /Fell: /.test(REP.html) && /counts in each of them/.test(REP.html) && /Not used: /.test(REP.html));

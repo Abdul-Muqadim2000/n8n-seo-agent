@@ -334,21 +334,28 @@ export async function createHandoff(req: FastifyRequest, user: UserRow, rawHost:
     userId: user.id,
     orgId: c.orgId,
     ttlMinutes: HANDOFF_SECONDS / 60,
-    data: { host, method: s?.authMethod ?? 'password', mfa: !!s?.mfaAt, ssoOrgId: s?.ssoOrgId ?? null },
+    data: { host, method: s?.authMethod ?? 'password', mfa: !!s?.mfaAt, ssoOrgId: s?.ssoOrgId ?? null, reauthAt: s?.reauthAt?.toISOString() ?? null, mfaAt: s?.mfaAt?.toISOString() ?? null },
   });
   return { url: `${portalUrl(host)}/api/portal/handoff/${token}`, expiresInSeconds: HANDOFF_SECONDS };
 }
+
+const when = (v: unknown): Date | null => {
+  const d = typeof v === 'string' && v ? new Date(v) : null;
+  return d && Number.isFinite(d.getTime()) ? d : null;
+};
 
 /** GET on the portal host: consumes the link (once), opens the session there with the same sign-in method, second factor and SSO */
 export async function consumeHandoff(req: FastifyRequest, reply: FastifyReply, token: unknown): Promise<void> {
   if (!req.portal) throw notFound();
   const flow = await consumeFlow(token, 'portal_handoff');
-  const data = (flow?.data ?? {}) as { host?: string; method?: string; mfa?: boolean; ssoOrgId?: string | null };
+  const data = (flow?.data ?? {}) as { host?: string; method?: string; mfa?: boolean; ssoOrgId?: string | null; reauthAt?: string | null; mfaAt?: string | null };
   if (!flow?.userId || data.host !== req.portal.host || flow.orgId !== req.portal.orgId) throw new HttpError(400, 'This sign-in link has expired or was already used. Sign in again.', 'handoff_invalid');
   await createSession(reply, req, flow.userId, {
     method: (['password', 'google', 'sso'].includes(String(data.method)) ? data.method : 'password') as 'password' | 'google' | 'sso',
     mfa: !!data.mfa,
     ssoOrgId: data.ssoOrgId ?? null,
+    // AUDIT A-1: the portal session is a copy of the app session, not a new sign-in: it keeps that session's step-up and second-factor times
+    carry: { reauthAt: when(data.reauthAt), mfaAt: data.mfa ? (when(data.mfaAt) ?? new Date(0)) : null },
   });
   await audit(req, req.portal.orgId, { action: 'portal.handoff', target: { type: 'portal_domain', label: req.portal.host }, actor: { type: 'user', userId: flow.userId, label: (await db.query.users.findFirst({ where: eq(schema.users.id, flow.userId) }))?.email ?? 'user' } });
 }

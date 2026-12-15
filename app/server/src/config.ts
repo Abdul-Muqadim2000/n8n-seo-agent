@@ -59,6 +59,8 @@ const Env = z.object({
   OUTREACH_MX_CHECK: bool(true),
   /** G2: a CMS on localhost / a private address (a local WordPress in development). Ignored in production. */
   CMS_ALLOW_PRIVATE_HOSTS: bool(false),
+  // AUDIT B-4: the local mail test (scripts/outreach_e2e.py, GreenMail on the dev network) connects a mailbox to a private address; never in production
+  MAILBOX_ALLOW_PRIVATE_HOSTS: bool(false),
   /** the n8n project of the SEO Agent's Data Tables (the app creates seo_ladder_settings there when it is missing) */
   N8N_PROJECT_ID: str('wo1WpMiHjdduGvfl'),
   /** this server as seen from n8n (callbacks), e.g. http://host.docker.internal:4000; https in production */
@@ -258,7 +260,8 @@ export const config = {
   mailboxKey: e.MAILBOX_KEY,
   identityKey: e.IDENTITY_KEY || e.MAILBOX_KEY,
   mfaIssuer: e.MFA_ISSUER || e.SEO_BRAND,
-  ssoAllowPrivateHosts: e.SSO_ALLOW_PRIVATE_HOSTS,
+  // AUDIT D-11: for a test IdP in the same Docker network only; never honoured in production (as CMS_ALLOW_PRIVATE_HOSTS / MAILBOX_ALLOW_PRIVATE_HOSTS)
+  ssoAllowPrivateHosts: e.SSO_ALLOW_PRIVATE_HOSTS && e.NODE_ENV !== 'production',
   // L4: OAuth mailboxes. The redirect URI must be registered in the owner's Google / Azure app exactly as it is built here.
   mailOauth: {
     gmail: { clientId: e.GMAIL_OAUTH_CLIENT_ID, clientSecret: e.GMAIL_OAUTH_CLIENT_SECRET, enabled: !!(e.GMAIL_OAUTH_CLIENT_ID && e.GMAIL_OAUTH_CLIENT_SECRET) },
@@ -277,6 +280,7 @@ export const config = {
   outreachMxCheck: e.OUTREACH_MX_CHECK,
   // G2: never in production, whatever the variable says
   cmsAllowPrivateHosts: e.CMS_ALLOW_PRIVATE_HOSTS && e.NODE_ENV !== 'production',
+  mailboxAllowPrivateHosts: e.MAILBOX_ALLOW_PRIVATE_HOSTS && e.NODE_ENV !== 'production',
   /** the engine's report brand (SEO_BRAND): printed into the documents it produces, replaced in what a white-label client gets */
   engineBrand: e.SEO_BRAND,
   admin: {

@@ -2,7 +2,7 @@
 // by PanelManager in ai-panel.tsx, is gone with its outdated copy.)
 import { useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, CalendarClock, CheckCircle2, CircleX, Link2, Minus } from 'lucide-react';
-import { AI_ENGINES, compactNumber, questionWin, titleCase, type AiData } from '@seo/shared';
+import { AI_ENGINES, compactNumber, plural, questionWin, titleCase, type AiData } from '@seo/shared';
 import { cn, fmtAgo, fmtDate } from '@/lib/utils';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -71,7 +71,7 @@ function RateCell({ q }: { q: { winRate: number | null; samples: number; win?: {
   return (
     <span
       className={cn('inline-flex min-w-[3.25rem] flex-col items-end rounded-md px-2 py-1 tabular', r >= 50 ? 'bg-accent text-accent-ink' : r > 0 ? 'bg-accent-soft text-accent-text' : 'bg-surface-2 text-ink-2')}
-      title={`${w.samples} answers${range ? ` · 95% range ${range}: where the true rate most likely lies` : ''}`}
+      title={`${plural(w.samples, 'answer')}${range ? ` · 95% range ${range}: where the true rate most likely lies` : ''}`}
     >
       <span className="text-[13px] font-semibold">{r}%</span>
       {range && <span className={cn('text-[11px]', r >= 50 ? 'text-accent-ink/80' : 'text-ink-3')}>{range}</span>}

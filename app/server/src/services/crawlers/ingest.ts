@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
-import type { Readable } from 'node:stream';
+import { Transform, type Readable, type TransformCallback } from 'node:stream';
 import { createGunzip } from 'node:zlib';
 import {
   classifyUserAgent,
@@ -30,6 +30,73 @@ import { Verifier, type Dns } from './verify';
 
 const BATCH = 2000;
 const sha16 = (s: string) => createHash('sha256').update(s).digest().subarray(0, 16);
+
+/** What a line longer than CRAWLER_LIMITS.maxLineBytes becomes: the parser never sees it, `handle` counts it malformed. */
+export const OVERLONG_LINE = '\u0000overlong';
+
+/**
+ * AUDIT B-2 (2026-12-12): readline keeps a line without a newline in one growing string, so one huge line (a few hundred KB of gzip)
+ * crashed the API with `RangeError: Invalid string length` outside any try/catch, and the restart re-queued the same file. This cuts the
+ * stream into lines of at most `maxLine` bytes before readline: a longer line becomes OVERLONG_LINE and only `maxLine` bytes of it are
+ * ever held. It also stops after `maxRead` bytes (counted after gunzip) and says so through `capped`.
+ */
+export class LineCap extends Transform {
+  private pending: Buffer[] = [];
+  private pendingLen = 0;
+  private over = false;
+  private bytesIn = 0;
+  capped = false;
+  constructor(private readonly maxLine: number, private readonly maxRead: number) {
+    super();
+  }
+  private add(b: Buffer): void {
+    if (this.over || !b.length) return;
+    if (this.pendingLen + b.length > this.maxLine) {
+      this.over = true;
+      this.pending = [];
+      this.pendingLen = 0;
+      return;
+    }
+    this.pending.push(b);
+    this.pendingLen += b.length;
+  }
+  private line(out: Buffer[], newline: boolean): void {
+    if (this.over) out.push(Buffer.from(OVERLONG_LINE));
+    else out.push(...this.pending);
+    if (newline) out.push(Buffer.from('\n'));
+    this.pending = [];
+    this.pendingLen = 0;
+    this.over = false;
+  }
+  override _transform(chunk: Buffer, _enc: BufferEncoding, done: TransformCallback): void {
+    if (this.capped) return done();
+    if (this.bytesIn + chunk.length > this.maxRead) {
+      chunk = chunk.subarray(0, this.maxRead - this.bytesIn);
+      this.capped = true;
+    }
+    this.bytesIn += chunk.length;
+    if (this.capped) this.emit('capped');
+    const out: Buffer[] = [];
+    let start = 0;
+    for (let nl = chunk.indexOf(10, start); nl !== -1; nl = chunk.indexOf(10, start)) {
+      this.add(chunk.subarray(start, nl));
+      this.line(out, true);
+      start = nl + 1;
+    }
+    this.add(chunk.subarray(start));
+    if (out.length) this.push(Buffer.concat(out));
+    done();
+  }
+  override _flush(done: TransformCallback): void {
+    // a last line without a newline (a file cut by the byte cap ends mid-line: that part is dropped, not misread)
+    if (!this.capped && (this.pendingLen || this.over)) {
+      const out: Buffer[] = [];
+      this.line(out, false);
+      this.push(Buffer.concat(out));
+    }
+    done();
+  }
+}
 
 interface Pending {
   rec: LogRecord;
@@ -62,16 +129,26 @@ export interface IngestInput {
   onProgress?: (s: IngestStats) => Promise<void> | void;
 }
 
-export async function processIngestFile(input: IngestInput): Promise<{ stats: IngestStats; format: LogFormat; truncated: boolean }> {
+export async function processIngestFile(input: IngestInput): Promise<{ stats: IngestStats; format: LogFormat; truncated: false | 'lines' | 'bytes' }> {
   await loadRanges();
   const stats = emptyStats();
   const verifier = new Verifier(input.dns);
   let stream: Readable = createReadStream(input.path);
+  const source: Readable = stream;
   if (await isGzip(input.path)) stream = stream.pipe(createGunzip());
-  const rl = createInterface({ input: stream, crlfDelay: Infinity });
+  const cap = new LineCap(CRAWLER_LIMITS.maxLineBytes, CRAWLER_LIMITS.maxReadBytes);
+  const rl = createInterface({ input: stream.pipe(cap), crlfDelay: Infinity });
+  cap.once('capped', () => {
+    // stop reading (and decompressing) the rest; the lines already cut still reach readline
+    stream.unpipe(cap);
+    stream.destroy();
+    source.destroy();
+    cap.end();
+  });
   let streamError: Error | null = null;
-  stream.on('error', (e) => {
+  for (const s of new Set([source, stream])) s.on('error', (e) => {
     streamError = e;
+    cap.destroy();
     rl.close();
   });
 
@@ -79,7 +156,7 @@ export async function processIngestFile(input: IngestInput): Promise<{ stats: In
   let parse: ((l: string) => LineResult) | null = null;
   const head: string[] = [];
   let batch: Pending[] = [];
-  let truncated = false;
+  let truncated: false | 'lines' | 'bytes' = false;
   let first: number | null = null;
   let last: number | null = null;
 
@@ -114,6 +191,7 @@ export async function processIngestFile(input: IngestInput): Promise<{ stats: In
   };
   const handle = async (line: string) => {
     stats.lines++;
+    if (line === OVERLONG_LINE) return bad(`line longer than ${CRAWLER_LIMITS.maxLineBytes / 1024} KB`);
     const t = line.trim();
     // a JSON array on one line (Vercel's "JSON" drain format, a pretty small push)
     if (format === 'json' && t.startsWith('[') && t.endsWith(']') && t.length > 2) {
@@ -141,7 +219,7 @@ export async function processIngestFile(input: IngestInput): Promise<{ stats: In
         continue;
       }
       if (stats.lines >= CRAWLER_LIMITS.maxLines) {
-        truncated = true;
+        truncated = 'lines';
         rl.close();
         stream.destroy();
         break;
@@ -164,6 +242,7 @@ export async function processIngestFile(input: IngestInput): Promise<{ stats: In
     for (const h of head.splice(0)) await handle(h);
   }
   if (batch.length) await writeBatch(input, batch, verifier, stats);
+  if (cap.capped && !truncated) truncated = 'bytes';
   stats.firstAt = first != null ? new Date(first).toISOString() : null;
   stats.lastAt = last != null ? new Date(last).toISOString() : null;
   return { stats, format, truncated };

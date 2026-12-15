@@ -216,7 +216,7 @@ function AddUserDialog({ onClose }: { onClose: () => void }) {
             <Field label="Company" error={err.orgId?.message}>
               {(p) => (
                 <Select {...p} disabled={companies.isPending} {...form.register('orgId', { setValueAs: (v: string) => v || undefined })}>
-                  <option value="">{companies.isPending ? 'Loading...' : 'Choose a company'}</option>
+                  <option value="">{companies.isPending ? 'Loading' : 'Choose a company'}</option>
                   {(companies.data ?? [])
                     .slice()
                     .sort((a, b) => a.name.localeCompare(b.name))

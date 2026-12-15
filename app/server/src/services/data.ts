@@ -788,7 +788,9 @@ export async function rankingsData(site: SiteRow, org?: OrgRow): Promise<Ranking
   const d = site.domain;
   const [ladderRows, history, profiles, rkMons, kiComps, planLogs, planPages] = await Promise.all([
     siteRows<LadderRow>('ladders', d, { max: 1000 }),
-    siteRows<RankHistoryRow>('rankHistory', d, { sortBy: 'checked_at:asc', max: 5000 }),
+    // AUDIT D-6 (2026-12-12): the NEWEST 5,000 rows, oldest first (ascending with a cap froze a large site's positions at row 5,000; the
+    // cached array is shared, so it is copied before it is reversed)
+    siteRows<RankHistoryRow>('rankHistory', d, { sortBy: 'checked_at:desc', max: 5000 }).then((r) => [...r].reverse()),
     // B6 (pre-launch run 2026-10-21): the rungs the profile hold keeps from being written say so, as the Pipeline does
     siteRows<ProfileRow>('profiles', d, { max: 5 }).catch(() => [] as ProfileRow[]),
     // CR17-F: the client's competitor choices, for the role of each site above you

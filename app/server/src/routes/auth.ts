@@ -247,6 +247,10 @@ export async function authRoutes(app: FastifyInstance) {
     if (!req.user) {
       const existing = (await db.query.users.findFirst({ where: eq(schema.users.googleSub, profile.sub) })) ?? (await db.query.users.findFirst({ where: eq(schema.users.email, profile.email) }));
       if (await ssoRequiredFor(profile.email, existing?.id ?? null)) return fail('sso_required');
+      // AUDIT A-2 (2026-12-12): a Google account linked to the account may have ANOTHER address (alice.personal@gmail.com on alice@corp.com).
+      // Checking only Google's address let a member of a company that enforces its identity provider keep signing in with that personal
+      // Google account after the IdP disabled them. The account's own address is checked too.
+      if (existing && existing.email.toLowerCase() !== profile.email.toLowerCase() && (await ssoRequiredFor(existing.email, existing.id))) return fail('sso_required');
     }
 
     // already signed in ("Link Google account" on the account page): attach this Google login to the current user

@@ -793,15 +793,24 @@ export async function expireLots(now = new Date()): Promise<number> {
   const due = await db.query.creditLots.findMany({ where: sql`${schema.creditLots.remaining} > 0 and ${schema.creditLots.expiresAt} <= ${tsv(now)}` });
   let n = 0;
   for (const lot of due) {
-    const row = await addCreditEntry(db, {
-      orgId: lot.orgId,
-      kind: 'expire',
-      credits: -lot.remaining,
-      note: `${formatCredits(lot.remaining)} expired (${lot.note || lot.source})`,
-      ref: { source: lot.source, lotId: lot.id },
-      refKey: `expire:${lot.id}`,
-      lotId: lot.id,
-      at: lot.expiresAt ?? now,
+    // AUDIT C-4: the amount is read again under the company's lock, in the transaction that writes it. The list above is read without
+    // the lock, and a debit dated before the expiry (the cost sync) may draw on this lot in between: expiring the stale figure took
+    // credits the debit had already used.
+    const row = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${lot.orgId}))`);
+      const [cur] = await tx.select({ remaining: schema.creditLots.remaining }).from(schema.creditLots).where(eq(schema.creditLots.id, lot.id));
+      const remaining = Number(cur?.remaining ?? 0);
+      if (!(remaining > 0)) return null;
+      return addCreditEntry(tx, {
+        orgId: lot.orgId,
+        kind: 'expire',
+        credits: -remaining,
+        note: `${formatCredits(remaining)} expired (${lot.note || lot.source})`,
+        ref: { source: lot.source, lotId: lot.id },
+        refKey: `expire:${lot.id}`,
+        lotId: lot.id,
+        at: lot.expiresAt ?? now,
+      });
     });
     if (row) n++;
   }

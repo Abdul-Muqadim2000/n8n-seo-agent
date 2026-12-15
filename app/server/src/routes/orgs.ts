@@ -45,6 +45,15 @@ import { HOOK_TOKEN_GRACE_MS, rotateHookToken } from '../services/runs';
 export { toOrg };
 
 
+/** AUDIT A-6: `https://hooks.example.com` for `https://hooks.example.com/T0/B1/secret`; '' for anything that does not parse */
+export const webhookOrigin = (url: string): string => {
+  try {
+    return url ? new URL(url).origin : '';
+  } catch {
+    return '';
+  }
+};
+
 export async function orgRoutes(app: FastifyInstance) {
   app.post('/api/orgs', { config: { rateLimit: { max: 10, timeWindow: '1 hour' } } }, async (req) => {
     const user = requireUser(req);
@@ -173,7 +182,10 @@ export async function orgRoutes(app: FastifyInstance) {
 
   app.get('/api/orgs/:orgId/delivery', async (req) => {
     const a = await orgAccess(req, (req.params as { orgId: string }).orgId);
-    return deliveryOverview(a.org);
+    const o = await deliveryOverview(a.org);
+    // AUDIT A-6 (2026-12-12): a delivery webhook address often carries its own secret (Zapier, Make, Slack-style hooks): only the owner,
+    // who alone can change it, reads it whole; everyone else sees where it points (its origin)
+    return a.role === 'owner' ? o : { ...o, settings: { ...o.settings, webhook: { ...o.settings.webhook, url: webhookOrigin(o.settings.webhook.url) } } };
   });
 
   app.put('/api/orgs/:orgId/delivery', async (req) => {

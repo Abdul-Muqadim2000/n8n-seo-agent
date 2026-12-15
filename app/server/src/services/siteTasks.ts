@@ -80,6 +80,7 @@ import { requireVerified, type SiteAccess } from '../auth/access';
 import { db, schema } from '../db';
 import type { OrgRow, SiteRow, SiteTaskRow } from '../db/schema';
 import { badRequest, HttpError, notFound } from '../lib/errors';
+import { linksOf } from '../lib/htmlScan';
 import { rows as n8nRows, siteRows, updateRows, upsertRow } from '../n8n/client';
 import { audit } from './audit';
 import { fetchPublicOnce, fetchPublicText, publicHttpsHost } from './verify';
@@ -890,7 +891,6 @@ async function fetchIndexPage(url: string): Promise<{ url: string; status: numbe
 
 /** CR1201-CLAIM: the pages a claim's check reads: the home page, its about pages (links whose address or text says about / company / who we
  *  are, at most 2), and the pages the AI cited (at most 4); the website's own host only, the safe fetcher, 8 pages at most. */
-const ABOUT_LINK = /<a\b[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>([\s\S]{0,200}?)<\/a>/gi;
 async function checkAiClaim(domain: string, payload: Record<string, unknown>): Promise<CheckOutcome> {
   const markers = (Array.isArray(payload.markers) ? (payload.markers as Record<string, unknown>[]) : []).map((m) => ({ kind: (s(m.kind) || 'text') as 'number' | 'phone' | 'text', n: s(m.n), ...(m.noun ? { noun: s(m.noun) } : {}), text: s(m.text) })).filter((m) => m.text);
   if (!markers.length) return { ok: false, reached: false, unsure: true, message: 'This claim has no words a website could carry, so there is nothing on your pages to check.' };
@@ -899,9 +899,10 @@ async function checkAiClaim(domain: string, payload: Record<string, unknown>): P
   if (!first) return { ok: false, reached: false, message: `We could not open ${home} (no answer from the website).` };
   if (first.status === 401 || first.status === 403 || first.status === 429 || challengePage(first)) return { ok: false, reached: false, unsure: true, message: `${home} answered ${first.status} to us (often a firewall), so we could not read it.` };
   const about: string[] = [];
-  for (const m of first.text.matchAll(ABOUT_LINK)) {
-    const href = m[1].trim();
-    const text = m[2].replace(/<[^>]+>/g, ' ');
+  // AUDIT B-1: links read with a linear scan (lib/htmlScan.ts); the old `<a[^>]*href=..[^>]*>` regex took 4 s on 8 KB of a crafted page
+  for (const link of linksOf(first.text, 200)) {
+    const href = link.href;
+    const text = link.text.replace(/<[^>]+>/g, ' ');
     if (!/about|company|who[-\s]?we[-\s]?are|our[-\s]?story/i.test(href + ' ' + text)) continue;
     const abs = /^https?:\/\//i.test(href) ? href : href.startsWith('/') ? `https://${cleanDomain(domain)}${href}` : '';
     if (abs && onSite(abs, domain) && !about.includes(abs)) about.push(abs);

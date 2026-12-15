@@ -51,15 +51,24 @@ async function sendStep(mb: MailboxRow, q: OutreachSequenceRow, site: SiteRow, l
   try {
     const mid = oauth
       ? await sendRawViaApi(mb, await rawMessage(mail), mail.messageId)
-      : String((await smtpTransport(conn!).sendMail({ from: mail.from, to: mail.to, subject: mail.subject, text: mail.text, messageId: mail.messageId, ...(mail.inReplyTo ? { inReplyTo: mail.inReplyTo, references: mail.references } : {}), headers: mail.headers })).messageId || mail.messageId);
+      : String((await (await smtpTransport(conn!)).sendMail({ from: mail.from, to: mail.to, subject: mail.subject, text: mail.text, messageId: mail.messageId, ...(mail.inReplyTo ? { inReplyTo: mail.inReplyTo, references: mail.references } : {}), headers: mail.headers })).messageId || mail.messageId);
     await db.insert(schema.outreachMessages).values({ sequenceId: q.id, orgId: q.orgId, mailboxId: mb.id, direction: 'out', step: q.step, kind: 'step', subject: mail.subject, body: mail.text, messageId: mid, inReplyTo: mail.inReplyTo ?? '', fromEmail: mb.fromEmail, toEmail: q.toEmail, at: now });
     const next = q.step + 1; const more = next < q.steps.length;
-    await db.update(schema.outreachSequences).set({ status: 'active', step: next, startedAt: q.startedAt ?? now, lastSentAt: now, nextAt: more ? addWorkingDays(now, q.steps[next]!.waitDays) : addWorkingDays(now, 7), error: '', updatedAt: now }).where(eq(schema.outreachSequences.id, q.id));
+    // AUDIT C-2 (2026-12-12): a reply, a win, Stop or Pause can be recorded while this e-mail is going out (inbox poll, the person, the
+    // Link Builder). The sequence goes on only if it is still where we found it; otherwise the e-mail is recorded as sent and the new
+    // status (and its own next date) is kept, so a person who answered never gets the next follow-up.
+    const moved = await db
+      .update(schema.outreachSequences)
+      .set({ status: 'active', step: next, startedAt: q.startedAt ?? now, lastSentAt: now, nextAt: more ? addWorkingDays(now, q.steps[next]!.waitDays) : addWorkingDays(now, 7), error: '', updatedAt: now })
+      .where(and(eq(schema.outreachSequences.id, q.id), inArray(schema.outreachSequences.status, ACTIVE), eq(schema.outreachSequences.step, q.step)))
+      .returning({ id: schema.outreachSequences.id });
+    if (!moved.length)
+      await db.update(schema.outreachSequences).set({ step: next, startedAt: q.startedAt ?? now, lastSentAt: now, updatedAt: now }).where(and(eq(schema.outreachSequences.id, q.id), eq(schema.outreachSequences.step, q.step)));
     await db.update(schema.mailboxes).set({ lastSendAt: now, lastError: '', updatedAt: now }).where(eq(schema.mailboxes.id, mb.id));
     if (q.step === 0) await setProspectStatus(site.domain, q.prospectDomain, q.prospectType, 'contacted', undefined, log);
     if (!oauth && !savesSentCopy(mb.smtpHost) && mb.sentFolder) {   // a copy in the person's own Sent folder, as if they had sent it themselves (Gmail and Graph keep their own)
-      const c = imapClient(conn!);
-      try { await c.connect(); await c.append(mb.sentFolder, await rawMessage(mail), ['\\Seen']); } catch (e) { log.warn({ err: short(e), mailbox: mb.id }, 'sent copy not saved'); } finally { await c.logout().catch(() => c.close()); }
+      let c: Awaited<ReturnType<typeof imapClient>> | null = null;
+      try { c = await imapClient(conn!); await c.connect(); await c.append(mb.sentFolder, await rawMessage(mail), ['\\Seen']); } catch (e) { log.warn({ err: short(e), mailbox: mb.id }, 'sent copy not saved'); } finally { const cl = c; if (cl) await cl.logout().catch(() => cl.close()); }
     }
     log.info({ sequence: q.id, step: q.step, to: emailDomain(q.toEmail) }, 'outreach e-mail sent');
   } catch (e) {
@@ -249,7 +258,11 @@ export async function pollTick(log: Log): Promise<number> {
       if (isOauthMailbox(mb)) { read += await pollApiMailbox(mb, log); continue; }
       // L5: the inbox is read even before anything has been sent, the journalist digests arrive there.
       let conn; try { conn = connOf(mb); } catch { continue; }
-      const c = imapClient(conn);
+      let c: Awaited<ReturnType<typeof imapClient>>;
+      try { c = await imapClient(conn); } catch (e) {   // AUDIT B-4: a host that is not (or no longer) a public address is not connected to
+        await db.update(schema.mailboxes).set({ lastError: 'IMAP: ' + short(e), lastPollAt: new Date() }).where(eq(schema.mailboxes.id, mb.id));
+        continue;
+      }
       try {
         await c.connect();
         const lock = await c.getMailboxLock('INBOX');
@@ -320,9 +333,12 @@ export async function sendManual(q: OutreachSequenceRow, body: string, log: Log)
   const conn = oauth ? null : connOf(mb);
   const mid = oauth
     ? await sendRawViaApi(mb, await rawMessage(mail), mail.messageId)
-    : String((await smtpTransport(conn!).sendMail({ from: mail.from, to: mail.to, subject: mail.subject, text: mail.text, messageId: mail.messageId, ...(mail.inReplyTo ? { inReplyTo: mail.inReplyTo, references: mail.references } : {}) })).messageId || mail.messageId);
+    : String((await (await smtpTransport(conn!)).sendMail({ from: mail.from, to: mail.to, subject: mail.subject, text: mail.text, messageId: mail.messageId, ...(mail.inReplyTo ? { inReplyTo: mail.inReplyTo, references: mail.references } : {}) })).messageId || mail.messageId);
   const now = new Date();
   await db.insert(schema.outreachMessages).values({ sequenceId: q.id, orgId: q.orgId, mailboxId: mb.id, direction: 'out', step: q.step, kind: 'manual', subject: mail.subject, body: mail.text, messageId: mid, inReplyTo: mail.inReplyTo ?? '', fromEmail: mb.fromEmail, toEmail: to, at: now });
   await db.update(schema.mailboxes).set({ lastSendAt: now, updatedAt: now }).where(eq(schema.mailboxes.id, mb.id));
-  if (!oauth && !savesSentCopy(mb.smtpHost) && mb.sentFolder) { const cl = imapClient(conn!); try { await cl.connect(); await cl.append(mb.sentFolder, await rawMessage(mail), ['\\Seen']); } catch (e) { log.warn({ err: short(e) }, 'sent copy not saved'); } finally { await cl.logout().catch(() => cl.close()); } }
+  if (!oauth && !savesSentCopy(mb.smtpHost) && mb.sentFolder) {
+    let cl: Awaited<ReturnType<typeof imapClient>> | null = null;
+    try { cl = await imapClient(conn!); await cl.connect(); await cl.append(mb.sentFolder, await rawMessage(mail), ['\\Seen']); } catch (e) { log.warn({ err: short(e) }, 'sent copy not saved'); } finally { const c2 = cl; if (c2) await c2.logout().catch(() => c2.close()); }
+  }
 }

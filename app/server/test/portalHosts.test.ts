@@ -203,6 +203,22 @@ describe('serving the portal host', () => {
     const stranger = (await signUp(app, 'stranger@else.example.com')).c;
     expect((await stranger.post('/api/portal/handoff', { host: HOST })).status).toBe(403);
   });
+
+  it('AUDIT A-1: the portal session keeps the app session\'s step-up time, so an expired window is not renewed by a hand-off', async () => {
+    const me = (await person.get('/api/me', on('localhost'))).body.user;
+    const old = new Date(Date.now() - 60 * 60_000);
+    await db.update(schema.sessions).set({ reauthAt: old }).where(eq(schema.sessions.userId, me.id));
+    // on the app host the step-up window is over
+    expect((await person.post('/api/me/mfa/totp/start', {}, on('localhost'))).body.code).toBe('reauth_required');
+    const h = await person.post('/api/portal/handoff', { host: HOST }, on('localhost'));
+    const fresh = new Client(app);
+    expect((await fresh.get(h.body.url.replace(`http://${HOST}`, ''), on(HOST))).status).toBe(303);
+    // the copy on the portal host is not a fresh proof of presence either
+    const t = await fresh.post('/api/me/mfa/totp/start', {}, on(HOST));
+    expect([t.status, t.body.code]).toEqual([403, 'reauth_required']);
+    const rows = await db.select({ reauthAt: schema.sessions.reauthAt }).from(schema.sessions).where(eq(schema.sessions.userId, me.id));
+    expect(rows.every((r) => r.reauthAt != null && r.reauthAt.getTime() === old.getTime())).toBe(true);
+  });
 });
 
 describe('re-checks', () => {

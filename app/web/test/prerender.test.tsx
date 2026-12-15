@@ -23,7 +23,7 @@ describe('a prerendered page', () => {
     expect(r.head?.url).toBe(`${SITE_ORIGIN}${path}`);
     expect(r.html).toMatch(/<h1[\s>]/);
     expect(visibleText(r.html).length).toBeGreaterThan(600);
-    expect(r.html).not.toContain('Loading...');
+    expect(r.html).not.toMatch(/>Loading(\.\.\.)?</); // the app's loader label (AUDIT E-9: no dots)
     // nothing left for the browser to fill in, and no inline script (the CSP allows scripts from this site only)
     expect(r.html).not.toMatch(/<!--\$[!?]-->/);
     expect(r.html).not.toMatch(/<script(?![^>]*type="application\/ld\+json")/);

@@ -1347,7 +1347,7 @@ charged the platform, **revenue** = payments recorded with credit grants, **marg
 | GET | /api/admin/companies/:id | `?period` | `AdminCompanyDetail` (members, websites with their cost, cost by mode, daily, the 20 newest runs, the 100 newest credit entries) |
 | PATCH | /api/admin/companies/:id | `adminCompanyUpdateSchema` (`monthlyBudgetUsd`, `disabled`, `creditsEnforced`, `name`) | `AdminCompanyDetail`; also written to the company's own audit log (`company.admin_changed`) |
 | GET | /api/admin/companies/:id/credits | | `CreditEntry[]` newest first, each with `balanceAfter` |
-| POST | /api/admin/companies/:id/credits | `adminCreditSchema` (`kind` grant / adjust / refund, `credits`, `paidUsd` grants only, `note`, `notify` default true) | `CreditEntry`; a grant with `paidUsd > 0` issues an invoice (`ref.invoice`); `ref.notified` = who was e-mailed, or why nobody was |
+| POST | /api/admin/companies/:id/credits | `adminCreditSchema` (`kind` grant / adjust / refund, `credits`, `paidUsd` grants only, `note`, `notify` default true, optional `opId` uuid) | `CreditEntry`; a grant with `paidUsd > 0` issues an invoice (`ref.invoice`); `ref.notified` = who was e-mailed, or why nobody was; the same `opId` again answers the entry already written (nothing recorded, no second invoice), or 409 `already_recorded` while the first is still being written; the same `opId` with another `kind`, `credits` or `paidUsd` is 409 `op_changed` (nothing recorded) |
 | GET | /api/admin/companies/:id/invoices | | `InvoiceView[]` newest first |
 | GET | /api/admin/invoices/:id/pdf | | the invoice as a PDF |
 | POST | /api/admin/invoices/:id/send | | e-mails it again (PDF attached) to the company's owners and admins of today → `InvoiceView`; 409 when nobody could be reached |

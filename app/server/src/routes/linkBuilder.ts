@@ -241,6 +241,10 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
 
   app.patch('/api/orgs/:orgId/sites/:siteId/link-building/settings', async (req) => {
     const p = req.params as P; const { org, site, role } = await siteAccess(req, p.orgId, p.siteId, 'admin');
+    // AUDIT A-4 (2026-12-12): the press topics are written to the engine row of the DOMAIN, which only its verified owner may write (an
+    // unverified duplicate of another company's domain could overwrite that company's journalist-request topics); the page itself already
+    // needs a verified website (GET above)
+    requireVerified(site);
     const b = parse(linkSettingsSchema, req.body);
     if (b.mode === 'auto' && role !== 'owner') throw forbidden('Only the owner can let pitches go out without approval.');
     if (b.mailboxId) {

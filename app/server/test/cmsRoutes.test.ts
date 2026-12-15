@@ -43,8 +43,15 @@ describe.skipIf(!DB)('CMS publishing routes (real database)', () => {
   const posts = new Map<string, { id: number; slug: string; status: string }>();
   let nextId = 40;
 
-  const req = (who: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: unknown, csrf = true) =>
+  const send = (who: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: unknown, csrf = true) =>
     app.inject({ method, url, payload: payload as object, headers: { cookie: `sid=${cookies[who]}`, ...(csrf ? { 'x-requested-with': 'fetch' } : {}) } });
+  // A connection to another domain than the website's (these tests use blog.example.org) answers 409 with the warnings to accept first
+  // (MKT I1, 2026-10-27); the app's dialog resends with them, and so does this helper, for connection writes only
+  const req = async (who: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: unknown, csrf = true) => {
+    const r = await send(who, method, url, payload, csrf);
+    const ask = r.statusCode === 409 && /\/cms\/connections/.test(url) ? (r.json() as { needsAcknowledge?: string[] }).needsAcknowledge : undefined;
+    return ask?.length ? send(who, method, url, { ...(payload as object), acknowledge: ask }, csrf) : r;
+  };
 
   beforeAll(async () => {
     const { runMigrations, db, schema } = await import('../src/db');
@@ -91,7 +98,7 @@ describe.skipIf(!DB)('CMS publishing routes (real database)', () => {
       ...extra,
     });
     const report = async (k: string, orgId: string, siteId: string, payload: Record<string, unknown>) => {
-      const [r] = await db.insert(schema.reports).values({ orgId, siteId, stage: 'content', status: String(payload.status), title: k, payload }).returning();
+      const [r] = await db.insert(schema.reports).values({ orgId, siteId, stage: 'content', status: String(payload.status), title: k, payload, requestId: `exec-${k}` }).returning();
       ids[k] = r.id;
     };
     await report('good', ids.org1!, s1.id, content('e-invoicing-uae'));
@@ -234,7 +241,8 @@ describe.skipIf(!DB)('CMS publishing routes (real database)', () => {
     expect(j).toMatchObject({ ok: true, item: { remoteId: ids.remote, remoteStatus: 'published' }, engine: { told: true } });
     expect(sent.some((s) => s.method === 'POST' && new RegExp(`/wp/v2/posts/${ids.remote}$`).test(s.url))).toBe(true);
     expect(sent.some((s) => s.method === 'POST' && /\/wp\/v2\/posts$/.test(s.url))).toBe(false);
-    expect(env.engineRuns).toEqual([{ mode: 'published', siteId: ids.site1, keyword: 'e invoicing uae', publishedUrl: `https://${ids.domain1}/e-invoicing-uae/`, emailCopy: false }]);
+    // the engine checks the live page against THIS report's draft (title, heading, images), not the newest one written for the keyword
+    expect(env.engineRuns).toEqual([{ mode: 'published', siteId: ids.site1, keyword: 'e invoicing uae', publishedUrl: `https://${ids.domain1}/e-invoicing-uae/`, emailCopy: false, contentRequestId: 'exec-good', confirmMismatch: false }]);
     expect(j.record.engineRunId).toBeTruthy();
     expect(j.item.engineToldAt).toBeTruthy();
   });

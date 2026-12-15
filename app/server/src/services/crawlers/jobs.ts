@@ -158,7 +158,12 @@ async function runJob(job: { id: string; siteId: string; spoolPath: string }): P
         await sqlClient`update log_ingests set stats = ${JSON.stringify(s)}::jsonb where id = ${job.id}`;
       },
     });
-    const error = r.truncated ? `Only the first ${CRAWLER_LIMITS.maxLines.toLocaleString('en-US')} lines were read. Split the file to load the rest.` : '';
+    const error =
+      r.truncated === 'lines'
+        ? `Only the first ${CRAWLER_LIMITS.maxLines.toLocaleString('en-US')} lines were read. Split the file to load the rest.`
+        : r.truncated === 'bytes'
+          ? `Only the first ${CRAWLER_LIMITS.maxReadBytes / 1024 ** 3} GB of the file (uncompressed) were read. Split the file to load the rest.`
+          : '';
     await sqlClient`update log_ingests set status = 'done', format = ${r.format}, stats = ${JSON.stringify(r.stats)}::jsonb, error = ${error}, finished_at = now(), spool_path = '' where id = ${job.id}`;
     log?.info({ ingest: job.id, lines: r.stats.lines, bots: r.stats.bots, ms: Date.now() - t0 }, 'crawler log ingested');
   } catch (e) {
@@ -171,13 +176,22 @@ async function runJob(job: { id: string; siteId: string; spoolPath: string }): P
   }
 }
 
-/** After a restart: a job this server was processing is queued again if its file survived, failed otherwise. */
+/** The note a job carries after one restart re-queued it; a second restart while it is read fails it (AUDIT B-2). */
+export const REQUEUED_NOTE = 'Read again after a server restart.';
+
+/**
+ * After a restart: a job this server was processing is queued again once if its file survived, failed otherwise. A job that was
+ * already re-queued once fails: if the file itself stopped the server, re-queueing it again would stop the server on every start.
+ */
 export async function recover(): Promise<void> {
-  const rows = await sqlClient<{ id: string; spool_path: string }[]>`select id, spool_path from log_ingests where status = 'processing' and host = ${HOST}`;
+  const rows = await sqlClient<{ id: string; spool_path: string; error: string | null }[]>`select id, spool_path, error from log_ingests where status = 'processing' and host = ${HOST}`;
   for (const r of rows) {
     const exists = r.spool_path ? await stat(r.spool_path).then(() => true).catch(() => false) : false;
-    if (exists) await sqlClient`update log_ingests set status = 'queued', started_at = null where id = ${r.id}`;
-    else await sqlClient`update log_ingests set status = 'failed', error = 'The server restarted while this file was being read. Upload it again.', finished_at = now() where id = ${r.id}`;
+    if (exists && r.error !== REQUEUED_NOTE) await sqlClient`update log_ingests set status = 'queued', started_at = null, error = ${REQUEUED_NOTE} where id = ${r.id}`;
+    else if (exists) {
+      await sqlClient`update log_ingests set status = 'failed', error = 'The server stopped twice while reading this file, so it was set aside. Split it into smaller files and upload them.', finished_at = now(), spool_path = '' where id = ${r.id}`;
+      await rm(r.spool_path, { force: true }).catch(() => undefined);
+    } else await sqlClient`update log_ingests set status = 'failed', error = 'The server restarted while this file was being read. Upload it again.', finished_at = now() where id = ${r.id}`;
   }
 }
 

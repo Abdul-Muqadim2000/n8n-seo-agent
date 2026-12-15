@@ -429,7 +429,7 @@ function Coverage({ d }: { d: BacklinksData }) {
               {(gDfs ?? 0) < 50 && dfsShare >= 90 ? ' So the links Google counts for you come from your Search Console upload, while most of what DataForSEO lists are pages Google ignores (see What your links are).' : ''}
             </p>
           )}
-          {c && <p className="mt-2 text-xs text-ink-3">{c.verified} {c.verified === 1 ? 'link' : 'links'} checked on their page{c.blocked ? ` · ${c.blocked} pages block bots (never counted as lost)` : ''}{c.social ? ` · ${c.social} social profiles (not counted)` : ''}</p>}
+          {c && <p className="mt-2 text-xs text-ink-3">{c.verified} {c.verified === 1 ? 'link' : 'links'} checked on their page{c.blocked ? ` · ${plural(c.blocked, 'page')} ${c.blocked === 1 ? 'blocks' : 'block'} bots (never counted as lost)` : ''}{c.social ? ` · ${plural(c.social, 'social profile')} (not counted)` : ''}</p>}
         </Panel>
         <Panel title="Sources" icon={<Plug />} description="Free sources the monitor reads" flush>
           <ul className="divide-y divide-line border-t border-line">
@@ -478,7 +478,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
       { csv, fileName: f.name },
       {
         onSuccess: (r) => {
-          toast.success(`${r.label}: ${r.rows} links from ${r.domains} sites saved. The next check reads them.`);
+          toast.success(`${r.label}: ${plural(r.rows, 'link')} from ${plural(r.domains, 'site')} saved. The next check reads them.`);
           onClose();
         },
         onError: (e) => toastError(e),
@@ -832,7 +832,7 @@ function ScorecardStrip({ weeks }: { weeks: ScorecardWeek[] }) {
               key={t.key}
               label={t.label}
               icon={icons[i]}
-              info={t.help}
+              info={t.noChange ? `${t.help} ${t.noChange}` : t.help}
               value={tile.value == null ? 'Not measured' : `${t.unit === '%' ? tile.value : compactNumber(tile.value)}${t.unit}`}
               delta={tile.change != null ? <Delta value={tile.change} suffix={t.unit === '%' ? ' points' : ''} digits={t.unit === '%' ? 1 : 0} /> : undefined}
               deltaLabel={tile.change != null ? `over ${tile.measured} measured ${tile.measured === 1 ? 'week' : 'weeks'}` : undefined}
@@ -851,7 +851,7 @@ function PagesPanel({ pages, reclaim }: { pages: NonNullable<BacklinksData['late
     <Panel title="Your most-linked pages" icon={<FileText />} description="Where the links land; a linked page that no longer loads loses them">
       {reclaim.length > 0 && (
         <Callout tone="warning" className="mb-3">
-          {reclaim.map((r) => `${urlPath(r.brokenUrl)} (${r.links} links) redirected with a 301 to ${urlPath(r.redirectTo)}`).join(' · ')}
+          {reclaim.map((r) => `${urlPath(r.brokenUrl)} (${plural(r.links, 'link')}) redirected with a 301 to ${urlPath(r.redirectTo)}`).join(' · ')}
         </Callout>
       )}
       {pages.length ? (

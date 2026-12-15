@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 import {
   DEFAULT_DELIVERY_SETTINGS,
   DELIVERY,
@@ -377,8 +377,34 @@ async function send(org: OrgRow, s: DeliverySettings, payload: DeliveryPayload, 
  * since the last summary, decides on each, and sends one message with the ones that may go and the reasons for the ones that may
  * not.
  */
-export async function deliveryTick(log: Log, now = new Date()): Promise<number> {
-  const orgs = await db.query.organizations.findMany({ where: eq(schema.organizations.disabled, false), limit: 500 });
+// AUDIT D-3 (2026-12-12): the timer fires every five minutes and a company's last run is written after its digest is sent: a tick that
+// outlived the interval (a stalled mail server) let the next tick send the same digest again. One tick at a time.
+let delivering = false;
+// AUDIT D-9 (2026-12-12): the pass read one unordered page of 500 companies, so past 500 an arbitrary set never got a digest. It now
+// walks every company in id order, a page at a time.
+export const DELIVERY_PAGE = 500;
+export async function deliveryTick(log: Log, now = new Date(), pageSize = DELIVERY_PAGE): Promise<number> {
+  if (delivering) return 0;
+  delivering = true;
+  try {
+    let sent = 0;
+    let after: string | null = null;
+    for (;;) {
+      const page: OrgRow[] = await db.query.organizations.findMany({
+        where: after ? and(eq(schema.organizations.disabled, false), gt(schema.organizations.id, after)) : eq(schema.organizations.disabled, false),
+        orderBy: asc(schema.organizations.id),
+        limit: pageSize,
+      });
+      sent += await deliveryPass(page, log, now);
+      if (page.length < pageSize) return sent;
+      after = page[page.length - 1]!.id;
+    }
+  } finally {
+    delivering = false;
+  }
+}
+
+async function deliveryPass(orgs: OrgRow[], log: Log, now: Date): Promise<number> {
   let sent = 0;
   for (const org of orgs) {
     const s = settingsOf(org);

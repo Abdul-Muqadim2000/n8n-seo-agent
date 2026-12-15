@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ScrollText, ShieldCheck, Users } from 'lucide-react';
-import { AUDIT_RETENTION_CHOICES, DEFAULT_SECURITY_POLICY, IDLE_TIMEOUT_CHOICES, idleLabel, retentionLabel, type Member, type SecurityPolicy } from '@seo/shared';
+import { AUDIT_RETENTION_CHOICES, DEFAULT_SECURITY_POLICY, IDLE_TIMEOUT_CHOICES, idleLabel, plural, retentionLabel, type Member, type SecurityPolicy } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -157,7 +157,7 @@ function MembersMfa({ requireMfa }: { requireMfa: boolean }) {
     },
   ];
   return (
-    <SettingsCard icon={<Users />} title="Who has two-step verification" description={off ? `${off} of ${rows.length} members have no second step yet.` : `All ${rows.length} members have a second step.`}>
+    <SettingsCard icon={<Users />} title="Who has two-step verification" description={off ? `${off} of ${plural(rows.length, 'member')} ${off === 1 ? 'has' : 'have'} no second step yet.` : rows.length === 1 ? 'Your one member has a second step.' : `All ${rows.length} members have a second step.`}>
       <CardBody>
         <DataTable rows={rows} columns={columns} rowKey={(m) => m.userId} pageSize={20} />
       </CardBody>

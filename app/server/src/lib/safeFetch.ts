@@ -1,7 +1,8 @@
 import { request as httpsRequest } from 'node:https';
 import { request as httpRequest } from 'node:http';
 import { config } from '../config';
-import { publicLookup } from '../services/verify';
+import { isIP } from 'node:net';
+import { isPrivateIp, publicLookup } from './netGuard';
 
 /**
  * G1: a `fetch` for URLs a customer typed (their OIDC issuer): https only, the address connected to must be public (the DNS answer is
@@ -14,6 +15,11 @@ export async function guardedFetch(url: string, init: { method?: string; headers
   const u = new URL(url);
   const allowPrivate = config.ssoAllowPrivateHosts;
   if (u.protocol !== 'https:' && !(allowPrivate && u.protocol === 'http:')) throw new Error('Only https addresses are allowed');
+  // AUDIT B-5 (2026-12-12): Node skips `lookup` for an IP literal, so `https://10.0.0.5/` or `https://169.254.169.254/` (as the issuer or
+  // as a discovery document's token / keys address) was connected to. The URL parser has already turned decimal / hex forms into dotted
+  // ones, so the literal is checked here.
+  const host = u.hostname.replace(/^\[|\]$/g, '');
+  if (!allowPrivate && isIP(host) && isPrivateIp(host)) throw new Error('That address is not a public address');
   const headers: Record<string, string> = {};
   if (init.headers instanceof Headers) init.headers.forEach((v, k) => (headers[k] = v));
   else Object.assign(headers, init.headers ?? {});
