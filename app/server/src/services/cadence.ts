@@ -32,6 +32,7 @@ import {
   type TrendRow,
   CADENCE_IN_FLIGHT_HOURS,
 } from '@seo/shared';
+import { rankHoldOf, rankHoldWhy, type RankHoldCode, type RankHoldInput } from './rankHold';
 
 // The app's mirror of the Content Cadence (n8n/seo-agent/v5/code/Cadence_Plan.js, the source of truth): what one cycle of a website
 // writes on its own, what waits for the client's OK, what is refused and why. Pure functions, rule for rule the engine's, so the
@@ -344,6 +345,9 @@ export interface CadenceInput {
   aiRankMode?: unknown;
   aiRankReserve?: unknown;
   aiRankCache?: { key?: string; value?: unknown }[];
+  /** RANK PROTECTION (2026-12-15, C8; the engine's Cadence_Plan.js RANK PROTECTION blocks, rules in rankHold.ts): the website's seo_rank_protect
+   * rows, its seo_keyword_state rows (null = could not be read) and seo_rank_decisions rows. Undefined (or no `_site` row) = off, today's plan. */
+  rankProtect?: RankHoldInput;
 }
 
 /** The website's defaults as the engine reads them from the '_site' row. `opportunities` is reported only: it decides nothing. */
@@ -414,6 +418,8 @@ export interface CadenceItem extends QueueItem {
   held?: 'profile';
   /** CR17 (F4): a ladder page written as a new page: the address it is written at (in the website's own folder for its kind) */
   plannedUrl?: string;
+  /** RANK PROTECTION shadow: what the hold would have done to this item (the engine's rp_would_block); nothing is held */
+  rpWouldBlock?: RankHoldCode;
 }
 
 export interface CadenceRefusal { keyword: string; source: TopicSource; reason: string; detail: string; note: string; targetId?: string }
@@ -484,10 +490,17 @@ export interface CadencePlan {
   /** AIR (on only; absent for a website that is off or in shadow): the reserved AI ranking page, the topic verdicts the reserved slot honoured,
    * the pages AI answers cite that the plan did not rewrite */
   air?: CadenceAir;
+  /** RANK PROTECTION (on / shadow only; absent for a website that is off): what the hold stopped (on), or would have stopped (shadow) */
+  rankProtect?: CadenceRankProtect;
   /** the sentence the engine reports when it writes nothing ('' when it writes) */
   reason: string;
   estPageUsd: number;
 }
+
+/** RANK PROTECTION (C8): the engine's facts `rank_protect`, camel-cased */
+export type CadenceRankProtect =
+  | { mode: 'on'; killed: boolean; unread: boolean; held: { keyword: string; source: string; reason: RankHoldCode; search: string; state: string; url: string }[]; laddersHeld: { ladderId: string; keyword: string; state: string; episode: string }[] }
+  | { mode: 'shadow'; killed: boolean; unread: boolean; wouldBlock: { keyword: string; source: string; reason: RankHoldCode; search: string; url: string }[] };
 
 export interface CadenceAir {
   mode: 'on';
@@ -498,7 +511,7 @@ export interface CadenceAir {
   honoured: { keyword: string; targetId: string; reason: string; detail: string }[];
   protected: { keyword: string; source: TopicSource; url: string; until: string; why: string }[];
   /** FX-C RC-2: the AIR targets held because a page of this run already covers them (same search, same page) or a live page answers them */
-  held: { keyword: string; targetId: string; reason: 'same search' | 'same page' | 'covered' }[];
+  held: { keyword: string; targetId: string; reason: 'same search' | 'same page' | 'covered' | 'rank' }[];
   protectUrls: number;
 }
 
@@ -522,13 +535,18 @@ const EMPTY_BUDGET = (pages: number, from: number) => ({ pagesPerWeek: pages, sp
 const urlKey = (u: unknown) => S(u).toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
 /** CR23-F: who holds a page this week (Cadence_Plan.js pageHeld): a page of this plan, an earlier run still writing it, held for the client's OK, or one that changed it */
 export interface CadenceHolder {
-  kind: 'plan' | 'running' | 'held' | 'earlier';
+  kind: 'plan' | 'running' | 'held' | 'earlier' | 'rank';
+  /** kind 'rank' (RANK PROTECTION): the rule's code, the earned search and the page it names */
+  code?: RankHoldCode;
+  search?: string;
+  url?: string;
   keyword: string;
   /** the earlier run's start day (YYYY-MM-DD), '' for a page of this plan */
   at: string;
 }
 /** CR23-F: the hold's reason, word for word the engine's (Cadence_Plan.js holdWhy) */
 export function cadenceHoldWhy(url: string, h: CadenceHolder | null): string {
+  if (h?.kind === 'rank') return rankHoldWhy({ code: h.code ?? 'rank_unread', search: h.search ?? '', url: h.url ?? '' });
   if (h?.kind === 'running') return `; an earlier page run for "${h.keyword}" is still writing ${url} (started ${h.at}), so it waits`;
   if (h?.kind === 'held') return `; an earlier page run for "${h.keyword}" on ${url} waits for your OK (${h.at}), and a page is changed only once a week, so it waits`;
   if (h?.kind === 'earlier') return `; a page for "${h.keyword}" already changed ${url} on ${h.at}, and a page is changed only once a week, so it waits`;
@@ -748,6 +766,27 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     o.mainPage = !!o.existingPageUrl && mainPage(o.existingPageUrl);
     if (o.mainPage) o.why += MAIN_WHY;
     return o;
+  };
+
+  // ---- RANK PROTECTION (C8, the engine's rpMode / rpRule / rankHeld; rules in rankHold.ts): on holds, shadow marks, off changes nothing ----
+  const rp = rankHoldOf(input.rankProtect, { siteId, domain, market: marketC, ladders: lrows });
+  const rpOn = rp.mode === 'on';
+  const rpRule = (p: Cand) => rp.rule({ keyword: p.keyword, source: p.source, existingPageUrl: p.existingPageUrl, targetUrl: p.targetUrl, ladderId: p.ladder?.id, approved: p.approved });
+  const rankHeldL: { keyword: string; source: string; reason: RankHoldCode; search: string; state: string; url: string }[] = [];
+  const rpWould: { keyword: string; source: string; reason: RankHoldCode; search: string; url: string }[] = [];
+  // on: the holder for pageHeld (listed in rankProtect.held); shadow: the mark on the item, nothing held
+  const rankHeld = (p: Cand): CadenceHolder | null => {
+    const h = rpRule(p);
+    if (!h) return null;
+    if (!rpOn) {
+      if (!p.rpWouldBlock) {
+        p.rpWouldBlock = h.code;
+        rpWould.push({ keyword: p.keyword, source: p.source, reason: h.code, search: h.search, url: h.url });
+      }
+      return null;
+    }
+    if (!rankHeldL.some((x) => norm(x.keyword) === norm(p.keyword) && x.source === p.source)) rankHeldL.push({ keyword: p.keyword, source: p.source, reason: h.code, search: h.search, state: h.state, url: h.url });
+    return { kind: 'rank', keyword: h.search, at: '', code: h.code, search: h.search, url: h.url };
   };
 
   // ---- skips and approvals (seo_skips) ----
@@ -1149,7 +1188,9 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     return !!u && airProtect.has(urlKey(u));
   };
   const protApprovable = airOn && airProtect.size ? [...autoOpps, ...cands].filter(protUrlOf) : [];
-  const approvable = [...needOk, ...(waitingForKeyword ? autoOpps : []), ...[...manualL, ...unchosenL].flatMap((x) => x.eligible.filter((l) => !isSkipped(l.keyword)).map((l) => ladderCand(x, l))), ...protApprovable];
+  // RANK PROTECTION (on only): an automatic item or an active ladder's page the rank hold would stop is offered for the client's OK (like RC-5)
+  const rankApprovable = rpOn ? [...autoOpps, ...cands].filter((x) => !protApprovable.includes(x) && !!rpRule(x)) : [];
+  const approvable = [...needOk, ...(waitingForKeyword ? autoOpps : []), ...[...manualL, ...unchosenL].flatMap((x) => x.eligible.filter((l) => !isSkipped(l.keyword)).map((l) => ladderCand(x, l))), ...protApprovable, ...rankApprovable];
   const approvedSeen = new Set<string>();
   const approvalAmbiguous: { itemKey: string; keyword: string; sources: string[] }[] = [];
   // the approval row that names this item (source / ladder), or a keyword-only row when no other item shares the keyword
@@ -1179,6 +1220,13 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   if (protApprovable.length)
     for (const c of cands)
       if (approvedSeen.has(cycleNorm(c.keyword)) && protUrlOf(c) && !c.approved) {
+        c.approved = true;
+        c.auto = false;
+        c.why += '; approved by you for this cycle';
+      }
+  if (rankApprovable.length)
+    for (const c of cands)
+      if (approvedSeen.has(cycleNorm(c.keyword)) && rankApprovable.includes(c) && !c.approved) {
         c.approved = true;
         c.auto = false;
         c.why += '; approved by you for this cycle';
@@ -1310,6 +1358,8 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
       }
   const seenU = new Map<string, Cand>();
   const pageHeld = (p: Cand): CadenceHolder | null => {
+    const rk = rankHeld(p);
+    if (rk) return rk;
     const u = pageOfPick(p);
     if (!u) return null;
     const mine = seenU.get(u);
@@ -1353,6 +1403,12 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
   if (airClaims && pages > 0 && !blocked)
     for (const o of airQueue) {
       if (o.mainPage) continue;
+      const rk = rankHeld(o); // RANK PROTECTION (C8.1)
+      if (rk) {
+        airHeld.push({ keyword: o.keyword, targetId: S(o.targetId), reason: 'rank' });
+        airHeldSug.push({ ...o, why: o.why + cadenceHoldWhy(o.existingPageUrl, rk) });
+        continue;
+      }
       const ss = picks.find((x) => norm(x.keyword) === norm(o.keyword) || sameSearch(x.keyword, o.keyword));
       const sp = !ss && pageOfPick(o) ? picks.find((x) => pageOfPick(x) === pageOfPick(o)) : undefined;
       const cv = !ss && !sp && o.source === 'ai_answer' ? coverOf(o) : null;
@@ -1556,6 +1612,12 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
           },
         }
       : {}),
+    // RANK PROTECTION (on / shadow only; an off website's plan carries no such key)
+    ...(rpOn
+      ? { rankProtect: { mode: 'on' as const, killed: rp.killed, unread: rp.unread, held: rankHeldL.slice(0, 20), laddersHeld: [...rp.fell.values()].map((r) => ({ ladderId: S(r.ladder_id), keyword: S(r.keyword), state: S(r.state), episode: S(r.episode) })) } }
+      : rp.mode === 'shadow'
+        ? { rankProtect: { mode: 'shadow' as const, killed: rp.killed, unread: rp.unread, wouldBlock: rpWould.slice(0, 20) } }
+        : {}),
     reason,
     estPageUsd,
   };
@@ -1696,6 +1758,11 @@ export interface CadenceTables {
   profiles?: { site_id?: string; domain?: string; author_name?: string; author_job_title?: string; author_bio?: string }[];
   /** AIR (P6): seo_cache rows of kind 'air' (the kill switch, the protect lists) */
   air_cache?: { key?: string; kind?: string; site_id?: string; value?: unknown }[];
+  /** RANK PROTECTION (C8): seo_rank_protect rows, seo_keyword_state rows (null = could not be read), seo_rank_decisions rows, the seo_cache rp:kill rows */
+  rank_protect?: Record<string, unknown>[] | null;
+  keyword_state?: Record<string, unknown>[] | null;
+  rank_decisions?: Record<string, unknown>[];
+  rp_cache?: Record<string, unknown>[] | null;
 }
 
 /** One website's input from the engine's own rows: pages a week from seo_cadence (`off` = 0), the AI quota from seo_monitors. */
@@ -1737,6 +1804,8 @@ export function cadenceInputFromTables(t: CadenceTables, o: { siteId?: string; d
     aiRankMode: mon?.ai_rank_mode,
     aiRankReserve: mon?.ai_rank_reserve,
     aiRankCache: t.air_cache ?? [],
+    // RANK PROTECTION (C8): absent = off
+    ...(t.rank_protect !== undefined ? { rankProtect: { switchRows: t.rank_protect, states: t.keyword_state === undefined ? [] : t.keyword_state, decisions: t.rank_decisions ?? [], ...(t.rp_cache !== undefined ? { killRows: t.rp_cache } : {}) } } : {}),
   };
 }
 

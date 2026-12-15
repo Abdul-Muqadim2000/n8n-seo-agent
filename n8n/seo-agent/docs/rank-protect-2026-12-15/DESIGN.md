@@ -1,4 +1,15 @@
-# Rank protection and recovery: design (2026-12-15, draft 1)
+# Rank protection and recovery: design (2026-12-15, draft 1; draft 2 changes below)
+
+> **Draft 2 (after the SEO review V1, the architecture review V2 and the second code survey S2): CONTRACTS.md is the source of truth where
+> this text differs.** Changes: (1) clean readings come from DataForSEO's normal-priority queue with poisoned results resolved, in the Rank
+> Tracker, stored in their own table (the weekly live reading and `seo_rank_history` are untouched); Search Console by market leads whenever
+> it has enough data, and our own reading alone never confirms a fall. (2) Fall lines depend on the starting position (falling off page 1
+> counts), the first 56 days after publishing never count, demand dips (fewer searches) are not falls, the measure is the site's best page.
+> (3) Nothing in the main workflow changes; four new tables, one writer each; no new ladder status (`fell` is display only). (4) "Refresh the
+> page" is the existing improve-the-page run started from the decision card, after a copy of the live page is stored. (5) One cadence hold
+> covers every automatic path (including AI pages) for any page that earned a ranking, and a ladder whose main search fell writes nothing
+> until the client chooses. (6) Shadow writes only the new tables. (7) Built in two steps: step 1 now, step 2 (small fix links, restore,
+> pooled verdict, AI Overview cause) after 2-4 shadow weeks.
 
 Owner ask: when a keyword ladder that ranked loses its ranking, do the best thing an enterprise product can do. Owner rules: a ranked
 ladder that drops must NOT run again by itself; tell the client and offer to re-run / re-rank it; small changes need the client's
@@ -49,7 +60,7 @@ Today one live reading a week at depth 50 decides "dropped out of the top 50", a
 
 ## 4. Rank protection (behind `seo_monitors.rank_protect` = off / shadow / on)
 
-### 4.1 Confirmed reading (Rank Tracker)
+### 4.1 Confirmed reading (draft 1 text; see the draft 2 note and CONTRACTS C3)
 When a search's new reading moves past its band's noise (ranked <-> not found, a band change, top-10 overlap with the last reading
 under 50%, or a different page of ours), the tracker buys **one confirming reading** from DataForSEO's normal-priority queue (exact
 addresses, no redirect links, depth from the R5 probe), never from the same-day cache, capped per site per week. Shadow and on both run

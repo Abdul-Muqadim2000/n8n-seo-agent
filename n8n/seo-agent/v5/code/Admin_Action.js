@@ -4,6 +4,8 @@
 //   in (seo_sites country / location_code / language_code). Rank history and past rows stay as they are: the next checks start a new baseline.
 // | ki_competitor (market, comp_domain, status chosen / watch / dismissed: the client's own choice, status_by user, never changed by a run; at most
 //   ki_max_competitors chosen) | ki_gap (gap_id, status open / started / dismissed / done) - KI E2 2026-11-08, docs/keyword-intel-2026-11-08/CONTRACTS.md §5
+// | rank_protect (2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C2): the website's switch (mode off / shadow / on, read_cap 0-100) or, with a
+//   ladder_id, its "Look after this ladder" row (look_after yes / no, look_after_cap 0-4 refreshes a month); `by` = who changed it
 // | prospect (prospect_domain + status contacted / replied / won / rejected / ignored / new, note, contact_email; replied: v4.13) | ai_prompts (add custom questions, switch some off) — by site_id or domain.
 // The table-ensure nodes before this one output table objects, so the request is read from the trigger (live finding 2026-10-02).
 /*__AI_MEASURE__*/
@@ -16,7 +18,7 @@ const action = String(t.action || '').toLowerCase();
 const normD = (x) => String(x || '').toLowerCase().trim().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, '');
 const domain = normD(t.domain) || String(t.site_id || '').replace(/^site_/, '').replace(/-/g, '.');
 const site_id = String(t.site_id || '').trim() || (normD(t.domain) ? 'site_' + normD(t.domain).replace(/[^a-z0-9]+/g, '-') : '');
-if (!['delete', 'pause', 'resume', 'cadence', 'unpublish', 'monitors', 'prospect', 'ai_prompts', 'content_groups', 'facts', 'market', 'ki_competitor', 'ki_gap'].includes(action)) throw new Error('action must be delete, pause, resume, cadence, unpublish, monitors, prospect, ai_prompts, content_groups, facts, market, ki_competitor or ki_gap');
+if (!['delete', 'pause', 'resume', 'cadence', 'unpublish', 'monitors', 'prospect', 'ai_prompts', 'content_groups', 'facts', 'market', 'ki_competitor', 'ki_gap', 'rank_protect'].includes(action)) throw new Error('action must be delete, pause, resume, cadence, unpublish, monitors, prospect, ai_prompts, content_groups, facts, market, ki_competitor, ki_gap or rank_protect');
 // MKT (2026-10-27): the website's market, read from the same COUNTRIES table Normalize Input uses (never a code the caller sends)
 const countryRaw = String(t.country == null ? '' : t.country).trim();
 const marketName = countryRaw ? (Object.keys(COUNTRIES).find(n => n.toLowerCase() === countryRaw.toLowerCase()) || Object.keys(COUNTRIES).find(n => String(COUNTRIES[n].iso).toUpperCase() === countryRaw.toUpperCase()) || '') : '';
@@ -156,4 +158,30 @@ if (action === 'ki_gap') {
   if (!/^g_[a-z0-9]{6,40}$/.test(kiGap)) throw new Error('gap_id is required for action ki_gap');
   if (!['open', 'started', 'dismissed', 'done'].includes(kiStatus)) throw new Error('status must be open, started, dismissed or done');
 }
-return [{ json: { ...(action === 'ki_competitor' || action === 'ki_gap' ? { ki_market: kiMarket, ki_comp_domain: kiComp, ki_status: kiStatus, ki_gap_id: kiGap } : {}), fact_answers_sent, fact_answers_json, fact_answers_count: Object.keys(FAP.answers).length, fact_answers_dropped: FAP.dropped, action, site_id, domain: normD(t.domain) || '', purge_domain, purge_ids, purge_id, status: action === 'pause' ? 'paused' : 'active', pages_per_week: pages, cadence_status: pages > 0 ? 'active' : 'off', keyword, prospect_domain, prospect_type: String(t.type || '').toLowerCase(), prospect_status: pstatus, contact_email: /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(String(t.contact_email || '').trim()) ? String(t.contact_email).trim().toLowerCase() : '', note: t.note == null ? null : String(t.note).slice(0, 500), ...(String(t.note_mode || '') === 'system' ? { note_mode: 'system' } : {}), add_prompts, off_prompts, on_prompts, pin_prompts, unpin_prompts, edit_prompts, accept_prompts, retire_prompts, monitors, content_groups_json, business_facts, market_country: market.country, market_location_code: market.location_code, market_language_code: market.language_code, market_iso: market.country_iso, updated_at: new Date().toISOString(), request_id: String(t.request_id || '') } }];
+// rank protection (2026-12-15, CONTRACTS.md C2, package E5): the website's switch or one ladder's Look after setting. A bad value is refused with its
+// reason and nothing is stored; '' clears a field (the row builder stores it empty); a field not given keeps the stored value. The literal rule
+// (RST.modeOf reads '' / off as off) is checked here, as the KI block above does: the kit is not inlined into Site Admin.
+let rp = null;
+if (action === 'rank_protect') {
+  const given = (k) => t[k] !== undefined && t[k] !== null;
+  const lid = String(t.ladder_id == null ? '' : t.ladder_id).trim();
+  if (!site_id) throw new Error('site_id or domain is required for action rank_protect');
+  if (lid && (lid === '_site' || !/^[A-Za-z0-9_.:-]{1,80}$/.test(lid))) throw new Error('ladder_id must be a ladder id (letters, digits, _ . : -)');
+  const whole = (k, max) => { const v = String(t[k]).trim(); if (v === '') return ''; const n = Number(v);
+    if (!Number.isFinite(n) || Math.floor(n) !== n || n < 0 || n > max) throw new Error(k + ' must be a whole number from 0 to ' + max); return n; };
+  rp = { key: site_id + '|' + (lid || '_site'), ladder_id: lid, by: String(t.by == null ? '' : t.by).trim().slice(0, 120) };
+  if (!lid) {
+    if (given('look_after') || given('look_after_cap')) throw new Error('look_after and look_after_cap are set on a ladder: send its ladder_id');
+    if (!given('mode') && !given('read_cap')) throw new Error('mode (off, shadow or on) or read_cap is required for action rank_protect');
+    if (given('mode')) { const m = String(t.mode).trim().toLowerCase(); if (m !== '' && !['off', 'shadow', 'on'].includes(m)) throw new Error('mode must be off, shadow or on'); rp.mode = m; }
+    if (given('read_cap')) rp.read_cap = whole('read_cap', 100);
+  } else {
+    if (given('mode') || given('read_cap')) throw new Error('mode and read_cap are set on the website: leave ladder_id out');
+    if (!given('look_after') && !given('look_after_cap')) throw new Error('look_after (true or false) or look_after_cap is required for a ladder');
+    if (given('look_after')) { const v = t.look_after;
+      if (typeof v === 'boolean') rp.look_after = v; else if (/^(true|1|yes|on)$/i.test(String(v).trim())) rp.look_after = true;
+      else if (/^(false|0|no|off)$/i.test(String(v).trim())) rp.look_after = false; else throw new Error('look_after must be true or false'); }
+    if (given('look_after_cap')) rp.look_after_cap = whole('look_after_cap', 4);
+  }
+}
+return [{ json: { ...(rp ? { rp } : {}), ...(action === 'ki_competitor' || action === 'ki_gap' ? { ki_market: kiMarket, ki_comp_domain: kiComp, ki_status: kiStatus, ki_gap_id: kiGap } : {}), fact_answers_sent, fact_answers_json, fact_answers_count: Object.keys(FAP.answers).length, fact_answers_dropped: FAP.dropped, action, site_id, domain: normD(t.domain) || '', purge_domain, purge_ids, purge_id, status: action === 'pause' ? 'paused' : 'active', pages_per_week: pages, cadence_status: pages > 0 ? 'active' : 'off', keyword, prospect_domain, prospect_type: String(t.type || '').toLowerCase(), prospect_status: pstatus, contact_email: /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(String(t.contact_email || '').trim()) ? String(t.contact_email).trim().toLowerCase() : '', note: t.note == null ? null : String(t.note).slice(0, 500), ...(String(t.note_mode || '') === 'system' ? { note_mode: 'system' } : {}), add_prompts, off_prompts, on_prompts, pin_prompts, unpin_prompts, edit_prompts, accept_prompts, retire_prompts, monitors, content_groups_json, business_facts, market_country: market.country, market_location_code: market.location_code, market_language_code: market.language_code, market_iso: market.country_iso, updated_at: new Date().toISOString(), request_id: String(t.request_id || '') } }];

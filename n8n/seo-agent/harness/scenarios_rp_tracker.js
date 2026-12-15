@@ -269,11 +269,13 @@ module.exports = async (ctx) => {
     const hist = [{ domain: DOM, keyword: 'peppol uae', device: 'desktop', checked_at: '2026-12-08T08:00:00Z', position: 3 }];
     const capped = await rpPlan({ protect: [protectRow('shadow', { read_cap: 2 }), P[1]], states, history: hist });
     check('read_cap 2: the earned search first, then the best recent position', J(capped.map(x => x.keyword)) === J(['ms 365 erp', 'peppol uae']), J(capped.map(x => x.keyword)));
-    const readings = [{ key: 'r1', site_id: SID, keyword: 'peppol access point uae', location_code: 2784, checked_at: '2026-12-13T08:00:00.000Z', failed: '' },
-      { key: 'r2', site_id: SID, keyword: 'e invoicing uae', location_code: 2784, checked_at: '2026-12-13T08:00:00.000Z', failed: 'not_sent: 40501' },
-      { key: 'r3', site_id: SID, keyword: 'peppol uae', location_code: 2784, checked_at: '2026-12-01T08:00:00.000Z', failed: '' }];
+    const readings = [{ key: 'r1', site_id: SID, keyword: 'peppol access point uae', location_code: 2784, checked_at: '2026-12-13T08:00:00.000Z', src: 'queue', failed: '' },
+      { key: 'r2', site_id: SID, keyword: 'e invoicing uae', location_code: 2784, checked_at: '2026-12-13T08:00:00.000Z', src: 'queue', failed: 'not_sent: 40501' },
+      { key: 'r3', site_id: SID, keyword: 'peppol uae', location_code: 2784, checked_at: '2026-12-01T08:00:00.000Z', src: 'queue', failed: '' },
+      { key: 'r4', site_id: SID, keyword: 'ms 365 erp', location_code: 2784, checked_at: '2026-12-14T08:00:00.000Z', src: 'queue', failed: 'not_ready: the queue had not returned task t after 5 rounds' }];
     const gap = await rpPlan({ protect: P, readings });
-    check('one reading per search per 6 days: read 2 days ago -> not again; a task never sent does not count; 14 days ago -> read', J(gap.map(x => x.keyword).sort()) === J(['e invoicing uae', 'ms 365 erp', 'peppol uae']), J(gap.map(x => x.keyword)));
+    check('one reading per search per read_gap_days (RST.readDue): read 2 days ago -> not again; a task never sent does not count; a paid task not returned yet blocks; 14 days ago -> read',
+      J(gap.map(x => x.keyword).sort()) === J(['e invoicing uae', 'peppol uae']), J(gap.map(x => x.keyword)));
     const scoped = await rpPlan({ protect: [protectRow('shadow'), { ...P[1], mode: 'shadow' }], scope: { domain: 'other.example', site_id: 'site_other-example' } });
     check('a run for one website reads that website only', scoped.length > 0 && scoped.every(x => x.site_id === 'site_other-example'), J(scoped.map(x => [x.site_id, x.keyword])));
   });
@@ -322,8 +324,11 @@ module.exports = async (ctx) => {
     check('failed by the queue: failed with the provider\'s message', R('failed uae').failed === 'failed: No Search Results.' && R('failed uae').n === null, J(R('failed uae')));
     const again = await parse({ ...s3, key: 'old', checked_at: '2026-12-07T08:00:00.000Z', clean: true });
     check('crm service provider with an earlier clean reading of the same top 10: clean (C5.4 overlap)', (again.rows.find(r => r.keyword === 'crm service provider') || {}).clean === true, '');
-    check('C5.4: a top 10 with 3 social / forum results is not clean; fewer than 20 results read is not clean', !RPT.cleanOf({ n: 50, site_position: 4, top10: [{ k: 'social' }, { k: 'forum' }, { k: 'social' }] }) && !RPT.cleanOf({ n: 12, site_position: 4, top10: [] }), '');
-    check('a redirect address left in the top 10 (a poisoned page) is never clean', !RPT.cleanOf({ n: 50, site_position: 4, top10: [{ k: 'other', r: 1 }] }), '');
+    const T2 = [{ d: 'youtube.com', k: 'social' }, { d: 'reddit.com', k: 'forum' }, { d: 'example.com', k: 'other' }];
+    check('C5.4 (RST.clean): 2 social / forum results in the top 10 is clean, 3 is not; fewer than 20 results read is not; a live (not queue) reading is not',
+      RPT.clean({ src: 'queue', n: 50, site_position: 4, top10: T2 }) && !RPT.clean({ src: 'queue', n: 50, site_position: 4, top10: [...T2, { d: 'facebook.com', k: 'social' }] })
+      && !RPT.clean({ src: 'queue', n: 12, site_position: 4, top10: T2 }) && !RPT.clean({ src: 'live', n: 50, site_position: 4, top10: T2 }), '');
+    check('a redirect address left in the top 10 (a poisoned page) is never clean', !RPT.clean({ src: 'queue', n: 50, site_position: 4, top10: [{ d: 'example.com', k: 'other', r: 1 }] }), '');
     reset(); put('RP Read Plan', [{ skip: true, reason: 'x' }]);
     const none = (await run('RP Read Parse', [{ json: {} }])).map(i => i.json);
     check('nothing planned: one skip item, no row', none.length === 1 && none[0].skip === true, J(none));

@@ -3,18 +3,17 @@
 // mode, readCap, killed, mayPay, holds, norm, stateKey, readingKey, urlKey, sameUrl, isHeld). Never in the main workflow (G1).
 // Pure: no node access, no clock unless the caller passes `now`, no network; n8n sandbox rules (no URL constructor, no Object.defineProperty /
 // setPrototypeOf, no structuredClone).
-// TODO(orchestrator): `fallLine` (C5.5) and `clean` (C5.4) are written here because the E1 kit was not on this branch. When RST carries
-// them, RPT uses RST's (`typeof RST.clean === 'function'`); the two must stay one rule (parity case in scenarios_rp_tracker.js RPT-4 / RPT-7).
+// One rule: the fall line (C5.5), past the line, clean (C5.4) and the read gap (C3.2) are RST's (E1 kit: RST.fallLine, RST.pastLine,
+// RST.clean, RST.readDue); RPT only adapts its own row shape to them.
 const RPT = (() => {
   const S = (v) => (v == null ? '' : String(v)).trim();
   const N = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
   // ---- CONFIG (R5 probe 2026-12-15, ~/seo-agent-secrets/rank-protect-2026-12-15/r5/probe: queue normal priority + resolve_poisoned_results
   // gave exact own addresses on 12 of 12 searches; posted cost $0.0066 at depth 100, i.e. $0.00066 a page of 10, so depth 50 = $0.0033) ----
-  const CONFIG = { depth: 50, resolve_poisoned_results: true, priority: 1, price_per_read: 0.0033, gap_days: 6, rounds: 5, round_wait_s: 60,
-    history_days: 120, min_n: 20, max_social_top10: 2, min_overlap: 0.4,
+  const CONFIG = { depth: 50, resolve_poisoned_results: true, priority: 1, price_per_read: 0.0033, gap_days: RST.CONFIG.read_gap_days, rounds: 5, round_wait_s: 60,
     post_url: 'https://api.dataforseo.com/v3/serp/google/organic/task_post',
     get_url: 'https://api.dataforseo.com/v3/serp/google/organic/task_get/advanced/',
-    // C5.4: social / forum hosts (at most 2 in a clean top 10); directories are labelled only
+    // the kinds labelled in top10_json (social / forum / directory); what counts against a clean reading is RST.clean's own list (C5.4)
     social: ['facebook.com', 'linkedin.com', 'instagram.com', 'x.com', 'twitter.com', 'youtube.com', 'pinterest.com', 'tiktok.com', 'medium.com'],
     forum: ['reddit.com', 'quora.com', 'stackoverflow.com', 'stackexchange.com', 'rfp.wiki', 'community.dynamics.com', 'learn.microsoft.com/en-us/answers'],
     directory: ['clutch.co', 'goodfirms.co', 'g2.com', 'capterra.com', 'trustpilot.com', 'sortlist.com', 'designrush.com', 'themanifest.com',
@@ -31,10 +30,9 @@ const RPT = (() => {
   const valid = (p) => p !== '' && p != null && Number.isFinite(Number(p)) && Number(p) >= 0;
   const posWords = (p) => Number(p) > 0 ? '#' + Number(p) : 'not found in the results read';
 
-  // ---- C5.5: the fall line of a baseline position B (worse than the line = past it); B > 20 or no position -> no line ----
-  const fallLine = (B) => { const b = N(B); if (b == null || b < 1) return null;
-    if (b <= 3) return Math.max(b + 3, 6); if (b <= 10) return Math.max(b + 5, 11); if (b <= 20) return Math.max(b + 8, 21); return null; };
-  const pastLine = (p, line) => line != null && valid(p) && (Number(p) === 0 || Number(p) > line);
+  // ---- C5.5: the fall line of a baseline position B (RST.fallLine: B > 20 or no position -> no line); past it = RST.pastLine ----
+  const fallLine = (B) => { const L = RST.fallLine(B); return L && L.line != null ? Number(L.line) : null; };
+  const pastLine = (p, line, n) => RST.pastLine(p, line, n);
 
   // ---- C1.2: confirmed drops. rows: this run's desktop readings [{ keyword, rung?, current, at, unread, poisoned, move_kind }];
   // hist: earlier desktop readings (already without unread / poisoned rows); domain: the site. A drop is confirmed when the last two readings
@@ -122,10 +120,10 @@ const RPT = (() => {
       for (const r of (x.ladders || [])) { if (!r || siteIdOf(r.domain) !== sid || RETIRED.includes(S(r.status).toLowerCase()) || !liveRung(r)) continue;
         add({ keyword: S(r.keyword), location_code: Number(r.location_code) || 0, language_code: S(r.language_code) || 'en', ladder_id: S(r.ladder_id), rung: Number(r.rung) || 0, target_url: S(r.target_url), src: 'ladder' }); }
       for (const k of kwList(srow.keywords)) add({ keyword: k, location_code: Number(srow.location_code) || 0, language_code: S(srow.language_code) || 'en', ladder_id: '', rung: 0, target_url: '', src: 'watch' });
-      // one per search per gap_days: a paid reading (done or not ready) in the window blocks a second one
-      const recent = new Set((x.readings || []).filter(r => r && S(r.site_id) === sid && !/^not_sent/.test(S(r.failed)) && nowMs - (Date.parse(S(r.checked_at)) || 0) < CONFIG.gap_days * 864e5)
-        .map(r => RST.stateKey(sid, r.keyword, r.location_code)));
-      const due = cand.filter(c => !recent.has(c.state_key));
+      // one per search per read_gap_days (RST.readDue, C3.2); a task we paid for that the queue had not returned yet (`not_ready`) blocks too
+      const ofKey = (k) => (x.readings || []).filter(r => r && S(r.site_id) === sid && RST.stateKey(sid, r.keyword, r.location_code) === k);
+      const paidLate = (k) => ofKey(k).some(r => /^not_ready/.test(S(r.failed)) && nowMs - (Date.parse(S(r.checked_at)) || 0) < CONFIG.gap_days * 864e5);
+      const due = cand.filter(c => RST.readDue(ofKey(c.state_key), S(x.now)) && !paidLate(c.state_key));
       const st = new Map((x.states || []).filter(r => r && S(r.site_id) === sid).map(r => [S(r.key), r]));
       const best = (c) => { const ps = [...(x.readings || []).filter(r => r && S(r.site_id) === sid && !S(r.failed) && RST.stateKey(sid, r.keyword, r.location_code) === c.state_key).map(r => N(r.site_position)),
         ...(x.history || []).filter(h => h && normD(h.domain) === dom && S(h.keyword).toLowerCase() === c.keyword.toLowerCase() && S(h.device || 'desktop') !== 'mobile').map(h => N(h.position))].filter(p => p != null && p > 0);
@@ -160,16 +158,11 @@ const RPT = (() => {
 
   // ---- C3.4 / C5.4: one reading from one ready answer ----
   const isoOf = (dt) => { const s = S(dt); if (!s) return ''; const m = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/); return m ? m[1] + 'T' + m[2] + '.000Z' : ''; };
-  const overlap = (a, b) => { const x = (a || []).map(r => r.u || r.d).filter(Boolean), y = new Set((b || []).map(r => r.u || r.d).filter(Boolean));
-    return x.length && y.size ? x.filter(u => y.has(u)).length / Math.min(10, Math.max(x.length, y.size)) : 0; };
-  const cleanOf = (reading, lastClean) => { const r = reading || {}; if (S(r.failed) || !(N(r.n) >= CONFIG.min_n)) return false;
-    const top = Array.isArray(r.top10) ? r.top10 : (() => { try { return JSON.parse(S(r.top10_json) || '[]'); } catch (e) { return []; } })();
-    if (top.some(t => t.r)) return false;   // a redirect address left in the top 10: a poisoned page is never clean
-    if (top.filter(t => t.k === 'social' || t.k === 'forum').length > CONFIG.max_social_top10) return false;
-    if (N(r.site_position) > 0) return true;
-    const last = lastClean ? (Array.isArray(lastClean.top10) ? lastClean.top10 : (() => { try { return JSON.parse(S(lastClean.top10_json) || '[]'); } catch (e) { return []; } })()) : null;
-    return !!last && overlap(top, last) >= CONFIG.min_overlap; };
-  const clean = (reading, lastClean) => (typeof RST.clean === 'function' ? RST.clean(reading, lastClean) : cleanOf(reading, lastClean));
+  const topOf = (r) => (r && Array.isArray(r.top10)) ? r.top10 : (() => { try { return JSON.parse(S(r && r.top10_json) || '[]'); } catch (e) { return []; } })();
+  // C5.4 is RST.clean; a redirect address left in our top 10 (`r`) is a poisoned page, so it is passed as poisoned. Returns true / false.
+  const clean = (reading, lastClean) => { const r = { ...(reading || {}) }; delete r.clean; if (topOf(r).some(t => t && t.r)) r.poisoned = true;
+    return !!(RST.clean(r, lastClean || null) || {}).clean; };
+  const cleanOf = clean;
   // q: the plan item; a: the ready answer (SU.fixAnswer applied by the caller when SU is there); fix: SU.fixItems or identity
   const reading = (q, a, o) => {
     const x = o || {}; const fixItems = typeof x.fixItems === 'function' ? x.fixItems : ((v) => v); const isRedirect = typeof x.isRedirect === 'function' ? x.isRedirect : (() => false);
@@ -184,7 +177,7 @@ const RPT = (() => {
     const row = { key: RST.readingKey(q.site_id, q.keyword, q.location_code, day(at)), site_id: S(q.site_id), domain: dom, ladder_id: S(q.ladder_id), keyword: S(q.keyword),
       location_code: Number(q.location_code), checked_at: at, site_position: best ? best.p : 0, site_url: best ? best.u : '', target_url: S(q.target_url),
       target_position: tgt ? tgt.p : 0, own_json: JSON.stringify(own.slice(0, 10)), n: items.length, clean: false, top10_json: JSON.stringify(top10), src: 'queue', failed: '' };
-    row.clean = !!clean({ ...row, top10 }, x.lastClean || null);
+    row.clean = clean({ ...row, top10 }, x.lastClean || null);
     return row;
   };
   const failedRow = (q, why, now) => ({ key: RST.readingKey(q.site_id, q.keyword, q.location_code, day(now)), site_id: S(q.site_id), domain: normD(q.domain), ladder_id: S(q.ladder_id),
@@ -192,5 +185,5 @@ const RPT = (() => {
     own_json: '[]', n: null, clean: false, top10_json: '[]', src: 'queue', failed: S(why).slice(0, 200) });
 
   return { CONFIG, RETIRED, normD, siteIdOf, hostOf, kindOf, fallLine, pastLine, confirmedDrops, heldIndex, heldFor, holdNext, holdNextW, STATE_WORDS,
-    plan, reserve, sitesOf, collectRound, task0, reading, failedRow, cleanOf, clean, overlap, isoOf };
+    plan, reserve, sitesOf, collectRound, task0, reading, failedRow, cleanOf, clean, isoOf };
 })();

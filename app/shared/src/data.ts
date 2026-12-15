@@ -210,6 +210,12 @@ export interface RankPoint {
   shareOfVoice?: number | null;
   /** prod 2026-11-10: taken before the page went live (kept in the chart, never counted in its position or change) */
   beforePublish?: boolean;
+  /** RANK PROTECTION C1.3: the stored results page held Google redirect links (SERP-GOTO): kept in the chart, never a drop (rank-move.ts) */
+  poisoned?: boolean;
+  /** RANK PROTECTION C1.3: share (0..1) of this reading's top 10 also in the top 10 of the reading at `overlapPrevAt`; under 0.5 = the
+   *  whole results page changed, never a drop (rank-move.ts confirmedDropOf). Absent when it could not be told. */
+  overlapPrev?: number;
+  overlapPrevAt?: string;
 }
 
 /**
@@ -1660,8 +1666,10 @@ export interface LadderCard {
   /** CR23-L: `leftOut` = pages stopped by our check, set aside or failed (never written; absent on cards from before) */
   counts: { total: number; published: number; waiting: number; writing: number; planned: number; leftOut?: number };
   headPosition: number | null;
-  /** positive = moved up since the previous check */
+  /** positive = moved up since the previous check; RANK PROTECTION C1.3: null for a fall that is not a confirmed drop (see headChangeNote) */
   headChange: number | null;
+  /** RANK PROTECTION C1.3: a fall seen in one reading only (or within normal movement), in plain words; absent otherwise */
+  headChangeNote?: string;
   headSeries: RankPoint[];
   top10: number;
   top3: number;

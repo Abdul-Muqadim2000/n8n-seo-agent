@@ -10231,7 +10231,11 @@ await guard('R31 R32 R33 the money a run reports is the money that happened', as
   check('R31: no branch of a scheduled run can finish without settling its row any more — every "Nothing To Do" end feeds the settle, so a row left `reserved` means a run that crashed, which is what Release Stale Runs is for',
     eq(CT.open_ends, []) && MON69.every(w => CT.monitors[w].settle_from.length >= 1)
     && ['SEO Agent — Backlink Monitor', 'SEO Agent — AI Growth', 'SEO Agent — Rank Tracker', 'SEO Agent — Site Tracker']
-      .every(w => CT.monitors[w].settle_from.some(n => /^Nothing To /.test(n))),
+      .every(w => CT.monitors[w].settle_from.some(n => /^Nothing To /.test(n))
+        // RP E2 (2026-12-15): the Rank Tracker's Nothing To Track no longer ends the run: it feeds the no-market alerts and the clean-reading chain, and
+        // every end of that chain reaches the settle through DFS Balance End (RPT-8 walks it; open_ends above stays empty)
+        || (w === 'SEO Agent — Rank Tracker' && ((wf0) => ((((wf0.connections['Nothing To Track'] || {}).main || [])[0] || []).some(t => t.node === 'Load No Market Alerts (Tracker)')))(
+          (() => { const x = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'workflows', 'SEO_Agent_Rank_Tracker.json'), 'utf8')); return Array.isArray(x) ? x[0] : x; })()))),
     JSON.stringify(MON69.map(w => [w, CT.monitors[w].settle_from])));
   check('R31: and every one of them writes the whole split back on the row — the Rank Tracker and the Site Tracker used to store only the status and two figures, so the basis the settle computed was thrown away',
     MON69.every(w => ['status', 'settled_usd', 'ai_usd', 'dfs_usd', 'cost_mode', 'measured_usd', 'estimated_usd', 'cost_basis']
@@ -12561,7 +12565,7 @@ await guard('B-A10 — a failure inside an HTTP 200 is asked again once, counted
   // QUEUE (2026-11-11): + the free task_get collection rounds of keyword research's results-page queue (a poll like the crawl's; their fixed
   // task_get url is proved free by retry_lint.is_free_dfs and asserted in KIQ-1)
   check('B-A10: and what stays is only the shapes a gate would be wrong for — the free appendix/user_data balance probes, which fail open, and the polls (the crawl poll, the results-page queue rounds), which already re-ask in their own loop',
-    wfs.every(w => IN200[w].ungated.every(n => /^DFS Balance/.test(n) || n === 'Get Crawl Summary' || (w === 'SEO Agent - Keyword Intelligence' && /^Get SERP Tasks \(\d\)$/.test(n)))),
+    wfs.every(w => IN200[w].ungated.every(n => /^DFS Balance/.test(n) || n === 'Get Crawl Summary' || (w === 'SEO Agent - Keyword Intelligence' && /^Get SERP Tasks \(\d\)$/.test(n)) || (w === 'SEO Agent — Rank Tracker' && /^RP Get \(\d\)$/.test(n)))),   // RP E2 (2026-12-15): the Rank Tracker's clean-reading queue rounds, a poll like KI's
     JSON.stringify(wfs.flatMap(w => IN200[w].ungated.map(n => w + ' / ' + n))));
   check('B-A10: every call that scores, ranks or advises is gated now — the week\'s positions, the keyword check, the reach, the crawl, the link ledger and the AI panel among them',
     ['SERP Check', 'SERP Check (Site)', 'Run Assess Requests', 'Run Reach Requests', 'Candidate SERP', 'Start Crawl', 'Get Crawled Pages', 'Run BL Requests', 'Run Discovery', 'Run LB DFS', 'Ask LLMs', 'Site Authority']
@@ -19926,5 +19930,7 @@ await require('./scenarios_r3_p6')({ H, run, mock, store, guard, reset, begin })
 await require('./scenarios_r3_p3')({ H, run, mock, store, guard, reset, begin });   // R3P3-1..5 (backlinks upgrade round 3, package P3, item 1): internal links from backlinked pages (BLI), the snapshot's internal list, the publish check prefers backlinked pages (pin), wiring + main size
 await require('./scenarios_r3_fe')({ H, run, mock, store, guard, reset, begin });   // R3FE-1..8 (backlinks upgrade round 3, review fixes, engine): profile address safety + monthly recheck, published asset target, report gate vs every rival, registrable domains / footprints / 25% floor, Link Assets once a week, every source page skips its own links, gap lookup by host, clean count + prompt
 await require('./scenarios_rp_tracker')({ H, run, mock, store, guard, reset, begin });   // RPT-1..9 (rank protection, package E2): the Rank Tracker: retired / no-market rungs, off + shadow byte-identical, confirmed drops, holds (wait_rank, on only), RP clean readings (plan, queue rounds, parse on the r5 probe), wiring, reservation
+await require('./scenarios_rp_cadence')({ H, run, mock, store, guard, reset, begin });   // RPC-1..3 (rank protection E4 / E5, 2026-12-15): the Content Cadence hold on harness/rank_hold_cases.json (the app mirror runs the same file), its wiring, Site Admin rank_protect
+await require('./scenarios_rank_protect')({ H, run, mock, store, guard, reset, begin });   // RP1-RP9 (rank protection 2026-12-15, package E1): the rank state kit RST (_rank_state.js): fall lines, clean readings, Google's figure, states, episodes, decisions, diagnosis, choices, site-wide incident, freeze; production replays (ms 365 erp never a fall; a real fall slips in the 2nd weekly cycle)
 H.report();
 })();

@@ -83,6 +83,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import { scheduleState } from './delivery';
 import { annotatePublishNeeds } from './cms/service';
 import { CADENCE, simulateCadence, type CadenceWeek } from './cadence';
+import { rankHoldRowsFor } from './rankHold';
 import { profileNeedsYou } from './readiness';
 import { aiPanelNeedsYou } from '@seo/shared';
 import { backlinkFigures, openProspectCount } from '@seo/shared';   // TR28-G M29
@@ -769,6 +770,14 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
   // any other website reads nothing more and plans exactly as before
   // FX-C RC-10: read by key (this website's protect list and the kill switch), never the first 50 kind-'air' rows of every website
   const airCache = await airCacheRowsFor(monRows[0]?.ai_rank_mode, sid, (key) => n8nRows<AirCacheRow>('cache', { filters: [{ columnName: 'key', condition: 'eq', value: key }], max: 3 }));
+  // RANK PROTECTION (2026-12-15, C8): the website's switch row; only a website that is `on` reads its keyword states and the client's decisions
+  // (rankHold.ts), so the Pipeline's plan holds what the engine's will. Off and shadow plan exactly as before.
+  const rankProtect = await rankHoldRowsFor(sid, {
+    switchRows: () => n8nRows<Record<string, unknown>>('rankProtect', { filters: [{ columnName: 'key', condition: 'eq', value: `${sid}|_site` }], max: 3 }),
+    states: () => siteRows<Record<string, unknown>>('keywordState', d, { max: 2000 }),
+    decisions: () => siteRows<Record<string, unknown>>('rankDecisions', d, { max: 2000 }),
+    kill: () => n8nRows<Record<string, unknown>>('cache', { filters: [{ columnName: 'key', condition: 'eq', value: 'rp:kill' }], max: 3 }),
+  });
   // CR17-I (F7): the month's credits used from the one usage computation (services/billing.ts creditUsage), the figure the Credits page shows
   const used = await creditUsage(db, org.id, { from: monthStartUtc() }).catch(() => null);
   const creditsUsed = used ? used.total : 0;
@@ -991,6 +1000,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       aiRankMode: monRows[0]?.ai_rank_mode,
       aiRankReserve: monRows[0]?.ai_rank_reserve,
       aiRankCache: airCache,
+      ...(rankProtect ? { rankProtect } : {}),
       estPageUsd: estimateRunCost('keyword', { receiveContent: true, receiveReport: true }, costTable?.calibration ?? null),
       readiness,
     },

@@ -65,6 +65,7 @@ export * from './billing';   // credits: what customers see and pay (app/docs/CR
 export * from './autopilot'; // one breakdown of a website's schedules, for the settings card, the forecast and the reserve
 export * from './credit-forecast';   // CR17-I (2026-11-17, M2): the credit forecast from the ledger, two runways, cost per outcome
 export * from './tracked-keywords';   // CR17-I (2026-11-17, F8): what "tracked keywords" means, one definition for every screen
+export * from './rank-move';   // RANK PROTECTION C1.3 (2026-12-15): a drop counts only when two readings confirm it
 export * from './cycle-clock'; // the per-website cycle's clock (v5/code/_cycle.js mirrored): due times, monthly cycles, previews
 export * from './ladder-rules';   // LADDER PACKAGE (2026-11-09): the engine's ladder rules (v5/code/_ladder_rules.js), generated: market lock, rung reasons, stuck rungs
 export * from './site-pages';   // CR23 (2026-11-23): the engine's page action and site pages (v5/code/_site_pages.js), generated
@@ -105,3 +106,4 @@ export * from './bl-internal';   // R3-P3 (backlinks spec item 1): internal link
 export * from './lost-links';   // R3-P1 (backlinks round 3, 2026-12-11, item 2): a reason and one action per Lost row; one "Redirects to add" list (reclaim + Wayback)
 export * from './link-assets';   // R3-P6 (backlinks round 3, items 6 and 8): the monthly data report and the free tool plan, reviewed and approved in Link building
 export * from './rank-protect';
+export * from './rank-state';   // rank protection (2026-12-15): the engine's states of a protected search (v5/code/_rank_state.js), generated

@@ -878,6 +878,14 @@ the customer's error sentence (see "Credits"). Signed-JSON body (Slack and Teams
             "report": { "id": "…", "title": "…", "stage": "rank_tracker", "url": "https://app…/o/…/reports/…" } } }
 ```
 
+`rank.changed` fires on **confirmed** moves (rank protection C1.3, 2026-12-15; this changes what every customer's endpoint receives): `gains`
+are every move up of five places or more, as before; `drops` are only the keywords the engine lists in the callback's `confirmed_drops`
+(two readings in a row, on different days, both past the fall line of the reading before them; a reading that could not be read, one
+whose results page held Google redirect links, and a fall while the whole results page changed are not drops). Until the engine sends
+`confirmed_drops`, the callback's `own_drops` (falls larger than the results page's own churn) are used, and only a callback with neither
+list falls back to every fall of five places or more. A confirmed drop is sent even when this week's step is under five places (its
+`delta` is this week's). The app's screens use the same rule on the stored readings (`shared/src/rank-move.ts` `confirmedDropOf`).
+
 Headers: `X-Alaventra-Event`, `X-Alaventra-Delivery` (stable across retries — de-duplicate on it), `X-Alaventra-Timestamp` (ms) and, for
 signed JSON, `X-Alaventra-Signature: sha256=<hex HMAC-SHA256 of "<timestamp>.<raw body>" with the endpoint's secret>` — the scheme
 report delivery uses. Verify it, and refuse a timestamp older than 5 minutes:
