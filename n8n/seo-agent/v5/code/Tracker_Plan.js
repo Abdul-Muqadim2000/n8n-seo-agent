@@ -90,6 +90,13 @@ const fitCtxFor = (domain, pages) => {
 const byLadder = new Map();
 for (const r of rows) { if (!byLadder.has(r.ladder_id)) byLadder.set(r.ladder_id, []); byLadder.get(r.ladder_id).push(r); }
 const checks = []; const skipped = []; const setAside = []; const pausedLadders = [];
+// RP C1.1 (rank protection, 2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C1.1; every site, no switch): a rung whose status is one of the
+// four untracked statuses (the list UNTRACKED_RUNG_STATUSES of Site_Plan.js and Tracker_Report.js) is never bought a check: it is listed in
+// `retired_pages`, carried on the check items (items pair with Parse Positions by index, so it is never an item). A rung with no usable
+// location_code cannot be checked in any market: it is refused the way the watched keywords already are (`no_market_pages`, a line in the
+// report, one ops alert per ladder written by No Market Alert Rows).
+const RETIRED_STATUSES = ['set_aside', 'stopped', 'merged', 'archived'];
+const retired = []; const noMarket = [];
 // KW-SERP (2026-10-21): the AI Overview is loaded too (the one request shape every path uses; it costs no more: depth 30 measured $0.006
 // with and without it), so the tracker's 50-deep desktop reading can serve every shallower path the same day (v5/code/_serp_cache.js)
 const serpBody = (p, device) => [{ keyword: p.keyword, location_code: Number(p.location_code), language_code: p.language_code || 'en', depth: 50, load_async_ai_overview: true,
@@ -123,11 +130,17 @@ for (const [id, pages] of byLadder) {
     const realPage = p.status === 'published' || p.page_exists === true || p.page_exists === 'true';
     if (headAside && Number(p.rung) === 4 && String(p.status || '') === 'set_aside') continue;   // R87: a head already set aside is not bought again
     if (headAside && Number(p.rung) !== 4 && !realPage) { headAside.held.push(p.keyword); continue; }   // R87: paused, so nothing is bought for a page that is not live
+    if (RETIRED_STATUSES.includes(String(p.status || '').toLowerCase())) {   // RP C1.1: never a check; R87's two lines above keep their own rule
+      retired.push({ ladder_id: id, domain: p.domain, head_keyword: p.head_keyword, rung: Number(p.rung) || 0, page_no: Number(p.page_no) || 0, keyword: p.keyword,
+        target_url: p.target_url || '', status: String(p.status || '').toLowerCase(), status_note: String(p.status_note || '').slice(0, 200) }); continue; }
     const fit = fitStored(p, { ...fitCtx, serp: RS.serpHosts(storedRead(p.domain, p.keyword), 10) });
     if (fit.flagged) setAside.push({ ladder_id: id, domain: p.domain, head_keyword: p.head_keyword, rung: Number(p.rung) || 0, page_no: Number(p.page_no) || 0, keyword: p.keyword,
       target_url: p.target_url || '', status: p.status || '', reason: fit.reason, detail: fit.detail, note: fit.note, written: !!fit.live, dropped: !fit.ok });
     if (!fit.ok) continue;
     if (won && !live) continue;   // won ladder, monthly check: the main keyword and the published pages only
+    if (!(Number(p.location_code) > 0)) {   // RP C1.1: no market stored, so no country-level check can be bought (as the watched keywords, below)
+      noMarket.push({ ladder_id: id, domain: p.domain, head_keyword: p.head_keyword, rung: Number(p.rung) || 0, page_no: Number(p.page_no) || 0, keyword: p.keyword,
+        target_url: p.target_url || '', status: p.status || '', reason: 'no market (country) is stored for this ladder page, so its position cannot be checked - plan the ladder again with its country' }); continue; }
     // SERP-GOTO (2026-11-08, review L4 / H2): a reading stored while Google's redirect links were read as the site is no reading at all, and
     // a -1 that only means "a hidden result might be yours" (snapshot `mo`) is, for an unpublished rung, as good as "not in the top 50":
     // it is deferred like a 0, so the rule costs no extra weekly checks. `prev_unread` = how many readings in a row ended that way.
@@ -250,6 +263,6 @@ if (!all.length) {
   const reason = sitePaused ? one.domain + ' is paused, so its weekly cycle checks no position until it is resumed'
     : (one && !byLadder.size && !watchSites.length) ? 'no keyword ladder and no keyword list for ' + (one.domain || one.site_id) + ', so there is no position to check'
     : (one ? 'every keyword of ' + (one.domain || one.site_id) + ' was checked recently enough, set aside or deferred' : '');
-  return [{ json: { nothing_to_do: true, ladders: byLadder.size, skipped, deferred, set_aside: setAside, paused_ladders: pausedLadders, watch, scope, cycle, on_demand, domain: one ? one.domain : '', ...(reason ? { reason } : {}) } }];
+  return [{ json: { nothing_to_do: true, ladders: byLadder.size, skipped, deferred, set_aside: setAside, paused_ladders: pausedLadders, retired_pages: retired, no_market_pages: noMarket, watch, scope, cycle, on_demand, domain: one ? one.domain : '', ...(reason ? { reason } : {}) } }];
 }
-return all.map(c => ({ json: { ...c, skipped_ladders: skipped, deferred_pages: deferred, set_aside_pages: setAside, paused_ladders: pausedLadders, watch, scope, cycle, on_demand } }));
+return all.map(c => ({ json: { ...c, skipped_ladders: skipped, deferred_pages: deferred, set_aside_pages: setAside, paused_ladders: pausedLadders, retired_pages: retired, no_market_pages: noMarket, watch, scope, cycle, on_demand } }));

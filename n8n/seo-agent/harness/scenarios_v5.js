@@ -19925,5 +19925,6 @@ await require('./scenarios_r3_p2')({ H, run, mock, store, guard, reset, begin })
 await require('./scenarios_r3_p6')({ H, run, mock, store, guard, reset, begin });   // R3P6-1..5 (backlinks upgrade round 3, package P6): link assets: the monthly data report from the site's own data (item 6), the free tool plan (item 8)
 await require('./scenarios_r3_p3')({ H, run, mock, store, guard, reset, begin });   // R3P3-1..5 (backlinks upgrade round 3, package P3, item 1): internal links from backlinked pages (BLI), the snapshot's internal list, the publish check prefers backlinked pages (pin), wiring + main size
 await require('./scenarios_r3_fe')({ H, run, mock, store, guard, reset, begin });   // R3FE-1..8 (backlinks upgrade round 3, review fixes, engine): profile address safety + monthly recheck, published asset target, report gate vs every rival, registrable domains / footprints / 25% floor, Link Assets once a week, every source page skips its own links, gap lookup by host, clean count + prompt
+await require('./scenarios_rp_tracker')({ H, run, mock, store, guard, reset, begin });   // RPT-1..9 (rank protection, package E2): the Rank Tracker: retired / no-market rungs, off + shadow byte-identical, confirmed drops, holds (wait_rank, on only), RP clean readings (plan, queue rounds, parse on the r5 probe), wiring, reservation
 H.report();
 })();

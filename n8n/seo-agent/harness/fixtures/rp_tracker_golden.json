@@ -1,0 +1,31 @@
+{
+ "base": {
+  "items": 3,
+  "report": "d6735604a5c05529fbf82591e52bce2b3af1136f391380073759867922df44ff",
+  "callbacks": [
+   "997692791c920034e303feaa14a46f81a449048502ac6bd1863197db65791d29",
+   "404bf646a2aa763374e5a19e1a5ae8d84544203deb48bfa8b5d5a298a2d7836a",
+   "80f23bcfaa59bd9ed60c732246bc5a5aab5394be1205605f908893a71642b5f1"
+  ],
+  "next": [
+   "improve_top",
+   "publish_top",
+   "hold"
+  ]
+ },
+ "drop": {
+  "items": 3,
+  "report": "515a4d01c91a69376f02dbf4e749c54fc8b6fede4b4ce831aef89c3b271279de",
+  "callbacks": [
+   "08bc17c46ba0cced436aa886ec758955e9111213c97968278aed0b81b6da3734",
+   "404bf646a2aa763374e5a19e1a5ae8d84544203deb48bfa8b5d5a298a2d7836a",
+   "05ab298b9fda395698db80afe42b51822d8caa59bec18c145fc3f3a12b2b7d1c"
+  ],
+  "next": [
+   "improve_top",
+   "publish_top",
+   "hold"
+  ]
+ },
+ "_about": "Base build (rp/e2 before package E2, a68a5a9a): sha256 of the Tracker Report output and of each POST Progress body on fixtures_fl_785 with the clock frozen at 2026-10-17T16:45:21.110Z. Written by RP_GOLDEN=1 node scenarios_rp_tracker.js; never regenerate after E2."
+}

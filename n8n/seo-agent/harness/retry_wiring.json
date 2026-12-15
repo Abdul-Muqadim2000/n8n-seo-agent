@@ -325,7 +325,13 @@
    "Any SERP Check Retries?",
    "Wait Before SERP Check Retry",
    "SERP Check (Retry)",
-   "SERP Check Answers"
+   "SERP Check Answers",
+   "RP Read Tasks",
+   "RP Read Tasks Retry Plan",
+   "Any RP Read Tasks Retries?",
+   "Wait Before RP Read Tasks Retry",
+   "RP Read Tasks (Retry)",
+   "RP Read Tasks Answers"
   ],
   "SEO Agent \u2014 Site Tracker": [
    "Google Trends",
@@ -4292,6 +4298,83 @@
     "allowed": false,
     "maxTries": null,
     "name": "SERP Check (Retry)",
+    "onError": "continueRegularOutput",
+    "paid": true,
+    "per_item": true,
+    "retryOnFail": false,
+    "timeout": 90000,
+    "waitBetweenTries": null
+   },
+   {
+    "allowed": false,
+    "maxTries": null,
+    "name": "RP Read Tasks",
+    "onError": "continueRegularOutput",
+    "paid": true,
+    "per_item": true,
+    "retryOnFail": false,
+    "timeout": 90000,
+    "waitBetweenTries": null
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (1)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (2)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (3)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (4)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (5)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": null,
+    "name": "RP Read Tasks (Retry)",
     "onError": "continueRegularOutput",
     "paid": true,
     "per_item": true,

@@ -23,6 +23,8 @@ _rd0 = lambda p: open(os.path.join(V5, p), encoding='utf-8').read()
 # G6: _serp_obs.js carries the observation rules a results-page reading must be worded with, _rank_serp.js reads the page itself)
 from ladder_common import PAGE_WATCH_TABLE   # build section 194 (F10): the watch's moves, read by the Rank Tracker report
 from ladder_common import INDEX_PAGES_TABLE   # CR26 (section 207): Google's state of each page, read by the settle rule (SP.settle)
+from ladder_common import (RANK_PROTECT_TABLE, READINGS_TABLE, READINGS_COLS, KEYWORD_STATE_TABLE, OPS_ALERTS_TABLE, OPS_ALERTS_COLS,   # rank protection (E2)
+                           dt_get_all_where_params, dt_upsert_params)
 import seo_events   # 2026-10-13 (G12 / G29): the dated event registry and the lineage / annotation / change-test kits
 rd = lambda p: (seo_events.inline(_rd0(p)).replace('/*__ANCHOR__*/', _rd0('code/_anchor.js').rstrip('\n'))
                 .replace('/*__SITE_MODEL__*/', _rd0('code/_site_model.js').rstrip('\n'))
@@ -33,7 +35,10 @@ rd = lambda p: (seo_events.inline(_rd0(p)).replace('/*__ANCHOR__*/', _rd0('code/
                 .replace('/*__MOVES__*/', _rd0('code/_moves.js').rstrip('\n'))   # build section 194 (client report 2026-11-17, F10): an address and its permanent move are one page
                 .replace('/*__LADDER_RULES__*/', _rd0('code/_ladder_rules.js').rstrip('\n')).replace('/*__SITE_PAGES__*/', _rd0('code/_site_pages.js').rstrip('\n'))   # CR23 (section 202): SP after LRU
                   # section 189 (S2-07): a "-2" copy is never the page to refresh (LRU.copyOf)
-                .replace('/*__SITE_TIME__*/', site_time_src()))   # 2026-10-19: the cycle run (ST.cycleOf) for the Rank Tracker's one-site input
+                .replace('/*__SITE_TIME__*/', site_time_src())   # 2026-10-19: the cycle run (ST.cycleOf) for the Rank Tracker's one-site input
+                # rank protection (package E2, 2026-12-15): RST (never edited here) and the Rank Tracker's own RP kit after it; SU alone for RP Read Parse
+                .replace('/*__RANK_STATE__*/', _rd0('code/_rank_state.js').rstrip('\n').replace('/*__RANK_STATE__*/', 'the RANK_STATE marker')).replace('/*__RP_TRACKER__*/', _rd0('code/_rp_tracker.js').rstrip('\n'))
+                .replace('/*__SERP_URL__*/', _rd0('code/_serp_url.js').rstrip('\n')))
 NS = uuid.UUID('5e0a9e1e-2a1f-4c0b-9d8e-0000a9e0c0de')
 nid = lambda name: str(uuid.uuid5(NS, 'extras:' + name))
 MAIN_WF = json.load(open(os.path.join(OUT, 'SEO_Agent_v4.json')))[0]
@@ -153,6 +158,16 @@ N.append(node('Load Page Watch (Tracker)', DT_TYPE, DT_VERSION, dt_get_all_param
 # crawl, impressions, internal links in, improved_at), so the report gives a page we published or improved recently time to settle (SP.settle)
 # and says why; no row (a website without Index coverage) = the 28-day floor alone. The table is Index coverage's: no Ensure node here.
 N.append(node('Load Index Pages (Tracker)', DT_TYPE, DT_VERSION, dt_get_all_params(INDEX_PAGES_TABLE), [1120, 1240], alwaysOutputData=True, executeOnce=True, onError='continueRegularOutput'))
+# rank protection (package E2, 2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C2 / C1.2): the switch (seo_rank_protect, every row: a few per
+# site), the kill switch (seo_cache rp:kill; unread = killed) and the RP state of each search of the site the start names (seo_keyword_state,
+# written by the Site Tracker). Read only; the tables are other packages' (G3), so no Ensure here: an unread table is off / killed / no hold.
+RP_SITE_SCOPE = ("={{ ((t) => String(t.site_id || '').trim() || (String(t.domain || '').trim() ? 'site_' + String(t.domain).toLowerCase().trim()"
+                 ".replace(/^https?:\\/\\//, '').replace(/^www\\./, '').replace(/[\\/?#].*$/, '').replace(/[^a-z0-9]+/g, '-') : '%'))"
+                 "(Object.assign({}, $('Manual Run').first().json || {}, ($('Manual Run').first().json || {}).body || {})) }}")
+RP_SITE_EQ = ('site_id', "={{ (" + RP_SITE_SCOPE[4:-3] + ") === '%' ? 'like' : 'eq' }}", RP_SITE_SCOPE)   # n8n's `like` is CONTAINS: one named site is `eq`
+N.append(node('Load Rank Protect (Tracker)', DT_TYPE, DT_VERSION, dt_get_all_params(RANK_PROTECT_TABLE), [1230, 1100], alwaysOutputData=True, executeOnce=True, onError='continueRegularOutput'))
+N.append(node('Load RP Kill (Tracker)', DT_TYPE, DT_VERSION, dt_get_where_params(CACHE_TABLE, 'key', 'eq', 'rp:kill'), [1340, 1100], alwaysOutputData=True, executeOnce=True, onError='continueRegularOutput'))
+N.append(node('Load Keyword State (Tracker)', DT_TYPE, DT_VERSION, dt_get_all_where_params(KEYWORD_STATE_TABLE, [RP_SITE_EQ]), [1450, 1100], alwaysOutputData=True, executeOnce=True, onError='continueRegularOutput'))
 N.append(code('Tracker Plan', rd('code/Tracker_Plan.js'), [1120, 100]))
 N.append(iff('Any Checks?', '{{ !$json.nothing_to_do }}', [1340, 100]))
 N.append(node('SERP Check', 'n8n-nodes-base.httpRequest', 4.5, DFS_HTTP, [1560, 0], credentials=DFS, onError='continueRegularOutput', **retry_lint.RETRY))
@@ -169,7 +184,7 @@ N.append(iff('Has Report?', '{{ !$json.nothing_to_do }}', [2440, 0]))
 N.append(iff('Has Email (Tracker)?', '{{ !!$json.email }}', [2660, -100]))
 N.append(node('Send Progress Email', 'n8n-nodes-base.emailSend', 2.1, {'fromEmail': SENDER, 'toEmail': '={{ $json.email }}', 'subject': '={{ $json.subject }}', 'emailFormat': 'html', 'html': '={{ $json.html }}', 'options': {'appendAttribution': False}}, [2880, -100], credentials=SMTP, onError='continueRegularOutput'))
 N.append(iff('Has Callback (Tracker)?', '{{ !!$json.callback_url }}', [2660, 120]))
-N.append(node('POST Progress', 'n8n-nodes-base.httpRequest', 4.5, {'method': 'POST', 'url': '={{ $json.callback_url }}', 'sendBody': True, 'specifyBody': 'json', 'jsonBody': "={{ JSON.stringify({ status: 'progress', stage: 'rank_tracker', request_id: $json.request_id || null, ladder_id: $json.ladder_id, domain: $json.domain, watchlist: !!$json.watchlist, site_id: $json.site_id || null, not_checked: $json.not_checked || [], set_aside: $json.set_aside || [], head_keyword: $json.head_keyword, checked_at: $json.checked_at, positions: $json.positions, rungs: $json.rungs, gains: $json.gains, drops: $json.drops, serp_summary: $json.serp_summary, moves: $json.moves || [], move_summary: $json.move_summary || null, own_gains: $json.own_gains || [], own_drops: $json.own_drops || [], moved_with_page: $json.moved_with_page || [], not_compared_moves: $json.not_compared_moves || [], next_step: $json.next_step, links_to_add: $json.links_to_add || [], api_body: $json.api_body, done: $json.done, won: !!$json.won, stuck: !!$json.stuck, run_ledger: $json.run_ledger || null, ...($json.trigger === 'cycle' ? { trigger: 'cycle', cycle_key: $json.cycle_key || null, cycle_date: $json.cycle_date || null, cycle_week: $json.cycle_week || null } : {}) }) }}", 'options': {'timeout': 20000}}, [2880, 120], onError='continueRegularOutput'))
+N.append(node('POST Progress', 'n8n-nodes-base.httpRequest', 4.5, {'method': 'POST', 'url': '={{ $json.callback_url }}', 'sendBody': True, 'specifyBody': 'json', 'jsonBody': "={{ JSON.stringify({ status: 'progress', stage: 'rank_tracker', request_id: $json.request_id || null, ladder_id: $json.ladder_id, domain: $json.domain, watchlist: !!$json.watchlist, site_id: $json.site_id || null, not_checked: $json.not_checked || [], set_aside: $json.set_aside || [], head_keyword: $json.head_keyword, checked_at: $json.checked_at, positions: $json.positions, rungs: $json.rungs, gains: $json.gains, drops: $json.drops, confirmed_drops: $json.confirmed_drops || [], serp_summary: $json.serp_summary, moves: $json.moves || [], move_summary: $json.move_summary || null, own_gains: $json.own_gains || [], own_drops: $json.own_drops || [], moved_with_page: $json.moved_with_page || [], not_compared_moves: $json.not_compared_moves || [], next_step: $json.next_step, links_to_add: $json.links_to_add || [], api_body: $json.api_body, done: $json.done, won: !!$json.won, stuck: !!$json.stuck, run_ledger: $json.run_ledger || null, ...($json.trigger === 'cycle' ? { trigger: 'cycle', cycle_key: $json.cycle_key || null, cycle_date: $json.cycle_date || null, cycle_week: $json.cycle_week || null } : {}) }) }}", 'options': {'timeout': 20000}}, [2880, 120], onError='continueRegularOutput'))
 N.append(node('Nothing To Track', 'n8n-nodes-base.noOp', 1, {}, [1560, 260]))
 N.append(sticky('Note', f"""## SEO Agent — Rank Tracker
 Runs **once a week in each website's own cycle** (job 3; *Manual Run* `{{ trigger: 'cycle', domain, site_id, cycle_key, job, monthly, scheduled_for, request_id }}`: that website's ladders and keywords only, a paused website honoured) and on demand through *Manual Run* (`{{ domain | site_id }}`: that website only; with neither, every ladder). Reads every ladder from the Data Table `{LADDER_TABLE}` (written by the ladder mode of SEO Agent v4; both tables are created on first use), checks the Google top 50 for each page's primary keyword and the head term (DataForSEO SERP live, about $0.015 per keyword; a 9-page ladder costs about $0.60 per month), appends `{HISTORY_TABLE}`, and sends one progress e-mail / callback per ladder: positions vs the previous check, rungs in the top 10 / top 3, drops of 5+ positions, and the **recommended next rung** with a form link and a ready-to-send API body (recommend-only mode).
@@ -185,7 +200,7 @@ for a, b in [('Manual Run', 'Ensure Ladder Table'), ('Ensure Ladder Table', 'Ens
                  ('Load Pages (Tracker)', 'Ensure Sites Table (Tracker)'), ('Ensure Sites Table (Tracker)', 'Load Sites (Tracker)'),
                  ('Load Sites (Tracker)', 'Ensure Query Table (Tracker)'), ('Ensure Query Table (Tracker)', 'Load Query History (Tracker)'),   # B6-14
                  ('Load Query History (Tracker)', 'Ensure Monitors Table (Tracker)'), ('Ensure Monitors Table (Tracker)', 'Load Monitors (Tracker)'),
-                 ('Load Monitors (Tracker)', 'Load AI Brands (Tracker)'), ('Load AI Brands (Tracker)', 'Ensure Ladder Settings Table (Tracker)'), ('Ensure Ladder Settings Table (Tracker)', 'Load Page Watch (Tracker)'), ('Load Page Watch (Tracker)', 'Load Index Pages (Tracker)'), ('Load Index Pages (Tracker)', 'Load Ladder Settings (Tracker)'), ('Load Ladder Settings (Tracker)', 'Tracker Plan'), ('Tracker Plan', 'Any Checks?'),
+                 ('Load Monitors (Tracker)', 'Load AI Brands (Tracker)'), ('Load AI Brands (Tracker)', 'Ensure Ladder Settings Table (Tracker)'), ('Ensure Ladder Settings Table (Tracker)', 'Load Rank Protect (Tracker)'), ('Load Rank Protect (Tracker)', 'Load RP Kill (Tracker)'), ('Load RP Kill (Tracker)', 'Load Keyword State (Tracker)'), ('Load Keyword State (Tracker)', 'Load Page Watch (Tracker)'), ('Load Page Watch (Tracker)', 'Load Index Pages (Tracker)'), ('Load Index Pages (Tracker)', 'Load Ladder Settings (Tracker)'), ('Load Ladder Settings (Tracker)', 'Tracker Plan'), ('Tracker Plan', 'Any Checks?'),
                  ('Tracker Report', 'Tracker Ladder Marks'), ('Tracker Ladder Marks', 'Any Tracker Marks?'), ('SERP Check', 'Parse Positions'), ('Parse Positions', 'Save History'), ('Save History', 'Tracker Report'), ('Tracker Report', 'Has Report?')]:
     link(C, a, b)
 link(C, 'Any Checks?', 'SERP Check', 0); link(C, 'Any Checks?', 'Nothing To Track', 1)
@@ -200,7 +215,7 @@ for _n in ('Parse Positions', 'Tracker Report'):
     assert 'const aioObserved' in _tracker_nodes[_n], _n + ': the observation rules (_serp_obs.js) are not inlined'
 assert 'const SM = (() => {' in _tracker_nodes['Tracker Plan'], 'Tracker Plan: the site model kit is not inlined (needed for the competitor list)'
 assert _tracker_nodes['Tracker Report'].count('const MV = (() => {') == 1 and 'MV.samePage(ru' in _tracker_nodes['Tracker Report'], 'section 194: the Rank Tracker report does not treat a page and its permanent move as one page'
-assert not any(m in src for src in _tracker_nodes.values() for m in ('/*__MOVES__*/', '/*__RANK_SERP__*/', '/*__SERP_OBS__*/', '/*__SITE_MODEL__*/', '/*__ANCHOR__*/', '/*__REPLAN__*/', '/*__FIT_GATE__*/')), 'kit placeholder left in the Rank Tracker'
+assert not any(m in src for src in _tracker_nodes.values() for m in ('/*__MOVES__*/', '/*__RANK_SERP__*/', '/*__SERP_OBS__*/', '/*__SITE_MODEL__*/', '/*__ANCHOR__*/', '/*__REPLAN__*/', '/*__FIT_GATE__*/', '/*__RANK_STATE__*/', '/*__RP_TRACKER__*/', '/*__SERP_URL__*/')), 'kit placeholder left in the Rank Tracker'
 # G32 (2026-10-13, FIX_PLAN): the stuck ladder's re-plan proposal, and the proof that it only proposes
 assert 'const RP = (() => {' in _tracker_nodes['Tracker Report'], 'Tracker Report: the re-plan kit (_replan.js) is not inlined'
 assert 'RP.propose(' in _tracker_nodes['Tracker Report'] and 'RP.block(replan)' in _tracker_nodes['Tracker Report'], 'Tracker Report: the re-plan proposal is not built or not shown'
@@ -229,6 +244,24 @@ _lrr, _lrs = monitor_ledger_js(V5, 'rank_tracker', 'Tracker Plan', 'Run Ledger R
 # the reservation counts CHECKS, not sites, so its own sentence has to say so (INVARIANTS rule 1: a figure carries its basis)
 _lrr = _lrr.replace("' site(s) x the per-site figure), DataForSEO $'", "' keyword check(s) x the measured per-check price), DataForSEO $'")
 assert 'keyword check(s) x the measured per-check price' in _lrr, 'B6-7: the Rank Tracker ledger row still calls its checks sites'
+# rank protection (package E2, C3.1): the reservation adds read_cap x the price of one clean reading for every site in the run's scope that may pay
+# (shadow / on, not killed: RPT.reserve), and says so; a run with no such site reserves exactly what it did before
+_rp_dfs = "const dfs = +paid.reduce((s, r) => s + (own(r, 'est_dfs_usd') ? n0(r.est_dfs_usd) : (full(r) ? n0(EST.dfs_full) : n0(EST.dfs))), 0).toFixed(4);"
+assert _lrr.count(_rp_dfs) == 1, 'E2: the Rank Tracker reservation no longer computes its DataForSEO figure where it did'
+_lrr = _lrr.replace(_rp_dfs, _rp_dfs.replace('const dfs = ', 'const dfs0 = ') + "\n"
+    + _rd0('code/_rank_state.js').rstrip('\n').replace('/*__RANK_STATE__*/', 'the RANK_STATE marker') + "\n" + _rd0('code/_rp_tracker.js').rstrip('\n') + "\n"
+    "// rank protection (C3.1): the clean readings this run may buy, reserved at read_cap x RPT.CONFIG.price_per_read per site that may pay\n"
+    "const __rp = (() => { const __a = (n) => { try { return $(n).all().map(i => i.json || {}); } catch (e) { return null; } };\n"
+    "  return RPT.reserve(__a('Load Rank Protect (Tracker)'), __a('Load RP Kill (Tracker)'), ((__a(PLAN) || [])[0] || {}).scope || {}); })();\n"
+    "const dfs = +(dfs0 + __rp.usd).toFixed(4);", 1)
+_rp_basis = "    ) + (freeRows ? '; ' + freeRows + ' free-only site(s) reserve nothing (no paid API, no model call)' : ''),"
+assert _lrr.count(_rp_basis) == 1, 'E2: the Rank Tracker reservation no longer ends its basis where it did'
+_lrr = _lrr.replace(_rp_basis, _rp_basis[:-1] + " + (__rp.usd > 0 ? '; includes $' + __rp.usd.toFixed(4) + ' for up to ' + __rp.reads + ' clean readings (rank protection: ' + __rp.sites + ' site(s), read cap x $' + RPT.CONFIG.price_per_read + ' each; paid answers: RP Read Tasks Answers)' : ''),", 1)
+# the settle reads the clean readings' measured cost too (RP Read Tasks Answers: the gate's __dfs, each task once by its id). MEASURED itself stays
+# 'Tracker Report' (build_v4.py B6-7 pins it); the list of measured nodes gains the paid answers.
+_rp_mn = "const MEASURED_NODES = MEASURED.replace(/^!/, '').split('|').map(s => s.trim()).filter(Boolean);"
+assert _lrs.count(_rp_mn) == 1, 'E2: the Rank Tracker settle no longer lists its measured nodes where it did'
+_lrs = _lrs.replace(_rp_mn, _rp_mn[:-1] + ".concat(['RP Read Tasks Answers']);   // rank protection (E2, C3.1): the clean readings' paid answers", 1)
 N.append(node('Ensure Run Ledger (Tracker)', DT_TYPE, DT_VERSION, dt_create_params(RUN_LEDGER_TABLE, RUN_LEDGER_COLS), [1230, 480], onError='continueRegularOutput', executeOnce=True))
 N.append(node('Run Ledger Row (Tracker)', 'n8n-nodes-base.code', 2, {'jsCode': _lrr}, [1450, 480], executeOnce=True))
 N.append(node('Reserve Run Ledger (Tracker)', DT_TYPE, DT_VERSION, dt_insert_params(RUN_LEDGER_TABLE, RUN_LEDGER_COLS), [1670, 480], onError='continueRegularOutput', alwaysOutputData=True, executeOnce=True))
@@ -242,11 +275,12 @@ N.append(node('Settle Run Ledger (Tracker)', DT_TYPE, DT_VERSION, dt_update_para
      'cost_basis': '={{ $json.cost_basis }}'}),
     [1670, 640], onError='continueRegularOutput', alwaysOutputData=True, executeOnce=True))
 for a, b in [('Tracker Plan', 'Ensure Run Ledger (Tracker)'), ('Ensure Run Ledger (Tracker)', 'Run Ledger Row (Tracker)'), ('Run Ledger Row (Tracker)', 'Reserve Run Ledger (Tracker)'),
-             ('Tracker Report', 'Ledger Settle (Tracker)'), ('Ledger Settle (Tracker)', 'Settle Run Ledger (Tracker)')]:
+             ('Ledger Settle (Tracker)', 'Settle Run Ledger (Tracker)')]:   # E2: Tracker Report reaches the settle through the RP chain (below)
     link(C, a, b)
 LEDGER_WIRING['SEO Agent — Rank Tracker'] = {'mode': 'rank_tracker', 'plan': 'Tracker Plan', 'reserve': 'Run Ledger Row (Tracker)',
                                              'settle': 'Settle Run Ledger (Tracker)', 'settle_from': ['Tracker Report'], 'measured': 'Tracker Report', 'est': LEDGER_EST['rank_tracker'],
-                                             'resume': 'After Run Ledger (Tracker)'}   # R17 (2026-10-14): hands Tracker Plan's items back
+                                             'resume': 'After Run Ledger (Tracker)',   # R17 (2026-10-14): hands Tracker Plan's items back
+                                             'measured_extra': ['RP Read Tasks Answers']}   # E2 (C3.1): the clean readings' paid answers, read by the settle too
 # ---- B-A10 (2026-10-15, INVARIANTS rule 3): the week's rank checks go through the in-200 retry gate ----
 # The reading side was already honest (RS.read counts a task error inside a 200 as failed, position -1 is "check again" and never
 # "does not rank") — what was missing was the second attempt. A week's position, the trend it feeds and the "won" rule all rest on
@@ -340,6 +374,84 @@ assert _tr_sc['parameters']['jsCode'].count(_old_sc) == 1, 'KW-SERP: the Rank Tr
 _tr_sc['parameters']['jsCode'] = _tr_sc['parameters']['jsCode'].replace(_old_sc,
     "const checkEvidence = (() => { try { return $('SERP With Cache (Tracker)').first().json.__dfs || null; } catch (e) { try { return $('SERP Check Answers').first().json.__dfs || null; } catch (e2) { return null; } } })();   // KW-SERP: the checks read earlier today count as read, at no cost")
 assert "load_async_ai_overview: true" in next(n for n in _wf_tracker['nodes'] if n['name'] == 'Tracker Plan')['parameters']['jsCode'], 'KW-SERP: the tracker does not ask the shared request shape'
+# ---- rank protection (package E2, 2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C1.1 / C3): after the existing chain ----
+# The weekly live reading and its report are unchanged. Both ends of the run (Tracker Report, Nothing To Track) go through:
+#   (C1.1, every site) Load No Market Alerts -> No Market Alert Rows -> No Market Alert? -> Save No Market Alert (one ops alert per ladder whose
+#   rungs have no market, read before it is saved so a sent alert is never re-armed);
+#   (C3, RP shadow / on only) Ensure RP Readings Table -> Load RP Readings -> RP Read Plan -> Any RP Reads? -> RP Read Tasks (task_post, normal
+#   priority, one task per item; in-200 gate, retry_empty off, no node retry) -> RP Read Collect -> Any RP Tasks? -> RP Wait / Get / Check /
+#   Pending? (n) for n = 1..5 (the free task_get, a minute apart: KI's queue rounds) -> RP Read Parse -> Any RP Rows? -> Save RP Readings
+#   -> the settle. Never through _serp_cache.js; nothing is written to seo_rank_history.
+import ladder_common as _lc_rp
+RP_ROUNDS, RP_WAIT = 5, 60   # = RPT.CONFIG.rounds / round_wait_s (asserted below); under n8n's 65-second in-memory limit
+_rpn = {n['name']: n for n in _wf_tracker['nodes']}
+_rpC = _wf_tracker['connections']
+assert not [t for l in (_rpC.get('Tracker Report') or {}).get('main', []) for t in l if t['node'] == 'Ledger Settle (Tracker)'], 'E2: Tracker Report still feeds the settle directly'
+assert not (_rpC.get('Nothing To Track') or {}).get('main'), 'E2: Nothing To Track already leads somewhere'
+def _rpadd(n): _wf_tracker['nodes'].append(n); _rpn[n['name']] = n
+_rpx, _rpy = 2440, 1500
+_rpadd(node('Load No Market Alerts (Tracker)', DT_TYPE, DT_VERSION, dt_get_all_where_params(OPS_ALERTS_TABLE, [('alert_key', 'like', 'rank-nomarket|')]), [_rpx, _rpy], alwaysOutputData=True, executeOnce=True, onError='continueRegularOutput'))
+_rpadd(code('No Market Alert Rows (Tracker)', _rd0('code/No_Market_Alert_Rows.js'), [_rpx + 220, _rpy], executeOnce=True, onError='continueRegularOutput'))
+_rpadd(iff('No Market Alert? (Tracker)', '{{ !$json.skip }}', [_rpx + 440, _rpy]))
+_rpadd(node('Save No Market Alert (Tracker)', DT_TYPE, DT_VERSION, dt_upsert_params(OPS_ALERTS_TABLE, OPS_ALERTS_COLS, 'alert_key'), [_rpx + 660, _rpy - 120], alwaysOutputData=True, onError='continueRegularOutput'))
+_rpadd(node('Ensure RP Readings Table (Tracker)', DT_TYPE, DT_VERSION, dt_create_params(READINGS_TABLE, READINGS_COLS), [_rpx + 880, _rpy], executeOnce=True, onError='continueRegularOutput', alwaysOutputData=True))
+_rpadd(node('Load RP Readings (Tracker)', DT_TYPE, DT_VERSION, dt_get_all_where_params(READINGS_TABLE, [RP_SITE_EQ,
+    ('checked_at', 'gte', '={{ new Date(Date.now() - 120 * 864e5).toISOString() }}')]), [_rpx + 1100, _rpy], alwaysOutputData=True, executeOnce=True, onError='continueRegularOutput'))
+_rpadd(code('RP Read Plan', rd('code/RP_Read_Plan.js'), [_rpx + 1320, _rpy], executeOnce=True))
+_rpadd(iff('Any RP Reads?', '{{ !$json.skip }}', [_rpx + 1540, _rpy]))
+_rpadd(node('RP Read Tasks', 'n8n-nodes-base.httpRequest', 4.5, {'method': 'POST', 'url': 'https://api.dataforseo.com/v3/serp/google/organic/task_post', 'authentication': 'genericCredentialType',
+    'genericAuthType': 'httpBasicAuth', 'sendBody': True, 'specifyBody': 'json', 'jsonBody': '={{ JSON.stringify($json.body) }}',
+    'options': {'batching': {'batch': {'batchSize': 1, 'batchInterval': 300}}, 'timeout': 90000}}, [_rpx + 1760, _rpy - 120], credentials=DFS, onError='continueRegularOutput'))
+_rpadd(code('RP Read Collect', rd('code/RP_Read_Collect.js'), [_rpx + 2200, _rpy - 120], executeOnce=True))
+_rpadd(iff('Any RP Tasks?', '{{ !$json.skip }}', [_rpx + 2420, _rpy - 120]))
+_rp_parse_src = rd('code/RP_Read_Parse.js').replace('__ROUNDS__', str(RP_ROUNDS))
+_rpadd(code('RP Read Parse', _rp_parse_src, [_rpx + 2640 + 880 * RP_ROUNDS, _rpy], executeOnce=True))
+_rpadd(iff('Any RP Rows?', '{{ !$json.skip }}', [_rpx + 2860 + 880 * RP_ROUNDS, _rpy]))
+_rpadd(node('Save RP Readings', DT_TYPE, DT_VERSION, dt_upsert_params(READINGS_TABLE, READINGS_COLS, 'key'), [_rpx + 3080 + 880 * RP_ROUNDS, _rpy - 120], alwaysOutputData=True, onError='continueRegularOutput'))
+for _a, _b in [('Tracker Report', 'Load No Market Alerts (Tracker)'), ('Nothing To Track', 'Load No Market Alerts (Tracker)'),
+               ('Load No Market Alerts (Tracker)', 'No Market Alert Rows (Tracker)'), ('No Market Alert Rows (Tracker)', 'No Market Alert? (Tracker)'),
+               ('Save No Market Alert (Tracker)', 'Ensure RP Readings Table (Tracker)'), ('Ensure RP Readings Table (Tracker)', 'Load RP Readings (Tracker)'),
+               ('Load RP Readings (Tracker)', 'RP Read Plan'), ('RP Read Plan', 'Any RP Reads?'), ('RP Read Tasks', 'RP Read Collect'),
+               ('RP Read Collect', 'Any RP Tasks?'), ('RP Read Parse', 'Any RP Rows?'), ('Save RP Readings', 'Ledger Settle (Tracker)')]:
+    link(_rpC, _a, _b)
+link(_rpC, 'No Market Alert? (Tracker)', 'Save No Market Alert (Tracker)', 0); link(_rpC, 'No Market Alert? (Tracker)', 'Ensure RP Readings Table (Tracker)', 1)
+link(_rpC, 'Any RP Reads?', 'RP Read Tasks', 0); link(_rpC, 'Any RP Reads?', 'Ledger Settle (Tracker)', 1)
+link(_rpC, 'Any RP Tasks?', 'RP Read Parse', 1)
+link(_rpC, 'Any RP Rows?', 'Save RP Readings', 0); link(_rpC, 'Any RP Rows?', 'Ledger Settle (Tracker)', 1)
+_rp_prev = ('Any RP Tasks?', 0)
+for _r in range(1, RP_ROUNDS + 1):
+    _cx = _rpx + 2640 + 880 * (_r - 1)
+    _w, _g, _k, _i = 'RP Wait (%d)' % _r, 'RP Get (%d)' % _r, 'RP Check (%d)' % _r, 'RP Pending? (%d)' % _r
+    _rpadd(node(_w, 'n8n-nodes-base.wait', 1.1, {'amount': RP_WAIT, 'unit': 'seconds'}, [_cx, _rpy - 240], webhookId=nid(_w + ':hook')))
+    # the free task_get (a task already paid for at task_post): node-level retry allowed, a fixed /task_get/ address so retry_lint sees it is free;
+    # the round loop is its in-200 retry (in200_baseline.json names each round with that reason)
+    _rpadd(node(_g, 'n8n-nodes-base.httpRequest', 4.5, {'method': 'GET', 'url': '=https://api.dataforseo.com/v3/serp/google/organic/task_get/advanced/{{ encodeURIComponent($json.task_id) }}',
+        'authentication': 'genericCredentialType', 'genericAuthType': 'httpBasicAuth', 'options': {'batching': {'batch': {'batchSize': 20, 'batchInterval': 100}}, 'timeout': 60000}},
+        [_cx + 220, _rpy - 240], credentials=DFS, onError='continueRegularOutput', **retry_lint.RETRY))
+    _rpadd(code(_k, rd('code/RP_Check.js').replace('__ROUND__', str(_r)).replace('__ROUNDS__', str(RP_ROUNDS)), [_cx + 440, _rpy - 240], executeOnce=True))
+    link(_rpC, _rp_prev[0], _w, _rp_prev[1]); link(_rpC, _w, _g); link(_rpC, _g, _k)
+    if _r < RP_ROUNDS:
+        _rpadd(iff(_i, '{{ !$json.skip }}', [_cx + 660, _rpy - 240])); link(_rpC, _k, _i); link(_rpC, _i, 'RP Read Parse', 1); _rp_prev = (_i, 0)
+    else:
+        link(_rpC, _k, 'RP Read Parse')
+assert retry_lint.is_free_dfs(_rpn['RP Get (1)']) and not retry_lint.is_free_dfs(_rpn['RP Read Tasks']), 'E2: the free task_get / the paid task_post are not told apart'
+_gt_rp = dfs_gate.splice(_wf_tracker, 'RP Read Tasks', V5, what='the clean readings of the protected searches (normal-priority queue)', unit='clean reading',
+                         code_dir=CODE, retry_empty=False)
+retry_lint.record_gate('SEO Agent — Rank Tracker', _gt_rp['chain'])
+# the proofs (CONTRACTS C3, C12): the kits are inlined, the rounds match the kit, nothing in the chain reads or writes the results-page cache, the
+# paid node carries no node retry (the harness, RPT-7 / RPT-8, proves Save RP Readings is fed exactly READINGS_COLS)
+_rp_codes = {n['name']: n['parameters'].get('jsCode', '') for n in _wf_tracker['nodes'] if n['type'] == 'n8n-nodes-base.code'}
+for _nm in ('RP Read Plan', 'RP Read Collect', 'RP Read Parse', 'Tracker Report', 'Run Ledger Row (Tracker)', 'RP Check (1)'):
+    assert _rp_codes[_nm].count('const RST = (() => {') == 1 and _rp_codes[_nm].count('const RPT = (() => {') == 1, 'E2: ' + _nm + ' does not inline RST then RPT once'
+assert 'rounds: %d, round_wait_s: %d,' % (RP_ROUNDS, RP_WAIT) in _rd0('code/_rp_tracker.js'), 'E2: the build rounds differ from RPT.CONFIG'
+assert 'FITR.rungs(' in _rp_codes['RP Read Plan'] and 'var SU = (typeof SU' in _rp_codes['RP Read Parse'], 'E2: RP Read Plan reads the ladders ungated, or RP Read Parse has no SU'
+for _nm in [n['name'] for n in _wf_tracker['nodes']]:
+    if _nm.startswith('RP ') or _nm in ('Any RP Reads?', 'Any RP Tasks?', 'Any RP Rows?', 'Save RP Readings'):
+        _p = _rpn.get(_nm, {}).get('parameters', {})
+        assert 'const SC = (() => {' not in _rp_codes.get(_nm, '') and "prefix: 'serp:'" not in _rp_codes.get(_nm, '') \
+            and ((_p.get('dataTableId') or {}).get('value') != CACHE_TABLE), 'E2: ' + _nm + ' touches the results-page cache'
+_rp_paid = next(n for n in _wf_tracker['nodes'] if n['name'] == 'RP Read Tasks')
+assert not _rp_paid.get('retryOnFail') and not _rp_paid.get('executeOnce'), 'E2: the paid task_post carries a node retry (or one item only)'
 retry_lint.check_in200(_wf_tracker)
 write(_wf_tracker, 'SEO_Agent_Rank_Tracker.json')
 # R31 (2026-10-14): written AFTER the workflow, because ledger_mainline() fills `ai_nodes` (the Claude nodes the settle checks) and

@@ -875,7 +875,7 @@ let row = {}; try { row = $(ROW).first().json || {}; } catch (e) { row = {}; }
 // carries the call's whole cost on every item's `__dfs` (`cost_usd`: both attempts, each task once by its own id), so that figure is read
 // ONCE per node — never added up per item, and never read as one item's cost.
 const MEASURED_ALL = MEASURED.charAt(0) === '!';
-const MEASURED_NODES = MEASURED.replace(/^!/, '').split('|').map(s => s.trim()).filter(Boolean);
+const MEASURED_NODES = MEASURED.replace(/^!/, '').split('|').map(s => s.trim()).filter(Boolean).concat(['RP Read Tasks Answers']);   // rank protection (E2, C3.1): the clean readings' paid answers
 const costOf = (x) => {
   if (!x || typeof x !== 'object') return null;
   const direct = n0(x.cost_usd); if (direct != null) return direct;

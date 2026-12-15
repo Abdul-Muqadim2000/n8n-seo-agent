@@ -3712,6 +3712,262 @@ const MV = (() => {
   };
   return { abs, confirm, fromWatch, finalOf, samePage, plan, localeRedirect, helpers: { ukey, hostOf, bare, pathOf, sameSite, isHome, norm }, PERMANENT };
 })();
+// ---- RST: rank protection's one rule (2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C2 / C5) ----
+// Inlined ONLY in the Rank Tracker, the Site Tracker and the Content Cadence through the marker the RANK_STATE marker (never in the main
+// workflow: ground rule G1). The app's copy (app/shared/src/rank-state.generated.js) is written from this file by rank_state_app.py.
+// Pure: no node access, no clock (callers pass `now` as an ISO string or ms), no network; n8n sandbox rules (no URL constructor, no
+// Object.defineProperty / setPrototypeOf, no structuredClone).
+// SKELETON by the orchestrator (switch, kill, keys, markets); package E1 adds CONFIG-driven readings, Google figures, states, diagnosis,
+// choices, verdict and the tests. Packages E2 / E4 rely only on the functions marked [stable] below: never change their meaning.
+const RST = (() => {
+  const VERSION = 'rst-1';
+  const S = (v) => (v == null ? '' : String(v)).trim();
+  // ---- the switch [stable] ----
+  const MODES = ['off', 'shadow', 'on'];
+  const modeOf = (v) => { const m = S(v).toLowerCase(); return m === 'shadow' || m === 'on' ? m : 'off'; };
+  const siteKey = (site_id) => S(site_id) + '|_site';
+  const ladderKey = (site_id, ladder_id) => S(site_id) + '|' + S(ladder_id);
+  // rows: seo_rank_protect rows (any sites); null = the table could not be read -> off (nothing new happens on an unread switch)
+  const mode = (rows, site_id) => { if (!Array.isArray(rows)) return 'off';
+    const r = rows.find(x => x && !x.error && S(x.key) === siteKey(site_id)); return r ? modeOf(r.mode) : 'off'; };
+  const readCap = (rows, site_id) => { const r = (Array.isArray(rows) ? rows : []).find(x => x && S(x.key) === siteKey(site_id)) || {};
+    const n = Number(r.read_cap); return S(r.read_cap) !== '' && Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 40; };
+  const lookAfter = (rows, site_id, ladder_id) => { const r = (Array.isArray(rows) ? rows : []).find(x => x && S(x.key) === ladderKey(site_id, ladder_id)) || {};
+    const on = r.look_after === true || /^(true|1|yes|on)$/i.test(S(r.look_after)); const cap = Number(r.look_after_cap);
+    return { on, cap: S(r.look_after_cap) !== '' && Number.isFinite(cap) ? Math.max(0, Math.min(4, Math.round(cap))) : 1, since: S(r.look_after_since) }; };
+  // ---- the kill switch [stable]: seo_cache key `rp:kill`; null (unread) or any error row = killed (fails closed, as KI_Gate.js) ----
+  const KILL_KEY = 'rp:kill';
+  const killed = (cacheRows) => cacheRows == null || !Array.isArray(cacheRows) || cacheRows.some(r => r && r.error)
+    || cacheRows.some(r => r && S(r.key) === KILL_KEY && /^(1|true|on|yes)$/i.test(S(r.value)));
+  // shadow pays on purpose (unlike AIR): the clean readings are what the shadow weeks are for
+  const mayPay = (m, kill) => !kill && (m === 'shadow' || m === 'on');
+  const writes = (m) => m === 'shadow' || m === 'on';          // the RP tables only
+  const clientVisible = (m) => m === 'on';                     // cards, holds, suppression, callback field
+  const holds = (m) => m === 'on';                             // the cadence hold; a killed site keeps its holds (G5)
+  // ---- keys [stable] ----
+  const norm = (kw) => S(kw).toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim();
+  const stateKey = (site_id, kw, loc) => S(site_id) + '|' + norm(kw) + '|' + (Number(loc) || 0);
+  const readingKey = (site_id, kw, loc, day) => stateKey(site_id, kw, loc) + '|' + S(day).slice(0, 10);
+  const decisionKey = (state_key, episode) => S(state_key) + '|' + S(episode);
+  // url_key: no scheme, no www., host lower-cased, no query / fragment / trailing slash (host-agnostic comparison, as AIRF.urlKey)
+  const urlKey = (url) => { const m = S(url).match(/^https?:\/\/([^\/?#]+)([^?#]*)/i); if (!m) return '';
+    const host = m[1].toLowerCase().replace(/^www\./, '').replace(/:\d+$/, '').replace(/\.$/, ''); const path = m[2].replace(/\/+$/, '');
+    return (host + path).slice(0, 300); };
+  const sameUrl = (a, b) => { const x = urlKey(a); return !!x && x === urlKey(b); };
+  // ---- states and their groups [stable] ----
+  const STATES = ['new', 'climbing', 'holding', 'won', 'watch', 'slipping', 'lost', 'volatile', 'recovering', 'parked'];
+  const HELD = ['watch', 'slipping', 'lost', 'recovering', 'parked'];   // nothing rewrites the page by itself; parallel advice suppressed
+  const FELL = ['slipping', 'lost'];                                     // a confirmed fall (ladder hold, card)
+  const isHeld = (state) => HELD.includes(S(state));
+  const fell = (state) => FELL.includes(S(state));
+  // ---- markets [stable]: DataForSEO location_code (2000 + ISO numeric) -> Search Console country (ISO alpha-3, lower case) ----
+  const ALPHA3 = { 2784: 'are', 2586: 'pak', 2682: 'sau', 2634: 'qat', 2414: 'kwt', 2512: 'omn', 2048: 'bhr', 2818: 'egy', 2400: 'jor',
+    2840: 'usa', 2826: 'gbr', 2356: 'ind', 2124: 'can', 2036: 'aus', 2554: 'nzl', 2372: 'irl', 2276: 'deu', 2250: 'fra', 2724: 'esp',
+    2380: 'ita', 2528: 'nld', 2056: 'bel', 2756: 'che', 2040: 'aut', 2752: 'swe', 2578: 'nor', 2208: 'dnk', 2246: 'fin', 2616: 'pol',
+    2620: 'prt', 2792: 'tur', 2710: 'zaf', 2566: 'nga', 2404: 'ken', 2702: 'sgp', 2458: 'mys', 2360: 'idn', 2608: 'phl', 2764: 'tha',
+    2704: 'vnm', 2392: 'jpn', 2410: 'kor', 2344: 'hkg', 2050: 'bgd', 2144: 'lka', 2076: 'bra', 2484: 'mex', 2032: 'arg', 2152: 'chl',
+    2170: 'col', 2604: 'per' };
+  const alpha3 = (loc) => ALPHA3[Number(loc)] || '';
+
+  return { VERSION, MODES, modeOf, siteKey, ladderKey, mode, readCap, lookAfter, KILL_KEY, killed, mayPay, writes, clientVisible, holds,
+    norm, stateKey, readingKey, decisionKey, urlKey, sameUrl, STATES, HELD, FELL, isHeld, fell, ALPHA3, alpha3 };
+})();
+// ---- RPT: the Rank Tracker's part of rank protection (package E2, 2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C1.2 / C3) ----
+// Inlined ONLY in the Rank Tracker through the RP_TRACKER marker, always after the RANK_STATE one (it uses RST's [stable] functions:
+// mode, readCap, killed, mayPay, holds, norm, stateKey, readingKey, urlKey, sameUrl, isHeld). Never in the main workflow (G1).
+// Pure: no node access, no clock unless the caller passes `now`, no network; n8n sandbox rules (no URL constructor, no Object.defineProperty /
+// setPrototypeOf, no structuredClone).
+// TODO(orchestrator): `fallLine` (C5.5) and `clean` (C5.4) are written here because the E1 kit was not on this branch. When RST carries
+// them, RPT uses RST's (`typeof RST.clean === 'function'`); the two must stay one rule (parity case in scenarios_rp_tracker.js RPT-4 / RPT-7).
+const RPT = (() => {
+  const S = (v) => (v == null ? '' : String(v)).trim();
+  const N = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+  // ---- CONFIG (R5 probe 2026-12-15, ~/seo-agent-secrets/rank-protect-2026-12-15/r5/probe: queue normal priority + resolve_poisoned_results
+  // gave exact own addresses on 12 of 12 searches; posted cost $0.0066 at depth 100, i.e. $0.00066 a page of 10, so depth 50 = $0.0033) ----
+  const CONFIG = { depth: 50, resolve_poisoned_results: true, priority: 1, price_per_read: 0.0033, gap_days: 6, rounds: 5, round_wait_s: 60,
+    history_days: 120, min_n: 20, max_social_top10: 2, min_overlap: 0.4,
+    post_url: 'https://api.dataforseo.com/v3/serp/google/organic/task_post',
+    get_url: 'https://api.dataforseo.com/v3/serp/google/organic/task_get/advanced/',
+    // C5.4: social / forum hosts (at most 2 in a clean top 10); directories are labelled only
+    social: ['facebook.com', 'linkedin.com', 'instagram.com', 'x.com', 'twitter.com', 'youtube.com', 'pinterest.com', 'tiktok.com', 'medium.com'],
+    forum: ['reddit.com', 'quora.com', 'stackoverflow.com', 'stackexchange.com', 'rfp.wiki', 'community.dynamics.com', 'learn.microsoft.com/en-us/answers'],
+    directory: ['clutch.co', 'goodfirms.co', 'g2.com', 'capterra.com', 'trustpilot.com', 'sortlist.com', 'designrush.com', 'themanifest.com',
+      'techbehemoths.com', 'yelp.com', 'yellowpages.ae', 'crunchbase.com', 'softwareadvice.com', 'getapp.com', 'trustradius.com'] };
+  const RETIRED = ['set_aside', 'stopped', 'merged', 'archived'];   // C1.1: one list with UNTRACKED_RUNG_STATUSES (Site_Plan.js) and Tracker_Report.js
+  const normD = (x) => S(x).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, '').replace(/:\d+$/, '');
+  const siteIdOf = (domain) => 'site_' + normD(domain).replace(/[^a-z0-9]+/g, '-');
+  const hostOf = (u) => { const m = S(u).match(/^https?:\/\/([^\/?#\s]+)/i); return m ? m[1].toLowerCase().replace(/^www\./, '').replace(/:\d+$/, '') : ''; };
+  const ownHost = (host, domain) => { const h = normD(host), d = normD(domain); return !!h && !!d && (h === d || h.endsWith('.' + d)); };
+  const inList = (host, url, list) => list.some(x => x.indexOf('/') > 0 ? S(url).toLowerCase().replace(/^https?:\/\/(www\.)?/, '').indexOf(x) === 0 : (host === x || host.endsWith('.' + x)));
+  const kindOf = (url, domain) => { const h = hostOf(url); if (!h) return 'other'; if (domain && ownHost(h, domain)) return 'own';
+    if (inList(h, url, CONFIG.social)) return 'social'; if (inList(h, url, CONFIG.forum)) return 'forum'; if (inList(h, url, CONFIG.directory)) return 'directory'; return 'other'; };
+  const day = (iso) => S(iso).slice(0, 10);
+  const valid = (p) => p !== '' && p != null && Number.isFinite(Number(p)) && Number(p) >= 0;
+  const posWords = (p) => Number(p) > 0 ? '#' + Number(p) : 'not found in the results read';
+
+  // ---- C5.5: the fall line of a baseline position B (worse than the line = past it); B > 20 or no position -> no line ----
+  const fallLine = (B) => { const b = N(B); if (b == null || b < 1) return null;
+    if (b <= 3) return Math.max(b + 3, 6); if (b <= 10) return Math.max(b + 5, 11); if (b <= 20) return Math.max(b + 8, 21); return null; };
+  const pastLine = (p, line) => line != null && valid(p) && (Number(p) === 0 || Number(p) > line);
+
+  // ---- C1.2: confirmed drops. rows: this run's desktop readings [{ keyword, rung?, current, at, unread, poisoned, move_kind }];
+  // hist: earlier desktop readings (already without unread / poisoned rows); domain: the site. A drop is confirmed when the last two readings
+  // on different days are both past the fall line of the reading before them. A move with the results page (with_page) or within its noise,
+  // an unread or poisoned reading, and a baseline that is not a position are never a confirmed drop. ----
+  const confirmedDrops = (o) => {
+    const x = o || {}; const dom = normD(x.domain); const out = [];
+    const hist = (x.hist || []).filter(h => h && normD(h.domain) === dom && valid(h.position) && S(h.device || 'desktop') !== 'mobile');
+    for (const r of (x.rows || [])) {
+      if (!r || r.unread || r.poisoned || !valid(r.current) || !S(r.at)) continue;
+      if (['with_page', 'within_noise'].includes(S(r.move_kind))) continue;
+      const kw = S(r.keyword).toLowerCase();
+      const earlier = hist.filter(h => S(h.keyword).toLowerCase() === kw && S(h.checked_at) < S(r.at))
+        .sort((a, b) => S(b.checked_at).localeCompare(S(a.checked_at)));
+      const seq = [{ position: Number(r.current), checked_at: S(r.at) }]; const days = new Set([day(r.at)]);
+      for (const h of earlier) { const d = day(h.checked_at); if (days.has(d)) continue; days.add(d); seq.push({ position: Number(h.position), checked_at: S(h.checked_at) }); if (seq.length >= 3) break; }
+      if (seq.length < 3) continue;
+      const [r2, r1, b] = seq; const line = fallLine(b.position);
+      if (!(pastLine(r1.position, line) && pastLine(r2.position, line))) continue;
+      out.push({ keyword: S(r.keyword), ...(r.rung != null ? { rung: Number(r.rung) } : {}), baseline: Number(b.position), baseline_at: b.checked_at, line,
+        readings: [r1, r2], rule: 'two readings on different days past the fall line of the reading before them',
+        text: '"' + S(r.keyword) + '" was ' + posWords(b.position) + ' on ' + day(b.checked_at) + ' and has been below #' + line + ' in the two checks since: '
+          + posWords(r1.position) + ' on ' + day(r1.checked_at) + ' and ' + posWords(r2.position) + ' on ' + day(r2.checked_at) + '.' });
+    }
+    return out;
+  };
+
+  // ---- C1.2: holds. The searches of one site whose RP state is held (watch / slipping / lost / recovering / parked) ----
+  const heldIndex = (stateRows, site_id) => (stateRows || []).filter(r => r && !r.error && S(r.site_id) === S(site_id) && RST.isHeld(r.state));
+  const heldFor = (idx, site_id, keyword, loc, urls) => {
+    const k = RST.stateKey(site_id, keyword, loc); const nk = RST.norm(keyword); const us = (urls || []).map(S).filter(Boolean);
+    return (idx || []).find(r => (Number(loc) > 0 && S(r.key) === k) || (RST.norm(r.keyword) === nk && nk && (!(Number(loc) > 0) || !(Number(r.location_code) > 0) || Number(r.location_code) === Number(loc)))
+      || us.some(u => [r.target_url, r.holder_url, r.site_url].some(v => RST.sameUrl(u, v)))) || null; };
+  const STATE_WORDS = { watch: 'one lower reading, not confirmed yet', slipping: 'lower in two checks', lost: 'not found in recent checks',
+    recovering: 'recovering after a change', parked: 'kept as it is by your choice' };
+  const heldLine = (h) => '"' + h.keyword + '" (' + (STATE_WORDS[h.state] || h.state) + ')';
+  const WRITE = (a) => ['improve_top', 'fix_top_page', 'fix_rung', 'refill', 'write_top'].includes(a) || /^write_rung_\d+$/.test(a);
+  const waitRank = (next, held) => ({ action: 'wait_rank', rung: next.rung, main_page: next.main_page, was: next.action,
+    held, pages: [],
+    text: 'Rank protection is watching ' + held.map(heldLine).join(', ') + ', so nothing changes ' + (held.length === 1 ? 'this page' : 'these pages')
+      + ' by itself while ' + (held.length === 1 ? 'it is' : 'they are') + ' held. What to do is your decision in the app. The weekly check keeps following '
+      + (held.length === 1 ? 'its position' : 'their positions') + '.' });
+  // next: the report's next step; o: { site_id, loc, held: heldIndex(...), head: { keyword, url } }. No held search -> `next` itself (same object).
+  const holdNext = (next, o) => {
+    const x = o || {}; if (!next || !WRITE(S(next.action)) || !(x.held || []).length) return next;
+    const hit = (kw, urls) => { const r = heldFor(x.held, x.site_id, kw, x.loc, urls); return r ? { keyword: S(kw) || S(r.keyword), url: (urls || []).find(Boolean) || S(r.target_url), state: S(r.state), since: S(r.state_since) } : null; };
+    if (/^write_rung_\d+$/.test(S(next.action))) {
+      const pages = next.pages || [], fix = next.fix || [];
+      const heldP = pages.map(p => ({ p, h: hit(p.keyword, [p.covered_by, p.target_url]) })), heldF = fix.map(f => ({ f, h: hit(f.keyword, [f.url]) }));
+      const held = [...heldP, ...heldF].map(z => z.h).filter(Boolean);
+      if (!held.length) return next;
+      const keepP = heldP.filter(z => !z.h).map(z => z.p), keepF = heldF.filter(z => !z.h).map(z => z.f);
+      if (!keepP.length && !keepF.length) return waitRank(next, held);
+      return { ...next, pages: keepP, ...(next.fix ? { fix: keepF } : {}), held,
+        text: S(next.text) + ' Not changed while rank protection watches ' + (held.length === 1 ? 'it' : 'them') + ': ' + held.map(heldLine).join(', ') + '.' };
+    }
+    const kws = [x.head && x.head.keyword].filter(Boolean);
+    const urls = [x.head && x.head.url, ...(next.pages || []).flatMap(p => [p.covered_by, p.target_url]), ...(next.fix || []).map(f => f.url)].filter(Boolean);
+    const held = []; for (const kw of kws) { const h = hit(kw, urls); if (h) held.push(h); }
+    for (const f of (next.fix || [])) { if (held.some(h => RST.norm(h.keyword) === RST.norm(f.keyword))) continue; const h = hit(f.keyword, [f.url]); if (h) held.push(h); }
+    return held.length ? waitRank(next, held) : next;
+  };
+  // the tracked-keyword list's next step (look_at_drop / nearest_win name one keyword)
+  const holdNextW = (nextW, o) => { const x = o || {}; if (!nextW || !['look_at_drop', 'nearest_win'].includes(S(nextW.action)) || !(x.held || []).length) return nextW;
+    const r = heldFor(x.held, x.site_id, nextW.keyword, x.loc, x.urls || []); if (!r) return nextW;
+    return { ...waitRank({ rung: 0, main_page: '', action: nextW.action }, [{ keyword: S(nextW.keyword), url: S((x.urls || [])[0]), state: S(r.state), since: S(r.state_since) }]), keyword: S(nextW.keyword) }; };
+
+  // ---- C3.2: who is read. o: { protect, kill, ladders, sites, states, readings, history, scope, now } -> { items, skipped, sites } ----
+  const liveRung = (r) => Number(r.rung) === 4 || S(r.status).toLowerCase() === 'published' || r.page_exists === true || r.page_exists === 'true';
+  const kwList = (v) => [...new Set(S(v).split(/[\n,;]+/).map(k => k.trim().toLowerCase().replace(/\s+/g, ' ')).filter(Boolean))];
+  const sitesOf = (protect, scope) => { const sc = scope || {}; const want = S(sc.site_id), wantD = normD(sc.domain);
+    const ids = [...new Set((Array.isArray(protect) ? protect : []).filter(r => r && !r.error && /\|_site$/.test(S(r.key))).map(r => S(r.site_id) || S(r.key).replace(/\|_site$/, '')))];
+    return ids.filter(id => sc.all_sites || (!want && !wantD) || id === want || id === siteIdOf(wantD)); };
+  const plan = (o) => {
+    const x = o || {}; const nowMs = Date.parse(S(x.now)) || 0; const kill = RST.killed(x.kill);
+    const items = [], skipped = [], sites = [];
+    for (const sid of sitesOf(x.protect, x.scope)) {
+      const m = RST.mode(x.protect, sid);
+      if (!RST.mayPay(m, kill)) { skipped.push({ site_id: sid, mode: m, reason: kill ? 'rank protection is switched off for every site (kill switch, or it could not be read)' : 'rank protection is off for this site' }); continue; }
+      const prow = (x.protect || []).find(r => r && S(r.key) === RST.siteKey(sid)) || {};
+      const srow = (x.sites || []).find(r => r && (S(r.site_id) === sid || siteIdOf(r.domain) === sid)) || {};
+      const dom = normD(prow.domain || srow.domain || ''); const cap = RST.readCap(x.protect, sid);
+      const seen = new Set(); const cand = [];
+      const add = (c) => { const k = RST.stateKey(sid, c.keyword, c.location_code); if (!c.keyword || !(Number(c.location_code) > 0) || seen.has(k)) return; seen.add(k); cand.push({ ...c, state_key: k }); };
+      for (const r of (x.ladders || [])) { if (!r || siteIdOf(r.domain) !== sid || RETIRED.includes(S(r.status).toLowerCase()) || !liveRung(r)) continue;
+        add({ keyword: S(r.keyword), location_code: Number(r.location_code) || 0, language_code: S(r.language_code) || 'en', ladder_id: S(r.ladder_id), rung: Number(r.rung) || 0, target_url: S(r.target_url), src: 'ladder' }); }
+      for (const k of kwList(srow.keywords)) add({ keyword: k, location_code: Number(srow.location_code) || 0, language_code: S(srow.language_code) || 'en', ladder_id: '', rung: 0, target_url: '', src: 'watch' });
+      // one per search per gap_days: a paid reading (done or not ready) in the window blocks a second one
+      const recent = new Set((x.readings || []).filter(r => r && S(r.site_id) === sid && !/^not_sent/.test(S(r.failed)) && nowMs - (Date.parse(S(r.checked_at)) || 0) < CONFIG.gap_days * 864e5)
+        .map(r => RST.stateKey(sid, r.keyword, r.location_code)));
+      const due = cand.filter(c => !recent.has(c.state_key));
+      const st = new Map((x.states || []).filter(r => r && S(r.site_id) === sid).map(r => [S(r.key), r]));
+      const best = (c) => { const ps = [...(x.readings || []).filter(r => r && S(r.site_id) === sid && !S(r.failed) && RST.stateKey(sid, r.keyword, r.location_code) === c.state_key).map(r => N(r.site_position)),
+        ...(x.history || []).filter(h => h && normD(h.domain) === dom && S(h.keyword).toLowerCase() === c.keyword.toLowerCase() && S(h.device || 'desktop') !== 'mobile').map(h => N(h.position))].filter(p => p != null && p > 0);
+        return ps.length ? Math.min(...ps) : 999; };
+      const earned = (c) => { const s = st.get(c.state_key); return !!s && (s.earned === true || S(s.earned) === 'true'); };
+      due.sort((a, b) => (earned(b) ? 1 : 0) - (earned(a) ? 1 : 0) || best(a) - best(b) || a.keyword.localeCompare(b.keyword));
+      const take = due.slice(0, cap);
+      sites.push({ site_id: sid, domain: dom, mode: m, read_cap: cap, candidates: cand.length, recent: cand.length - due.length, read: take.length, over_cap: Math.max(0, due.length - take.length) });
+      for (const c of take) items.push({ rp: true, site_id: sid, domain: dom, ladder_id: c.ladder_id, rung: c.rung, keyword: c.keyword, location_code: c.location_code,
+        language_code: c.language_code, target_url: c.target_url, src: c.src, state_key: c.state_key,
+        body: [{ keyword: c.keyword, location_code: c.location_code, language_code: c.language_code, device: 'desktop', os: 'windows', depth: CONFIG.depth,
+          priority: CONFIG.priority, resolve_poisoned_results: CONFIG.resolve_poisoned_results, tag: 'rp:' + sid }] });
+    }
+    return { items, skipped, sites, killed: kill };
+  };
+  // C3.1: what the reservation adds: read_cap x the price per read, for every site in the run's scope that may pay
+  const reserve = (protect, kill, scope) => { const k = RST.killed(kill); let reads = 0, n = 0;
+    for (const sid of sitesOf(protect, scope)) { if (!RST.mayPay(RST.mode(protect, sid), k)) continue; reads += RST.readCap(protect, sid); n++; }
+    return { sites: n, reads, usd: +(reads * CONFIG.price_per_read).toFixed(4) }; };
+
+  // ---- the queue rounds (copy of KIW.collectRound, build_ki.py QUEUE): ready / still queued / failed ----
+  const QUEUED = [40601, 40602];
+  const task0 = (a) => (((a || {}).tasks || [])[0]) || {};
+  const collectRound = (inputs, answers) => { const ready = [], pending = [], failed = [];
+    (inputs || []).forEach((q, i) => { if (!q || !q.task_id) return; const a = (answers || [])[i];
+      if (!a || a.error) { pending.push(q); return; }
+      const t = task0(a); const code = Number(t.status_code);
+      if (code === 20000 && (t.result || [])[0]) { ready.push({ task_id: q.task_id, answer: a }); return; }
+      if (QUEUED.includes(code) || !code) { pending.push(q); return; }
+      failed.push({ task_id: q.task_id, why: S(t.status_message || 'the task failed') }); });
+    return { ready, pending, failed }; };
+
+  // ---- C3.4 / C5.4: one reading from one ready answer ----
+  const isoOf = (dt) => { const s = S(dt); if (!s) return ''; const m = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/); return m ? m[1] + 'T' + m[2] + '.000Z' : ''; };
+  const overlap = (a, b) => { const x = (a || []).map(r => r.u || r.d).filter(Boolean), y = new Set((b || []).map(r => r.u || r.d).filter(Boolean));
+    return x.length && y.size ? x.filter(u => y.has(u)).length / Math.min(10, Math.max(x.length, y.size)) : 0; };
+  const cleanOf = (reading, lastClean) => { const r = reading || {}; if (S(r.failed) || !(N(r.n) >= CONFIG.min_n)) return false;
+    const top = Array.isArray(r.top10) ? r.top10 : (() => { try { return JSON.parse(S(r.top10_json) || '[]'); } catch (e) { return []; } })();
+    if (top.some(t => t.r)) return false;   // a redirect address left in the top 10: a poisoned page is never clean
+    if (top.filter(t => t.k === 'social' || t.k === 'forum').length > CONFIG.max_social_top10) return false;
+    if (N(r.site_position) > 0) return true;
+    const last = lastClean ? (Array.isArray(lastClean.top10) ? lastClean.top10 : (() => { try { return JSON.parse(S(lastClean.top10_json) || '[]'); } catch (e) { return []; } })()) : null;
+    return !!last && overlap(top, last) >= CONFIG.min_overlap; };
+  const clean = (reading, lastClean) => (typeof RST.clean === 'function' ? RST.clean(reading, lastClean) : cleanOf(reading, lastClean));
+  // q: the plan item; a: the ready answer (SU.fixAnswer applied by the caller when SU is there); fix: SU.fixItems or identity
+  const reading = (q, a, o) => {
+    const x = o || {}; const fixItems = typeof x.fixItems === 'function' ? x.fixItems : ((v) => v); const isRedirect = typeof x.isRedirect === 'function' ? x.isRedirect : (() => false);
+    const res = ((task0(a).result || [])[0]) || {};
+    const items = (fixItems(Array.isArray(res.items) ? res.items : []) || []).filter(it => it && it.type === 'organic').sort((p, r) => (N(p.rank_group) || 999) - (N(r.rank_group) || 999));
+    const dom = normD(q.domain); const at = isoOf(res.datetime) || S(x.now);
+    const own = items.filter(it => ownHost(hostOf(it.url) || S(it.domain), dom)).map(it => ({ p: N(it.rank_group), u: it.url_exact === false ? '' : S(it.url), exact: it.url_exact !== false })).filter(o2 => o2.p > 0);
+    const best = own[0] || null;
+    const tgt = q.target_url ? own.find(o2 => o2.u && RST.sameUrl(o2.u, q.target_url)) : null;
+    const top10 = items.filter(it => (N(it.rank_group) || 99) <= 10).map(it => { const u = S(it.url); const k = kindOf(u || ('https://' + S(it.domain)), dom);
+      return { p: N(it.rank_group), d: hostOf(u) || normD(it.domain), u: RST.urlKey(u), k, ...((isRedirect(u) || it.redirect_url) ? { r: 1 } : {}) }; });
+    const row = { key: RST.readingKey(q.site_id, q.keyword, q.location_code, day(at)), site_id: S(q.site_id), domain: dom, ladder_id: S(q.ladder_id), keyword: S(q.keyword),
+      location_code: Number(q.location_code), checked_at: at, site_position: best ? best.p : 0, site_url: best ? best.u : '', target_url: S(q.target_url),
+      target_position: tgt ? tgt.p : 0, own_json: JSON.stringify(own.slice(0, 10)), n: items.length, clean: false, top10_json: JSON.stringify(top10), src: 'queue', failed: '' };
+    row.clean = !!clean({ ...row, top10 }, x.lastClean || null);
+    return row;
+  };
+  const failedRow = (q, why, now) => ({ key: RST.readingKey(q.site_id, q.keyword, q.location_code, day(now)), site_id: S(q.site_id), domain: normD(q.domain), ladder_id: S(q.ladder_id),
+    keyword: S(q.keyword), location_code: Number(q.location_code), checked_at: S(now), site_position: null, site_url: '', target_url: S(q.target_url), target_position: null,
+    own_json: '[]', n: null, clean: false, top10_json: '[]', src: 'queue', failed: S(why).slice(0, 200) });
+
+  return { CONFIG, RETIRED, normD, siteIdOf, hostOf, kindOf, fallLine, pastLine, confirmedDrops, heldIndex, heldFor, holdNext, holdNextW, STATE_WORDS,
+    plan, reserve, sitesOf, collectRound, task0, reading, failedRow, cleanOf, clean, overlap, isoOf };
+})();
 // Rank tracker report: per ladder, positions vs the previous check, rungs reached, drops and the recommended next step.
 // G32 (2026-10-13, FIX_PLAN): a ladder that has not moved for the configured number of weeks (`seo_monitors.stuck_weeks`, empty = 8)
 // no longer only says "stuck": RP (v5/code/_replan.js) turns the same facts into a re-plan PROPOSAL — a different rung order, an easier
@@ -3761,6 +4017,12 @@ let settingsRowsT = []; try { settingsRowsT = $('Load Ladder Settings (Tracker)'
 const ladderStateOf = (id) => { const r = settingsRowsT.find(x => x.ladder_id === id); const st = String((r || {}).status || '').toLowerCase(); return ['paused', 'archived'].includes(st) ? st : ''; };
 // CR26 (section 207, contract C1): Google's own state of each page (seo_index_pages: indexed, last crawl, impressions, internal links in, the
 // client's own improvement), so the settle rule (SP.settle) can say "give Google time until <date>" with the facts, and wait for Google's crawl
+// RP C1.2 (rank protection, 2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md): the switch (seo_rank_protect; unread = off) and the RP state
+// of each search (seo_keyword_state, written by the Site Tracker). Only a site whose rank protection is ON holds anything here: for a held
+// search (RST.isHeld) the report gives no write action, it says wait_rank and why. Off and shadow change nothing in this report.
+const rpRowsT = (() => { try { return $('Load Rank Protect (Tracker)').all().map(i => i.json).filter(r => r && typeof r === 'object'); } catch (e) { return null; } })();
+let rpStatesT = []; try { rpStatesT = $('Load Keyword State (Tracker)').all().map(i => i.json).filter(r => r && r.key && !r.error); } catch (e) {}
+const rpHeldOf = (sid) => (RST.holds(RST.mode(rpRowsT, sid)) ? RPT.heldIndex(rpStatesT, sid) : []);
 let idxRowsT = []; try { idxRowsT = $('Load Index Pages (Tracker)').all().map(i => i.json).filter(r => r && r.url && !r.error); } catch (e) {}
 let pageRows = []; try { pageRows = $('Load Pages (Tracker)').all().map(i => i.json).filter(r => r && r.site_id && r.url && !r.error); } catch (e) {}
 const modelFor = (domain) => SM.from({ site_id: 'site_' + normD(domain).replace(/[^a-z0-9]+/g, '-'), domain: normD(domain) },
@@ -4036,6 +4298,10 @@ for (const [id, items] of byLadder) {
       text: (allIn ? 'Every rung is in the top 10 and the main page is live' : 'The main page is live') + ': improve the main page "' + head.keyword + '"' + (cTop ? ' — it is ' + cTop.url + ', the page the site already has for this search' : '') + (() => { const ru = String((topRow && topRow.url) || ''), rp = topRow ? Number(topRow.current) : 0;   // C-13: the page Google ranks, when it is another one
         return ru && rp > 0 && ukeyT(ru) !== ukeyT(cTop ? cTop.url : (topRow.target_url || '')) && !MV.samePage(ru, cTop ? cTop.url : (topRow.target_url || ''), movesT) ? '. Google ranks a different page of yours for this search: ' + ru + ' (#' + rp + '). Decide which of the two answers it, improve that one and link the other to it (one search, one page)' : ''; })() + ' (depth, internal links from the rung pages, links from other sites) and keep it fresh.',
       pages: topRow ? [cTop ? { ...pageOf(topRow), status: 'improve', target_url: cTop.url, covered_by: cTop.url } : pageOf(topRow)] : [] }; }
+  // RP C1.2: a search rank protection holds (site ON) gets no write action: wait_rank, with the state in plain words (RPT.holdNext)
+  { const sidH = 'site_' + normD(head.domain).replace(/[^a-z0-9]+/g, '-'); const heldH = rpHeldOf(sidH);
+    if (heldH.length) next = RPT.holdNext(next, { site_id: sidH, loc: Number(head.location_code) || 0, held: heldH,
+      head: { keyword: head.keyword, url: (topRow && (topRow.target_url || topRow.url)) || head.target_url || '' } }); }
   // won: the main keyword in the top 3 in each of the last 4 checks, this one included (failed checks skipped)
   const histOf = (kw) => deskHist.filter(x => x.ladder_id === id && x.keyword === kw && String(x.checked_at) < nowCheck && validPos(x.position)).sort((a, b) => String(b.checked_at).localeCompare(String(a.checked_at)));
   const headChecks = [...(!head.deferred && validPos(head.result.position) ? [{ position: Number(head.result.position), checked_at: nowCheck }] : []), ...histOf(head.keyword)].slice(0, FLAGS.won_checks);
@@ -4144,6 +4410,11 @@ for (const [id, items] of byLadder) {
   // R87 (2026-10-16): a keyword set aside BEFORE any check and one set aside BY this week's check are not the same sentence — the second
   // one's position is in the table above, so "no position checked" was false for it
   const asideBefore = aside.filter(x => x.seen !== 'this check'), asideNow = aside.filter(x => x.seen === 'this check');
+  // RP C1.1 (every site): the rungs no check is bought for any more (retired_pages) and the ones with no market stored (no_market_pages); empty
+  // for a ladder with neither, so its mail is as it was
+  const retiredL = (((plan[0] || {}).retired_pages) || []).filter(x => x && x.ladder_id === id), noMarketL = (((plan[0] || {}).no_market_pages) || []).filter(x => x && x.ladder_id === id);
+  const rpLinesHtml = (retiredL.length ? '<p style="color:#64748b"><b>Not checked any more:</b> ' + retiredL.map(x => esc('"' + x.keyword + '" (' + String(x.status).replace('_', ' ') + ')')).join(', ') + '. These pages were set aside, stopped, merged or archived, so no position is bought for them.</p>' : '')
+    + (noMarketL.length ? '<p style="color:#b45309"><b>Not checked, no market stored:</b> ' + noMarketL.map(x => esc('"' + x.keyword + '"')).join(', ') + '. No country is stored for ' + (noMarketL.length === 1 ? 'this page' : 'these pages') + ', so a position cannot be checked. Plan the ladder again with its country.</p>' : '');
   const asideHtml = (asideBefore.length ? '<p style="color:#b45309"><b>Set aside before any check</b> (planned before the keyword rule existed, no position checked and no page to write): '
     + asideBefore.map(x => esc(x.note || x.keyword)).join(' | ') + '</p>' : '')
     + (asideNow.length ? '<p style="color:#b45309"><b>Set aside by this week\'s check</b> (its position is in the table above; this results page shows it is not a search to write for, so no page is written for it): '
@@ -4166,6 +4437,11 @@ for (const [id, items] of byLadder) {
   const movedWithPage = movesOf('with_page'), withinNoise = movesOf('within_noise'), notCompared = movesOf('not_compared');
   const move_summary = { own: moves.filter(m => m.kind === 'own').length, with_page: movedWithPage.length, within_noise: withinNoise.length,
     not_compared: notCompared.length, min_places: RS.MOVE.min_places, rule: RS.MOVE.rule };
+  // RP C1.2 (every site): a drop is CONFIRMED only by two readings on different days past the fall line of the reading before them (C5.5);
+  // a move with the results page or within its noise, an unread or a poisoned reading never is. `drops` stays as it was.
+  const confirmedDrops = RPT.confirmedDrops({ domain: ladDomain, hist: deskHist.filter(h => !RS.poisonedRow(h) && !RS.unreadRow(h)),
+    rows: rowsK.filter(r => !r.deferred).map(r => ({ keyword: r.keyword, rung: r.rung, current: r.current, at: String(r.result.checked_at || nowCheck),
+      unread: r.current < 0 || RS.unreadRow(r.result), poisoned: RS.poisonedRow(r.result), move_kind: ((moves.find(m => m.keyword === r.keyword) || {}).kind) || null })) });
   // ---- B6-6 / B6-10 (2026-10-16): two of the site's own pages on one results page, and who moved above the target URL ----
   const cannibals = new Map(rowsK.map(r => [r.keyword, r.deferred ? null : RS.cannibal(r.result.snapshot_json, { keyword: r.keyword, depth: depthAsked,
     previous_url: r.prev_row ? r.prev_row.url : '', previous_at: r.prev_at })]));
@@ -4190,7 +4466,7 @@ for (const [id, items] of byLadder) {
   const html = '<p>Hi,</p><p>Position check for your keyword ladder towards <b>' + esc(head.head_keyword) + '</b> on <b>' + esc(head.domain) + '</b> (' + rowsK.length + ' keywords, Google top ' + depthAsked + ').</p>' + table +
     '<p><b>Rungs:</b> ' + (rungs.filter(r => r.pages > 0).map(r => 'Rung ' + r.rung + ': ' + r.top10 + '/' + r.pages + ' in top 10, ' + r.top3 + ' in top 3' + (r.reached ? ' ✓ reached' : '')).join(' · ') || 'no rung pages tracked') + '</p>' +
     movesHtml +
-    serpHtml + sovHtml + remindHtml + RP.block(replan) + asideHtml + '<p><b>Next step:</b> ' + esc(next.text) + '</p>' + (next.publish_url ? '<p>Page to publish: <a href="' + esc(next.publish_url) + '">' + esc(next.publish_url) + '</a></p>' : '') +
+    serpHtml + sovHtml + remindHtml + RP.block(replan) + asideHtml + rpLinesHtml + '<p><b>Next step:</b> ' + esc(next.text) + '</p>' + (next.publish_url ? '<p>Page to publish: <a href="' + esc(next.publish_url) + '">' + esc(next.publish_url) + '</a></p>' : '') +
     (apiBody ? '<p>Start the next page: open the <a href="' + formLink + '">SEO Assistant form</a> ("I know my keyword", keyword <b>' + esc(apiBody.keyword) + '</b>, domain ' + esc(head.domain) + '), or send this to the API (' + esc(API_URL) + '):</p><pre style="background:#f1f5f9;padding:8px;font-size:12px">' + esc(JSON.stringify(apiBody, null, 2)) + '</pre>' : '') +
     '<p style="color:#64748b;font-size:12px">Checks run weekly; once the top page holds the top 3 for four checks, the main keyword and the published pages are checked monthly. Positions come from DataForSEO live SERPs.</p>'
     // G12 / G29 (2026-10-13): the events of the tracked window, and where each figure came from
@@ -4239,7 +4515,7 @@ for (const [id, items] of byLadder) {
         previous_checked_at: r.prev_at || null, previous_is_stale: staleRead(r),
         serp_change: changes.get(r.keyword) || null, move_note: moveNoteOf(r),
         move_kind: ((moves.find(m => m.keyword === r.keyword) || {}).kind) || null, cannibal: cannibals.get(r.keyword) || null, outranked: outrankedOf.get(r.keyword) || null }; }),
-    rungs, gains, drops, own_gains: ownGains, own_drops: ownDrops, moved_with_page: movedWithPage, not_compared_moves: notCompared, moves, move_summary, serp_summary, annotations: marks, lineage, next_step: next, links_to_add, set_aside: aside, ladder_marks, paused, api_body: apiBody, done, won, stuck,
+    rungs, gains, drops, confirmed_drops: confirmedDrops, own_gains: ownGains, own_drops: ownDrops, moved_with_page: movedWithPage, not_compared_moves: notCompared, moves, move_summary, serp_summary, annotations: marks, lineage, next_step: next, links_to_add, set_aside: aside, ladder_marks, paused, api_body: apiBody, done, won, stuck,
     stuck_weeks: stuckWeeks, replan } });   // G32: the proposal, never applied here
 }
 // ====================================================================================================================
@@ -4302,6 +4578,10 @@ if (watchMeta && (watchMeta.sites || []).length) {
     const moveOf = (r) => r.keyword + ' (' + posText(r.previous) + ' → ' + posText(r.current, r.unread_note) + (r.move_note ? '; ' + r.move_note : '') + ')';
     const gainsW = rowsW.filter(r => r.delta != null && r.delta >= 5).map(moveOf);
     const dropsW = rowsW.filter(r => r.delta != null && r.delta <= -5).map(moveOf);
+    // RP C1.2 (every site): the confirmed drops of the tracked keywords, by the one rule (RPT.confirmedDrops)
+    const poisonW = new Map(seeds.map(sd => [String(sd.keyword).toLowerCase(), !!sd.row && (RS.poisonedRow(sd.row) || RS.unreadRow(sd.row))]));
+    const confirmedW = RPT.confirmedDrops({ domain: dom, hist: deskHist.filter(h => !RS.poisonedRow(h) && !RS.unreadRow(h)),
+      rows: rowsW.filter(r => r.read).map(r => ({ keyword: r.keyword, current: r.current, at: String(r.at || nowCheck), unread: r.current < 0 || !!poisonW.get(String(r.keyword).toLowerCase()), poisoned: false, move_kind: r.move_kind })) });
     // B6-8: what each five-place move is called; the mail's gains and drops are the page's own moves only
     const bigW = rowsW.filter(r => r.delta != null && Math.abs(r.delta) >= RS.MOVE.min_places && r.move_kind);
     const kindLine = (r) => r.keyword + ' (' + posText(r.previous) + ' → ' + posText(r.current, r.unread_note) + (r.move_kind_note ? '; ' + r.move_kind_note : '') + ')';
@@ -4352,10 +4632,12 @@ if (watchMeta && (watchMeta.sites || []).length) {
     // the next step says something only when the readings say it (rule 1): a fall the page around it did not share, then the nearest win
     const ownDrop = rowsW.filter(r => r.delta != null && r.delta <= -RS.MOVE.min_places && r.move_kind === 'own').sort((a, b) => a.delta - b.delta)[0] || null;   // B6-8: the page's own fall, by the one rule
     const nearest = striking.sort((a, b) => a.current - b.current)[0] || null;
-    const nextW = ownDrop ? { action: 'look_at_drop', keyword: ownDrop.keyword, text: '"' + ownDrop.keyword + '" fell from ' + posText(ownDrop.previous) + ' to ' + posText(ownDrop.current, ownDrop.unread_note) + ' and the rest of that results page barely moved, so this one is about your page: look at the page that ranks for it first.' }
+    let nextW = ownDrop ? { action: 'look_at_drop', keyword: ownDrop.keyword, text: '"' + ownDrop.keyword + '" fell from ' + posText(ownDrop.previous) + ' to ' + posText(ownDrop.current, ownDrop.unread_note) + ' and the rest of that results page barely moved, so this one is about your page: look at the page that ranks for it first.' }
       : nearest ? { action: 'nearest_win', keyword: nearest.keyword, text: '"' + nearest.keyword + '" is at ' + posText(nearest.current, nearest.unread_note) + ' — the nearest win on your list. Strengthening the page that already ranks for it is cheaper than writing a new one.' }
       : readRows.length ? { action: 'hold', keyword: '', text: 'Nothing on your keyword list moved five places or more this week, and none of it is within reach of page 1 yet. The readings keep building the trend.' }
       : { action: 'nothing_read', keyword: '', text: 'No results page could be read for your keyword list this week, so there is nothing to act on: the checks are sent again next week.' };
+    { const heldW2 = rpHeldOf(sid); if (heldW2.length && nextW.keyword) { const lw = rowsW.find(r => r.keyword === nextW.keyword) || {};   // RP C1.2: a held search is not "look at it" / "strengthen it"
+      nextW = RPT.holdNextW(nextW, { site_id: sid, loc: Number((plan.find(p => p.watch_keyword && String(p.site_id || '') === sid) || {}).location_code) || 0, held: heldW2, urls: [lw.url].filter(Boolean) }); } }
     const summaryW = { keywords: site.total, read: readRows.length, checked: rowsW.filter(r => r.how === 'bought').length,
       carried: carriedW.length, held: heldW.length, set_aside: asideW.length, could_not_be_read: unreadable,
       top10, top3, striking: striking.length, share_of_voice: voiceWW.value,   // B6-14: weighted by impressions when there are any, else unweighted, labelled
@@ -4398,7 +4680,7 @@ if (watchMeta && (watchMeta.sites || []).length) {
         features: r.features, feature_labels: r.chips, share_of_voice: r.share_of_voice, above: r.above, competitors: r.competitors,
         previous_checked_at: r.previous_checked_at, checked_at: r.at || null, serp_change: r.change, move_note: r.move_note,
         move_kind: r.move_kind, cannibal: r.cannibal, outranked: r.outranked })),
-      rungs: [], gains: gainsW, drops: dropsW, own_gains: ownGainsW, own_drops: ownDropsW, moved_with_page: withPageW, not_compared_moves: notComparedW,
+      rungs: [], gains: gainsW, drops: dropsW, confirmed_drops: confirmedW, own_gains: ownGainsW, own_drops: ownDropsW, moved_with_page: withPageW, not_compared_moves: notComparedW,
       moves: movesW, move_summary: { own: bigW.filter(r => r.move_kind === 'own').length, with_page: withPageW.length, within_noise: noiseW.length, not_compared: notComparedW.length, min_places: RS.MOVE.min_places, rule: RS.MOVE.rule },
       serp_summary: summaryW, watch_summary: summaryW,
       not_checked: heldW, set_aside: asideW, annotations: [], lineage: lineageW, next_step: nextW, links_to_add: [],
