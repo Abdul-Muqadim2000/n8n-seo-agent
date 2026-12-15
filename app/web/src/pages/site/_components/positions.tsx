@@ -1,7 +1,7 @@
 // Google positions: 1 is best. Stored values follow the rank tracker: 0 = not in the top 50, -1 = the check failed (check
 // again), null = never checked. Charts plot "not in the top 50" on a floor line below 50 instead of at 0.
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
-import { formatPosition, rankMoveOf, type RankMove } from '@seo/shared';
+import { confirmedMoveOf, formatPosition, rankMoveOf, type RankMove, type RankReading } from '@seo/shared';
 import { cn } from '@/lib/utils';
 import { useSurface } from '@/components/insight';
 
@@ -51,12 +51,18 @@ export function bucketOf(p: number | null | undefined): Bucket {
 
 export type Move = RankMove;
 
-/** TR28-A (L5): the one movement rule (shared rankMoveOf): "entered the top 10" names the band reached, never always "the top 50". */
-export const moveOf = rankMoveOf;
+/**
+ * TR28-A (L5): the one movement rule (shared rankMoveOf): "entered the top 10" names the band reached, never always "the top 50".
+ * RANK PROTECTION C1.3 (2026-12-15): with the keyword's readings, a fall counts only when it is a confirmed drop (shared confirmedMoveOf:
+ * two readings in a row past the line); otherwise it is `unconfirmed` and shown muted with its reason ("one reading"). Search Console
+ * averages pass no history and keep the plain rule.
+ */
+export const moveOf = (prev: number | null | undefined, cur: number | null | undefined, history?: readonly RankReading[] | null): RankMove => (history ? confirmedMoveOf(prev, cur, history) : rankMoveOf(prev, cur));
 
-/** Movement between two checks: arrow + text, green when the page moved up (never colour alone). */
-export function PositionMove({ prev, cur, digits = 0, className, showFirst }: { prev: number | null | undefined; cur: number | null | undefined; digits?: number; className?: string; showFirst?: boolean }) {
-  const m = moveOf(prev, cur);
+/** Movement between two checks: arrow + text, green when the page moved up (never colour alone). `history` applies the confirmed-drop rule;
+ *  `move` is one already computed (the server's board). */
+export function PositionMove({ prev, cur, digits = 0, className, showFirst, history, move }: { prev: number | null | undefined; cur: number | null | undefined; digits?: number; className?: string; showFirst?: boolean; history?: readonly RankReading[] | null; move?: RankMove }) {
+  const m = move ?? moveOf(prev, cur, history);
   // inside a SummaryHero (ink / blue): green / red text sits on its soft chip, neutral text turns on-dark
   const surface = useSurface();
   const dark = surface !== 'light';
@@ -92,6 +98,13 @@ export function PositionMove({ prev, cur, digits = 0, className, showFirst }: { 
       return (
         <span className={cn(base, badCls)}>
           <ArrowDownRight className="size-3.5" aria-hidden />
+          {m.label}
+        </span>
+      );
+    case 'unconfirmed':
+      // RANK PROTECTION C1.3: a fall not confirmed by a second reading: said in words, muted, never red
+      return (
+        <span className={cn(base, mutedCls, 'whitespace-normal')} title={m.label}>
           {m.label}
         </span>
       );

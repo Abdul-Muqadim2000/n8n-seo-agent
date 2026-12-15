@@ -177,6 +177,9 @@ import {
   trackedKeywordsOf,
   rankBoardOf,
   rankSourcesOf,
+  overlapAnnotations,
+  poisonedSnapshot,
+  isRedirectUrl,
   trackedSearchTest,
   searchAdviceGate,
   closeToPageOne,
@@ -768,10 +771,12 @@ export function unreadNote(row: RankHistoryRow | undefined): string | null {
   return Number(x.st) > 0 ? 'not found among the results we could read' : Number(x.mo) > 0 ? 'could not be told: a result Google hid may be yours' : null;
 }
 export function rankSeries(rows: RankHistoryRow[]): { history: RankPoint[]; latest: number | null; previous: number | null; best: number | null; lastChecked: string | null; latestNote: string | null } {
-  const history = desktopRows(rows)
-    .slice()
-    .sort(byDate((r) => s(r.checked_at)))
-    .map((r) => ({ checkedAt: s(r.checked_at), position: n(r.position), shareOfVoice: sov(r) }));
+  const desk = desktopRows(rows).slice().sort(byDate((r) => s(r.checked_at)));
+  // RANK PROTECTION C1.3: a reading whose stored results page held Google redirect links is no reading of the page (never a drop), and
+  // each reading carries how much of its top 10 the previous reading shared, so "the whole results page changed" is never called a drop
+  const raw = desk.map((r) => ({ checkedAt: s(r.checked_at), position: n(r.position), snapshot: r.snapshot_json, poisoned: poisonedSnapshot(r.snapshot_json) || isRedirectUrl(r.url) }));
+  const ann = overlapAnnotations(raw);
+  const history: RankPoint[] = desk.map((r, i) => ({ checkedAt: raw[i].checkedAt, position: raw[i].position, shareOfVoice: sov(r), ...(raw[i].poisoned ? { poisoned: true } : {}), ...ann[i] }));
   const ok = history.filter((h) => h.position >= 0); // -1 = the check failed: check again, not "does not rank"
   const pos = ok.filter((h) => h.position > 0).map((h) => h.position);
   return {

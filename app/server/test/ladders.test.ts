@@ -246,14 +246,16 @@ describe('timeline and traffic', () => {
   );
   const d = b.details.get('l1')!;
 
-  it('past events: planned, written, published, first top 10 / top 3, drops of 5+ places', () => {
+  // RANK PROTECTION C1.3 (2026-12-15): the expectation changed. "peppol uae" reads 0, 14, 8, 2, 9: the fall from #2 to #9 is ONE reading
+  // past the line of #2 (worse than #6), so it is no drop event any more (before: "dropped from #2 to #9"); a drop event needs a second
+  // reading past the line (see rankProtectA1.test.ts).
+  it('past events: planned, written, published, first top 10 / top 3; a fall seen in one reading is no drop event', () => {
     expect(d.timeline.filter((e) => !e.future).map((e) => [e.kind, e.text])).toEqual([
       ['planned', 'Ladder planned: 2 pages towards "e invoicing in uae"'],
       ['written', '"peppol uae" written'],
       ['published', '"peppol uae" published at techand.ai/peppol'],
       ['top10', '"peppol uae" reached the top 10 (#8)'],
       ['top3', '"peppol uae" reached the top 3 (#2)'],
-      ['drop', '"peppol uae" dropped from #2 to #9'],
     ]);
   });
 

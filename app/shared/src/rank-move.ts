@@ -1,0 +1,242 @@
+// RANK PROTECTION C1.3 (2026-12-15, contract n8n/seo-agent/docs/rank-protect-2026-12-15/CONTRACTS.md): ONE rule for "this search dropped",
+// for every site and every screen.
+//
+// Why: techand.ai read "ms 365 erp: not in the top 50" after a single weekly reading that was a measurement artefact (a results page
+// full of Google redirect links; two live reads minutes apart gave #46 and #12; Search Console said the page was improving). Every app
+// surface turned one raw reading into a drop. Now a drop counts only when it is CONFIRMED:
+// - the latest two readings, on different days, are BOTH worse than the fall line of the reading before them (fallLineOf: the line
+//   depends on where the page stood, so a page at #2 falls sooner than a page at #18; a page beyond #20 never "drops", it only moves);
+// - an unread reading (-1), a poisoned one (its stored results page holds Google redirect links) and one taken before the page went live
+//   are not readings;
+// - and it is never a drop when the two readings' stored top 10s share fewer than half their pages ("the whole results page changed"):
+//   the same measurement as the engine's RS.churn (v5/code/_rank_serp.js), checked by a parity test against the kit.
+// A single reading past the line is said as such ("Not found in this week's check (one reading)"), never as a drop. Gains are unchanged.
+// The engine's rank tracker callback carries its own `confirmed_drops` (package E2); the callback readers prefer it (callbackDropsOf).
+// The movement label with the rule applied is tracked-keywords.ts confirmedMoveOf (the board's).
+
+/** One stored reading. `top` / `overlapPrev` come from the stored results page (server rankSeries); absent on older readings. */
+export interface RankReading {
+  checkedAt: string;
+  /** > 0 the position, 0 = not found in the results read, -1 = the check could not read the results (not a reading) */
+  position: number;
+  /** taken before the page went live (never counted) */
+  beforePublish?: boolean;
+  /** the stored results page held Google redirect links (SERP-GOTO, 2026-10-30 to 2026-11-07): not a reading of the page */
+  poisoned?: boolean;
+  /** the stored top 10, as overlap keys (serpTopOf); only set where the caller has it at hand */
+  top?: SerpTop | null;
+  /** the share (0..1) of this reading's top 10 that was in the top 10 of the reading at `overlapPrevAt` (server-side, small to ship) */
+  overlapPrev?: number;
+  overlapPrevAt?: string;
+}
+
+// ---------- the fall line ----------
+
+/**
+ * The fall line of a baseline position B (contract C5.5): B 1-3 -> worse than max(B+3, 6); B 4-10 -> worse than max(B+5, 11);
+ * B 11-20 -> worse than max(B+8, 21); B > 20 (or not found) -> null: never a drop, only a line on the chart.
+ */
+export function fallLineOf(b: number | null | undefined): number | null {
+  if (b == null || !Number.isFinite(b) || b <= 0) return null;
+  if (b <= 3) return Math.max(b + 3, 6);
+  if (b <= 10) return Math.max(b + 5, 11);
+  if (b <= 20) return Math.max(b + 8, 21);
+  return null;
+}
+
+/** Past the line: not found (0), or a position worse than the line. */
+export const pastLine = (p: number, line: number | null): boolean => line != null && (p === 0 || p > line);
+
+// ---------- the results page overlap (parity with RS.churn) ----------
+
+/** One stored results page, ready to compare: its entries by position, with the address key and the site. */
+export interface SerpTop {
+  top: { p: number; k: string; h: string }[];
+  device: string;
+  /** an address recovered from Google's breadcrumb only (SERP-GOTO): pages are then compared by site */
+  approx: boolean;
+}
+
+const S = (v: unknown) => String(v == null ? '' : v).trim();
+// the engine's urlKey / bare / hostOf (v5/code/_rank_serp.js), and SU.REDIR (v5/code/_serp_url.js)
+const urlKey = (u: unknown) => S(u).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+const bare = (v: unknown) => S(v).toLowerCase().replace(/^https?:\/\//, '').replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/^www\./, '');
+const hostOf = (u: unknown) => bare((S(u).match(/^https?:\/\/([^/?#]+)/i) || [])[1] || '');
+const REDIR = /^https?:\/\/(?:[a-z0-9-]+\.)*(?:google\.[a-z]{2,3}(?:\.[a-z]{2})?\/(?:goto|url|search\/url|aclk)(?=[?/#]|$)|bing\.com\/ck\/a(?=[?/#]|$))/i;
+/** A Google (or Bing) redirect link: a result whose site the reading could not see. */
+export const isRedirectUrl = (u: unknown) => REDIR.test(S(u));
+/** The engine compares at most the top 10 (RS.CTR has 10 entries). */
+const MAX_DEPTH = 10;
+/** Fewer results than this kept in both readings: nothing can be compared (RS.CHURN.min_depth). */
+export const OVERLAP_MIN_DEPTH = 5;
+/** Below this share of shared pages the whole results page changed (RS.CHURN.high_pct: half the page). */
+export const PAGE_CHANGED_BELOW = 0.5;
+
+type SnapLike = { unavailable?: unknown; device?: unknown; top?: unknown } | null;
+const unpack = (v: unknown): SnapLike => {
+  if (v && typeof v === 'object') return v as SnapLike;
+  try {
+    const o = JSON.parse(S(v) || 'null');
+    return o && typeof o === 'object' ? (o as SnapLike) : null;
+  } catch {
+    return null;
+  }
+};
+
+/** A stored snapshot (`snapshot_json`, the packed string or the object) holds Google redirect links (RS.poisonedSnap). */
+export function poisonedSnapshot(v: unknown): boolean {
+  const x = unpack(v);
+  return !!x && Array.isArray(x.top) && x.top.some((e) => !!e && isRedirectUrl((e as { u?: unknown }).u));
+}
+
+/** The comparable results page of a stored snapshot, or null when it is missing, unreadable, poisoned or empty (RS.churn's snapOf). */
+export function serpTopOf(v: unknown): SerpTop | null {
+  const x = unpack(v);
+  if (!x || x.unavailable || poisonedSnapshot(x)) return null;
+  const list = Array.isArray(x.top) ? (x.top as { p?: unknown; u?: unknown; x?: unknown }[]) : [];
+  const top = list.map((e) => ({ p: Number(e && e.p) || 0, k: urlKey(e && e.u), h: hostOf(e && e.u), x: !!(e && e.x) })).filter((e) => e.p > 0 && e.k);
+  return top.length ? { top: top.map(({ p, k, h }) => ({ p, k, h })), device: S(x.device) || 'desktop', approx: top.some((e) => e.x) } : null;
+}
+
+/**
+ * The share of the newer reading's top results that were in the older reading's top results, over the depth both kept (at most 10).
+ * Null when it cannot be told (a page missing or unreadable, different devices, fewer than 5 results in both). Same measurement as
+ * RS.churn: overlap = 1 - entered / depth.
+ */
+export function serpOverlap(older: SerpTop | null | undefined, newer: SerpTop | null | undefined): number | null {
+  if (!older || !newer || older.device !== newer.device) return null;
+  const approx = older.approx || newer.approx;
+  const keyOf = (e: SerpTop['top'][number]) => (approx ? e.h || e.k : e.k);
+  const depth = Math.min(older.top.length, newer.top.length, MAX_DEPTH);
+  if (depth < OVERLAP_MIN_DEPTH) return null;
+  const a = new Set(older.top.filter((e) => e.p <= depth).map(keyOf));
+  const entered = newer.top.filter((e) => e.p <= depth && !a.has(keyOf(e))).length;
+  return Math.round((1 - entered / depth) * 1000) / 1000;
+}
+
+// ---------- the readings that count ----------
+
+const dayOf = (s: string) => String(s ?? '').slice(0, 10);
+
+/** The readings that count, oldest first, one per day (the newest of a day): unread, poisoned and pre-launch checks left out. */
+export function readingsOf(history: readonly RankReading[] | null | undefined): RankReading[] {
+  const ok = [...(history ?? [])]
+    .filter((h) => h && h.checkedAt && Number.isFinite(h.position) && h.position >= 0 && !h.poisoned && !h.beforePublish)
+    .sort((a, b) => a.checkedAt.localeCompare(b.checkedAt));
+  const out: RankReading[] = [];
+  for (const h of ok) {
+    if (out.length && dayOf(out[out.length - 1].checkedAt) === dayOf(h.checkedAt)) out[out.length - 1] = h;
+    else out.push(h);
+  }
+  return out;
+}
+
+/**
+ * The server's annotation of a stored series (rankSeries): each reading that counts gets the overlap of its top 10 with the previous
+ * reading that counts, so the board, the ladder and the recommendations can tell "the whole results page changed" without shipping the
+ * pages. Returns one entry per input reading, in the input order.
+ */
+export function overlapAnnotations(rows: readonly { checkedAt: string; position: number; snapshot?: unknown; poisoned?: boolean }[]): { overlapPrev?: number; overlapPrevAt?: string }[] {
+  const tops = rows.map((r) => (r.poisoned ? null : serpTopOf(r.snapshot)));
+  const counted = readingsOf(rows.map((r, i) => ({ checkedAt: r.checkedAt, position: r.position, poisoned: r.poisoned, idx: i }) as RankReading & { idx: number })) as (RankReading & { idx: number })[];
+  const out: { overlapPrev?: number; overlapPrevAt?: string }[] = rows.map(() => ({}));
+  for (let j = 1; j < counted.length; j++) {
+    const ov = serpOverlap(tops[counted[j - 1].idx], tops[counted[j].idx]);
+    if (ov != null) out[counted[j].idx] = { overlapPrev: ov, overlapPrevAt: counted[j - 1].checkedAt };
+  }
+  return out;
+}
+
+/** The overlap between two readings that count: their own pages when both carry them, else the server's annotation on the newer one. */
+function overlapBetween(older: RankReading, newer: RankReading): number | null {
+  if (older.top && newer.top) return serpOverlap(older.top, newer.top);
+  return newer.overlapPrev != null && newer.overlapPrevAt === older.checkedAt ? newer.overlapPrev : null;
+}
+
+// ---------- the confirmed drop ----------
+
+export type DropReason =
+  /** two readings in a row past the line: a drop */
+  | 'confirmed'
+  /** only the newest reading is past the line (or it is a single not-found reading) */
+  | 'one_reading'
+  /** both past the line, but the two results pages share fewer than half their pages */
+  | 'page_changed'
+  /** the baseline is beyond #20 or not found: never a drop, only a line */
+  | 'deep'
+  /** the readings stay within the line */
+  | 'within_line'
+  /** fewer than two readings */
+  | 'too_few';
+
+export interface ConfirmedDrop {
+  drop: boolean;
+  reason: DropReason;
+  /** the reading before the latest two (the one the line is drawn from) */
+  baseline: number | null;
+  line: number | null;
+  /** the latest reading and the one before it (0 = not found) */
+  latest: number | null;
+  previous: number | null;
+  latestAt: string | null;
+  /** the two readings' results pages: the share of pages in both (null = could not be told) */
+  overlap: number | null;
+  /** plain words ('' when there is nothing to say) */
+  label: string;
+}
+
+/** The single not-found reading, in the words every screen uses. */
+export const ONE_READING_NOT_FOUND = "Not found in this week's check (one reading)";
+
+/** The one rule (see the header). Pure. */
+export function confirmedDropOf(history: readonly RankReading[] | null | undefined): ConfirmedDrop {
+  const r = readingsOf(history);
+  const n = r.length;
+  const L1 = r[n - 1] ?? null;
+  const L2 = r[n - 2] ?? null;
+  const B = r[n - 3] ?? null;
+  const base = { baseline: B ? B.position : null, latest: L1 ? L1.position : null, previous: L2 ? L2.position : null, latestAt: L1 ? L1.checkedAt : null };
+  if (!L1) return { drop: false, reason: 'too_few', line: null, overlap: null, label: '', ...base };
+  const line = B ? fallLineOf(B.position) : null;
+  if (L2 && line != null && pastLine(L1.position, line) && pastLine(L2.position, line)) {
+    const overlap = overlapBetween(L2, L1);
+    if (overlap != null && overlap < PAGE_CHANGED_BELOW)
+      return { drop: false, reason: 'page_changed', line, overlap, label: 'The whole results page changed between the last two checks: not counted as a drop', ...base };
+    const label = L1.position === 0 ? `Not in the top 50 in the last two checks (was #${B!.position})` : `Down from #${B!.position} to #${L1.position}, seen in two checks in a row`;
+    return { drop: true, reason: 'confirmed', line, overlap, label, ...base };
+  }
+  // the newest reading alone past the line of the one before it (or a single not-found reading): said as one reading, never a drop
+  const prevLine = L2 ? fallLineOf(L2.position) : null;
+  if (L1.position === 0 && (!L2 || L2.position > 0))
+    return { drop: false, reason: 'one_reading', line: prevLine, overlap: null, label: ONE_READING_NOT_FOUND, ...base };
+  if (L2 && pastLine(L1.position, prevLine))
+    return { drop: false, reason: 'one_reading', line: prevLine, overlap: null, label: `#${L1.position} in this week's check (one reading)`, ...base };
+  if (!L2) return { drop: false, reason: 'too_few', line: null, overlap: null, label: '', ...base };
+  return { drop: false, reason: B && line == null ? 'deep' : 'within_line', line, overlap: null, label: '', ...base };
+}
+
+// ---------- the engine's callback ----------
+
+/**
+ * The drops of a rank tracker callback, best list first: `confirmed_drops` (engine, two readings), else `own_drops` (moves larger than
+ * the results page's own churn), else `drops` (every five-place fall). Each entry is the engine's line ("kw (#a -> #b; note)") or an object
+ * with `keyword`. `source` = which list was read; null when the payload has none.
+ */
+export function callbackDropsOf(p: Record<string, unknown> | null | undefined): { list: unknown[]; source: 'confirmed' | 'own' | 'raw' } | null {
+  const x = p ?? {};
+  if (Array.isArray(x.confirmed_drops)) return { list: x.confirmed_drops, source: 'confirmed' };
+  if (Array.isArray(x.own_drops)) return { list: x.own_drops, source: 'own' };
+  if (Array.isArray(x.drops)) return { list: x.drops, source: 'raw' };
+  return null;
+}
+
+/** Is this keyword in the callback's drop list (an object's `keyword`, or a line starting with the keyword and " (")? */
+export function inDropList(list: readonly unknown[], keyword: string): boolean {
+  const k = S(keyword).toLowerCase();
+  if (!k) return false;
+  return list.some((e) => {
+    if (e && typeof e === 'object') return S((e as { keyword?: unknown }).keyword).toLowerCase() === k;
+    const line = S(e).toLowerCase();
+    return line === k || line.startsWith(`${k} (`);
+  });
+}

@@ -194,6 +194,9 @@ function Ladder({ ladder: l, back }: { ladder: LadderDetail; back: ReactNode }) 
                     <span className="inline-flex rounded-md bg-surface px-1.5 py-0.5">
                       <PositionChange change={l.headChange} />
                     </span>
+                  ) : l.headChangeNote ? (
+                    // RANK PROTECTION C1.3: a fall seen in one reading is said in words, never shown as a drop
+                    <span className="inline-flex rounded-md bg-surface px-1.5 py-0.5 text-xs font-medium text-ink-3">{l.headChangeNote}</span>
                   ) : undefined
                 }
                 trend={series.length > 1 ? <Sparkline data={series} dataKey="p" invert /> : undefined}

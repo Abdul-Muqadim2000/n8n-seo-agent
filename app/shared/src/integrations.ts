@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { STAGE_LABELS } from './constants';
+import { callbackDropsOf, inDropList } from './rank-move';
 import { deliveryDecision, webhookUrlOk } from './report-delivery';
 
 /**
@@ -31,7 +32,7 @@ export const WEBHOOK_EVENT_LABELS: Record<WebhookEvent, { label: string; descrip
   'report.held': { label: 'Report held back', description: 'A report the analysis itself marked not ready (a draft that failed its quality check, a refused plan), with the reason.' },
   'alert.raised': { label: 'Alert', description: 'A Search Console alert, a real change in AI answers, a key page that changed, or an alert line in a weekly report.' },
   'audit.finding.new': { label: 'New audit findings', description: 'An audit found issues the previous audit of the same type did not have.' },
-  'rank.changed': { label: 'Ranking moved', description: 'A tracked keyword moved five places or more.' },
+  'rank.changed': { label: 'Ranking moved', description: 'A tracked keyword moved up five places or more, or a drop was seen in two checks in a row.' },
 };
 
 export const WEBHOOK_FORMATS = ['json', 'slack', 'teams'] as const;
@@ -206,15 +207,17 @@ export function eventsFor(f: CallbackFacts): { type: WebhookEvent; data: P }[] {
       });
   }
 
-  // ---- rank moves of five places or more (the tracker's own threshold) ----
+  // ---- rank moves: gains of five places or more (the tracker's own threshold); drops only when CONFIRMED ----
+  // RANK PROTECTION C1.3 (2026-12-15): a drop is the engine's `confirmed_drops` (two readings in a row past the line, package E2) when the
+  // callback carries it, else its `own_drops` (larger than the results page's own churn), else every five-place fall as before. A drop
+  // in the list is sent even when this week's step is under five places (the second reading of a confirmed fall).
   if (f.stage === 'rank_tracker') {
-    const moves = arr(p.positions)
-      .map(obj)
-      .filter((x) => num(x.delta) != null && Math.abs(num(x.delta)!) >= 5 && text(x.keyword))
-      .map((x) => ({ keyword: text(x.keyword), position: num(x.position) ?? num(x.current), previous: num(x.previous), delta: num(x.delta)!, url: text(x.url) || null }));
-    const gains = moves.filter((m) => m.delta > 0);
-    const drops = moves.filter((m) => m.delta < 0);
-    if (moves.length) out.push({ type: 'rank.changed', data: { ladder: { id: text(p.ladder_id) || null, head: text(p.head_keyword) || null }, gains, drops, report } });
+    const row = (x: P) => ({ keyword: text(x.keyword), position: num(x.position) ?? num(x.current), previous: num(x.previous), delta: num(x.delta) ?? 0, url: text(x.url) || null });
+    const positions = arr(p.positions).map(obj).filter((x) => text(x.keyword));
+    const gains = positions.filter((x) => num(x.delta) != null && num(x.delta)! >= 5).map(row);
+    const listed = callbackDropsOf(p);
+    const drops = (listed ? positions.filter((x) => inDropList(listed.list, text(x.keyword))) : positions.filter((x) => num(x.delta) != null && num(x.delta)! <= -5)).map(row);
+    if (gains.length || drops.length) out.push({ type: 'rank.changed', data: { ladder: { id: text(p.ladder_id) || null, head: text(p.head_keyword) || null }, gains, drops, report } });
   }
   return out;
 }

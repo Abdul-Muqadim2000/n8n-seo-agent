@@ -34,6 +34,21 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 
 export const changelog: ChangelogEntry[] = [
   {
+    date: '2026-12-15',
+    version: '4.29',
+    title: 'A drop is a drop only when a second check confirms it',
+    summary:
+      'A single weekly reading no longer shows as a drop: we wait for a second reading. A fall counts once two checks in a row find your page lower.',
+    highlights: [
+      'A single weekly reading no longer shows as a drop: we wait for a second reading. A search that was not found once reads "Not found in this week\'s check (one reading)".',
+      'A fall counts as a drop when two checks on different days both find the page clearly lower than before: the line depends on where the page stood, so a top 3 page is watched more closely than a page on page two.',
+      'When the whole results page changed between two checks, the fall is not counted as a drop of your page.',
+      'Rankings, recommendations, the keyword ladder card and its timeline, and the "Ranking moved" notification all use this one rule. Gains are shown as before.',
+      'Won ladders are checked every 4 weeks, and a won ladder whose main keyword is out of the top 3 in the last two checks says so.',
+    ],
+    features: ['keyword-ladders', 'site-tracking', 'integrations'],
+  },
+  {
     date: '2026-12-11',
     version: '4.28',
     title: 'Lost links you can win back, what each link did, and a monthly data report',

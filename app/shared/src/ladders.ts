@@ -1,5 +1,6 @@
 import type { LadderLeftOutPage, LadderOverlap, LadderPageState, LadderStatus, PageSearchConsole, RankPoint } from './data';
 import { LRU } from './ladder-rules';
+import { readingsOf } from './rank-move';
 
 // Keyword ladders on the Pipeline page (PIPELINE_FEATURE_SPEC.md): when two keywords are the same search (rule R1, one search one
 // page, §5.4) and which state a ladder is in (§6.2-6.4). Pure functions: the server builds the ladder cards with them, the tool
@@ -170,6 +171,9 @@ export interface LadderStatusInput {
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
+/** RANK PROTECTION C1.4: a won ladder whose main keyword is not in the top 3 in its last two readings (display only). */
+export const WON_SLIPPED_NOTE = 'Not in the top 3 in the last two checks';
+
 /** The ladder's status and one plain line about it (rules in the LadderStatus doc comment, shared/src/data.ts). */
 export function ladderStatus(i: LadderStatusInput): { status: LadderStatus; statusText: string } {
   const now = i.now ?? Date.now();
@@ -183,8 +187,13 @@ export function ladderStatus(i: LadderStatusInput): { status: LadderStatus; stat
 
   if (st === 'paused' || st === 'archived')
     return { status: 'paused', statusText: st === 'archived' ? 'Archived: no new pages are written and it cannot be resumed here; positions are still checked every week. Start a new keyword ladder for this search, or contact us if it should come back.' : 'Paused: no new pages are written; positions are still checked every week.' };
-  if (st === 'won' || isWon(i.headHistory))
-    return { status: 'won', statusText: 'Won: the main keyword has been in the top 3 for 4 checks in a row. No more pages; positions are still checked every week.' };
+  // RANK PROTECTION C1.4 (2026-12-15): the engine checks a won ladder every 28 days (Tracker_Plan LIMITS.won_every_days), not every week; a
+  // won ladder whose main keyword is out of the top 3 in its last two readings says so (display only: the status stays won)
+  if (st === 'won' || isWon(i.headHistory)) {
+    const lastTwo = readingsOf(i.headHistory).slice(-2);
+    const slipped = lastTwo.length === 2 && lastTwo.every((p) => !(p.position >= 1 && p.position <= 3));
+    return { status: 'won', statusText: `Won: the main keyword has been in the top 3 for 4 checks in a row. No more pages; positions are checked every 4 weeks.${slipped ? ` ${WON_SLIPPED_NOTE}.` : ''}` };
+  }
   if (st === 'queued' || i.queued) return { status: 'queued', statusText: 'Queued: it starts when a ladder ahead of it is won, fully written or paused.' };
 
   const oldest = Math.max(0, ...waiting.map((p) => daysSince(p.writtenAt, now)));
