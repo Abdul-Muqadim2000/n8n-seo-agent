@@ -8,6 +8,7 @@ import { randomToken, safeEqual, sha256 } from '../lib/crypto';
 import { badRequest, HttpError, parse } from '../lib/errors';
 import { crawlerCsv, crawlerData, ingestsOf, toIngestView } from '../services/crawlers/analytics';
 import { queueIngest, spool } from '../services/crawlers/jobs';
+import { cloudflareSetup, connectCloudflare, disconnectCloudflare, pullNow } from '../services/crawlers/cloudflare';
 import { audit } from '../services/audit';
 import { pgIso } from '../services/crawlers/pgTime';
 
@@ -89,6 +90,36 @@ export async function crawlerRoutes(app: FastifyInstance) {
     await sqlClient`update log_sources set push_key_hash = null, push_key_prefix = null, push_key_created_at = null, updated_at = now() where site_id = ${a.site.id}`;
     req.log.info({ site: a.site.id, by: a.user.id }, 'crawler log push key revoked');
     await audit(req, a.org.id, { action: 'crawler.push_key_revoked', target: { type: 'site', id: a.site.id, label: a.site.domain } });
+    return { ok: true };
+  });
+
+  // C1: Cloudflare without a log upload, a read-only token, checked against Cloudflare before it is stored (sealed)
+  app.post(`${base}/cloudflare`, { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req) => {
+    const p = req.params as P;
+    const a = await siteAccess(req, p.orgId, p.siteId, 'admin');
+    const r = await connectCloudflare(a, req.body);
+    if (r.connected) {
+      req.log.info({ site: a.site.id, by: a.user.id, zone: r.setup.zoneName }, 'cloudflare connected for crawler data');
+      await audit(req, a.org.id, { action: 'crawler.cloudflare_connected', target: { type: 'site', id: a.site.id, label: a.site.domain }, details: { zone: r.setup.zoneName, plan: r.setup.plan } });
+    }
+    return r;
+  });
+
+  app.post(`${base}/cloudflare/pull`, { config: { rateLimit: { max: 12, timeWindow: '1 hour' } } }, async (req, reply) => {
+    const p = req.params as P;
+    const a = await siteAccess(req, p.orgId, p.siteId, 'member');
+    requireVerified(a.site);
+    // C1-6: the pull runs in the background; the page shows "Pulling" from the setup and polls until it is done
+    const result = await pullNow(a.site.id);
+    return reply.status(202).send({ result, setup: await cloudflareSetup(a.site.id) });
+  });
+
+  app.delete(`${base}/cloudflare`, async (req) => {
+    const p = req.params as P;
+    const a = await siteAccess(req, p.orgId, p.siteId, 'admin');
+    await disconnectCloudflare(a.site.id);
+    req.log.info({ site: a.site.id, by: a.user.id }, 'cloudflare disconnected for crawler data');
+    await audit(req, a.org.id, { action: 'crawler.cloudflare_disconnected', target: { type: 'site', id: a.site.id, label: a.site.domain } });
     return { ok: true };
   });
 

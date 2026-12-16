@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { KeyRound, Mail, Pause, Pencil, Play, Plus, ShieldBan, ShieldCheck, Trash2, Wifi } from 'lucide-react';
-import type { DnsCheck, MailboxView, MailProviderInfo } from '@seo/shared';
+import { ms365AuthBlocked, type DnsCheck, type MailboxView, type MailProviderInfo } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { errorMessage, toastError } from '@/lib/api';
 import { useOrgCtx } from '@/lib/context';
@@ -21,6 +21,7 @@ import { Field, Input, Select } from '@/components/ui/field';
 import { Dialog } from '@/components/ui/overlay';
 import { DataTable, type Column } from '@/components/ui/table';
 import { MailboxDialog } from './MailboxForm';
+import { MicrosoftBlocked } from './MicrosoftSignIn';
 import { SettingsCard } from './SettingsCard';
 
 const STATUS: Record<MailboxView['status'], { tone: Tone; label: string }> = {
@@ -64,6 +65,8 @@ export function MailboxesTab() {
   const { org, can } = useOrgCtx();
   const admin = can('admin');
   const q = useMailboxes(org.id);
+  const providers = useMailProviders(org.id, admin);
+  const oneClick = (providers.data ?? []).filter((p) => p.enabled).map((p) => p.label);
   const [edit, setEdit] = useState<MailboxView | 'new' | null>(null);
   const [remove, setRemove] = useState<MailboxView | null>(null);
   // L4: back from the provider's consent screen
@@ -113,7 +116,7 @@ export function MailboxesTab() {
               className="py-8"
               icon={<Mail className="size-5" />}
               title="No mailbox connected"
-              description="Pitches go out from your own address so replies come back to you. Connect Microsoft 365 or Gmail with one click and no password, or any mail host with an app password."
+              description={`Pitches go out from your own address so replies come back to you. ${oneClick.length ? `Connect ${oneClick.join(' or ')} with one click and no password, or any mail host with an app password.` : 'Connect any mail host with an app password.'}`}
               action={
                 admin ? (
                   <div className="flex flex-col items-center gap-1">
@@ -147,6 +150,8 @@ function MailboxCard({ m, admin, onEdit, onRemove }: { m: MailboxView; admin: bo
   const [result, setResult] = useState<MailboxTestResult | null>(null);
   const st = STATUS[m.status] ?? STATUS.error;
   const warming = m.today.firstCap < Math.min(30, m.dailyFirstMax);
+  // launch gaps 2026-12-16 (A1): a password mailbox Microsoft 365 refused (535 5.7.139): the plain message and the way that works
+  const msBlocked = admin && m.authType !== 'oauth' && m.status === 'error' && ms365AuthBlocked({ smtpError: m.lastError, imapError: m.lastError, imapHost: m.imapHost });
   const run = () =>
     test.mutate(
       { id: m.id },
@@ -176,7 +181,7 @@ function MailboxCard({ m, admin, onEdit, onRemove }: { m: MailboxView; admin: bo
             {m.authType === 'oauth' && !m.readsReplies && <Badge>replies read in your mailbox</Badge>}
           </div>
           <p className="mt-0.5 text-[13px] break-all text-ink-2">{m.fromEmail}</p>
-          {m.statusReason && m.status !== 'active' && <p className="mt-1 text-[13px] text-warning-text">{m.statusReason}</p>}
+          {m.statusReason && m.status !== 'active' && !msBlocked && <p className="mt-1 text-[13px] text-warning-text">{m.statusReason}</p>}
         </div>
       </div>
 
@@ -193,6 +198,8 @@ function MailboxCard({ m, admin, onEdit, onRemove }: { m: MailboxView; admin: bo
 
       <DnsChecks dns={result?.dns ?? m.dns} />
 
+      {msBlocked && !result && <MicrosoftBlocked className="mt-3" orgId={org.id} />}
+      {result?.blocked === 'microsoft' && <MicrosoftBlocked className="mt-3" orgId={org.id} text={result.blockedText} microsoftSignIn={result.microsoftSignIn} />}
       {result && (
         <Callout className="mt-3" tone={result.ok ? 'good' : 'critical'} title={result.ok ? 'The connection works' : 'The test failed'}>
           <span className="block">

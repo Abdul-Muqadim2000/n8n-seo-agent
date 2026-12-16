@@ -190,8 +190,9 @@ import {
   engineAlertsOf,
   sinceReport,
 } from '@seo/shared';
-import { aiAnswerNamesYou, backlinkPitchOf, backlinkedPagesOfSnapshots, fixPlurals } from '@seo/shared';   // TR28-E (H10): one names-you rule
+import { aiAnswerNamesYou, importToolName, backlinkPitchOf, backlinkedPagesOfSnapshots, fixPlurals } from '@seo/shared';   // TR28-E (H10): one names-you rule
 import { redirectsToAdd } from '@seo/shared';   // R3-P1 (item 2): the one "Redirects to add" list
+import { COMP_LINKS_NEW_DAYS, competitorLinksOf, compLinksSnapshotOf, type CompetitorLinkRow, type CompetitorLinksView } from '@seo/shared';   // B3 (launch gaps 2026-12-16): competitors' links
 import { redirectPlanInputs } from './siteTasks';   // R3-5: the inputs of the one redirect plan
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
@@ -788,7 +789,9 @@ export async function rankingsData(site: SiteRow, org?: OrgRow): Promise<Ranking
   const d = site.domain;
   const [ladderRows, history, profiles, rkMons, kiComps, planLogs, planPages] = await Promise.all([
     siteRows<LadderRow>('ladders', d, { max: 1000 }),
-    siteRows<RankHistoryRow>('rankHistory', d, { sortBy: 'checked_at:asc', max: 5000 }),
+    // AUDIT D-6 (2026-12-12): the NEWEST 5,000 rows, oldest first (ascending with a cap froze a large site's positions at row 5,000; the
+    // cached array is shared, so it is copied before it is reversed)
+    siteRows<RankHistoryRow>('rankHistory', d, { sortBy: 'checked_at:desc', max: 5000 }).then((r) => [...r].reverse()),
     // B6 (pre-launch run 2026-10-21): the rungs the profile hold keeps from being written say so, as the Pipeline does
     siteRows<ProfileRow>('profiles', d, { max: 5 }).catch(() => [] as ProfileRow[]),
     // CR17-F: the client's competitor choices, for the role of each site above you
@@ -1992,7 +1995,7 @@ const toSnapshot = (r: BacklinkSnapshotRow, cs: CreditSettings): BacklinkSnapsho
 /** BL-C (2026-12-10): one link alert of the weekly check of the won and best links (engine Parse Backlinks `link_alerts`). */
 const toLinkAlert = (a: P): BacklinkLinkAlert => ({ domain: s(a.domain), url: s(a.url), change: s(a.change), level: s(a.level) || 'medium', won: b(a.won), text: s(a.text) });
 
-const toRef = (r: BacklinkRow): BacklinkRef => ({
+export const toRef = (r: BacklinkRow): BacklinkRef => ({
   refDomain: s(r.ref_domain),
   kind: s(r.kind) || 'web',
   fromUrl: s(r.from_url),
@@ -2062,6 +2065,29 @@ const toCoverage = (c: P | null): BacklinkCoverage | null => {
   };
 };
 
+/**
+ * B3 (launch gaps 2026-12-16): the "Competitors' links" section. The rows still current (competitor-links.ts), for the competitors the latest
+ * check read (a competitor the client has since marked "not a competitor" is left out), whether the site links to us now (the link ledger),
+ * the pitch "Make a pitch" made (gap for a site linking to 2+ competitors, else comp_new), and the newest check's new-link alerts.
+ */
+export function competitorLinksView(rows: readonly CompetitorLinkRow[], snaps: readonly BacklinkSnapshotRow[], refs: readonly BacklinkRow[], notCompetitors: readonly string[],
+  linkRows: Parameters<typeof backlinkPitchOf>[0], outreach: Parameters<typeof backlinkPitchOf>[1], now = Date.now()): CompetitorLinksView {
+  let latest: CompetitorLinksView['latest'] = null; let read: string[] = [];
+  for (let i = snaps.length - 1; i >= 0; i--) {
+    const c = compLinksSnapshotOf(safeJson<P>(snaps[i]!.values_json, {}).comp_links);
+    if (!c) continue;
+    latest = { checkedAt: s(snaps[i]!.checked_at), alerts: c.alerts, newCount: c.newCount, read: c.read };
+    read = c.competitors;
+    break;
+  }
+  const not = new Set(notCompetitors.map((x) => s(x).toLowerCase().replace(/^www\./, '')));
+  const tracked = read.filter((c) => !not.has(c));
+  const ours = new Set(refs.filter((r) => s(r.status) !== 'lost' && (s(r.kind) || 'web') === 'web').map((r) => s(r.ref_domain).toLowerCase().replace(/^www\./, '')));
+  const links = competitorLinksOf(rows.filter((r) => !not.has(s(r.competitor).toLowerCase())), { now, tracked, ours }).map((x) => ({ ...x, pitch: x.linksToUs ? undefined : backlinkPitchOf(linkRows, outreach, x.refDomain, x.pitchType) }));
+  if (latest) latest = { ...latest, alerts: latest.alerts.filter((a) => !not.has(a.competitor)) };
+  return { links, competitors: tracked.length ? tracked : [...new Set(links.map((x) => x.competitor))].sort(), readAt: links.reduce((m, x) => (x.readAt > m ? x.readAt : m), ''), latest };
+}
+
 export async function backlinksData(org: OrgRow, site: SiteRow): Promise<BacklinksData> {
   const d = site.domain;
   const [snaps, prospectsAll, report, refs, imports, graphSummary, outreach, seqs, blMons, kiComps] = await Promise.all([
@@ -2081,6 +2107,8 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
   ]);
   // R3-P4 (contract 12): the weekly scorecard, last 8 weeks (a failed read: no strip, never zeros)
   const scoreRows = await siteRows<BacklinkScorecardRow>('backlinkScorecard', d, { sortBy: 'week:desc', max: 20 }).catch(() => [] as BacklinkScorecardRow[]);
+  // B3 (launch gaps 2026-12-16): the competitors' linking sites (a failed read: no section, never an empty picture)
+  const compRows = await siteRows<CompetitorLinkRow>('competitorLinks', d, { sortBy: 'read_at:desc', max: 3000 }).catch(() => null);   // launch-gaps review L5: newest first, so a capped read cuts the oldest rows, never this week's finds
   // CR17-F: a prospect retired with its AI question is kept for the record, never offered
   const prospects = prospectsAll.filter((p) => !isRetiredProspect(p));
   const blCtx = competitorSiteOf(site, Array.isArray(blMons) ? blMons[0] : undefined, kiComps);
@@ -2125,8 +2153,9 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
       : null,
     refs: refs.map(toRef).sort((a, c) => c.seoValue - a.seoValue || c.referralValue - a.referralValue),
     scorecard: scorecardWeeks(scoreRows),
+    ...(compRows ? { competitorLinks: competitorLinksView(compRows, snaps, refs, blCtx.notCompetitors ?? [], linkRows, outreach) } : {}),
     anchorLimit: anchorLimitOf(site.linkSettings?.anchorKeywordLimit),
-    imports: [...latestAt].map(([source, at]) => ({ source, rows: imports.filter((r) => s(r.source) === source && s(r.imported_at) === at).length, importedAt: at })),
+    imports: [...latestAt].map(([source, at]) => ({ source, tool: importToolName(source), rows: imports.filter((r) => s(r.source) === source && s(r.imported_at) === at).length, importedAt: at })),
     bingShareWith: config.bing.shareWith,
     linkGraph: graphRow
       ? { release: s(graphRow.release), checkedAt: s(graphRow.checked_at), counts: Object.fromEntries(s(graphRow.links_to).split(',').map((x) => x.split('=')).filter((x) => x.length === 2).map(([k, v]) => [k!, n(v)])) }
@@ -2196,9 +2225,11 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
 
 export async function alertsData(site: SiteRow): Promise<AlertsData> {
   const d = site.domain;
-  const [alerts, checkins] = await Promise.all([
+  const [alerts, checkins, blSnaps] = await Promise.all([
     siteRows<ConsoleAlertRow>('consoleAlerts', d, { sortBy: 'received_at:desc', max: 300 }),
     siteRows<CheckinRow>('checkins', d, { sortBy: 'month:desc', max: 60 }),
+    // B3 (launch gaps 2026-12-16): the newest backlink checks, for the week's "competitor got a new link" lines (a failed read: none)
+    siteRows<BacklinkSnapshotRow>('backlinkSnapshots', d, { sortBy: 'checked_at:desc', max: 6 }).catch(() => [] as BacklinkSnapshotRow[]),
   ]);
   const month = new Date().toISOString().slice(0, 7);
   return {
@@ -2221,7 +2252,21 @@ export async function alertsData(site: SiteRow): Promise<AlertsData> {
       };
     }),
     checkinDue: site.trackingStatus === 'active' && !checkins.some((c) => s(c.month) === month),
+    competitorLinks: competitorLinkAlertsOf(blSnaps),
   };
+}
+
+/** B3: the newest check that read competitors and found new linking sites, when it is at most COMP_LINKS_NEW_DAYS old (null: nothing this week) */
+export function competitorLinkAlertsOf(snaps: readonly BacklinkSnapshotRow[], now = Date.now()): AlertsData['competitorLinks'] {
+  const newest = [...snaps].sort((a, c) => s(c.checked_at).localeCompare(s(a.checked_at)));
+  for (const r of newest) {
+    const c = compLinksSnapshotOf(safeJson<P>(r.values_json, {}).comp_links);
+    if (!c) continue;
+    const at = Date.parse(s(r.checked_at));
+    if (!c.alerts.length || !Number.isFinite(at) || (now - at) / 864e5 > COMP_LINKS_NEW_DAYS) return null;
+    return { checkedAt: s(r.checked_at), alerts: c.alerts, newCount: c.newCount };
+  }
+  return null;
 }
 
 /** v4.12: the AI growth loop's latest run with the current page / target / prospect rows (the rows change between runs: a target written by the
@@ -2322,6 +2367,11 @@ function toGrowth(g: AiGrowthRow | undefined, pages: AiPageRow[], targets: AiTar
       mentionsUs: e.mentions_us == null ? null : b(e.mentions_us), competitorsNamed: arr<string>(e.competitors_named).map(String), action: s(e.action), status: earnedStatus(pr, s(e.status)),
       drafted: !!prospectDraft(pr), contactEmail: s(pr?.contact_email), draft: prospectDraft(pr) };   // P34-1: the stale pre-gate drafts are not this week's work and are not offered
   });
+  const lastRun = s(g.checked_at);
+  const community = arr(safeJson(g.community_json, [])).map((c) => ({
+    url: s(c.url), title: s(c.title), snippet: s(c.snippet), site: s(c.site), topic: s(c.topic), namesUs: b(c.names_us), competitorsNamed: arr<string>(c.competitors_named).map(String), why: s(c.why),
+    firstSeen: s(c.first_seen), lastSeen: s(c.last_seen), action: s(c.action), isNew: !!lastRun && s(c.first_seen) === lastRun,
+  }));
   const ent = safeJson<P | null>(g.entity_json, null);
   const month = new Date().toISOString().slice(0, 7);
   return {
@@ -2336,6 +2386,7 @@ function toGrowth(g: AiGrowthRow | undefined, pages: AiPageRow[], targets: AiTar
     })),
     targets: targets.sort((a, z) => n(z.value) - n(a.value)).map((t) => targetStat(t, logs, admin, decision)),
     earned,
+    community,
     entity: ent ? { checkedAt: s(ent.checked_at), found: b(ent.found), qid: s(ent.qid), byName: arr(ent.by_name).map((x) => ({ id: s(x.id), label: s(x.label), description: s(x.description) })) } : null,
     // CR17-H (F1): an AI-ranking action's why was the engine's scoring line; a customer reads the client-copy guard's words (admins the raw)
     actions: arr(safeJson(g.actions_json, [])).map((a) => ({ priority: n(a.priority), type: s(a.type), action: admin ? s(a.action) : clientText(s(a.action)), why: admin ? s(a.why) : clientText(s(a.why)) })),

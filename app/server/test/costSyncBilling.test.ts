@@ -39,7 +39,7 @@ vi.mock('../src/n8n/client', async (orig) => {
 const { buildApp } = await import('../src/app');
 const { db, schema } = await import('../src/db');
 const { signUp } = await import('./helpers/client');
-const { syncCosts, attributeLedgerRow, matchFinalizeRows } = await import('../src/services/admin/costSync');
+const { syncCosts, attributeLedgerRow, matchFinalizeRows, BACKFILL_WINDOW_MS } = await import('../src/services/admin/costSync');
 vi.setConfig({ testTimeout: 30_000 });
 
 let app: FastifyInstance;
@@ -254,5 +254,27 @@ describe('review S5: an engine figure tied to a run after its own figure was cha
     expect((back.ref as { runId?: string }).runId).toBe(run!.id);
     expect((await debitOf('late-e1'))!.credits).toBe(-6);
     expect(all.reduce((s, x) => s + x.credits, 0)).toBe(-6); // charged once, at the engine's figure
+  });
+});
+
+describe('AUDIT D-5: the back-fill stops looking after two weeks', () => {
+  it('a recent untied event is tied to the run its callback names; one older than the window is not looked up again', async () => {
+    const org = await company('backfill@billing.test', 'Backfill Co');
+    const t = new Date(Date.now() - 3 * 60 * MIN);
+    const runFor = async (req: string) =>
+      (await db.insert(schema.runs).values({ orgId: org, mode: 'verdict', title: 'v', status: 'completed', requestId: req, input: { mode: 'verdict' }, quotedCredits: 10, createdAt: t, acceptedAt: t, completedAt: t }).returning())[0]!;
+    const fresh = await runFor('req-bf-new');
+    const stale = await runFor('req-bf-old');
+    const event = (exec: string, ageDays: number) =>
+      db.insert(schema.costEvents).values({ eventKey: `engine:${exec}`, source: 'engine', engineRunId: exec, orgId: org, occurredAt: new Date(Date.now() - ageDays * DAY) });
+    await event('bf-new', 1);
+    await event('bf-old', 15);
+    for (const [run, exec, req] of [[fresh, 'bf-new', 'req-bf-new'], [stale, 'bf-old', 'req-bf-old']] as const) {
+      await db.insert(schema.reports).values({ orgId: org, runId: run.id, stage: 'verdict', status: 'completed', title: 'x', requestId: req, payload: { request_id: req, execution_id: exec } });
+    }
+    await syncCosts({ readLedger: async () => [], full: true, appGraceMinutes: 0 });
+    expect((await eventOf('bf-new'))!.runId).toBe(fresh.id);
+    expect((await eventOf('bf-old'))!.runId).toBeNull();
+    expect(BACKFILL_WINDOW_MS).toBe(14 * DAY);
   });
 });

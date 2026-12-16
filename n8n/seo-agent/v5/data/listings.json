@@ -1,0 +1,2743 @@
+{
+ "version": 1,
+ "reviewed": "2026-12-16",
+ "note": "Curated, real directories and business profile sites per country and category. Nothing here is submitted for anyone: each row is a to-do for the website owner. Pay-to-list-only directories are left out; \"fee\" means a registration with a fee (an official body), \"unconfirmed\" means a free listing could not be confirmed on the site's own pages; \"membership\" means a chamber or industry body whose directory comes with membership. checked.how: fetched = the page answered, bot_wall = the site answered with its own bot check (the site exists), dns_only = the domain resolves but blocks our checker. link: what the profile link is known to be, unknown when not confirmed. Optional: cities (a city chamber: only for a business whose address is in one of them), needs (a platform the site must name, e.g. a Shopify partner directory), local (also for local consumer businesses), profile (the profile address pattern; without it a link from the host is never taken as the listing).",
+ "categories": {
+  "software_it": "Software and IT services",
+  "marketing_agency": "Marketing and digital agency",
+  "professional_services": "Professional services (legal, tax, accounting, consulting)",
+  "ecommerce": "E-commerce",
+  "healthcare": "Healthcare",
+  "education": "Education and training",
+  "hospitality": "Hospitality, restaurants and travel",
+  "construction_real_estate": "Construction and real estate",
+  "manufacturing_b2b": "Manufacturing and B2B supply"
+ },
+ "entries": [
+  {
+   "id": "dir_techbehemoths",
+   "name": "TechBehemoths",
+   "host": "techbehemoths.com",
+   "url": "https://techbehemoths.com/",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "software_it",
+    "marketing_agency"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "A directory of IT, software and digital agencies with country and service pages that buyers and AI answers read.",
+   "steps": "Create a company profile, add your services, country and a short description.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "techbehemoths\\.com/compan(y|ies)/[^/?#]+"
+  },
+  {
+   "id": "dir_sourceforge",
+   "name": "SourceForge",
+   "host": "sourceforge.net",
+   "url": "https://sourceforge.net/software/vendors/",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "software_it"
+   ],
+   "free": "unconfirmed",
+   "link": "nofollow",
+   "quality": 3,
+   "why": "A long-running software directory; vendor pages rank for product and alternative searches.",
+   "steps": "Open the vendor page, claim or add your product and complete the description.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "the vendors page sells placement (\"determined by the price of your plan\"); a free basic listing is not stated"
+   },
+   "profile": "sourceforge\\.net/(software/product|projects)/[^/?#]+"
+  },
+  {
+   "id": "dir_gartner_peer",
+   "name": "Gartner Peer Insights",
+   "host": "gartner.com",
+   "url": "https://www.gartner.com/peer-insights/home",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "software_it"
+   ],
+   "free": "free",
+   "link": "nofollow",
+   "quality": 4,
+   "why": "Buyers of business software read these reviews; AI answers cite Gartner pages for product comparisons.",
+   "steps": "Ask a vendor contact to register the product, then invite customers to review it.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "gartner\\.com/reviews/(market/[^?#]+/)?vendor/[^/?#]+"
+  },
+  {
+   "id": "dir_softwaresuggest",
+   "name": "SoftwareSuggest",
+   "host": "softwaresuggest.com",
+   "url": "https://www.softwaresuggest.com/",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "software_it"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A software directory with category pages, strongest for buyers in India and the Gulf.",
+   "steps": "Use the vendor sign-up and add your product with category and pricing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   }
+  },
+  {
+   "id": "dir_financesonline",
+   "name": "FinancesOnline",
+   "host": "financesonline.com",
+   "url": "https://financesonline.com/",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "software_it"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A software review site that is often listed in \"best X software\" searches.",
+   "steps": "Contact the vendor team to get the product reviewed; listing is not guaranteed.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "\"Get listed\" / add-product page states no price"
+   }
+  },
+  {
+   "id": "dir_slashdot",
+   "name": "Slashdot software directory",
+   "host": "slashdot.org",
+   "url": "https://slashdot.org/software/",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "software_it"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 2,
+   "why": "Sister site of SourceForge with a business software directory.",
+   "steps": "Find your product, claim the page and complete the details.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "slashdot\\.org/software/p/[^/?#]+"
+  },
+  {
+   "id": "dir_clutch_services",
+   "name": "Clutch (business services)",
+   "host": "clutch.co",
+   "url": "https://clutch.co/get-listed",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "software_it",
+    "marketing_agency",
+    "professional_services"
+   ],
+   "free": "free",
+   "link": "nofollow",
+   "quality": 5,
+   "why": "The review site buyers use to shortlist agencies and service firms; reviews are gathered by Clutch.",
+   "steps": "Create a free profile, add services and projects, and invite 3 to 5 clients for a verified review.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "clutch\\.co/profile/[^/?#]+"
+  },
+  {
+   "id": "dir_upcity",
+   "name": "UpCity",
+   "host": "upcity.com",
+   "url": "https://upcity.com/",
+   "countries": [
+    "US",
+    "CA"
+   ],
+   "categories": [
+    "marketing_agency",
+    "software_it",
+    "professional_services"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 3,
+   "why": "A US directory of marketing and IT providers with a ranking built on reviews and activity.",
+   "steps": "Claim your company profile and complete it; paid tiers are optional.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "dns_only"
+   },
+   "profile": "upcity\\.com/profiles/[^/?#]+"
+  },
+  {
+   "id": "dir_agencyspotter",
+   "name": "Agency Spotter",
+   "host": "agencyspotter.com",
+   "url": "https://www.agencyspotter.com/",
+   "countries": [
+    "US",
+    "CA",
+    "GB"
+   ],
+   "categories": [
+    "marketing_agency"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A directory of marketing agencies used by brands to find a shortlist.",
+   "steps": "Create an agency profile with services, clients and work samples.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_avvo",
+   "name": "Avvo",
+   "host": "avvo.com",
+   "url": "https://www.avvo.com/",
+   "countries": [
+    "US"
+   ],
+   "categories": [
+    "professional_services"
+   ],
+   "free": "free",
+   "link": "nofollow",
+   "quality": 4,
+   "why": "The main US directory of lawyers; a claimed profile appears for legal searches.",
+   "steps": "Claim your free lawyer profile and verify your licence.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "avvo\\.com/attorneys/[^?#]+"
+  },
+  {
+   "id": "dir_justia",
+   "name": "Justia lawyer directory",
+   "host": "justia.com",
+   "url": "https://www.justia.com/lawyers/",
+   "countries": [
+    "US"
+   ],
+   "categories": [
+    "professional_services"
+   ],
+   "free": "free",
+   "link": "nofollow",
+   "quality": 3,
+   "why": "A US legal directory that ranks for lawyer and practice searches.",
+   "steps": "Claim a free lawyer profile and add practice areas.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "justia\\.com/(lawyer|firm)/[^/?#]+"
+  },
+  {
+   "id": "dir_martindale",
+   "name": "Martindale-Hubbell",
+   "host": "martindale.com",
+   "url": "https://www.martindale.com/",
+   "countries": [
+    "US",
+    "CA",
+    "GB"
+   ],
+   "categories": [
+    "professional_services"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "An established directory of lawyers and law firms.",
+   "steps": "Claim the free profile and keep the details current.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "martindale\\.com/(organization|attorney)/[^/?#]+"
+  },
+  {
+   "id": "dir_legal500",
+   "name": "The Legal 500",
+   "host": "legal500.com",
+   "url": "https://www.legal500.com/",
+   "countries": [
+    "GB",
+    "US",
+    "AE",
+    "SG",
+    "AU",
+    "IN"
+   ],
+   "categories": [
+    "professional_services"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 4,
+   "why": "Editorial rankings of law firms: not a sign-up, but the submission process is free.",
+   "steps": "Submit your practice information in the yearly research window.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "firms make a submission for the rankings; the home page states no price"
+   }
+  },
+  {
+   "id": "dir_shopify_experts",
+   "name": "Shopify Experts directory",
+   "host": "shopify.com",
+   "url": "https://www.shopify.com/partners/directory",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "ecommerce",
+    "marketing_agency",
+    "software_it"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 4,
+   "why": "Shopify merchants hire from this directory; a listing needs a Shopify partner account and a profile.",
+   "steps": "Join the Shopify partner program, then create a partner profile.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "needs": "shopify",
+   "profile": "shopify\\.com/partners/directory/partner/[^/?#]+"
+  },
+  {
+   "id": "dir_bigcommerce_partners",
+   "name": "BigCommerce partner directory",
+   "host": "bigcommerce.com",
+   "url": "https://www.bigcommerce.com/partners/",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "ecommerce",
+    "marketing_agency",
+    "software_it"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The directory merchants use to find BigCommerce agencies and apps.",
+   "steps": "Apply to the partner program and complete the listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "needs": "bigcommerce",
+   "profile": "bigcommerce\\.com/(partners|apps)/[^/?#]+"
+  },
+  {
+   "id": "dir_woocommerce_marketplace",
+   "name": "WooCommerce Marketplace",
+   "host": "woocommerce.com",
+   "url": "https://woocommerce.com/products/",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "ecommerce",
+    "software_it"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The official store for WooCommerce extensions and a partner list for agencies.",
+   "steps": "Apply as a vendor or as a Woo Agency partner.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "needs": "woocommerce|woo commerce",
+   "profile": "woocommerce\\.com/(products|vendor)/[^/?#]+"
+  },
+  {
+   "id": "dir_healthgrades",
+   "name": "Healthgrades",
+   "host": "healthgrades.com",
+   "url": "https://www.healthgrades.com/",
+   "countries": [
+    "US"
+   ],
+   "categories": [
+    "healthcare"
+   ],
+   "free": "free",
+   "link": "nofollow",
+   "quality": 4,
+   "why": "A large US directory of doctors and hospitals; patients check it before booking.",
+   "steps": "Claim your provider profile and complete it.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "healthgrades\\.com/(physician|dentist|group-directory)/[^?#]+"
+  },
+  {
+   "id": "dir_zocdoc",
+   "name": "Zocdoc",
+   "host": "zocdoc.com",
+   "url": "https://www.zocdoc.com/",
+   "countries": [
+    "US"
+   ],
+   "categories": [
+    "healthcare"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 3,
+   "why": "Patients book US appointments through it.",
+   "steps": "Request access as a provider; listing needs Zocdoc to accept the practice.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "zocdoc\\.com/(doctor|practice)/[^/?#]+"
+  },
+  {
+   "id": "dir_vitals",
+   "name": "Vitals",
+   "host": "vitals.com",
+   "url": "https://www.vitals.com/",
+   "countries": [
+    "US"
+   ],
+   "categories": [
+    "healthcare"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A US doctor directory with reviews.",
+   "steps": "Claim your profile.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "vitals\\.com/doctors/[^/?#]+"
+  },
+  {
+   "id": "dir_ratemds",
+   "name": "RateMDs",
+   "host": "ratemds.com",
+   "url": "https://www.ratemds.com/",
+   "countries": [
+    "CA",
+    "US"
+   ],
+   "categories": [
+    "healthcare"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "A doctor review directory, widely used in Canada.",
+   "steps": "Claim your profile and add practice details.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "ratemds\\.com/(doctor-ratings|clinic)/[^?#]+"
+  },
+  {
+   "id": "dir_doctify",
+   "name": "Doctify",
+   "host": "doctify.com",
+   "url": "https://www.doctify.com/",
+   "countries": [
+    "GB",
+    "AE",
+    "SA",
+    "ES",
+    "PT"
+   ],
+   "categories": [
+    "healthcare"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "A review platform for clinics and specialists in the UK and the Gulf.",
+   "steps": "Register the practice and invite patients to review.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "doctify\\.com/[a-z]{2}/(specialist|practice)/[^/?#]+"
+  },
+  {
+   "id": "dir_practo",
+   "name": "Practo",
+   "host": "practo.com",
+   "url": "https://www.practo.com/",
+   "countries": [
+    "IN"
+   ],
+   "categories": [
+    "healthcare"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 4,
+   "why": "The main appointment and doctor directory in India.",
+   "steps": "Register as a provider and verify your registration number.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "profile": "practo\\.com/[^/?#]+/(doctor|clinic)/[^/?#]+"
+  },
+  {
+   "id": "dir_doctoralia",
+   "name": "Doctoralia",
+   "host": "doctoralia.com",
+   "url": "https://www.doctoralia.com/",
+   "countries": [
+    "ES",
+    "MX",
+    "PL",
+    "IT",
+    "BR",
+    "CO",
+    "CL",
+    "AR"
+   ],
+   "categories": [
+    "healthcare"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 3,
+   "why": "Doctor directory across Spain and Latin America.",
+   "steps": "Create a professional profile.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_jameda",
+   "name": "jameda",
+   "host": "jameda.de",
+   "url": "https://www.jameda.de/",
+   "countries": [
+    "DE"
+   ],
+   "categories": [
+    "healthcare"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 4,
+   "why": "The German doctor directory and review site.",
+   "steps": "Claim the free profile of the practice.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_doctolib",
+   "name": "Doctolib",
+   "host": "doctolib.fr",
+   "url": "https://www.doctolib.fr/",
+   "countries": [
+    "FR",
+    "DE"
+   ],
+   "categories": [
+    "healthcare"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 4,
+   "why": "Appointment booking and doctor directory in France and Germany.",
+   "steps": "Ask Doctolib to onboard the practice.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_zorgkaart",
+   "name": "Zorgkaart Nederland",
+   "host": "zorgkaartnederland.nl",
+   "url": "https://www.zorgkaartnederland.nl/",
+   "countries": [
+    "NL"
+   ],
+   "categories": [
+    "healthcare"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 4,
+   "why": "The Dutch review site for care providers.",
+   "steps": "Claim the provider page and complete it.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "profile": "zorgkaartnederland\\.nl/zorginstelling/[^/?#]+"
+  },
+  {
+   "id": "dir_whatclinic",
+   "name": "WhatClinic",
+   "host": "whatclinic.com",
+   "url": "https://www.whatclinic.com/",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "healthcare"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 2,
+   "why": "An international directory of private clinics.",
+   "steps": "Claim or add the clinic; paid options are not needed.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_greatschools",
+   "name": "GreatSchools",
+   "host": "greatschools.org",
+   "url": "https://www.greatschools.org/",
+   "countries": [
+    "US"
+   ],
+   "categories": [
+    "education"
+   ],
+   "free": "free",
+   "link": "nofollow",
+   "quality": 3,
+   "why": "US school profiles parents read.",
+   "steps": "Claim the school profile with a school email.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "profile": "greatschools\\.org/[^/?#]+/[^/?#]+/\\d+-[^/?#]+"
+  },
+  {
+   "id": "dir_niche",
+   "name": "Niche",
+   "host": "niche.com",
+   "url": "https://www.niche.com/",
+   "countries": [
+    "US"
+   ],
+   "categories": [
+    "education"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "US school and college profiles with reviews.",
+   "steps": "Claim the school profile.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "profile": "niche\\.com/(k12|colleges)/[^/?#]+"
+  },
+  {
+   "id": "dir_shiksha",
+   "name": "Shiksha",
+   "host": "shiksha.com",
+   "url": "https://www.shiksha.com/",
+   "countries": [
+    "IN"
+   ],
+   "categories": [
+    "education"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "A large Indian directory of colleges and courses.",
+   "steps": "Register the institute through the partner form.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "shiksha\\.com/(college|university)/[^/?#]+"
+  },
+  {
+   "id": "dir_coursereport",
+   "name": "Course Report",
+   "host": "coursereport.com",
+   "url": "https://www.coursereport.com/",
+   "countries": [
+    "US",
+    "CA",
+    "GB",
+    "AU",
+    "SG"
+   ],
+   "categories": [
+    "education"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The directory of coding bootcamps and training schools.",
+   "steps": "Create a school profile and invite alumni reviews.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "profile": "coursereport\\.com/schools/[^/?#]+"
+  },
+  {
+   "id": "dir_studyportals",
+   "name": "Studyportals",
+   "host": "studyportals.com",
+   "url": "https://studyportals.com/",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "education"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 3,
+   "why": "Study abroad search sites; universities list programmes through partner accounts.",
+   "steps": "Contact Studyportals to publish your programmes.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "institutions section describes paid partnerships; no free listing stated"
+   }
+  },
+  {
+   "id": "dir_tripadvisor",
+   "name": "Tripadvisor",
+   "host": "tripadvisor.com",
+   "url": "https://www.tripadvisor.com/Owners",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "hospitality"
+   ],
+   "free": "free",
+   "link": "nofollow",
+   "quality": 5,
+   "why": "Travellers and AI answers read Tripadvisor for hotels, restaurants and tours; claiming the listing is free.",
+   "steps": "Search for the business, claim it as owner and add photos and hours.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "profile": "tripadvisor\\.[a-z.]+/(Hotel|Restaurant|Attraction)_Review-"
+  },
+  {
+   "id": "dir_yelp",
+   "name": "Yelp",
+   "host": "yelp.com",
+   "url": "https://biz.yelp.com/",
+   "countries": [
+    "US",
+    "CA",
+    "GB",
+    "AU"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "nofollow",
+   "quality": 4,
+   "why": "Local reviews; the free business page shows the website.",
+   "steps": "Claim the business page and complete the details.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "profile": "yelp\\.[a-z.]+/biz/[^/?#]+"
+  },
+  {
+   "id": "dir_opentable",
+   "name": "OpenTable",
+   "host": "opentable.com",
+   "url": "https://restaurant.opentable.com/",
+   "countries": [
+    "US",
+    "CA",
+    "GB",
+    "DE",
+    "AU",
+    "AE"
+   ],
+   "categories": [
+    "hospitality"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 3,
+   "why": "Restaurant reservations and reviews.",
+   "steps": "Apply to list the restaurant.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "profile": "opentable\\.[a-z.]+/r/[^/?#]+"
+  },
+  {
+   "id": "dir_thefork",
+   "name": "TheFork",
+   "host": "thefork.com",
+   "url": "https://www.thefork.com/",
+   "countries": [
+    "FR",
+    "NL",
+    "GB",
+    "DE"
+   ],
+   "categories": [
+    "hospitality"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 3,
+   "why": "Restaurant booking and reviews in Europe.",
+   "steps": "Request a restaurant listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "thefork\\.[a-z.]+/(restaurant|restaurante|ristorante|restaurants?)/[^/?#]+"
+  },
+  {
+   "id": "dir_foursquare",
+   "name": "Foursquare",
+   "host": "foursquare.com",
+   "url": "https://foursquare.com/add-place",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "hospitality",
+    "healthcare"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "A places database that feeds many apps and AI assistants.",
+   "steps": "Add or claim the place with address, hours and website.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "local": true,
+   "profile": "foursquare\\.com/v/[^/?#]+"
+  },
+  {
+   "id": "dir_houzz",
+   "name": "Houzz",
+   "host": "houzz.com",
+   "url": "https://www.houzz.com/pro",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "construction_real_estate"
+   ],
+   "free": "unconfirmed",
+   "link": "nofollow",
+   "quality": 4,
+   "why": "Homeowners find builders, architects and designers here.",
+   "steps": "Create a professional profile with projects and photos.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "www.houzz.com/pro redirects to the Houzz Pro software pitch; a free profile is not stated"
+   },
+   "profile": "houzz\\.[a-z.]+/pro/[^/?#]+"
+  },
+  {
+   "id": "dir_buildzoom",
+   "name": "BuildZoom",
+   "host": "buildzoom.com",
+   "url": "https://www.buildzoom.com/",
+   "countries": [
+    "US"
+   ],
+   "categories": [
+    "construction_real_estate"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "US contractor directory built from licence records.",
+   "steps": "Claim the contractor profile.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "buildzoom\\.com/contractor/[^/?#]+"
+  },
+  {
+   "id": "dir_kompass",
+   "name": "Kompass",
+   "host": "kompass.com",
+   "url": "https://www.kompass.com/",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "manufacturing_b2b",
+    "professional_services",
+    "software_it"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 4,
+   "why": "A global B2B company directory with product and service categories.",
+   "steps": "Register the company and list products or services; the basic listing is free.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "kompass\\.com/c/[^/?#]+"
+  },
+  {
+   "id": "dir_europages",
+   "name": "Europages",
+   "host": "europages.com",
+   "url": "https://www.europages.com/",
+   "countries": [
+    "FR",
+    "DE",
+    "NL",
+    "GB",
+    "ES",
+    "IT",
+    "PL",
+    "BE",
+    "CH",
+    "AT"
+   ],
+   "categories": [
+    "manufacturing_b2b",
+    "professional_services"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 4,
+   "why": "The European B2B directory.",
+   "steps": "Create a free company profile.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   }
+  },
+  {
+   "id": "dir_thomasnet",
+   "name": "Thomasnet",
+   "host": "thomasnet.com",
+   "url": "https://www.thomasnet.com/",
+   "countries": [
+    "US",
+    "CA"
+   ],
+   "categories": [
+    "manufacturing_b2b"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 4,
+   "why": "The main North American industrial supplier directory.",
+   "steps": "Claim a basic company profile.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "thomasnet\\.com/profile/[^/?#]+"
+  },
+  {
+   "id": "dir_globalspec",
+   "name": "GlobalSpec",
+   "host": "globalspec.com",
+   "url": "https://www.globalspec.com/",
+   "countries": [
+    "US",
+    "CA",
+    "GB"
+   ],
+   "categories": [
+    "manufacturing_b2b"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 3,
+   "why": "Engineering and industrial product search.",
+   "steps": "Register as a supplier.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_indiamart",
+   "name": "IndiaMART",
+   "host": "indiamart.com",
+   "url": "https://seller.indiamart.com/",
+   "countries": [
+    "IN"
+   ],
+   "categories": [
+    "manufacturing_b2b",
+    "ecommerce"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 4,
+   "why": "The largest Indian B2B marketplace.",
+   "steps": "Register as a seller with the basic free listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "dns_only"
+   }
+  },
+  {
+   "id": "dir_tradeindia",
+   "name": "TradeIndia",
+   "host": "tradeindia.com",
+   "url": "https://www.tradeindia.com/",
+   "countries": [
+    "IN"
+   ],
+   "categories": [
+    "manufacturing_b2b"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 3,
+   "why": "An Indian B2B marketplace and directory.",
+   "steps": "Register the company profile.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   }
+  },
+  {
+   "id": "dir_brownbook",
+   "name": "Brownbook",
+   "host": "brownbook.net",
+   "url": "https://www.brownbook.net/",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "hospitality",
+    "healthcare",
+    "construction_real_estate"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free global business directory strong in the Middle East, Africa and Asia.",
+   "steps": "Add the business with address, phone and website.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "local": true,
+   "profile": "brownbook\\.net/business/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog",
+   "name": "Hotfrog",
+   "host": "hotfrog.com",
+   "url": "https://www.hotfrog.com/",
+   "countries": [
+    "US"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_gb",
+   "name": "Hotfrog (GB)",
+   "host": "hotfrog.co.uk",
+   "url": "https://www.hotfrog.co.uk/",
+   "countries": [
+    "GB"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_au",
+   "name": "Hotfrog (AU)",
+   "host": "hotfrog.com.au",
+   "url": "https://www.hotfrog.com.au/",
+   "countries": [
+    "AU"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_ca",
+   "name": "Hotfrog (CA)",
+   "host": "hotfrog.ca",
+   "url": "https://www.hotfrog.ca/",
+   "countries": [
+    "CA"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_sg",
+   "name": "Hotfrog (SG)",
+   "host": "hotfrog.sg",
+   "url": "https://www.hotfrog.sg/",
+   "countries": [
+    "SG"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_my",
+   "name": "Hotfrog (MY)",
+   "host": "hotfrog.com.my",
+   "url": "https://www.hotfrog.com.my/",
+   "countries": [
+    "MY"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_za",
+   "name": "Hotfrog (ZA)",
+   "host": "hotfrog.co.za",
+   "url": "https://www.hotfrog.co.za/",
+   "countries": [
+    "ZA"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_in",
+   "name": "Hotfrog (IN)",
+   "host": "hotfrog.in",
+   "url": "https://www.hotfrog.in/",
+   "countries": [
+    "IN"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_nl",
+   "name": "Hotfrog (NL)",
+   "host": "hotfrog.nl",
+   "url": "https://www.hotfrog.nl/",
+   "countries": [
+    "NL"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_fr",
+   "name": "Hotfrog (FR)",
+   "host": "hotfrog.fr",
+   "url": "https://www.hotfrog.fr/",
+   "countries": [
+    "FR"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_de",
+   "name": "Hotfrog (DE)",
+   "host": "hotfrog.de",
+   "url": "https://www.hotfrog.de/",
+   "countries": [
+    "DE"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_cylex",
+   "name": "Cylex",
+   "host": "cylex.us.com",
+   "url": "https://www.cylex.us.com/",
+   "countries": [
+    "US"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free international business directory.",
+   "steps": "Add the business on the country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall",
+    "note": "US site only; other countries not confirmed (403)"
+   }
+  },
+  {
+   "id": "dir_trustpilot_biz",
+   "name": "Trustpilot",
+   "host": "trustpilot.com",
+   "url": "https://business.trustpilot.com/",
+   "countries": [
+    "*"
+   ],
+   "categories": [
+    "ecommerce",
+    "software_it",
+    "professional_services",
+    "hospitality"
+   ],
+   "free": "free",
+   "link": "nofollow",
+   "quality": 4,
+   "why": "Reviews that buyers and AI answers read; the profile exists once someone reviews you.",
+   "steps": "Claim the profile, add your website and invite customers.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "profile": "trustpilot\\.com/review/[^/?#]+"
+  },
+  {
+   "id": "dir_abudhabi_chamber",
+   "name": "Abu Dhabi Chamber of Commerce",
+   "host": "abudhabichamber.ae",
+   "url": "https://www.abudhabichamber.ae/",
+   "countries": [
+    "AE"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The chamber of Abu Dhabi: members appear in its business directory. Only for businesses licensed in Abu Dhabi.",
+   "steps": "Join as a member and complete the directory entry.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "cities": [
+    "abu dhabi",
+    "abudhabi",
+    "al ain",
+    "al dhafra",
+    "musaffah",
+    "mussafah"
+   ]
+  },
+  {
+   "id": "dir_sharjah_chamber",
+   "name": "Sharjah Chamber of Commerce and Industry",
+   "host": "scci.gov.ae",
+   "url": "https://www.scci.gov.ae/",
+   "countries": [
+    "AE"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 2,
+   "why": "The chamber of Sharjah: a members directory. Only for businesses licensed in Sharjah.",
+   "steps": "Join the chamber and complete the listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "dns_only"
+   },
+   "cities": [
+    "sharjah",
+    "khor fakkan",
+    "khorfakkan",
+    "kalba",
+    "dibba al hisn",
+    "al dhaid"
+   ]
+  },
+  {
+   "id": "dir_saudi_chambers",
+   "name": "Council of Saudi Chambers",
+   "host": "csc.org.sa",
+   "url": "https://www.csc.org.sa/",
+   "countries": [
+    "SA"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The national body of the Saudi chambers.",
+   "steps": "Check membership through your chamber.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "dns_only"
+   }
+  },
+  {
+   "id": "dir_qatar_chamber",
+   "name": "Qatar Chamber",
+   "host": "qatarchamber.com",
+   "url": "https://www.qatarchamber.com/",
+   "countries": [
+    "QA"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The Qatar chamber of commerce and its member directory.",
+   "steps": "Join the chamber and complete the entry.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   }
+  },
+  {
+   "id": "dir_kuwait_chamber",
+   "name": "Kuwait Chamber of Commerce and Industry",
+   "host": "kuwaitchamber.org.kw",
+   "url": "https://www.kuwaitchamber.org.kw/",
+   "countries": [
+    "KW"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The Kuwait chamber of commerce member directory.",
+   "steps": "Join the chamber and complete the entry.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_oman_chamber",
+   "name": "Oman Chamber of Commerce and Industry",
+   "host": "chamberoman.om",
+   "url": "https://www.chamberoman.om/",
+   "countries": [
+    "OM"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The Oman chamber of commerce member directory.",
+   "steps": "Join the chamber and complete the entry.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "dns_only"
+   }
+  },
+  {
+   "id": "dir_egypt_chambers",
+   "name": "Federation of Egyptian Chambers of Commerce",
+   "host": "fedcoc.org.eg",
+   "url": "https://www.fedcoc.org.eg/",
+   "countries": [
+    "EG"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The national federation of Egyptian chambers.",
+   "steps": "Check membership through your chamber.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "dns_only"
+   }
+  },
+  {
+   "id": "dir_yellowpages_eg",
+   "name": "Yellow Pages Egypt",
+   "host": "yellowpages.com.eg",
+   "url": "https://www.yellowpages.com.eg/",
+   "countries": [
+    "EG"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 2,
+   "why": "An Egyptian business directory.",
+   "steps": "Add the business listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_itida",
+   "name": "ITIDA",
+   "host": "itida.gov.eg",
+   "url": "https://itida.gov.eg/",
+   "countries": [
+    "EG"
+   ],
+   "categories": [
+    "software_it"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The Egyptian IT industry development agency; registered IT companies appear in its programmes.",
+   "steps": "Check eligibility for the IT company registration.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "dns_only"
+   }
+  },
+  {
+   "id": "dir_kcci",
+   "name": "Karachi Chamber of Commerce and Industry",
+   "host": "kcci.com.pk",
+   "url": "https://www.kcci.com.pk/",
+   "countries": [
+    "PK"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The Karachi chamber member directory. Only for businesses licensed in Karachi.",
+   "steps": "Join the chamber.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "cities": [
+    "karachi"
+   ]
+  },
+  {
+   "id": "dir_daraz_seller",
+   "name": "Daraz seller center",
+   "host": "daraz.pk",
+   "url": "https://sellercenter.daraz.pk/",
+   "countries": [
+    "PK",
+    "BD",
+    "LK",
+    "NP"
+   ],
+   "categories": [
+    "ecommerce"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The main marketplace in Pakistan and South Asia.",
+   "steps": "Register as a seller.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "profile": "daraz\\.(pk|com\\.bd|lk|com\\.np)/shop/[^/?#]+"
+  },
+  {
+   "id": "dir_nasscom",
+   "name": "NASSCOM",
+   "host": "nasscom.in",
+   "url": "https://nasscom.in/",
+   "countries": [
+    "IN"
+   ],
+   "categories": [
+    "software_it"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 4,
+   "why": "The Indian IT industry body; members are listed and used in buyer research.",
+   "steps": "Apply for membership.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_justdial",
+   "name": "JustDial",
+   "host": "justdial.com",
+   "url": "https://www.justdial.com/",
+   "countries": [
+    "IN"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 4,
+   "why": "The main local directory in India.",
+   "steps": "Add the business free; ignore paid promotions.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_sulekha",
+   "name": "Sulekha",
+   "host": "sulekha.com",
+   "url": "https://www.sulekha.com/",
+   "countries": [
+    "IN"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 2,
+   "why": "An Indian services directory.",
+   "steps": "Register the business.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   }
+  },
+  {
+   "id": "dir_lagos_chamber",
+   "name": "Lagos Chamber of Commerce and Industry",
+   "host": "lagoschamber.com",
+   "url": "https://lagoschamber.com/",
+   "countries": [
+    "NG"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The Lagos chamber of commerce member directory.",
+   "steps": "Join the chamber.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   }
+  },
+  {
+   "id": "dir_kenya_chamber",
+   "name": "Kenya National Chamber of Commerce and Industry",
+   "host": "kenyachamber.or.ke",
+   "url": "https://kenyachamber.or.ke/",
+   "countries": [
+    "KE"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The Kenyan chamber of commerce.",
+   "steps": "Join the chamber.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   }
+  },
+  {
+   "id": "dir_kam",
+   "name": "Kenya Association of Manufacturers",
+   "host": "kam.co.ke",
+   "url": "https://kam.co.ke/",
+   "countries": [
+    "KE"
+   ],
+   "categories": [
+    "manufacturing_b2b"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The manufacturers body; members are listed.",
+   "steps": "Apply for membership.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   }
+  },
+  {
+   "id": "dir_yellosa",
+   "name": "Yellow Pages South Africa",
+   "host": "yellosa.co.za",
+   "url": "https://www.yellosa.co.za/",
+   "countries": [
+    "ZA"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The national South African directory.",
+   "steps": "Add the business free.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_brabys",
+   "name": "Brabys",
+   "host": "brabys.com",
+   "url": "https://www.brabys.com/",
+   "countries": [
+    "ZA"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A South African business directory.",
+   "steps": "Add the business free.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_yell",
+   "name": "Yell",
+   "host": "yell.com",
+   "url": "https://www.yell.com/",
+   "countries": [
+    "GB"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "nofollow",
+   "quality": 4,
+   "why": "The main UK business directory; the free listing shows the website.",
+   "steps": "Claim the free listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "yell\\.com/biz/[^/?#]+"
+  },
+  {
+   "id": "dir_thomsonlocal",
+   "name": "Thomson Local",
+   "host": "thomsonlocal.com",
+   "url": "https://www.thomsonlocal.com/",
+   "countries": [
+    "GB"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "A UK local directory.",
+   "steps": "Add the free listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_freeindex",
+   "name": "FreeIndex",
+   "host": "freeindex.co.uk",
+   "url": "https://www.freeindex.co.uk/",
+   "countries": [
+    "GB"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "A free UK business directory with reviews.",
+   "steps": "Add the business and ask clients for reviews.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "\"Advertise for FREE on FreeIndex\""
+   },
+   "profile": "freeindex\\.co\\.uk/profile\\("
+  },
+  {
+   "id": "dir_british_chambers",
+   "name": "British Chambers of Commerce",
+   "host": "britishchambers.org.uk",
+   "url": "https://www.britishchambers.org.uk/",
+   "countries": [
+    "GB"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The national network of UK chambers.",
+   "steps": "Join your local chamber.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   }
+  },
+  {
+   "id": "dir_techuk",
+   "name": "techUK",
+   "host": "techuk.org",
+   "url": "https://www.techuk.org/",
+   "countries": [
+    "GB"
+   ],
+   "categories": [
+    "software_it"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The UK technology trade body with a member directory.",
+   "steps": "Apply for membership.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   }
+  },
+  {
+   "id": "dir_bbb",
+   "name": "Better Business Bureau",
+   "host": "bbb.org",
+   "url": "https://www.bbb.org/",
+   "countries": [
+    "US",
+    "CA"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "nofollow",
+   "quality": 4,
+   "why": "A basic business profile is free; accreditation is paid and not needed.",
+   "steps": "Claim the free business profile.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "bbb\\.org/[a-z]{2}/[^?#]+/profile/[^?#]+"
+  },
+  {
+   "id": "dir_manta",
+   "name": "Manta",
+   "host": "manta.com",
+   "url": "https://www.manta.com/",
+   "countries": [
+    "US"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "A US small business directory.",
+   "steps": "Claim the free listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "manta\\.com/c/[^/?#]+"
+  },
+  {
+   "id": "dir_yellowpages_us",
+   "name": "Yellow Pages",
+   "host": "yellowpages.com",
+   "url": "https://www.yellowpages.com/",
+   "countries": [
+    "US"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The US business directory.",
+   "steps": "Claim the free listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "yellowpages\\.com/[^?#]+/mip/[^/?#]+"
+  },
+  {
+   "id": "dir_merchantcircle",
+   "name": "MerchantCircle",
+   "host": "merchantcircle.com",
+   "url": "https://www.merchantcircle.com/",
+   "countries": [
+    "US"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A US local business directory.",
+   "steps": "Claim the free listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "\"Set up your free listing in under 5 minutes\""
+   }
+  },
+  {
+   "id": "dir_alignable",
+   "name": "Alignable",
+   "host": "alignable.com",
+   "url": "https://www.alignable.com/",
+   "countries": [
+    "US",
+    "CA"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "A network of small businesses; recommendations from neighbours help local trust.",
+   "steps": "Create a business profile.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "\"Free to join. No credit card needed.\""
+   }
+  },
+  {
+   "id": "dir_nextdoor_biz",
+   "name": "Nextdoor Business",
+   "host": "nextdoor.com",
+   "url": "https://business.nextdoor.com/",
+   "countries": [
+    "US",
+    "CA",
+    "GB",
+    "AU",
+    "DE",
+    "FR",
+    "NL"
+   ],
+   "categories": [
+    "hospitality",
+    "construction_real_estate",
+    "healthcare",
+    "professional_services"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "A free business page that neighbours recommend.",
+   "steps": "Create a business page.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "profile": "nextdoor\\.com/pages/[^/?#]+"
+  },
+  {
+   "id": "dir_yellowpages_ca",
+   "name": "YellowPages.ca",
+   "host": "yellowpages.ca",
+   "url": "https://www.yellowpages.ca/",
+   "countries": [
+    "CA"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 4,
+   "why": "The main Canadian directory.",
+   "steps": "Claim the free listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "yellowpages\\.ca/bus/[^?#]+"
+  },
+  {
+   "id": "dir_canada411",
+   "name": "Canada411",
+   "host": "canada411.ca",
+   "url": "https://www.canada411.ca/",
+   "countries": [
+    "CA"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 2,
+   "why": "The Canadian business and people directory.",
+   "steps": "Add the business listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_yellowpages_au",
+   "name": "Yellow Pages Australia",
+   "host": "yellowpages.com.au",
+   "url": "https://www.yellowpages.com.au/",
+   "countries": [
+    "AU"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 4,
+   "why": "The main Australian directory.",
+   "steps": "Claim the free listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   }
+  },
+  {
+   "id": "dir_truelocal",
+   "name": "True Local",
+   "host": "truelocal.com.au",
+   "url": "https://www.truelocal.com.au/",
+   "countries": [
+    "AU"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "An Australian local directory with reviews.",
+   "steps": "Add the business.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "truelocal\\.com\\.au/business/[^/?#]+"
+  },
+  {
+   "id": "dir_localsearch",
+   "name": "Localsearch",
+   "host": "localsearch.com.au",
+   "url": "https://www.localsearch.com.au/",
+   "countries": [
+    "AU"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "An Australian local business directory.",
+   "steps": "Claim the free listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "localsearch\\.com\\.au/profile/[^?#]+"
+  },
+  {
+   "id": "dir_startlocal",
+   "name": "Start Local",
+   "host": "startlocal.com.au",
+   "url": "https://www.startlocal.com.au/",
+   "countries": [
+    "AU"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free Australian directory.",
+   "steps": "Add the business.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   }
+  },
+  {
+   "id": "dir_wordofmouth",
+   "name": "Word of Mouth",
+   "host": "wordofmouth.com.au",
+   "url": "https://www.wordofmouth.com.au/",
+   "countries": [
+    "AU"
+   ],
+   "categories": [
+    "hospitality",
+    "healthcare"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 2,
+   "why": "An Australian directory for restaurants and local services.",
+   "steps": "Add or claim the business.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_productreview_au",
+   "name": "ProductReview",
+   "host": "productreview.com.au",
+   "url": "https://www.productreview.com.au/",
+   "countries": [
+    "AU"
+   ],
+   "categories": [
+    "ecommerce",
+    "software_it"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 3,
+   "why": "Product and service reviews in Australia.",
+   "steps": "Claim the business page.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "no business account or claim terms on the home page"
+   },
+   "profile": "productreview\\.com\\.au/listings/[^/?#]+"
+  },
+  {
+   "id": "dir_gelbeseiten",
+   "name": "Gelbe Seiten",
+   "host": "gelbeseiten.de",
+   "url": "https://www.gelbeseiten.de/",
+   "countries": [
+    "DE"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 4,
+   "why": "The German yellow pages; a basic entry is free.",
+   "steps": "Claim the basic entry.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "profile": "gelbeseiten\\.de/gsbiz/[^/?#]+"
+  },
+  {
+   "id": "dir_dasoertliche",
+   "name": "Das Oertliche",
+   "host": "dasoertliche.de",
+   "url": "https://www.dasoertliche.de/",
+   "countries": [
+    "DE"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 4,
+   "why": "The German local directory.",
+   "steps": "Claim the basic entry.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_11880",
+   "name": "11880",
+   "host": "11880.com",
+   "url": "https://www.11880.com/",
+   "countries": [
+    "DE"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A German business directory.",
+   "steps": "Claim the basic entry.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_wlw",
+   "name": "wlw (Wer liefert was)",
+   "host": "wlw.de",
+   "url": "https://www.wlw.de/",
+   "countries": [
+    "DE",
+    "AT",
+    "CH"
+   ],
+   "categories": [
+    "manufacturing_b2b"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 4,
+   "why": "The leading German B2B supplier search.",
+   "steps": "Create a free company profile.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "profile": "wlw\\.de/[a-z]{2}/firma/[^/?#]+"
+  },
+  {
+   "id": "dir_provenexpert",
+   "name": "ProvenExpert",
+   "host": "provenexpert.com",
+   "url": "https://www.provenexpert.com/",
+   "countries": [
+    "DE",
+    "AT",
+    "CH",
+    "FR",
+    "NL",
+    "GB"
+   ],
+   "categories": [
+    "professional_services",
+    "software_it",
+    "marketing_agency",
+    "healthcare"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 3,
+   "why": "A review platform used by service firms in the DACH region.",
+   "steps": "Create a profile and collect reviews.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   }
+  },
+  {
+   "id": "dir_pagesjaunes",
+   "name": "PagesJaunes",
+   "host": "pagesjaunes.fr",
+   "url": "https://www.pagesjaunes.fr/",
+   "countries": [
+    "FR"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 4,
+   "why": "The French yellow pages; a basic entry is free.",
+   "steps": "Claim the free entry.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   },
+   "profile": "pagesjaunes\\.fr/pros/[^/?#]+"
+  },
+  {
+   "id": "dir_goudengids",
+   "name": "Gouden Gids",
+   "host": "goudengids.nl",
+   "url": "https://www.goudengids.nl/",
+   "countries": [
+    "NL"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 4,
+   "why": "The Dutch yellow pages.",
+   "steps": "Claim the basic entry.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_telefoonboek",
+   "name": "Telefoonboek",
+   "host": "telefoonboek.nl",
+   "url": "https://www.telefoonboek.nl/",
+   "countries": [
+    "NL"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A Dutch business directory.",
+   "steps": "Add the business.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   }
+  },
+  {
+   "id": "dir_trustoo",
+   "name": "Trustoo",
+   "host": "trustoo.nl",
+   "url": "https://www.trustoo.nl/",
+   "countries": [
+    "NL"
+   ],
+   "categories": [
+    "professional_services",
+    "healthcare",
+    "construction_real_estate",
+    "ecommerce"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A Dutch review site.",
+   "steps": "Claim the business profile.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "\"Bedrijf aanmelden\" page linked, no price for businesses stated"
+   }
+  },
+  {
+   "id": "dir_yellowpages_sg",
+   "name": "Yellow Pages Singapore",
+   "host": "yellowpages.com.sg",
+   "url": "https://www.yellowpages.com.sg/",
+   "countries": [
+    "SG"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The national directory of Singapore.",
+   "steps": "Claim the free listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "\"List Your Business FREE Here\""
+   }
+  },
+  {
+   "id": "dir_sbf",
+   "name": "Singapore Business Federation",
+   "host": "sbf.org.sg",
+   "url": "https://www.sbf.org.sg/",
+   "countries": [
+    "SG"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The national chamber of Singapore; members are listed.",
+   "steps": "Join as a member.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_yellowpages_my",
+   "name": "Yellow Pages Malaysia",
+   "host": "yellowpages.my",
+   "url": "https://www.yellowpages.my/",
+   "countries": [
+    "MY"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The Malaysian business directory.",
+   "steps": "Claim the free listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_pikom",
+   "name": "PIKOM",
+   "host": "pikom.org.my",
+   "url": "https://www.pikom.org.my/",
+   "countries": [
+    "MY"
+   ],
+   "categories": [
+    "software_it"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The Malaysian ICT industry association.",
+   "steps": "Apply for membership.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   }
+  },
+  {
+   "id": "dir_saudiyellowpages",
+   "name": "Saudi Yellow Pages",
+   "host": "saudiyellowpages.com",
+   "url": "https://www.saudiyellowpages.com/",
+   "countries": [
+    "SA"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A Saudi business directory.",
+   "steps": "Add the business listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   }
+  },
+  {
+   "id": "dir_riyadh_chamber",
+   "name": "Riyadh Chamber",
+   "host": "riyadhchamber.org.sa",
+   "url": "https://www.riyadhchamber.org.sa/",
+   "countries": [
+    "SA"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The Riyadh chamber of commerce member directory. Only for businesses licensed in Riyadh.",
+   "steps": "Join the chamber and complete the entry.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "dns_only"
+   },
+   "cities": [
+    "riyadh"
+   ]
+  },
+  {
+   "id": "dir_bahrain_chamber",
+   "name": "Bahrain Chamber of Commerce and Industry",
+   "host": "bahrainchamber.bh",
+   "url": "https://www.bahrainchamber.bh/",
+   "countries": [
+    "BH"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The Bahrain chamber of commerce member directory.",
+   "steps": "Join the chamber and complete the entry.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   }
+  },
+  {
+   "id": "dir_yellowpages_qa",
+   "name": "Yellow Pages Qatar",
+   "host": "yellowpages.qa",
+   "url": "https://yellowpages.qa/",
+   "countries": [
+    "QA"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "freemium",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A Qatari business directory.",
+   "steps": "Add the business listing.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_zillow_agents",
+   "name": "Zillow agent profiles",
+   "host": "zillow.com",
+   "url": "https://www.zillow.com/",
+   "countries": [
+    "US"
+   ],
+   "categories": [
+    "construction_real_estate"
+   ],
+   "free": "free",
+   "link": "nofollow",
+   "quality": 3,
+   "why": "US real estate agent profiles.",
+   "steps": "Create or claim an agent profile from your Zillow account.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "profile": "zillow\\.com/profile/[^/?#]+"
+  },
+  {
+   "id": "dir_jumia_seller",
+   "name": "Sell on Jumia",
+   "host": "jumia.com.ng",
+   "url": "https://www.jumia.com.ng/",
+   "countries": [
+    "NG",
+    "KE",
+    "EG"
+   ],
+   "categories": [
+    "ecommerce"
+   ],
+   "free": "free",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The main marketplace in West and East Africa.",
+   "steps": "Use the \"Sell on Jumia\" link and register as a seller.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "bot_wall"
+   }
+  },
+  {
+   "id": "dir_pseb",
+   "name": "Pakistan Software Export Board",
+   "host": "techdestination.com",
+   "url": "https://techdestination.com/pseb/member-directory/",
+   "countries": [
+    "PK"
+   ],
+   "categories": [
+    "software_it"
+   ],
+   "free": "fee",
+   "link": "unknown",
+   "quality": 4,
+   "why": "The directory of PSEB-registered IT companies (Pakistan Software Export Board); buyers and partners check it. Registration with PSEB has a yearly fee.",
+   "steps": "Search the member directory for your company; if you are not there, register your company with PSEB (a fee applies) and add your website to the profile.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "pseb.org.pk redirects to techdestination.com (PSEB initiative); fee from public sources, the portal gives no price"
+   }
+  },
+  {
+   "id": "dir_lcci",
+   "name": "Lahore Chamber of Commerce and Industry",
+   "host": "lcci.com.pk",
+   "url": "https://lcci.com.pk/",
+   "countries": [
+    "PK"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "membership",
+   "link": "unknown",
+   "quality": 3,
+   "why": "The Lahore chamber member directory. Only for businesses licensed in Lahore.",
+   "steps": "Join the chamber.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched"
+   },
+   "cities": [
+    "lahore"
+   ]
+  }
+ ],
+ "removed": [
+  {
+   "id": "dir_businesslist_ng",
+   "at": "2026-12-16",
+   "why": "pay-to-list only (listing plans from 36,000 NGN, no free option)"
+  },
+  {
+   "id": "dir_businesslist_ke",
+   "at": "2026-12-16",
+   "why": "same network as businesslist.com.ng (pay-to-list)"
+  },
+  {
+   "id": "dir_bestinsingapore",
+   "at": "2026-12-16",
+   "why": "a media / review site, not a directory with a listing process"
+  },
+  {
+   "id": "dir_zawya",
+   "at": "2026-12-16",
+   "why": "no company profile or listing process on the site (fetched 2026-12-16)"
+  },
+  {
+   "id": "dir_edarabia",
+   "at": "2026-12-16",
+   "why": "no way to add or claim a listing found on the site (fetched 2026-12-16; /add-listing/ 404)"
+  },
+  {
+   "id": "dir_mappy",
+   "at": "2026-12-16",
+   "why": "a map and route planner; no way to add or claim a business found (fetched 2026-12-16)"
+  }
+ ]
+}

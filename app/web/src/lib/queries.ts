@@ -14,6 +14,7 @@ import type {
   PublishCheckInput,
   PublishCheckResult,
   DeliveryReport,
+  FirstCycleAdminRow,
   AdminResult,
   AiData,
   AlertsData,
@@ -82,6 +83,9 @@ import type {
   IndexPagesPage,
   IndexPageType,
   CrawlerSettingsInput,
+  CloudflareConnectInput,
+  CloudflareConnectResult,
+  CloudflareSetup,
   LogPushKeyCreated,
   LogUploadAccepted,
   AgencyClient,
@@ -871,6 +875,10 @@ export interface MailboxTestResult {
   smtp: { ok: boolean; error: string | null };
   imap: { ok: boolean; error: string | null };
   dns: DnsCheck;
+  /** launch gaps 2026-12-16 (A1): Microsoft 365 refused password sign-in */
+  blocked?: 'microsoft';
+  blockedText?: string;
+  microsoftSignIn?: boolean;
 }
 
 const mailboxesKey = (orgId: string) => [...qk.org(orgId), 'mailboxes'] as const;
@@ -1149,6 +1157,16 @@ export function useReports(orgId: string, filters: { siteId?: string; stage?: st
   return useQuery({ queryKey: qk.reports(orgId, qs), queryFn: () => api<Report[]>(`/api/orgs/${orgId}/reports${qs ? `?${qs}` : ''}`), placeholderData: keepPreviousData });
 }
 
+/** R1 (launch gaps 2026-12-16): "Make this month's summary so far" (or last month's when it is not made yet); the answer names the report */
+export function useMakeMonthlySummary(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (month?: string) =>
+      api<{ reportId: string; reused: boolean; final: boolean; month: string }>(`/api/orgs/${orgId}/sites/${siteId}/monthly-summary`, { method: 'POST', body: month ? { month } : {} }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['org', orgId, 'reports'] }),
+  });
+}
+
 export const useReport = (orgId: string, reportId: string | undefined) =>
   useQuery({ queryKey: qk.report(orgId, reportId ?? ''), queryFn: () => api<ReportDetail>(`/api/orgs/${orgId}/reports/${reportId}`), enabled: !!reportId, staleTime: Infinity, retry: noRetryOn4xx });
 
@@ -1246,6 +1264,10 @@ export const useAdminSaveSettings = () => useAdminMutation((body: z.output<typeo
 
 export const useAdminActivity = (limit: number) =>
   useQuery({ queryKey: ['admin', 'activity', limit], queryFn: () => api<AdminActivityRow[]>(`/api/admin/activity${qsOf({ limit })}`), placeholderData: keepPreviousData, retry: noRetryOn4xx });
+
+/** launch gaps 2026-12-16 (A1): new websites' first cycles, the reports expected vs received */
+export const useAdminFirstCycles = (enabled: boolean) =>
+  useQuery({ queryKey: ['admin', 'first-cycles'], queryFn: () => api<FirstCycleAdminRow[]>('/api/admin/first-cycles'), enabled, staleTime: 60_000 });
 
 /** G21: runs delivered / runs started per week, the schedule fires that left no execution behind, and how ops alerts went out. */
 export const useAdminDelivery = (enabled: boolean) =>
@@ -1369,6 +1391,9 @@ export function useCmsPublish(orgId: string, reportId: string, siteId: string) {
     mutationFn: (body: CmsPublishInput) => api<CmsPublishResult>(`/api/orgs/${orgId}/reports/${reportId}/cms/publish`, { method: 'POST', body }),
     onSuccess: (r) => {
       done();
+      // A2 (launch gaps 2026-12-16): a "Publish the page" card now says a draft is in the CMS
+      qc.invalidateQueries({ queryKey: ['site', siteId, 'data', 'recommendations'] });
+      qc.invalidateQueries({ queryKey: ['site', siteId, 'data', 'recommendations-board'] });
       // a live page started the engine's publish check: the website's pipeline and runs change
       if (r.engine.runId) {
         qc.invalidateQueries({ queryKey: ['org', orgId, 'runs'] });
@@ -1397,7 +1422,7 @@ export function useCrawlers(orgId: string, siteId: string, days: number) {
     placeholderData: keepPreviousData,
     retry: noRetryOn4xx,
     staleTime: 60_000,
-    refetchInterval: (q) => (q.state.data?.ingests.some((i) => i.status === 'queued' || i.status === 'processing') ? 5000 : false),
+    refetchInterval: (q) => (q.state.data?.ingests.some((i) => i.status === 'queued' || i.status === 'processing') || q.state.data?.setup.cloudflare?.pulling ? 5000 : false),
   });
 }
 
@@ -1468,6 +1493,32 @@ export function useDeleteCrawlerData(orgId: string, siteId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (confirm: string) => api<{ ok: boolean }>(`/api/orgs/${orgId}/sites/${siteId}/crawlers/data`, { method: 'DELETE', body: { confirm } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: crawlersKey(siteId) }),
+  });
+}
+
+// C1: Cloudflare for crawler data, no log upload
+export function useConnectCloudflare(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CloudflareConnectInput) => api<CloudflareConnectResult>(`/api/orgs/${orgId}/sites/${siteId}/crawlers/cloudflare`, { method: 'POST', body }),
+    onSuccess: (r) => r.connected && qc.invalidateQueries({ queryKey: crawlersKey(siteId) }),
+  });
+}
+
+export function usePullCloudflare(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    // C1-6: the server starts the pull in the background and answers at once (older servers answered with the finished pull)
+    mutationFn: () => api<{ result: { started?: boolean; ok?: boolean; requests?: number; error?: string }; setup: CloudflareSetup }>(`/api/orgs/${orgId}/sites/${siteId}/crawlers/cloudflare/pull`, { method: 'POST' }),
+    onSettled: () => qc.invalidateQueries({ queryKey: crawlersKey(siteId) }),
+  });
+}
+
+export function useDisconnectCloudflare(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<{ ok: boolean }>(`/api/orgs/${orgId}/sites/${siteId}/crawlers/cloudflare`, { method: 'DELETE' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: crawlersKey(siteId) }),
   });
 }
@@ -1715,11 +1766,23 @@ export function useAskedGoogle(orgId: string, siteId: string) {
 export function useMarkAlertSeen(orgId: string, siteId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api<{ id: string; ackAt: string; ackBy: string }>(`/api/orgs/${orgId}/sites/${siteId}/data/alerts/seen`, { method: 'POST', body: { id } }),
+    mutationFn: (id: string) => api<{ id: string; ackAt: string; ackBy: string; message?: string }>(`/api/orgs/${orgId}/sites/${siteId}/data/alerts/seen`, { method: 'POST', body: { id } }),
     onSuccess: () => {
       // a prefix (the stored key ends with the query string, '' here): every read of the alerts and the overview of this website
       void qc.invalidateQueries({ queryKey: ['site', siteId, 'data', 'alerts'] });
       void qc.invalidateQueries({ queryKey: ['site', siteId, 'data', 'overview'] });
+    },
+  });
+}
+
+/** Launch gaps 2026-12-16 (A2): "Mark as fixed" on an alert nothing re-checks ({ id }, members and up). The alert moves to Resolved. */
+export function useMarkAlertFixed(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<{ id: string; resolvedAt: string; resolution: string }>(`/api/orgs/${orgId}/sites/${siteId}/data/alerts/fixed`, { method: 'POST', body: { id } }),
+    onSuccess: () => {
+      // the alerts, the overview's count and the recommendations' alert line
+      void qc.invalidateQueries({ queryKey: ['site', siteId, 'data'] });
     },
   });
 }

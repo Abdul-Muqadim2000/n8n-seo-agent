@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router';
-import { CalendarClock, Download, ExternalLink, FileText, Lock } from 'lucide-react';
+import { CalendarClock, Download, ExternalLink, FileText, Lock, Printer } from 'lucide-react';
 import { isInternalKey, keyLabel, readableDate, type SharedReport } from '@seo/shared';
 import { api, ApiRequestError, sharedFileUrl } from '@/lib/api';
 import { fmtBytes, fmtDate, fmtDateTime } from '@/lib/utils';
@@ -11,6 +11,8 @@ import { onPortalHost, useApplyBrand } from '@/lib/portal';
 import { ShareBrand } from '@/components/share/ShareBrand';
 import { useDocumentTitle } from '@/components/layout/useDocumentTitle';
 import { StageIcon, stageLabel } from '@/components/reports/meta';
+import { MonthlySummaryDocument } from '@/components/reports/monthly';
+import { Button } from '@/components/ui/button';
 
 /**
  * G15: a report shared through an expiring link, for somebody with no account (/share/:token).
@@ -94,12 +96,26 @@ export default function SharedReportPage() {
               </Callout>
             )}
 
+            <div data-print-hide={report.monthly ? '' : undefined}>
             <Callout tone="info" title="A shared copy of one report">
               This link stops working on {fmtDate(report.expiresAt)}, and the person who shared it can turn it off at any time. It shows this report only: nothing
               else of {brandName || 'the company'}'s data is shown, and nothing here can be changed.
             </Callout>
+            </div>
 
-            {Object.keys(report.summary ?? {}).some((k) => !isInternalKey(k)) && (
+            {/* R1: a monthly summary is its own page (what we did, what it won), printable on A4 */}
+            {report.monthly && (
+              <>
+                <div className="flex justify-end" data-print-hide>
+                  <Button variant="secondary" size="sm" icon={<Printer className="size-4" />} onClick={() => window.print()}>
+                    Save as PDF
+                  </Button>
+                </div>
+                <MonthlySummaryDocument summary={report.monthly} />
+              </>
+            )}
+
+            {!report.monthly && Object.keys(report.summary ?? {}).some((k) => !isInternalKey(k)) && (
               <section aria-labelledby="share-summary">
                 <h2 id="share-summary" className="mb-2 text-[13px] font-medium text-ink-3">
                   Headline figures
@@ -115,42 +131,44 @@ export default function SharedReportPage() {
               </section>
             )}
 
-            <section aria-labelledby="share-files">
-              <h2 id="share-files" className="mb-2 flex items-center gap-1.5 text-[13px] font-medium text-ink-3">
-                <FileText className="size-4" aria-hidden /> Documents
-              </h2>
-              {report.files.length === 0 ? (
-                <p className="text-[13px] text-ink-3">This report has no documents attached.</p>
-              ) : (
-                <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {report.files.map((f) => {
-                    const inline = f.kind === 'pdf';
-                    return (
-                      <li key={f.id}>
-                        <a
-                          href={sharedFileUrl(token, f.id, !inline)}
-                          target={inline ? '_blank' : undefined}
-                          rel={inline ? 'noreferrer' : undefined}
-                          download={inline ? undefined : f.fileName}
-                          className="group/file flex items-center gap-3 rounded-xl border border-line bg-surface-1 p-3 transition-colors duration-150 ease-brand hover:border-accent/40 hover:bg-surface-2"
-                        >
-                          <span className="min-w-0 flex-1">
-                            <span className="flex items-baseline gap-2">
-                              <span className="truncate text-sm font-semibold text-ink">{f.kind.toUpperCase()}</span>
-                              <span className="shrink-0 text-[11px] tabular text-ink-3">{fmtBytes(f.size)}</span>
+            {!(report.monthly && report.files.length === 0) && (
+              <section aria-labelledby="share-files">
+                <h2 id="share-files" className="mb-2 flex items-center gap-1.5 text-[13px] font-medium text-ink-3">
+                  <FileText className="size-4" aria-hidden /> Documents
+                </h2>
+                {report.files.length === 0 ? (
+                  <p className="text-[13px] text-ink-3">This report has no documents attached.</p>
+                ) : (
+                  <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {report.files.map((f) => {
+                      const inline = f.kind === 'pdf';
+                      return (
+                        <li key={f.id}>
+                          <a
+                            href={sharedFileUrl(token, f.id, !inline)}
+                            target={inline ? '_blank' : undefined}
+                            rel={inline ? 'noreferrer' : undefined}
+                            download={inline ? undefined : f.fileName}
+                            className="group/file flex items-center gap-3 rounded-xl border border-line bg-surface-1 p-3 transition-colors duration-150 ease-brand hover:border-accent/40 hover:bg-surface-2"
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-baseline gap-2">
+                                <span className="truncate text-sm font-semibold text-ink">{f.kind.toUpperCase()}</span>
+                                <span className="shrink-0 text-[11px] tabular text-ink-3">{fmtBytes(f.size)}</span>
+                              </span>
+                              <span className="block truncate text-xs text-ink-3">{f.fileName}</span>
                             </span>
-                            <span className="block truncate text-xs text-ink-3">{f.fileName}</span>
-                          </span>
-                          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-text" aria-hidden>
-                            {inline ? <ExternalLink className="size-4" /> : <Download className="size-4" />}
-                          </span>
-                        </a>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
+                            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-text" aria-hidden>
+                              {inline ? <ExternalLink className="size-4" /> : <Download className="size-4" />}
+                            </span>
+                          </a>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+            )}
           </div>
         )}
       </main>

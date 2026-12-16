@@ -31,7 +31,9 @@ describe('Mark as seen', () => {
     rows.mockResolvedValue([row({})]);
     updateRows.mockResolvedValue(true);
     const r = await markAlertSeen(access, req, { id: 'watch:site_example-agency-com:page_gone:abcd1234:2026-11-10' }, new Date('2026-11-17T09:00:00Z'));
-    expect(r).toEqual({ id: 'watch:site_example-agency-com:page_gone:abcd1234:2026-11-10', ackAt: '2026-11-17T09:00:00.000Z', ackBy: 'u1' });
+    // A2: a page watch alert closes by itself; the answer says when the watch reads the page again
+    expect(r).toMatchObject({ id: 'watch:site_example-agency-com:page_gone:abcd1234:2026-11-10', ackAt: '2026-11-17T09:00:00.000Z', ackBy: 'u1' });
+    expect(r.message).toMatch(/^The daily page watch reads this page again/);
     const [table, filters, data] = updateRows.mock.calls[0];
     expect(table).toBe('consoleAlerts');
     expect(filters).toEqual([
@@ -57,5 +59,58 @@ describe('Mark as seen', () => {
     rows.mockResolvedValue([row({})]);
     updateRows.mockRejectedValue(new Error('n8n rows/update answered 400'));
     await expect(markAlertSeen(access, req, { id: 'x' })).rejects.toMatchObject({ statusCode: 503 });
+  });
+});
+
+// Launch gaps 2026-12-16 (A2): "Mark as fixed" closes the alerts nothing re-checks (Search Console e-mails, check-ins, page watch events);
+// an alert the daily page watch closes by itself is refused, and "I fixed it" on one says when the watch looks again.
+const { markAlertFixed, watchClosesMessage, FIXED_BY_YOU } = await import('../src/services/alerts');
+
+describe('Mark as fixed', () => {
+  const mail = (o: Partial<ConsoleAlertRow> = {}) =>
+    row({ kind: 'manual_action', severity: 'critical', subject: 'Manual action on example-agency.com', source: 'mail', message_id: '<abc@google.com>', ...o });
+  it('resolves a Search Console alert on that one row, with the seen mark when there was none, and audits it', async () => {
+    rows.mockResolvedValue([mail()]);
+    updateRows.mockResolvedValue(true);
+    const r = await markAlertFixed(access, req, { id: '<abc@google.com>' }, new Date('2026-12-16T09:00:00Z'));
+    expect(r).toEqual({ id: '<abc@google.com>', resolvedAt: '2026-12-16T09:00:00.000Z', resolution: FIXED_BY_YOU });
+    const [table, filters, data] = updateRows.mock.calls[0];
+    expect(table).toBe('consoleAlerts');
+    expect(filters).toEqual([
+      { columnName: 'domain', condition: 'eq', value: 'example-agency.com' },
+      { columnName: 'message_id', condition: 'eq', value: '<abc@google.com>' },
+    ]);
+    expect(data).toEqual({ status: 'resolved', resolved_at: '2026-12-16T09:00:00.000Z', resolution: FIXED_BY_YOU, ack_by: 'u1', ack_at: '2026-12-16T09:00:00.000Z' });
+    expect(audit.mock.calls[0][2]).toMatchObject({ action: 'alerts.fixed' });
+  });
+  it('keeps an earlier seen mark, and closes check-in alerts and page watch events too', async () => {
+    rows.mockResolvedValue([mail({ source: 'checkin', kind: 'security', ack_at: '2026-12-10T08:00:00Z', ack_by: 'u9' })]);
+    updateRows.mockResolvedValue(true);
+    await markAlertFixed(access, req, { id: 'checkin:site:2026-12:security' });
+    expect(updateRows.mock.calls[0][2]).not.toHaveProperty('ack_by');
+    rows.mockResolvedValue([row({ severity: 'low', subject: 'Title changed: example-agency.com/pricing', message_id: 'watch:site_example-agency-com:title_changed:abcd1234:2026-11-10' })]);
+    await expect(markAlertFixed(access, req, { id: 'x' })).resolves.toMatchObject({ resolution: FIXED_BY_YOU });
+  });
+  it('refuses an alert the page watch closes by itself, a resolved one, a missing one, and says when nothing was saved', async () => {
+    rows.mockResolvedValue([row({})]);
+    await expect(markAlertFixed(access, req, { id: 'x' })).rejects.toMatchObject({ statusCode: 409, code: 'closes_itself' });
+    rows.mockResolvedValue([mail({ status: 'resolved', resolved_at: '2026-12-01T00:00:00Z' })]);
+    await expect(markAlertFixed(access, req, { id: 'x' })).rejects.toMatchObject({ statusCode: 409 });
+    rows.mockResolvedValue([]);
+    await expect(markAlertFixed(access, req, { id: 'x' })).rejects.toMatchObject({ statusCode: 404 });
+    await expect(markAlertFixed(access, req, {})).rejects.toMatchObject({ statusCode: 400 });
+    rows.mockResolvedValue([mail()]);
+    updateRows.mockResolvedValue(false);
+    await expect(markAlertFixed(access, req, { id: 'x' })).rejects.toMatchObject({ statusCode: 503 });
+    expect(audit).not.toHaveBeenCalled();
+  });
+  it('"I fixed it" on a page watch alert says when the watch reads the page again', async () => {
+    rows.mockResolvedValue([row({})]);
+    updateRows.mockResolvedValue(true);
+    const r = await markAlertSeen(access, req, { id: 'x' }, new Date('2026-12-16T03:45:00Z'));
+    expect(r.message).toBe(watchClosesMessage(new Date('2026-12-16T03:45:00Z')));
+    expect(r.message).toContain('in about 2 hours');
+    rows.mockResolvedValue([mail()]);
+    expect((await markAlertSeen(access, req, { id: 'y' })).message).toBeUndefined();
   });
 });

@@ -70,7 +70,7 @@ export function DataTable<T>({
   initialSort,
   pageSize = 20,
   searchable,
-  searchPlaceholder = 'Search...',
+  searchPlaceholder = 'Search',
   searchText,
   empty,
   onRowClick,
@@ -274,7 +274,21 @@ export function DataTable<T>({
               <tr
                 key={rowKey(r, i)}
                 onClick={onRowClick ? () => onRowClick(r) : undefined}
-                className={cn('border-b border-line transition-colors duration-100 last:border-b-0', onRowClick ? 'cursor-pointer hover:bg-accent-soft/60' : 'hover:bg-surface-2/50')}
+                // AUDIT E-3: a row that opens something must open from the keyboard too (Enter / Space on the row, not on a control inside it)
+                tabIndex={onRowClick ? 0 : undefined}
+                onKeyDown={
+                  onRowClick
+                    ? (e) => {
+                        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+                        e.preventDefault();
+                        onRowClick(r);
+                      }
+                    : undefined
+                }
+                className={cn(
+                  'border-b border-line transition-colors duration-100 last:border-b-0',
+                  onRowClick ? 'cursor-pointer hover:bg-accent-soft/60 focus-visible:bg-accent-soft/60' : 'hover:bg-surface-2/50',
+                )}
               >
                 {columns.map((c) => (
                   <td

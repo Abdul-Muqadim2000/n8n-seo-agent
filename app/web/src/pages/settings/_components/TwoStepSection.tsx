@@ -84,7 +84,7 @@ function TotpRow({ s, onCodes }: { s: MfaStatus; onCodes: (c: string[]) => void 
       icon={<Smartphone />}
       on={s.totp.enabled}
       title="Authenticator app"
-      detail={s.totp.enabled ? `On since ${fmtDate(s.totp.enabledAt!)}` : s.totpAvailable ? 'A 6-digit code from Google Authenticator, Microsoft Authenticator, 1Password...' : 'Not available on this server yet (it has no key to store app secrets). Use a passkey.'}
+      detail={s.totp.enabled ? `On since ${fmtDate(s.totp.enabledAt!)}` : s.totpAvailable ? 'A 6-digit code from an authenticator app such as Google Authenticator, Microsoft Authenticator or 1Password' : 'Not available on this server yet (it has no key to store app secrets). Use a passkey.'}
       >
       {s.totp.enabled ? (
         <Button size="sm" variant="ghost" onClick={remove} loading={disable.isPending}>

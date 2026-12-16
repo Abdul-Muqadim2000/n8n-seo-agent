@@ -1,3 +1,4 @@
+import { safePatternRisk } from './safe-pattern';
 import { z } from 'zod';
 import {
   AI_DEFAULT_ENGINES,
@@ -604,7 +605,11 @@ export const contentGroupSchema = z.object({
     .trim()
     .min(1, 'Enter a pattern, e.g. ^/blog/')
     .max(200)
-    .refine((v) => !/(\+|\*|\})\)?[+*{]/.test(v), 'Nested repetition (like (a+)+) is refused: it can hang the weekly run')
+    .superRefine((v, ctx) => {
+      // AUDIT B-3: the engine's own rule (v5/code/_safe_pattern.js); the old check let (\w+\s?)+$ through
+      const risk = safePatternRisk(v);
+      if (risk) ctx.addIssue({ code: 'custom', message: risk.charAt(0).toUpperCase() + risk.slice(1) });
+    })
     .refine((v) => {
       try {
         new RegExp(v, 'i');

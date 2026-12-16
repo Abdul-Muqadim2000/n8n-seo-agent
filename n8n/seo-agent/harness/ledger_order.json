@@ -52,7 +52,8 @@
    "settle_from": [
     "KI Report",
     "Refuse KI Limit (KI)",
-    "Refuse Run Ledger (KI)"
+    "Refuse Run Ledger (KI)",
+    "Save Reader Alert Delivery"
    ],
    "tag": "KI"
   },
@@ -236,8 +237,8 @@
    ],
    "est": {
     "ai": 0.05,
-    "dfs": 0.05,
-    "dfs_full": 0.45
+    "dfs": 0.12,
+    "dfs_full": 0.59
    },
    "plan": "BL Plan",
    "plan_out": [

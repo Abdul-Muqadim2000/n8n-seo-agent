@@ -38,7 +38,7 @@ import { Button } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/field';
 import { DataTable, type Column } from '@/components/ui/table';
 import { Chips, Kind, Panel, useSitePage } from './kit';
-import { pct, urlPath } from './format';
+import { plural, pct, urlPath } from './format';
 import { RankedBars } from './visuals';
 import { engineLabel } from './ai';
 
@@ -180,7 +180,7 @@ export function AdsLocalPanel({ adsLocal }: { adsLocal: AiAdsLocalPanel }) {
         {adsLocal.ads && (
           <div>
             <p className="text-[13px] font-medium text-ink">Ads</p>
-            <p className="text-xs text-ink-3">{adsLocal.ads.seenN ? `${adsLocal.ads.seenN} ads in ${adsLocal.ads.answersN} answers` : `No ads seen in ${adsLocal.ads.answersN} answers`}</p>
+            <p className="text-xs text-ink-3">{adsLocal.ads.seenN ? `${plural(adsLocal.ads.seenN, 'ad')} in ${plural(adsLocal.ads.answersN, 'answer')}` : `No ads seen in ${plural(adsLocal.ads.answersN, 'answer')}`}</p>
             <ul className="mt-1.5 space-y-0.5 text-[13px] text-ink-2">
               {adsLocal.ads.advertisers.slice(0, 8).map((a) => (
                 <li key={a.name + a.host}>
@@ -222,7 +222,7 @@ export function SentimentPanel2({ sentiment }: { sentiment: AiSentimentPanel }) 
   // R-A2: until the engine says its reading is validated, the figure is an early reading and its objections are not findings
   const early = !sentiment.validated;
   return (
-    <Panel title="How AI describes you" icon={<MessageSquareQuote />} description={`Net sentiment over ${sentiment.n} answers naming you`} info="Net sentiment: positive minus negative mentions, as a share of all mentions (-100 to 100), with its 95% range. Aspects are what the answer talked about.">
+    <Panel title="How AI describes you" icon={<MessageSquareQuote />} description={`Net sentiment over ${plural(sentiment.n, 'answer')} naming you`} info="Net sentiment: positive minus negative mentions, as a share of all mentions (-100 to 100), with its 95% range. Aspects are what the answer talked about.">
       {early && (
         <div className="mb-2">
           <Badge tone="warning">{sentiment.label || AI_SENTIMENT_EARLY}</Badge>

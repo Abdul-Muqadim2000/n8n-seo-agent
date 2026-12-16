@@ -498,9 +498,49 @@ export function aiRankAddressCheck(raw: string, lever = ''): { url: string } | {
   return { url: u.toString() };
 }
 
+/**
+ * The text of a page: script and style blocks and every tag replaced by a space. Same result as
+ * `.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')`, in linear time: those
+ * regexes are quadratic on a page of many unclosed `<script` or `<a ` openings (AUDIT B-1: 64 KB took 4 s, the fetch allows 1 MiB).
+ */
+export function htmlToPlain(html: string): string {
+  // pass 1: script and style blocks (each opening with its first closer after it)
+  const lower = html.toLowerCase();
+  const closeAt: Record<string, number> = {};
+  const closer = (tag: string, from: number): number => {
+    const c = closeAt[tag];
+    if (c !== undefined && (c === -1 || c >= from)) return c;
+    return (closeAt[tag] = lower.indexOf(`</${tag}>`, from));
+  };
+  let noBlocks = '';
+  let i = 0;
+  while (i < html.length) {
+    const lt = html.indexOf('<', i);
+    if (lt < 0) { noBlocks += html.slice(i); break; }
+    noBlocks += html.slice(i, lt);
+    const tag = lower.startsWith('<script', lt) ? 'script' : lower.startsWith('<style', lt) ? 'style' : '';
+    const k = tag ? closer(tag, lt) : -1;
+    if (k >= 0) { noBlocks += ' '; i = k + tag.length + 3; } else { noBlocks += '<'; i = lt + 1; }
+  }
+  // pass 2: every tag
+  let out = '';
+  i = 0;
+  while (i < noBlocks.length) {
+    const lt = noBlocks.indexOf('<', i);
+    if (lt < 0) { out += noBlocks.slice(i); break; }
+    out += noBlocks.slice(i, lt);
+    const gt = noBlocks.indexOf('>', lt + 1);
+    if (gt < 0) { out += noBlocks.slice(lt); break; }
+    if (gt === lt + 1) { out += '<'; i = lt + 1; continue; }
+    out += ' ';
+    i = gt + 1;
+  }
+  return out;
+}
+
 /** Does this page text name the business? The website's own address counts, and any business name on file of at least three characters (whole words). */
 export function aiRankPageNames(text: string, domain: string, names: string[]): boolean {
-  const plain = S(text).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').toLowerCase();
+  const plain = htmlToPlain(S(text)).replace(/&amp;/g, '&').replace(/\s+/g, ' ').toLowerCase();
   const d = S(domain).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
   if (d && plain.includes(d)) return true;
   // the address inside a link counts too (a profile often links the website without printing it)

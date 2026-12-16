@@ -139,6 +139,34 @@ describe('settings and credits', () => {
     expect(acts).toEqual(expect.arrayContaining(['credits.granted', 'credits.adjusted', 'credits.refunded']));
   });
 
+  // AUDIT C-7: a paid grant sent twice (double submit, retried request) granted twice and issued two invoice numbers
+  it('the same operation id twice: one entry, one invoice, the first entry answered again', async () => {
+    const { org } = await company('owner@opid.test', 'Op Id Co');
+    const url = `/api/admin/companies/${org.id}/credits`;
+    const opId = '6f1c2d4e-8a9b-4c3d-9e1f-2a3b4c5d6e7f';
+    const first = (await boss.post(url, { kind: 'grant', credits: 100, paidUsd: 10, opId })).body;
+    const again = await boss.post(url, { kind: 'grant', credits: 100, paidUsd: 10, opId });
+    expect(again.status).toBe(200);
+    expect(again.body.id).toBe(first.id);
+    expect((await boss.get(url)).body).toHaveLength(1);
+    expect((await db.select().from(schema.invoices).where(eq(schema.invoices.orgId, org.id))).length).toBe(1);
+    // another dialog (another id) is another grant
+    await boss.post(url, { kind: 'grant', credits: 5, opId: '7a1c2d4e-8a9b-4c3d-9e1f-2a3b4c5d6e7f' });
+    expect((await boss.get(url)).body).toHaveLength(2);
+  });
+
+  it('AUDIT C-7 review: the same operation id with other values is refused, not answered with the first entry', async () => {
+    const { org } = await company('owner@opid2.test', 'Op Id Two Co');
+    const url = `/api/admin/companies/${org.id}/credits`;
+    const opId = '8b1c2d4e-8a9b-4c3d-9e1f-2a3b4c5d6e7f';
+    expect((await boss.post(url, { kind: 'grant', credits: 100, paidUsd: 10, opId })).status).toBe(200);
+    // the answer was lost, the admin changed the amount in the same dialog and sent it again
+    const changed = await boss.post(url, { kind: 'grant', credits: 250, paidUsd: 25, opId });
+    expect(changed.status).toBe(409);
+    expect(changed.body.code).toBe('op_changed');
+    expect((await boss.get(url)).body).toHaveLength(1);
+  });
+
   it('a refund is not negative usage, and list value keeps the credit value of the day each credit was used', async () => {
     const { addCreditEntry } = await import('../src/services/admin/credits');
     const { org } = await company('owner@listvalue.test', 'List Value Co');

@@ -2,6 +2,7 @@
 // person, picks our page and the link text, and drafts a short sequence; a person approves it here and it goes out from the company's own
 // mailbox, a few a day, stopping at the first reply. Then the replies, the listings to add by hand, redirects, and what won links did.
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { CalendarClock, FlaskConical, Handshake, Mail, MessageSquareReply, Search, Target, Trophy } from 'lucide-react';
 import { formatPercent, pitchesWaitingText, type LinkBuildingData } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
@@ -26,6 +27,7 @@ import { jumpTo, typeLabel } from './_components/links/common';
 import { DoItYourself, Funnel } from './_components/links/funnel';
 import { ExpertRequests } from './_components/links/expert';
 import { PROFILE_FIRST } from '@seo/shared';
+import { OfficeFixForSite } from '@/components/site/OfficeFixForSite';
 import { LinkAssets } from './_components/links/assets';
 
 export default function LinkBuildingPage() {
@@ -95,6 +97,7 @@ function HeroJump({ to, children }: { to: string; children: string }) {
 
 function LinkBuilding({ d, onRun }: { d: LinkBuildingData; onRun?: () => void }) {
   const { org, site, role, can } = useSitePage();
+  const navigate = useNavigate();
   const day = useCycleDay();
   const k = d.kpis;
   const counts = draftCounts(d);
@@ -183,6 +186,7 @@ function LinkBuilding({ d, onRun }: { d: LinkBuildingData; onRun?: () => void })
           }
         >
           {d.brandCopy.problems[0]} Until it agrees, no text is offered for your brand links, listings that show your address wait, and a pitch that shows your address or phone is held. Other pitches go on as usual.
+          {can('admin') && <OfficeFixForSite orgId={org.id} siteId={site.id} onOpenProfile={() => navigate(paths.site(org.id, site.id, 'settings/profile'))} />}
         </Callout>
       )}
 

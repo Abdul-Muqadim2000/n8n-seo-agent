@@ -2490,7 +2490,7 @@ await guard('backlinks v4.10', async () => {
   const p2 = await run('BL Plan', store['Load Link Graph'], PLAN); const rq2 = await run('BL Requests', p2);
   mock('Run BL Requests', rq2.map(r => r.json.kind === 'lost' || r.json.kind === 'new' ? { tasks: [{ status_code: 20000, cost: 0.024, result: [{ items: [] }] }] } : B.blFor(r.json)));
   await run('Gap Requests', store['Run BL Requests']); delete store['Run Gap Requests']; const sr2 = await run('Source Requests', store['Gap Requests']);
-  check('light run: 3 DataForSEO requests, no Wikipedia / HN / web search (monthly), GDELT for the past 8 days', p2[0].json.mode === 'light' && rq2.length === 3 && sr2[0].json.skip === true, JSON.stringify(rq2.map(r => r.json.kind)));
+  check('light run: 3 DataForSEO requests (+ B3: up to 3 competitor watches), no Wikipedia / HN / best-of lists (monthly), only the free brand-mention searches (B45, weekly), GDELT for the past 8 days', p2[0].json.mode === 'light' && rq2.filter(r => r.json.kind !== 'comp_watch').length === 3 && rq2.filter(r => r.json.kind === 'comp_watch').length <= 3 && sr2.length >= 1 && sr2.length <= 3 && sr2.every(r => r.json.kind === 'searx_mention' && r.json.light === true), JSON.stringify([rq2.map(r => r.json.kind), sr2.map(r => r.json.kind)]));
   delete store['Fetch Sources']; const nr2 = await run('News Requests', sr2); mock('Fetch News', [{ articles: [] }]);
   await run('Bing Sites', store['Fetch News']); mock('Fetch Bing Sites', [B.bingSites()]); const br2 = await run('Bing Requests', store['Fetch Bing Sites']); mock('Fetch Bing Counts', br2.map(r => B.bingCounts(/page=1/.test(r.json.url) ? 1 : 0)));
   const bl2 = await run('Bing Link Requests', store['Fetch Bing Counts']); mock('Fetch Bing', bl2.map(r => B.bingLinks(r.json.link)));
@@ -2775,7 +2775,34 @@ await guard('ai growth', async () => {
   const oi = await run('AI Outreach Input', store['Earned Media']); check('outreach input: the business facts and the jobs for the writer', oi[0].json.jobs.length === em.outreach_jobs.length && /Website: northwind-erp\.com/.test(oi[0].json.facts), JSON.stringify(oi[0].json).slice(0, 300));
   mock('AI Outreach Writer', [{ json: { output: { drafts: em.outreach_jobs.map(j => ({ n: j.n, subject: j.action_type === 'reply' ? '' : 'Northwind ERP for your e-invoicing list', body: j.action_type === 'reply' ? 'I work for Northwind ERP. For Odoo users the key check is…' : 'Hello, your list of UAE e-invoicing providers is cited widely… [Your name], Northwind ERP' })) } } }]);
   // ---- (f) the week's summary: actions, alerts, rows with exact columns, report ----
+  // ---- (e2) B45 (launch gaps 2026-12-16): community threads (Reddit / Quora) from search results pages, never the Reddit API ----
+  {
+    const cp = { ...G, topics: ['odoo e-invoicing uae', 'peppol uae'], business_name: 'Northwind ERP', competitors: ['cleartax.com', 'zoho.com'], checked_at: new Date().toISOString(),
+      previous_community: [{ url: 'https://www.reddit.com/r/dubai/comments/old1/erp_in_dubai/', title: 'ERP in Dubai?', snippet: '', site: 'reddit', host: 'reddit.com', topic: 'erp', names_us: false, competitors_named: ['zoho.com'], why: 'names zoho.com', first_seen: new Date(Date.now() - 10 * 864e5).toISOString(), last_seen: new Date(Date.now() - 10 * 864e5).toISOString(), action: 'x' }] };
+    mock('Growth Plan', [{ json: cp }]);
+    const cq = (await run('Community Requests', [{ json: {} }])).map(r => r.json);
+    check('community: at most 3 searches a site (the brand on Reddit, one topic on Reddit, the same topic on Quora), through the stack\'s own SearXNG, never the Reddit API',
+      cq.length === 3 && cq.every(r => /^http:\/\/searxng:8080\/search\?format=json/.test(r.url) && !/reddit\.com\/(api|r\/.*\.json)|oauth\.reddit/.test(r.url)) && /site%3Areddit\.com%20%22Northwind%20ERP%22/.test(cq[0].url) && /site%3Aquora\.com/.test(cq[2].url), JSON.stringify(cq.map(r => r.query)));
+    check('community: the topic rotates with the week and a site with no topic is asked the brand search only', cq[1].topic === cq[2].topic && ['odoo e-invoicing uae', 'peppol uae'].includes(cq[1].topic), JSON.stringify(cq.map(r => r.topic)));
+    mock('Growth Plan', [{ json: { ...cp, topics: [] } }]); const cq0 = await run('Community Requests', [{ json: {} }]); check('community: no topic, one search', cq0.length === 1, JSON.stringify(cq0.map(r => r.json.query)));
+    mock('Growth Plan', [{ json: cp }]); mock('Community Requests', cq.map(j => ({ json: j })));
+    const rd = (url, title, content) => ({ url, title, content });
+    mock('Fetch Community Threads', [
+      { json: { results: [rd('https://www.reddit.com/r/UAE/comments/abc/anyone_used_northwind_erp/', 'Anyone used Northwind ERP?', 'We are considering Northwind ERP for e-invoicing'), rd('https://www.reddit.com/r/UAE/', 'UAE subreddit', 'Northwind ERP'), rd('https://example.com/post', 'Northwind ERP', 'x')] } },
+      { json: { results: [rd('https://www.reddit.com/r/dubai/comments/xyz/cleartax_vs_zoho/', 'ClearTax vs Zoho for UAE invoicing?', 'which is better'), rd('https://www.reddit.com/r/dubai/comments/q1/best_peppol_provider_in_the_uae/', 'Best Peppol provider in the UAE?', 'looking for one'), rd('https://www.reddit.com/r/dubai/comments/q2/weather/', 'Weather in Dubai', 'hot'), rd('https://www.reddit.com/r/dubai/comments/old1/erp_in_dubai/', 'ERP in Dubai?', 'zoho.com')] } },
+      { json: { results: [rd('https://www.quora.com/Which-e-invoicing-provider-is-best-in-the-UAE', 'Which e-invoicing provider is best in the UAE?', 'answers')] } }]);
+    const ct = (await run('Community Threads', [{ json: {} }]))[0].json; const byUrl = (u) => ct.community.find(c => c.url === u) || {};
+    console.log('   community ->', JSON.stringify(ct.community.map(c => [c.site, c.why, c.is_new])));
+    check('community: a thread that names the business is kept (names you, new); a subreddit front page and other hosts are not', byUrl('https://www.reddit.com/r/UAE/comments/abc/anyone_used_northwind_erp/').names_us === true && byUrl('https://www.reddit.com/r/UAE/comments/abc/anyone_used_northwind_erp/').is_new === true && !ct.community.some(c => c.url === 'https://www.reddit.com/r/UAE/' || /example\.com/.test(c.url)), JSON.stringify(ct.community.map(c => c.url)));
+    check('community: a thread naming a competitor, or asking for a recommendation on a topic, is kept; an unrelated one is not', /cleartax/.test(byUrl('https://www.reddit.com/r/dubai/comments/xyz/cleartax_vs_zoho/').why || '') && byUrl('https://www.reddit.com/r/dubai/comments/q1/best_peppol_provider_in_the_uae/').why === 'asks for a recommendation' && !byUrl('https://www.reddit.com/r/dubai/comments/q2/weather/').url && byUrl('https://www.quora.com/Which-e-invoicing-provider-is-best-in-the-UAE').site === 'quora', JSON.stringify(ct.community.map(c => [c.url, c.why])));
+    check('community: new threads only are marked new (the thread stored last week is kept and not new); every item says to join as yourself and discloses, nothing is posted', byUrl('https://www.reddit.com/r/dubai/comments/old1/erp_in_dubai/').is_new === false && ct.community_new === ct.community.filter(c => c.is_new).length && ct.community.filter(c => !c.names_us).every(c => /as yourself, say you work for/.test(c.action)), JSON.stringify(ct.community.map(c => [c.is_new, c.action.slice(0, 60)])));
+    check('community: unreadable searches say so instead of "no threads"', (() => { mock('Fetch Community Threads', cq.map(() => ({ json: { error: 'timeout' } }))); return true; })(), '');
+    const ctBad = (await run('Community Threads', [{ json: {} }]))[0].json;
+    check('community: when no search answered, the basis says unavailable and the older threads stay', ctBad.community_basis.unavailable === true && ctBad.community.length === 1, JSON.stringify(ctBad.community_basis));
+    mock('Fetch Community Threads', [{ json: {} }]); mock('Community Threads', [{ json: ct }]); mock('Growth Plan', gp);
+  }
   const gm = (await run('Growth Metrics', store['AI Outreach Writer']))[0].json;
+  check('community: the weekly summary carries the threads, one "Join the conversation" action and the stored column', gm.community.length === 5 && gm.actions.some(a => a.type === 'community' && /Join the conversation/.test(a.action)) && JSON.parse(gm.growth_row.community_json).length === 5 && gm.community_new === 4, JSON.stringify([gm.community.length, gm.community_new, gm.actions.map(a => a.type)]));
   console.log('   growth ->', JSON.stringify({ bing: gm.submitted.bing.submitted, indexnow: gm.submitted.indexnow.verified, avg: gm.avg_score, actions: gm.actions.map(a => a.priority + ':' + a.type), alerts: gm.alerts.map(a => a.level + ': ' + a.text.slice(0, 60)) }));
   check('summary: pages sent to Bing, IndexNow waiting for its key file, the average readiness', gm.submitted.bing.submitted === BS.urls.length && gm.submitted.bing.in_account && !gm.submitted.indexnow.verified && gm.avg_score != null, JSON.stringify(gm.submitted));
   check('actions: fix the 404 key page, render the JS page, outreach with drafts, the IndexNow file, the queued AI pages (with the AI target for the writer), entity', ['access', 'render', 'earned', 'indexnow', 'refresh', 'content', 'entity'].every(t => gm.actions.some(a => a.type === t)) && gm.actions.find(a => a.type === 'earned' && a.draft) && gm.actions.find(a => a.type === 'refresh').api_body.ai_target.question === gaps[0].prompt && gm.actions.find(a => a.type === 'refresh').api_body.existing_page_url === WWW + '/e-invoicing-uae/', JSON.stringify(gm.actions.map(a => a.type)));
@@ -2915,6 +2942,17 @@ await guard('link builder', async () => {
   const LS = (id) => AS.listing_rows.find(l => l.listing_id === id) || {};
   check('listings: the MoF list (real page) is missing with ClearTax and Azentio on it; LinkedIn listed (our homepage links it); SaaSHub missing (its page 404s); Crunchbase found by search behind a bot wall = unknown with the URL to open (P34-2: never "listed"); G2 stays "submitted"; Azentio is on G2', LS('mof_asp').status === 'missing' && /cleartax\.com/.test(LS('mof_asp').competitors) && /azentio\.com/.test(LS('mof_asp').competitors) && ['listed', 'linked'].includes(LS('linkedin').status) && LS('saashub').status === 'missing' && LS('crunchbase').status === 'unknown' && /open it to confirm/.test(LS('crunchbase').why) && /not counted as a listing/.test(LS('crunchbase').why) && LS('g2').status === 'submitted' && /azentio/.test(LS('g2').competitors), JSON.stringify(AS.listing_rows.map(l => [l.listing_id, l.status, l.competitors])));
   check('listings: only what fits — UAE entries for a UAE site, no local-business entries for an e-invoicing consultancy, no marketplace without the integration on the site', LS('yellowpages_uae').listing_id && !LS('google_business').listing_id && !LS('odoo_apps').listing_id, JSON.stringify(AS.listing_rows.map(l => l.listing_id)));
+  { // B45 review (B-7, 2026-12-16): a curated directory row is "linked" only by a link from its profile address pattern; any other link from that host is a check by hand
+    const ids0 = AS.listing_rows.map(l => l.listing_id);
+    const extraLedger = [{ site_id: F.SITE, domain: 'techand.ai', ref_domain: 'techbehemoths.com', kind: 'web', from_url: 'https://techbehemoths.com/company/techand-systems', to_url: 'https://techand.ai/', anchor: 'Techand', rel: 'nofollow', status: 'live', verify: 'found', first_seen: new Date(Date.now() - 9 * 864e5).toISOString(), seo_value: 10 },
+      { site_id: F.SITE, domain: 'techand.ai', ref_domain: 'softwaresuggest.com', kind: 'web', from_url: 'https://www.softwaresuggest.com/blog/best-erp-software-uae', to_url: 'https://techand.ai/', anchor: 'Techand', rel: 'follow', status: 'live', verify: 'found', first_seen: new Date(Date.now() - 9 * 864e5).toISOString(), seo_value: 10 }];
+    mock('Load Backlinks', F.ledger().concat(extraLedger).map(j => ({ json: j })));
+    const ASb7 = (await run('LB Assemble', [{ json: {} }]))[0].json; const Lb7 = (id) => ASb7.listing_rows.find(l => l.listing_id === id) || {};
+    check('B-7: a directory link from its profile address marks it linked; a link from a blog post on another directory (no profile pattern) leaves it a check by hand, never "linked"',
+      ids0.includes('dir_techbehemoths') && ids0.includes('dir_softwaresuggest') && Lb7('dir_techbehemoths').status === 'linked' && Lb7('dir_softwaresuggest').status === 'unknown' && /check by hand whether it is your profile/.test(Lb7('dir_softwaresuggest').why || ''),
+      JSON.stringify([ids0.filter(x => /^dir_/.test(x)), Lb7('dir_techbehemoths').status, Lb7('dir_softwaresuggest').status, String(Lb7('dir_softwaresuggest').why || '').slice(0, 160)]));
+    mock('Load Backlinks', F.ledger().map(j => ({ json: j }))); await run('LB Assemble', [{ json: {} }]);
+  }
   const IM = (d) => AS.impact_rows.find(x => x.ref_domain === d) || {};
   check('impact: peppol.org (live 80 days) → the homepage moved 9 positions while the other pages moved ~1: "likely helped" by position, which R3-P4 caps to "possibly helped" with no Search Console impressions (the owner rule needs impressions); the link found 20 days ago is "too early"', IM('peppol.org').weeks >= 11 && IM('peppol.org').page_change > 8 && Math.abs(IM('peppol.org').control_change) <= 1.5 && IM('peppol.org').verdict === 'possibly_helped' && /read by position only/.test(IM('peppol.org').note) && IM('gulfbiz.ae').verdict === 'too_early' && !IM('erpdir.ae').ref_domain && !IM('onvaxs.com').ref_domain, JSON.stringify(AS.impact_rows));   /* erpdir.ae was there when tracking began: no t0; onvaxs.com is a link-farm page (D3): no impact row, and not a link for the links-per-page count (rds above) */
   check('jobs: the best ready prospects (≤ 10) incl. last week\'s qualified one, none already drafted', AS.jobs.length >= 4 && AS.jobs.length <= 10 && AS.jobs.some(j => j.prospect_domain === 'consultsynergy.ae') && !AS.jobs.some(j => j.prospect_domain === 'invoicefatura.com') && AS.jobs.every(j => j.status === 'ready'), JSON.stringify(AS.jobs.map(j => [j.prospect_domain, j.type, j.score])));
@@ -4778,9 +4816,10 @@ await guard('d20-d21-g9-g24-g28', async () => {
   const paged = greq.filter(q => q.json.paged);
   console.log('   gsc requests ->', JSON.stringify(greq.map(q => q.json.kind + (q.json.paged ? ':' + q.json.body.rowLimit + '@' + q.json.body.startRow : ''))));
   check('G9: the query and page kinds ask for Search Console\'s maximum of 25,000 rows from row 0 (it was a 500-row sample)',
+    // AUDIT F-3 (2026-12-12): `queries_cur_q` (the current period per query alone, like `queries_prev`) joins them
     // B4-1 (2026-10-15, benchmark area 4): `pages_yoy` joins them — the same 28 days a year earlier, per page, free, and the only
     // thing that can tell a decaying page from weeks that are quiet every year
-    paged.length === 5 && eq(paged.map(q => q.json.kind).sort(), ['pages_cur', 'pages_prev', 'pages_yoy', 'queries_cur', 'queries_prev']) && paged.every(q => q.json.body.rowLimit === 25000 && q.json.body.startRow === 0 && q.json.page === 1 && q.json.max_pages === 3), JSON.stringify(paged.map(q => [q.json.kind, q.json.body.rowLimit, q.json.max_pages])));
+    paged.length === 6 && eq(paged.map(q => q.json.kind).sort(), ['pages_cur', 'pages_prev', 'pages_yoy', 'queries_cur', 'queries_cur_q', 'queries_prev']) && paged.every(q => q.json.body.rowLimit === 25000 && q.json.body.startRow === 0 && q.json.page === 1 && q.json.max_pages === 3), JSON.stringify(paged.map(q => [q.json.kind, q.json.body.rowLimit, q.json.max_pages])));
   // the paging itself, on a page size of 2 so the fixtures stay small
   const PAGE_A = W + '/erp-implementation-dubai/', PAGE_B = W + '/', PAGE_C = W + '/e-invoicing-uae/', PAGE_D = W + '/contact/', PAGE_E = W + '/wms/';
   const qrow = (keys, clicks, impressions, position) => ({ keys, clicks, impressions, ctr: impressions ? clicks / impressions : 0, position });
@@ -4823,6 +4862,27 @@ await guard('d20-d21-g9-g24-g28', async () => {
     && PG.brand_split.brand_clicks_pct === 25 && PG.brand_split.previous.non_brand.clicks === 30, JSON.stringify({ names: PG.brand_split.names, brand: PG.brand_split.brand.clicks, non: PG.brand_split.non_brand.clicks }));
   check('G9 / D24: a query with a search operator is counted apart and never appears as a customer search (the audit\'s own rule, shared kit)',
     PG.scraper_queries.count === 1 && PG.scraper_queries.clicks === 2 && PG.scraper_queries.impressions === 90 && !PG.queries.some(q => /site:/.test(q.query)) && !PG.striking.some(q => /site:/.test(q.query)), JSON.stringify(PG.scraper_queries));
+  // AUDIT F-3 (2026-12-12): two of the site's pages in one results page. Query x page rows (page-aggregated) say 100 + 60 impressions at
+  // #5 and #15; the query-only rows (property-aggregated, like the previous period) say 100 impressions at #5, the same as before.
+  {
+    const req1c = (kind, dims) => ({ json: { ...req1(kind, dims).json, body: { ...req1(kind, dims).json.body, rowLimit: 25000 }, page_rows: 25000 } });
+    const REQS3 = [REQS1[0], req1c('queries_cur', ['query', 'page']), req1c('queries_prev', ['query']), req1c('queries_cur_q', ['query'])];
+    const RES3 = [RES1[0],
+      { rows: [qrow(['erp uae', PAGE_A], 10, 100, 5), qrow(['erp uae', PAGE_B], 0, 60, 15)] },
+      { rows: [qrow(['erp uae'], 10, 100, 5)] },
+      { rows: [qrow(['erp uae'], 10, 100, 5)] }];
+    mock('GSC Requests', REQS3); mock('GSC Query', RES3.map(r => ({ json: r }))); mock('GSC More Requests', [{ json: { skip: true } }]); mock('GSC Query (More)', []);
+    const P3 = (await run('Parse GSC', store['GSC Query']))[0].json;
+    const e3 = (P3.queries || []).find(q => q.query === 'erp uae') || {};
+    check('AUDIT F-3: a query held at #5 by one page while a second page also shows is compared like with like: position 5 both periods, impressions 100 both periods, no move, the strongest page kept',
+      e3.position === 5 && e3.prev_position === 5 && e3.impressions === 100 && e3.prev_impressions === 100 && (e3.position_delta === 0 || e3.position_delta == null) && e3.page === PAGE_A,
+      JSON.stringify(e3));
+    const RES3b = [RES1[0], RES3[1], RES3[2], { error: { message: 'backend error' } }];
+    mock('GSC Requests', REQS3); mock('GSC Query', RES3b.map(r => ({ json: r })));
+    const P3b = (await run('Parse GSC', store['GSC Query']))[0].json;
+    const e3b = (P3b.queries || []).find(q => q.query === 'erp uae') || {};
+    check('AUDIT F-3: when the query-only read failed, the page rows are summed as before (no crash, the old figure)', e3b.impressions === 160, JSON.stringify(e3b));
+  }
   // a kind still full on the last allowed page is reported as truncated, never as "all of it"
   mock('GSC Query (More)', [{ json: { rows: [qrow(['e invoicing software uae', PAGE_C], 5, 150, 12), qrow(['site:northwind-erp.com erp', PAGE_A], 2, 90, 1.1)] } }, { json: { rows: [qrow(['wms dubai', PAGE_E], 0, 40, 22), qrow(['erp dubai cost', PAGE_C], 1, 50, 18)] } }, { json: { rows: [] } }, { json: { rows: [] } }]);
   mock('GSC Requests', REQS1); mock('GSC Query', RES1.map(r => ({ json: r }))); mock('GSC More Requests', more);
@@ -7305,7 +7365,10 @@ await guard('g12-g29-annotations-change-tests-lineage', async () => {
     /Google Search Console · \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2} \(28 days\)/.test(rep56.html) && /Google Analytics 4 · /.test(rep56.html), (rep56.html.match(/Google Search Console · [^<]{0,160}/) || [''])[0]);
   check('G12 / 3.5: the weekly report lists what happened in the period — the page that went live, the audit fixes and the Google update — each with its date',
     /What happened in this period/.test(rep56.html) && /Published: "erp for distributors"/.test(rep56.html) && /Audit fixes: 6 findings gone/.test(rep56.html)
-    && m56.annotations.some(a => a.kind === 'google_update') && /Every chart in your dashboard is marked with these dates/.test(rep56.html)
+    // AUDIT 2026-12-12: the Google update is expected only when a dated one really falls in the 56-day window (the newest in
+    // v5/data/seo_events.json ended 2026-10-07, so from early December the old "some update" made this a calendar time bomb)
+    && m56.annotations.some(a => a.kind === 'google_update') === require('../v5/data/seo_events.json').google_updates.some(u => u.start <= m56.period.current.end && u.end >= m56.period.previous.start)
+    && /Every chart in your dashboard is marked with these dates/.test(rep56.html)
     && m56.annotations.every(a => !CAUSAL.test(a.label)), JSON.stringify(m56.annotations.map(a => [a.date, a.label])));
   // the same run without Google Analytics: the figure says "source not recorded", it does not borrow Search Console's
   delete store['Parse GA4'];
@@ -10210,12 +10273,12 @@ await guard('R31 R32 R33 the money a run reports is the money that happened', as
     freeRow.dfs_balance === 13.847929, JSON.stringify({ balance: freeRow.dfs_balance }));
   mock('BL Plan', [{ json: { site_id: 's2', domain: 'azdan.com', mode: 'light' } }, { json: { site_id: 's3', domain: 'peppol.org', mode: 'full' } }]);
   const paidRow = (await run('Run Ledger Row (BL)', [{ json: {} }], { code: 'Run_Ledger_Row_BL_' }))[0].json;
-  check('R31: a paid watch is unchanged — two sites, the light one at $0.05 of DataForSEO and the monthly full one at $0.45',
-    paidRow.est_usd === 0.1 && paidRow.dfs_est_usd === 0.5, JSON.stringify(paidRow));
+  check('R31: a paid watch is unchanged — two sites, the light one at $0.12 of DataForSEO and the monthly full one at $0.59 (B3 2026-12-16: + competitors\' links)',
+    paidRow.est_usd === 0.1 && paidRow.dfs_est_usd === 0.71, JSON.stringify(paidRow));
   mock('BL Plan', [{ json: { site_id: 's2', domain: 'azdan.com', mode: 'light' } }, { json: { site_id: 'site_techand-ai', domain: 'techand.ai', mode: 'free', free_only: true } }]);
   const mixedRow = (await run('Run Ledger Row (BL)', [{ json: {} }], { code: 'Run_Ledger_Row_BL_' }))[0].json;
   check('R31: a run covering one paid site and one free one reserves for the paid one only',
-    mixedRow.est_usd === 0.05 && mixedRow.dfs_est_usd === 0.05 && /1 free-only site\(s\)/.test(mixedRow.cost_basis), JSON.stringify(mixedRow));
+    mixedRow.est_usd === 0.05 && mixedRow.dfs_est_usd === 0.12 && /1 free-only site\(s\)/.test(mixedRow.cost_basis), JSON.stringify(mixedRow));
 
   // ---------- 4. what the build proved about the schedules (the three "also seen" items of the live check) ----------
   const MON69 = Object.keys(CT.monitors).filter(w => !/Reply Reader|AI Repeat Pilot|Page Finalize|Index Coverage|Keyword Intelligence/.test(w)).sort();   // KI E2 (2026-11-08): on demand, settles its measured DataForSEO figure (KIE2-11)   // Index coverage (2026-10-29): no DataForSEO, its balance probes are no-ops (scenarios_index.js IX12)   // H3: the Page Finalize calls no DataForSEO either (FIN1)
@@ -11465,6 +11528,21 @@ await guard('b4-decay-tested-stored-and-written', async () => {
     season.state === 'seasonal' && season.change.real === true && /these weeks are simply quieter than the ones before them every year. Not decay/.test(season.basis)
     && /up 20%/.test(season.basis), JSON.stringify([season.state, season.basis]));
 
+  // AUDIT F-1 (2026-12-12): a page with no clicks a year ago (a page written this year) has no season to blame
+  const young = await judge({ clicks: 45, prev_clicks: 100, yoy_clicks: 0, impressions: 2000, prev_impressions: 4200 });
+  check('AUDIT F-1: a real fall on a page with no clicks in the same weeks a year earlier is decay, never "seasonal" (the year-ago 0 is no seasonal pattern)',
+    young.state === 'decaying' && young.change.real === true && /no clicks in the same 28 days a year earlier, so there is no seasonal pattern/.test(young.basis),
+    JSON.stringify([young.state, young.basis]));
+
+  // AUDIT F-5 (2026-12-12): impressions 200 -> 120 is a real 40% fall (z -4.47) even under the 400-impression volume bar: never "held"
+  const small = await judge({ clicks: 20, prev_clicks: 60, yoy_clicks: 70, impressions: 120, prev_impressions: 200 });
+  check('AUDIT F-5: clicks 60 -> 20 with impressions 200 -> 120 is LOST VISIBILITY, and the word "held" is never printed beside a 40% fall',
+    small.state === 'decaying' && small.kind === 'visibility' && !/Impressions held/.test(small.basis) && /this is lost visibility/.test(small.basis),
+    JSON.stringify([small.state, small.kind, small.basis]));
+  const fuzzy = await judge({ clicks: 20, prev_clicks: 60, yoy_clicks: 70, impressions: 7, prev_impressions: 12 });
+  check('AUDIT F-5: a large impressions fall inside the noise (12 -> 7) is "unclear", never "held" and never "visibility"',
+    fuzzy.state === 'decaying' && fuzzy.kind === 'unclear' && !/Impressions held/.test(fuzzy.basis) && /cannot yet be told whether the page is shown less or clicked less/.test(fuzzy.basis),
+    JSON.stringify([fuzzy.state, fuzzy.kind, fuzzy.basis]));
   // clicks lost while the page is still shown as often: a different job
   const ctr = await judge({ clicks: 200, prev_clicks: 500, yoy_clicks: 520, impressions: 10000, prev_impressions: 10100 });
   check('B4-1: clicks down 60% while impressions held is a CLICK-THROUGH loss — the advice is the title and the description, not a rewrite',
@@ -12865,6 +12943,19 @@ await guard('b1-verdict-numbers-and-topic-reach', async () => {
     JSON.stringify(aio87.click_loss.ai_overview));
   check('B1-3: the figure says what was taken off it and on whose authority, in the note the customer reads',
     /Click loss applied: an AI Overview \(-52% of the clicks, measured: Ahrefs/.test(aio87.traffic_note) && /Modelled, not measured/.test(aio87.traffic_note), aio87.traffic_note);
+  // AUDIT F-2 (2026-12-12): impressions off page one are a floor on the demand, never the demand itself
+  const deep87 = await loss87(['organic'], { volume: 1000, gsc: { impressions: 40, clicks: 0, position: 34, period_days: 28 } });
+  check('AUDIT F-2: 40 impressions at #34 for a 1,000-a-month search are NOT the demand: the model (300) is used, labelled modelled, and the note says why the impressions were not used',
+    deep87.traffic_potential === 300 && deep87.traffic_basis === 'modelled' && /undercount the demand/.test(deep87.traffic_note) && /average position 34/.test(deep87.traffic_note),
+    JSON.stringify([deep87.traffic_potential, deep87.traffic_basis, deep87.traffic_note]));
+  const deepNoVol87 = await loss87(['organic'], { volume: null, gsc: { impressions: 40, clicks: 0, position: 34, period_days: 28 } });
+  check('AUDIT F-2: with no provider volume the measured figure stays, labelled calibrated AND a lower bound',
+    deepNoVol87.traffic_basis === 'calibrated' && deepNoVol87.traffic_potential === Math.round(40 * (30 / 28) * 0.3) && /lower bound on the demand/.test(deepNoVol87.traffic_note),
+    JSON.stringify([deepNoVol87.traffic_potential, deepNoVol87.traffic_note]));
+  const top87 = await loss87(['organic'], { volume: 1000, gsc: { impressions: 2000, clicks: 90, position: 4, period_days: 28 } });
+  check('AUDIT F-2: on page one the measurement is the demand, as before (calibrated, no lower-bound note)',
+    top87.traffic_basis === 'calibrated' && top87.traffic_potential === Math.round(2000 * (30 / 28) * 0.3) && !/lower bound/.test(top87.traffic_note),
+    JSON.stringify([top87.traffic_potential, top87.traffic_note]));
   const fs87 = await loss87(['organic', 'featured_snippet'], { volume: 1000 });
   check('B1-3: the four features with no measurement we could verify keep their values and say so — a stated rule is not dressed up as a measurement',
     fs87.ctr === 0.85 && fs87.click_loss.featured_snippet.basis === 'stated rule' && /a featured snippet \(-15% of the clicks, stated rule/.test(fs87.text)
@@ -18040,13 +18131,22 @@ await guard('S158 B6-14 share of voice weighted by the site\'s own impressions',
   const s = R.serp_summary || {};
   const sHead = posOf(R, HEAD).share_of_voice;
   const others = ['peppol access point uae', 'peppol invoice format'].map(k => posOf(R, k).share_of_voice);
-  const want = Math.round((sHead * 900 + others[0] * 100) / 1000 * 10) / 10;
   console.log('   sov ->', JSON.stringify({ head: sHead, others, value: s.share_of_voice, unweighted: s.share_of_voice_unweighted, weight: s.share_of_voice_weight, note: s.share_of_voice_note }));
-  check('B6-14: the ladder\'s share of voice is weighted by the newest period\'s impressions (900 / 100 / 0); the older period\'s 50,000 is ignored',
-    s.share_of_voice_weight === 'impressions' && Math.abs(s.share_of_voice - want) < 0.11 && s.share_of_voice !== s.share_of_voice_unweighted, JSON.stringify(s));
-  check('B6-14: it says which weight was used, over how many keywords, and keeps the unweighted figure beside it',
-    /weighted by your Search Console impressions: 1000 impressions over 2 of the 3 keywords, 28 days to 2026-10-12/.test(s.share_of_voice_note || '') && /1 keyword with no impressions weigh/.test(s.share_of_voice_note || '')
-    && s.share_of_voice_unweighted != null && R.html.indexOf('weighted by your Search Console impressions') > 0, s.share_of_voice_note);
+  // AUDIT F-4 (2026-12-12): one keyword with no impressions (0% share where the site is not shown) is not dropped by the weight: the
+  // figure is the plain average and says why. Before, 900 / 100 / 0 weighted the third keyword to nothing and raised the headline.
+  check('AUDIT F-4: with one of the 3 keywords at 0 impressions in the newest period, the share of voice is the UNWEIGHTED mean, labelled with the reason (the older period\'s 50,000 is still ignored)',
+    s.share_of_voice_weight === 'none' && s.share_of_voice === s.share_of_voice_unweighted
+    && /unweighted: 1 of these 3 keywords had no Search Console impressions in the 28 days to 2026-10-12/.test(s.share_of_voice_note || '')
+    && /would let the keywords where you are not shown weigh nothing/.test(s.share_of_voice_note || ''), JSON.stringify(s));
+  const queriesAll = [q(HEAD, 900, '2026-10-12'), q('peppol access point uae', 100, '2026-10-12'), q('peppol invoice format', 50, '2026-10-12')];
+  const { R: RA } = await report([], { positions: { [HEAD]: 2 }, queries: queriesAll });
+  const sA = RA.serp_summary || {};
+  const sovA = [HEAD, 'peppol access point uae', 'peppol invoice format'].map(k => posOf(RA, k).share_of_voice);
+  const wantA = Math.round((sovA[0] * 900 + sovA[1] * 100 + sovA[2] * 50) / 1050 * 10) / 10;
+  check('B6-14: when every keyword has impressions the figure is weighted by them (900 / 100 / 50), says so, and keeps the unweighted figure beside it',
+    sA.share_of_voice_weight === 'impressions' && Math.abs(sA.share_of_voice - wantA) < 0.11
+    && /weighted by your Search Console impressions: 1050 impressions over all 3 keywords, 28 days to 2026-10-12/.test(sA.share_of_voice_note || '')
+    && sA.share_of_voice_unweighted != null && RA.html.indexOf('weighted by your Search Console impressions') > 0, JSON.stringify(sA));
   const { R: R0 } = await report([], { positions: { [HEAD]: 2 } });
   const s0 = R0.serp_summary || {};
   check('B6-14: with no Search Console data stored the figure is the unweighted mean and says so',
@@ -18300,7 +18400,14 @@ await guard('S160 B7-5 content groups', async () => {
   const g = Object.fromEntries(pg.content_groups.groups.map(x => [x.name, x]));
   check('B7-5: the blog group sums its pages over both periods and is judged "real" on the usual bar (360 → 180 clicks)', g.Blog.valid && g.Blog.pages === 2 && g.Blog.clicks === 180 && g.Blog.prev_clicks === 360 && g.Blog.change.real === true && g.Blog.change.direction === 'down', JSON.stringify(g.Blog));
   check('B7-5: a steady group (60 → 60) is not a finding', g.Services.change.real === false, JSON.stringify(g.Services.change));
-  check('B7-5: an invalid or catastrophic pattern is refused with its reason, not run', g.Bad.valid === false && /not a valid/.test(g.Bad.reason) && g.Nasty.valid === false && /nested repetition/.test(g.Nasty.reason), JSON.stringify([g.Bad, g.Nasty]));
+  check('B7-5: an invalid or catastrophic pattern is refused with its reason, not run', g.Bad.valid === false && /not a valid/.test(g.Bad.reason) && g.Nasty.valid === false && /repeated group that itself repeats/.test(g.Nasty.reason), JSON.stringify([g.Bad, g.Nasty]));
+  { /* AUDIT B-3 (2026-12-12): patterns the old guard let through ((\w+\s?)+$ took 36 s on a 29-character path) are refused at run time too, with the reason; a plain one still runs */
+    const plan3 = await W3D.plan({ site: { content_groups_json: JSON.stringify([{ name: 'Words', pattern: '(\\w+\\s?)+$' }, { name: 'Html', pattern: '([a-z]+-?)+\\.html$' }, { name: 'Fixed', pattern: '(.*a){25}' }, { name: 'Blog', pattern: '^/blog/' }]) } });
+    const t3 = Date.now();
+    const { pg: pg3 } = await W3D.parse(plan3, {});
+    const g3 = Object.fromEntries(pg3.content_groups.groups.map(x => [x.name, x]));
+    check('AUDIT B-3: (\\w+\\s?)+$, ([a-z]+-?)+\\.html$ and (.*a){25} are refused with a reason, not run; ^/blog/ still groups its pages; all within 2 s', ['Words', 'Html', 'Fixed'].every(n => g3[n].valid === false && /pattern refused/.test(g3[n].reason)) && g3.Blog.valid && g3.Blog.pages === 2 && Date.now() - t3 < 2000, JSON.stringify(pg3.content_groups.groups.map(x => [x.name, x.valid, x.reason || x.pages])));
+  }
   check('B7-5: the pages in no group are one line beside them (host-variant pricing page)', pg.content_groups.ungrouped.pages === 1 && pg.content_groups.ungrouped.clicks === 20, JSON.stringify(pg.content_groups.ungrouped));
   const REP = await W3D.report(await W3D.metrics(RP, pg, W3D.GA4));
   check('B7-5: the report has the group table with the verdict and the overlap note', /How each part of the site is doing/.test(REP.html) && /Fell: /.test(REP.html) && /counts in each of them/.test(REP.html) && /Not used: /.test(REP.html));
@@ -19916,6 +20023,8 @@ await require('./scenarios_cr1201_claim')({ H, run, mock, store, guard, reset, b
 await require('./scenarios_cr1201_cov')({ H, run, mock, store, guard, reset, begin });   // CR1201COV1-3 (client report 2026-12-01, issue 3, section 223): the owner chooses which topics the AI questions measure; covered = 2+ questions after the plan
 await require('./scenarios_bl_b')({ H, run, mock, store, guard, reset, begin });   // BLB1-BLB6 (backlinks upgrade 2026-12-10, Link Builder): sender slot, held drafts healed, directories as to-dos, prospect quality, funnel per tactic, stall alert
 await require('./scenarios_blc')({ H, run, mock, store, guard, reset, begin });   // BLC1-BLC8 (backlinks upgrade 2026-12-10, package BL-C, contract 4): ledger truth (redirected away, unverified, rel from the page), sold-link adverts, check priorities, real domains, link alerts, refused sources
+await require('./scenarios_b45')({ H, run, mock, store, guard, reset, begin });   // B45-1.. (launch gaps 2026-12-16): weekly brand mentions in the light watch, community threads (in S29), the directory finder
+await require('./scenarios_b1_import')({ H, run, mock, store, guard, reset, begin });   // B1IMP1 (launch gaps 2026-12-16, package B1): an uploaded export's link type and Ahrefs DR reach the ledger entry
 await require('./scenarios_r2_e1')({ H, run, mock, store, guard, reset, begin });   // R2E1-1..3 (backlinks upgrade round 2, 2026-12-11, package R2-E1, Link Builder): junk labels by site (R-15), directory override (contract 7), unproven asset ideas (contract 6)
 await require('./scenarios_r2e2')({ H, run, mock, store, guard, reset, begin });   // R2M-1..4 (backlinks upgrade round 2, package R2-E2): lean kits in main (contract 5), rolling verification, URL-less rows looked up, mentions_month (contract 8)
 await require('./scenarios_r3_p4')({ H, run, mock, store, guard, reset, begin });   // R3P4-1..5 (backlinks round 3, 2026-12-11, package R3-P4): new links read on Search Console impressions 28 days before / after (item 9), the weekly scorecard (contract 12), the anchor mix with a per-keyword warning (item 10), rel kept on lost rows (contract 11)
@@ -19925,5 +20034,6 @@ await require('./scenarios_r3_p2')({ H, run, mock, store, guard, reset, begin })
 await require('./scenarios_r3_p6')({ H, run, mock, store, guard, reset, begin });   // R3P6-1..5 (backlinks upgrade round 3, package P6): link assets: the monthly data report from the site's own data (item 6), the free tool plan (item 8)
 await require('./scenarios_r3_p3')({ H, run, mock, store, guard, reset, begin });   // R3P3-1..5 (backlinks upgrade round 3, package P3, item 1): internal links from backlinked pages (BLI), the snapshot's internal list, the publish check prefers backlinked pages (pin), wiring + main size
 await require('./scenarios_r3_fe')({ H, run, mock, store, guard, reset, begin });   // R3FE-1..8 (backlinks upgrade round 3, review fixes, engine): profile address safety + monthly recheck, published asset target, report gate vs every rival, registrable domains / footprints / 25% floor, Link Assets once a week, every source page skips its own links, gap lookup by host, clean count + prompt
+await require('./scenarios_b3_complinks')({ H, run, mock, store, guard, reset, begin });   // B3-1..6 (launch gaps 2026-12-16, package B3): competitor link intelligence (requests + cost ceiling, methods, 2+ competitors, weekly alert, rows, report / snapshot / callback, wiring)
 H.report();
 })();

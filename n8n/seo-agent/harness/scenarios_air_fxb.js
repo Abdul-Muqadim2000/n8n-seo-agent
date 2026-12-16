@@ -182,7 +182,7 @@ module.exports = async (ctx) => {
       const stripP5 = (x) => Array.isArray(x) ? x.map(stripP5) : (x && typeof x === 'object') ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'profile_problems' && k !== 'press_topics')) : x;
       // R3-P2 (backlinks round 3, 2026-12-11): BL Plan carries the gap's competitors (up to 5) and the owner-name searches, LB Plan the
       // pitch-on-demand `only` (null on a normal run) and the owner's name (new keys only, the base's keys unchanged)
-      const P2_KEYS = ['gap_competitors', 'owner_name', 'owner_res', 'owner_queries', 'only'];
+      const P2_KEYS = ['gap_competitors', 'owner_name', 'owner_res', 'owner_queries', 'only', 'markets_iso'];   // B45 (2026-12-16): LB Plan also carries the site's other markets (ISO codes) for the directory picker
       const stripP2 = (x) => Array.isArray(x) ? x.map(stripP2) : (x && typeof x === 'object') ? Object.fromEntries(Object.entries(x).filter(([k]) => !P2_KEYS.includes(k)).map(([k, v]) => [k, stripP2(v)])) : x;
       // R3-P4 (item 10): BL Plan also carries the tracked keywords and ladder heads for the anchor mix (a new key, the base's keys unchanged)
       const stripAnchorKw = (x) => Array.isArray(x) ? x.map(stripAnchorKw) : (x && typeof x === 'object') ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'anchor_keywords')) : x;

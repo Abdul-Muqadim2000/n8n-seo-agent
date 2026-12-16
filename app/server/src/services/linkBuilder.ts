@@ -62,7 +62,8 @@ import { db, schema } from '../db';
 import type { MailboxRow, OrgRow, OutreachSequenceRow, SiteRow } from '../db/schema';
 import { sha256 } from '../lib/crypto';
 import { badRequest, conflict, HttpError, notFound } from '../lib/errors';
-import { siteAdmin, siteRows, updateRows } from '../n8n/client';
+import { invalidateSite, siteAdmin, siteRows, updateRows } from '../n8n/client';
+import { recheckBrokenPitch } from './deadLinkCheck';
 import { funnelPart } from './linkFunnelView';
 import { redirectPlanInputs } from './siteTasks';
 import { mxCheck } from './mail';
@@ -452,6 +453,9 @@ export async function approve(org: OrgRow, site: SiteRow, userId: string | null,
   // checked the claims against the business facts and left anything unproven in brackets, so here a leftover bracket is enough to hold it.
   const qa = draftGate(gateInput(row, a.type, a.prospectDomain, to, steps), gateContext(site, row, true, { brand: await brandOf(site.domain), signer: senderLine(mb) }));
   if (!qa.ok) throw heldError(`This pitch cannot go out yet: ${qa.held.join('; ')}.`, qa.held);
+  // launch gaps B1 (2026-12-16, spec item 1d): a broken-link pitch is sent only while the link on their page is still dead (404 / 410 / no
+  // DNS, redirects followed) and still on their page; it was read when the pitch was drafted, often weeks before this approval
+  await recheckDeadLinkAtApprove(site, row);
   // L1: an address whose domain has no mail server would only bounce, and bounces cost the mailbox its reputation
   const mx = await mxCheck(to);
   if (!mx.ok) { await suppress(org.id, 'email', to, mx.via === 'none' ? 'no mail server for the domain (MX)' : 'not a valid address'); throw new HttpError(409, `Not sent: ${mx.reason}.`, 'no_mx'); }
@@ -465,6 +469,75 @@ export async function approve(org: OrgRow, site: SiteRow, userId: string | null,
       subjectVariant: ['A', 'B'].includes(String(steps[0]?.variant ?? '').toUpperCase()) ? String(steps[0]!.variant).toUpperCase() : '' }).returning();   // L7: which subject style went out
     return q!;
   });
+}
+
+/** the dead page and their page of a broken-link pitch (type `broken`, or the dead-link angle on a list / resource page); null otherwise */
+export function brokenPitchOf(row: Pick<LinkOutreachRow, 'type' | 'checks_json' | 'page_url'>): { deadUrl: string; pageUrl: string } | null {
+  const ck = json<{ dead?: { url?: string }; angle?: string }>(row.checks_json, {}) || {};
+  if (s(row.type) !== 'broken' && s(ck.angle) !== 'broken') return null;
+  const deadUrl = s(ck.dead?.url).trim();
+  return deadUrl ? { deadUrl, pageUrl: s(row.page_url) } : null;
+}
+/** launch-gaps review M3: an approval whose dead link could not be confirmed is recorded on the row (approve_check: code, first and last time,
+ *  how many times, why). The automatic mode leaves such a pitch alone for UNCONFIRMED_WAIT_HOURS (it re-read a third party's page every 10
+ *  minutes for ever before), and after UNCONFIRMED_MAX checks over at least UNCONFIRMED_SPAN_DAYS days the pitch is set aside with the reason,
+ *  so a person sees why it never goes out. */
+export const UNCONFIRMED_WAIT_HOURS = 24;
+export const UNCONFIRMED_MAX = 4;
+export const UNCONFIRMED_SPAN_DAYS = 3;
+interface ApproveCheck { code?: string; at?: string; first_at?: string; n?: number; why?: string }
+const approveCheckOf = (row: Pick<LinkOutreachRow, 'checks_json'>): ApproveCheck => {
+  const ck = json<{ approve_check?: ApproveCheck }>(row.checks_json, {}) || {};
+  return ck.approve_check && typeof ck.approve_check === 'object' ? ck.approve_check : {};
+};
+/** the automatic mode skips a pitch whose dead link could not be confirmed less than UNCONFIRMED_WAIT_HOURS ago */
+export function unconfirmedRecently(row: Pick<LinkOutreachRow, 'checks_json'>, now = Date.now()): boolean {
+  const a = approveCheckOf(row);
+  if (a.code !== 'dead_link_unconfirmed') return false;
+  const at = Date.parse(s(a.at));
+  return Number.isFinite(at) && now - at < UNCONFIRMED_WAIT_HOURS * 3600_000;
+}
+/** launch gaps B1: the re-check at approval. A pitch with nothing left to replace is set aside on the engine's row (the weekly run keeps the
+ *  verdict); one we could not confirm waits (M3: the check is recorded; after several over days it is set aside). Either way the approval is
+ *  refused with the reason in plain words. */
+async function recheckDeadLinkAtApprove(site: SiteRow, row: LinkOutreachRow): Promise<void> {
+  const brk = brokenPitchOf(row);
+  if (!brk) return;
+  const v = await recheckBrokenPitch(brk.deadUrl, brk.pageUrl);
+  if (v.ok) return;
+  const ck = json<Record<string, unknown>>(row.checks_json, {}) || {};
+  const where = [{ columnName: 'site_id', condition: 'eq' as const, value: n8nSiteId(site.domain) }, { columnName: 'prospect_domain', condition: 'eq' as const, value: s(row.prospect_domain) }, { columnName: 'type', condition: 'eq' as const, value: s(row.type) }];
+  const nowIso = new Date().toISOString();
+  if (v.action === 'set_aside') {
+    await updateRows('linkOutreach', where, {
+      status: 'not_fit',
+      reason_code: v.reasonCode,
+      fit_reason: v.fitReason,
+      checks_json: JSON.stringify({ ...ck, reasons: [v.fitReason], approve_check: { code: v.code, at: nowIso } }),
+    });
+    invalidateSite(site.domain);
+    throw new HttpError(409, v.message, v.code);
+  }
+  const prev = approveCheckOf(row);
+  const again = prev.code === 'dead_link_unconfirmed';
+  const firstAt = again && Number.isFinite(Date.parse(s(prev.first_at))) ? s(prev.first_at) : nowIso;
+  const n = (again ? Math.max(0, Number(prev.n) || 1) : 0) + 1;
+  const why = v.why.slice(0, 200);
+  const days = (Date.now() - Date.parse(firstAt)) / 864e5;
+  if (n >= UNCONFIRMED_MAX && days >= UNCONFIRMED_SPAN_DAYS) {
+    const fitReason = `the dead link could not be confirmed as still dead: ${n} checks over ${Math.floor(days)} days, the last one: ${why}`;
+    await updateRows('linkOutreach', where, {
+      status: 'not_fit',
+      reason_code: 'other',
+      fit_reason: fitReason,
+      checks_json: JSON.stringify({ ...ck, reasons: [fitReason], approve_check: { code: 'dead_link_unconfirmed', at: nowIso, first_at: firstAt, n, why, set_aside: true } }),
+    });
+    invalidateSite(site.domain);
+    throw new HttpError(409, `Not sent, and set aside: we tried ${n} times over ${Math.floor(days)} days and could not confirm that ${brk.deadUrl.replace(/^https?:\/\/(www\.)?/i, '').slice(0, 120)} is still dead (${why}).`, 'dead_link_unconfirmed');
+  }
+  await updateRows('linkOutreach', where, { checks_json: JSON.stringify({ ...ck, approve_check: { code: 'dead_link_unconfirmed', at: nowIso, first_at: firstAt, n, why } }) });
+  invalidateSite(site.domain);
+  throw new HttpError(409, v.message, v.code);
 }
 
 /**

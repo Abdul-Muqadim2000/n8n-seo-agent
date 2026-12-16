@@ -124,5 +124,5 @@ years (default 1 year), purged daily.
 | Variable | Default | Meaning |
 |---|---|---|
 | `IDENTITY_KEY` | — (falls back to `MAILBOX_KEY`) | 32 bytes (64 hex or base64) sealing TOTP secrets and OIDC client secrets |
-| `SSO_ALLOW_PRIVATE_HOSTS` | `false` | let an OIDC issuer resolve to a private address (a Keycloak in the same Docker network, for testing only) |
+| `SSO_ALLOW_PRIVATE_HOSTS` | `false` | let an OIDC issuer resolve to a private address (a Keycloak in the same Docker network, for testing only; ignored when `NODE_ENV=production`) |
 | `MFA_ISSUER` | `SEO_BRAND` | the name authenticator apps show beside the account |

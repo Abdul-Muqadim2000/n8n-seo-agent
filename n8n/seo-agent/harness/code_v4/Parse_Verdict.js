@@ -2671,13 +2671,26 @@ const KWI = (() => {
       const clicks = num(g.clicks) || 0;
       const days = num(g.period_days) > 0 ? num(g.period_days) : c.period_days;
       const toMonth = c.month_days / days;
-      const traffic_potential = Math.max(Math.round(impressions * toMonth * ctr * c.top_share), Math.round(clicks * toMonth));
+      const measured_tp = Math.max(Math.round(impressions * toMonth * ctr * c.top_share), Math.round(clicks * toMonth));
       const pos = num(g.position);
+      // AUDIT F-2 (2026-12-12): an impression is counted only when the page was SHOWN, so off page one (or with no position) the site's
+      // impressions are a small share of the searches - 40 impressions at #34 for a 1,000-a-month search were reported as "13 visits,
+      // calibrated" and pushed the keyword ~23x down the list against a keyword with no Search Console data at all. Off page one the
+      // measurement is a FLOOR on the demand: the figure is the larger of that floor and the provider's model, and says which one it is.
+      const onPageOne = pos > 0 && pos <= 10;
+      if (!onPageOne && modelled != null && modelled > measured_tp) {
+        return { traffic_potential: modelled, traffic_basis: 'modelled', modelled_traffic_potential: modelled,
+          traffic_note: 'Modelled, not measured: ' + vol + ' searches a month (a provider estimate) through the click loss of this results page and the share a top-three page takes.'
+            + ' Your Search Console shows ' + Math.round(impressions) + ' impressions for this search' + (pos ? ' at average position ' + (Math.round(pos * 10) / 10) : '')
+            + '; off page one Google shows your page for only part of the searches, so those impressions undercount the demand and are not used as it.' + lossNote };
+      }
+      const traffic_potential = measured_tp;
+      const floorNote = onPageOne ? '' : ' Off page one your page is shown for only part of the searches, so this is a lower bound on the demand.';
       return { traffic_potential, traffic_basis: 'calibrated', modelled_traffic_potential: modelled,
         traffic_note: 'Calibrated with your own Search Console data: ' + Math.round(impressions) + ' impressions and ' + Math.round(clicks)
           + ' click(s) measured for this exact search on your site in ' + Math.round(days) + ' days'
           + (pos ? ' at average position ' + (Math.round(pos * 10) / 10) : '') + '. A page in the top three would take about '
-          + traffic_potential + ' visits a month' + (modelled != null ? ' (the modelled estimate from the provider\'s volume is ' + modelled + ').' : '.') + lossNote };
+          + traffic_potential + ' visits a month' + (modelled != null ? ' (the modelled estimate from the provider\'s volume is ' + modelled + ').' : '.') + floorNote + lossNote };
     }
     if (modelled == null) {
       return { traffic_potential: null, traffic_basis: 'unknown', modelled_traffic_potential: null,

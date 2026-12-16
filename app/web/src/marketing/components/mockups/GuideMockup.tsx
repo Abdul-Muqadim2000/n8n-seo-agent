@@ -9,7 +9,7 @@ const LATER = ['Save it, then press "Check now"', 'Leave the record in place'];
 const VALUES: { label: string; value: string }[] = [
   { label: 'Type', value: 'TXT' },
   { label: 'Host / name', value: 'example.com' },
-  { label: 'Value', value: 'seo-agent-verification=7f3a...' },
+  { label: 'Value', value: 'seo-agent-verification=7f3a9c2e41' },
 ];
 const PROVIDERS = ['Cloudflare', 'GoDaddy', 'Namecheap'];
 

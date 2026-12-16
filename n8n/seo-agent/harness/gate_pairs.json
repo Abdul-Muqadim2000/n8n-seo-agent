@@ -119,6 +119,7 @@
    "read": "LK.footprints",
    "readers": {
     "SEO Agent \u2014 Backlink Monitor / BL Plan": false,
+    "SEO Agent \u2014 Backlink Monitor / Comp Links": true,
     "SEO Agent \u2014 Backlink Monitor / Gap Page Requests": true,
     "SEO Agent \u2014 Backlink Monitor / Ledger Rows": false,
     "SEO Agent \u2014 Backlink Monitor / Link Merge": true,

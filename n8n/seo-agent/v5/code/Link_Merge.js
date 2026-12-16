@@ -93,7 +93,10 @@ for (const p of plans) {
   for (const x of myImp) if (!latestAt[x.source] || String(x.imported_at) > latestAt[x.source]) latestAt[x.source] = String(x.imported_at);
   const gsc = { rows: 0, domains: new Set(), uploaded_at: Object.values(latestAt).sort().pop() || '' };
   for (const x of myImp) { if (String(x.imported_at) !== latestAt[x.source]) continue; const host = x.ref_domain || LK.hostOf(x.from_url); const e = get(host); if (!e) continue;
-    const src = String(x.source || '').startsWith('gsc') ? 'gsc' : 'import'; seen(e, src, x.last_crawled || x.imported_at); if (x.from_url) page(e, x.from_url, src); if (x.to_url && !e.to_url) e.to_url = x.to_url; e.links = Math.max(e.links, Number(x.links) || 0); gsc.rows++; if (src === 'gsc') gsc.domains.add(e.ref_domain); }
+    const src = String(x.source || '').startsWith('gsc') ? 'gsc' : 'import'; seen(e, src, x.last_crawled || x.imported_at); if (x.from_url) page(e, x.from_url, src); if (x.to_url && !e.to_url) e.to_url = x.to_url; e.links = Math.max(e.links, Number(x.links) || 0); gsc.rows++; if (src === 'gsc') gsc.domains.add(e.ref_domain);
+    // launch gaps B1 (2026-12-16): the export's link type and Ahrefs Domain rating (an index's rel stays first; our own reading of the page
+    // wins over both in Parse Backlinks), the DR only where the free DR check did not read the site
+    if (!e.rel && /^(follow|nofollow|ugc|sponsored)$/.test(String(x.rel || ''))) e.rel = String(x.rel); const idr = Number(x.dr) || 0; if (idr > 0 && idr <= 100) e.import_dr = Math.max(Number(e.import_dr) || 0, idr); }
   // ---- GA4 referrals
   const ga4 = { connected: false, error: '', sources: 0, visits: 0, key_events: 0, excluded: [] };
   for (const [r, resp] of mine(gresps, greqs)) {
@@ -149,7 +152,17 @@ for (const p of plans) {
   for (const e of entries) if (fp.has(e.ref_domain) || (e.prev && e.prev.link_type === 'spam')) e.footprint = fp.get(e.ref_domain) || 'labelled spam';
   const counts = {}; for (const e of entries) for (const s of e.sources) counts[s] = (counts[s] || 0) + 1;
   const won_domains = [...new Set(prospects.filter(x => x.site_id === p.site_id && x.status === 'won').map(x => LK.refKey(String(x.prospect_domain || ''))).filter(Boolean))];   // BL-C: watched every week
-  out.push({ json: { site_id: p.site_id, domain: p.domain, mode: p.mode, entries, won_domains, mention_pages: dedupe(mentionPages).filter(m => !linkedDomains.has(m.domain) || m.source === 'news').slice(0, 120), list_pages: dedupe(listPages).slice(0, 20),
+  // B45 (launch gaps 2026-12-16, weekly mentions): a light (weekly) run reads only the mention pages it has not seen before - not a stored
+  // prospect's page and not a page an earlier snapshot already listed as a mention - so a week's finds are new ones and the page reads stay few
+  const knownMention = new Set();
+  if (p.mode !== 'full') {
+    for (const x of prospects) if (x.site_id === p.site_id && x.source_url) knownMention.add(String(x.source_url).replace(/#.*$/, '').replace(/\/$/, ''));
+    for (const sn of all('Load Backlink Snapshots').filter(x => x && x.site_id === p.site_id).sort((a, b) => String(b.checked_at).localeCompare(String(a.checked_at))).slice(0, 6)) {
+      let cj = {}; try { cj = JSON.parse(sn.coverage_json || '{}') || {}; } catch (e) { cj = {}; }
+      for (const x of (cj.mentions_found || [])) if (x && x.url) knownMention.add(String(x.url).replace(/#.*$/, '').replace(/\/$/, '')); }
+  }
+  const isNewMention = (m) => p.mode === 'full' || !knownMention.has(String(m.url).replace(/#.*$/, '').replace(/\/$/, ''));
+  out.push({ json: { site_id: p.site_id, domain: p.domain, mode: p.mode, entries, won_domains, mention_pages: dedupe(mentionPages).filter(m => !linkedDomains.has(m.domain) || m.source === 'news').filter(isNewMention).slice(0, 120), list_pages: dedupe(listPages).slice(0, 20),
     cc_gap: ccGap.filter(g => !linkedDomains.has(g.domain)).sort((a, b) => (b.links_to.length - a.links_to.length) || (a.cc_rank - b.cc_rank)).slice(0, 60), cc_rank: Object.fromEntries([...ccRank].slice(0, 3000)),
     sources: { news, cc: { release, links: myGraph.filter(r => r.kind === 'link' && r.release === release).length, checked_at: myGraph.map(r => String(r.checked_at || '')).sort().pop() || '' }, counts, bing: { ...bing, enabled: !!p.bing }, gsc: { rows: gsc.rows, domains: gsc.domains.size, uploaded_at: gsc.uploaded_at }, ga4: { ...ga4, property: p.ga4_property_id || '', excluded: [...new Set(ga4.excluded)].slice(0, 10) }, wiki, hn } } });
 }

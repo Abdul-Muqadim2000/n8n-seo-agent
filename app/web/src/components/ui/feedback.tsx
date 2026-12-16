@@ -24,7 +24,7 @@ const LOADER_DELAY = 150;
  * Full-area loader: the Alaventra mark (blue on light, white on dark) with a wave of light running from its sun to its wing tip; fades in after 150ms so quick loads never flash.
  * `fullPage` centres it in the whole window (app start, sign-in check, the company shell) instead of the content area.
  */
-export function PageLoader({ label = 'Loading...', fullPage }: { label?: string; fullPage?: boolean }) {
+export function PageLoader({ label = 'Loading', fullPage }: { label?: string; fullPage?: boolean }) {
   const portalLoader = !!usePortalBrand() || onPortalHost();
   const [elapsed] = useState(() => {
     const now = performance.now();

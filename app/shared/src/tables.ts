@@ -237,7 +237,7 @@ export interface AiTargetRow extends DtRow {
 /** v4.12: one row per site and weekly AI growth run */
 export interface AiGrowthRow extends DtRow {
   site_id: string; domain: string; run_id: string; checked_at: string; submitted: number; submitted_json: string; indexnow: string; pages_checked: number; avg_score: number | null;
-  pages_json: string; targets_json: string; earned_json: string; entity_json: string; actions_json: string; alerts: string; cost_usd: number;
+  pages_json: string; targets_json: string; earned_json: string; community_json?: string; entity_json: string; actions_json: string; alerts: string; cost_usd: number;
 }
 /** v4.9: one row per site and day from the AI Pulse (counts only, no answer text) */
 export interface AiDailyRow extends DtRow {
@@ -286,6 +286,8 @@ export interface BacklinkRow extends DtRow {
 export interface LinkImportRow extends DtRow {
   site_id: string; domain: string; import_id: string; source: string; ref_domain: string; from_url: string; to_url: string; anchor: string;
   links: number; last_crawled: string; imported_at: string;
+  /** launch gaps B1 (2026-12-16): Ahrefs Domain rating and the link type the export gives (empty on rows uploaded before) */
+  dr?: number | null; rel?: string;
 }
 /** seo_link_imports exactly as n8n reads it (Link_Merge.js; ladder_common.py LINK_IMPORTS_COLS): the app creates it when missing. */
 export const LINK_IMPORT_COLUMNS = [
@@ -300,6 +302,10 @@ export const LINK_IMPORT_COLUMNS = [
   { name: 'links', type: 'number' },
   { name: 'last_crawled', type: 'string' },
   { name: 'imported_at', type: 'string' },
+  // launch gaps B1 (2026-12-16): the export's Domain rating and link type (follow / nofollow / ugc / sponsored); the import route adds them
+  // to an older table itself (ensureColumns), sync_tables.py does the same on an engine deploy
+  { name: 'dr', type: 'number' },
+  { name: 'rel', type: 'string' },
 ] as const;
 /** v4.10: the Common Crawl web graph per site (the linkgraph job): referring domains, the competitor gap, authority ranks */
 export interface LinkGraphRow extends DtRow {
@@ -530,6 +536,8 @@ export const TABLES = {
   linkImpact: 'seo_link_impact',
   /** R3-P4 (contract 12): one row per site and ISO week, written by the Link Builder (backlink-scorecard.ts) */
   backlinkScorecard: 'seo_backlink_scorecard',
+  /** B3 (launch gaps 2026-12-16): one row per website x competitor x linking site, from DataForSEO's link index (Backlink Monitor, competitor-links.ts) */
+  competitorLinks: 'seo_competitor_links',
   /** R3-P6 (items 6 and 8): the monthly data report and free tool plan per website (written by the Link Assets workflow; the app writes approval, address and CMS draft) */
   dataReports: 'seo_data_reports',
   /** the engine's key/value store; the app reads its `cost:*` rows (the rolling per-mode figures the engine reserves, R100) and the

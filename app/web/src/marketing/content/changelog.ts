@@ -34,6 +34,31 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 
 export const changelog: ChangelogEntry[] = [
   {
+    date: '2026-12-16',
+    version: '4.29',
+    title: 'Competitor links, community threads, AI crawler data without logs, a monthly summary, and a step on every alert',
+    summary:
+      'See where your competitors get their links, find the conversations to join, see AI crawlers without uploading a log, and know what to do about every alert.',
+    highlights: [
+      'Upload link files from Ahrefs, Semrush, Moz, Majestic or Search Console in any encoding, with a count of new, known and duplicate links and a monthly reminder.',
+      'A dead page is checked again when you approve a broken-link pitch.',
+      'Competitors\' links: sites that link to them, grouped by how the link was won, sites that link to two or more competitors but not you, a CSV and Make a pitch.',
+      'A weekly alert when a competitor gets a new link.',
+      'Brand mentions checked every week instead of every month.',
+      'Join the conversation: Reddit and Quora threads about your topic. Nothing is posted for you.',
+      'A directory and profile list for your country and kind of business.',
+      'AI crawler data without a log upload: connect Cloudflare with a read-only token, or add a small server snippet. See which AI crawlers fetched each page next to how often AI answers cited it.',
+      'Every alert says what to do, with a step-by-step guide, also in Slack and Teams. Mark as fixed, and see how long an alert has been open.',
+      'Send a written page to your CMS as a draft from Recommendations.',
+      'One click fixes a business profile whose city, country and phone disagree.',
+      'Microsoft 365 mailboxes: a clear message when your organisation blocks password sign-in, and Sign in with Microsoft where it is enabled.',
+      'A warning when your credits will not cover the next 7 days of scheduled work, naming the run that would pause.',
+      'Weekly report e-mails are on by default for new accounts.',
+      'A monthly summary per website: what we did (pages written and published, technical fixes, links pursued, AI questions tracked, your completed steps) and what it won (Google clicks and impressions against last month, searches that moved into the top 10 or top 3 confirmed by two readings, new linking websites, AI answers naming you, pages indexed). Share it with a link, print it to PDF, or have it delivered early the next month, once the search figures for the whole month are in.',
+    ],
+    features: ['reports', 'backlinks', 'link-building', 'crawler-analytics', 'site-tracking', 'report-delivery'],
+  },
+  {
     date: '2026-12-11',
     version: '4.28',
     title: 'Lost links you can win back, what each link did, and a monthly data report',

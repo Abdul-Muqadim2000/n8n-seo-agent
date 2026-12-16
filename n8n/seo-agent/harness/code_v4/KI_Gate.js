@@ -1075,13 +1075,22 @@ const KWI = (() => {
       const clicks = num(g.clicks) || 0;
       const days = num(g.period_days) > 0 ? num(g.period_days) : c.period_days;
       const toMonth = c.month_days / days;
-      const traffic_potential = Math.max(Math.round(impressions * toMonth * ctr * c.top_share), Math.round(clicks * toMonth));
+      const measured_tp = Math.max(Math.round(impressions * toMonth * ctr * c.top_share), Math.round(clicks * toMonth));
       const pos = num(g.position);
+      const onPageOne = pos > 0 && pos <= 10;
+      if (!onPageOne && modelled != null && modelled > measured_tp) {
+        return { traffic_potential: modelled, traffic_basis: 'modelled', modelled_traffic_potential: modelled,
+          traffic_note: 'Modelled, not measured: ' + vol + ' searches a month (a provider estimate) through the click loss of this results page and the share a top-three page takes.'
+            + ' Your Search Console shows ' + Math.round(impressions) + ' impressions for this search' + (pos ? ' at average position ' + (Math.round(pos * 10) / 10) : '')
+            + '; off page one Google shows your page for only part of the searches, so those impressions undercount the demand and are not used as it.' + lossNote };
+      }
+      const traffic_potential = measured_tp;
+      const floorNote = onPageOne ? '' : ' Off page one your page is shown for only part of the searches, so this is a lower bound on the demand.';
       return { traffic_potential, traffic_basis: 'calibrated', modelled_traffic_potential: modelled,
         traffic_note: 'Calibrated with your own Search Console data: ' + Math.round(impressions) + ' impressions and ' + Math.round(clicks)
           + ' click(s) measured for this exact search on your site in ' + Math.round(days) + ' days'
           + (pos ? ' at average position ' + (Math.round(pos * 10) / 10) : '') + '. A page in the top three would take about '
-          + traffic_potential + ' visits a month' + (modelled != null ? ' (the modelled estimate from the provider\'s volume is ' + modelled + ').' : '.') + lossNote };
+          + traffic_potential + ' visits a month' + (modelled != null ? ' (the modelled estimate from the provider\'s volume is ' + modelled + ').' : '.') + floorNote + lossNote };
     }
     if (modelled == null) {
       return { traffic_potential: null, traffic_basis: 'unknown', modelled_traffic_potential: null,
@@ -2641,7 +2650,7 @@ const KIW = (() => {
   const CAPS = { seeds: 20, gsc_seeds: 50, serp_depth: 10, sc_limit: 50, size_targets: 30, cd_limit: 20, cd_min_ranked: 50, cd_rivals: 1,
     rk_limit: 300, chosen_max: 5, home_reads: 8, sitemaps: 5, autocomplete: 10, ideas_limit: 300, sugg_n: 2, sugg_limit: 200, related_n: 1,
     related_limit: 150, pi_limit: 500, pi_rank: 10, top_n: 300, top_m: 300, tp_urls: 60, overview_max: 700, intent_max: 1000, ads_max: 1000,
-    home_bytes: 400000, fetch_timeout_ms: 15000, rd_targets: 300,
+    home_bytes: 400000, fetch_timeout_ms: 15000, rd_targets: 300, reader_reads: 8, reader_est_usd: 0.001,
     ...((CFG0.caps && typeof CFG0.caps === 'object') ? CFG0.caps : {}) };
   // ---- hosts and words ----
   const host = (u) => S(u).toLowerCase().trim().replace(/^https?:\/\//, '').replace(/[\/?#\s].*$/, '').replace(/:\d+$/, '').replace(/^www\./, '').replace(/\.$/, '');
@@ -2670,6 +2679,19 @@ const KIW = (() => {
       if (tag) { const end = low.indexOf('</' + tag, lt + 1); if (end < 0) break; const gt = low.indexOf('>', end); i = gt < 0 ? src.length : gt + 1; continue; }
       const gt = low.indexOf('>', lt + 1); if (gt < 0) break; i = gt + 1; }
     return out.replace(/&[a-z#0-9]{1,10};/gi, ' ').replace(/\s+/g, ' ').trim(); };
+  // LG-E1 (2026-12-16): one rule for "this homepage answer was read": no error, no 4xx / 5xx, no redirect we did not follow, 200+ characters
+  // of text and not a bot check's page. The page reader's own lines (Title / URL Source / Markdown Content, link targets) are not the page's
+  // words. -> { ok, txt, why, code }
+  // launch-gaps review L3: bare "captcha" / "access denied" anywhere refused a short real homepage ("This site is protected by reCAPTCHA" on a
+  // contact form): only a challenge page's own signatures count, and "Access denied" only as the page's title / first words
+  const WALL = /target url returned error [45]\d\d|just a moment|attention required|verify you are (a )?human|checking your browser|enable javascript and cookies|ddos protection|cf-chl|challenge-platform|(complete|solve|pass) the (captcha|security check)|requir(es|ing) captcha|captcha (verification|challenge|required)|press (and|&) hold/i;
+  const WALL_START = /^\W{0,5}(error\W{0,3})?(403\W{0,5}(forbidden\W{0,5})?)?access denied\b/i;
+  const homeRead = (a) => { const x = a || {}; const code = N(x.statusCode);
+    const raw = S(x.body != null ? x.body : x.data).replace(/^(URL Source|Published Time|Markdown Content|Warning):.*$/gim, (l) => (/^Warning:.*returned error/i.test(l) ? l : ' ')).replace(/^Title:\s*/im, '').replace(/\]\([^)\s]*\)/g, '] ');
+    const txt = htmlText(raw, CAPS.home_bytes); const err = x.error ? S(x.error.message || x.error).slice(0, 80) : '';
+    const why = x.error ? 'no answer' + (err ? ' (' + err + ')' : '') : (code && code >= 400) ? 'HTTP ' + code : (code && code >= 300) ? 'a redirect we could not follow' : ((WALL.test(txt.slice(0, 3000)) || WALL_START.test(txt.slice(0, 200))) && txt.length < 3000) || /target url returned error [45]\d\d/i.test(txt.slice(0, 600)) ? 'a bot check or an error page'
+      : txt.length < 200 ? 'no readable text (built by JavaScript, or empty)' : '';
+    return { ok: !why, txt: why ? '' : txt, why, code }; };
   const SEARCH = /(^|\.)(google|bing|duckduckgo|yahoo|yandex|baidu|ecosia)\.[a-z.]{2,6}$/;
   const isBusinessHost = (h0, client) => { const h = host(h0); return publicHost(h) && !SEARCH.test(h) && h !== host(client); };
   const normKw = (k) => { let s = S(k); try { s = s.normalize('NFKC'); } catch (e) {} return s.toLowerCase().replace(/\s+/g, ' ').trim(); };
@@ -2963,7 +2985,7 @@ const KIW = (() => {
     appearances: (c.positions || []).filter(x => x.src === 'serp').map(x => ({ keyword: x.seed, position: x.position, url: x.url, title: x.title, type: x.type })),
     pages: home && home.tokens ? [{ title: '', text: S(home.tokens) }] : [] });
   return { RULE, S, T, N, J, r4, r6, uniq, BASE, PRICE, QUOTE, CAPS, ttlOf, host, publicHost, isBusinessHost, SEARCH, normKw, keyOf, hash, PLACES, countryOf, market,
-    shortService, services, seedServices, productsOf, compSeeds, seedHash, plausible, hopOf, htmlText, regOf, WILDCARD_DNS, rq, price, task0, result0, itemsOf, okAnswer, whyFailed, paired, cacheKey, cacheRead, fresh, cacheRow,
+    shortService, services, seedServices, productsOf, compSeeds, seedHash, plausible, hopOf, htmlText, homeRead, regOf, WILDCARD_DNS, rq, price, task0, result0, itemsOf, okAnswer, whyFailed, paired, cacheKey, cacheRead, fresh, cacheRow,
     JUDGE, JUDGE_LABELS, JUDGE_REASON, judgeBrief, judgeRequests, judgeParse, judgeCost,
     fixAnswer, top10Of, extrasOf, serpReadings, exactEnough, collectRound, taskGet, QUEUED, hostsOf, aiHitsOf, kwRow, strip, serpBody, wordsOf, topicSim, geoMatch, classify, COLS, shape, sections, callState, measured, LABELS, STAGES, baseBody, emptyLists, refusalBody };
 })();

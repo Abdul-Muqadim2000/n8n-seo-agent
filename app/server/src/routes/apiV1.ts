@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { audit } from '../services/audit';
 import { API_KEY, API_SCOPES, apiKeyCreateSchema, bearerKey, EXPORT_TABLES, exportColumns, IDEMPOTENCY, roleAtLeast, triesBearer, type ApiScope } from '@seo/shared';
-import { isUuid, orgAccess, requireVerified, siteAccess } from '../auth/access';
+import { isUuid, orgAccess, requireRecentAuth, requireVerified, siteAccess } from '../auth/access';
 import { config } from '../config';
 import { sha256 } from '../lib/crypto';
 import { badRequest, HttpError, notFound, parse } from '../lib/errors';
@@ -424,6 +424,8 @@ export async function apiV1Routes(app: FastifyInstance) {
   });
   app.post('/api/orgs/:orgId/api-keys', { config: { rateLimit: { max: 20, timeWindow: '1 hour' } } }, async (req) => {
     const a = await orgAccess(req, (req.params as Args).orgId, 'admin');
+    // AUDIT A-5 (2026-12-12): a key outlives the session that made it (a password change or sign-out does not stop it): confirm it is you
+    await requireRecentAuth(req);
     const b = parse(apiKeyCreateSchema, req.body ?? {});
     const { key, token } = await createKey({ org: a.org, user: a.user, name: b.name, scopes: b.scopes, expiresInDays: b.expiresInDays });
     await audit(req, a.org.id, { action: 'apikey.created', target: { type: 'api_key', id: key.id, label: `${key.name} (${key.prefix}...)` }, details: { scopes: key.scopes, expiresAt: key.expiresAt } });

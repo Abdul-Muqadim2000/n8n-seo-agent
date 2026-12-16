@@ -21,6 +21,12 @@ export interface SessionOptions {
   mfa?: boolean;
   /** SSO: the company whose identity provider signed the person in */
   ssoOrgId?: string | null;
+  /**
+   * AUDIT A-1 (2026-12-12): a session that is NOT a new sign-in (the portal hand-off copies a session to the agency's own host) keeps the
+   * source session's times: its last proof of presence (step-up window) and when its second factor was verified. Without this the copy
+   * started a fresh 10-minute step-up window, so a session whose window had expired could change factors, passwords or delete the account.
+   */
+  carry?: { reauthAt: Date | null; mfaAt: Date | null };
 }
 
 /** admin panel: the one refusal of a suspended account (every sign-in path ends in createSession or startMfaChallenge) */
@@ -41,9 +47,9 @@ export async function createSession(reply: FastifyReply, req: FastifyRequest, us
     ip: req.ip,
     authMethod: opts.method ?? 'password',
     ssoOrgId: opts.ssoOrgId ?? null,
-    mfaAt: opts.mfa ? now : null,
-    // signing in is itself a fresh proof of presence (step-up window)
-    reauthAt: now,
+    mfaAt: opts.carry ? opts.carry.mfaAt : opts.mfa ? now : null,
+    // signing in is itself a fresh proof of presence (step-up window); a carried session keeps the time of its own last proof
+    reauthAt: opts.carry ? opts.carry.reauthAt : now,
     idleTimeoutMinutes: await userIdleTimeout(userId),
   });
   await db.update(schema.users).set({ lastLoginAt: new Date() }).where(eq(schema.users.id, userId));

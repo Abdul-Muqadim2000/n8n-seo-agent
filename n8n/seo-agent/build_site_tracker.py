@@ -78,7 +78,7 @@ FIT_GATE_SRC = _rdt('code/_fit_gate.js').rstrip('\n')        # R16 (build_v4.py 
 rd = lambda p: (seo_events.inline(_rdt(p)).replace('/*__SITE_MODEL__*/', SITE_MODEL_SRC).replace('/*__SITE_STATS__*/', SITE_STATS_SRC).replace('/*__GSC_QUERIES__*/', GSC_QUERIES_SRC)
                 .replace('/*__SERP_OBS__*/', SERP_OBS_SRC).replace('/*__RANK_SERP__*/', RANK_SERP_SRC).replace('/*__SERP_URL__*/', SERP_URL_SRC).replace('/*__PAGE_WATCH__*/', PAGE_WATCH_SRC).replace('/*__MOVES__*/', MOVES_SRC)
                 .replace('/*__FIT_GATE__*/', FIT_GATE_SRC).replace('/*__AI_PANEL__*/', AI_PANEL_SRC).replace('/*__WAITING__*/', WAITING_SRC).replace('/*__READINESS__*/', READINESS_SRC)
-                .replace('/*__SITE_TIME__*/', site_time_src()).replace('/*__GONE__*/', _rdt('code/_gone.js').rstrip('\n'))
+                .replace('/*__SITE_TIME__*/', site_time_src()).replace('/*__GONE__*/', _rdt('code/_gone.js').rstrip('\n')).replace('/*__SAFE_PATTERN__*/', _rdt('code/_safe_pattern.js').rstrip('\n'))
                 .replace('/*__AI_QUESTION__*/', _rdt('code/_ai_question.js').rstrip('\n'))   # client reports 2026-11-16 (INV1): AQ, the plain reasons of an AI question's state
                 .replace('/*__DUP_TARGETS__*/', __import__('kit_src').dup_src(_rdt))   # client reports 2026-11-16 (INV1 F2): the page that owns an AI question's search, by market
                 .replace('/*__LADDER_RULES__*/', _rdt('code/_ladder_rules.js').rstrip('\n')).replace('/*__SITE_PAGES__*/', _rdt('code/_site_pages.js').rstrip('\n'))   # CR23 (sections 202 / 203): SP after LRU   # LADDER PACKAGE (2026-11-09, build_v4.py section 183): one search, one address at write and publish time
@@ -410,6 +410,7 @@ assert not any(('/*__OVERLAP__*/' in c_) or ('/*__PUBLISH_ROWS__*/' in c_) for c
 # fires on a two-sample Poisson z-test, not on a fixed percentage) and D21 (a sparse Trends series carries no percentage into the brief)
 for _n in ('Parse GSC',): assert 'const GQ = (() => {' in _code[_n], _n + ': the Search Console query rules are not inlined'
 for _n in ('Site Metrics', 'Brief Input'): assert 'const ST = (() => {' in _code[_n], _n + ': the site statistics are not inlined'
+assert 'const SAFEPAT = (() => {' in _code['Parse GSC'], 'Parse GSC: AUDIT B-3 the content-group pattern rule (SAFEPAT) is not inlined'
 assert 'startRow' in _code['GSC More Requests'] and "$('GSC Query (More)')" in _code['Parse GSC'], 'G9: the second page of Search Console rows is not read'
 assert 'ST.change(' in _code['Site Metrics'] and 'alert_min_click_events' in _code['Site Metrics'], 'G28: the alerts do not use the statistical test'
 assert 'too little search data' in _code['Brief Input'] and 'sparse ? null : change' in _code['Parse Trends'], 'D21: a sparse trend can still reach the brief as a percentage'
@@ -474,6 +475,7 @@ N.append(node('Ensure Monitors Table (Admin)', DT_TYPE, DT_VERSION, dt_create_pa
 N.append(node('Ensure Prospects Table (Admin)', DT_TYPE, DT_VERSION, dt_create_params(PROSPECT_TABLE, PROSPECT_COLS), [480, -480], onError='continueRegularOutput'))
 N.append(node('Ensure AI Prompts Table (Admin)', DT_TYPE, DT_VERSION, dt_create_params(AI_PROMPTS_TABLE, AI_PROMPTS_COLS), [480, -640], onError='continueRegularOutput'))
 N.append(code('Admin Action', rd('code/Admin_Action.js'), [640, 0]))
+assert 'const SAFEPAT = (() => {' in N[-1]['parameters']['jsCode'], 'Admin Action: AUDIT B-3 the content-group pattern rule (SAFEPAT) is not inlined'
 ALOAD = dict(alwaysOutputData=True, executeOnce=True, onError='continueRegularOutput')
 N.append(node('Load Monitors (Admin)', DT_TYPE, DT_VERSION, dt_get_where_params(MONITORS_TABLE, 'site_id', 'eq', '={{ $json.site_id }}'), [760, 400], **ALOAD))
 N.append(code('Monitor Row (Admin)', rd('code/Monitor_Row_Admin.js'), [1000, 400]))

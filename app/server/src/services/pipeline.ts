@@ -737,7 +737,9 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
     siteRows<TrendRow>('trends', d, { sortBy: 'checked_at:desc', max: 300 }),
     siteRows<ContentLogRow>('contentLog', d, { sortBy: 'started_at:desc', max: 1000 }),
     // same reads as the rankings dashboard (shared while in flight, then cached)
-    siteRows<RankHistoryRow>('rankHistory', d, { sortBy: 'checked_at:asc', max: 5000 }),
+    // AUDIT D-6 (2026-12-12): the NEWEST 5,000 rows, oldest first (ascending with a cap froze a large site's positions at row 5,000; the
+    // cached array is shared, so it is copied before it is reversed)
+    siteRows<RankHistoryRow>('rankHistory', d, { sortBy: 'checked_at:desc', max: 5000 }).then((r) => [...r].reverse()),
     // created by n8n in Phase 2: missing (or unreadable) means every ladder runs with the defaults
     siteRows<LadderSettingsRow>('ladderSettings', d, { max: 500 }).catch(() => [] as LadderSettingsRow[]),
     ladderAppSources(org, site),

@@ -50,6 +50,11 @@ Every usage entry in the ledger records which it was (`ref.origin`), so the Cred
 | `balance` | the balance minus what running analyses hold cannot cover the quote | companies with credits enforced |
 | `reserve` | it would use credits the schedules still need this month ("Keep credits for autopilot", on by default) | companies with credits enforced |
 
+Work the system starts on the owner's behalf (`startedBy: 'auto'`: the monthly keyword intelligence refresh, a level-3 ladder or research
+refresh) is automatic work, which the reserve is kept for (REVIEW_APP M4, 2026-12-16): it is checked against the whole available balance
+(`balance`) and the company's automatic-work limit (`autopilot_limit`), never against `reserve` or `on_demand_limit`. A refused monthly
+refresh is e-mailed to the billing contacts once a month per website.
+
 The schedules' need for the rest of the month = their monthly forecast × the share of the month left (capped by the autopilot limit).
 A company held by its credits is not also held by the old dollar budget (`monthlyBudgetUsd` is now the platform admin's guard for
 companies without credits, and its message names no amount). The platform's daily ceiling still applies to everyone.

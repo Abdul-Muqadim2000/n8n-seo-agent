@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { isUuid, orgAccess } from '../auth/access';
+import { isUuid, orgAccess, requireRecentAuth } from '../auth/access';
 import { audit } from '../services/audit';
 import { notFound } from '../lib/errors';
 import { connectedTrackers, connectTracker, createIssue, listIssues, refreshIssues, testTracker } from '../services/issueTrackers';
@@ -36,6 +36,8 @@ export async function integrationRoutes(app: FastifyInstance) {
   });
   app.post('/api/orgs/:orgId/integrations/exports', { config: { rateLimit: { max: 20, timeWindow: '1 hour' } } }, async (req) => {
     const a = await orgAccess(req, (req.params as P).orgId, 'admin');
+    // AUDIT A-5 (2026-12-12): a new place the company's data is sent to is a security-relevant change: confirm it is you, as for SCIM / SSO
+    await requireRecentAuth(req);
     const v = await connectExport(a.org, a.user, req.body);
     await audit(req, a.org.id, { action: 'integration.connected', target: { type: 'integration', id: v.id, label: v.name }, details: { kind: v.kind, tables: v.config.tables, schedule: v.config.schedule } });
     return v;
@@ -99,6 +101,7 @@ export async function integrationRoutes(app: FastifyInstance) {
   });
   app.post('/api/orgs/:orgId/webhooks', { config: { rateLimit: { max: 20, timeWindow: '1 hour' } } }, async (req) => {
     const a = await orgAccess(req, (req.params as P).orgId, 'admin');
+    await requireRecentAuth(req);   // AUDIT A-5
     const r = await createEndpoint(a.org, a.user, req.body);
     await audit(req, a.org.id, { action: 'integration.webhook_added', target: { type: 'webhook', id: r.endpoint.id, label: r.endpoint.name }, details: { format: r.endpoint.format, host: r.endpoint.urlHost, events: r.endpoint.events } });
     return r;

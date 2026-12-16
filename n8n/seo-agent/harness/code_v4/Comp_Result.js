@@ -1055,13 +1055,22 @@ const KWI = (() => {
       const clicks = num(g.clicks) || 0;
       const days = num(g.period_days) > 0 ? num(g.period_days) : c.period_days;
       const toMonth = c.month_days / days;
-      const traffic_potential = Math.max(Math.round(impressions * toMonth * ctr * c.top_share), Math.round(clicks * toMonth));
+      const measured_tp = Math.max(Math.round(impressions * toMonth * ctr * c.top_share), Math.round(clicks * toMonth));
       const pos = num(g.position);
+      const onPageOne = pos > 0 && pos <= 10;
+      if (!onPageOne && modelled != null && modelled > measured_tp) {
+        return { traffic_potential: modelled, traffic_basis: 'modelled', modelled_traffic_potential: modelled,
+          traffic_note: 'Modelled, not measured: ' + vol + ' searches a month (a provider estimate) through the click loss of this results page and the share a top-three page takes.'
+            + ' Your Search Console shows ' + Math.round(impressions) + ' impressions for this search' + (pos ? ' at average position ' + (Math.round(pos * 10) / 10) : '')
+            + '; off page one Google shows your page for only part of the searches, so those impressions undercount the demand and are not used as it.' + lossNote };
+      }
+      const traffic_potential = measured_tp;
+      const floorNote = onPageOne ? '' : ' Off page one your page is shown for only part of the searches, so this is a lower bound on the demand.';
       return { traffic_potential, traffic_basis: 'calibrated', modelled_traffic_potential: modelled,
         traffic_note: 'Calibrated with your own Search Console data: ' + Math.round(impressions) + ' impressions and ' + Math.round(clicks)
           + ' click(s) measured for this exact search on your site in ' + Math.round(days) + ' days'
           + (pos ? ' at average position ' + (Math.round(pos * 10) / 10) : '') + '. A page in the top three would take about '
-          + traffic_potential + ' visits a month' + (modelled != null ? ' (the modelled estimate from the provider\'s volume is ' + modelled + ').' : '.') + lossNote };
+          + traffic_potential + ' visits a month' + (modelled != null ? ' (the modelled estimate from the provider\'s volume is ' + modelled + ').' : '.') + floorNote + lossNote };
     }
     if (modelled == null) {
       return { traffic_potential: null, traffic_basis: 'unknown', modelled_traffic_potential: null,
@@ -2621,7 +2630,7 @@ const KIW = (() => {
   const CAPS = { seeds: 20, gsc_seeds: 50, serp_depth: 10, sc_limit: 50, size_targets: 30, cd_limit: 20, cd_min_ranked: 50, cd_rivals: 1,
     rk_limit: 300, chosen_max: 5, home_reads: 8, sitemaps: 5, autocomplete: 10, ideas_limit: 300, sugg_n: 2, sugg_limit: 200, related_n: 1,
     related_limit: 150, pi_limit: 500, pi_rank: 10, top_n: 300, top_m: 300, tp_urls: 60, overview_max: 700, intent_max: 1000, ads_max: 1000,
-    home_bytes: 400000, fetch_timeout_ms: 15000, rd_targets: 300,
+    home_bytes: 400000, fetch_timeout_ms: 15000, rd_targets: 300, reader_reads: 8, reader_est_usd: 0.001,
     ...((CFG0.caps && typeof CFG0.caps === 'object') ? CFG0.caps : {}) };
   // ---- hosts and words ----
   const host = (u) => S(u).toLowerCase().trim().replace(/^https?:\/\//, '').replace(/[\/?#\s].*$/, '').replace(/:\d+$/, '').replace(/^www\./, '').replace(/\.$/, '');
@@ -2650,6 +2659,19 @@ const KIW = (() => {
       if (tag) { const end = low.indexOf('</' + tag, lt + 1); if (end < 0) break; const gt = low.indexOf('>', end); i = gt < 0 ? src.length : gt + 1; continue; }
       const gt = low.indexOf('>', lt + 1); if (gt < 0) break; i = gt + 1; }
     return out.replace(/&[a-z#0-9]{1,10};/gi, ' ').replace(/\s+/g, ' ').trim(); };
+  // LG-E1 (2026-12-16): one rule for "this homepage answer was read": no error, no 4xx / 5xx, no redirect we did not follow, 200+ characters
+  // of text and not a bot check's page. The page reader's own lines (Title / URL Source / Markdown Content, link targets) are not the page's
+  // words. -> { ok, txt, why, code }
+  // launch-gaps review L3: bare "captcha" / "access denied" anywhere refused a short real homepage ("This site is protected by reCAPTCHA" on a
+  // contact form): only a challenge page's own signatures count, and "Access denied" only as the page's title / first words
+  const WALL = /target url returned error [45]\d\d|just a moment|attention required|verify you are (a )?human|checking your browser|enable javascript and cookies|ddos protection|cf-chl|challenge-platform|(complete|solve|pass) the (captcha|security check)|requir(es|ing) captcha|captcha (verification|challenge|required)|press (and|&) hold/i;
+  const WALL_START = /^\W{0,5}(error\W{0,3})?(403\W{0,5}(forbidden\W{0,5})?)?access denied\b/i;
+  const homeRead = (a) => { const x = a || {}; const code = N(x.statusCode);
+    const raw = S(x.body != null ? x.body : x.data).replace(/^(URL Source|Published Time|Markdown Content|Warning):.*$/gim, (l) => (/^Warning:.*returned error/i.test(l) ? l : ' ')).replace(/^Title:\s*/im, '').replace(/\]\([^)\s]*\)/g, '] ');
+    const txt = htmlText(raw, CAPS.home_bytes); const err = x.error ? S(x.error.message || x.error).slice(0, 80) : '';
+    const why = x.error ? 'no answer' + (err ? ' (' + err + ')' : '') : (code && code >= 400) ? 'HTTP ' + code : (code && code >= 300) ? 'a redirect we could not follow' : ((WALL.test(txt.slice(0, 3000)) || WALL_START.test(txt.slice(0, 200))) && txt.length < 3000) || /target url returned error [45]\d\d/i.test(txt.slice(0, 600)) ? 'a bot check or an error page'
+      : txt.length < 200 ? 'no readable text (built by JavaScript, or empty)' : '';
+    return { ok: !why, txt: why ? '' : txt, why, code }; };
   const SEARCH = /(^|\.)(google|bing|duckduckgo|yahoo|yandex|baidu|ecosia)\.[a-z.]{2,6}$/;
   const isBusinessHost = (h0, client) => { const h = host(h0); return publicHost(h) && !SEARCH.test(h) && h !== host(client); };
   const normKw = (k) => { let s = S(k); try { s = s.normalize('NFKC'); } catch (e) {} return s.toLowerCase().replace(/\s+/g, ' ').trim(); };
@@ -2943,7 +2965,7 @@ const KIW = (() => {
     appearances: (c.positions || []).filter(x => x.src === 'serp').map(x => ({ keyword: x.seed, position: x.position, url: x.url, title: x.title, type: x.type })),
     pages: home && home.tokens ? [{ title: '', text: S(home.tokens) }] : [] });
   return { RULE, S, T, N, J, r4, r6, uniq, BASE, PRICE, QUOTE, CAPS, ttlOf, host, publicHost, isBusinessHost, SEARCH, normKw, keyOf, hash, PLACES, countryOf, market,
-    shortService, services, seedServices, productsOf, compSeeds, seedHash, plausible, hopOf, htmlText, regOf, WILDCARD_DNS, rq, price, task0, result0, itemsOf, okAnswer, whyFailed, paired, cacheKey, cacheRead, fresh, cacheRow,
+    shortService, services, seedServices, productsOf, compSeeds, seedHash, plausible, hopOf, htmlText, homeRead, regOf, WILDCARD_DNS, rq, price, task0, result0, itemsOf, okAnswer, whyFailed, paired, cacheKey, cacheRead, fresh, cacheRow,
     JUDGE, JUDGE_LABELS, JUDGE_REASON, judgeBrief, judgeRequests, judgeParse, judgeCost,
     fixAnswer, top10Of, extrasOf, serpReadings, exactEnough, collectRound, taskGet, QUEUED, hostsOf, aiHitsOf, kwRow, strip, serpBody, wordsOf, topicSim, geoMatch, classify, COLS, shape, sections, callState, measured, LABELS, STAGES, baseBody, emptyLists, refusalBody };
 })();
@@ -2964,12 +2986,18 @@ const homeReqs = all('Any Comp Homes?').filter(r => r && !r.skip && r.domain); c
 const hopAns = (reqNode, ansNode) => { const rq = all(reqNode).filter(r => r && !r.skip && r.url); const an = all(ansNode); const by = {}; rq.forEach((q, i) => { by[q.first_index] = an[i] || {}; }); return by; };
 const homeHop = hopAns('Any Comp Home Hops?', 'Comp Home Hop Text');
 const homeAns = homeAns0.map((a, i) => homeHop[i] || a);
-let homeOk = 0;
-homeReqs.forEach((q, i) => { const a = homeAns[i] || {}; const code = KIW.N(a.statusCode); const html = KIW.S(a.body != null ? a.body : a.data);
-  const txt = KIW.htmlText(html, KIW.CAPS.home_bytes);   // linear: no backtracking regex over a page of unclosed tags
-  if (a.error || (code && code >= 400) || txt.length < 200) return;
-  const v = { tokens: KIW.wordsOf(txt.slice(0, 6000), 120).join(' '), fetched_at: now, chars: Math.min(txt.length, 6000) }; homes[q.domain] = v; homeOk++; saveRows.push(KIW.cacheRow(p.site_id, ck('home', q.domain), v)); });
-sections.push({ key: 'classification', state: homeReqs.length && homeOk < homeReqs.length ? 'partial' : 'ok', reason: homeReqs.length && homeOk < homeReqs.length ? (homeReqs.length - homeOk) + ' of ' + homeReqs.length + ' homepages could not be read: those businesses are placed by their results-page titles only' : '', rows: homeOk });
+// LG-E1 (2026-12-16): a homepage the plain GET could not read was asked once more through the page reader (Comp Home Reader Plan); its answer
+// stands for the first one, aligned by first_index
+const rdReqs = all('Any Comp Home Reader?').filter(r => r && !r.skip && r.url); const rdAns = all('Read Comp Homes Again');
+const homeRd = {}, plainWhy = {}; rdReqs.forEach((q, k) => { homeRd[q.first_index] = rdAns[k] || { error: 'no answer from the page reader' }; plainWhy[q.first_index] = KIW.S(q.plain_why); });
+let homeOk = 0, homeViaReader = 0; const homeMiss = [];
+homeReqs.forEach((q, i) => { const via = homeRd[i] ? 'reader' : 'direct'; const r = KIW.homeRead(homeRd[i] || homeAns[i] || {});   // one rule: linear text, no backtracking regex
+  // the plain request's own reason first; the reader's is short (its refusal, its account problem: details are in the run's ops alert)
+  if (!r.ok) { homeMiss.push(q.domain + ' (' + (via === 'reader' ? (plainWhy[i] || 'not read') + '; the page reader could not read it either' + ((homeRd[i] || {}).error ? '' : ': ' + r.why) : r.why) + ')'); return; }
+  const v = { tokens: KIW.wordsOf(r.txt.slice(0, 6000), 120).join(' '), fetched_at: now, chars: Math.min(r.txt.length, 6000), via }; homes[q.domain] = v; homeOk++; if (via === 'reader') homeViaReader++;
+  saveRows.push(KIW.cacheRow(p.site_id, ck('home', q.domain), v)); });
+sections.push({ key: 'classification', state: homeReqs.length && homeOk < homeReqs.length ? 'partial' : 'ok', reason: ((homeReqs.length && homeOk < homeReqs.length ? (homeReqs.length - homeOk) + ' of ' + homeReqs.length + ' homepages could not be read: those businesses are placed by their results-page titles only (' + homeMiss.slice(0, 8).join('; ') + ')' : '')
+  + (homeViaReader ? (homeReqs.length && homeOk < homeReqs.length ? '. ' : '') + homeViaReader + ' homepage(s) read through the page reader after the plain request failed' : '')).slice(0, 700), rows: homeOk });
 // ---- profiles of the chosen competitors (ranked keywords) and the client's own domain overlap ----
 const profReqs = all('Any Comp Profiles?').filter(r => r && !r.skip && r.ki_call); const profAns = all('Run Comp Profiles Answers');
 const pp = KIW.paired(profReqs, profAns);
@@ -3029,6 +3057,7 @@ const profile = (d) => { const r = rk[d]; const sz = sizeOf(d); if (!r && sz.key
   return { etv: sz.etv != null ? sz.etv : (r ? r.etv : null), keywords: sz.keywords != null ? sz.keywords : (r ? r.total : null), refdomains: sz.refdomains, top_pages,
     brand_share: items.length && b.length >= 4 ? KIW.r4(items.filter(it => KIW.S(it.k).replace(/\s+/g, '').includes(b)).length / items.length) : null,
     pace_per_month: pc.per_month == null ? null : pc.per_month, pace_note: pc.why || '',
+    home_read_at: (homes[d] && homes[d].fetched_at) || null, home_via: (homes[d] && homes[d].via) || (homes[d] ? 'direct' : null),
     basis: { etv: 'provider_estimate', keywords: 'provider_estimate', refdomains: 'provider_estimate', top_pages: 'provider_estimate', brand_share: 'modelled', pace_per_month: pc.per_month == null ? 'not_available' : 'measured' },
     fetched_at: (r && r.fetched_at) || now, source: 'DataForSEO Labs (ranked keywords, bulk traffic estimation) and Backlinks (referring domains)' }; };
 const reasonsOf = (c, sc) => { const out = [...((sc && sc.reasons) || [])];
@@ -3061,7 +3090,7 @@ for (const sc of scoredRows) {
     scored: !!sc.scored, score: sc.score, score_low: sc.score_low, score_high: sc.score_high, serp_share: sc.serp_share, topic_sim: sc.topic_sim, geo_match: sc.geo_match, ai_share: sc.ai_share,
     size_tag: sc.size_tag, seeds_seen: sc.seeds_seen, seeds_total: sc.seeds_total, reasons_json: reasonsOf(c, sc), evidence_json: sc.evidence || [],
     declared, status, status_by, first_seen: (st && st.first_seen) || now, last_seen: now, misses: 0,
-    profile_json: status === 'chosen' ? profile(d) : null, run_id: p.run_id, updated_at: now, _needs_review: !!(c.cls && c.cls.needs_review) });
+    profile_json: status === 'chosen' ? (profile(d) || (st && st.profile_json) || null) : null,   /* launch-gaps review L4: a chosen competitor seen this run but not bought keeps its stored profile, as a kept row does */ run_id: p.run_id, updated_at: now, _needs_review: !!(c.cls && c.cls.needs_review) });
   seen.add(d);
 }
 // stored rows this run did not see: a miss each (only when this run read results pages at all), out after two, the client's own never
@@ -3072,7 +3101,10 @@ for (const st of stored) { const d = KIW.host(st.comp_domain); if (seen.has(d) |
   // alone) leaves now: it never had evidence we can classify
   if (!user && KIW.S(st.status) === 'candidate' && !(KIW.N(st.seeds_seen) > 0) && ['direct', 'adjacent'].includes(KIW.S(st.class)) && KIW.S(st.status_by) !== 'declared') { drops.push({ site_id: p.site_id, market: p.market, comp_domain: d, reason: 'never seen on a results page' }); continue; }
   const keep = {}; for (const c of KIW.COLS.KI_COMP) keep[c] = st[c] === undefined ? null : st[c];
-  rows.push({ ...keep, misses, run_id: p.run_id, updated_at: now, _kept: true }); }
+  // LG-E1 (2026-12-16): a CHOSEN competitor this run did not see on a results page still had its profile bought (Comp Profile Requests asks for
+  // every chosen one): the profile is written to its kept row, never dropped (it used to keep the stored, often empty, profile_json)
+  const prof = KIW.S(st.status) === 'chosen' ? profile(d) : null;
+  rows.push({ ...keep, ...(prof ? { profile_json: prof } : {}), misses, run_id: p.run_id, updated_at: now, _kept: true }); }
 // the set: scored first (by score, then by evidence), then lists / directories / platforms; the client's own choices always stay
 // FX-L: among the unscored, the businesses (direct, then adjacent, by their own topic match) come before lists, platforms and principals, so a
 // short run (few results pages read) still keeps its likely competitors instead of cutting them alphabetically
@@ -3090,7 +3122,8 @@ const status = !readAny && !Object.keys(rk).length ? 'failed' : sections.some(s 
 const reason = status === 'failed' ? 'no results page could be read for your service searches, so no competitor is named (nothing was guessed)' : '';
 const summary = { seeds: seedsTotal, results_pages_read: pic.read || 0, results_pages_missing: pic.missing || 0, results_pages_bought: pic.live || 0, hosts_unresolved: pic.unresolved || 0,
   candidates: keepRows.length, scored: scoredList.filter(r => r.scored).length, chosen: keepRows.filter(r => r.status === 'chosen').length, needs_review: keepRows.filter(r => r._needs_review).length,
-  listings: listings.length, platforms: platforms.length, profiles: Object.keys(rk).length, left_the_set: drops.length, seeds_refused: (p.seeds_refused || []).length };
+  listings: listings.length, platforms: platforms.length, profiles: Object.keys(rk).length, left_the_set: drops.length, seeds_refused: (p.seeds_refused || []).length,
+  homes_asked: homeReqs.length, homes_read: homeOk, homes_via_reader: homeViaReader, homes_reader_asked: rdReqs.length };
 return [{ json: { kind: 'competitors', status, reason, sections, summary, notes: p.notes || [],
   comp_rows: keepRows.map(r => KIW.shape('KI_COMP', r)), comp_drops: drops, cache_rows: saveRows, serp_cache_rows: pic.serp_cache_rows || [],
   lists: { competitors: scoredList.slice(0, 20).map(out), listings: listings.slice(0, 20).map(out), platforms: platforms.slice(0, 20).map(out) } } }];

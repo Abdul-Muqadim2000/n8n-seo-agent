@@ -18,6 +18,11 @@ sites.forEach((s, idx) => {
   req('yoy', { startDate: R.yoy.start, endDate: R.yoy.end, rowLimit: 1 });
   pagedReq('queries_cur', { startDate: R.current.start, endDate: R.current.end, dimensions: ['query', 'page'] });
   pagedReq('queries_prev', { startDate: R.previous.start, endDate: R.previous.end, dimensions: ['query'] });
+  // AUDIT F-3 (2026-12-12): the current period per query ALONE, aggregated by property like `queries_prev`. The query x page rows
+  // above are aggregated by page (two of the site's pages in one results page = two impressions, each with its own position), so
+  // their sum set against the query-only previous period showed a fall and an impression rise on every query two pages share.
+  // Those rows still pick the query's strongest page; the figures compared with the previous period come from these.
+  pagedReq('queries_cur_q', { startDate: R.current.start, endDate: R.current.end, dimensions: ['query'] });
   pagedReq('pages_cur', { startDate: R.current.start, endDate: R.current.end, dimensions: ['page'] });
   pagedReq('pages_prev', { startDate: R.previous.start, endDate: R.previous.end, dimensions: ['page'] });
   // B4-1 (2026-10-15, benchmark area 4): the same 28 days A YEAR EARLIER, per page. Free, one more request on a quota measured in

@@ -1,0 +1,53 @@
+{
+  "_source": "Shape of a httpRequestsAdaptiveGroups answer as documented at https://developers.cloudflare.com/ai-crawl-control/reference/graphql-api/ (count, dimensions datetimeHour / userAgent / clientRequestPath / clientRequestHTTPHost, sum edgeResponseBytes); edgeResponseStatus, clientIP and verifiedBotCategory are only asked for when the zone's Settings node lists them. Values are made up.",
+  "data": {
+    "viewer": {
+      "zones": [
+        {
+          "httpRequestsAdaptiveGroups": [
+            {
+              "count": 3,
+              "dimensions": {
+                "datetimeHour": "2026-12-15T13:00:00Z",
+                "userAgent": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot",
+                "clientRequestPath": "/services/erp",
+                "clientRequestHTTPHost": "www.techand-example.com",
+                "edgeResponseStatus": 200,
+                "clientIP": "20.171.207.10",
+                "verifiedBotCategory": "AI Crawler"
+              },
+              "sum": { "edgeResponseBytes": 90000 }
+            },
+            {
+              "count": 1,
+              "dimensions": {
+                "datetimeHour": "2026-12-15T14:00:00Z",
+                "userAgent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+                "clientRequestPath": "/old-page",
+                "clientRequestHTTPHost": "techand-example.com",
+                "edgeResponseStatus": 301,
+                "clientIP": "66.249.66.1",
+                "verifiedBotCategory": ""
+              },
+              "sum": { "edgeResponseBytes": 0 }
+            },
+            {
+              "count": 2,
+              "dimensions": {
+                "datetimeHour": "2026-12-15T14:00:00Z",
+                "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36",
+                "clientRequestPath": "/",
+                "clientRequestHTTPHost": "techand-example.com",
+                "edgeResponseStatus": 200,
+                "clientIP": "198.51.100.7",
+                "verifiedBotCategory": ""
+              },
+              "sum": { "edgeResponseBytes": 4000 }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}

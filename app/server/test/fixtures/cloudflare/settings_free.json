@@ -1,0 +1,22 @@
+{
+  "_source": "Shape of the Settings node answer as documented at https://developers.cloudflare.com/analytics/graphql-api/features/discovery/settings/ (enabled, availableFields, maxDuration, maxNumberOfFields, maxPageSize, notOlderThan; the documented sample answer has maxDuration 259200, maxNumberOfFields 30, maxPageSize 10000, notOlderThan 2678400). The field list is an example of a zone that offers no address or verified-bot label.",
+  "data": {
+    "viewer": {
+      "zones": [
+        {
+          "settings": {
+            "httpRequestsAdaptiveGroups": {
+              "enabled": true,
+              "availableFields": ["count", "sum_edgeResponseBytes", "dimensions_datetimeHour", "dimensions_userAgent", "dimensions_clientRequestPath", "dimensions_clientRequestHTTPHost", "dimensions_edgeResponseStatus", "dimensions_clientRequestHTTPMethodName"],
+              "maxDuration": 86400,
+              "maxNumberOfFields": 30,
+              "maxPageSize": 10000,
+              "notOlderThan": 2678400
+            }
+          }
+        }
+      ]
+    }
+  },
+  "errors": null
+}

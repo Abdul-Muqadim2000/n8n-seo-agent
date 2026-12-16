@@ -87,7 +87,8 @@ describe.skipIf(!DB)('G4 integrations (real database)', () => {
       const [u] = await db.insert(schema.users).values({ email: `${k}-${sfx}@example.org`, name: k, emailVerifiedAt: new Date() }).returning();
       ids[k] = u.id;
       const t = token();
-      await db.insert(schema.sessions).values({ id: sha(t), userId: u.id, expiresAt: new Date(Date.now() + 864e5) });
+      // a fresh sign-in, as the app's login writes it (AUDIT A-5: keys, exports and webhooks need a recent confirmation)
+      await db.insert(schema.sessions).values({ id: sha(t), userId: u.id, expiresAt: new Date(Date.now() + 864e5), reauthAt: new Date() });
       cookies[k] = t;
     }
     for (const k of ['org1', 'org2']) {

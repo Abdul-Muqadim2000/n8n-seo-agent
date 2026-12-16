@@ -20,10 +20,12 @@ export function rewriteShell(html: string, brand: { name: string; logoUrl: strin
     .split('\n')
     .filter((l) => !/rel="(icon|apple-touch-icon|mask-icon|manifest)"|property="og:|name="twitter:/.test(l))
     .join('\n');
-  out = out.replace(/<title>[^<]*<\/title>/, `<title>${esc(name)}</title>\n    <meta name="portal-host" content="1" />`);
-  out = out.replace(/<meta name="description" content="[^"]*"\s*\/?>/, `<meta name="description" content="${esc(`${name}: your SEO reports and dashboards`)}" />`);
+  // AUDIT B-10 (2026-12-12): replacer functions, so a `$&`, `$'` or `` $` `` in the agency's name or logo address is text, not a
+  // replacement pattern that copies other parts of the shell into the title
+  out = out.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(name)}</title>\n    <meta name="portal-host" content="1" />`);
+  out = out.replace(/<meta name="description" content="[^"]*"\s*\/?>/, () => `<meta name="description" content="${esc(`${name}: your SEO reports and dashboards`)}" />`);
   // a logo as the tab icon when there is one; otherwise the browser asks /favicon.ico, which a portal host answers 404
-  if (brand?.logoUrl) out = out.replace('</title>', `</title>\n    <link rel="icon" href="${esc(brand.logoUrl)}" />`);
+  if (brand?.logoUrl) out = out.replace('</title>', () => `</title>\n    <link rel="icon" href="${esc(brand.logoUrl!)}" />`);
   return out;
 }
 

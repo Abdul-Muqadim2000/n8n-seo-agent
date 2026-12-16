@@ -438,7 +438,8 @@ export async function createRunWithMeta(a: OrgAccess, input: RunInput, opts: Cre
     if (free) await assertPlatformCapacity(tx, estimated);
     else if (!org.creditsEnforced) await assertBudget(tx, org, estimated, 'This run');
     else await assertPlatformCapacity(tx, estimated);
-    const quoted = free ? 0 : await assertCredits(tx, org, estimated, 'This run');
+    // M4: automatic starts are automatic work (the reserve is kept for them), not on-demand analyses
+    const quoted = free ? 0 : await assertCredits(tx, org, estimated, 'This run', { autopilot: auto });
     const [row] = await tx
       .insert(schema.runs)
       .values({
@@ -446,7 +447,7 @@ export async function createRunWithMeta(a: OrgAccess, input: RunInput, opts: Cre
         siteId: site?.id ?? null,
         userId: user.id,
         mode: input.mode,
-        title: auto && input.mode === 'ladder' ? `Started automatically: ${input.keyword}` : auto && input.mode === 'discover' ? `Keyword research refresh${site ? ` · ${site.domain}` : ''}` : runTitle(input, site),
+        title: auto && input.mode === 'ladder' ? `Started automatically: ${input.keyword}` : auto && input.mode === 'discover' ? `Keyword research refresh${site ? ` · ${site.domain}` : ''}` : auto && isKiRunMode(input.mode) ? `Monthly refresh: ${MODES[input.mode].title}${site ? ` · ${site.domain}` : ''}` : runTitle(input, site),
         status: 'submitting',
         input: { ...input, emailCopy: config.engineEmails && input.emailCopy, ...(auto ? { autoStart: true } : {}), ...(opts.proposalId ? { proposalId: opts.proposalId } : {}), ...(opts.free ? { freeResearch: true } : {}), ...(kiRun.trial ? { kiTrial: true } : {}), ...(overridden.ids.length ? { acknowledged: overridden.ids } : {}) } as unknown as Record<string, unknown>,
         estimatedCostUsd: estimated,
@@ -511,7 +512,10 @@ export async function createRunWithMeta(a: OrgAccess, input: RunInput, opts: Cre
 
   // a page written from the app: the content log (cadence skips it, "waiting to publish", the publish check finds it) and, for a
   // ladder page, the ladder row (no longer "planned"), the same bookkeeping the cadence and the ladder runs do inside n8n
-  if (input.mode === 'keyword' && input.receiveContent && site) await recordPageInEngine(site, input, accepted.requestId ?? '', pagePlan?.plan ?? null).catch(() => undefined);
+  if (input.mode === 'keyword' && input.receiveContent && site)
+    await recordPageInEngine(site, input, accepted.requestId ?? '', pagePlan?.plan ?? null).catch((err) =>
+      console.error(JSON.stringify({ level: 'error', msg: 'page bookkeeping in the engine failed', site: site.domain, runId: accepted.id, requestId: accepted.requestId ?? '', keyword: input.keyword, err: String(err).slice(0, 200) })),
+    );
 
   // R3-P5 (item 11): the tagline and the description for brand profiles go straight onto the engine's profile row (the profile run's own
   // step maps its columns one by one and leaves these two alone, so a later run never wipes them); a write that fails is logged
@@ -662,9 +666,16 @@ async function recordPageInEngine(site: SiteRow, input: Extract<RunInput, { mode
     // CR23-F: a row reopened after a run that stopped before it wrote no longer carries that run's note
     publish_note: '',
   };
-  const rows = await siteRows<ContentLogRow>('contentLog', site.domain, { sortBy: 'started_at:desc', max: 1000, fresh: true }).catch(() => null);
+  // AUDIT C-10 (2026-12-12): an unreadable content log was taken as "no row yet" and a second row was inserted for the same keyword. Now
+  // nothing is written to the content log when it cannot be read (the run's own callbacks write its row); the failure is logged.
+  const rows = await siteRows<ContentLogRow>('contentLog', site.domain, { sortBy: 'started_at:desc', max: 1000, fresh: true }).catch((err) => {
+    console.error(JSON.stringify({ level: 'error', msg: 'content log not read: page row not opened', site: site.domain, requestId, keyword: input.keyword, err: String(err).slice(0, 200) }));
+    return null;
+  });
   const prior = rows ? pageRowFor(rows, input.keyword) : null;
-  if (prior?.keyword) {
+  if (!rows) {
+    // not read: neither reopened nor inserted
+  } else if (prior?.keyword) {
     await updateRows(
       'contentLog',
       [
@@ -1094,6 +1105,25 @@ export function runOutcome(
   return {};
 }
 
+/** what older n8n builds appended to "no access" errors: other customers' Search Console properties */
+const SEEN_PROPERTIES = / \(it can see: [^)]*\)/g;
+
+/**
+ * AUDIT D-4 (2026-12-12): removes `re` from every string (and key) of a JSON value. It replaces `JSON.parse(JSON.stringify(v).replace(re,
+ * ''))`, which held the body, its whole text and the re-parsed copy at once (callbacks reach 40 MB) and could cut across a string's end in
+ * the text form.
+ */
+export function scrubJsonStrings(v: unknown, re: RegExp): unknown {
+  if (typeof v === 'string') return v.replace(re, '');
+  if (Array.isArray(v)) return v.map((x) => scrubJsonStrings(x, re));
+  if (v && typeof v === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) out[k.replace(re, '')] = scrubJsonStrings(x, re);
+    return out;
+  }
+  return v;
+}
+
 export async function ingestCallback(
   org: OrgRow,
   body: Record<string, unknown>,
@@ -1106,7 +1136,7 @@ export async function ingestCallback(
   const { payload: raw, files } = extractFiles(rest);
   // older n8n builds listed other customers' Search Console properties in "no access" errors: never stored
   // S2-10 (prod review 2026-11-12): nor any callback / hook address the engine echoed deeper in the body (`state_before.callback_url`)
-  const payload0 = stripHookSecrets(JSON.parse(JSON.stringify(raw).replace(/ \(it can see: [^)]*\)/g, '')) as Record<string, unknown>);
+  const payload0 = stripHookSecrets(scrubJsonStrings(raw, SEEN_PROPERTIES) as Record<string, unknown>);
   // FX-C RC-1: the AI ranking plan's raw spend becomes credits on its client view (customers see credits, never the provider's dollars)
   const payload = payload0.ai_rank && typeof payload0.ai_rank === 'object' ? withAiRankCredits(payload0, await settingsRow().then((x) => creditRate(x)).catch(() => null)) : payload0;
 
@@ -1168,8 +1198,16 @@ export async function ingestCallback(
         patch.engineCostEstimateUsd = engineEstimate.usd;
         if (engineEstimate.basis) patch.engineCostBasis = engineEstimate.basis.slice(0, 500);
       }
-      Object.assign(patch, runOutcome(run.status, info?.finalStages ?? [], stage, body));
-      if (patch.status === 'failed' && run.status !== 'failed') closedFailed = run.id; // W06-B
+      // AUDIT C-3 (2026-12-12): `run` was read before this transaction. Two callbacks of one run can be processed at once (a progress
+      // notice and the final report); the non-final one, deciding from its stale `accepted`, wrote `running` over the `completed` the
+      // final one had just committed, and three hours later the stale-run sweep failed a delivered run and refunded it. The status is
+      // re-read here under a row lock, so the two callbacks take turns and each decides from what the other wrote. NO KEY UPDATE, not
+      // UPDATE: the report insert above already holds FOR KEY SHARE on this row (its foreign key), which FOR UPDATE conflicts with, so
+      // two callbacks deadlocked and Postgres dropped one report (callbackRace.pg.test.ts). NO KEY UPDATE still serialises them.
+      const [locked] = await tx.select({ status: schema.runs.status }).from(schema.runs).where(eq(schema.runs.id, run.id)).for('no key update');
+      const current = locked?.status ?? run.status;
+      Object.assign(patch, runOutcome(current, info?.finalStages ?? [], stage, body));
+      if (patch.status === 'failed' && current !== 'failed') closedFailed = run.id; // W06-B
       if (heldRun && heldSettings) patch.quotedCredits = heldQuote(run.quotedCredits ?? null, heldSettings);
       const unwrittenQuote = noPage && heldSettings ? noPageQuote(run, verdictAdvisedAgainst(payload), heldSettings) : null;
       if (unwrittenQuote != null) patch.quotedCredits = run.quotedCredits == null ? unwrittenQuote : Math.min(run.quotedCredits, unwrittenQuote);

@@ -115,4 +115,50 @@ describe('Crawlers page', () => {
     for (const id of ['crawler-logs-upload', 'crawler-logs-cloudflare', 'crawler-logs-drain']) expect(guideById(id), id).toBeTruthy();
     expect(JSON.stringify(guideById('crawler-logs-cloudflare'))).toContain('header_{{logHeader}}');
   });
+
+  // C1 (launch gaps 2026-12-16): Cloudflare without an upload, the server snippets, and AI fetches next to AI citations
+  const cf: NonNullable<CrawlerData['setup']['cloudflare']> = { connected: true, zoneId: '0123456789abcdef0123456789abcdef', zoneName: 'techand.ai', plan: 'Free Website', connectedAt: '2026-12-15T08:00:00Z', lastPullAt: '2026-12-16T06:00:00Z', lastOkAt: '2026-12-16T06:00:00Z', pulledThrough: '2026-12-16T05:00:00Z', lastRows: 1234, error: '', missing: ["The visitor's address: crawlers cannot be proved from their address, so they show as unchecked unless Cloudflare marks them as verified bots."] };
+  it('before any log: Cloudflare without an upload and the server snippets are offered, Logpush is not called Enterprise', () => {
+    const d: CrawlerData = { ...empty, setup: { ...setup, cloudflare: { ...cf, connected: false, zoneId: null, zoneName: null, plan: null, connectedAt: null, lastPullAt: null, lastOkAt: null, pulledThrough: null, lastRows: null, missing: [] } } };
+    const t = text(wrap(<Crawlers d={d} {...props} admin member />));
+    for (const s of ['Connect Cloudflare', 'works on the Free plan', 'Cloudflare Worker', 'Next.js', 'WordPress', 'Not connected', 'On every Cloudflare plan']) expect(t).toContain(s);
+    expect(t).not.toContain('Cloudflare Enterprise');
+  });
+  it('connected: zone, plan, last pull, what the plan does not give; a viewer cannot connect or pull', () => {
+    const d: CrawlerData = { ...full, setup: { ...full.setup, cloudflare: cf } };
+    const t = text(wrap(<Crawlers d={d} {...props} admin member />));
+    for (const s of ['Connected', 'techand.ai · Free Website', '1,234', 'What this Cloudflare plan does not give us', "The visitor's address", 'Pull now', 'Replace the token', 'Disconnect']) expect(t).toContain(s);
+    const v = text(wrap(<Crawlers d={d} {...props} admin={false} member={false} />));
+    expect(v).not.toContain('Pull now');
+    expect(v).not.toContain('Replace the token');
+    const failed = text(wrap(<Crawlers d={{ ...d, setup: { ...d.setup, cloudflare: { ...cf, error: 'Cloudflare refused the analytics query: the token needs the Analytics Read permission on this zone.' } } }} {...props} admin member />));
+    expect(failed).toContain('The last pull did not work');
+    expect(failed).toContain('Analytics Read');
+  });
+  it('AI crawler fetches next to AI citations, per page', () => {
+    const d: CrawlerData = {
+      ...full,
+      aiCitations: {
+        days: 30,
+        answers: 48,
+        error: null,
+        pages: [
+          { path: '/services/erp', url: 'https://techand.ai/services/erp', fetches: [{ bot: 'gptbot', label: 'GPTBot', kind: 'ai_training', lastDay: '2026-12-14' }, { bot: 'claudebot', label: 'ClaudeBot', kind: 'ai_training', lastDay: '2026-12-12' }], lastAiFetch: '2026-12-14', citations: 5, engines: ['chatgpt', 'perplexity'], lastCited: '2026-12-15' },
+          { path: '/pricing', url: 'https://www.techand.ai/pricing', fetches: [], lastAiFetch: null, citations: 2, engines: ['ai_overview'], lastCited: '2026-12-10' },
+          { path: '/blog/a', url: 'https://techand.ai/blog/a', fetches: [{ bot: 'perplexitybot', label: 'PerplexityBot', kind: 'ai_search', lastDay: '2026-12-01' }], lastAiFetch: '2026-12-01', citations: 0, engines: [], lastCited: null },
+        ],
+      },
+    };
+    const t = text(wrap(<Crawlers d={d} {...props} admin member />));
+    for (const s of ['AI crawler fetches next to AI citations', '48 AI answers checked in the last 30 days', '1 cited page never fetched in your logs', '1 page AI crawlers read but no answer cited', '/services/erp', 'GPTBot', 'ChatGPT, Perplexity', 'AI Overview', 'Not in your logs']) expect(t).toContain(s);
+    const none = text(wrap(<Crawlers d={{ ...d, aiCitations: { days: 30, answers: 0, error: null, pages: [] } }} {...props} admin member />));
+    expect(none).toContain('No AI answers were checked for techand.ai in the last 30 days');
+  });
+  it('the new guides exist and carry the endpoint, header and key', () => {
+    for (const id of ['crawler-logs-cloudflare-token', 'crawler-logs-worker', 'crawler-logs-nextjs', 'crawler-logs-wordpress']) expect(guideById(id), id).toBeTruthy();
+    for (const id of ['crawler-logs-worker', 'crawler-logs-nextjs', 'crawler-logs-wordpress']) {
+      const g = JSON.stringify(guideById(id));
+      for (const p of ['{{logEndpoint}}', '{{logHeader}}', '{{logKey}}']) expect(g, id).toContain(p);
+    }
+  });
 });

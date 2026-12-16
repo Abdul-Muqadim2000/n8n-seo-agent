@@ -89,12 +89,62 @@ const LISTINGS = [
   { id: 'pasha', name: 'P@SHA member directory (Pakistan Software Houses Association)', host: 'pasha.org.pk', cat: 'industry', kinds: ['saas'], countries: ['PK'], air: true,
     link: 'unknown', ai: 'low', prio: 2, submit: 'https://www.pasha.org.pk/', why: 'For software firms in Pakistan: the industry association\'s member list, a trust signal buyers and AI answers read.' }];
 const LISTING_HOSTS = LISTINGS.map(l => l.host);
+// ---- B45 (launch gaps 2026-12-16, gap 10 "directory finder for any country and niche"): the curated directory data -----------------------------
+// v5/data/listings.json (inlined by the build): real, well-known directories and business profile sites per country and per category, each with
+// a one-line quality reason, whether the listing is free / freemium / a membership, what the profile link is known to be, and one line of steps.
+// `listingsFor` adds them to the fixed list above by the site's country (and the other markets it asks AI questions in) and its category (read
+// from the business type and topics). Nothing is submitted for anyone: a directory row is a to-do ("check and claim") for the website owner;
+// pay-to-list-only directories are not in the data. Entries whose host the fixed list already carries are left out (no second row for one site).
+const LISTING_DATA = /*__LISTINGS_DATA__*/ { entries: [] };
+const DIR_CATS = {
+  software_it: /software|saas|\bapps?\b|\bit services|\bit (company|consult)|cloud|\berp\b|\bcrm\b|\bai\b|automation|cyber|\bapi\b|digital transformation|web development|managed services|dynamics|odoo|\bsap\b|e-?invoic|data (platform|analytics)/i,
+  marketing_agency: /marketing|\bseo\b|advertis|branding|design (studio|agency)|digital agency|social media|\bpr (agency|firm)|creative agency|content agency/i,
+  professional_services: /legal|\blaw\b|lawyer|attorney|\btax\b|\bvat\b|accounting|accountant|audit|consult|advisory|recruit|immigration|notary|insurance broker|\bhr\b/i,
+  ecommerce: /e-?commerce|online (store|shop)|shopify|woocommerce|marketplace|webshop|dropship|retail/i,
+  healthcare: /clinic|dental|dentist|doctor|medical|health|hospital|therap|pharma|wellness|physio|dermat/i,
+  education: /school|universit|college|course|training|academy|tutor|education|learning|bootcamp/i,
+  hospitality: /restaurant|cafe|hotel|resort|travel|\btours?\b|catering|hospitality|bakery|\bspa\b|\bgym\b/i,
+  construction_real_estate: /construction|contractor|real estate|property|builder|architect|interior|renovat|plumb|electric|roofing|landscap/i,
+  manufacturing_b2b: /manufactur|factory|industrial|supplier|wholesale|machinery|fabricat|packaging|\bexporter|\bimporter|b2b supply/i };
+function listingCategories(text) { const t = String(text || ''); return Object.keys(DIR_CATS).filter(k => DIR_CATS[k].test(t)); }
+// iso: the site's country; markets: ISO codes of the other markets it works in (optional); text: business type + topics; cap: most rows added
+// o (B45 review, 2026-12-16): { site_text: the site's own pages (a platform partner directory needs the platform named, B-1), city: the
+// business profile's city + region (a city chamber only for a business in that city, none when the city is unknown, B-2), kinds: siteKind() }
+const dirNorm = (t) => ' ' + String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+function dirCityOk(d, city) { if (!Array.isArray(d.cities) || !d.cities.length) return true; const c = dirNorm(city); if (c.trim() === '') return false;
+  return d.cities.some(x => c.includes(dirNorm(x))); }
+function directoryListings(iso, markets, text, cap, o) {
+  const home = String(iso || '').toUpperCase(); const mk = (markets || []).map(x => String(x || '').toUpperCase()).filter(x => x && x !== home);
+  const opt = o || {}; const cats = listingCategories(text); const taken = new Set(LISTINGS.map(l => String(l.host || '').toLowerCase()));
+  const local = (Array.isArray(opt.kinds) ? opt.kinds : [opt.kinds]).includes('local'); const named = String(text || '') + ' ' + String(opt.site_text || '');
+  const scored = [];
+  for (const d of (LISTING_DATA.entries || [])) {
+    if (!d || !d.id || !d.host || taken.has(String(d.host).toLowerCase())) continue;
+    const anyCountry = (d.countries || []).includes('*'); const where = anyCountry ? 1 : (d.countries || []).includes(home) ? 4 : (d.countries || []).some(c => mk.includes(c)) ? 2 : 0;
+    if (!where) continue;
+    const anyCat = (d.categories || []).includes('*'); const hit = !anyCat && ((d.categories || []).some(c => cats.includes(c)) || (d.local === true && local));
+    if (anyCountry && anyCat) continue;   // B-1: a row for every country and every category reaches every business (Tripadvisor for an ERP firm): never
+    if (!anyCat && !hit) continue;
+    if (d.needs && !new RegExp(d.needs, 'i').test(named)) continue;   // B-1: Shopify Experts / BigCommerce / WooCommerce only when the site names that platform
+    if (!dirCityOk(d, opt.city)) continue;   // B-2: a city chamber (Abu Dhabi, Sharjah, Karachi, Lahore, Riyadh) only for a business in that city
+    const q = Math.max(1, Math.min(5, Number(d.quality) || 1));
+    scored.push({ d, score: where * 10 + (hit ? 6 : 1) + q * 2 });
+  }
+  scored.sort((a, b) => b.score - a.score || String(a.d.id).localeCompare(String(b.d.id)));
+  const freeNote = { free: 'Free listing.', freemium: 'A basic listing is free; paid upgrades are not needed.', membership: 'Comes with membership: check the cost before you join.',
+    fee: 'Registration has a fee: check the cost before you apply.', unconfirmed: 'We could not confirm a free listing: check the cost before you sign up.' };
+  return scored.slice(0, cap == null ? 14 : cap).map(({ d }) => ({ id: d.id, name: d.name, host: d.host, cat: d.free === 'membership' || d.free === 'fee' ? 'chamber' : 'directory', kinds: ['saas', 'agency', 'local', 'any'], countries: [], link: d.link || 'unknown',
+    ai: Number(d.quality) >= 4 ? 'medium' : 'low', prio: Number(d.quality) >= 5 ? 1 : Number(d.quality) >= 4 ? 2 : 3, submit: d.url, steps: d.steps || '', free: d.free || '', quality: Number(d.quality) || 1, directory: true,
+    profile_re: d.profile ? new RegExp(d.profile, 'i') : null,   // B-7: the profile address pattern; without it a link from the host is a "check by hand", never "listed"
+    why: String(d.why || '').replace(/[.]?$/, '.') + ' ' + (freeNote[d.free] || '') }));
+}
 // which entries apply to a site: its kind (from the business type and topics), country, topics, and the integrations its own pages name
 // opts.air (AIR P6): true only for a website whose AI ranking is `on`; without it the entries marked `air` are never offered (today's checklist)
 function listingsFor(kinds, iso, topicText, siteText, opts) {
   const K = Array.isArray(kinds) ? kinds : [kinds]; const air = !!(opts && opts.air === true);
   return LISTINGS.filter(l => (!l.air || air) && (K.some(k => l.kinds.includes(k)) || (l.kinds.includes('any') && !K.includes('local') && l.cat !== 'local')) && (!l.countries || !l.countries.length || l.countries.includes(String(iso || '').toUpperCase()))
-    && (!l.topics || l.topics.test(topicText || '')) && (!l.integ || l.integ.test(siteText || '')));
+    && (!l.topics || l.topics.test(topicText || '')) && (!l.integ || l.integ.test(siteText || '')))
+    .concat(directoryListings(iso, opts && opts.markets, topicText, opts && opts.dir_cap, { site_text: siteText, city: opts && opts.city, kinds: K }));   // B45: the curated directories of the site's country and category
 }
 // What a fetched listing page is allowed to claim (P34-2, live 2026-10-12): three listings came back "listed" when they were not —
 // SaaSHub and the UAE Ministry of Finance list because the brand "Tech&" matched the plain word "tech" (neither page contains

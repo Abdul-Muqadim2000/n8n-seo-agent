@@ -17,6 +17,7 @@ import { integrationRoutes } from './routes/integrations';
 import { cmsRoutes } from './routes/cms';
 import { pageReviewRoutes } from './routes/pageReview';
 import { siteTaskRoutes } from './routes/siteTasks';
+import { monthlySummaryRoutes } from './routes/monthlySummary';
 import { indexingRoutes } from './routes/indexing';
 import { agencyRoutes } from './routes/agency';
 import { hostGate } from './services/portalHosts';
@@ -46,11 +47,21 @@ import { n8nHealth } from './n8n/client';
 /** HSTS for every host we serve (two years, subdomains; preload is the owner's decision, it is hard to undo) */
 export const HSTS_MAX_AGE = 63072000;
 /** the browser features no page of ours uses (same value as app/vercel.json and the Caddyfile) */
-export const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()';
+/** AUDIT D-1: the longest the health check waits for the n8n probe (under Docker's 5 s and GCP's 10 s health-check timeouts) */
+export const HEALTH_N8N_MS = 3000;
+export const PERMISSIONS_POLICY ='camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()';
+
+/** AUDIT D-10: a request URL as it may be logged: bearer tokens in the path replaced by ***, the query string dropped. */
+export function redactUrl(url: string): string {
+  const path = String(url).split(/[?#]/)[0]!;
+  const q = path.length < String(url).length ? '?***' : '';
+  return path.replace(/^(\/api\/(?:hooks\/n8n|share|invitations|portal\/handoff)\/)[^/]+/, '$1***') + q;
+}
 
 export async function buildApp(): Promise<FastifyInstance> {
-  // the callback URL carries the company's token: never in the logs
-  const redact = (url: string) => url.replace(/(\/api\/hooks\/n8n\/)[^/?#]+/, '$1***');
+  // the callback URL carries the company's token: never in the logs. AUDIT D-10: nor do share links, invitations and portal hand-offs
+  // (each a bearer token in the path), and a query string (OAuth `code` / `state` on the Google, SSO and mailbox returns) is cut off
+  const redact = redactUrl;
   const serializers = { req: (r: { method: string; url: string; ip?: string }) => ({ method: r.method, url: redact(r.url), ip: r.ip }) };
   const app = Fastify({
     logger: config.isProd || config.logLevel === 'silent' ? { level: config.logLevel, serializers } : { level: config.logLevel, serializers, transport: { target: 'pino-pretty', options: { translateTime: 'HH:MM:ss', ignore: 'pid,hostname' } } },
@@ -162,7 +173,16 @@ export async function buildApp(): Promise<FastifyInstance> {
     } catch {
       db = false;
     }
-    const n8n = await n8nHealth();
+    // AUDIT D-1 (2026-12-12): the n8n probe is information, not the verdict, so it may never hold the answer up. Unbounded, it waited up
+    // to 25 s (API 20 s + webhook 5 s) while Docker's check allows 5 s and the GCP health check 10 s (6 misses = the VM is recreated):
+    // a slow engine got the whole API VM, and every run on it, killed. Past HEALTH_N8N_MS the probe is reported as not answered.
+    let n8nTimer: ReturnType<typeof setTimeout> | undefined;
+    const n8n = await Promise.race([
+      n8nHealth(),
+      new Promise<{ api: boolean; webhook: boolean; timedOut: true }>((res) => {
+        n8nTimer = setTimeout(() => res({ api: false, webhook: false, timedOut: true }), HEALTH_N8N_MS);
+      }),
+    ]).finally(() => clearTimeout(n8nTimer));
     // the container health check: 503 when the database is down
     return reply.status(db ? 200 : 503).send({ ok: db, db, n8n });
   });
@@ -194,6 +214,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(cmsRoutes);
   await app.register(pageReviewRoutes);
   await app.register(siteTaskRoutes);
+  await app.register(monthlySummaryRoutes);
   await app.register(indexingRoutes);
   await app.register(agencyRoutes);
 

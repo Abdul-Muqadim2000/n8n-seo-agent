@@ -36,7 +36,7 @@ import { SettingsCard } from './SettingsCard';
  */
 
 /** The reports worth choosing between; leaving every box clear sends all of them. */
-const CHOOSABLE_STAGES = ['site_tracker', 'rank_tracker', 'site_audit', 'full_report', 'content', 'ladder_plan', 'ai_visibility', 'ai_growth', 'backlinks', 'link_builder', 'keyword_strategy', 'index_coverage'];
+const CHOOSABLE_STAGES = ['site_tracker', 'rank_tracker', 'site_audit', 'full_report', 'content', 'ladder_plan', 'ai_visibility', 'ai_growth', 'backlinks', 'link_builder', 'keyword_strategy', 'index_coverage', 'monthly_summary'];
 /** FX-A (review CONSISTENCY M1): the two KI reports, offered only where this person sees keyword intelligence on a website */
 const KI_CHOOSABLE_STAGES = ['ki_competitors', 'ki_research'];
 

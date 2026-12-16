@@ -69,4 +69,11 @@ describe('portal page shell', () => {
     expect(out).toContain('<script src="/theme-init.js"></script>');
     expect(out).not.toMatch(/Alaventra|favicon|og:|twitter:|manifest/);
   });
+  // AUDIT B-10: `$&` / `$'` / `` $` `` in a name are text, never a replacement pattern
+  it('a name with $ patterns is written as it is', () => {
+    const out = rewriteShell(html, { name: "A$&B$'C$`D", logoUrl: 'https://north.example.com/l$&.svg' });
+    expect(out).toContain("<title>A$&amp;B$'C$`D</title>");
+    expect(out).toContain('<link rel="icon" href="https://north.example.com/l$&amp;.svg" />');
+    expect(out.match(/<title>/g)).toHaveLength(1);
+  });
 });

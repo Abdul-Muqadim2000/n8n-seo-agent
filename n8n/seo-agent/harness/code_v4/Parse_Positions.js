@@ -686,10 +686,10 @@ const RS = (() => {
   // The summary averaged the per-keyword shares unweighted, so 40% of a search nobody makes counted as much as 4% of the head term (Ahrefs
   // and AccuRanker weight by volume). The weight here is the site's OWN Search Console impressions per query (seo_query_history, the
   // newest stored 28-day period only: the table only grows), first-party and free. Impressions count only searches in which Google showed
-  // the site, so a keyword it does not appear for yet weighs nothing; fewer than two keywords with impressions is not a weighting, and the
-  // figure falls back to the unweighted mean, labelled so.
+  // the site, so a keyword it does not appear for yet would weigh nothing; the weight is therefore used only when every keyword read has
+  // impressions (AUDIT F-4), and otherwise the figure is the unweighted mean, labelled so.
   const WEIGHT = { min_keywords: 2,
-    basis: 'weighted by your own Search Console impressions for each keyword (the newest stored 28-day period); impressions count only searches in which Google showed your site, so a keyword you do not appear for yet weighs nothing' };
+    basis: 'weighted by your own Search Console impressions for each keyword (the newest stored 28-day period), only when every keyword has impressions; otherwise the plain average, because a keyword you are not shown for would weigh nothing' };
   const weightedVoice = (items, rows, o) => {
     const q = o || {}; const dom = bare(q.domain);
     const its = (items || []).filter(x => x && x.share_of_voice != null && Number.isFinite(Number(x.share_of_voice)));
@@ -705,11 +705,16 @@ const RS = (() => {
     const base = { unweighted, keywords: its.length, weighted_keywords: withW.length, period_end: period || null, per_keyword: w.slice(0, 30) };
     if (!mine.length) return { ...base, value: unweighted, weight: 'none', note: 'unweighted: no Search Console data is stored for this site, so every keyword counts the same' };
     if (withW.length < WEIGHT.min_keywords) return { ...base, value: unweighted, weight: 'none', note: 'unweighted: ' + (withW.length ? 'only one' : 'none') + ' of these ' + its.length + ' keywords had Search Console impressions in the 28 days to ' + period + ', too few to weight by, so every keyword counts the same' };
-    const value = r1(withW.reduce((s, x) => s + x.share_of_voice * x.impressions, 0) / total);
+    // AUDIT F-4 (2026-12-12): a keyword with no impressions is almost always one where the site is not shown, i.e. a 0% share. Weighting
+    // by impressions dropped exactly those keywords, so the more of its ladder the site was absent from, the HIGHER the headline (25%/20%
+    // over 2 of 5 keywords printed 22.9% against 9% unweighted). The weight is used only when every keyword read has impressions.
     const left = its.length - withW.length;
+    if (left > 0) return { ...base, value: unweighted, weight: 'none', impressions: total,
+      note: 'unweighted: ' + left + ' of these ' + its.length + ' keywords had no Search Console impressions in the 28 days to ' + period
+        + ', and weighting by impressions would let the keywords where you are not shown weigh nothing' };
+    const value = r1(withW.reduce((s, x) => s + x.share_of_voice * x.impressions, 0) / total);
     return { ...base, value, weight: 'impressions', impressions: total,
-      note: 'weighted by your Search Console impressions: ' + total + ' impressions over ' + withW.length + ' of the ' + its.length + ' keywords, 28 days to ' + period
-        + (left ? '; ' + left + (left === 1 ? ' keyword with no impressions weighs nothing' : ' keywords with no impressions weigh nothing') : '') + '; the unweighted average is ' + unweighted + '%' };
+      note: 'weighted by your Search Console impressions: ' + total + ' impressions over all ' + its.length + ' keywords, 28 days to ' + period + '; the unweighted average is ' + unweighted + '%' };
   };
   return { hidden, unreadRow, weekOf, unreadWeeks, unreadNote, poisonedSnap, poisonedRow, MOVE, moveKind, cannibal, outranked, WEIGHT, weightedVoice, CTR, SUM_CTR, METHOD, AIO_KEEP, AIO_SOURCE, keepAt, CHURN, read, features, typeList, ourRank, landscape, voice, snapshot, pack, unpack,
     featureLine, featureChips, churn, churnNone, churnText, moveNote, bare, hostOf, isOurs, listOf, weight, urlKey, serpHosts, prevReading, stableReading, bandWord, BAND_TERMS, noise, withNoise };

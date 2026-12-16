@@ -372,11 +372,29 @@ export interface DeliveryReport {
 export interface LinkImportSummary {
   source: string;
   label: string;
+  /** links saved (merged into the list on the next check) */
   rows: number;
   domains: number;
+  /** rows read */
   total: number;
+  /** every row left out (duplicates + set aside) */
   skipped: number;
   importedAt: string;
+  /** launch gaps B1 (2026-12-16): the tool by name ("Ahrefs", "Search Console", "Backlink file") */
+  tool?: string;
+  /** the same linking page (or site) more than once in the file */
+  duplicates?: number;
+  /** rows left out, by reason */
+  setAside?: { badUrl: number; ownSite: number; spam: number; lost: number; overLimit: number };
+  /** linking websites the list did not have / already had (null: the list could not be read) */
+  newDomains?: number | null;
+  knownDomains?: number | null;
+  /** of the known websites, how many each source had reported (dfs, bing, gsc, ga4, cc, ...) */
+  knownBySource?: Record<string, number>;
+  /** rows that carried a Domain rating / a link type, and whether both were saved */
+  withDr?: number;
+  withRel?: number;
+  detailsSaved?: boolean;
 }
 
 export interface AdminResult {

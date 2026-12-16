@@ -87,7 +87,7 @@ export function CompanyStep() {
           <Field label="Company size" optional error={errors.size?.message}>
             {(p) => (
               <Select {...p} {...form.register('size')}>
-                <option value="">Choose...</option>
+                <option value="">Choose a size</option>
                 {COMPANY_SIZES.map((s) => (
                   <option key={s} value={s}>
                     {sizeLabel(s)}

@@ -3,7 +3,7 @@ import { PRICES } from '@/lib/prices';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ArrowUpDown, AtSign, BarChart3, BellRing, Bot, CalendarRange, CheckCircle2, Clock, Download, ExternalLink as ExternalIcon, FileText, FileUp, Globe, Link2, ListOrdered, Mail, Network, Plug, Quote, Send, ShieldAlert, Sparkles, Swords, Target, TriangleAlert, Trophy, Unlink, Wrench } from 'lucide-react';
-import { backlinkedCountText, fixPlurals, LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, anchorShares, backlinkFigures, bingSourceText, farmAlertText, newLinksThatCount, checkNote, clientText, linkAlertsOf, linkChangeOf, compactNumber, linkBreakdown, linkCounts, linkKindOf, onlyHereText, openProspectCount, spamScoreReading, titleCase, relLabel, ANCHOR_GROUPS, ANCHOR_GROUP_LABEL, anchorKeywordWarnings, anchorSampleNote, SCORECARD_TILES, scorecardTile, type ScorecardWeek, type BacklinkedPage, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type LostRowAction, type RedirectToAdd, lostReasonOf, lostRowAction, type ProspectStatus } from '@seo/shared';
+import { backlinkedCountText, fixPlurals, LINK_KINDS, LINK_KIND_ORDER, PROSPECT_STATUSES, anchorShares, backlinkFigures, bingSourceText, farmAlertText, newLinksThatCount, checkNote, clientText, linkAlertsOf, linkChangeOf, compactNumber, linkBreakdown, linkCounts, linkKindOf, onlyHereText, openProspectCount, spamScoreReading, titleCase, relLabel, ANCHOR_GROUPS, ANCHOR_GROUP_LABEL, anchorKeywordWarnings, anchorSampleNote, SCORECARD_TILES, scorecardTile, type ScorecardWeek, type BacklinkedPage, type BacklinkLink, type BacklinkRef, type BacklinksData, type BingCheck, type LinkBreakdown, type LinkKind, type Prospect, type LostRowAction, type RedirectToAdd, lostReasonOf, lostRowAction, type ProspectStatus, decodeImportBytes, freshExportText, importSummaryLines, importToolName, staleImports, type LinkImportSummary } from '@seo/shared';
 import { useMutation } from '@tanstack/react-query';
 import { GuideButton } from '@/components/guide';
 import { api, fileUrl, toastError } from '@/lib/api';
@@ -26,12 +26,13 @@ import { Chips, DataGate, FilterChips, MetricSwitch, Kind, Panel, RelBadge, Sect
 import { countBy, diff, fmtMonthShort, lastTwo, plural, sortByDate, timeAxisFormat, urlPath } from './_components/format';
 import { ChartTitle, DashSkeleton, HeroChip, HeroEyebrow } from './_components/visuals';
 import { PitchPart } from './_components/links/pitch';
+import { CompetitorLinksSection } from './_components/links/competitor-links';
 
 // v4.10 (n8n/seo-agent/BACKLINKS_SPEC.md): DataForSEO is one source among several, Bing Webmaster Tools, the Search Console export you
 // upload, GA4 referrals, the Common Crawl web graph, Wikipedia, Hacker News, news and web search, and every important link is checked on
 // its page by our own crawler: lost means "checked twice and gone", with the reason.
 
-const SOURCE_LABEL: Record<string, string> = { dfs: 'DataForSEO', bing: 'Bing', gsc: 'Search Console', ga4: 'GA4 visits', cc: 'Common Crawl', wiki: 'Wikipedia', hn: 'Hacker News', news: 'News', web: 'Web search', import: 'Upload' };
+const SOURCE_LABEL: Record<string, string> = { dfs: 'DataForSEO', bing: 'Bing', gsc: 'Search Console', ga4: 'GA4 visits', cc: 'Common Crawl', wiki: 'Wikipedia', hn: 'Hacker News', news: 'News', web: 'Web search', import: 'Your uploads' };
 const sourceLabel = (s: string) => SOURCE_LABEL[s] ?? titleCase(s);
 const VERIFY: Record<string, { tone: Tone; label: string }> = {
   found: { tone: 'good', label: 'On the page' },
@@ -286,6 +287,8 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
 
       <Opportunities d={d} />
 
+      {d.competitorLinks && <CompetitorLinksSection v={d.competitorLinks} />}
+
       <section>
         <SectionHeading
           icon={<Send />}
@@ -389,7 +392,9 @@ function Coverage({ d }: { d: BacklinksData }) {
   });
   const bing = bingSourceText(st ? st.bing : null, bingCheck.data ?? null, d.bingShareWith ?? '');
   const gscUpload = d.imports.filter((i) => i.source.startsWith('gsc')).sort((a, b) => b.importedAt.localeCompare(a.importedAt))[0];
-  const other = d.imports.find((i) => i.source === 'csv');
+  // launch gaps B1: every tool's newest upload by name (Ahrefs, Semrush, Moz, Majestic, a backlink file), and the monthly reminder
+  const others = d.imports.filter((i) => !i.source.startsWith('gsc')).sort((a, b) => b.importedAt.localeCompare(a.importedAt));
+  const fresh = freshExportText(staleImports(d.imports));
   const per = ledger?.perSource ?? c?.perSource ?? {};
   const only = ledger?.onlyIn ?? c?.onlyIn ?? {};
   const rows = ['dfs', 'bing', 'gsc', 'ga4', 'cc', 'wiki', 'hn', 'news', 'web', 'import']
@@ -415,7 +420,7 @@ function Coverage({ d }: { d: BacklinksData }) {
         actions={
           can('member') ? (
             <Button variant="secondary" size="sm" icon={<FileUp className="size-4" />} onClick={() => setUpload(true)}>
-              Add Search Console links
+              Upload links from a file
             </Button>
           ) : undefined
         }
@@ -429,7 +434,7 @@ function Coverage({ d }: { d: BacklinksData }) {
               {(gDfs ?? 0) < 50 && dfsShare >= 90 ? ' So the links Google counts for you come from your Search Console upload, while most of what DataForSEO lists are pages Google ignores (see What your links are).' : ''}
             </p>
           )}
-          {c && <p className="mt-2 text-xs text-ink-3">{c.verified} {c.verified === 1 ? 'link' : 'links'} checked on their page{c.blocked ? ` · ${c.blocked} pages block bots (never counted as lost)` : ''}{c.social ? ` · ${c.social} social profiles (not counted)` : ''}</p>}
+          {c && <p className="mt-2 text-xs text-ink-3">{c.verified} {c.verified === 1 ? 'link' : 'links'} checked on their page{c.blocked ? ` · ${plural(c.blocked, 'page')} ${c.blocked === 1 ? 'blocks' : 'block'} bots (never counted as lost)` : ''}{c.social ? ` · ${plural(c.social, 'social profile')} (not counted)` : ''}</p>}
         </Panel>
         <Panel title="Sources" icon={<Plug />} description="Free sources the monitor reads" flush>
           <ul className="divide-y divide-line border-t border-line">
@@ -455,7 +460,22 @@ function Coverage({ d }: { d: BacklinksData }) {
                 </div>
               </li>
             ))}
-            {other && <li className="px-5 py-3 text-xs text-ink-3">Other upload: {other.rows} rows, {fmtDate(other.importedAt)}</li>}
+            {others.map((o) => (
+              <li key={o.source} className="px-5 py-3 text-xs text-ink-3">
+                {o.tool ?? importToolName(o.source)} upload: {plural(o.rows, 'row')}, {fmtDate(o.importedAt)}
+              </li>
+            ))}
+            {fresh && (
+              <li className="px-5 py-3 text-xs text-ink-2">
+                <p className="font-medium text-ink">{fresh.title}</p>
+                <p className="mt-0.5 text-ink-3">{fresh.detail}</p>
+                {can('member') && (
+                  <Button variant="link" size="sm" className="mt-1" onClick={() => setUpload(true)}>
+                    Upload a fresh export
+                  </Button>
+                )}
+              </li>
+            )}
           </ul>
         </Panel>
       </div>
@@ -469,17 +489,25 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
   const imp = useLinkImport(org.id, site.id);
   const file = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('');
+  const [done, setDone] = useState<LinkImportSummary | null>(null);
   const send = async () => {
     const f = file.current?.files?.[0];
-    if (!f) return toast.error('Choose the CSV file first');
-    if (f.size > 15_000_000) return toast.error('The file is larger than 15 MB: export the "Latest links" table only');
-    const csv = await f.text();
+    if (!f) return toast.error('Choose the file first');
+    // launch gaps B1: the bytes, not f.text() (UTF-8 only): Ahrefs and Excel save UTF-16, often tab separated
+    if (f.size > 30_000_000) return toast.error('The file is larger than 30 MB: export the "Latest links" or "Backlinks" table only');
+    let csv: string;
+    try {
+      csv = decodeImportBytes(await f.arrayBuffer());
+    } catch {
+      return toast.error('This file could not be read. Save it as CSV or as a tab separated text file and try again.');
+    }
+    if (csv.length > 15_000_000) return toast.error('The file is too large: export the "Latest links" or "Backlinks" table only');
     imp.mutate(
       { csv, fileName: f.name },
       {
         onSuccess: (r) => {
-          toast.success(`${r.label}: ${r.rows} links from ${r.domains} sites saved. The next check reads them.`);
-          onClose();
+          toast.success(`${r.label}: ${plural(r.rows, 'link')} from ${plural(r.domains, 'site')} saved. The next check reads them.`);
+          setDone(r);
         },
         onError: (e) => toastError(e),
       },
@@ -489,27 +517,44 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      title="Add Search Console links"
-      description="Google's API has no links, so its sample comes in as a file. The monitor merges it and checks every page itself."
+      title={done ? `${done.tool ?? 'Your'} links saved` : 'Upload links from a file'}
+      description={done ? done.label : "Google's API has no links, and other tools keep theirs to themselves, so their lists come in as a file. The monitor merges them and checks every page itself."}
       footer={
-        <Button onClick={send} loading={imp.isPending} icon={<FileUp className="size-4" />}>
-          Upload
-        </Button>
+        done ? (
+          <Button onClick={onClose}>Done</Button>
+        ) : (
+          <Button onClick={send} loading={imp.isPending} icon={<FileUp className="size-4" />}>
+            Upload
+          </Button>
+        )
       }
     >
-      <ol className="mb-3 list-decimal space-y-1 pl-5 text-[13px] text-ink-2">
-        <li>
-          In <ExternalLink href="https://search.google.com/search-console/links">Search Console &gt; Links</ExternalLink>, choose <b>Export external links &gt; Latest links</b> (or More sample links), then <b>Download CSV</b>.
-        </li>
-        <li>Upload the file here. A new upload of the same kind replaces the old one.</li>
-      </ol>
-      <div className="mb-4">
-        <GuideButton id="search-console-links-export" vars={{ domain: site.domain }} label="Walk me through the export" />
-      </div>
-      <Field label="CSV file" hint={`"Top linking sites" works too. A backlink CSV from another tool also works (Ahrefs Webmaster Tools is free for your own site).`}>
-        {(f) => <Input {...f} ref={file} type="file" accept=".csv,text/csv" onChange={(e) => setName(e.target.files?.[0]?.name ?? '')} />}
-      </Field>
-      {name && <p className="mt-2 text-xs text-ink-3">{name}</p>}
+      {done ? (
+        <ul className="list-disc space-y-1.5 pl-5 text-[13px] text-ink-2">
+          {importSummaryLines(done).map((l) => (
+            <li key={l}>{l}</li>
+          ))}
+        </ul>
+      ) : (
+        <>
+          <ol className="mb-3 list-decimal space-y-1 pl-5 text-[13px] text-ink-2">
+            <li>
+              In <ExternalLink href="https://search.google.com/search-console/links">Search Console &gt; Links</ExternalLink>, choose <b>Export external links &gt; Latest links</b> (or More sample links), then <b>Download CSV</b>.
+            </li>
+            <li>
+              Or export the backlinks of your own website from Ahrefs (free for a site you have verified there), Semrush, Moz or Majestic. CSV and tab separated files work, in UTF-8 or UTF-16.
+            </li>
+            <li>Upload the file here. A new upload from the same tool replaces the old one; uploads from other tools are kept.</li>
+          </ol>
+          <div className="mb-4">
+            <GuideButton id="search-console-links-export" vars={{ domain: site.domain }} label="Walk me through the Search Console export" />
+          </div>
+          <Field label="File" hint={`"Top linking sites" and "Referring domains" lists work too. We keep the Ahrefs Domain rating and each link's type (follow, nofollow, ugc, sponsored), and check every page ourselves.`}>
+            {(f) => <Input {...f} ref={file} type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" onChange={(e) => setName(e.target.files?.[0]?.name ?? '')} />}
+          </Field>
+          {name && <p className="mt-2 text-xs text-ink-3">{name}</p>}
+        </>
+      )}
     </Dialog>
   );
 }
@@ -832,7 +877,7 @@ function ScorecardStrip({ weeks }: { weeks: ScorecardWeek[] }) {
               key={t.key}
               label={t.label}
               icon={icons[i]}
-              info={t.help}
+              info={t.noChange ? `${t.help} ${t.noChange}` : t.help}
               value={tile.value == null ? 'Not measured' : `${t.unit === '%' ? tile.value : compactNumber(tile.value)}${t.unit}`}
               delta={tile.change != null ? <Delta value={tile.change} suffix={t.unit === '%' ? ' points' : ''} digits={t.unit === '%' ? 1 : 0} /> : undefined}
               deltaLabel={tile.change != null ? `over ${tile.measured} measured ${tile.measured === 1 ? 'week' : 'weeks'}` : undefined}
@@ -851,7 +896,7 @@ function PagesPanel({ pages, reclaim }: { pages: NonNullable<BacklinksData['late
     <Panel title="Your most-linked pages" icon={<FileText />} description="Where the links land; a linked page that no longer loads loses them">
       {reclaim.length > 0 && (
         <Callout tone="warning" className="mb-3">
-          {reclaim.map((r) => `${urlPath(r.brokenUrl)} (${r.links} links) redirected with a 301 to ${urlPath(r.redirectTo)}`).join(' · ')}
+          {reclaim.map((r) => `${urlPath(r.brokenUrl)} (${plural(r.links, 'link')}) redirected with a 301 to ${urlPath(r.redirectTo)}`).join(' · ')}
         </Callout>
       )}
       {pages.length ? (

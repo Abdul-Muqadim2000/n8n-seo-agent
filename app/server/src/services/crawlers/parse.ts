@@ -26,6 +26,11 @@ export interface LogRecord {
   ms: number | null;
   /** a request id when the format has one (Cloudflare RayID, Vercel requestId): the same request in two lines counts once */
   requestId: string | null;
+  /**
+   * C1: Cloudflare itself said this request came from a verified bot (Logpush `VerifiedBotCategory`, a Worker's
+   * `request.cf.verifiedBotCategory`, the GraphQL pull's `verifiedBotCategory`). Only the edge can set it, a visitor cannot.
+   */
+  edgeVerified: boolean;
 }
 
 export type LineResult = { kind: 'record'; rec: LogRecord } | { kind: 'skip' } | { kind: 'bad'; reason: string };
@@ -92,17 +97,36 @@ export function clientAddress(remote: string | null | undefined, forwarded?: str
   return { ip: r, proxied: !!r };
 }
 
+/**
+ * C1-2: the address of a JSON line. `cf_connecting_ip` (the WordPress snippet sends Cloudflare's `CF-Connecting-IP` header in it) is
+ * believed only when the address that connected is in Cloudflare's published ranges: only then did Cloudflare set it. Anything else
+ * goes through `clientAddress`, where a forwarded list counts only behind a Cloudflare or private address.
+ */
+export function edgeClientAddress(remote: string | null | undefined, cfConnecting: string | null | undefined, forwarded?: string | null): { ip: string | null; proxied: boolean } {
+  const r = normalizeIp(remote);
+  const cf = normalizeIp(cfConnecting);
+  if (r && cf && isCloudflareIp(r) && !isCloudflareIp(cf) && !isPrivateIp(cf)) return { ip: cf, proxied: false };
+  return clientAddress(remote, forwarded);
+}
+
 function requestLine(req: string): { method: string; target: string } | null {
   const m = /^([A-Z]{3,10})\s+(\S+)(?:\s+HTTP\/[\d.]+)?$/.exec(req.trim());
   if (!m) return null;
   return { method: m[1], target: m[2] };
 }
 
-function finish(p: Partial<Omit<LogRecord, 'at' | 'status' | 'target'>> & { at: Date | null; status: number | null; target: string | null }): LineResult {
+/**
+ * C1: a line that says it cannot know its status (`"status_unknown": true`, the Next.js middleware snippet runs before the page
+ * answers) is stored with status 0: counted as a request, never as a success, redirect or error.
+ */
+export const STATUS_UNKNOWN = 0;
+
+function finish(p: Partial<Omit<LogRecord, 'at' | 'status' | 'target'>> & { at: Date | null; status: number | null; target: string | null; statusUnknown?: boolean }): LineResult {
   if (!p.at) return { kind: 'bad', reason: 'no readable time' };
   if (p.at.getTime() > Date.now() + 36 * 3600_000 || p.at.getTime() < Date.UTC(2000, 0, 1)) return { kind: 'bad', reason: 'time out of range' };
   if (!p.target) return { kind: 'bad', reason: 'no request path' };
-  if (p.status == null || !(p.status >= 100 && p.status <= 599)) return { kind: 'bad', reason: 'no status code' };
+  if (p.status == null && p.statusUnknown) p.status = STATUS_UNKNOWN;
+  else if (p.status == null || !(p.status >= 100 && p.status <= 599)) return { kind: 'bad', reason: 'no status code' };
   return {
     kind: 'record',
     rec: {
@@ -117,6 +141,7 @@ function finish(p: Partial<Omit<LogRecord, 'at' | 'status' | 'target'>> & { at: 
       ua: (p.ua ?? '').slice(0, 1000),
       ms: p.ms != null && Number.isFinite(p.ms) && p.ms >= 0 && p.ms < 3_600_000 ? Math.round(p.ms) : null,
       requestId: p.requestId ?? null,
+      edgeVerified: !!p.edgeVerified,
     },
   };
 }
@@ -246,15 +271,17 @@ export function parseJsonObject(o: Obj): LineResult {
   const status = asNum(pick(o, ['EdgeResponseStatus', 'proxy.statusCode', 'status', 'status_code', 'statusCode', 'sc-status', 'OriginResponseStatus']));
   const remote = asStr(pick(o, ['ClientIP', 'proxy.clientIp', 'client_ip', 'clientIp', 'remote_addr', 'cliIP', 'ip', 'client.ip', 'c-ip', 'clientip']));
   const fwd = asStr(pick(o, ['http_x_forwarded_for', 'x_forwarded_for', 'xForwardedFor']));
+  const cfConnecting = asStr(pick(o, ['cf_connecting_ip', 'http_cf_connecting_ip']));
   const msDirect = asNum(pick(o, ['OriginResponseDurationMs', 'response_time_ms', 'duration_ms', 'time_elapsed_ms', 'time_taken_ms', 'turnAroundTimeMSec', 'EdgeTimeToFirstByteMs', 'latency_ms']));
   const secs = asNum(pick(o, ['request_time', 'response_time']));
   const micros = asNum(pick(o, ['time_elapsed', 'duration_us']));
   const ms = msDirect ?? (secs != null ? secs * 1000 : micros != null ? micros / 1000 : null);
   const rayId = asStr(pick(o, ['RayID']));
   const reqId = asStr(pick(o, ['requestId', 'request_id']));
+  const verifiedCat = asStr(pick(o, ['VerifiedBotCategory', 'verifiedBotCategory', 'verified_bot_category']));
   return finish({
     at,
-    ...clientAddress(remote, fwd),
+    ...edgeClientAddress(remote, cfConnecting, fwd),
     method: asStr(pick(o, ['ClientRequestMethod', 'proxy.method', 'method', 'request_method', 'reqMethod', 'cs-method'])) ?? rl?.method ?? 'GET',
     host: asStr(pick(o, ['ClientRequestHost', 'proxy.host', 'host', 'reqHost', 'http_host', 'hostname'])),
     target,
@@ -263,6 +290,8 @@ export function parseJsonObject(o: Obj): LineResult {
     ua: decodeUa(asStr(pick(o, ['ClientRequestUserAgent', 'proxy.userAgent', 'user_agent', 'userAgent', 'http_user_agent', 'UA', 'ua', 'useragent'])) ?? ''),
     ms,
     requestId: rayId ? `cf:${rayId}` : reqId ? `id:${reqId}` : null,
+    statusUnknown: o.status_unknown === true,
+    edgeVerified: !!verifiedCat && verifiedCat.trim() !== '',
   });
 }
 

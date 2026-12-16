@@ -39,7 +39,7 @@ function ApproveFor({ domain, type, onClose }: { domain: string; type: string; o
   return <ApproveDialog x={x} d={lb.data} onClose={onClose} />;
 }
 
-export function PitchPart({ pitch, domain, type, pageUrl, compact }: { pitch?: BacklinkPitch; domain: string; type: 'mention' | 'gap'; pageUrl?: string; compact?: boolean }) {
+export function PitchPart({ pitch, domain, type, pageUrl, compact }: { pitch?: BacklinkPitch; domain: string; type: 'mention' | 'gap' | 'comp_new'; pageUrl?: string; compact?: boolean }) {
   const { org, site, can } = useSitePage();
   const make = useMakePitch(org.id, site.id);
   const [open, setOpen] = useState(false);

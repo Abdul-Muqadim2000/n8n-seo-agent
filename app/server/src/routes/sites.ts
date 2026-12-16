@@ -9,6 +9,8 @@ import {
   aiPromptDeleteSchema,
   createSiteSchema,
   LINK_IMPORT_COLUMNS,
+  LEGACY_CSV_BEFORE,
+  isNamedToolSource,
   linkImportSchema,
   siteAdminMonitorsBody,
   aiRankBody,
@@ -17,6 +19,8 @@ import {
   AI_RANK_ROLLOUT_NOTE,
   parseLinkImport,
   importTargetHosts,
+  importAgainstLedger,
+  type BacklinkRow,
   n8nSiteId,
   countryOf,
   LADDER_ID_RE,
@@ -48,7 +52,7 @@ import { db, schema } from '../db';
 import type { SiteRow } from '../db/schema';
 import { randomToken } from '../lib/crypto';
 import { badRequest, conflict, HttpError, notFound, parse } from '../lib/errors';
-import { deleteRows, ensureTable, insertRows, invalidateSite, siteAdmin, siteRows, updateRows } from '../n8n/client';
+import { deleteRows, ensureColumns, ensureTable, insertRows, invalidateSite, siteAdmin, siteRows, updateRows } from '../n8n/client';
 import { acknowledgeOnSite, checkIntegration, checkSettings, checkWrite, consistencySite, ladderMarkets, recordOverride, redirectTarget, siteApiOf, standingWarnings, takeAcknowledge } from '../services/consistency';
 import { invalidateForecast } from '../services/billing';
 import { assertGa4ForDomain, findGscProperty, gscOwnerCheck, listGa4Properties } from '../services/google';
@@ -534,15 +538,50 @@ export async function siteRoutes(app: FastifyInstance) {
     const importId = `imp_${Date.now().toString(36)}`;
     const siteId = n8nSiteId(site.domain);
     await ensureTable('linkImports', LINK_IMPORT_COLUMNS);
+    // launch gaps B1 (2026-12-16): the export's DR and link type need two newer columns; an older table gets them here, and when n8n cannot
+    // add them the links are still saved, without those two fields
+    const have = await ensureColumns('linkImports', LINK_IMPORT_COLUMNS.filter((c) => c.name === 'dr' || c.name === 'rel'));
+    const detailsSaved = !!have && have.has('dr') && have.has('rel');
+    // what the file adds to the list the monitor keeps (a failed read: the counts are left out, never guessed)
+    const ledger = await siteRows<BacklinkRow>('backlinks', site.domain, { max: 20000 }).catch(() => null);
+    const vs = ledger ? importAgainstLedger(parsed.rows, ledger) : null;
+    // one slot per tool: a Semrush upload no longer replaces the Ahrefs one (rows stored before 2026-12-16 as `csv` keep theirs)
     await deleteRows('linkImports', [
       { columnName: 'site_id', condition: 'eq', value: siteId },
       { columnName: 'source', condition: 'eq', value: parsed.source },
     ]);
+    // launch-gaps review L2: the shared slot of before the per-tool slots (every tool's upload was `csv`) is what this upload replaces too
+    if (isNamedToolSource(parsed.source))
+      await deleteRows('linkImports', [
+        { columnName: 'site_id', condition: 'eq', value: siteId },
+        { columnName: 'source', condition: 'eq', value: 'csv' },
+        { columnName: 'imported_at', condition: 'lt', value: LEGACY_CSV_BEFORE },
+      ]);
     for (let i = 0; i < parsed.rows.length; i += 500)
-      await insertRows('linkImports', parsed.rows.slice(i, i + 500).map((r) => ({ site_id: siteId, domain: site.domain, import_id: importId, source: parsed.source, ...r, imported_at: now })));
+      await insertRows(
+        'linkImports',
+        parsed.rows.slice(i, i + 500).map(({ dr, rel, ...r }) => ({ site_id: siteId, domain: site.domain, import_id: importId, source: parsed.source, ...r, ...(detailsSaved ? { dr, rel } : {}), imported_at: now })),
+      );
     invalidateSite(site.domain);
-    req.log.info({ site: site.domain, source: parsed.source, rows: parsed.rows.length }, 'link import');
-    return { source: parsed.source, label: parsed.label, rows: parsed.rows.length, domains: parsed.domains, total: parsed.total, skipped: parsed.skipped, importedAt: now };
+    req.log.info({ site: site.domain, source: parsed.source, rows: parsed.rows.length, newDomains: vs?.newDomains ?? null, detailsSaved }, 'link import');
+    return {
+      source: parsed.source,
+      tool: parsed.tool,
+      label: parsed.label,
+      rows: parsed.rows.length,
+      domains: parsed.domains,
+      total: parsed.total,
+      skipped: parsed.skipped,
+      duplicates: parsed.duplicates,
+      setAside: parsed.setAside,
+      newDomains: vs ? vs.newDomains : null,
+      knownDomains: vs ? vs.knownDomains : null,
+      knownBySource: vs?.knownBySource ?? {},
+      withDr: parsed.withDr,
+      withRel: parsed.withRel,
+      detailsSaved,
+      importedAt: now,
+    };
   });
 
   // ---------- client report 2026-11-11 (N45): "Check Bing now" on the Backlinks page ----------

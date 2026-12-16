@@ -441,7 +441,7 @@ export function addedMessage(n: number, own: number, size: number): string {
   const { notAsked } = aiPanelOverflow(own, n, size);
   const what = n === 1 ? 'Question added' : `${n} questions added`;
   if (!notAsked) return `${what}. ${n === 1 ? 'It is' : 'They are'} asked from the next weekly run`;
-  return `${what}. ${notAsked} of your questions are over your panel size of ${size} and are not asked until you raise it`;
+  return `${what}. ${notAsked} of your questions ${notAsked === 1 ? 'is' : 'are'} over your panel size of ${size} and ${notAsked === 1 ? 'is' : 'are'} not asked until you raise it`;
 }
 
 /** A3: before an add or an import that passes the panel size: how many would not be asked, and what the panel that asks them all uses. */

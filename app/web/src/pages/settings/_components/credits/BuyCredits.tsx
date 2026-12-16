@@ -142,7 +142,8 @@ function BuyDialog({ pack, onClose }: { pack: PricedPack | null; onClose: () => 
     request.reset();
   };
   const submit = () => {
-    if (!pack) return;
+    // AUDIT E-1: Enter in the note field submits the form, which the button's loading state does not cover: one request at a time
+    if (!pack || request.isPending) return;
     request.mutate(
       { packId: pack.id, note: note.trim() },
       {
