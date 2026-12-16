@@ -343,7 +343,7 @@ export const features: Feature[] = [
       'Rank protection, switched on per website by our team: every search that ranked shows how it holds (Holding, Top 3, Unsettled, Slipping, No longer found), with how we know beside it',
       'A fall is called only when two of our checks on different days agree, or Google\'s own figures for your market do; a search Google shows too rarely to confirm is said to be so',
       'When a search that ranked falls, nothing on its page is rewritten until you choose (unless you switched on Look after for its ladder): leave it, refresh the page (priced in credits first, with a copy of the page kept), plan it again, stop, or be reminded later',
-      'Look after this ladder, off until you switch it on: when the main keyword falls and other pages moved above yours, we may plan a refresh of its page, at most as often a month as you set; it shows 2 days ahead so you can skip it, and it is never planned during a Google update or over changes you made yourself',
+      'Look after this ladder, off until you switch it on: when the main keyword falls and other pages moved above yours, we may plan a refresh of its page, at most as often a month as you set; it shows 2 days ahead so you can skip it, and it is never planned during a Google update or over changes you made yourself; switching it off cancels a planned refresh at once, and a main keyword Google shows too rarely is always left to your choice',
       'A copy of the page as it was before any refresh, ready to download',
     ],
     steps: [

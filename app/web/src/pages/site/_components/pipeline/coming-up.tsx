@@ -136,7 +136,7 @@ export function slotLine(it: Pick<ComingUpItem, 'slot' | 'approveMoves' | 'appro
   return '';
 }
 
-export function ComingUp({ cycle, onWrite, queue }: { cycle?: SiteCycleView; onWrite?: (it: ComingUpItem) => void; queue?: LiveQueue | null }) {
+export function ComingUp({ cycle, onWrite, queue, rankProtectOn }: { cycle?: SiteCycleView; onWrite?: (it: ComingUpItem) => void; queue?: LiveQueue | null; rankProtectOn?: boolean }) {
   const { org } = useOrgCtx();
   const { site } = useSiteCtx();
   const q = useComingUp(org.id, site.id, !!site.verifiedAt);
@@ -150,7 +150,7 @@ export function ComingUp({ cycle, onWrite, queue }: { cycle?: SiteCycleView; onW
           <ErrorState error={q.error} onRetry={() => q.refetch()} title="Could not load the plan of your next weekly run" />
         </Panel>
       ) : (
-        <ComingUpPanel view={q.data} cycle={cycle} onWrite={onWrite} live={queue} />
+        <ComingUpPanel view={q.data} cycle={cycle} onWrite={onWrite} live={queue} rankProtectOn={rankProtectOn} />
       )}
     </section>
   );
@@ -181,7 +181,7 @@ export function ComingUpSummary() {
   );
 }
 
-function ComingUpPanel({ view, cycle, onWrite, live }: { view: ComingUpView; cycle?: SiteCycleView; onWrite?: (it: ComingUpItem) => void; live?: LiveQueue | null }) {
+function ComingUpPanel({ view, cycle, onWrite, live, rankProtectOn }: { view: ComingUpView; cycle?: SiteCycleView; onWrite?: (it: ComingUpItem) => void; live?: LiveQueue | null; rankProtectOn?: boolean }) {
   const { org, can } = useOrgCtx();
   const { site } = useSiteCtx();
   const tz = siteTimezone(site);
@@ -199,7 +199,7 @@ function ComingUpPanel({ view, cycle, onWrite, live }: { view: ComingUpView; cyc
             Nothing is written that you could not see here first.
           </p>
         </div>
-        <LookAfterPlanned className="mt-4" />
+        <LookAfterPlanned className="mt-4" rankProtectOn={rankProtectOn} />
       </Panel>
     );
   }
@@ -321,7 +321,7 @@ function ComingUpPanel({ view, cycle, onWrite, live }: { view: ComingUpView; cyc
           </>
         )}
         {/* RANK PROTECTION C7.3 (review M8): a refresh Look after planned shows here too, with its start time and Skip it */}
-        <LookAfterPlanned />
+        <LookAfterPlanned rankProtectOn={rankProtectOn} />
         {(view.approvedNotWritten ?? []).length > 0 && <NotWritten list={view.approvedNotWritten} past={done} />}
         {/* CR23-F: a page the plan said would be written on its own and the run did not write keeps a line with its reason */}
         {done && (view.dropped ?? []).length > 0 && <PlanDropped list={view.dropped ?? []} />}
@@ -334,12 +334,14 @@ function ComingUpPanel({ view, cycle, onWrite, live }: { view: ComingUpView; cyc
 /**
  * RANK PROTECTION C7.3 (review M8): the refreshes "Look after this ladder" planned and has not started, each with its start time in the
  * website's time zone and "Skip it" (member), as on the ladder's page and Rankings. Nothing unless rank protection is on and one is planned.
+ * RP fix-app3 (REVIEW_VERIFY L-4): `rankProtectOn` is the Pipeline's own reading of the switch; a website that is off (false) reads no rank
+ * states at all (no extra read per Pipeline view). Absent (an older server): read as before.
  */
-export function LookAfterPlanned({ className }: { className?: string }) {
+export function LookAfterPlanned({ className, rankProtectOn }: { className?: string; rankProtectOn?: boolean }) {
   const { org } = useOrgCtx();
   const { site } = useSiteCtx();
-  const q = useRankStates(org.id, site.id, !!site.verifiedAt);
-  const list = plannedRefreshesOf(q.data);
+  const q = useRankStates(org.id, site.id, !!site.verifiedAt && rankProtectOn !== false);
+  const list = rankProtectOn === false ? [] : plannedRefreshesOf(q.data);
   if (!list.length) return null;
   return (
     <div className={className}>

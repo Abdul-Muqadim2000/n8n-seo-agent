@@ -14,6 +14,8 @@ import {
   rankFallGroups,
   rankFallItem,
   rankFallPick,
+  rankGoogleThin,
+  rankHowWeKnow,
   rankHeldKeysOf,
   rankNoticeKeyOf,
   rankRefreshWaitOf,
@@ -259,5 +261,31 @@ describe('rank-decisions: Look-after ladders say what Look after may do (SEO rev
     const base = { settingsStatus: 'active', queued: false, pages: [], headHistory: [], siteWaiting: 0, maxWaiting: 3, now: NOW, headRank: { state: 'lost', baseline: 2, site_position: 0 } };
     expect(ladderStatus({ ...base, headLookAfter: true } as never).statusText).toContain('Look after is on: it may plan a refresh of the main page');
     expect(ladderStatus(base as never).statusText).toContain('Nothing is rewritten until you choose');
+  });
+});
+
+// RP fix-app3 (2026-12-16, REVIEW_VERIFY M-2, REVIEW_SEO M8)
+describe('rank-decisions fix-app3: a confirmed fall never reads as unconfirmed; Look after says when Google shows a search too rarely', () => {
+  it('"How we know" on a slipping / lost search with Google too thin says our checks confirmed it', () => {
+    const thinFall = row(0, { hold_reason: 'thin', g_days: 2, g_position: null });
+    expect(rankHowWeKnow(thinFall)).toBe("Confirmed by 3 of our checks; Google shows this search too rarely for its own figures to add to that.");
+    expect(rankHowWeKnow({ ...thinFall, state: 'slipping' })).toContain('Confirmed by 3 of our checks');
+    expect(rankHowWeKnow({ ...thinFall, state: 'watch' })).toBe('Seen in 3 of our checks; Google has too few searches for this to confirm.');
+  });
+  it('rankGoogleThin: the engine\'s google_thin first, then basis g_thin, then the figure itself', () => {
+    expect(rankGoogleThin(row(0))).toBe(false);
+    expect(rankGoogleThin(row(0, { basis_json: JSON.stringify({ g_thin: true }) }))).toBe(true);
+    expect(rankGoogleThin(row(0, { choices_json: JSON.stringify([{ choice: 'refresh', look_after: false, look_after_why: 'google_thin' }]) }))).toBe(true);
+    expect(rankGoogleThin(row(0, { basis_json: JSON.stringify({ look_after_why: 'google_thin', g_thin: false }) }))).toBe(true);
+    expect(rankGoogleThin(row(0, { basis_json: '{}', g_impressions: 2 }))).toBe(true);
+    expect(rankGoogleThin(row(0, { basis_json: '{}', g_impressions: 40, g_days: 10 }))).toBe(false);
+    expect(rankStateView(row(0, { basis_json: JSON.stringify({ g_thin: true }) }), [], NOW).googleThin).toBe(true);
+  });
+  it('the Needs-you card of a Look-after ladder whose search Google shows too rarely does not say Look after may refresh', () => {
+    const g = rankFallGroups([row(0, { basis_json: JSON.stringify({ clean_n: 3, g_thin: true }) })], [], NOW)[0]!;
+    const d = rankFallItem(g, 0, new Set(['lad_a'])).detail;
+    expect(d).toContain('Google shows this search too rarely for it to refresh the page by itself');
+    expect(d).toContain('nothing on your page is rewritten until you choose');
+    expect(d).not.toContain('it may plan a refresh');
   });
 });

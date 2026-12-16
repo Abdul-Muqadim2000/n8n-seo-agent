@@ -63,3 +63,32 @@ describe('rank_refreshes: one live refresh per fall', () => {
     expect(rows).toHaveLength(0);
   });
 });
+
+// RP fix-app3 (REVIEW_VERIFY L-6, L-3) on real Postgres: the queries under the decision lock run on the lock's own connection (PGlite has one
+// connection, so a query on the pool inside the lock would wait for ever), and switching off cancels only planned refreshes.
+describe('rank_refreshes: the decision lock and cancelling on switch-off', () => {
+  let s2: typeof schema.sites.$inferSelect;
+  beforeAll(async () => {
+    [s2] = await db.insert(schema.sites).values({ orgId: org.id, domain: 'contoso-lock.com', country: 'United Arab Emirates', verificationToken: 'vt-lock' }).returning();
+  });
+  const c2 = (over: Partial<typeof schema.rankRefreshes.$inferInsert> = {}) => ({ orgId: org.id, siteId: s2.id, stateKey: 'erp|2784', episode: 'e1', keyword: 'erp', by: 'look_after', status: 'planned', ...over });
+
+  it('the claim check inside the lock runs on its connection and the transaction ends', async () => {
+    const rp = await import('../src/services/rankProtect');
+    await db.insert(schema.rankRefreshes).values(c2({ ladderId: 'lad_a' }));
+    const timeout = new Promise((_, no) => setTimeout(() => no(new Error('the lock waited for a second connection')), 5000));
+    const claim = await Promise.race([rp.underDecisionLock(s2.id, 'erp|2784|e1', (tx) => rp.liveClaimOf(s2.id, 'erp|2784', 'e1', tx)), timeout]);
+    expect(claim).toMatchObject({ status: 'planned', ladderId: 'lad_a' });
+  });
+
+  it('cancels the planned refreshes of one ladder, or of the whole website; started ones stay', async () => {
+    const rp = await import('../src/services/rankProtect');
+    await db.insert(schema.rankRefreshes).values([c2({ stateKey: 'crm|2784', ladderId: 'lad_b' }), c2({ stateKey: 'hr|2784', ladderId: 'lad_a', status: 'started', requestId: 'r-9' })]);
+    expect(await rp.cancelPlannedRefreshes(s2.id, { ladderId: 'lad_b', reason: 'look_after_off' })).toHaveLength(1);
+    expect(await rp.cancelPlannedRefreshes(s2.id, { reason: 'rank_protect_off' })).toHaveLength(1);
+    const rows = await db.select().from(schema.rankRefreshes).where(eq(schema.rankRefreshes.siteId, s2.id));
+    expect(rows.map((r) => `${r.stateKey}:${r.status}:${r.reason}`).sort()).toEqual(['crm|2784:cancelled:look_after_off', 'erp|2784:cancelled:rank_protect_off', 'hr|2784:started:']);
+    // a cancelled claim does not lock the fall: a new refresh of it can be claimed
+    await db.insert(schema.rankRefreshes).values(c2({ status: 'starting', by: 'user-1' }));
+  });
+});

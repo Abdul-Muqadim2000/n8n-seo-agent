@@ -19,11 +19,12 @@ import {
   cardPromiseText,
   fallTitleOf,
   headStateOf,
-  holdReasonText,
+  holdLineOf,
   howWeKnowLines,
   lookAfterErrorText,
   lookAfterLastText,
   lookAfterOffer,
+  lookAfterThinText,
   lookAfterWhatText,
   lookAfterWhyText,
   orderedChoices,
@@ -35,6 +36,7 @@ import {
   rankNeedsFix,
   rankProtectVisible,
   rankSeenText,
+  refreshSuggestedText,
   refreshWaitText,
   remindRange,
   WAITING_CHIP,
@@ -84,7 +86,8 @@ export function RankChips({ view, className }: { view: RankStateView; className?
 /** "How we know": the one-line basis, then Google's own figures, where it ranked before and our latest check. */
 export function HowWeKnow({ view, defaultOpen = false }: { view: RankStateView; defaultOpen?: boolean }) {
   const lines = howWeKnowLines(view, fmtDate);
-  const hold = holdReasonText(view.holdReason);
+  // REVIEW_VERIFY M-2: a confirmed fall never reads "too rarely to confirm" or "not a fall" here
+  const hold = holdLineOf(view);
   return (
     <Collapsible label="How we know" openLabel="Hide how we know" defaultOpen={defaultOpen} icon={<Info className="size-3.5" aria-hidden />}>
       <div className="space-y-2 pt-2 text-[13px] leading-snug text-ink-2">
@@ -183,6 +186,7 @@ export function RankDecisionCard({ view, refreshCredits, lookAfterOn = false, on
   const seen = rankSeenText(view, fmtDate);
   const wait = refreshWaitText(view.refreshWait, fmtDate);
   const busy = decide.isPending || replan.isPending;
+  const suggestRefresh = refreshSuggestedText(view);
 
   const submit = () => {
     if (!pick) return;
@@ -236,7 +240,7 @@ export function RankDecisionCard({ view, refreshCredits, lookAfterOn = false, on
             The refresh started on {fmtDate(view.refreshFailed.at)} did not finish, so your page was not rewritten. You can choose again.
           </p>
         )}
-        <p className="text-[13px] leading-snug text-ink-2">{cardPromiseText(lookAfterOn)}</p>
+        <p className="text-[13px] leading-snug text-ink-2">{cardPromiseText(lookAfterOn, !!view.googleThin)}</p>
         {seen && (
           <p className="text-[13px] leading-snug text-ink-2">
             <span className="font-medium text-ink">What we see: </span>
@@ -245,6 +249,8 @@ export function RankDecisionCard({ view, refreshCredits, lookAfterOn = false, on
         )}
       </div>
       <HowWeKnow view={view} />
+      {/* REVIEW_SEO M5: when the suggestion is a refresh, say plainly that it rewrites the page and that its copy can be downloaded */}
+      {suggestRefresh && <p className="text-[13px] leading-snug text-ink-2">{suggestRefresh}</p>}
       {rankNeedsFix(view) && <FixFirst view={view} />}
       {choices.length > 0 &&
         (member ? (
@@ -388,6 +394,8 @@ export function LookAfterControl({ ladderId, head, entry, canEdit }: { ladderId:
   // the server's own verdict first (it knows the kill switch, the update and settle periods, the page gate), else the engine's flag
   const now = fell ? (entry?.now && entry.now !== 'off' ? lookAfterWhyText(entry.now) : '') || lookAfterWhyText(head!.lookAfterWhy) : '';
   const last = lookAfterLastText(entry?.last ?? null, fmtDate);
+  // REVIEW_SEO M8: a main keyword Google shows too rarely: Look after never acts on it by itself, and the panel says so
+  const thin = entry?.planned ? '' : lookAfterThinText(head);
   const send = (on: boolean, c: number) => {
     setError('');
     save.mutate(
@@ -412,6 +420,7 @@ export function LookAfterControl({ ladderId, head, entry, canEdit }: { ladderId:
             )}
           </p>
           <p className="mt-0.5 text-[13px] leading-snug text-ink-3">{offer.kind === 'switch' ? lookAfterWhatText(cap) : offer.text}</p>
+          {offer.kind === 'switch' && thin && <p className="mt-1 text-[13px] leading-snug text-warning-text">{thin}</p>}
         </div>
         {offer.kind === 'switch' && canEdit && <Switch checked={offer.on} disabled={save.isPending} onCheckedChange={(v) => send(v, cap)} label="Look after this ladder" />}
       </div>
@@ -421,7 +430,7 @@ export function LookAfterControl({ ladderId, head, entry, canEdit }: { ladderId:
           {offer.on && entry?.planned ? (
             <p className="text-[13px] leading-snug text-ink-2">Right now: {plannedRefreshText(entry.planned, fmtDate)} See the search below.</p>
           ) : (
-            offer.on && now && <p className="text-[13px] leading-snug text-ink-2">Right now: {now}</p>
+            offer.on && now && !thin && <p className="text-[13px] leading-snug text-ink-2">Right now: {now}</p>
           )}
           {last && <p className="text-[13px] leading-snug text-ink-3">{last}</p>}
           {canEdit ? (
@@ -507,13 +516,15 @@ export function LadderRankProtection({ ladderId, head, states }: { ladderId: str
   const headView = headStateOf(views, ladderId, head);
   const entry = q.data?.lookAfter.find((e) => e.ladderId === ladderId) ?? null;
   const lookAfterOn = !!entry?.on;
+  // REVIEW_SEO M8: Look after on a main keyword Google shows too rarely does nothing by itself: the panel does not say it may
+  const lookAfterActs = lookAfterOn && (!!entry?.planned || !headView?.googleThin);
   return (
     <section id="rank-protection" aria-label="Rankings of this ladder">
       <Panel
         icon={<ShieldCheck />}
         title="How this ladder's rankings hold"
         description={
-          lookAfterOn
+          lookAfterActs
             ? 'Each search that ranked, whether it holds, and what happens when one falls. Look after may plan a refresh of the main page; it shows here 2 days before it starts, and you can skip it.'
             : 'Each search that ranked, whether it holds, and what happens when one falls. Nothing on a page that ranked is rewritten until you choose.'
         }

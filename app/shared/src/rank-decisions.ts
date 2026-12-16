@@ -248,7 +248,33 @@ export function rankHowWeKnow(row: Row): string {
   const g = pos(row.g_position);
   if (!thin && g)
     return `${checks} and Google's own figures agree (about #${g} in Search Console over the last 2 weeks${N(row.g_impressions) != null ? `, ${Math.round(N(row.g_impressions)!)} impressions` : ''}).`;
+  // RP fix-app3 (REVIEW_VERIFY M-2): a fall that is confirmed (slipping / lost) never reads as "not confirmed": our checks confirmed it, and
+  // Google's own figures are too few to add to that
+  if (isRankFell(row.state))
+    return `${clean > 0 ? `Confirmed by ${clean} of our checks` : 'Confirmed by our checks'}; Google shows this search too rarely for its own figures to add to that.`;
   return `${clean > 0 ? `Seen in ${clean} of our checks` : 'Seen in our checks'}; Google has too few searches for this to confirm.`;
+}
+
+/**
+ * RP fix-app3 (REVIEW_SEO M8): Google shows this search too rarely in its market for Look after to act on it by itself (the kit's
+ * RST.lookAfterMay needs Google's figure not thin). The engine's own reason `google_thin` (on the state, or on its refresh choice) first; until
+ * the engine says so for every earned search, the state's Google figure: basis_json.g_thin, else fewer than 4 impressions or 3 days in the
+ * last 2 weeks (the kit's CONFIG.thin).
+ */
+export function rankGoogleThin(row: Row): boolean {
+  let basis: Row = {};
+  try {
+    basis = S(row.basis_json) ? ((JSON.parse(S(row.basis_json)) as Row) ?? {}) : {};
+  } catch {
+    basis = {};
+  }
+  const refresh = choiceList(row).find((c) => idOf(c) === 'refresh');
+  if ([S(row.look_after_why), S(basis.look_after_why), S(refresh?.look_after_why)].includes('google_thin')) return true;
+  const flag = basis.g_thin;
+  if (flag === true || flag === 'true') return true;
+  if (flag === false || flag === 'false') return false;
+  const imp = N(row.g_impressions);
+  return imp == null || imp < 4 || (N(row.g_days) ?? 0) < 3;
 }
 
 /** The card's title: `"<keyword>" fell from about #B to about #N`, or no longer found (never "gone": we cannot prove absence). */
@@ -263,6 +289,8 @@ export function rankFallTitle(row: Row): string {
 const NOTHING_REWRITTEN = 'Nothing on your page is rewritten until you choose what to do.';
 /** on a ladder with Look after on, the card says what Look after may do instead (SEO review M9) */
 const LOOK_AFTER_MAY = 'Look after is on for this ladder: it may plan a refresh of this page, shown 2 days before it starts so you can skip it.';
+/** RP fix-app3 (REVIEW_SEO M8): Look after is on, but Google shows this search too rarely for it to act by itself */
+const LOOK_AFTER_THIN = 'Look after is on for this ladder, but Google shows this search too rarely for it to refresh the page by itself, so nothing on your page is rewritten until you choose what to do.';
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 /** The Needs-you item of one card (kind `rank_fall`). `more`: cards waiting behind the weekly cap (said on the last card). */
@@ -293,7 +321,7 @@ export function rankFallItem(g: RankFallGroup, more = 0, lookAfterLadders?: Read
     kind: 'rank_fall',
     severity: 'warning',
     title: rankFallTitle(g.row),
-    detail: `${rankHowWeKnow(g.row)} ${lid && lookAfterLadders?.has(lid) ? LOOK_AFTER_MAY : NOTHING_REWRITTEN}${tail}`,
+    detail: `${rankHowWeKnow(g.row)} ${lid && lookAfterLadders?.has(lid) ? (rankGoogleThin(g.row) ? LOOK_AFTER_THIN : LOOK_AFTER_MAY) : NOTHING_REWRITTEN}${tail}`,
     action: lid ? { label: 'Choose what to do', page: `pipeline/ladders/${lid}`, ladderId: lid } : { label: 'Choose what to do', page: 'rankings' },
     ...(lid ? { ladderId: lid } : {}),
   };
@@ -627,6 +655,9 @@ export interface RankStateView {
   planned: { id: string; dueAt: string } | null;
   /** the stored copy of the page taken before the refresh of this fall (download: GET .../rank/page-versions/:id), when one was kept */
   snapshot: { id: string; at: string } | null;
+  /** RP fix-app3 (REVIEW_SEO M8): Google shows this search too rarely in its market for Look after to act on it by itself (rankGoogleThin);
+   *  absent from an older server */
+  googleThin?: boolean;
   updatedAt: string;
 }
 
@@ -722,6 +753,7 @@ export function rankStateView(row: Row, decisions: readonly Row[], now = Date.no
     refreshFailed: failed && !d ? failed : failed && d && S(d.at) <= failed.at ? failed : null,
     planned: ctx.planned?.get(dkey) ?? null,
     snapshot: d && S(d.choice).toLowerCase() === 'refresh' && S(d.request_id) ? (ctx.snapshots?.get(S(d.request_id)) ?? null) : null,
+    googleThin: rankGoogleThin(row),
     updatedAt: S(row.updated_at),
   };
 }
