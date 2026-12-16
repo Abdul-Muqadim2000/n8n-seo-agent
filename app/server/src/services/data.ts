@@ -2108,7 +2108,7 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
   // R3-P4 (contract 12): the weekly scorecard, last 8 weeks (a failed read: no strip, never zeros)
   const scoreRows = await siteRows<BacklinkScorecardRow>('backlinkScorecard', d, { sortBy: 'week:desc', max: 20 }).catch(() => [] as BacklinkScorecardRow[]);
   // B3 (launch gaps 2026-12-16): the competitors' linking sites (a failed read: no section, never an empty picture)
-  const compRows = await siteRows<CompetitorLinkRow>('competitorLinks', d, { max: 3000 }).catch(() => null);
+  const compRows = await siteRows<CompetitorLinkRow>('competitorLinks', d, { sortBy: 'read_at:desc', max: 3000 }).catch(() => null);   // launch-gaps review L5: newest first, so a capped read cuts the oldest rows, never this week's finds
   // CR17-F: a prospect retired with its AI question is kept for the record, never offered
   const prospects = prospectsAll.filter((p) => !isRetiredProspect(p));
   const blCtx = competitorSiteOf(site, Array.isArray(blMons) ? blMons[0] : undefined, kiComps);

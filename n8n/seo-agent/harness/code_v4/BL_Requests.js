@@ -42,16 +42,19 @@ const CPL = (() => {
   function requests(p) {
     if (!p || p.nothing_to_do || p.free_only) return [];
     const comps = competitorsOf(p);
-    if (p.mode === 'full') return comps.slice(0, MONTHLY_MAX).map(c => ({ kind: 'comp_links', competitor: c, body: monthlyBody(c) }));
-    if (!p.since) return [];
-    return comps.slice(0, WATCH_MAX).map(c => ({ kind: 'comp_watch', competitor: c, body: watchBody(c, p.since) }));
+    // LG-FX M2 (review 2026-12-16): the full run sends the weekly watch too. The monthly list is the strongest 100 of all time, so a new
+    // rank-180 site from the days before the full run was never read (and the next light week starts at the full run): one week in four had
+    // no watch. Rows read by both calls are kept once (build), so only the watch requests are added (at most WATCH_MAX x $0.024 + rows).
+    const watch = p.since ? comps.slice(0, WATCH_MAX).map(c => ({ kind: 'comp_watch', competitor: c, body: watchBody(c, p.since) })) : [];
+    if (p.mode === 'full') return [...comps.slice(0, MONTHLY_MAX).map(c => ({ kind: 'comp_links', competitor: c, body: monthlyBody(c) })), ...watch];
+    return watch;
   }
   // the most a month can cost for n competitors (every row limit filled): the full run, one light week, the month
   function monthCost(n) {
     const k = Math.max(0, Number(n) || 0);
     const full = Math.min(k, MONTHLY_MAX) * (PRICE.request + MONTHLY_LIMIT * PRICE.row);
     const week = Math.min(k, WATCH_MAX) * (PRICE.request + WATCH_LIMIT * PRICE.row);
-    return { full: r4(full), light_week: r4(week), month: r4(full + LIGHT_WEEKS * week) };
+    return { full: r4(full + week), light_week: r4(week), month: r4(full + week + LIGHT_WEEKS * week) };   // LG-FX M2: the full run's own watch included
   }
   // ---- dates: DataForSEO writes "2026-11-18 10:56:46 +00:00" ----
   const ms = (t) => { const s = String(t || '').trim(); if (!s) return NaN; const iso = s.replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}(?::\d{2})?)\s*\+00:?00$/, '$1T$2Z'); return Date.parse(iso); };
@@ -83,17 +86,30 @@ const CPL = (() => {
     return { method: 'other', why: 'the page details do not show how it was won' };
   }
   const relOf = (x) => { const a = (Array.isArray(x.attributes) ? x.attributes : []).map(low); return a.includes('sponsored') ? 'sponsored' : a.includes('ugc') ? 'ugc' : x.dofollow === false ? 'nofollow' : 'follow'; };
+  // LG-FX (live 2026-12-16: cleartax.com's watch returned cleartax.in and clear.in): the competitor's own brand on another address. The same name
+  // before the ending (cleartax.in / cleartax.com) is the same brand; a shorter or longer form of the name (clear / cleartax, 5+ letters)
+  // only when the link sits in that site's header, footer or navigation (a site-wide link between sister sites), never by the name alone
+  const nameOf = (d) => { const r = LK.regDomain(normD(d)); return r.split('.')[0] || ''; };
+  const sameBrand = (d, c, x) => { const a = nameOf(d), b = nameOf(c); if (!a || !b || a.length < 4 || b.length < 4) return false;
+    const nav = ['header', 'footer', 'nav', 'navigation'].includes(low(x && x.semantic_location));
+    if (a === b) return a.length >= 6 || nav;   // a short common word (clear.ae / clear.com) is another company unless the link is site-wide
+    const [sh, lo] = a.length < b.length ? [a, b] : [b, a];
+    return sh.length >= 5 && lo.startsWith(sh) && nav; };
   // a linking site that is no prospect and no lesson (ours, the competitor's own, infrastructure, automatic reports, gambling, wires, spam)
   function junk(x, ctx) {
     const d = LK.refKey(normD(x.domain_from || LK.hostOf(x.url_from)));
     if (!d || !DOMAIN.test(d)) return 'no linking site';
     if (LK.sameSite(d, ctx.domain)) return 'your own site';
     if ((ctx.competitors || []).some(c => LK.sameSite(d, c))) return 'a competitor\'s own site';
+    if ((ctx.competitors || []).some(c => sameBrand(d, c, x))) return 'a competitor\'s own site (the same brand on another address)';   // LG-FX: cleartax.in / clear.in for cleartax.com
     if (['search', 'ai', 'mail', 'tool'].includes(LK.domainKind(d))) return 'not a website page';
     if (LK.isInfra(d)) return 'a hosting or link-shortener page';
     if (LK.isScraper(d) || LK.isAutoReport(d, { sources: ['dfs'] })) return 'an automatic report page';
     if (LK.isGambling(d)) return 'a gambling site';
     if (LK.isWire(d)) return 'a press-release wire';
+    const dump = LK.linkDump(d, x.url_from, String(x.anchor || '') + ' ' + String(x.page_from_title || '')); if (dump) return dump;   // LG-FX M1: the link kit's one link-dump rule (spam 0-25 passed the cap live)
+    if (LK.isSearchPage(x.url_from)) return 'a search-results page';   // askai.glarity.app/search/..., an image search
+    if (LK.jobPage(x.url_from || d, x.page_from_title)) return 'a job listing (not a site to pitch)';   // bossjob.my, jobspipe.dev/hiring, prupro.com/internships
     if (Number(x.backlink_spam_score) >= SPAM_MAX) return 'spam score ' + Number(x.backlink_spam_score);
     if (LK.SPAM_RE.test(String(x.anchor || '') + ' ' + String(x.page_from_title || ''))) return 'link-selling words';
     if (ctx.junk && ctx.junk.has(d)) return 'a link farm or scraper in your own link data';
@@ -114,8 +130,11 @@ const CPL = (() => {
     const linking = o.linking || new Set();
     const usOf = (d) => linking.has(d) || linking.has(LK.regDomain(d) || d);
     const rows = []; const read = []; const dropped = {}; const isFresh = new Set();
-    for (const g of o.reads || []) {
-      const c = normD(g.competitor); const mine = new Set(); let kept = 0;
+    // LG-FX M2: a full run reads a competitor twice (the monthly list and the watch): the monthly list first, one row per competitor x site
+    const seen = new Map(); const mineOf = (c) => { if (!seen.has(c)) seen.set(c, new Set()); return seen.get(c); };
+    const ordered = [...(o.reads || [])].sort((a, b) => (a.kind === 'comp_links' ? 0 : 1) - (b.kind === 'comp_links' ? 0 : 1));
+    for (const g of ordered) {
+      const c = normD(g.competitor); const mine = mineOf(c); let kept = 0;
       for (const x of (g.ok ? g.items || [] : [])) {
         const why = junk(x, ctx); if (why) { dropped[why] = (dropped[why] || 0) + 1; continue; }
         const d = LK.refKey(normD(x.domain_from || LK.hostOf(x.url_from))); if (mine.has(d)) continue; mine.add(d);

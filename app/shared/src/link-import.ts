@@ -67,6 +67,14 @@ export const IMPORT_FRESH_DAYS = 30;
 const TOOL_NAME: Record<string, string> = { ahrefs: 'Ahrefs', semrush: 'Semrush', moz: 'Moz', majestic: 'Majestic', csv: 'Backlink file', gsc: 'Search Console' };
 /** uploads of one tool share a slot; the three Search Console reports are one tool */
 export const importGroup = (source: string): string => (String(source || '').startsWith('gsc') ? 'gsc' : String(source || 'csv'));
+/**
+ * launch-gaps review L2: before the per-tool slots (B1, 2026-12-16) EVERY upload was stored as `csv` and the next upload replaced it. An upload
+ * of a named tool now also removes `csv` rows imported before this date (they were that one shared slot), and a `csv` slot older than a
+ * named tool's newest upload is never a "fresh export" reminder (no upload of a named tool could ever clear it).
+ */
+export const LEGACY_CSV_BEFORE = '2026-12-16T00:00:00.000Z';
+/** a named tool's upload (Ahrefs, Semrush, Moz, Majestic): not the generic file, not Search Console */
+export const isNamedToolSource = (source: string): boolean => !['csv', 'gsc'].includes(importGroup(source));
 /** "Ahrefs", "Search Console", "Backlink file" (older uploads stored as `csv`) */
 export const importToolName = (source: string): string => TOOL_NAME[importGroup(source)] ?? 'Backlink file';
 
@@ -450,7 +458,9 @@ export function staleImports(imports: readonly { source: string; importedAt: str
     const g = importGroup(i.source);
     if (String(i.importedAt || '') > (latest.get(g) ?? '')) latest.set(g, String(i.importedAt));
   }
+  const newestNamed = [...latest].filter(([g]) => isNamedToolSource(g)).reduce((m, [, at]) => (at > m ? at : m), '');
   return [...latest]
+    .filter(([group, importedAt]) => !(group === 'csv' && newestNamed && importedAt < newestNamed))   // L2: an old shared slot a named tool's upload replaced
     .map(([group, importedAt]) => ({ group, name: importToolName(group), importedAt, days: Math.floor((now - Date.parse(importedAt)) / 864e5) }))
     .filter((x) => Number.isFinite(x.days) && x.days > IMPORT_FRESH_DAYS)
     .sort((a, b) => b.days - a.days);

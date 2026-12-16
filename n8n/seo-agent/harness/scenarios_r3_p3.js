@@ -159,7 +159,7 @@ module.exports = async (ctx) => {
   await guard('R3P3-5 wiring', async () => {
     const SN = 'R3P3-5 wiring: the Backlink Monitor computes, the cache row is upserted by key, main reads it before Publish Check; BLI never in main'; begin(SN); const check = mkCheck(SN);
     const B = wf('SEO_Agent_Backlink_Monitor.json'); const by = Object.fromEntries(B.nodes.map(n => [n.name, n]));
-    check('Source Alert Rows -> (alert saved or not) -> Comp Links (B3) -> (rows saved or not) -> Home Requests (BL) ... -> BL Internal Links -> Any BL Pages? -> Save BL Pages (Cache) -> BL Snapshot Rows', next(B, 'Any Source Alerts?', 1).includes('Comp Links') && next(B, 'Save Source Alert').includes('Comp Links') && next(B, 'Any Comp Links?', 1).includes('Home Requests (BL)') && next(B, 'Save Competitor Links').includes('Home Requests (BL)')
+    check('Source Alert Rows -> (alert saved or not) -> Comp Links (B3) -> (rows saved or not) -> Home Requests (BL) ... -> BL Internal Links -> Any BL Pages? -> Save BL Pages (Cache) -> BL Snapshot Rows', next(B, 'Any Source Alerts?', 1).includes('Comp Links') && next(B, 'Save Source Alert').includes('Comp Links') && next(B, 'Any Comp Links?', 1).includes('Home Requests (BL)') && next(B, 'Save Competitor Links').includes('Prune Competitor Links') && next(B, 'Prune Competitor Links').includes('Home Requests (BL)')
       && next(B, 'BL Internal Links').includes('Any BL Pages?') && next(B, 'Any BL Pages?', 0).includes('Save BL Pages (Cache)') && next(B, 'Any BL Pages?', 1).includes('BL Snapshot Rows') && next(B, 'Save BL Pages (Cache)').includes('BL Snapshot Rows'), J({ a: next(B, 'Any Source Alerts?', 1), b: next(B, 'BL Internal Links') }));
     const sv = by['Save BL Pages (Cache)'] || {}; const pr = sv.parameters || {};
     check('Save BL Pages (Cache): upsert into seo_cache by key, never stops the run', pr.operation === 'upsert' && (pr.dataTableId || {}).value === 'seo_cache' && J(pr.filters).includes('"keyName":"key"') && sv.onError === 'continueRegularOutput', J({ op: pr.operation, t: (pr.dataTableId || {}).value, e: sv.onError }));
@@ -171,8 +171,11 @@ module.exports = async (ctx) => {
       && ((mby['Load BL Pages (Published)'] || {}).parameters || {}).dataTableId.value === 'seo_cache' && /bl_pages:site_/.test(J(mby['Load BL Pages (Published)'].parameters.filters)) && mby['Load BL Pages (Published)'].alwaysOutputData === true, '');
     check('the BLI kit never reaches the main workflow', !M.nodes.some(n => ((n.parameters || {}).jsCode || '').includes('const BLI = (() => {')), '');
     const sz = fs.statSync(path.join(WF, 'SEO_Agent_v4.json')).size;
-    console.log('   main workflow bytes ->', sz, '(round-3 base 15,246,560; P3 may add 30 KB)');
-    check('main grows by at most 30 KB over the round-3 base and stays under the 15,500,000 guard', sz <= 15246560 + 30000 && sz < 15500000, String(sz));
+    // LG-FX (launch-gaps review M1, 2026-12-16): the link kit's one link-dump / job-page rule is inlined into the 17 main nodes that carry the kit
+    // (R2M-1 requires the same kit everywhere): +40 KB, measured. The ratchet moves by 45 KB for it; the 15,500,000 guard and R2M-1's 150 KB
+    // headroom are unchanged.
+    console.log('   main workflow bytes ->', sz, '(round-3 base 15,246,560; P3 may add 30 KB; LG-FX link-dump rule 45 KB)');
+    check('main grows by at most 30 KB (P3) + 45 KB (LG-FX link-dump rule) over the round-3 base and stays under the 15,500,000 guard', sz <= 15246560 + 30000 + 45000 && sz < 15500000, String(sz));
   });
 
   // ---------------- R3P3-6: the home page as a source ----------------

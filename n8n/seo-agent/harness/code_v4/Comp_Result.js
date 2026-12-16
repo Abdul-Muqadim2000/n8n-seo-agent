@@ -2662,11 +2662,14 @@ const KIW = (() => {
   // LG-E1 (2026-12-16): one rule for "this homepage answer was read": no error, no 4xx / 5xx, no redirect we did not follow, 200+ characters
   // of text and not a bot check's page. The page reader's own lines (Title / URL Source / Markdown Content, link targets) are not the page's
   // words. -> { ok, txt, why, code }
-  const WALL = /target url returned error [45]\d\d|just a moment|attention required|verify you are (a )?human|checking your browser|enable javascript and cookies|access denied|captcha|ddos protection/i;
+  // launch-gaps review L3: bare "captcha" / "access denied" anywhere refused a short real homepage ("This site is protected by reCAPTCHA" on a
+  // contact form): only a challenge page's own signatures count, and "Access denied" only as the page's title / first words
+  const WALL = /target url returned error [45]\d\d|just a moment|attention required|verify you are (a )?human|checking your browser|enable javascript and cookies|ddos protection|cf-chl|challenge-platform|(complete|solve|pass) the (captcha|security check)|requir(es|ing) captcha|captcha (verification|challenge|required)|press (and|&) hold/i;
+  const WALL_START = /^\W{0,5}(error\W{0,3})?(403\W{0,5}(forbidden\W{0,5})?)?access denied\b/i;
   const homeRead = (a) => { const x = a || {}; const code = N(x.statusCode);
     const raw = S(x.body != null ? x.body : x.data).replace(/^(URL Source|Published Time|Markdown Content|Warning):.*$/gim, (l) => (/^Warning:.*returned error/i.test(l) ? l : ' ')).replace(/^Title:\s*/im, '').replace(/\]\([^)\s]*\)/g, '] ');
     const txt = htmlText(raw, CAPS.home_bytes); const err = x.error ? S(x.error.message || x.error).slice(0, 80) : '';
-    const why = x.error ? 'no answer' + (err ? ' (' + err + ')' : '') : (code && code >= 400) ? 'HTTP ' + code : (code && code >= 300) ? 'a redirect we could not follow' : (WALL.test(txt.slice(0, 3000)) && txt.length < 3000) || /target url returned error [45]\d\d/i.test(txt.slice(0, 600)) ? 'a bot check or an error page'
+    const why = x.error ? 'no answer' + (err ? ' (' + err + ')' : '') : (code && code >= 400) ? 'HTTP ' + code : (code && code >= 300) ? 'a redirect we could not follow' : ((WALL.test(txt.slice(0, 3000)) || WALL_START.test(txt.slice(0, 200))) && txt.length < 3000) || /target url returned error [45]\d\d/i.test(txt.slice(0, 600)) ? 'a bot check or an error page'
       : txt.length < 200 ? 'no readable text (built by JavaScript, or empty)' : '';
     return { ok: !why, txt: why ? '' : txt, why, code }; };
   const SEARCH = /(^|\.)(google|bing|duckduckgo|yahoo|yandex|baidu|ecosia)\.[a-z.]{2,6}$/;
@@ -3087,7 +3090,7 @@ for (const sc of scoredRows) {
     scored: !!sc.scored, score: sc.score, score_low: sc.score_low, score_high: sc.score_high, serp_share: sc.serp_share, topic_sim: sc.topic_sim, geo_match: sc.geo_match, ai_share: sc.ai_share,
     size_tag: sc.size_tag, seeds_seen: sc.seeds_seen, seeds_total: sc.seeds_total, reasons_json: reasonsOf(c, sc), evidence_json: sc.evidence || [],
     declared, status, status_by, first_seen: (st && st.first_seen) || now, last_seen: now, misses: 0,
-    profile_json: status === 'chosen' ? profile(d) : null, run_id: p.run_id, updated_at: now, _needs_review: !!(c.cls && c.cls.needs_review) });
+    profile_json: status === 'chosen' ? (profile(d) || (st && st.profile_json) || null) : null,   /* launch-gaps review L4: a chosen competitor seen this run but not bought keeps its stored profile, as a kept row does */ run_id: p.run_id, updated_at: now, _needs_review: !!(c.cls && c.cls.needs_review) });
   seen.add(d);
 }
 // stored rows this run did not see: a miss each (only when this run read results pages at all), out after two, the client's own never

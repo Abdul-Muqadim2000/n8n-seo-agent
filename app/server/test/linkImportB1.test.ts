@@ -23,7 +23,7 @@ vi.mock('../src/lib/mailer', async (orig) => ({ ...(await orig<typeof import('..
 vi.mock('../src/n8n/client', async (orig) => {
   const real = await orig<typeof import('../src/n8n/client')>();
   type F = { columnName: string; condition: string; value: unknown };
-  const match = (r: Record<string, unknown>, fs: F[] = []) => fs.every((f) => String(r[f.columnName] ?? '') === String(f.value ?? ''));
+  const match = (r: Record<string, unknown>, fs: F[] = []) => fs.every((f) => (f.condition === 'lt' ? String(r[f.columnName] ?? '') < String(f.value ?? '') : String(r[f.columnName] ?? '') === String(f.value ?? '')));
   const tbl = (n: string) => (t.tables[n] ??= []);
   return {
     ...real,
@@ -129,6 +129,19 @@ describe('POST .../backlinks/import (launch gaps B1)', () => {
     expect(r.status).toBe(200);
     expect(t.tables.linkImports!.filter((x) => x.source === 'ahrefs').map((x) => x.ref_domain)).toEqual(['news.example.net']);
     expect(t.tables.linkImports!.filter((x) => x.source === 'semrush')).toHaveLength(1);
+  });
+});
+
+describe('the shared slot of before the per-tool slots (launch-gaps review L2)', () => {
+  it('an upload of a named tool also removes the `csv` rows stored before the per-tool slots; a later generic file stays', async () => {
+    t.columns = new Set(['dr', 'rel']);
+    const sid = n8nSiteId(DOMAIN);
+    t.tables.linkImports = (t.tables.linkImports ?? []).filter((x) => x.source !== 'csv');
+    t.tables.linkImports.push({ site_id: sid, domain: DOMAIN, source: 'csv', ref_domain: 'legacy.example.org', imported_at: '2026-11-01T10:00:00.000Z' },
+      { site_id: sid, domain: DOMAIN, source: 'csv', ref_domain: 'generic.example.org', imported_at: '2026-12-16T09:00:00.000Z' });
+    const csv = `Referring page URL\tDomain rating\tUR\tTarget URL\tAnchor\nhttps://fresh.example.net/p\t50\t9\thttps://${DOMAIN}/\tL2\n`;
+    expect((await c.post(url(), { csv })).status).toBe(200);
+    expect(t.tables.linkImports!.filter((x) => x.source === 'csv').map((x) => x.ref_domain)).toEqual(['generic.example.org']);
   });
 });
 

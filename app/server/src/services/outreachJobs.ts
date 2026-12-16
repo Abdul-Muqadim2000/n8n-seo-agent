@@ -3,7 +3,7 @@ import { addWorkingDays, autoSendHold, consentGate, editedByPerson, hasSenderSlo
 import { db, schema } from '../db';
 import type { MailboxRow, OutreachSequenceRow, SiteRow } from '../db/schema';
 import { replyRead, siteRows, upsertRow } from '../n8n/client';
-import { approve, isSuppressed, linkSettingsOf, pitchedKeys, sentCounts, setProspectStatus, suppress } from './linkBuilder';
+import { approve, isSuppressed, linkSettingsOf, pitchedKeys, sentCounts, setProspectStatus, suppress, unconfirmedRecently } from './linkBuilder';
 import { compose, connOf, imapClient, mailAuthGate, mxCheck, parseIncoming, rawMessage, savesSentCopy, smtpTransport, stripQuoted, type Incoming } from './mail';
 import { inboxViaApi, isOauthMailbox, mailOauthEnabled, sendRawViaApi } from './mailOauth';
 import { replyReadBody } from './replyFacts';
@@ -310,6 +310,7 @@ export async function autoApproveTick(log: Log): Promise<number> {
         // review of round 3 (R3-1): only the allow-listed types go out by themselves (never a journalist answer, a links-to-competitors site,
         // a mention, a lost link, a data report or free tool pitch), and never a pitch a person asked for with "Make a pitch"
         if (autoSendHold(r, pitched)) continue;
+        if (unconfirmedRecently(r)) continue;   // launch-gaps review M3: its dead link could not be confirmed in the last 24 hours: not re-read every 10 minutes
         if (String(r.status) !== 'drafted' && !onlySenderHeld(String(r.fit_reason ?? ''))) continue;
         if (editedByPerson(String(r.fit_reason ?? ''))) continue;   // FX-A (review R-6): a pitch a person edited goes out when that person presses Approve, never by itself   // L2: a draft the gate held ("needs_edit") waits for a person, never for the automatic mode (the missing name alone aside: BL-A)
         const to = String(r.contact_email || ''); if (!to || consentGate(String(r.country), to).needed || (await isSuppressed(site.orgId, to))) continue;

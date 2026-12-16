@@ -9,6 +9,8 @@ import {
   aiPromptDeleteSchema,
   createSiteSchema,
   LINK_IMPORT_COLUMNS,
+  LEGACY_CSV_BEFORE,
+  isNamedToolSource,
   linkImportSchema,
   siteAdminMonitorsBody,
   aiRankBody,
@@ -548,6 +550,13 @@ export async function siteRoutes(app: FastifyInstance) {
       { columnName: 'site_id', condition: 'eq', value: siteId },
       { columnName: 'source', condition: 'eq', value: parsed.source },
     ]);
+    // launch-gaps review L2: the shared slot of before the per-tool slots (every tool's upload was `csv`) is what this upload replaces too
+    if (isNamedToolSource(parsed.source))
+      await deleteRows('linkImports', [
+        { columnName: 'site_id', condition: 'eq', value: siteId },
+        { columnName: 'source', condition: 'eq', value: 'csv' },
+        { columnName: 'imported_at', condition: 'lt', value: LEGACY_CSV_BEFORE },
+      ]);
     for (let i = 0; i < parsed.rows.length; i += 500)
       await insertRows(
         'linkImports',
