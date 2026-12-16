@@ -91,7 +91,50 @@ Each package was built in its own worktree, reviewed independently, fixed, and m
 - Guest article agent (pitch topics first).
 
 ## 4. Tests and reviews
-(filled in at the end of the run)
+- **Reviews:** three independent reviews, all findings fixed and merged. Each fix table is in its file.
+  - REVIEW_C1_B45.md: AI crawlers, mentions, directories.
+  - REVIEW_ENGINE.md: 0 High, 3 Medium, 5 Low.
+  - REVIEW_APP.md: 1 High, 6 Medium, 7 Low, plus one bug the fixer found.
+  - The High: report e-mails went out for every report even on the weekly digest. Combined with the new weekly default, every new owner would have got about six e-mails on setup day. Now a report is e-mailed on arrival only when the company chose "As each report arrives".
+  - The fixer's bug: the per-report delivery log write failed after each e-mail had already gone (Postgres 42P10), so "Send it now" errored after sending.
+- **Engine harness:** 22,617 passed, 5 failed on the final branch.
+  - The 5 (S12 level-3 cadence x2, R90 x3) also fail on the starting commit. Their stored results pages from 2026-10-14 are now past the 60-day window: aged test data, not a product defect.
+- **Build:** exit 0, and a rebuild gives the committed files byte for byte. Main workflow 15,305,669 bytes (guard 15.5 MB).
+- **App tests:**
+  - Typecheck clean.
+  - Shared 2,387 / 2,387, server 2,733 passed (50 skipped), web 675 / 675.
+  - One web test only timed out under load; its limit is raised.
+  - Migrations 0030-0032: `drizzle-kit generate` reports no pending change.
+- **Paid checks (LIVE_CHECKS.md, $0.08 in all):**
+  - DataForSEO's combined new-link + spam filter is accepted live.
+  - The monthly and weekly competitor reads on real competitors: costs $0.0276 / $0.0244, as budgeted. Their answers are now a harness fixture that pins the link-dump rule.
+  - Page reader fallback: clutch.co is read, and g2.com's challenge page is refused.
+- **Not run:**
+  - A whole weekly cycle on an isolated copy of production: it needs about 15 GB free and this Mac had under 10 GB with load 40-100 all night. Every new paid call was checked one by one instead. The first real weekly run after deploy is the end-to-end check.
+  - The Cloudflare connector against a real Cloudflare account: no token.
 
 ## 5. Deploy (not done)
-(filled in at the end of the run)
+Order: backup, API, engine, web. Never on a Monday morning (weekly runs).
+**Rank protection:** the rank-protect branch also changes the engine. Whoever deploys second must merge the other into their branch, rebuild, and node-diff production first.
+1. **Merge:** `origin/main` into this branch (it already contains 4214eff6), push, PR into main. Merging main deploys the web on Vercel.
+2. **Backup:** the production database (as in earlier deploys, `pg/<date>/*.dump`) and both env files.
+3. **API:**
+   - Migrations 0030 (log_sources Cloudflare columns), 0031 (organizations.credit_shortfall, first-cycle state) and 0032 (sites.ki_refresh_hold) run at server start. All additive.
+   - Settings:
+     - `KI_AUTO_REFRESH`: default off. Switch it on only after pricing the refresh, about 100 credits a site a month at today's prices.
+     - `MONTHLY_SUMMARY_JOBS`: default on, free.
+     - `MS_OAUTH_CLIENT_ID` / `_SECRET` / `_TENANT`: once the Entra app exists.
+   - The first-cycle check has no switch; it alerts `PLATFORM_ADMIN_EMAILS`.
+4. **Engine:**
+   - `deploy_engine.py` (dry run, node diff against production, then `--apply`). It runs sync_tables, which adds:
+     - the new table `seo_competitor_links`;
+     - `seo_link_imports.dr` / `rel`;
+     - `seo_ai_growth.community_json`.
+   - Changed workflows: main, Backlink Monitor, Keyword Intelligence, AI Growth, Link Builder, Site Admin, and the ones that carry the shared kits (Site Tracker, Rank Tracker, Content Cadence, AI Visibility / Pulse, Keyword Check, Page Finalize, Reply Reader, Link Assets).
+5. **After deploy:**
+   - The next Backlink Monitor run reads competitors' links: about $0.45 a site a month with 5 competitors.
+   - On the light week, check the "new competitor link" alerts.
+   - Re-run Competitors once per site so the fixed homepage reads fill the profiles.
+6. **Customer-facing:**
+   - Changelog 4.29 is in the web build.
+   - Tutorials backlog rows were added (video-skills repo) for the new screens; no filming, per the revamp rule.
