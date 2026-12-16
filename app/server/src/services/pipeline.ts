@@ -615,6 +615,20 @@ export function detectedFeed(detected: DetectedPage[], cards: Pick<LadderCard, '
     .slice(0, 20);
 }
 
+/**
+ * One item of the Pipeline's queue (Coming up's next / later / suggestions) as a client receives it: its credits instead of the dollar
+ * estimate, and none of the cadence mirror's working marks. RANK PROTECTION shadow (G2): `rpWouldBlock` (what the trial would have held)
+ * is the engine's and the platform team's, never the client's (pinned by rankProtectFixApp2.test.ts).
+ */
+export function clientQueueItem<T extends QueueItem & { estUsd?: number; itemKey?: string; auto?: boolean }>(q: T): QueueItem {
+  const { estUsd, ...rest } = q as T & { estUsd?: number; inTopic?: unknown; chosenBy?: unknown; approved?: unknown };
+  delete (rest as Record<string, unknown>).inTopic;
+  delete (rest as Record<string, unknown>).chosenBy;
+  delete (rest as Record<string, unknown>).approved;
+  delete (rest as Record<string, unknown>).rpWouldBlock;
+  return { ...rest, credits: wholeCreditsOfUsd(estUsd ?? 0) };
+}
+
 export async function pipelineData(org: OrgRow, site: SiteRow): Promise<PipelineData> {
   const data = (await pipelineState(org, site)).data;
   // G2: a page waiting to be published says what the CMS already holds, and offers to send it from its report
@@ -1013,14 +1027,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
     cadenceCycles.map((c) => cycleKey(sid, c.date)),
   );
   const week0 = weeks[0];
-  const priced = <T extends QueueItem & { estUsd?: number; itemKey?: string; auto?: boolean }>(q: T): QueueItem => {
-    const { estUsd, ...rest } = q as T & { estUsd?: number; inTopic?: unknown; chosenBy?: unknown; approved?: unknown };
-    delete (rest as Record<string, unknown>).inTopic;
-    delete (rest as Record<string, unknown>).chosenBy;
-    delete (rest as Record<string, unknown>).approved;
-    delete (rest as Record<string, unknown>).rpWouldBlock;   // RANK PROTECTION shadow (G2): the trial mark is the engine's and the platform team's, never the client's
-    return { ...rest, credits: wholeCreditsOfUsd(estUsd ?? 0) };
-  };
+  const priced = clientQueueItem;
   const nextPicks = cadenceOn ? week0.picks.map(priced) : [];
   const queue = {
     next: nextPicks,

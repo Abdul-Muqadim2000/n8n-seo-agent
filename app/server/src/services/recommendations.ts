@@ -84,6 +84,8 @@ import {
   plural,
   rankBoardOf,
   confirmedDropOf,
+  dropBaselineWords,
+  googleFigureOf,
   rankSourcesOf,
   closeToPageOne,
   aiAccuracyCard,
@@ -865,11 +867,14 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   // RANK PROTECTION C1.3 (2026-12-15): a drop is a card only when it is CONFIRMED (two readings in a row past the line of the reading before
   // them, the whole results page not rewritten in between: rank-move.ts confirmedDropOf). Before, one reading of 0 or 5+ places down was a
   // "dropped" card with "Refresh the page" (techand.ai "ms 365 erp", a measurement artefact, 2026-12-14).
-  const dropsConfirmed = x.rankings.keywords.map((k) => ({ k, c: confirmedDropOf(k.history) })).filter(({ c }) => c.drop);
+  // RP fix-app2 (REVIEW_SEO H1): with Search Console's own figure for the search, as the engine's tracker passes it (the rankings' own, else
+  // the website's Search Console rows): when Google holds the page inside the line, it is no drop here either
+  const googleOfKw = (k: (typeof x.rankings.keywords)[number]) => (k.google !== undefined ? k.google : googleFigureOf(x.search.queries, k.keyword));
+  const dropsConfirmed = x.rankings.keywords.map((k) => ({ k, c: confirmedDropOf(k.history, { google: googleOfKw(k) }) })).filter(({ c }) => c.drop);
   for (const { k, c } of dropsConfirmed.slice(0, 3)) {
     if (settleGate(k.url, `refresh the page for "${k.keyword}"`, k.latestPosition) !== 'go') continue;   // CR26: a fall right after a change waits
     const seen = c.latest === 0 ? 'not in the top 50 in the last two checks' : `#${c.previous} and #${c.latest} in the last two checks`;
-    add({ id: `rank:drop:${k.keyword}`, category: 'rankings', priority: 'medium', title: `"${k.keyword}" dropped`, detail: 'Two checks in a row found it lower. Check the ranking page and what moved above it.', evidence: `#${c.baseline} before, then ${seen}`, action: { label: 'Refresh the page', mode: 'keyword', prefill: { keyword: k.keyword, ...(k.url && urlOnHost(k.url, site.domain) ? { existingPageUrl: k.url } : {}) } } });
+    add({ id: `rank:drop:${k.keyword}`, category: 'rankings', priority: 'medium', title: `"${k.keyword}" dropped`, detail: `Two checks in a row found it lower than where it held: ${dropBaselineWords(c)}. Check the ranking page and what moved above it.`, evidence: `#${c.baseline} before, then ${seen}`, action: { label: 'Refresh the page', mode: 'keyword', prefill: { keyword: k.keyword, ...(k.url && urlOnHost(k.url, site.domain) ? { existingPageUrl: k.url } : {}) } } });
   }
 
   // ---------- keyword intelligence (On websites only: kiForRecs is null for Off and Trial) ----------

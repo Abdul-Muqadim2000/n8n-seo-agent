@@ -178,6 +178,7 @@ import {
   rankBoardOf,
   rankSourcesOf,
   overlapAnnotations,
+  googleFigureOf,
   poisonedSnapshot,
   isRedirectUrl,
   trackedSearchTest,
@@ -792,7 +793,7 @@ export function rankSeries(rows: RankHistoryRow[]): { history: RankPoint[]; late
 
 export async function rankingsData(site: SiteRow, org?: OrgRow): Promise<RankingsData> {
   const d = site.domain;
-  const [ladderRows, history, profiles, rkMons, kiComps, planLogs, planPages] = await Promise.all([
+  const [ladderRows, history, profiles, rkMons, kiComps, planLogs, planPages, gscRows] = await Promise.all([
     siteRows<LadderRow>('ladders', d, { max: 1000 }),
     siteRows<RankHistoryRow>('rankHistory', d, { sortBy: 'checked_at:asc', max: 5000 }),
     // B6 (pre-launch run 2026-10-21): the rungs the profile hold keeps from being written say so, as the Pipeline does
@@ -803,7 +804,14 @@ export async function rankingsData(site: SiteRow, org?: OrgRow): Promise<Ranking
     // CR23 (PLAN.md D1): a rung's page plan (improve which page, or a new page), the run's own rule
     siteRows<ContentLogRow>('contentLog', d, { sortBy: 'started_at:desc', max: 1000 }).catch(() => [] as ContentLogRow[]),
     tableRows<SitePageRow>('pages', { filters: [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(d) }], max: 3000 }).catch(() => [] as SitePageRow[]),
+    // RP fix-app2 (REVIEW_SEO H1): Search Console's own figure per search, which the confirmed-drop rule takes as the engine's tracker does
+    // (shared googleFigureOf = RPT.gscOf); a failed read passes none (the rule then reads our checks alone, as before)
+    siteRows<QueryRow>('queryHistory', d, { sortBy: 'period_end:desc', max: 4000 }).catch(() => [] as QueryRow[]),
   ]);
+  const googleOf = (keyword: string) => {
+    const g = googleFigureOf(gscRows, keyword, d);
+    return g ? { google: g } : {};
+  };
   const rkCtx = competitorSiteOf(site, Array.isArray(rkMons) ? rkMons[0] : undefined, kiComps);
   const planSrc = { ladders: ladderRows, logs: planLogs, pages: planPages, market: String(site.country ?? ''), domain: d };
   // TR28-B (tester report 2026-11-28, H6 / M16): each rung's state and counted positions by the Pipeline's own rule (buildLadders); a failure
@@ -860,6 +868,7 @@ export async function rankingsData(site: SiteRow, org?: OrgRow): Promise<Ranking
           // TR28-B: the Pipeline's reading of this page: its state, and its position counted as the ladder card counts it (a check taken
           // before the page went live stays in the chart, marked, and is never its position)
           ...(v ? { state: v.state, ...(v.needsFix ? { needsFix: true } : {}), latestPosition: v.position, previousPosition: v.previousPosition, bestPosition: v.bestPosition, history: v.history } : {}),
+          ...googleOf(s(r.keyword)),
         };
       });
     const first = rs[0];
@@ -904,6 +913,7 @@ export async function rankingsData(site: SiteRow, org?: OrgRow): Promise<Ranking
       bestPosition: series.best,
       lastChecked: series.lastChecked,
       history: series.history,
+      ...googleOf(kw),
     };
   });
   keywords.sort((a, c) => (a.latestPosition || 999) - (c.latestPosition || 999));

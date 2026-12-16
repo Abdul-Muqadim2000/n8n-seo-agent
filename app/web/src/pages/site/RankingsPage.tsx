@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Activity, ArrowDownRight, ArrowRight, ArrowUpDown, ArrowUpRight, BarChart3, Check, Circle, ExternalLink as ExternalIcon, Flag, History, Hourglass, Info, LineChart, ListOrdered, Loader, PenSquare, Plus, Send, TrendingUp, X } from 'lucide-react';
-import { COMPETITOR_ROLE_LABELS, PAGE_TYPE_VALUES, compactNumber, noPositionReason, type Ladder, type LadderRung, type RankMove, type RankPoint, type RankingsData, type SerpReading, type TrackedKeyword } from '@seo/shared';
+import { COMPETITOR_ROLE_LABELS, PAGE_TYPE_VALUES, compactNumber, noPositionReason, type Ladder, type LadderRung, type DropGoogleFigure, type RankMove, type RankPoint, type RankingsData, type SerpReading, type TrackedKeyword } from '@seo/shared';
 import { paths } from '@/lib/paths';
 import { useSiteData } from '@/lib/queries';
 import { useCycleDay } from '@/lib/cycle-day';
@@ -69,6 +69,8 @@ interface Kw {
   thisCycle?: boolean;
   /** RANK PROTECTION C1.3: the board's move (a fall is a move only when two readings confirm it); absent from older servers */
   move?: RankMove;
+  /** RP fix-app2: Search Console's own figure for the search, which the drop rule takes (absent: none) */
+  google?: DropGoogleFigure | null;
 }
 
 /**
@@ -96,6 +98,7 @@ function collect(d: RankingsData): Kw[] {
         lastChecked: b.lastChecked,
         history: r?.history ?? own?.history ?? [],
         serp: r?.serp ?? own?.serp ?? null,
+        google: r?.google ?? own?.google ?? null,
         thisCycle: b.thisCycle,
         move: b.move,
       };
@@ -117,12 +120,13 @@ function collect(d: RankingsData): Kw[] {
         lastChecked: r.lastChecked,
         history: r.history,
         serp: r.serp ?? null,
+        google: r.google ?? null,
       });
   for (const k of d.keywords) {
     const existing = out.get(k.keyword);
     // a keyword in a ladder and in site tracking: keep the more recent check
     if (existing && (existing.lastChecked ?? '') >= (k.lastChecked ?? '')) continue;
-    out.set(k.keyword, { id: `s:${k.keyword}`, keyword: k.keyword, source: 'site', url: k.url, latest: k.latestPosition, prev: k.previousPosition, best: k.bestPosition, lastChecked: k.lastChecked, history: k.history, serp: k.serp ?? null });
+    out.set(k.keyword, { id: `s:${k.keyword}`, keyword: k.keyword, source: 'site', url: k.url, latest: k.latestPosition, prev: k.previousPosition, best: k.bestPosition, lastChecked: k.lastChecked, history: k.history, serp: k.serp ?? null, google: k.google ?? null });
   }
   return [...out.values()];
 }
@@ -161,7 +165,7 @@ function Rankings({ d, refetching }: { d: RankingsData; refetching: boolean }) {
   for (const k of all) counts[bucketOf(k.latest)]++;
   // TR28-A (H14): a move is a change at the latest weekly check (a keyword last read a month ago is no move this week)
   // RANK PROTECTION C1.3: the board's move (or the same rule on the readings): a fall counts as "down" only when two readings confirm it
-  const moveOfKw = (k: Kw) => k.move ?? moveOf(k.prev, k.latest, k.history);
+  const moveOfKw = (k: Kw) => k.move ?? moveOf(k.prev, k.latest, k.history, k.google);
   const moves = all.filter((k) => k.thisCycle !== false).map((k) => moveOfKw(k).kind);
   const up = moves.filter((m) => m === 'up' || m === 'entered').length;
   const down = moves.filter((m) => m === 'down' || m === 'dropped').length;
@@ -323,7 +327,7 @@ function Rankings({ d, refetching }: { d: RankingsData; refetching: boolean }) {
           <KeyValue
             className="mb-4"
             items={[
-              { label: 'Latest position', value: <span className="inline-flex items-center gap-2"><PositionPill p={dialog.latest} /> <PositionMove prev={dialog.prev} cur={dialog.latest} move={dialog.move} history={dialog.history} /></span> },
+              { label: 'Latest position', value: <span className="inline-flex items-center gap-2"><PositionPill p={dialog.latest} /> <PositionMove prev={dialog.prev} cur={dialog.latest} move={dialog.move} history={dialog.history} google={dialog.google} /></span> },
               { label: 'Best position', value: posText(dialog.best) },
               { label: 'Ranking page', value: dialog.url ? <ExternalLink href={dialog.url}>{urlPath(dialog.url)}</ExternalLink> : '-' },
               { label: 'Last checked', value: dialog.lastChecked ? fmtDate(dialog.lastChecked) : 'not checked yet' },
@@ -623,7 +627,7 @@ export function LadderCard({ ladder, readiness, onHistory }: { ladder: Ladder; r
                           {r.latestPosition == null && <NoPositionWhy history={r.history} />}
                           {r.latestNote && <span className="text-[11px] text-ink-3">last check: {r.latestNote}</span>}
                           <div className="mt-1 flex items-center justify-end gap-2">
-                            <PositionMove prev={r.previousPosition} cur={r.latestPosition} history={r.history} />
+                            <PositionMove prev={r.previousPosition} cur={r.latestPosition} history={r.history} google={r.google} />
                           </div>
                         </div>
                         <div className="hidden text-right sm:block">
@@ -805,7 +809,7 @@ function KeywordTable({ rows, onOpen }: { rows: TrackedKeyword[]; onOpen: (k: Tr
           {r.latestNote && <span className="mt-0.5 text-[11px] text-ink-3">last check: {r.latestNote}</span>}
         </span>
       ) },
-    { key: 'move', header: 'Change', align: 'right', sortValue: (r) => (ranked(r.latestPosition) && ranked(r.previousPosition) ? r.previousPosition - r.latestPosition : null), cell: (r) => <PositionMove prev={r.previousPosition} cur={r.latestPosition} history={r.history} /> },
+    { key: 'move', header: 'Change', align: 'right', sortValue: (r) => (ranked(r.latestPosition) && ranked(r.previousPosition) ? r.previousPosition - r.latestPosition : null), cell: (r) => <PositionMove prev={r.previousPosition} cur={r.latestPosition} history={r.history} google={r.google} /> },
     { key: 'best', header: 'Best', align: 'right', hideOnMobile: true, sortValue: (r) => posSort(r.bestPosition), cell: (r) => posText(r.bestPosition) },
     {
       key: 'trend',

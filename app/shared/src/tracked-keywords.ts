@@ -1,5 +1,5 @@
 import { LRU } from './ladder-rules';
-import { confirmedDropOf, ONE_READING_NOT_FOUND, READ_METHOD_LABEL, readMethodChanged, type RankReading } from './rank-move';
+import { confirmedDropOf, ONE_READING_NOT_FOUND, READ_METHOD_LABEL, readMethodChanged, type DropGoogleFigure, type RankReading } from './rank-move';
 
 // CR17-I (client report 2026-11-17, F8): what "tracked keywords" means, once, for every screen and report.
 //
@@ -106,6 +106,9 @@ export interface RankSource {
   /** the checks, any order: position 0 = not in the top 50, -1 = the check failed (skipped), > 0 = the position (rank-move.ts RankReading:
    *  a poisoned reading and the results page overlap ride along for the confirmed-drop rule) */
   history: readonly RankReading[];
+  /** RP fix-app2 (REVIEW_SEO H1): Search Console's own figure for the search (rank-move.ts googleFigureOf), passed to the drop rule as
+   *  the engine passes it; absent / null = none */
+  google?: DropGoogleFigure | null;
 }
 
 /** RANK PROTECTION C1.3: `unconfirmed` = a fall that is not a confirmed drop (rank-move.ts confirmedDropOf): shown muted, never counted
@@ -144,14 +147,15 @@ export function rankMoveOf(prev: number | null | undefined, cur: number | null |
  * is not a confirmed drop (one reading past the line, the whole results page changed, a move within the normal range or below the top 20)
  * is `unconfirmed`, with its reason in the label; gains and steady readings are rankMoveOf's own. Without a history: rankMoveOf.
  */
-export function confirmedMoveOf(prev: number | null | undefined, cur: number | null | undefined, history: readonly RankReading[] | null | undefined): RankMove {
+export function confirmedMoveOf(prev: number | null | undefined, cur: number | null | undefined, history: readonly RankReading[] | null | undefined, opts?: { google?: DropGoogleFigure | null }): RankMove {
   const m = rankMoveOf(prev, cur);
   // RP C1.3: the newest reading was taken another way than the ones before it: not compared (no climb, no drop)
   if (history && m.kind !== 'unknown' && readMethodChanged(history)) return { kind: 'unconfirmed', places: 0, label: READ_METHOD_LABEL };
   if (!history || (m.kind !== 'down' && m.kind !== 'dropped')) return m;
-  const c = confirmedDropOf(history);
+  const c = confirmedDropOf(history, { google: opts?.google ?? null });
   if (c.drop) return m;
-  if (cur === 0 && c.reason !== 'page_changed') return { kind: 'unconfirmed', places: m.places, label: ONE_READING_NOT_FOUND };
+  // a single not-found reading only: two not-found readings that Search Console contradicts (or with too few checks before) are said as such
+  if (cur === 0 && c.reason === 'one_reading') return { kind: 'unconfirmed', places: m.places, label: ONE_READING_NOT_FOUND };
   // RP fix-kit H1: two more reasons a fall is not a drop (no baseline of several checks yet; Search Console's own figure disagrees)
   const why = c.reason === 'one_reading' ? 'one reading' : c.reason === 'page_changed' ? 'the whole results page changed' : c.reason === 'few_before' ? 'not confirmed yet'
     : c.reason === 'google_disagrees' ? 'Search Console shows it holding' : c.reason === 'deep' || (prev != null && prev > 20) ? 'outside the top 20' : 'within normal movement';
@@ -254,7 +258,7 @@ export function rankBoardOf(input: { own: readonly string[]; sources: readonly R
       lastChecked: best?.r.last ?? null,
       thisCycle,
       // RANK PROTECTION C1.3: a fall is a move only when it is a confirmed drop (two readings past the line); else `unconfirmed`
-      move: thisCycle ? confirmedMoveOf(previous, latest, ok) : { kind: 'unknown', places: 0, label: '' },
+      move: thisCycle ? confirmedMoveOf(previous, latest, ok, { google: best?.x.google ?? null }) : { kind: 'unknown', places: 0, label: '' },
       readAs,
     };
   });
@@ -278,10 +282,11 @@ export function rankBoardOf(input: { own: readonly string[]; sources: readonly R
 }
 
 /** The board's sources from the rankings the server already built (ladder rungs + your own keywords; desktop series). */
-export function rankSourcesOf(d: { ladders: readonly { ladderId: string; rungs: readonly { keyword: string; status: string; rung: number; history: readonly RankReading[] }[] }[]; keywords: readonly { keyword: string; history: readonly RankReading[] }[] }): RankSource[] {
+export function rankSourcesOf(d: { ladders: readonly { ladderId: string; rungs: readonly { keyword: string; status: string; rung: number; history: readonly RankReading[]; google?: DropGoogleFigure | null }[] }[]; keywords: readonly { keyword: string; history: readonly RankReading[]; google?: DropGoogleFigure | null }[] }): RankSource[] {
+  const g = (x: { google?: DropGoogleFigure | null }) => (x.google ? { google: x.google } : {});
   return [
-    ...d.ladders.flatMap((l) => l.rungs.map((r): RankSource => ({ keyword: r.keyword, source: 'ladder', status: r.status, ladderId: l.ladderId, rung: r.rung, history: r.history }))),
-    ...d.keywords.map((k): RankSource => ({ keyword: k.keyword, source: 'own', history: k.history })),
+    ...d.ladders.flatMap((l) => l.rungs.map((r): RankSource => ({ keyword: r.keyword, source: 'ladder', status: r.status, ladderId: l.ladderId, rung: r.rung, history: r.history, ...g(r) }))),
+    ...d.keywords.map((k): RankSource => ({ keyword: k.keyword, source: 'own', history: k.history, ...g(k) })),
   ];
 }
 

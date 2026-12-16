@@ -23,7 +23,7 @@ function pageChange(p: LadderPage): number | null {
   if (p.previousPosition == null || p.position == null || !(p.position > 0) || !(p.previousPosition > 0)) return null;
   if (readMethodChanged(p.history)) return null;   // RP C1.3: read another way than the check before: not compared
   const d = p.previousPosition - p.position;
-  return d < 0 && !confirmedDropOf(p.history).drop ? null : d;
+  return d < 0 && !confirmedDropOf(p.history, { google: p.google ?? null }).drop ? null : d;   // RP fix-app2: with Google's figure, as the engine
 }
 import { TwoPagesNote } from '@/components/site/TwoPages';
 import { RungTip } from '@/components/site/PageUpdate';

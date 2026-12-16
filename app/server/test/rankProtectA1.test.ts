@@ -38,10 +38,17 @@ describe('recommendation rank:drop: confirmed drops only', () => {
   it('"ms 365 erp": one reading of not found after #5 is no "dropped" card (before: "position 5 to out of the top 50", Refresh the page)', () => {
     expect(recommendQueue(techand, bundle([kw('ms 365 erp', MS365)])).some((r) => r.id.startsWith('rank:drop:'))).toBe(false);
   });
-  it('a second not-found reading confirms it: the card, with both readings as its evidence', () => {
-    const r = recommendQueue(techand, bundle([kw('ms 365 erp', [...MS365, 0])])).find((x) => x.id === 'rank:drop:ms 365 erp');
+  // RP fix-app2: this test used to assert that a second not-found reading made a "dropped" card ("#5 before, then not in the top 50"). That
+  // was the false alarm of REVIEW_SEO H1: the baseline was one reading, itself the outlier. Now the baseline is the position held in 2 of the 3
+  // checks before the latest two (32 here, beyond the top 20), so the production series is no drop and no card.
+  it('a second not-found reading is still no card: the #5 was one reading among 32 and not found (REVIEW_SEO H1)', () => {
+    expect(recommendQueue(techand, bundle([kw('ms 365 erp', [...MS365, 0])])).some((r) => r.id.startsWith('rank:drop:'))).toBe(false);
+  });
+  it('a real fall from a held place is a card, with both readings and where it held as its evidence', () => {
+    const r = recommendQueue(techand, bundle([kw('ms 365 erp', [5, 6, 5, 0, 0])])).find((x) => x.id === 'rank:drop:ms 365 erp');
     expect(r?.title).toBe('"ms 365 erp" dropped');
     expect(r?.evidence).toBe('#5 before, then not in the top 50 in the last two checks');
+    expect(r?.detail).toBe('Two checks in a row found it lower than where it held: about #5 in at least 2 of our earlier checks. Check the ranking page and what moved above it.');
   });
   it('a fall within the line (5 -> 9 -> 10) or a fall below the top 20 (25 -> 40 -> 45) is no card', () => {
     const recs = recommendQueue(techand, bundle([kw('crm uae', [5, 9, 10]), kw('erp dubai', [25, 40, 45])]));
@@ -84,16 +91,20 @@ describe('ladder: headChange and timeline drops', () => {
     expect([d.headPosition, d.headChange, d.headChangeNote]).toEqual([0, null, ONE_READING_NOT_FOUND]);
     expect(d.timeline.filter((e) => e.kind === 'drop')).toEqual([]);
   });
-  it('the second not-found reading confirms it: the change and one timeline drop, dated at the confirming check', () => {
+  // RP fix-app2: these two tests used to assert the false alarm of REVIEW_SEO H1 (a drop "from #5" after a second not-found reading, and
+  // 5, 14, 15 as a drop with one reading as its baseline). A drop now needs a place held in at least 2 earlier checks.
+  it('a second not-found reading is still no drop in the timeline: the #5 was one reading (REVIEW_SEO H1)', () => {
     const d = card([...MS365, 0]);
-    expect([d.headChange, d.headChangeNote]).toEqual([null, undefined]);   // 0 -> 0 has no change (as before); the drop is the timeline's
-    const drops = d.timeline.filter((e) => e.kind === 'drop');
-    expect(drops.map((e) => [e.at, e.text])).toEqual([[week(8), '"ms 365 erp" dropped out of the top 50 (was #5; seen in two checks in a row)']]);
+    expect([d.headChange, d.headChangeNote]).toEqual([null, undefined]);   // 0 -> 0 has no change (as before)
+    expect(d.timeline.filter((e) => e.kind === 'drop')).toEqual([]);
   });
-  it('a real fall on page one: 5, 14, 15 is one drop event; gains keep their change', () => {
-    const d = card([5, 14, 15]);
+  it('a real fall on page one from a held place: 5, 6, 5, 14, 15 is one drop event; 5, 14, 15 is not confirmed yet; gains keep their change', () => {
+    const d = card([5, 6, 5, 14, 15]);
     expect(d.headChange).toBe(-1);
-    expect(d.timeline.filter((e) => e.kind === 'drop').map((e) => e.text)).toEqual(['"ms 365 erp" dropped from #5 to #15 (seen in two checks in a row)']);
+    expect(d.timeline.filter((e) => e.kind === 'drop').map((e) => [e.at, e.text])).toEqual([[week(4), '"ms 365 erp" dropped from #5 to #15 (seen in two checks in a row)']]);
+    const few = card([5, 14, 15]);
+    expect([few.headChange, few.headChangeNote]).toEqual([null, 'Lower in the last two checks; not enough earlier checks to confirm a drop yet']);
+    expect(few.timeline.filter((e) => e.kind === 'drop')).toEqual([]);
     expect(card([30, 20, 8]).headChange).toBe(12);
   });
 });

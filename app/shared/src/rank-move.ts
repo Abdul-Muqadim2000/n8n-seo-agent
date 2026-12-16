@@ -248,6 +248,62 @@ export interface DropGoogleFigure {
   periodEnd?: string;
 }
 
+/**
+ * One Search Console row of seo_query_history: as stored (snake case, QueryRow) or as the app serves it (camel case, QueryPoint). Only the
+ * fields the figure needs.
+ */
+export interface GoogleQueryRowLike {
+  query?: unknown;
+  domain?: unknown;
+  error?: unknown;
+  position?: unknown;
+  impressions?: unknown;
+  period_end?: unknown;
+  periodEnd?: unknown;
+  prev_position?: unknown;
+  prevPosition?: unknown;
+  prev_impressions?: unknown;
+  prevImpressions?: unknown;
+}
+
+// the engine's N (Number, else null: a stored null reads 0, a missing field null), RST.norm and RPT.normD, word for word
+const engineN = (v: unknown): number | null => (Number.isFinite(Number(v)) ? Number(v) : null);
+const searchNorm = (kw: unknown) => S(kw).toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim();
+const siteNorm = (x: unknown) => S(x).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[/?#].*$/, '').replace(/:\d+$/, '');
+const pick = (r: GoogleQueryRowLike, snake: keyof GoogleQueryRowLike, camel: keyof GoogleQueryRowLike): unknown => (r[snake] !== undefined ? r[snake] : r[camel]);
+
+/**
+ * RP fix-app2 (REVIEW_SEO H1, contract C1.3): Search Console's own figure for one search, built exactly as the engine builds the figure it
+ * passes to its drop rule (RPT.gscOf, v5/code/_rp_tracker.js): the rows of that search (the engine's word normalisation; the website's rows
+ * only when they name a website), the newest period, and within it the row with most impressions; all countries and pages together, as the
+ * engine reads it. Null when Search Console has no row for the search. Every app screen passes this to confirmedDropOf, so the app and the
+ * weekly rank report give one answer when Google disagrees with our checks.
+ */
+export function googleFigureOf(rows: readonly GoogleQueryRowLike[] | null | undefined, keyword: string, domain?: string | null): DropGoogleFigure | null {
+  const k = searchNorm(keyword);
+  const dom = siteNorm(domain);
+  if (!k) return null;
+  const mine = (rows ?? []).filter((q) => q && !q.error && searchNorm(q.query) === k && (!dom || !S(q.domain) || siteNorm(q.domain) === dom));
+  if (!mine.length) return null;
+  const end = (q: GoogleQueryRowLike) => S(pick(q, 'period_end', 'periodEnd'));
+  const last = mine.reduce((a, q) => (end(q) > end(a) || (end(q) === end(a) && (engineN(q.impressions) || 0) > (engineN(a.impressions) || 0)) ? q : a));
+  return {
+    position: engineN(last.position),
+    impressions: engineN(last.impressions),
+    prevPosition: engineN(pick(last, 'prev_position', 'prevPosition')),
+    prevImpressions: engineN(pick(last, 'prev_impressions', 'prevImpressions')),
+    periodEnd: end(last),
+  };
+}
+
+/** How the baseline of a drop was found, in the words "How we know" uses ('' when there is nothing to say). */
+export function dropBaselineWords(c: Pick<ConfirmedDrop, 'baseline' | 'baselineSrc'>): string {
+  if (c.baseline == null || !(c.baseline > 0)) return '';
+  if (c.baselineSrc === 'seeded') return `about #${c.baseline} in our earlier checks, which Search Console agrees with`;
+  if (c.baselineSrc === 'readings') return `about #${c.baseline} in at least 2 of our earlier checks`;
+  return `about #${c.baseline}`;
+}
+
 export interface ConfirmedDrop {
   drop: boolean;
   reason: DropReason;

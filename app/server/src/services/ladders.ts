@@ -1,6 +1,7 @@
 import {
   NO_RERUN_NEEDED,
   confirmedDropOf,
+  googleFigureOf,
   ONE_READING_NOT_FOUND,
   READ_METHOD_NOTE,
   readMethodChanged,
@@ -664,6 +665,13 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
     }
     return [...out];
   };
+  // RP fix-app2 (REVIEW_SEO H1): each page's Search Console figure for its own search (the engine's RPT.gscOf), which the drop rule takes on
+  // the card, the timeline and the climb
+  for (const b of built)
+    for (const p of b.pages) {
+      const g = googleFigureOf(src.queries, p.keyword);
+      if (g) p.google = g;
+    }
   const pageRows = src.sitePages ?? [];
   // a live page Google reports no single search for (rare searches are left out of the per-search rows): its own figures, every search and place
   for (const b of built)
@@ -748,7 +756,8 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
     // past the line, rank-move.ts confirmedDropOf); otherwise the change is withheld and the note says what was seen (one reading)
     // RP C1.3 (2026-12-16): the newest reading taken another way than the ones before it (read method) is not compared at all, a gain too
     const methodChanged = rawChange != null && readMethodChanged(valid);
-    const headDrop = !methodChanged && rawChange != null && rawChange < 0 ? confirmedDropOf(valid) : null;
+    // RP fix-app2 (REVIEW_SEO H1): with Search Console's own figure for the main keyword, as the engine's tracker passes it
+    const headDrop = !methodChanged && rawChange != null && rawChange < 0 ? confirmedDropOf(valid, { google: googleFigureOf(src.queries, b.head) }) : null;
     const headChange = methodChanged || (headDrop && !headDrop.drop) ? null : rawChange;
     const headChangeNote = methodChanged ? READ_METHOD_NOTE : headDrop && !headDrop.drop ? headDrop.label || (headPosition === 0 ? ONE_READING_NOT_FOUND : `#${headPosition} in this week's check, within normal movement`) : '';
     const ranked = pages.map((p) => p.position).filter((p): p is number => p != null && p > 0);
@@ -830,9 +839,14 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
       if (top3) ev.push({ at: top3.checkedAt, kind: 'top3', text: `${q(p.keyword)} reached the top 3 (#${top3.position})`, future: false, keyword: p.keyword });
       // RANK PROTECTION C1.3 (2026-12-15): a drop event only where a drop was confirmed (two readings in a row past the line of the reading
       // before them, rank-move.ts confirmedDropOf), dated at the confirming reading; one reading past the line is no event
+      // RP fix-app2: Search Console's newest figure for the search (p.google, set below), for the newest check as on the card, and for an
+      // earlier check only when its period ended by then (a later figure never rewrites an old event); the rule itself leaves out a figure
+      // more than 3 weeks older than the check
+      const pg = p.google ?? null;
+      const pgFor = (at: string) => (pg && (h[h.length - 1]?.checkedAt === at || String(pg.periodEnd ?? '').slice(0, 10) <= at.slice(0, 10)) ? pg : null);
       let wasDrop = false;
       for (let j = 2; j < h.length; j++) {
-        const c = confirmedDropOf(h.slice(0, j + 1));
+        const c = confirmedDropOf(h.slice(0, j + 1), { google: pgFor(h[j].checkedAt) });
         if (c.drop && !wasDrop && c.latestAt === h[j].checkedAt)
           ev.push({ at: h[j].checkedAt, kind: 'drop', text: c.latest === 0 ? `${q(p.keyword)} dropped out of the top 50 (was #${c.baseline}; seen in two checks in a row)` : `${q(p.keyword)} dropped from #${c.baseline} to #${c.latest} (seen in two checks in a row)`, future: false, keyword: p.keyword });
         wasDrop = c.drop;

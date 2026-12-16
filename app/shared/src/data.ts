@@ -286,6 +286,9 @@ export interface LadderRung {
   history: RankPoint[];
   /** G6: the results page of the latest check (features, competitors, share of voice, the mobile reading); absent before G6 */
   serp?: SerpReading | null;
+  /** RP fix-app2 (REVIEW_SEO H1): Search Console's own figure for this search (rank-move.ts googleFigureOf, the engine's RPT.gscOf), which
+   *  the confirmed-drop rule takes on every screen; absent when Search Console has no row for it (or from an older server) */
+  google?: import('./rank-move').DropGoogleFigure | null;
   /** TR28-B (H6): the page's state as the Pipeline reads it (buildLadders: the content log, the reports, the runs, pages found live), so
    *  Rankings and the Pipeline say the same; absent when it could not be read (then `status`, the ladder row's own word, is shown) */
   state?: LadderPageState;
@@ -318,6 +321,9 @@ export interface TrackedKeyword {
   history: RankPoint[];
   /** G6: the results page of the latest check (features, competitors, share of voice, the mobile reading); absent before G6 */
   serp?: SerpReading | null;
+  /** RP fix-app2 (REVIEW_SEO H1): Search Console's own figure for this search (rank-move.ts googleFigureOf, the engine's RPT.gscOf), which
+   *  the confirmed-drop rule takes on every screen; absent when Search Console has no row for it (or from an older server) */
+  google?: import('./rank-move').DropGoogleFigure | null;
 }
 
 export interface RankingsData {
@@ -1620,6 +1626,9 @@ export interface LadderPage {
   gsc?: PageSearchConsole | null;
   /** prod 2026-11-11: the results page of the latest check of this keyword (its top 10 kept as proof, the phone reading); null when never read */
   serp?: SerpReading | null;
+  /** RP fix-app2 (REVIEW_SEO H1): Search Console's own figure for this search (rank-move.ts googleFigureOf, the engine's RPT.gscOf), which
+   *  the confirmed-drop rule takes on every screen; absent when Search Console has no row for it (or from an older server) */
+  google?: import('./rank-move').DropGoogleFigure | null;
 }
 
 /** prod 2026-11-10: one page's Search Console figures over 28 days, every search and place together (its own address and the address it

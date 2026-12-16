@@ -1,7 +1,7 @@
 // Google positions: 1 is best. Stored values follow the rank tracker: 0 = not in the top 50, -1 = the check failed (check
 // again), null = never checked. Charts plot "not in the top 50" on a floor line below 50 instead of at 0.
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
-import { confirmedMoveOf, formatPosition, rankMoveOf, type RankMove, type RankReading } from '@seo/shared';
+import { confirmedMoveOf, formatPosition, rankMoveOf, type DropGoogleFigure, type RankMove, type RankReading } from '@seo/shared';
 import { cn } from '@/lib/utils';
 import { useSurface } from '@/components/insight';
 
@@ -57,12 +57,13 @@ export type Move = RankMove;
  * two readings in a row past the line); otherwise it is `unconfirmed` and shown muted with its reason ("one reading"). Search Console
  * averages pass no history and keep the plain rule.
  */
-export const moveOf = (prev: number | null | undefined, cur: number | null | undefined, history?: readonly RankReading[] | null): RankMove => (history ? confirmedMoveOf(prev, cur, history) : rankMoveOf(prev, cur));
+export const moveOf = (prev: number | null | undefined, cur: number | null | undefined, history?: readonly RankReading[] | null, google?: DropGoogleFigure | null): RankMove =>
+  history ? confirmedMoveOf(prev, cur, history, { google: google ?? null }) : rankMoveOf(prev, cur);   // RP fix-app2: with Google's own figure, as the engine
 
 /** Movement between two checks: arrow + text, green when the page moved up (never colour alone). `history` applies the confirmed-drop rule;
  *  `move` is one already computed (the server's board). */
-export function PositionMove({ prev, cur, digits = 0, className, showFirst, history, move }: { prev: number | null | undefined; cur: number | null | undefined; digits?: number; className?: string; showFirst?: boolean; history?: readonly RankReading[] | null; move?: RankMove }) {
-  const m = move ?? moveOf(prev, cur, history);
+export function PositionMove({ prev, cur, digits = 0, className, showFirst, history, google, move }: { prev: number | null | undefined; cur: number | null | undefined; digits?: number; className?: string; showFirst?: boolean; history?: readonly RankReading[] | null; google?: DropGoogleFigure | null; move?: RankMove }) {
+  const m = move ?? moveOf(prev, cur, history, google);
   // inside a SummaryHero (ink / blue): green / red text sits on its soft chip, neutral text turns on-dark
   const surface = useSurface();
   const dark = surface !== 'light';
