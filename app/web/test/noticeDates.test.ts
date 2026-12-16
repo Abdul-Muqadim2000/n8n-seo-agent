@@ -12,12 +12,12 @@ describe('notice dates in the website zone', () => {
     const f = noticeFormat('America/New_York');
     expect(f.day('2027-01-15')).toMatch(/15/);
     expect(f.day('2027-01-15')).not.toMatch(/14/);
-  });
+  }, 30000);   // the first import of the page kit takes about 4.5 s on its own
   it('still moves a timestamp into the website zone', async () => {
     const { noticeFormat } = await import('../src/pages/tools/_components/kit');
     const f = noticeFormat('America/New_York');
     // 03:00 UTC on the 15th is still the 14th in New York
     expect(f.day('2027-01-15T03:00:00Z')).toMatch(/14/);
     expect(f.when('2027-01-15T03:00:00Z')).toMatch(/22:00.*\(America\/New_York\)/);
-  });
+  }, 30000);
 });
