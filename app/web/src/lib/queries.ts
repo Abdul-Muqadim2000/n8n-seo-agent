@@ -82,6 +82,9 @@ import type {
   IndexPagesPage,
   IndexPageType,
   CrawlerSettingsInput,
+  CloudflareConnectInput,
+  CloudflareConnectResult,
+  CloudflareSetup,
   LogPushKeyCreated,
   LogUploadAccepted,
   AgencyClient,
@@ -1468,6 +1471,31 @@ export function useDeleteCrawlerData(orgId: string, siteId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (confirm: string) => api<{ ok: boolean }>(`/api/orgs/${orgId}/sites/${siteId}/crawlers/data`, { method: 'DELETE', body: { confirm } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: crawlersKey(siteId) }),
+  });
+}
+
+// C1: Cloudflare for crawler data, no log upload
+export function useConnectCloudflare(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CloudflareConnectInput) => api<CloudflareConnectResult>(`/api/orgs/${orgId}/sites/${siteId}/crawlers/cloudflare`, { method: 'POST', body }),
+    onSuccess: (r) => r.connected && qc.invalidateQueries({ queryKey: crawlersKey(siteId) }),
+  });
+}
+
+export function usePullCloudflare(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<{ result: { ok: boolean; requests: number; error: string }; setup: CloudflareSetup }>(`/api/orgs/${orgId}/sites/${siteId}/crawlers/cloudflare/pull`, { method: 'POST' }),
+    onSettled: () => qc.invalidateQueries({ queryKey: crawlersKey(siteId) }),
+  });
+}
+
+export function useDisconnectCloudflare(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<{ ok: boolean }>(`/api/orgs/${orgId}/sites/${siteId}/crawlers/cloudflare`, { method: 'DELETE' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: crawlersKey(siteId) }),
   });
 }

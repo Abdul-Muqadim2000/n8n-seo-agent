@@ -245,7 +245,7 @@ export function hostIsSite(host: string | null | undefined, domain: string): boo
 // 4. Answers
 // ---------------------------------------------------------------------------------------------------------------------------
 
-export type IngestSource = 'upload' | 'push';
+export type IngestSource = 'upload' | 'push' | 'cloudflare';
 export type IngestStatus = 'queued' | 'processing' | 'done' | 'failed';
 export type LogFormat = 'combined' | 'w3c' | 'json' | 'unknown';
 
@@ -342,6 +342,32 @@ export interface CrawlerRecommendation {
   link: 'technical' | 'ai' | 'crawler-setup' | null;
 }
 
+/**
+ * C1 (launch gaps 2026-12-16): the Cloudflare connection of a website. A read-only API token (Zone > Analytics > Read and
+ * Zone > Zone > Read) lets the server pull the zone's crawler requests once a day from Cloudflare's GraphQL Analytics API
+ * (`httpRequestsAdaptiveGroups`, available on every plan, at least 31 days kept), so no log upload is needed.
+ */
+export interface CloudflareSetup {
+  connected: boolean;
+  zoneId: string | null;
+  zoneName: string | null;
+  /** Cloudflare's own plan name, e.g. "Free Website" */
+  plan: string | null;
+  connectedAt: string | null;
+  /** the last attempt, successful or not */
+  lastPullAt: string | null;
+  /** the last pull that worked */
+  lastOkAt: string | null;
+  /** the data is complete up to this hour (UTC) */
+  pulledThrough: string | null;
+  /** requests read in the last pull that worked */
+  lastRows: number | null;
+  /** the last failure in plain words, '' when the last pull worked */
+  error: string;
+  /** what this zone's plan does not give us, in plain words (an empty list when everything is there) */
+  missing: string[];
+}
+
 export interface CrawlerSetup {
   retentionDays: number;
   push: { enabled: boolean; prefix: string | null; createdAt: string | null; lastPushAt: string | null; pushes24h: number };
@@ -350,6 +376,35 @@ export interface CrawlerSetup {
   header: string;
   limits: { uploadMaxBytes: number; pushMaxBytes: number; rollupDays: number };
   ranges: { id: string; label: string; url: string; fetchedAt: string | null; creationTime: string | null; prefixes: number; error: string }[];
+  /** C1: absent on older servers */
+  cloudflare?: CloudflareSetup;
+}
+
+/**
+ * C1: one page of the site, the last fetch by each AI crawler (from the logs) next to how often AI answers cited it in the last
+ * 30 days (from the AI visibility answers). Pages and citations are matched on the path, www and the bare host as one.
+ */
+export interface CrawlerAiPage {
+  path: string;
+  /** a full address to open: the cited URL when there is one, else the domain + path */
+  url: string;
+  /** the most recent fetch per AI crawler, newest first */
+  fetches: { bot: string; label: string; kind: BotKind; lastDay: string }[];
+  lastAiFetch: string | null;
+  /** AI answers (one per question and engine) that cited the page in the last 30 days */
+  citations: number;
+  engines: string[];
+  lastCited: string | null;
+}
+
+export interface CrawlerAiCitations {
+  /** days of answers read */
+  days: number;
+  pages: CrawlerAiPage[];
+  /** answers read in the period (0 when AI visibility has not run) */
+  answers: number;
+  /** why the citations could not be read, null when they were */
+  error: string | null;
 }
 
 export interface CrawlerData {
@@ -405,6 +460,8 @@ export interface CrawlerData {
   /** ai crawlers refused by the server (403 / 401 / 429) in the window */
   blocked: { bot: string; label: string; hits: number; refused: number }[];
   recommendations: CrawlerRecommendation[];
+  /** C1: AI crawler fetches next to AI citations, per page (absent on older servers) */
+  aiCitations?: CrawlerAiCitations;
   setup: CrawlerSetup;
   ingests: LogIngestView[];
 }
@@ -421,4 +478,107 @@ export interface LogPushKeyCreated {
 export interface LogUploadAccepted {
   ingest: LogIngestView;
   duplicate: boolean;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// 5. C1 (launch gaps 2026-12-16): crawler data without a log upload
+// ---------------------------------------------------------------------------------------------------------------------------
+
+/** Every known crawler's user-agent pattern as one alternation (no slashes or tildes), for the server-side snippets. */
+export const KNOWN_BOT_UA_SOURCE = BOTS.map((b) => b.ua.source).join('|');
+
+export const CLOUDFLARE = {
+  api: 'https://api.cloudflare.com/client/v4',
+  dataset: 'httpRequestsAdaptiveGroups',
+  /** the first pull reads this many days back (Cloudflare keeps at least 31 on every plan) */
+  backfillDays: 7,
+  /** the daily pull: a site is pulled again once its last attempt is this old */
+  pullEveryHours: 24,
+  /** "Pull now" at most this often per site */
+  manualPullMinutes: 5,
+  /** rows Cloudflare returns per query at most when its settings do not say (the documented examples use 5,000) */
+  defaultPageSize: 5000,
+  /** requests written from one pull at most; the rest of a very busy zone is left out with a note */
+  maxLinesPerPull: 1_000_000,
+  /**
+   * the user-agent filter of the query (Cloudflare matches with LIKE, case-sensitive): broad enough for every crawler we know, people
+   * are dropped again on our side exactly as in an uploaded log
+   */
+  uaLike: ['%bot%', '%Bot%', '%BOT%', '%crawl%', '%Crawl%', '%spider%', '%Spider%', '%ChatGPT-User%', '%Claude-User%', '%Perplexity-User%', '%Bytespider%', '%meta-external%', '%Google-InspectionTool%', '%GoogleOther%', '%Google-Agent%', '%AdsBot-Google%', '%Mediapartners-Google%', '%Storebot-Google%', '%APIs-Google%', '%BingPreview%', '%anthropic-ai%'],
+} as const;
+
+const CF_ZONE_ID = /^[a-f0-9]{32}$/;
+export const cloudflareConnectSchema = z.object({
+  token: z
+    .string()
+    .trim()
+    .min(20, 'Paste the whole API token')
+    .max(200, 'That is longer than a Cloudflare API token')
+    .regex(/^[A-Za-z0-9_-]+$/, 'A Cloudflare API token has letters, digits, - and _ only'),
+  zoneId: z.string().trim().regex(CF_ZONE_ID, 'Choose the zone again').optional(),
+});
+export type CloudflareConnectInput = z.infer<typeof cloudflareConnectSchema>;
+
+/** The answer to a connect attempt: connected, or the zones to choose from when the token sees several for this website. */
+export type CloudflareConnectResult = { connected: true; setup: CloudflareSetup } | { connected: false; zones: { id: string; name: string; plan: string }[] };
+
+/** "https://www.x.com/a/" and "/a" are one page of x.com: the host (bare or www of the site, or none) and the path key. */
+export function sitePathOf(url: string, domain: string): string | null {
+  const s = String(url || '').trim();
+  if (!s) return null;
+  const m = /^([a-z][a-z0-9+.-]*:)?\/\/([^/?#:]+)(?::\d+)?/i.exec(s);
+  if (m) return hostIsSite(m[2], domain) ? pathKey(s) : null;
+  return s.startsWith('/') ? pathKey(s) : null;
+}
+
+/** One stored AI answer as far as the citation join needs it (a subset of the engine's seo_ai_answers row). */
+export interface AiAnswerCitationInput {
+  engine?: string;
+  checked_at?: string;
+  prompt_id?: string;
+  run_id?: string;
+  cited?: unknown;
+  our_urls?: unknown;
+  cited_urls?: unknown;
+}
+
+const urlsIn = (v: unknown): string[] => {
+  if (v == null || v === '' || typeof v === 'boolean') return [];
+  if (Array.isArray(v)) return v.flatMap((x) => (x && typeof x === 'object' ? [String((x as Record<string, unknown>).u ?? (x as Record<string, unknown>).url ?? '')] : [String(x ?? '')]));
+  const s = String(v).trim();
+  if (s.startsWith('[')) {
+    try {
+      return urlsIn(JSON.parse(s));
+    } catch {
+      return [];
+    }
+  }
+  return s.split(/[\s,]+/);
+};
+
+/**
+ * Pages of the site cited by AI answers since `sinceIso`: one count per answer (a page cited twice in one answer counts once), the
+ * engines that cited it and the last day. Reads every place an answer keeps cited pages: `cited` (a URL), `our_urls` and the
+ * site's own entries of `cited_urls`; any other host is ignored.
+ */
+export function siteCitations(answers: readonly AiAnswerCitationInput[], domain: string, sinceIso: string): Map<string, { n: number; engines: Set<string>; last: string; url: string }> {
+  const out = new Map<string, { n: number; engines: Set<string>; last: string; url: string }>();
+  for (const a of answers) {
+    const at = String(a.checked_at ?? '');
+    if (!at || at < sinceIso) continue;
+    const seen = new Set<string>();
+    for (const raw of [...urlsIn(typeof a.cited === 'string' ? a.cited : ''), ...urlsIn(a.our_urls), ...urlsIn(a.cited_urls)]) {
+      const u = raw.trim();
+      if (!/^https?:\/\//i.test(u)) continue;
+      const k = sitePathOf(u, domain);
+      if (!k || seen.has(k)) continue;
+      seen.add(k);
+      let e = out.get(k);
+      if (!e) out.set(k, (e = { n: 0, engines: new Set(), last: '', url: u }));
+      e.n++;
+      if (a.engine) e.engines.add(String(a.engine));
+      if (at > e.last) e.last = at;
+    }
+  }
+  return out;
 }
