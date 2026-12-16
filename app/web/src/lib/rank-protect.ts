@@ -24,12 +24,20 @@ export interface LookAfterEntry {
   cap: number | null;
   since: string;
   paused: boolean;
+  /** what Look after would do about the main keyword now (the server's lookAfterVerdict code), when it was asked */
+  now?: string | null;
+  /** a refresh Look after planned and has not started: it starts at `dueAt` unless someone skips it */
+  planned?: { id: string; dueAt: string; keyword: string; url: string } | null;
+  /** the last planned refresh of this fall that did not run, and why */
+  last?: { status: 'skipped' | 'dropped' | 'not_started'; reason: string; at: string } | null;
 }
 
 /** POST .../rank/decision */
 export interface RankDecisionAnswer {
-  decision: { key: string; choice: RankChoice; until: string; at: string; requestId: string; credits: number | null };
-  run?: { id: string; status: string; quotedCredits: number | null; replayed: boolean };
+  /** null when nothing is stored yet ("Plan it again" is stored once its new plan has started) */
+  decision: { key: string; choice: RankChoice; until: string; at: string; requestId: string; credits: number | null } | null;
+  /** snapshotStored: a copy of the live page was kept before the refresh (false: the page could not be read then) */
+  run?: { id: string; status: string; quotedCredits: number | null; replayed: boolean; snapshotStored?: boolean; decisionSaved?: boolean };
   replan?: { ladderId: string; page: string; keyword: string } | null;
 }
 
@@ -61,12 +69,14 @@ export const RANK_CHIPS: Record<string, RankChip> = {
 
 const BACK_UP: RankChip = { label: 'Back up', tone: 'good', hint: 'After the refresh the search came back to where it ranked.' };
 const NOT_BACK: RankChip = { label: 'Not back yet', tone: 'warning', hint: 'After the refresh the search has not come back yet.' };
+const REFRESH_FAILED: RankChip = { label: 'The refresh did not finish', tone: 'warning', hint: 'The refresh run stopped before a new version was written, so your page did not change. You can choose again.' };
+const REFRESH_PLANNED: RankChip = { label: 'Refresh planned', tone: 'accent', hint: 'Look after plans to refresh this page. It shows the date here first, and you can skip it until then.' };
 const REFRESH_STARTED: RankChip = { label: 'Refresh started, not live yet', tone: 'accent', hint: 'A refresh of the page was started. We watch the search once the new version is live.' };
 /** how long a judged refresh keeps its "Back up" / "Not back yet" chip */
 const OUTCOME_SHOWN_DAYS = 56;
 
 /** The chip of a search; unknown states read as Holding (never an internal name). */
-export function rankChipOf(v: Pick<RankStateView, 'state' | 'outcome' | 'outcomeAt' | 'decision'>, now = Date.now()): RankChip {
+export function rankChipOf(v: Pick<RankStateView, 'state' | 'outcome' | 'outcomeAt' | 'decision'> & Partial<Pick<RankStateView, 'refreshFailed' | 'planned'>>, now = Date.now()): RankChip {
   const state = String(v.state || '').toLowerCase();
   const outcome = String(v.outcome || '').toLowerCase();
   const judged = Date.parse(String(v.outcomeAt || ''));
@@ -75,18 +85,34 @@ export function rankChipOf(v: Pick<RankStateView, 'state' | 'outcome' | 'outcome
     if (outcome === 'back_up' && (state === 'holding' || state === 'climbing' || state === 'won')) return BACK_UP;
     if (outcome === 'not_back' && (state === 'slipping' || state === 'lost')) return NOT_BACK;
   }
+  const fell = state === 'slipping' || state === 'lost';
+  // a refresh of this fall whose run failed (review M2): nothing was rewritten, the choices are open again
+  if (fell && v.refreshFailed && !(v.decision?.choice === 'refresh' && v.decision.requestId)) return REFRESH_FAILED;
+  if (fell && v.planned) return REFRESH_PLANNED;
   // a refresh chosen in this fall whose new version is not live yet
   if ((state === 'slipping' || state === 'lost') && v.decision?.choice === 'refresh' && v.decision.requestId) return REFRESH_STARTED;
   return RANK_CHIPS[state] ?? RANK_CHIPS.holding!;
 }
 
 /** "Waiting for your choice": a second chip beside the state while a decision card is open */
-export const WAITING_CHIP: RankChip = { label: 'Waiting for your choice', tone: 'warning', hint: 'Nothing on your page is rewritten until you choose what to do.' };
+export const WAITING_CHIP: RankChip = { label: 'Waiting for your choice', tone: 'warning', hint: 'We ask you before this page is rewritten.' };
+
+/**
+ * What the card promises about the page (SEO review M9): without Look after, nothing is rewritten until the client chooses; on a ladder with
+ * Look after on, say what Look after may do instead (a planned refresh shown 2 days ahead, which can be skipped).
+ */
+export function cardPromiseText(lookAfterOn: boolean): string {
+  return lookAfterOn
+    ? 'Look after is on for this ladder: if the fall is large and lasting and other pages stay above yours, it may plan a refresh of this page. A planned refresh shows here 2 days before it starts, and you can skip it.'
+    : 'Nothing on your page is rewritten until you choose what to do.';
+}
 
 // ---------- what we see (the cause, as observations: G7 forbids causal words) ----------
 
 /** What our checks show about the fall, one sentence per diagnosis; '' when there is nothing to say. `holder`: the other page of yours. */
-export function rankSeenText(v: Pick<RankStateView, 'diagnosis' | 'holderUrl'>): string {
+export function rankSeenText(v: Pick<RankStateView, 'diagnosis' | 'holderUrl'> & Partial<Pick<RankStateView, 'cause'>>, fmt: (iso: string) => string = (s) => s.slice(0, 10), now = Date.now()): string {
+  const c = v.cause ?? { publishedAt: '', updateStart: '', updateEnd: '', firstBadAt: '' };
+  const ok = (s: string) => !!s && Number.isFinite(Date.parse(s));
   switch (String(v.diagnosis || '').toUpperCase()) {
     case 'D1':
       return 'Your page has a problem Google can see: it does not load, moved, or asks Google not to show it. Fixing that comes first; rewriting the page would not help.';
@@ -97,9 +123,16 @@ export function rankSeenText(v: Pick<RankStateView, 'diagnosis' | 'holderUrl'>):
     case 'D4':
       return `Google shows another page of yours for this search${v.holderUrl ? ` (${pathOf(v.holderUrl)})` : ''}. One search needs one page: choose which page carries it.`;
     case 'D3O':
-      return 'Your page changed a few weeks before the fall started.';
-    case 'D5':
-      return 'A Google update is rolling out. Rankings move for many websites while it runs, so we wait for it to end.';
+      // the engine's D3o is OUR publish (SEO review M7): say so, with its date when we have it
+      return ok(c.publishedAt)
+        ? `We published a new version of this page on ${fmt(c.publishedAt)}, a few weeks before the fall started${ok(c.firstBadAt) ? ` on ${fmt(c.firstBadAt)}` : ''}.`
+        : 'We published a new version of this page a few weeks before the fall started.';
+    case 'D5': {
+      // never "is rolling out" once it has ended (SEO review M10): the update's own dates
+      const ended = ok(c.updateEnd) && Date.parse(c.updateEnd) <= now;
+      if (ended) return `A Google update ran${ok(c.updateStart) ? ` from ${fmt(c.updateStart)}` : ''} to ${fmt(c.updateEnd)}, around the time of the fall. Rankings move for many websites during an update.`;
+      return `A Google update is rolling out${ok(c.updateStart) ? ` since ${fmt(c.updateStart)}` : ''}. Rankings move for many websites while it runs, so we wait for it to end.`;
+    }
     case 'D7':
       return 'Other websites\' pages moved above yours in our checks.';
     case 'D9':
@@ -133,7 +166,7 @@ export function rankChoiceText(choice: RankChoice, v: Pick<RankStateView, 'diagn
     case 'leave':
       return { label: 'Leave it for now', body: 'Nothing changes. We keep checking every week and ask again if it falls further.' };
     case 'refresh':
-      return { label: 'Refresh the page', body: 'We rewrite this page at its own address against the pages now above it, through your weekly writing. We keep a copy of the page as it is now first.' };
+      return { label: 'Refresh the page', body: 'We rewrite this page at its own address against the pages now above it, as its own run, now (it uses one of your writing slots). We keep a copy of the page as it is now first, and you can download it.' };
     case 'replan':
       return d === 'D4'
         ? { label: 'Plan it again', body: `Decide which of your pages carries this search${v.holderUrl ? `, ${pathOf(v.holderUrl)} or the planned page` : ''}. Nothing changes until the new plan is saved.` }
@@ -185,6 +218,12 @@ export function rankDecisionErrorText(e: unknown, v?: Pick<RankStateView, 'refre
       return 'That choice is not offered for this search any more. Reload the page to see the choices now.';
     case 'already_refreshed':
       return 'A refresh of this page has already started for this fall. We check the result and tell you.';
+    case 'refresh_planned':
+      return 'Look after has already planned a refresh of this page. It starts by itself, or you can skip it here.';
+    case 'decisions_unread':
+      return 'We could not read the choices already made on your searches just now. Nothing was changed. Please try again in a minute.';
+    case 'ladder_archived':
+      return 'This keyword ladder is archived, so it is not planned again. Start a new keyword ladder for this search instead.';
     case 'refresh_waits':
       return refreshWaitText(v?.refreshWait ?? null, fmt) || 'A refresh has to wait a little: the page is still settling, or a Google update is rolling out.';
     case 'rank_protect_off':
@@ -225,9 +264,33 @@ export function lookAfterWhatText(cap: number): string {
   return `When the main keyword's ranking falls and other pages moved above yours, we may refresh the page that ranked, at most ${cap === 1 ? 'once' : `${cap} times`} a month, and we keep a copy of the page first.`;
 }
 
-/** Why Look after did not (or would not) refresh this page now, in words (the engine's RST.lookAfterMay reason); '' for none. */
+/** Why Look after did not (or would not) refresh this page now, in words: the engine's RST.lookAfterMay reason or the server's verdict code; '' for none. */
 export function lookAfterWhyText(why: string): string {
   switch (String(why || '')) {
+    case 'act':
+      return 'The fall is large and lasting and other pages moved above yours, so Look after plans a refresh of the page.';
+    case 'decided':
+      return 'You already chose what to do about this fall, so Look after leaves it.';
+    case 'not_sure':
+      return 'We only refresh by ourselves when we are sure what our checks show. That is not clear for this fall, so we ask you.';
+    case 'not_competitor':
+      return 'We only refresh by ourselves when other pages moved above yours. That is not what our checks show for this fall, so we ask you.';
+    case 'thin':
+      return 'Google shows this search too rarely to confirm the fall, so we ask you instead of refreshing.';
+    case 'held':
+      return 'We are still checking this fall before anything is done.';
+    case 'no_page':
+      return 'We do not know which page of yours ranked for this search, so there is no page to refresh.';
+    case 'month_cap':
+      return 'This month\'s refreshes for this ladder are used.';
+    case 'page_cap':
+      return 'This page was refreshed twice by Look after in the last 6 months, so we ask you first.';
+    case 'client_edit':
+      return 'Someone changed this page on your website since we last wrote it. We never write over your own changes, so we ask you instead.';
+    case 'unread':
+      return 'We could not read everything we check first, so Look after waits and tries again later.';
+    case 'killed':
+      return 'Automatic refreshes are switched off on our side for now. We ask you instead.';
     case 'paused':
       return 'We refreshed the page twice and it did not come back, or we could not tell. Look after stopped and asks you first.';
     case 'not_fallen':
@@ -251,6 +314,26 @@ export function lookAfterWhyText(why: string): string {
     default:
       return '';
   }
+}
+
+/** The last planned refresh that did not run, in words ('' for none). */
+export function lookAfterLastText(last: LookAfterEntry['last'], fmt: (iso: string) => string = (s) => s.slice(0, 10)): string {
+  if (!last) return '';
+  const when = last.at && Number.isFinite(Date.parse(last.at)) ? ` on ${fmt(last.at)}` : '';
+  if (last.status === 'skipped') return last.reason === 'client_decided' ? `The planned refresh was set aside${when} because a choice was made on the fall.` : `The planned refresh was skipped${when}.`;
+  if (last.status === 'not_started') {
+    if (last.reason === 'credits') return `The planned refresh did not start${when}: your company did not have enough credits. Nothing was charged.`;
+    if (last.reason === 'confirm_needed') return `The planned refresh did not start${when}: the run has warnings a person must check first. Choose what to do on the fall.`;
+    return `The planned refresh did not start${when}. Nothing was charged.`;
+  }
+  const why = lookAfterWhyText(last.reason);
+  return `The planned refresh was not started${when}.${why ? ` ${why}` : ''}`;
+}
+
+/** "Look after plans to refresh /path on 18 Dec." */
+export function plannedRefreshText(p: { dueAt: string; url?: string }, fmt: (iso: string) => string = (s) => s.slice(0, 10)): string {
+  const when = p.dueAt && Number.isFinite(Date.parse(p.dueAt)) ? ` on ${fmt(p.dueAt)}` : ' soon';
+  return `Look after plans to refresh ${p.url ? pathOf(p.url) : 'this page'}${when}. We keep a copy of the page first. You can skip it until then.`;
 }
 
 export type LookAfterOffer =

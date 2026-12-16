@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { CalendarClock, CheckCircle2, Circle, Hand, History, Info, PauseCircle, RefreshCw, ShieldCheck, TrendingDown, TrendingUp, Trophy, Wrench } from 'lucide-react';
+import { CalendarClock, CheckCircle2, Circle, Download, Hand, History, Info, PauseCircle, RefreshCw, ShieldCheck, TrendingDown, TrendingUp, Trophy, Wrench } from 'lucide-react';
 import { formatCredits, type RankChoice, type RankStateView } from '@seo/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -10,21 +10,24 @@ import { ChoiceCard, Input, Label, Select } from '@/components/ui/field';
 import { Switch } from '@/components/ui/tabs';
 import { Collapsible } from '@/components/insight/disclosure';
 import { GuideButton } from '@/components/guide';
-import { isConfirmCancelled, toastError } from '@/lib/api';
+import { ApiRequestError, isConfirmCancelled, toastError } from '@/lib/api';
 import { useOrgCtx, useSiteCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
 import { PRICES } from '@/lib/prices';
-import { useLookAfter, useRankDecision, useRankStates, useReplanLadder, useRunByRequest } from '@/lib/queries';
+import { useLookAfter, useRankDecision, useRankStates, useReplanLadder, useRunByRequest, useSkipPlanned } from '@/lib/queries';
 import {
+  cardPromiseText,
   fallTitleOf,
   headStateOf,
   holdReasonText,
   howWeKnowLines,
   lookAfterErrorText,
+  lookAfterLastText,
   lookAfterOffer,
   lookAfterWhatText,
   lookAfterWhyText,
   orderedChoices,
+  plannedRefreshText,
   rankChipOf,
   rankChoiceText,
   rankDecisionErrorText,
@@ -117,6 +120,8 @@ function RunLink({ runId, requestId }: { runId?: string | null; requestId?: stri
 
 /** "What we did": who chose what and when, the run of a refresh and what it was quoted at. */
 export function WhatWeDid({ view, runId }: { view: RankStateView; runId?: string | null }) {
+  const { org, can } = useOrgCtx();
+  const { site } = useSiteCtx();
   const w = whatWeDidOf(view, fmtDate);
   if (!w) return null;
   return (
@@ -128,6 +133,16 @@ export function WhatWeDid({ view, runId }: { view: RankStateView; runId?: string
         {w.credits != null && w.credits > 0 ? ` ${formatCredits(w.credits)}.` : ''}
       </span>
       {(runId || w.requestId) && <RunLink runId={runId} requestId={w.requestId} />}
+      {view.snapshot && can('member') && (
+        <a
+          href={`/api/orgs/${org.id}/sites/${site.id}/rank/page-versions/${encodeURIComponent(view.snapshot.id)}`}
+          download
+          className="inline-flex items-center gap-1 font-medium text-accent-text transition-colors duration-150 ease-brand hover:underline"
+        >
+          <Download className="size-3.5" aria-hidden />
+          Download the page as it was
+        </a>
+      )}
     </p>
   );
 }
@@ -147,15 +162,13 @@ function FixFirst({ view }: { view: RankStateView }) {
 
 export interface DecisionDone {
   runId?: string;
-  /** "Plan it again" was saved but the new plan could not start */
-  replanError?: string;
 }
 
 /**
  * The decision card of a fallen search (C9): what we see, how we know, the choices (the suggested one first, only when we are sure), the
  * credits of a refresh, a refresh that must wait with its date, a date for "Remind me", every refusal as a plain sentence.
  */
-export function RankDecisionCard({ view, refreshCredits, onDone }: { view: RankStateView; refreshCredits: number | null; onDone?: (d: DecisionDone) => void }) {
+export function RankDecisionCard({ view, refreshCredits, lookAfterOn = false, onDone }: { view: RankStateView; refreshCredits: number | null; lookAfterOn?: boolean; onDone?: (d: DecisionDone) => void }) {
   const { org, can } = useOrgCtx();
   const { site } = useSiteCtx();
   const navigate = useNavigate();
@@ -167,7 +180,7 @@ export function RankDecisionCard({ view, refreshCredits, onDone }: { view: RankS
   const [error, setError] = useState('');
   const range = useMemo(() => remindRange(), []);
   const member = can('member');
-  const seen = rankSeenText(view);
+  const seen = rankSeenText(view, fmtDate);
   const wait = refreshWaitText(view.refreshWait, fmtDate);
   const busy = decide.isPending || replan.isPending;
 
@@ -176,27 +189,34 @@ export function RankDecisionCard({ view, refreshCredits, onDone }: { view: RankS
     setError('');
     const label = rankChoiceText(pick, view).label;
     decide.mutate(
-      { state_key: view.key, episode: view.episode, choice: pick, ...(pick === 'remind' && until ? { until: `${until}T09:00:00.000Z` } : {}) },
+      // a bare date: the server reads it as 09:00 UTC that day, so the day chosen is the day we ask (review L2)
+      { state_key: view.key, episode: view.episode, choice: pick, ...(pick === 'remind' && until ? { until } : {}) },
       {
         onSuccess: (r) => {
           if (r.run) {
-            toast.success('The refresh has started. We kept a copy of the page as it is now.');
+            // only claim the copy we kept (review L4, G7)
+            toast.success(r.run.snapshotStored === false ? 'The refresh has started. We could not read the page just now, so no copy of it was kept.' : 'The refresh has started. We kept a copy of the page as it is now: you can download it here.');
             onDone?.({ runId: r.run.id });
             return;
           }
           if (pick === 'replan') {
-            if (r.replan?.ladderId)
-              replan.mutate(undefined, {
+            // review M4: nothing is stored until the new plan has started; if it does not start, the card stays and says so
+            const newLadder = () => navigate(paths.newLadder(org.id, site.id, { keyword: view.keyword }));
+            if (!r.replan?.ladderId) return newLadder();
+            if (!can('admin')) return setError('An owner or admin of your company starts a new plan for a keyword ladder. Nothing was saved: ask one of them, or choose another option.');
+            replan.mutate(
+              { rankDecision: { state_key: view.key, episode: view.episode } },
+              {
                 onSuccess: (x) => {
                   toast.success('A new plan is being made. This ladder stays as it is until the new plan is saved.');
                   navigate(paths.run(org.id, x.runId));
                 },
                 onError: (e) => {
-                  if (isConfirmCancelled(e)) onDone?.({ replanError: 'Your choice is saved. The new plan was not started: check the warnings, then start it again.' });
-                  else onDone?.({ replanError: `Your choice is saved, but the new plan could not start: ${e instanceof Error ? e.message : 'please try again.'}` });
+                  if (e instanceof ApiRequestError && e.code === 'ladder_won') return newLadder();
+                  setError(isConfirmCancelled(e) ? 'The new plan was not started, so nothing was saved. Check the warnings, then choose again.' : `The new plan could not start, so nothing was saved: ${e instanceof Error ? e.message : 'please try again.'}`);
                 },
-              });
-            else navigate(paths.newLadder(org.id, site.id, { keyword: view.keyword }));
+              },
+            );
             return;
           }
           toast.success(`Saved: ${label}.`);
@@ -211,7 +231,12 @@ export function RankDecisionCard({ view, refreshCredits, onDone }: { view: RankS
     <div className="space-y-3 rounded-xl border border-warning/40 bg-warning-soft/40 p-4" role="group" aria-label={`Choose what to do about "${view.keyword}"`}>
       <div className="space-y-1">
         <p className="font-medium text-ink">{fallTitleOf(view)}</p>
-        <p className="text-[13px] leading-snug text-ink-2">Nothing on your page is rewritten until you choose what to do.</p>
+        {view.refreshFailed && (
+          <p className="text-[13px] leading-snug text-warning-text">
+            The refresh started on {fmtDate(view.refreshFailed.at)} did not finish, so your page was not rewritten. You can choose again.
+          </p>
+        )}
+        <p className="text-[13px] leading-snug text-ink-2">{cardPromiseText(lookAfterOn)}</p>
         {seen && (
           <p className="text-[13px] leading-snug text-ink-2">
             <span className="font-medium text-ink">What we see: </span>
@@ -288,52 +313,60 @@ export function RankDecisionCard({ view, refreshCredits, onDone }: { view: RankS
 }
 
 /** One search: its chips, how we know, and the decision card or what we did. */
-export function RankSearchRow({ view, refreshCredits, showKeyword = true }: { view: RankStateView; refreshCredits: number | null; showKeyword?: boolean }) {
-  const { org } = useOrgCtx();
-  const { site } = useSiteCtx();
+export function RankSearchRow({ view, refreshCredits, showKeyword = true, lookAfterOn = false }: { view: RankStateView; refreshCredits: number | null; showKeyword?: boolean; lookAfterOn?: boolean }) {
   const [done, setDone] = useState<DecisionDone>({});
-  const replan = useReplanLadder(org.id, site.id, view.ladderId || '-');
-  const navigate = useNavigate();
   return (
     <li className="space-y-2 py-3 first:pt-0 last:pb-0" id={`rank-${view.key}`}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         {showKeyword && <span className="min-w-0 break-words text-sm font-medium text-ink">{view.keyword}</span>}
         <RankChips view={view} />
       </div>
-      {view.needsDecision && !done.runId && !done.replanError ? (
-        <RankDecisionCard view={view} refreshCredits={refreshCredits} onDone={setDone} />
+      {view.planned && <PlannedRefresh view={view} />}
+      {view.needsDecision && !done.runId ? (
+        <RankDecisionCard view={view} refreshCredits={refreshCredits} lookAfterOn={lookAfterOn} onDone={setDone} />
       ) : (
         <>
           <WhatWeDid view={view} runId={done.runId} />
-          {done.replanError && (
-            <Callout
-              tone="warning"
-              className="py-2"
-              action={
-                view.ladderId ? (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    loading={replan.isPending}
-                    onClick={() =>
-                      replan.mutate(undefined, {
-                        onSuccess: (x) => navigate(paths.run(org.id, x.runId)),
-                        onError: (e) => toastError(e),
-                      })
-                    }
-                  >
-                    Start the new plan
-                  </Button>
-                ) : undefined
-              }
-            >
-              {done.replanError}
-            </Callout>
+          {view.waitUntil && view.ladderId && <p className="text-[13px] leading-snug text-ink-2">Until you choose what to do, no new page of this ladder is written.</p>}
+          {view.refreshFailed && !view.needsDecision && (
+            <p className="text-[13px] leading-snug text-warning-text">The refresh started on {fmtDate(view.refreshFailed.at)} did not finish, so your page was not rewritten.</p>
           )}
           {!view.needsDecision && <HowWeKnow view={view} />}
         </>
       )}
     </li>
+  );
+}
+
+/** A refresh Look after planned (C7.3, review M8): when it starts, and "Skip it" for a member until then. */
+function PlannedRefresh({ view }: { view: RankStateView }) {
+  const { org, can } = useOrgCtx();
+  const { site } = useSiteCtx();
+  const skip = useSkipPlanned(org.id, site.id);
+  if (!view.planned) return null;
+  const planned = view.planned;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-accent-soft/50 px-3 py-2 text-[13px] leading-snug text-ink-2">
+      <span className="flex min-w-0 items-start gap-1.5">
+        <CalendarClock className="mt-0.5 size-3.5 shrink-0 text-accent-text" aria-hidden />
+        <span>{plannedRefreshText({ dueAt: planned.dueAt, url: view.targetUrl }, fmtDate)}</span>
+      </span>
+      {can('member') && (
+        <Button
+          size="sm"
+          variant="secondary"
+          loading={skip.isPending}
+          onClick={() =>
+            skip.mutate(planned.id, {
+              onSuccess: () => toast.success('Skipped. Nothing on your page changes; choose what to do about the fall instead.'),
+              onError: (e) => toastError(e),
+            })
+          }
+        >
+          Skip it
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -351,7 +384,10 @@ export function LookAfterControl({ ladderId, head, entry, canEdit }: { ladderId:
   const [cap, setCap] = useState(offer.kind === 'switch' ? offer.cap : 1);
   const [error, setError] = useState('');
   if (offer.kind === 'none') return null;
-  const now = head && (head.state === 'slipping' || head.state === 'lost') ? lookAfterWhyText(head.lookAfterWhy) : '';
+  const fell = !!head && (head.state === 'slipping' || head.state === 'lost');
+  // the server's own verdict first (it knows the kill switch, the update and settle periods, the page gate), else the engine's flag
+  const now = fell ? (entry?.now && entry.now !== 'off' ? lookAfterWhyText(entry.now) : '') || lookAfterWhyText(head!.lookAfterWhy) : '';
+  const last = lookAfterLastText(entry?.last ?? null, fmtDate);
   const send = (on: boolean, c: number) => {
     setError('');
     save.mutate(
@@ -382,7 +418,12 @@ export function LookAfterControl({ ladderId, head, entry, canEdit }: { ladderId:
       {offer.kind === 'switch' && (
         <>
           {offer.paused && <p className="text-[13px] leading-snug text-warning-text">{lookAfterWhyText('paused')} Switch it on again, or choose what to do below.</p>}
-          {offer.on && now && <p className="text-[13px] leading-snug text-ink-2">Right now: {now}</p>}
+          {offer.on && entry?.planned ? (
+            <p className="text-[13px] leading-snug text-ink-2">Right now: {plannedRefreshText(entry.planned, fmtDate)} See the search below.</p>
+          ) : (
+            offer.on && now && <p className="text-[13px] leading-snug text-ink-2">Right now: {now}</p>
+          )}
+          {last && <p className="text-[13px] leading-snug text-ink-3">{last}</p>}
           {canEdit ? (
             <div className="flex flex-wrap items-center gap-2">
               <Label htmlFor={`look-after-cap-${ladderId}`} className="text-[13px]">
@@ -465,19 +506,24 @@ export function LadderRankProtection({ ladderId, head, states }: { ladderId: str
   const views = sortRankViews(states!);
   const headView = headStateOf(views, ladderId, head);
   const entry = q.data?.lookAfter.find((e) => e.ladderId === ladderId) ?? null;
+  const lookAfterOn = !!entry?.on;
   return (
     <section id="rank-protection" aria-label="Rankings of this ladder">
       <Panel
         icon={<ShieldCheck />}
         title="How this ladder's rankings hold"
-        description="Each search that ranked, whether it holds, and what happens when one falls. Nothing on a page that ranked is rewritten until you choose."
+        description={
+          lookAfterOn
+            ? 'Each search that ranked, whether it holds, and what happens when one falls. Look after may plan a refresh of the main page; it shows here 2 days before it starts, and you can skip it.'
+            : 'Each search that ranked, whether it holds, and what happens when one falls. Nothing on a page that ranked is rewritten until you choose.'
+        }
         actions={<GuideButton id="ranking-fell" variant="chip" label="How this works" />}
       >
         <div className="space-y-4">
           {q.data && <LookAfterControl ladderId={ladderId} head={headView} entry={entry} canEdit={can('admin')} />}
           <ul className="divide-y divide-line">
             {views.map((v) => (
-              <RankSearchRow key={v.key} view={v} refreshCredits={q.data?.refreshCredits ?? null} />
+              <RankSearchRow key={v.key} view={v} refreshCredits={q.data?.refreshCredits ?? null} lookAfterOn={lookAfterOn} />
             ))}
           </ul>
           {headView && <RankLog view={headView} />}
@@ -493,12 +539,30 @@ export function RankingsProtection() {
   const { site } = useSiteCtx();
   const q = useRankStates(org.id, site.id);
   if (!q.data || !rankProtectVisible(q.data)) return null;
-  return <RankingsProtectionList states={q.data.states} refreshCredits={q.data.refreshCredits} />;
+  return <RankingsProtectionList states={q.data.states} refreshCredits={q.data.refreshCredits} lookAfter={q.data.lookAfter} />;
 }
 
-export function RankingsProtectionList({ states, refreshCredits }: { states: RankStateView[]; refreshCredits: number | null }) {
+/** the searches of one site-wide fall that are waiting for a choice are shown together under one line (review M3: one card per incident) */
+export function groupRankViews(views: readonly RankStateView[]): { incident: string; views: RankStateView[] }[] {
+  const out: { incident: string; views: RankStateView[] }[] = [];
+  const at = new Map<string, number>();
+  for (const v of views) {
+    const inc = v.needsDecision && v.incident ? v.incident : '';
+    if (inc && at.has(inc)) {
+      out[at.get(inc)!]!.views.push(v);
+      continue;
+    }
+    if (inc) at.set(inc, out.length);
+    out.push({ incident: inc, views: [v] });
+  }
+  return out.map((g) => (g.incident && g.views.length < 2 ? { incident: '', views: g.views } : g));
+}
+
+export function RankingsProtectionList({ states, refreshCredits, lookAfter = [] }: { states: RankStateView[]; refreshCredits: number | null; lookAfter?: LookAfterEntry[] }) {
   useLandOnHash(states.length > 0);
   const views = sortRankViews(states);
+  const groups = groupRankViews(views);
+  const onFor = (v: RankStateView) => !!v.ladderId && !!lookAfter.find((e) => e.ladderId === v.ladderId)?.on;
   const open = views.filter((v) => v.needsDecision).length;
   return (
     <section id="rank-protection" aria-label="Searches that ranked">
@@ -508,15 +572,26 @@ export function RankingsProtectionList({ states, refreshCredits }: { states: Ran
         title="Searches that ranked"
         description={
           open
-            ? `${open === 1 ? 'One search needs' : `${open} searches need`} your choice. Nothing on a page that ranked is rewritten until you choose.`
+            ? `${open === 1 ? 'One search needs' : `${open} searches need`} your choice. Nothing on a page that ranked is rewritten until you choose${lookAfter.some((e) => e.on) ? ', except a refresh Look after plans on a ladder where you switched it on (shown 2 days ahead, and you can skip it)' : ''}.`
             : 'Each search that ranked and whether it holds. A fall is called only when two of our checks or Google\'s own figures agree.'
         }
         actions={<GuideButton id="ranking-fell" variant="chip" label="How this works" />}
       >
         <ul className="divide-y divide-line">
-          {views.map((v) => (
-            <RankSearchRow key={v.key} view={v} refreshCredits={refreshCredits} />
-          ))}
+          {groups.map((g) =>
+            g.incident ? (
+              <li key={`incident-${g.incident}`} className="space-y-2 py-3 first:pt-0 last:pb-0">
+                <p className="text-sm font-medium text-ink">{g.views.length} searches fell in the same 2 weeks. Look at them together before you choose.</p>
+                <ul className="divide-y divide-line border-l-2 border-warning/40 pl-3">
+                  {g.views.map((v) => (
+                    <RankSearchRow key={v.key} view={v} refreshCredits={refreshCredits} lookAfterOn={onFor(v)} />
+                  ))}
+                </ul>
+              </li>
+            ) : (
+              <RankSearchRow key={g.views[0]!.key} view={g.views[0]!} refreshCredits={refreshCredits} lookAfterOn={onFor(g.views[0]!)} />
+            ),
+          )}
         </ul>
       </Panel>
     </section>

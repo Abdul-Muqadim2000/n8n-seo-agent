@@ -684,7 +684,9 @@ export function useArchiveLadder(orgId: string, siteId: string, ladderId: string
 export function useReplanLadder(orgId: string, siteId: string, ladderId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api<{ runId: string; replayed?: true }>(`/api/orgs/${orgId}/sites/${siteId}/ladders/${encodeURIComponent(ladderId)}/replan`, { method: 'POST', body: {} }),
+    /** `rankDecision`: the fallen search this re-plan answers ("Plan it again" on a decision card), stored once the run has started */
+    mutationFn: (body?: { rankDecision?: { state_key: string; episode: string } }) =>
+      api<{ runId: string; replayed?: true }>(`/api/orgs/${orgId}/sites/${siteId}/ladders/${encodeURIComponent(ladderId)}/replan`, { method: 'POST', body: body ?? {} }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org', orgId, 'runs'] });
       qc.invalidateQueries({ queryKey: [...qk.org(orgId), 'usage'] });
@@ -1940,6 +1942,15 @@ export function useRankDecision(orgId: string, siteId: string) {
       }
       return qc.invalidateQueries({ queryKey: [...qk.site(siteId), 'data'] });
     },
+  });
+}
+
+/** "Skip it": a refresh Look after planned, skipped before it starts (member); the fall's decision card opens instead. */
+export function useSkipPlanned(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<{ ok: true }>(`/api/orgs/${orgId}/sites/${siteId}/rank/planned/${encodeURIComponent(id)}/skip`, { method: 'POST', body: {} }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: [...qk.site(siteId), 'data'] }),
   });
 }
 

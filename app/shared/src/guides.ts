@@ -3568,7 +3568,7 @@ export const GUIDES = [
       },
       {
         title: 'Choose what to do',
-        body: '**Leave it for now**: nothing changes, we keep checking every week and ask again if it falls further. **Refresh the page**: we rewrite the page at its own address against the pages now above it, priced in credits before you confirm, and we keep a copy of the page as it is now first. **Plan it again**: a new plan for the search, nothing changes until it is saved. **Stop working on this search**: we stop asking and write nothing for it. **Remind me**: we ask again in 2 weeks, after a Google update ends, or on a date you choose.',
+        body: '**Leave it for now**: nothing changes, we keep checking every week and ask again if it falls further. **Refresh the page**: we rewrite the page at its own address against the pages now above it, as its own run straight away (it uses one of your writing slots), priced in credits before you confirm, and we keep a copy of the page as it is now first. You can download that copy from the card afterwards. **Plan it again**: a new plan for the search, nothing changes until it is saved. **Stop working on this search**: we stop asking and write nothing for it. **Remind me**: we ask again in 2 weeks, after a Google update ends, or on a date you choose. Until you choose one of the other options, a ladder whose main keyword fell keeps waiting and writes no new page.',
         note: 'When we are sure what the checks show, one choice is marked as our suggestion. It is only a suggestion.',
       },
       {
@@ -3577,7 +3577,7 @@ export const GUIDES = [
       },
       {
         title: 'Look after this ladder',
-        body: 'On a keyword ladder whose main keyword held a place in the top 10, an owner or admin can switch on **Look after this ladder**. Then, when its main keyword falls and our checks show other pages moved above yours, we may refresh the page that ranked by ourselves, at most the number of times a month you set (once by default), never during a Google update or while the page settles, and we keep a copy of the page first. It never writes a new page, plans again or stops a search. After 2 refreshes that did not bring the page back it pauses and asks you.',
+        body: 'On a keyword ladder whose main keyword held a place in the top 10, an owner or admin can switch on **Look after this ladder**. Then, when its main keyword falls and our checks show other pages moved above yours, we may plan a refresh of the page that ranked, at most the number of times a month you set (once by default). A planned refresh shows on the ladder and on Rankings 2 days before it starts, and anyone in your team who can make choices can skip it until then. It is never planned during a Google update or while the page settles, and never when someone changed the page on your website since we last wrote it: then we ask you instead. We keep a copy of the page first, which you can download. It never writes a new page, plans again or stops a search. After 2 refreshes that did not bring the page back it pauses and asks you.',
       },
     ],
     done: 'The card shows what you chose and when, and leaves Needs you. A refresh shows its run, and the search reads "Being watched after a change" once the new version is live; about 8 weeks later it reads "Back up" or "Not back yet".',
@@ -3585,6 +3585,7 @@ export const GUIDES = [
       { q: 'Our own check says it fell, but there is no card', a: 'One reading is never a fall. We wait for a second check on another day, or for Google\'s own figures, and a search that ranked only briefly does not get a card. The chip reads "Unsettled" meanwhile.' },
       { q: 'Refresh the page is not offered', a: 'It is offered when other pages moved above yours or the reason is not clear. When another page of yours shows for the search, or the page has a problem, other choices come first. While the page settles or Google rolls out an update, the card says from which date you can choose it.' },
       { q: 'The card says the search changed since the page was opened', a: 'The search moved again after you opened the page: reload it and choose on the card as it is now.' },
+      { q: 'The chip says the refresh did not finish', a: 'The refresh run stopped before a new version was written, so your page did not change. The card is open again: choose what to do, including another refresh.' },
     ],
     related: ['ladder-ways-forward', 'coming-up-plan', 'page-held'],
     keywords: ['rank', 'ranking', 'fell', 'fall', 'drop', 'dropped', 'lost', 'position', 'refresh', 'look after', 'maintain', 'slipping', 'no longer found', 'recover'],

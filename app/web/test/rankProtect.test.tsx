@@ -11,7 +11,13 @@ import { ApiRequestError, CONFIRM_CANCELLED_TEXT } from '@/lib/api';
 import { makeCan, OrgContext, SiteContext } from '@/lib/context';
 import { qk } from '@/lib/queries';
 import {
+  cardPromiseText,
   fallTitleOf,
+  lookAfterLastText,
+  lookAfterWhyText,
+  plannedRefreshText,
+  rankChoiceText,
+  rankSeenText,
   headStateOf,
   lookAfterErrorText,
   lookAfterOffer,
@@ -26,7 +32,7 @@ import {
   type RankStatesResponse,
 } from '@/lib/rank-protect';
 import { ThemeProvider } from '@/lib/theme';
-import { LadderRankProtection, LookAfterControl, RankDecisionCard, RankingsProtection, RankStateOfKeyword } from '@/pages/site/_components/rank-protect';
+import { groupRankViews, LadderRankProtection, LookAfterControl, RankDecisionCard, RankingsProtection, RankingsProtectionList, RankSearchRow, RankStateOfKeyword, WhatWeDid } from '@/pages/site/_components/rank-protect';
 import { text } from './renderReport';
 
 // RANK PROTECTION A3 (2026-12-16, CONTRACTS C7, C9, C10): the chips, the decision card's choices and refusals in plain words, Look after's
@@ -82,6 +88,7 @@ const view = (over: Partial<RankStateView> = {}): RankStateView => ({
   google: { position: 17, impressions: 120, days: 14, prevPosition: 5, prevImpressions: 480 },
   diagnosis: 'D7',
   diagnosisSure: 'sure',
+  cause: { publishedAt: '', updateStart: '', updateEnd: '', firstBadAt: '' },
   choices: ['leave', 'refresh', 'replan', 'stop', 'snooze'],
   suggested: 'refresh',
   refreshWait: null,
@@ -97,6 +104,10 @@ const view = (over: Partial<RankStateView> = {}): RankStateView => ({
   howWeKnow: "3 of our checks of Google's results and Google's own figures agree (about #17 in Search Console over the last 2 weeks, 120 impressions).",
   decision: null,
   needsDecision: true,
+  waitUntil: null,
+  refreshFailed: null,
+  planned: null,
+  snapshot: null,
   updatedAt: '2026-12-15T00:00:00Z',
   ...over,
 });
@@ -266,5 +277,84 @@ describe('nothing new when rank protection is off or a trial', () => {
     expect(wrap(<RankingsProtection />, { rank: on([view()]) })).toContain('Searches that ranked');
     expect(wrap(<RankStateOfKeyword keyword="ms 365 erp" />, { rank: on([view()], { mode: 'off', states: [] }) })).toBe('');
     expect(wrap(<RankStateOfKeyword keyword="MS 365 ERP" />, { rank: on([view({ needsDecision: false, state: 'holding' })]) })).toContain('Holding');
+  });
+});
+
+describe('fix round (REVIEW_APP / REVIEW_SEO 2026-12-15)', { timeout: 60_000 }, () => {
+  const fmt = (s: string) => s.slice(0, 10);
+  it('M1: a snoozed fall on a ladder says the ladder still waits, and until when', () => {
+    const snoozed = view({ needsDecision: false, waitUntil: '2026-12-29T09:00:00.000Z', decision: { choice: 'snooze', until: '2026-12-29T09:00:00.000Z', by: 'client', at: '2026-12-15T10:00:00Z', requestId: '', credits: null } });
+    const t = wrap(<ul><RankSearchRow view={snoozed} refreshCredits={42} /></ul>, { role: 'member' });
+    expect(t).toContain('We ask again on');
+    expect(t).toContain('Until you choose what to do, no new page of this ladder is written.');
+    expect(t).not.toMatch(BANNED);
+  });
+  it('M2: a refresh whose run failed reads "The refresh did not finish" and the choices are back', () => {
+    const failed = view({ refreshFailed: { at: '2026-12-14T10:00:00Z', requestId: 'r1' } });
+    expect(rankChipOf(failed).label).toBe('The refresh did not finish');
+    const t = wrap(<ul><RankSearchRow view={failed} refreshCredits={42} /></ul>, { role: 'member' });
+    expect(t).toContain('did not finish, so your page was not rewritten. You can choose again.');
+    expect(t).toContain('Refresh the page');
+    // a later refresh of the same fall is the newer answer
+    expect(rankChipOf({ ...failed, decision: { choice: 'refresh', until: '', by: 'client', at: '2026-12-15', requestId: 'r2', credits: 42 } }).label).toBe('Refresh started, not live yet');
+  });
+  it('M8: a planned Look-after refresh shows its date and Skip it (member), and no card', () => {
+    const planned = view({ needsDecision: false, planned: { id: 'p1', dueAt: '2026-12-18T10:00:00Z' } });
+    expect(rankChipOf(planned).label).toBe('Refresh planned');
+    const t = wrap(<ul><RankSearchRow view={planned} refreshCredits={42} /></ul>, { role: 'member' });
+    expect(t).toContain('Look after plans to refresh /ms-365-erp on');
+    expect(t).toContain('Skip it');
+    expect(wrap(<ul><RankSearchRow view={planned} refreshCredits={42} /></ul>, { role: 'viewer' })).not.toContain('Skip it');
+    expect(plannedRefreshText({ dueAt: '2026-12-18T10:00:00Z', url: 'https://x.example/a' }, fmt)).toBe('Look after plans to refresh /a on 2026-12-18. We keep a copy of the page first. You can skip it until then.');
+  });
+  it('M3: the searches of one site-wide fall waiting for a choice are shown together', () => {
+    const a = view({ key: 'k1', keyword: 'a', incident: '2026-11-05' });
+    const b = view({ key: 'k2', keyword: 'b', incident: '2026-11-05' });
+    const c = view({ key: 'k3', keyword: 'c', incident: '' });
+    expect(groupRankViews([a, b, c]).map((g) => [g.incident, g.views.length])).toEqual([['2026-11-05', 2], ['', 1]]);
+    expect(groupRankViews([a, c]).map((g) => g.incident)).toEqual(['', '']);
+    expect(wrap(<RankingsProtectionList states={[a, b, c]} refreshCredits={42} />)).toContain('2 searches fell in the same 2 weeks.');
+  });
+  it('SEO M9: the card says what Look after may do on a Look-after ladder, and the refresh runs on its own now', () => {
+    expect(wrap(<RankDecisionCard view={view()} refreshCredits={42} lookAfterOn />, { role: 'member' })).toContain(cardPromiseText(true));
+    expect(cardPromiseText(true)).not.toContain('Nothing on your page is rewritten until you choose');
+    const body = rankChoiceText('refresh', view()).body;
+    expect(body).toContain('as its own run, now (it uses one of your writing slots)');
+    expect(body).not.toContain('weekly writing');
+    for (const t of [cardPromiseText(true), cardPromiseText(false), body]) expect(t).not.toMatch(BANNED);
+  });
+  it('SEO M7 / M10: D3o says the change was ours, D5 never says "is rolling out" after it ended', () => {
+    const NOW = Date.parse('2026-12-16T00:00:00Z');
+    expect(rankSeenText(view({ diagnosis: 'D3o', cause: { publishedAt: '2026-11-10', updateStart: '', updateEnd: '', firstBadAt: '2026-11-24' } }), fmt, NOW)).toBe('We published a new version of this page on 2026-11-10, a few weeks before the fall started on 2026-11-24.');
+    const ended = rankSeenText(view({ diagnosis: 'D5', cause: { publishedAt: '', updateStart: '2026-11-11', updateEnd: '2026-11-25', firstBadAt: '' } }), fmt, NOW);
+    expect(ended).toBe('A Google update ran from 2026-11-11 to 2026-11-25, around the time of the fall. Rankings move for many websites during an update.');
+    expect(rankSeenText(view({ diagnosis: 'D5', cause: { publishedAt: '', updateStart: '2026-12-10', updateEnd: '', firstBadAt: '' } }), fmt, NOW)).toContain('is rolling out since 2026-12-10');
+  });
+  it('L4 / C11: the stored copy is offered for download only when one was kept', () => {
+    const refreshed = view({ needsDecision: false, decision: { choice: 'refresh', until: '', by: 'client', at: '2026-12-15', requestId: 'r1', credits: 42 } });
+    expect(wrap(<WhatWeDid view={{ ...refreshed, snapshot: { id: 'v1', at: '2026-12-15' } }} />, { role: 'member' })).toContain('Download the page as it was');
+    expect(html(<WhatWeDid view={{ ...refreshed, snapshot: { id: 'v1', at: '2026-12-15' } }} />, { role: 'member' })).toContain('/api/orgs/org-1/sites/site-1/rank/page-versions/v1');
+    expect(wrap(<WhatWeDid view={refreshed} />, { role: 'member' })).not.toContain('Download');
+    expect(wrap(<WhatWeDid view={{ ...refreshed, snapshot: { id: 'v1', at: '2026-12-15' } }} />, { role: 'viewer' })).not.toContain('Download');
+  });
+  it('Look after says why it waits (update, settle, the client\'s own edit) and what happened to a planned refresh', () => {
+    for (const code of ['update', 'settle', 'client_edit', 'unread', 'incident', 'not_competitor', 'act']) {
+      expect(lookAfterWhyText(code)).not.toBe('');
+      expect(lookAfterWhyText(code)).not.toMatch(BANNED);
+    }
+    expect(lookAfterWhyText('client_edit')).toContain('We never write over your own changes');
+    expect(lookAfterLastText({ status: 'not_started', reason: 'confirm_needed', at: '2026-12-14' }, fmt)).toContain('warnings a person must check first');
+    expect(lookAfterLastText({ status: 'skipped', reason: 'client', at: '2026-12-14' }, fmt)).toBe('The planned refresh was skipped on 2026-12-14.');
+    const t = wrap(<LookAfterControl ladderId="lad_a" head={view()} entry={{ ladderId: 'lad_a', on: true, cap: 1, since: '', paused: false, now: 'update', planned: null, last: null }} canEdit />);
+    expect(t).toContain('Right now: A Google update is rolling out. We wait until it has ended.');
+    const p = wrap(<LookAfterControl ladderId="lad_a" head={view()} entry={{ ladderId: 'lad_a', on: true, cap: 1, since: '', paused: false, now: 'act', planned: { id: 'p1', dueAt: '2026-12-18T10:00:00Z', keyword: 'ms 365 erp', url: 'https://novaand-demo.com/ms-365-erp' }, last: null }} canEdit />);
+    expect(p).toContain('Look after plans to refresh /ms-365-erp on');
+  });
+  it('new refusals read as plain sentences', () => {
+    for (const code of ['refresh_planned', 'decisions_unread', 'ladder_archived']) {
+      const t = rankDecisionErrorText(new ApiRequestError(409, 'x', {}, code));
+      expect(t).not.toBe('x');
+      expect(t).not.toMatch(BANNED);
+    }
   });
 });
