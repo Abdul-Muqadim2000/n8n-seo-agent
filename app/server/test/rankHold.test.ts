@@ -60,11 +60,15 @@ describe('the shared rank hold cases (n8n/seo-agent/harness/rank_hold_cases.json
         expect([...p.picks, ...p.suggestions].some((x) => 'rpWouldBlock' in x)).toBe(false);
         return;
       }
-      expect(rp?.mode).toBe(e.mode);
-      if (rp?.mode === 'shadow') {
-        expect(kr(rp.wouldBlock)).toEqual(e.would_block);
+      if (e.mode === 'shadow') {
+        // C8.4 (REVIEW_ENGINE L2, the engine's rule): shadow marks the picks it would have held (rpWouldBlock) and carries no rankProtect block
+        expect(rp).toBeUndefined();
+        const marks = [...p.picks, ...p.suggestions].filter((x) => x.rpWouldBlock).map((x) => ({ keyword: x.keyword, reason: x.rpWouldBlock }));
+        expect(marks.map((m) => m.keyword).sort()).toEqual((e.would_block ?? []).map((w: { keyword: string }) => w.keyword).sort());
         for (const w of e.would_block ?? []) expect(p.picks.find((x) => x.keyword === w.keyword)?.rpWouldBlock).toBe(w.reason);
+        return;
       }
+      expect(rp?.mode).toBe(e.mode);
       if (rp?.mode === 'on') {
         expect(kr(rp.held)).toEqual(e.held ?? []);
         expect(rp.killed).toBe(!!e.killed);

@@ -1018,6 +1018,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
     delete (rest as Record<string, unknown>).inTopic;
     delete (rest as Record<string, unknown>).chosenBy;
     delete (rest as Record<string, unknown>).approved;
+    delete (rest as Record<string, unknown>).rpWouldBlock;   // RANK PROTECTION shadow (G2): the trial mark is the engine's and the platform team's, never the client's
     return { ...rest, credits: wholeCreditsOfUsd(estUsd ?? 0) };
   };
   const nextPicks = cadenceOn ? week0.picks.map(priced) : [];

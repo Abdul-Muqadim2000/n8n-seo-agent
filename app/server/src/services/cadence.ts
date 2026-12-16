@@ -1615,9 +1615,7 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     // RANK PROTECTION (on / shadow only; an off website's plan carries no such key)
     ...(rpOn
       ? { rankProtect: { mode: 'on' as const, killed: rp.killed, unread: rp.unread, held: rankHeldL.slice(0, 20), laddersHeld: [...rp.fell.values()].map((r) => ({ ladderId: S(r.ladder_id), keyword: S(r.keyword), state: S(r.state), episode: S(r.episode) })) } }
-      : rp.mode === 'shadow'
-        ? { rankProtect: { mode: 'shadow' as const, killed: rp.killed, unread: rp.unread, wouldBlock: rpWould.slice(0, 20) } }
-        : {}),
+      : {}),   // shadow (C8.4, as the engine's Cadence_Plan.js after REVIEW_ENGINE L2): only the per-item rpWouldBlock mark, no block
     reason,
     estPageUsd,
   };
