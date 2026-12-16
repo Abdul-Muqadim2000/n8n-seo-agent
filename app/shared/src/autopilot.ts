@@ -8,7 +8,7 @@ import type { MonitorSettings } from './schemas';
 // Credits page's forecast and the server's reserve for the schedules (app/docs/CREDITS.md), so the three never disagree. Amounts are the
 // provider cost in USD; screens turn them into credits with the company's credit rate.
 
-export type AutopilotRowId = 'site_report' | 'ai_visibility' | 'ai_pulse' | 'ai_growth' | 'backlinks' | 'link_builder' | 'rank_tracker' | 'audit' | 'blog_posts' | 'research';
+export type AutopilotRowId = 'site_report' | 'ai_visibility' | 'ai_pulse' | 'ai_growth' | 'backlinks' | 'link_builder' | 'rank_tracker' | 'audit' | 'blog_posts' | 'research' | 'ki_refresh';
 
 /**
  * Keyword-first (SCHEDULING_KEYWORDS_PLAN.md §5.4): what the autopilot writes on its own depends on the level and on the keywords the
@@ -25,6 +25,11 @@ export interface AutopilotPlan {
    * a screen that does not know the ladders forecasts no rank check, as the engine runs none without a ladder.
    */
   ranking?: boolean;
+  /**
+   * A3 (launch gaps 2026-12-16): keyword intelligence's monthly refresh runs for this website (the platform switch KI_AUTO_REFRESH, the
+   * website On and its own refresh setting: server services/ki.ts kiAutoRefreshOn). Only then is its row in the forecast at all.
+   */
+  kiRefresh?: boolean;
 }
 
 /** A keyword research refresh every 90 days at level 3: the discovery run, a month's share. */
@@ -117,6 +122,9 @@ export function autopilotRows(m: Monitors, blogsPerWeek: number, plan: Autopilot
     { id: 'audit', label: 'Monthly technical audit', detail: `up to ${m.auditPages} pages`, on: m.auditMonthly, usd: c.auditMonthly },
     { id: 'blog_posts', label: 'Pages for your keywords', detail: postsDetail, on: posts > 0, usd: posts * c.weeksPerMonth * c.blogPostEach },
     { id: 'research', label: 'Keyword research refresh', detail: `every ${RESEARCH_REFRESH_DAYS} days, so new keywords can be proposed`, on: full, usd: (modeCostUsd('discover') * 30) / RESEARCH_REFRESH_DAYS },
+    ...(plan.kiRefresh
+      ? [{ id: 'ki_refresh' as const, label: 'Monthly research refresh', detail: 'your competitors and your keyword research, once a month', on: true, usd: modeCostUsd('competitors') + modeCostUsd('keyword_research') }]
+      : []),
   ];
   return rows.map((r) => ({ ...r, usd: r.on ? Math.round(r.usd * 10000) / 10000 : 0 }));
 }
@@ -125,11 +133,11 @@ export function autopilotRows(m: Monitors, blogsPerWeek: number, plan: Autopilot
  * What the first cycle's checks use on launch day (the launch screen's "Today" estimate, provider cost in USD): a week's share of every
  * weekly row that is on, the monthly audit in full (cycle 0 is also the website's monthly cycle). The site report counts: the Site Tracker
  * run "Track my site" starts is the website's first weekly site report, autopilot spend (D3, 2026-10-21: it was left out, so the launch
- * total showed nothing for it). Pages and the research refresh are not checks the first cycle starts on its own.
+ * total showed nothing for it). Pages and the research refreshes are not checks the first cycle starts on its own.
  */
 export function firstCycleChecksUsd(rows: AutopilotRow[]): number {
   const usd = rows
-    .filter((r) => r.on && r.id !== 'blog_posts' && r.id !== 'research')
+    .filter((r) => r.on && r.id !== 'blog_posts' && r.id !== 'research' && r.id !== 'ki_refresh')
     .reduce((t, r) => t + (r.id === 'audit' ? r.usd : r.usd / MONITOR_COSTS.weeksPerMonth), 0);
   return Math.round(usd * 10000) / 10000;
 }

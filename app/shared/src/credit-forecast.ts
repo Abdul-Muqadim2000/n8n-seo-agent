@@ -108,10 +108,15 @@ const ROW_RULE: Record<string, { window: number; mature: number; runs: number }>
   rank_tracker: { window: 30, mature: 14, runs: WEEKS },
   audit: { window: 60, mature: 28, runs: 1 },
   research: { window: 90, mature: 80, runs: 30 / 90 },
+  // A3: keyword intelligence's monthly refresh, one Competitors and one Keyword research run a month
+  ki_refresh: { window: 60, mature: 50, runs: 2 },
   other: { window: 30, mature: 14, runs: 0 },
 };
 
 const host = (d: string) => String(d ?? '').trim().toLowerCase().replace(/^www\./, '');
+
+/** The autopilot row an automatic charge is forecast in: A3, keyword intelligence's automatic runs are its monthly refresh's row. */
+const rowOfMode = (mode: string): string | undefined => (isKiRunMode(String(mode ?? '').trim()) ? 'ki_refresh' : ROW_OF[outcomeKindOfMode(mode)]);
 
 /**
  * Our own team's test runs, never the client's pace: a keyword-intelligence charge with no app run behind it (a client's own KI run always
@@ -274,11 +279,11 @@ export function measuredForecast(input: ForecastInput): CreditForecast {
         });
         continue;
       }
-      rows.push(rowForecast(row.id, row.label, mine.filter((e) => ROW_OF[outcomeKindOfMode(e.mode)] === row.id), quote, t, switchedOn.has(row.id), age));
+      rows.push(rowForecast(row.id, row.label, mine.filter((e) => rowOfMode(e.mode) === row.id), quote, t, switchedOn.has(row.id), age));
     }
     // automatic work no row names (a final version, an automatic keyword re-check): what it charged, as its own row
     const other = mine.filter((e) => {
-      const r = ROW_OF[outcomeKindOfMode(e.mode)];
+      const r = rowOfMode(e.mode);
       return !r || !seenRows.has(r);
     });
     if (other.length && !site.pausedByPerson) {

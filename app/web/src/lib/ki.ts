@@ -105,6 +105,8 @@ export interface KiOverview {
   summary: KiSummaryCounts | null;
   /** the plan when the server sends it with the overview (else the latest research report carries it) */
   plan: KiPlanAction[];
+  /** A3 (launch gaps 2026-12-16): the monthly refresh (null: the server did not say, read as manual) */
+  refresh: { auto: boolean; nextAt: string | null } | null;
 }
 /** A1_ROUTES `KiSummary`, read loosely */
 export interface KiSummaryCounts {
@@ -168,6 +170,7 @@ export function kiOverviewOf(raw: unknown): KiOverview {
     planStart: bool(pick(o, 'plan_start')),
     summary: summaryOf(o.summary),
     plan: planOf(o.plan),
+    refresh: isObj(o.refresh) ? { auto: bool(o.refresh.auto), nextAt: str(pick(o.refresh, 'next_at')) || null } : null,
   };
 }
 
@@ -788,10 +791,14 @@ export function kiVisitsText(v: number | null | undefined): string {
  */
 export const kiSeenNow = (r: Pick<KiComp, 'seedsSeen'>): boolean => r.seedsSeen == null || r.seedsSeen > 0;
 
-/** M17: the age past which a reading is called old (nothing refreshes it by itself yet: the monthly refresh is not built). */
+/** M17: the age past which a reading is called old (when nothing refreshes it by itself). */
 export const KI_STALE_DAYS = 14;
-/** M17: "These results are from 10 Nov 2026 ..." when the last finished reading is older than KI_STALE_DAYS, else null. */
-export function kiStaleNote(run: KiRunInfo | undefined, fmt: (iso: string) => string, now = Date.now()): string | null {
+/**
+ * M17: "These results are from 10 Nov 2026 ..." when the last finished reading is older than KI_STALE_DAYS, else null. A3: nothing while the
+ * monthly refresh runs by itself (the refresh line says when it comes).
+ */
+export function kiStaleNote(run: KiRunInfo | undefined, fmt: (iso: string) => string, now = Date.now(), autoRefresh = false): string | null {
+  if (autoRefresh) return null;
   if (!run || (run.status !== 'ok' && run.status !== 'partial')) return null;
   const at = run.finishedAt ?? run.startedAt ?? '';
   const t = Date.parse(at);
@@ -811,4 +818,19 @@ export function kiGapsEmptyText(chosen: number, max: number, run: KiRunInfo | un
     title: `No gaps yet against ${who}`,
     text: `Gaps are worked out when the analysis runs.${at ? ` The last run was on ${fmt(at)}.` : ''} Run it again to compare you with ${who}.`,
   };
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------
+// A3 (launch gaps 2026-12-16): the monthly refresh line, in words
+// ------------------------------------------------------------------------------------------------------------------------------
+
+/** "Next automatic refresh: 14 Jan 2027 (about 36 credits)." or "Refresh is manual: ..." for the page of one kind. */
+export function kiRefreshLine(o: Pick<KiOverview, 'refresh' | 'credits' | 'mode'> | undefined, kind: KiRunMode, fmt: (iso: string) => string = fmtDate, now = Date.now()): string {
+  const r = o?.refresh;
+  if (!r?.auto) return 'Refresh is manual: run it again when you want fresh results.';
+  const c = kind === 'competitors' ? o?.credits.competitors : o?.credits.research;
+  const cost = c != null && c > 0 ? ` (about ${Math.round(c)} credits)` : '';
+  if (!r.nextAt) return `Refreshed by itself once a month${cost}.`;
+  const due = Date.parse(r.nextAt) <= now + 3_600_000;
+  return due ? `Refreshed by itself once a month: the next refresh starts within the hour${cost}.` : `Refreshed by itself once a month. Next refresh: ${fmt(r.nextAt)}${cost}.`;
 }

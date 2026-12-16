@@ -6,6 +6,7 @@ import { purgeAudit } from './services/audit';
 import { config } from './config';
 import { runMigrations, sqlClient } from './db';
 import { startProposalJobs } from './services/autoStart';
+import { startKiRefreshJobs } from './services/kiRefresh';
 import { checkEngineFailures } from './services/engineFailures';
 import { checkStuckRungs } from './services/ladderWatch';
 import { startLiveGradeJobs } from './services/liveGrade';
@@ -65,6 +66,9 @@ async function main() {
   // 10 minutes; AUTO_START_LADDERS is the platform's switch (default: on in production, off elsewhere; app/server/src/config.ts)
   const stopProposals = startProposalJobs(app.log);
   app.log.info({ autoStartLadders: config.autoStartLadders }, config.autoStartLadders ? 'keyword proposals on (every 10 minutes)' : 'keyword proposals off (AUTO_START_LADDERS)');
+  // A3 (launch gaps 2026-12-16): keyword intelligence's monthly refresh for websites switched On, every hour; KI_AUTO_REFRESH (default off)
+  const stopKiRefresh = startKiRefreshJobs(app.log);
+  app.log.info({ kiAutoRefresh: config.kiAutoRefresh }, config.kiAutoRefresh ? 'keyword intelligence monthly refresh on (checked every hour)' : 'keyword intelligence monthly refresh off (KI_AUTO_REFRESH)');
   // B-R1: the scheduled report delivery. Every five minutes it asks which companies are due a daily / weekly / monthly summary and
   // retries the deliveries that failed; companies on "as each report arrives" are served by the callback itself, not by this timer.
   // AUDIT D-2: the ticks that send to the outside world are tracked, so shutdown can wait for them (lib/inFlight.ts)
@@ -108,6 +112,7 @@ async function main() {
     if (siteTaskTimer) clearInterval(siteTaskTimer);
     for (const t of lbTimers) clearInterval(t);
     stopProposals();
+    stopKiRefresh();
     clearInterval(deliveryTimer);
     clearInterval(webhookTimer);
     clearInterval(exportTimer);

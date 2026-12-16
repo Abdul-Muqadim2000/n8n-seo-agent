@@ -3,7 +3,7 @@
 // its factors, the next-step links, the "show all" of a long list, and the page shown where the website's KI is not visible.
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, ChevronDown, Coins, EyeOff, FlaskConical, Info, PauseCircle, Play } from 'lucide-react';
+import { ArrowRight, CalendarClock, ChevronDown, Coins, EyeOff, FlaskConical, Info, PauseCircle, Play } from 'lucide-react';
 import { MODES, type KiRunMode } from '@seo/shared';
 import { formatCredits, quoteLabel } from '@/lib/credits';
 import { runCost } from '@/lib/prices';
@@ -23,6 +23,7 @@ import {
   kiScoreText,
   kiStopNote,
   kiUpdatedWords,
+  kiRefreshLine,
   type KiKw,
   type KiOverview,
 } from '@/lib/ki';
@@ -127,8 +128,8 @@ export function KiRunNotes({ o, kind }: { o: KiOverview | undefined; kind: KiRun
         {stop.text}
       </Callout>,
     );
-  // TR28-E (M17): an old reading says its date and that only a run updates it (the monthly refresh is not built)
-  const stale = kiStaleNote(run, fmtDate);
+  // TR28-E (M17): an old reading says its date and that only a run updates it; A3: not while the monthly refresh runs by itself
+  const stale = kiStaleNote(run, fmtDate, Date.now(), !!o?.refresh?.auto);
   if (stale)
     notes.push(
       <Callout key="o" tone="info" title="These results are not recent">
@@ -329,3 +330,14 @@ export function KiOtherPage({ to, children }: { to: 'competitors' | 'keywords'; 
 }
 
 export const kiModeTitle = (kind: KiRunMode) => MODES[kind].title;
+
+/** A3 (launch gaps 2026-12-16): when the results are refreshed: by themselves once a month (with the next date and credits), or by hand. */
+export function KiRefreshNote({ o, kind }: { o: KiOverview | undefined; kind: KiRunMode }) {
+  if (!o || o.mode === 'trial' || o.killed) return null;
+  return (
+    <p className="flex items-center gap-1.5 text-xs text-ink-3" data-testid="ki-refresh-note">
+      <CalendarClock className="size-3.5 shrink-0" aria-hidden />
+      {kiRefreshLine(o, kind, fmtDate)}
+    </p>
+  );
+}

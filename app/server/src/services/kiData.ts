@@ -82,6 +82,7 @@ import { invalidateKi, KI_CACHE_MS, kiCache, kiKillSwitch } from './ki';
 
 export { kiKillSwitch };
 import { estimateCost } from './runs';
+import { kiRefreshView } from './kiRefresh';
 
 /** How many rows of each table one read takes at most (a website can hold thousands of keywords). */
 export const KI_READ_MAX = { competitors: 2000, keywords: 20000, gaps: 5000, runs: 40 } as const;
@@ -271,8 +272,13 @@ export async function kiOverview(site: SiteRow, user: UserRow | null, role: Role
   const f = inMarket(m);
   const lastRuns = [...data.runs.filter((r) => r.kind === 'competitors').slice(0, 3), ...data.runs.filter((r) => r.kind === 'keyword_research').slice(0, 3)]
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
-  const plan = kiPlanForClient(await kiPlanFor(site.id, kiPlanRunId([...data.keywordRows.values()], data.runs, m)), data.keywords.filter(f), kiBrandTokens(site.domain, site.brandNames ?? []));
-  return { ...base, lastRuns, summary: kiSummaryOf(m, compsInMarket(data.competitors, m), data.keywords.filter(f), data.gaps.filter(f)), ...(plan.length ? { plan } : {}) };
+  const [planRows, refresh] = await Promise.all([
+    kiPlanFor(site.id, kiPlanRunId([...data.keywordRows.values()], data.runs, m)),
+    // A3: the monthly refresh (automatic with its date, or manual)
+    kiRefreshView(site, st.monitors),
+  ]);
+  const plan = kiPlanForClient(planRows, data.keywords.filter(f), kiBrandTokens(site.domain, site.brandNames ?? []));
+  return { ...base, lastRuns, summary: kiSummaryOf(m, compsInMarket(data.competitors, m), data.keywords.filter(f), data.gaps.filter(f)), ...(plan.length ? { plan } : {}), refresh };
 }
 
 /**

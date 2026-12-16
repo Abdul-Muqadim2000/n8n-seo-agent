@@ -10,7 +10,8 @@
 // a copy of its own.
 
 import { sql, type SQL } from 'drizzle-orm';
-import { isKiRunMode, KI_KILL_KEY, kiKilled, kiMayRun, kiModeOf, kiTrialReport, kiTrialRun, type KiMode, type MonitorsRow, type RunInput } from '@seo/shared';
+import { isKiRunMode, KI_KILL_KEY, kiKilled, kiMayRun, kiModeOf, kiRefreshApplies, kiRefreshOf, kiTrialReport, kiTrialRun, type KiMode, type MonitorsRow, type RunInput } from '@seo/shared';
+import { config } from '../config';
 import { isPlatformAdmin } from '../auth/access';
 import * as schema from '../db/schema';
 import type { SiteRow, UserRow } from '../db/schema';
@@ -29,6 +30,14 @@ export async function kiModeFor(domain: string, read: (d: string) => Promise<Mon
   } catch {
     return null;
   }
+}
+
+/**
+ * A3 (launch gaps 2026-12-16): the monthly refresh runs for this website: the platform switch KI_AUTO_REFRESH, the website On and its own
+ * refresh setting (ki_refresh, empty = yes). The one rule behind the refresh job, the forecast row and the pages' "next refresh" line.
+ */
+export function kiAutoRefreshOn(mon: Pick<MonitorsRow, 'ki_mode' | 'ki_refresh'> | null | undefined, enabled: boolean = config.kiAutoRefresh): boolean {
+  return kiRefreshApplies({ enabled, kiMode: mon?.ki_mode, refresh: kiRefreshOf(mon?.ki_refresh) });
 }
 
 /** seo_cache `ki:kill` = 1, or unreadable: every KI read behaves as Off and no run starts (fails closed, CONTRACTS §1). */
