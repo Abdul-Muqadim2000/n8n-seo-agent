@@ -1,11 +1,11 @@
 import { and, eq, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
-import { addWorkingDays, autoSendHold, consentGate, editedByPerson, hasSenderSlot, onlySenderHeld, templateTokens, digestOpen, digestProspect, emailDomain, inSendWindow, isDigestEmail, n8nSiteId, parseDigest, parseReturnDate, realJobTitle, sendGap, warmupCap, type DnsCheck, type LinkOutreachRow, type ProfileRow, type ProspectRow } from '@seo/shared';
+import { addWorkingDays, autoSendHold, consentGate, editedByPerson, hasSenderSlot, onlySenderHeld, templateTokens, digestOpen, digestProspect, emailDomain, inSendWindow, isDigestEmail, ms365AuthBlocked, ms365BlockedText, n8nSiteId, parseDigest, parseReturnDate, realJobTitle, sendGap, warmupCap, type DnsCheck, type LinkOutreachRow, type ProfileRow, type ProspectRow } from '@seo/shared';
 import { db, schema } from '../db';
 import type { MailboxRow, OutreachSequenceRow, SiteRow } from '../db/schema';
 import { replyRead, siteRows, upsertRow } from '../n8n/client';
 import { approve, isSuppressed, linkSettingsOf, pitchedKeys, sentCounts, setProspectStatus, suppress } from './linkBuilder';
 import { compose, connOf, imapClient, mailAuthGate, mxCheck, parseIncoming, rawMessage, savesSentCopy, smtpTransport, stripQuoted, type Incoming } from './mail';
-import { inboxViaApi, isOauthMailbox, sendRawViaApi } from './mailOauth';
+import { inboxViaApi, isOauthMailbox, mailOauthEnabled, sendRawViaApi } from './mailOauth';
 import { replyReadBody } from './replyFacts';
 
 // v4.13 Link Builder jobs (index.ts runs them on timers; LINK_BUILDER_JOBS=false switches them off):
@@ -78,7 +78,9 @@ async function sendStep(mb: MailboxRow, q: OutreachSequenceRow, site: SiteRow, l
       if (/refused the request|no stored permission|withdrew our access/i.test(err)) await db.update(schema.mailboxes).set({ status: 'error', statusReason: err, lastError: err, updatedAt: now }).where(eq(schema.mailboxes.id, mb.id));
       else await db.update(schema.outreachSequences).set({ nextAt: new Date(now.getTime() + 30 * 60_000), error: err, updatedAt: now }).where(eq(schema.outreachSequences.id, q.id));
     } else if (code === 535 || /auth|credentials|password|username and password/i.test(err)) {   // the mailbox stops; nothing else is tried until a person fixes it
-      await db.update(schema.mailboxes).set({ status: 'error', statusReason: 'The mail server refused the login: ' + err, lastError: err, updatedAt: now }).where(eq(schema.mailboxes.id, mb.id));
+      // launch gaps 2026-12-16 (A1): Microsoft 365 refusing password sign-in (535 5.7.139) is said in plain words, the raw answer kept
+      const reason = ms365AuthBlocked({ smtpError: err }) ? ms365BlockedText(mailOauthEnabled('ms_graph')) : 'The mail server refused the login: ' + err;
+      await db.update(schema.mailboxes).set({ status: 'error', statusReason: reason, lastError: err, updatedAt: now }).where(eq(schema.mailboxes.id, mb.id));
     } else if (/\b5\.7\.\d/.test(err) || code === 550 && /policy|spam|blocked|reputation/i.test(err)) {
       await db.update(schema.mailboxes).set({ status: 'paused', statusReason: 'The mail server blocked a message as a policy issue: ' + err, lastError: err, updatedAt: now }).where(eq(schema.mailboxes.id, mb.id));
     } else if (code >= 500) {

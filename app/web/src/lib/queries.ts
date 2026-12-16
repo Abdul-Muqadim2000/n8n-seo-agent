@@ -871,6 +871,10 @@ export interface MailboxTestResult {
   smtp: { ok: boolean; error: string | null };
   imap: { ok: boolean; error: string | null };
   dns: DnsCheck;
+  /** launch gaps 2026-12-16 (A1): Microsoft 365 refused password sign-in */
+  blocked?: 'microsoft';
+  blockedText?: string;
+  microsoftSignIn?: boolean;
 }
 
 const mailboxesKey = (orgId: string) => [...qk.org(orgId), 'mailboxes'] as const;
