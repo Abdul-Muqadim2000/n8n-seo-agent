@@ -25,6 +25,7 @@ import {
   ListOrdered,
   PenSquare,
   PlugZap,
+  TrendingDown,
   TrendingUp,
   Trophy,
   Workflow,
@@ -185,7 +186,7 @@ const KIND_ICON: Record<NeedsYouItem['kind'], ReactNode> = {
   hold: <Hand className="size-4" />,   // W0-D (2026-10-29): a page that waits for your OK before it is written
   ki: <Users className="size-4" />,   // KI (2026-11-08, A1): choose your competitors, quick wins found
   ladder_pages: <Signpost className="size-4" />,   // CR23-L (2026-11-23): a ladder with no pages left: its ways forward
-  rank_fall: <Signpost className="size-4" />,   // rank protection (2026-12-15): a search that had ranked fell; you choose what we do
+  rank_fall: <TrendingDown className="size-4" />,   // rank protection (2026-12-15): a search that had ranked fell; you choose what we do
 };
 
 /** Older servers: the pages waiting to be published. */
@@ -215,13 +216,15 @@ function useNeedsYouHref() {
     if (kind === 'proposal') return '#keyword-proposals';
     // a step on the website is checked in "Steps on your website", below
     if (kind === 'site_task') return id?.startsWith('task:') ? `#${siteTaskAnchor(id.slice(5))}` : '#site-tasks';
-    if (a.ladderId) return paths.ladder(org.id, site.id, a.ladderId);
+    // RANK PROTECTION A3 (2026-12-16): a fall lands on its decision card, a paused Look after on its switch
+    const rp = kind === 'rank_fall' ? (id?.startsWith('rank:look-after-paused') ? '#look-after' : '#rank-protection') : '';
+    if (a.ladderId) return paths.ladder(org.id, site.id, a.ladderId) + rp;
     if (a.runId) return paths.run(org.id, a.runId);
     // G2: the page's report, where it is sent to the CMS
     // H3: a written page's questions open on the report, at its questions
     if (a.reportId) return paths.report(org.id, a.reportId) + (kind === 'questions' ? '#questions' : '');
     if (a.mode) return can('member') ? paths.tool(org.id, a.mode, { siteId: site.id, prefill: a.prefill }) : null;
-    if (a.page) return paths.site(org.id, site.id, a.page);
+    if (a.page) return paths.site(org.id, site.id, a.page) + rp;
     return null;
   };
 }

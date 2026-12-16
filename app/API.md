@@ -544,7 +544,7 @@ the engine (an empty list clears it; the engine body names the emptied lists in 
 title keeps the stored one (the engine's rule: an empty field keeps what is stored), except with `clearEmptyTitles: true` (sent by the
 app's profile form, which shows the stored profile): then an empty title next to a name clears the stored title. API v1 and MCP callers
 that leave the flag out never clear a title by omitting it.
-| GET | /api/orgs/:orgId/runs?siteId=&mode=&status=&cursor=&limit= | | `Page<Run>` |
+| GET | /api/orgs/:orgId/runs?siteId=&mode=&status=&cursor=&limit=&requestId= | | `Page<Run>` (`requestId`: the run with that reference, e.g. the refresh a rank decision started) |
 | GET | /api/orgs/:orgId/runs/:runId | | `{ run: Run, reports: Report[] }` |
 | GET | /api/orgs/:orgId/reports?siteId=&stage=&limit=&before= | | `Report[]` |
 | GET | /api/orgs/:orgId/reports/:reportId | | `ReportDetail` |

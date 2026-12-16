@@ -1,0 +1,420 @@
+import type { Tone as BadgeTone } from '@/components/ui/badge';
+import { RANK_LIMITS, type RankChoice, type RankProtectMode, type RankStateView } from '@seo/shared';
+import { ApiRequestError, CONFIRM_CANCELLED_TEXT, isConfirmCancelled } from './api';
+
+// RANK PROTECTION A3 (2026-12-16, n8n/seo-agent/docs/rank-protect-2026-12-15/CONTRACTS.md C9, C10, G7): the words and rules the screens use
+// over the engine's keyword states (RankStateView, served by GET .../data/rank-states and the ladder detail's `rank_states`). Pure, so the
+// chips, the decision card's choices, the error sentences and the Look-after rules are tested without rendering. Client copy: plain words,
+// no internal names, no causal claims (G7).
+
+/** GET /api/orgs/:orgId/sites/:siteId/data/rank-states (a non-admin reads a trial as `{ mode: 'off', states: [] }`) */
+export interface RankStatesResponse {
+  mode: RankProtectMode;
+  killed: boolean;
+  unread: boolean;
+  states: RankStateView[];
+  /** what "Refresh the page" is quoted at for this website, in credits; null when it could not be priced */
+  refreshCredits: number | null;
+  lookAfter: LookAfterEntry[];
+}
+
+export interface LookAfterEntry {
+  ladderId: string;
+  on: boolean;
+  cap: number | null;
+  since: string;
+  paused: boolean;
+}
+
+/** POST .../rank/decision */
+export interface RankDecisionAnswer {
+  decision: { key: string; choice: RankChoice; until: string; at: string; requestId: string; credits: number | null };
+  run?: { id: string; status: string; quotedCredits: number | null; replayed: boolean };
+  replan?: { ladderId: string; page: string; keyword: string } | null;
+}
+
+/** The website's searches are shown to the client only when rank protection is on (off and the trial look exactly as before). */
+export const rankProtectVisible = (d: Pick<RankStatesResponse, 'mode' | 'states'> | null | undefined): boolean => !!d && d.mode === 'on' && d.states.length > 0;
+
+// ---------- the chip of a search ----------
+
+export interface RankChip {
+  label: string;
+  tone: BadgeTone;
+  /** one sentence: what the chip means */
+  hint: string;
+}
+
+/** C10.3 (V1 F18 wording): one chip per search, from its state (and, while it is watched after a change, from the refresh's outcome). */
+export const RANK_CHIPS: Record<string, RankChip> = {
+  new: { label: 'New page', tone: 'neutral', hint: 'The page went live in the last 8 weeks. Google is still placing it, so no move counts yet.' },
+  climbing: { label: 'Climbing', tone: 'accent', hint: 'Moving up on Google.' },
+  holding: { label: 'Holding', tone: 'good', hint: 'Steady where it ranks.' },
+  won: { label: 'Top 3', tone: 'good', hint: 'In the top 3 on Google.' },
+  watch: { label: 'Unsettled', tone: 'neutral', hint: 'One check found it lower. We wait for a second check or for Google\'s own figures before calling it a fall.' },
+  volatile: { label: 'Unsettled', tone: 'neutral', hint: 'Its position moves up and down from check to check. We wait until it settles.' },
+  slipping: { label: 'Slipping', tone: 'warning', hint: 'It ranked and is now clearly lower, confirmed by two checks or by Google\'s own figures.' },
+  lost: { label: 'No longer found', tone: 'warning', hint: 'It ranked and is no longer found in the top 50, confirmed over at least 2 weeks.' },
+  recovering: { label: 'Being watched after a change', tone: 'accent', hint: 'The page was refreshed. We give Google about 8 weeks before we judge the result.' },
+  parked: { label: 'Resting', tone: 'neutral', hint: 'You chose to stop working on this search. We do not ask about it or write for it.' },
+};
+
+const BACK_UP: RankChip = { label: 'Back up', tone: 'good', hint: 'After the refresh the search came back to where it ranked.' };
+const NOT_BACK: RankChip = { label: 'Not back yet', tone: 'warning', hint: 'After the refresh the search has not come back yet.' };
+const REFRESH_STARTED: RankChip = { label: 'Refresh started, not live yet', tone: 'accent', hint: 'A refresh of the page was started. We watch the search once the new version is live.' };
+/** how long a judged refresh keeps its "Back up" / "Not back yet" chip */
+const OUTCOME_SHOWN_DAYS = 56;
+
+/** The chip of a search; unknown states read as Holding (never an internal name). */
+export function rankChipOf(v: Pick<RankStateView, 'state' | 'outcome' | 'outcomeAt' | 'decision'>, now = Date.now()): RankChip {
+  const state = String(v.state || '').toLowerCase();
+  const outcome = String(v.outcome || '').toLowerCase();
+  const judged = Date.parse(String(v.outcomeAt || ''));
+  const recent = Number.isFinite(judged) && judged <= now && now - judged < OUTCOME_SHOWN_DAYS * 864e5;
+  if (state !== 'recovering' && recent) {
+    if (outcome === 'back_up' && (state === 'holding' || state === 'climbing' || state === 'won')) return BACK_UP;
+    if (outcome === 'not_back' && (state === 'slipping' || state === 'lost')) return NOT_BACK;
+  }
+  // a refresh chosen in this fall whose new version is not live yet
+  if ((state === 'slipping' || state === 'lost') && v.decision?.choice === 'refresh' && v.decision.requestId) return REFRESH_STARTED;
+  return RANK_CHIPS[state] ?? RANK_CHIPS.holding!;
+}
+
+/** "Waiting for your choice": a second chip beside the state while a decision card is open */
+export const WAITING_CHIP: RankChip = { label: 'Waiting for your choice', tone: 'warning', hint: 'Nothing on your page is rewritten until you choose what to do.' };
+
+// ---------- what we see (the cause, as observations: G7 forbids causal words) ----------
+
+/** What our checks show about the fall, one sentence per diagnosis; '' when there is nothing to say. `holder`: the other page of yours. */
+export function rankSeenText(v: Pick<RankStateView, 'diagnosis' | 'holderUrl'>): string {
+  switch (String(v.diagnosis || '').toUpperCase()) {
+    case 'D1':
+      return 'Your page has a problem Google can see: it does not load, moved, or asks Google not to show it. Fixing that comes first; rewriting the page would not help.';
+    case 'D1B':
+      return 'Search Console reported an issue for your website. Fixing that comes first; rewriting the page would not help.';
+    case 'D2':
+      return 'Google does not have this page in its index right now. Getting it back in comes first; rewriting the page would not help.';
+    case 'D4':
+      return `Google shows another page of yours for this search${v.holderUrl ? ` (${pathOf(v.holderUrl)})` : ''}. One search needs one page: choose which page carries it.`;
+    case 'D3O':
+      return 'Your page changed a few weeks before the fall started.';
+    case 'D5':
+      return 'A Google update is rolling out. Rankings move for many websites while it runs, so we wait for it to end.';
+    case 'D7':
+      return 'Other websites\' pages moved above yours in our checks.';
+    case 'D9':
+      return 'Our checks show no single clear reason.';
+    default:
+      return '';
+  }
+}
+
+/** a website-relative path for display ("/services/erp"), or the address as it is */
+export function pathOf(url: string): string {
+  const m = String(url || '').match(/^https?:\/\/[^/?#]+([^?#]*)/i);
+  return m ? m[1] || '/' : String(url || '');
+}
+
+/** the cause asks for a fix on the website first (a page problem, Search Console, not in Google's index): no rewrite choice is offered */
+export const rankNeedsFix = (v: Pick<RankStateView, 'diagnosis'>): boolean => ['D1', 'D1B', 'D2'].includes(String(v.diagnosis || '').toUpperCase());
+
+// ---------- the decision card's choices ----------
+
+export interface ChoiceText {
+  label: string;
+  /** what it does, one or two sentences */
+  body: string;
+}
+
+/** The words of a choice for one search (a cause can change them: D4 names the other page, D5 waits for the update). */
+export function rankChoiceText(choice: RankChoice, v: Pick<RankStateView, 'diagnosis' | 'holderUrl' | 'ladderId'>): ChoiceText {
+  const d = String(v.diagnosis || '').toUpperCase();
+  switch (choice) {
+    case 'leave':
+      return { label: 'Leave it for now', body: 'Nothing changes. We keep checking every week and ask again if it falls further.' };
+    case 'refresh':
+      return { label: 'Refresh the page', body: 'We rewrite this page at its own address against the pages now above it, through your weekly writing. We keep a copy of the page as it is now first.' };
+    case 'replan':
+      return d === 'D4'
+        ? { label: 'Plan it again', body: `Decide which of your pages carries this search${v.holderUrl ? `, ${pathOf(v.holderUrl)} or the planned page` : ''}. Nothing changes until the new plan is saved.` }
+        : v.ladderId
+          ? { label: 'Plan it again', body: 'A new plan for this ladder\'s main keyword from your keyword research. This ladder stays as it is until the new plan is saved.' }
+          : { label: 'Plan it again', body: 'Start a keyword ladder for this search. Nothing changes on your page until you choose the plan.' };
+    case 'stop':
+      return { label: 'Stop working on this search', body: 'The search rests: we do not ask about it again and write nothing for it. Its position is still shown.' };
+    case 'snooze':
+      return { label: `Remind me in ${Math.round(RANK_LIMITS.snoozeDays / 7)} weeks`, body: 'We ask again in 2 weeks if it is still down.' };
+    case 'remind':
+      return d === 'D5'
+        ? { label: 'Remind me after the update', body: 'We ask again once Google\'s update has ended, or on a date you choose.' }
+        : { label: 'Remind me on a date', body: 'We ask again on the date you choose, within the next 2 months.' };
+  }
+}
+
+/** The choices in the order the card shows them: the suggested one first (only when we are sure), then the engine's order. */
+export function orderedChoices(v: Pick<RankStateView, 'choices' | 'suggested'>): RankChoice[] {
+  const list = [...new Set(v.choices ?? [])];
+  return v.suggested && list.includes(v.suggested) ? [v.suggested, ...list.filter((c) => c !== v.suggested)] : list;
+}
+
+/** A refresh that is offered but must wait: why and until when, in words; '' when it may start. */
+export function refreshWaitText(w: RankStateView['refreshWait'], fmt: (iso: string) => string = (s) => s.slice(0, 10)): string {
+  if (!w) return '';
+  const when = w.until && Number.isFinite(Date.parse(w.until)) ? fmt(w.until) : '';
+  return w.blocked === 'update'
+    ? `Google is rolling out an update, so a refresh now could not be judged. You can choose it ${when ? `after ${when}` : 'once the update ends'}.`
+    : `The page changed recently and Google is still reading it. You can choose a refresh ${when ? `after ${when}` : 'once it has settled'}.`;
+}
+
+/** The earliest and latest date "Remind me on a date" takes (yyyy-mm-dd, the browser's own date input) */
+export function remindRange(now = Date.now()): { min: string; max: string } {
+  const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+  return { min: day(now + 864e5), max: day(now + RANK_LIMITS.remindMaxDays * 864e5) };
+}
+
+// ---------- error answers in plain sentences ----------
+
+/** POST .../rank/decision refused: one plain sentence per answer (never the server's code). */
+export function rankDecisionErrorText(e: unknown, v?: Pick<RankStateView, 'refreshWait'>, fmt?: (iso: string) => string): string {
+  if (isConfirmCancelled(e)) return CONFIRM_CANCELLED_TEXT;
+  if (!(e instanceof ApiRequestError)) return 'Something went wrong. Nothing was changed. Please try again.';
+  switch (e.code) {
+    case 'episode_changed':
+      return 'This search has changed since the page was opened. Reload the page to see where it stands now.';
+    case 'choice_not_offered':
+      return 'That choice is not offered for this search any more. Reload the page to see the choices now.';
+    case 'already_refreshed':
+      return 'A refresh of this page has already started for this fall. We check the result and tell you.';
+    case 'refresh_waits':
+      return refreshWaitText(v?.refreshWait ?? null, fmt) || 'A refresh has to wait a little: the page is still settling, or a Google update is rolling out.';
+    case 'rank_protect_off':
+      return 'Rank protection is not switched on for this website, so there is nothing to decide here.';
+    case 'states_unread':
+      return 'We could not read your searches just now. Nothing was changed. Please try again in a minute.';
+    case 'bad_until':
+      return `Choose a date within the next ${RANK_LIMITS.remindMaxDays} days.`;
+    case 'credits':
+      return e.message || 'Your company does not have enough credits for this refresh. Nothing was started.';
+    case 'no_page':
+      return 'We do not know which page of yours ranked for this search, so there is no page to refresh.';
+    case 'engine_refused':
+      return 'The refresh could not start just now. Nothing was charged. Please try again in a few minutes.';
+  }
+  if (e.status === 404) return 'We could not find this search any more. Reload the page.';
+  if (e.status === 402) return e.message || 'Your company does not have enough credits for this refresh. Nothing was started.';
+  return e.message || 'Something went wrong. Nothing was changed. Please try again.';
+}
+
+/** PATCH .../ladders/:ladderId/look-after refused */
+export function lookAfterErrorText(e: unknown): string {
+  if (!(e instanceof ApiRequestError)) return 'Something went wrong. Nothing was changed. Please try again.';
+  if (e.code === 'not_earned') return NOT_EARNED_TEXT;
+  if (e.code === 'rank_protect_off') return 'Rank protection is not switched on for this website yet, so Look after cannot be switched on.';
+  if (e.code === 'ladders_unread') return 'We could not read your keyword ladders just now. Nothing was changed. Please try again in a minute.';
+  if (e.status === 404) return 'This keyword ladder was not found. It may have been deleted.';
+  return e.message || 'Something went wrong. Nothing was changed. Please try again.';
+}
+
+// ---------- "Look after this ladder" ----------
+
+export const NOT_EARNED_TEXT = 'Look after is offered once the main keyword of this ladder has held a place in the top 10, confirmed by our checks or by Google\'s own figures. It has not yet.';
+
+/** One sentence: what Look after does, with the ladder's cap. */
+export function lookAfterWhatText(cap: number): string {
+  if (cap <= 0) return 'When the main keyword\'s ranking falls, we tell you and ask first; with 0 refreshes a month we never refresh the page by ourselves.';
+  return `When the main keyword's ranking falls and other pages moved above yours, we may refresh the page that ranked, at most ${cap === 1 ? 'once' : `${cap} times`} a month, and we keep a copy of the page first.`;
+}
+
+/** Why Look after did not (or would not) refresh this page now, in words (the engine's RST.lookAfterMay reason); '' for none. */
+export function lookAfterWhyText(why: string): string {
+  switch (String(why || '')) {
+    case 'paused':
+      return 'We refreshed the page twice and it did not come back, or we could not tell. Look after stopped and asks you first.';
+    case 'not_fallen':
+      return 'The main keyword has not fallen, so there is nothing to do.';
+    case 'cause_not_sure':
+      return 'We only refresh by ourselves when our checks show other pages moved above yours. That is not clear for this fall, so we ask you.';
+    case 'google_thin':
+      return 'Google shows this search too rarely to confirm the fall, so we ask you instead of refreshing.';
+    case 'not_large':
+      return 'The fall is not large or long enough for a refresh by ourselves: the page must be out of the top 20 for 4 weeks, or no longer found.';
+    case 'update':
+      return 'A Google update is rolling out. We wait until it has ended.';
+    case 'settle':
+      return 'The page changed recently. We give Google time to read it first.';
+    case 'incident':
+      return 'Several of your searches fell together, so we ask you instead of refreshing one page.';
+    case 'cap_month':
+      return 'This month\'s refreshes for this ladder are used.';
+    case 'cap_page':
+      return 'This page was refreshed twice by Look after in the last 6 months, so we ask you first.';
+    default:
+      return '';
+  }
+}
+
+export type LookAfterOffer =
+  /** the switch is shown (on, or offered because the main keyword earned its place) */
+  | { kind: 'switch'; on: boolean; cap: number; paused: boolean }
+  /** the switch is not offered yet: the reason in words */
+  | { kind: 'reason'; text: string }
+  /** nothing to show (rank protection is not on, or the ladder has no main keyword state) */
+  | { kind: 'none' };
+
+/**
+ * Whether the ladder page shows the Look-after switch (C7.1): rank protection on, a state for the main keyword, and either Look after already
+ * on / paused, or the main keyword earned a top-10 place (the engine's `earned` and a baseline of 10 or better, the server's own rule).
+ */
+export function lookAfterOffer(o: { mode: RankProtectMode | null | undefined; head: Pick<RankStateView, 'earned' | 'baseline'> | null; entry: LookAfterEntry | null | undefined }): LookAfterOffer {
+  if (o.mode !== 'on' || !o.head) return { kind: 'none' };
+  const cap = o.entry?.cap ?? RANK_LIMITS.lookAfterCapDefault;
+  if (o.entry?.on || o.entry?.paused) return { kind: 'switch', on: !!o.entry.on, cap, paused: !!o.entry.paused && !o.entry.on };
+  const b = o.head.baseline;
+  if (o.head.earned && b != null && b > 0 && b <= 10) return { kind: 'switch', on: false, cap, paused: false };
+  return { kind: 'reason', text: NOT_EARNED_TEXT };
+}
+
+/** The ladder's main keyword among its searches: rung 4 (the main page), else the search of the head keyword (as the server's rankHeadRowOf). */
+export function headStateOf(states: readonly RankStateView[] | null | undefined, ladderId: string, head: string): RankStateView | null {
+  const mine = (states ?? []).filter((s) => s.ladderId === ladderId);
+  const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+  return mine.find((s) => s.rung === 4) ?? mine.find((s) => norm(s.keyword) === norm(head)) ?? null;
+}
+
+// ---------- "What we did" ----------
+
+export interface WhatWeDid {
+  who: 'you' | 'look_after';
+  /** one sentence: who chose what, and when it applies */
+  text: string;
+  at: string;
+  requestId: string;
+  credits: number | null;
+}
+
+const CHOICE_DONE: Record<RankChoice, string> = {
+  leave: 'left it for now',
+  refresh: 'started a refresh of the page',
+  replan: 'chose to plan it again',
+  stop: 'stopped working on this search',
+  snooze: 'asked to be reminded',
+  remind: 'asked to be reminded',
+};
+
+/** The decision of the current fall as one line: "You left it for now on 12 Dec." / "Look after started a refresh of the page on 3 Jan." */
+export function whatWeDidOf(v: Pick<RankStateView, 'decision'>, fmt: (iso: string) => string = (s) => s.slice(0, 10)): WhatWeDid | null {
+  const d = v.decision;
+  if (!d || !d.choice) return null;
+  const choice = d.choice as RankChoice;
+  const who = d.by === 'look_after' ? 'look_after' : 'you';
+  const verb = CHOICE_DONE[choice] ?? 'made a choice';
+  const when = d.at && Number.isFinite(Date.parse(d.at)) ? ` on ${fmt(d.at)}` : '';
+  const until = (choice === 'snooze' || choice === 'remind') && d.until && Number.isFinite(Date.parse(d.until)) ? ` We ask again on ${fmt(d.until)}.` : '';
+  return { who, text: `${who === 'look_after' ? 'Look after' : 'You'} ${verb}${when}.${until}`, at: d.at, requestId: d.requestId, credits: d.credits };
+}
+
+// ---------- the card's title, the "How we know" lines and the search's log ----------
+
+const pos = (n: number | null | undefined) => (n != null && n > 0 ? Math.round(n) : null);
+
+/** `"erp uae" fell from about #4 to about #18`, or no longer found (never "gone": absence cannot be proved). */
+export function fallTitleOf(v: Pick<RankStateView, 'keyword' | 'baseline' | 'sitePosition' | 'state'>): string {
+  const b = pos(v.baseline);
+  const now = pos(v.sitePosition);
+  if (String(v.state).toLowerCase() === 'lost' || !now) return b ? `"${v.keyword}" is no longer found on Google (it was about #${b})` : `"${v.keyword}" is no longer found on Google`;
+  return b ? `"${v.keyword}" fell from about #${b} to about #${now}` : `"${v.keyword}" fell to about #${now}`;
+}
+
+/** Why a search has no card this week, or what its line means (the engine's hold reason), in words; '' for none. */
+export function holdReasonText(reason: string): string {
+  switch (String(reason || '')) {
+    case 'thin':
+      return 'Google shows this search too rarely to confirm a fall yet, so we keep watching.';
+    case 'update':
+      return 'A Google update is rolling out. We wait for it to end before we call it a fall.';
+    case 'top3_grace':
+    case 'line_only':
+      return 'A small move for its position. We keep watching it.';
+    case 'our_check_disagrees':
+      return 'Our check and Google\'s own figures do not agree, so we follow Google\'s figures and check our reading again.';
+    case 'demand_down':
+      return 'Fewer people searched for it lately. Its position held.';
+    case 'displaced':
+      return 'Google shows another page of yours for this search.';
+    case 'lost_unsure':
+      return 'Our checks did not find it, but Google still shows it now and then, so we are not sure yet.';
+    case 'settled_lower':
+      return 'It settled a little lower and holds there.';
+    case 'refresh_waiting':
+      return 'A refresh waits until the page has settled.';
+    case 'leave_reminder':
+      return 'You chose to leave it 8 weeks ago and it is still down.';
+    default:
+      return '';
+  }
+}
+
+export interface HowWeKnowLine {
+  label: string;
+  value: string;
+}
+
+/** The figures behind the chip: Google's own (position, impressions, days, the 2 weeks before), where it ranked before, our latest check. */
+export function howWeKnowLines(v: Pick<RankStateView, 'google' | 'baseline' | 'sitePosition' | 'stateSince'>, fmt: (iso: string) => string = (s) => s.slice(0, 10)): HowWeKnowLine[] {
+  const out: HowWeKnowLine[] = [];
+  const g = v.google ?? { position: null, impressions: null, days: null, prevPosition: null, prevImpressions: null };
+  const n = (x: number | null | undefined) => (x != null ? Math.round(x).toLocaleString('en-US') : null);
+  if (pos(g.position) || g.impressions != null)
+    out.push({
+      label: 'Google, last 2 weeks',
+      value: [pos(g.position) ? `about #${pos(g.position)}` : 'no position', g.impressions != null ? `${n(g.impressions)} ${g.impressions === 1 ? 'impression' : 'impressions'}` : '', g.days != null ? `on ${g.days} ${g.days === 1 ? 'day' : 'days'}` : ''].filter(Boolean).join(', '),
+    });
+  if (pos(g.prevPosition) || g.prevImpressions != null)
+    out.push({ label: 'Google, the 2 weeks before', value: [pos(g.prevPosition) ? `about #${pos(g.prevPosition)}` : 'no position', g.prevImpressions != null ? `${n(g.prevImpressions)} ${g.prevImpressions === 1 ? 'impression' : 'impressions'}` : ''].filter(Boolean).join(', ') });
+  if (pos(v.baseline)) out.push({ label: 'Where it ranked before', value: `about #${pos(v.baseline)}` });
+  if (v.sitePosition != null) out.push({ label: 'Our latest check', value: pos(v.sitePosition) ? `#${pos(v.sitePosition)}` : 'not found in the top 50' });
+  if (v.stateSince && Number.isFinite(Date.parse(v.stateSince))) out.push({ label: 'In this state since', value: fmt(v.stateSince) });
+  return out;
+}
+
+const chipWord = (state: unknown) => (RANK_CHIPS[String(state || '').toLowerCase()] ?? RANK_CHIPS.holding!).label;
+const CHOICE_SHORT: Record<string, string> = {
+  leave: 'leave it for now',
+  refresh: 'refresh the page',
+  replan: 'plan it again',
+  stop: 'stop working on this search',
+  snooze: 'remind me in 2 weeks',
+  remind: 'remind me on a date',
+};
+
+/** One event of the search's log (the engine's events, newest first) in words; '' for an event the client has no use for. */
+export function rankEventText(e: unknown): string {
+  if (!e || typeof e !== 'object') return '';
+  const x = e as Record<string, unknown>;
+  switch (String(x.kind ?? '')) {
+    case 'state':
+      return `Now ${chipWord(x.to)} (was ${chipWord(x.from)}).`;
+    case 'episode_open':
+      return x.why === 'further_fall' ? 'It fell further after you chose to leave it, so we ask again.' : x.why === 'not_back' ? 'It did not come back after the refresh, so we ask again.' : x.why === 'watch' ? 'One check found it lower. We started watching it.' : 'A fall was confirmed.';
+    case 'episode_close':
+      return `Back to ${chipWord(x.to)}. We stopped watching the fall.`;
+    case 'decision':
+      return `${x.by === 'look_after' ? 'Look after' : 'You'} chose: ${CHOICE_SHORT[String(x.choice)] ?? 'a choice'}.`;
+    case 'outcome':
+      return x.outcome === 'back_up' ? 'Back up after the refresh.' : x.outcome === 'not_back' ? 'Not back after the refresh.' : x.outcome === 'cant_tell' ? 'After the refresh we cannot tell yet whether it came back.' : '';
+    case 'reopened':
+      return 'It fell further, so we ask again.';
+    case 'leave_reminder':
+      return 'Still down 8 weeks after you chose to leave it.';
+    default:
+      return '';
+  }
+}
+
+/** The search's log as dated lines, newest first, at most `max`. */
+export function rankLogOf(v: Pick<RankStateView, 'events'>, max = 6): { at: string; text: string }[] {
+  return (v.events ?? [])
+    .map((e) => ({ at: String((e as Record<string, unknown> | null)?.at ?? ''), text: rankEventText(e) }))
+    .filter((l) => l.text)
+    .slice(0, max);
+}
