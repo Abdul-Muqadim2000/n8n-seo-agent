@@ -29,7 +29,7 @@ import { config } from '../../config';
 import { sqlClient } from '../../db';
 import type { SiteRow } from '../../db/schema';
 import { rows as n8nRows } from '../../n8n/client';
-import { cloudflareSetupOf, type CfSetupRow } from './cloudflare';
+import { cloudflareSetupOf, isPulling, type CfSetupRow } from './cloudflare';
 import { pgIso } from './pgTime';
 import { rangeStatus } from './ranges';
 
@@ -90,7 +90,7 @@ export async function ingestsOf(siteId: string, limit = 20): Promise<LogIngestVi
 export async function setupOf(site: SiteRow): Promise<CrawlerSetup> {
   const [src] = await sqlClient<({ retention_days: number; push_key_prefix: string | null; push_key_created_at: Date | null; last_push_at: Date | null } & CfSetupRow)[]>`
     select retention_days, push_key_prefix, push_key_created_at, last_push_at, cf_token, cf_zone_id, cf_zone_name, cf_plan, cf_connected_at, cf_last_pull_at,
-           cf_last_ok_at, cf_pulled_through, cf_last_rows, cf_error, cf_missing
+           cf_last_ok_at, cf_pulled_through, cf_last_rows, cf_error, cf_missing, cf_auth_failures
     from log_sources where site_id = ${site.id}`;
   const [p] = await sqlClient<{ n: string }[]>`select count(*) as n from log_ingests where site_id = ${site.id} and source = 'push' and created_at > now() - interval '1 day'`;
   return {
@@ -106,7 +106,7 @@ export async function setupOf(site: SiteRow): Promise<CrawlerSetup> {
     header: LOG_PUSH_KEY.header,
     limits: { uploadMaxBytes: CRAWLER_LIMITS.uploadMaxBytes, pushMaxBytes: CRAWLER_LIMITS.pushMaxBytes, rollupDays: CRAWLER_LIMITS.rollupDays },
     ranges: rangeStatus(),
-    cloudflare: cloudflareSetupOf(src),
+    cloudflare: cloudflareSetupOf(src, isPulling(site.id)),
   };
 }
 

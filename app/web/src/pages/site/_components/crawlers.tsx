@@ -325,6 +325,7 @@ export function ConnectCloudflareButton({ orgId, siteId, domain, label = 'Connec
         onSuccess: (r) => {
           if (r.connected) {
             toast.success(`Connected to ${r.setup.zoneName ?? domain}. The first pull reads the last 7 days.`);
+            if (r.warning) toast.info(r.warning);
             close();
           } else {
             setZones(r.zones);
@@ -380,7 +381,13 @@ export function ConnectCloudflareButton({ orgId, siteId, domain, label = 'Connec
 }
 
 const cfTone = (cf: CloudflareSetup): { tone: Tone; label: string } =>
-  !cf.connected ? { tone: 'neutral', label: 'Not connected' } : cf.error ? { tone: 'warning', label: 'Last pull failed' } : cf.lastOkAt ? { tone: 'good', label: 'Connected' } : { tone: 'accent', label: 'Connected, first pull waiting' };
+  !cf.connected
+    ? { tone: 'neutral', label: 'Not connected' }
+    : cf.broken
+      ? { tone: 'critical', label: 'Connect again' }
+      : cf.pulling
+        ? { tone: 'accent', label: 'Pulling now' }
+        : cf.error ? { tone: 'warning', label: 'Last pull failed' } : cf.lastOkAt ? { tone: 'good', label: 'Connected' } : { tone: 'accent', label: 'Connected, first pull waiting' };
 
 /** C1: the Cloudflare connection: state, last pull, what the plan does not give us, and the actions. */
 export function CloudflarePanel({ cf, orgId, siteId, domain, admin, member }: { cf: CloudflareSetup; orgId: string; siteId: string; domain: string; admin: boolean; member: boolean }) {
@@ -419,7 +426,7 @@ export function CloudflarePanel({ cf, orgId, siteId, domain, admin, member }: { 
           </dl>
         )}
         {cf.error && (
-          <Callout tone="warning" title="The last pull did not work">
+          <Callout tone={cf.broken ? 'critical' : 'warning'} title={cf.broken ? 'Cloudflare needs a new token' : 'The last pull did not work'}>
             {cf.error}
           </Callout>
         )}
@@ -433,6 +440,9 @@ export function CloudflarePanel({ cf, orgId, siteId, domain, admin, member }: { 
             <p className="mt-1">The Worker or Logpush send every request with its address, if you want each crawler proved.</p>
           </Callout>
         )}
+        {cf.connected && cf.overlap && (
+          <p className="text-[13px] text-ink-2">Your Worker or Logpush also sends this website's crawler requests. Hours they already cover are skipped in the Cloudflare pull, so no request is counted twice.</p>
+        )}
         {cf.connected && <p className="text-[13px] text-ink-3">Cloudflare counts a sample of very busy hours and scales it up, so large numbers can be slightly rounded.</p>}
         <div className="flex flex-wrap gap-2">
           {admin && <ConnectCloudflareButton orgId={orgId} siteId={siteId} domain={domain} label={cf.connected ? 'Replace the token' : 'Connect Cloudflare'} variant={cf.connected ? 'secondary' : 'primary'} />}
@@ -441,10 +451,15 @@ export function CloudflarePanel({ cf, orgId, siteId, domain, admin, member }: { 
               size="sm"
               variant="secondary"
               icon={<RefreshCw className="size-3.5" />}
-              loading={pull.isPending}
+              loading={pull.isPending || !!cf.pulling}
               onClick={() =>
                 pull.mutate(undefined, {
-                  onSuccess: (r) => (r.result.ok ? toast.success(r.result.requests ? `${n(r.result.requests)} crawler requests read; they show in a minute` : 'Pulled: nothing new since the last pull') : toast.error(r.result.error)),
+                  onSuccess: (r) =>
+                    r.result.started
+                      ? toast.success('Pull started. The figures show here when it is done.')
+                      : r.result.ok
+                        ? toast.success(r.result.requests ? `${n(r.result.requests)} crawler requests read; they show in a minute` : 'Pulled: nothing new since the last pull')
+                        : toast.error(r.result.error ?? 'The pull did not work'),
                   onError: (e) => toastError(e),
                 })
               }

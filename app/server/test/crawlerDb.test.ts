@@ -12,6 +12,8 @@ import { CRAWLER_LIMITS, type CrawlerData, type SitePageRow } from '@seo/shared'
 // Runs when TEST_DATABASE_URL names a throwaway database (the runner also sets DATABASE_URL to it, CRAWLER_JOBS=false).
 
 const DB = process.env.TEST_DATABASE_URL;
+// C1: the Cloudflare token is sealed with MAILBOX_KEY (read when the config loads, in beforeAll)
+process.env.MAILBOX_KEY ??= 'b'.repeat(64);
 
 const inventory: SitePageRow[] = [];
 vi.mock('../src/n8n/client', async (orig) => {
@@ -386,4 +388,66 @@ describe.skipIf(!DB)('crawler logs against Postgres', () => {
     expect(row.stats.samples[0].reason).toBe(`line longer than ${CRAWLER_LIMITS.maxLineBytes / 1024} KB`);
     expect(row.stats.lines).toBeGreaterThan(1);
   }, 120_000);
+  it('C1-1 / C1-5: an hour is counted from one source only, and a refused token stops the daily pull after two tries', async () => {
+    const cf = await import('../src/services/crawlers/cloudflare');
+    const { seal } = await import('../src/lib/secretBox');
+    const ZONE = 'abcdefabcdefabcdefabcdefabcdef12';
+    const H = 3_600_000;
+    const now = Date.now();
+    const h1 = Math.floor((now - 6 * H) / H) * H; // a push already filled this hour
+    const h2 = h1 + H; // only Cloudflare has this one
+    const iso = (t: number) => new Date(t).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    await sql`delete from crawler_hits where site_id = ${ids.siteA} and at >= ${new Date(h1 - H).toISOString()}`;
+    const push = (at: number, ray: string) => JSON.stringify({ timestamp: iso(at), client_ip: '66.249.66.1', host: 'techand.example', method: 'GET', path: '/c1-push', status: 200, user_agent: 'Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)', request_id: ray }) + '\n';
+    const [ing1] = await sql<{ id: string }[]>`insert into log_ingests (org_id, site_id, source, status, host, spool_path, sha256) values (${ids.orgA}, ${ids.siteA}, 'push', 'done', 'x', '', 'c1-push-1') returning id`;
+    await sql`insert into crawler_hits (site_id, ingest_id, at, bot, verification, method, path, query_keys, kind, status, line_hash)
+      values (${ids.siteA}, ${ing1.id}, ${new Date(h1 + 60_000).toISOString()}, 'gptbot', 'verified', 'GET', '/c1-push', '', 'page', 200, ${Buffer.from('c1-push-hit-0001')})`;
+    await sql`insert into log_sources (site_id, org_id, cf_token, cf_zone_id, cf_zone_name, cf_pulled_through, last_push_at, cf_auth_failures)
+      values (${ids.siteA}, ${ids.orgA}, ${seal('t'.repeat(40))}, ${ZONE}, 'techand.example', ${new Date(h1).toISOString()}, now(), 0)
+      on conflict (site_id) do update set cf_token = excluded.cf_token, cf_zone_id = excluded.cf_zone_id, cf_zone_name = excluded.cf_zone_name,
+        cf_pulled_through = excluded.cf_pulled_through, last_push_at = now(), cf_auth_failures = 0, cf_last_pull_at = null`;
+    const group = (t: number) => ({ count: 2, dimensions: { datetimeHour: iso(t), userAgent: 'Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)', clientRequestPath: '/c1-pull', clientRequestHTTPHost: 'techand.example' } });
+    cf.setCloudflareFetch(async (_url, init) => {
+      const q = String(JSON.parse(init.body ?? '{}').query);
+      if (q.includes('settings')) return new Response(JSON.stringify({ data: { viewer: { zones: [{ settings: { httpRequestsAdaptiveGroups: { enabled: true, availableFields: [], maxDuration: 86400, maxNumberOfFields: 30, maxPageSize: 5000, notOlderThan: 2678400 } } }] } } }), { status: 200 });
+      const from = Date.parse(/datetime_geq: "([^"]+)"/.exec(q)![1]);
+      const to = Date.parse(/datetime_leq: "([^"]+)"/.exec(q)![1]);
+      const groups = [h1, h2].filter((t) => t >= from && t <= to).map(group);
+      return new Response(JSON.stringify({ data: { viewer: { zones: [{ httpRequestsAdaptiveGroups: groups }] } } }), { status: 200 });
+    });
+    try {
+      const r = await cf.pullSite(ids.siteA, now);
+      expect(r.ok).toBe(true);
+      expect(r.requests).toBe(2); // h1 left out: the push already counted it
+      await jobs.drain();
+      const pulled = await sql<{ hr: Date }[]>`select date_trunc('hour', h.at) as hr from crawler_hits h join log_ingests i on i.id = h.ingest_id where h.site_id = ${ids.siteA} and i.source = 'cloudflare' and h.path = '/c1-pull'`;
+      expect(pulled.map((p) => new Date(p.hr).getTime())).toEqual([h2, h2]);
+      expect((await cf.cloudflareSetup(ids.siteA)).overlap).toBe(true);
+
+      // the other direction: a push that arrives late for the hour the pull filled is not counted again
+      const before = (await sql<{ n: string }[]>`select count(*) as n from crawler_hits where site_id = ${ids.siteA} and at >= ${new Date(h2).toISOString()} and at < ${new Date(h2 + H).toISOString()}`)[0].n;
+      const dir = mkdtempSync(join(tmpdir(), 'c1-late-'));
+      const f = join(dir, 'late.ndjson');
+      writeFileSync(f, push(h2 + 120_000, 'c1-late-2'));
+      const { processIngestFile } = await import('../src/services/crawlers/ingest');
+      const [ing2] = await sql<{ id: string }[]>`insert into log_ingests (org_id, site_id, source, status, host, spool_path, sha256) values (${ids.orgA}, ${ids.siteA}, 'push', 'processing', 'x', ${f}, 'c1-push-2') returning id`;
+      const res = await processIngestFile({ ingestId: ing2.id, siteId: ids.siteA, domain: 'techand.example', path: f, source: 'push' });
+      expect(res.stats.duplicates).toBe(1);
+      expect(res.stats.bots).toBe(0);
+      const after = (await sql<{ n: string }[]>`select count(*) as n from crawler_hits where site_id = ${ids.siteA} and at >= ${new Date(h2).toISOString()} and at < ${new Date(h2 + H).toISOString()}`)[0].n;
+      expect(after).toBe(before);
+
+      // C1-5: Cloudflare refuses the token twice in a row -> "connect again", and the daily sweep no longer picks the site
+      cf.setCloudflareFetch(async () => new Response(JSON.stringify({ data: null, errors: [{ message: 'Authentication error', extensions: { code: 'authn' } }] }), { status: 200 }));
+      expect((await cf.pullSite(ids.siteA, now)).error).toMatch(/did not accept the token/);
+      const second = await cf.pullSite(ids.siteA, now);
+      expect(second.error).toBe(cf.RECONNECT_MESSAGE);
+      expect(await cf.cloudflareSetup(ids.siteA)).toMatchObject({ broken: true, error: cf.RECONNECT_MESSAGE });
+      await sql`update log_sources set cf_last_pull_at = now() - interval '2 days' where site_id = ${ids.siteA}`;
+      expect(await cf.pullDue()).toBe(0);
+    } finally {
+      cf.setCloudflareFetch(undefined);
+      await sql`update log_sources set cf_token = null, cf_zone_id = null, cf_auth_failures = 0 where site_id = ${ids.siteA}`;
+    }
+  });
 });
