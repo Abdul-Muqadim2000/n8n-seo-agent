@@ -1,7 +1,7 @@
 {
  "version": 1,
  "reviewed": "2026-12-16",
- "note": "Curated, real directories and business profile sites per country and category. Nothing here is submitted for anyone: each row is a to-do for the website owner. Pay-to-list-only directories are left out; \"membership\" means a chamber or industry body whose directory comes with membership. checked.how: fetched = the page answered, bot_wall = the site answered with its own bot check (the site exists), dns_only = the domain resolves but blocks our checker. link: what the profile link is known to be, unknown when not confirmed.",
+ "note": "Curated, real directories and business profile sites per country and category. Nothing here is submitted for anyone: each row is a to-do for the website owner. Pay-to-list-only directories are left out; \"fee\" means a registration with a fee (an official body), \"unconfirmed\" means a free listing could not be confirmed on the site's own pages; \"membership\" means a chamber or industry body whose directory comes with membership. checked.how: fetched = the page answered, bot_wall = the site answered with its own bot check (the site exists), dns_only = the domain resolves but blocks our checker. link: what the profile link is known to be, unknown when not confirmed. Optional: cities (a city chamber: only for a business whose address is in one of them), needs (a platform the site must name, e.g. a Shopify partner directory), local (also for local consumer businesses), profile (the profile address pattern; without it a link from the host is never taken as the listing).",
  "categories": {
   "software_it": "Software and IT services",
   "marketing_agency": "Marketing and digital agency",
@@ -34,7 +34,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "techbehemoths\\.com/compan(y|ies)/[^/?#]+"
   },
   {
    "id": "dir_sourceforge",
@@ -47,15 +48,17 @@
    "categories": [
     "software_it"
    ],
-   "free": "free",
+   "free": "unconfirmed",
    "link": "nofollow",
    "quality": 3,
    "why": "A long-running software directory; vendor pages rank for product and alternative searches.",
    "steps": "Open the vendor page, claim or add your product and complete the description.",
    "checked": {
     "at": "2026-12-16",
-    "how": "bot_wall"
-   }
+    "how": "fetched",
+    "note": "the vendors page sells placement (\"determined by the price of your plan\"); a free basic listing is not stated"
+   },
+   "profile": "sourceforge\\.net/(software/product|projects)/[^/?#]+"
   },
   {
    "id": "dir_gartner_peer",
@@ -76,7 +79,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "gartner\\.com/reviews/(market/[^?#]+/)?vendor/[^/?#]+"
   },
   {
    "id": "dir_softwaresuggest",
@@ -110,14 +114,15 @@
    "categories": [
     "software_it"
    ],
-   "free": "freemium",
+   "free": "unconfirmed",
    "link": "unknown",
    "quality": 2,
    "why": "A software review site that is often listed in \"best X software\" searches.",
    "steps": "Contact the vendor team to get the product reviewed; listing is not guaranteed.",
    "checked": {
     "at": "2026-12-16",
-    "how": "fetched"
+    "how": "fetched",
+    "note": "\"Get listed\" / add-product page states no price"
    }
   },
   {
@@ -139,7 +144,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "slashdot\\.org/software/p/[^/?#]+"
   },
   {
    "id": "dir_clutch_services",
@@ -162,7 +168,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "clutch\\.co/profile/[^/?#]+"
   },
   {
    "id": "dir_upcity",
@@ -186,7 +193,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "dns_only"
-   }
+   },
+   "profile": "upcity\\.com/profiles/[^/?#]+"
   },
   {
    "id": "dir_agencyspotter",
@@ -230,7 +238,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "avvo\\.com/attorneys/[^?#]+"
   },
   {
    "id": "dir_justia",
@@ -251,7 +260,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "justia\\.com/(lawyer|firm)/[^/?#]+"
   },
   {
    "id": "dir_martindale",
@@ -274,7 +284,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "martindale\\.com/(organization|attorney)/[^/?#]+"
   },
   {
    "id": "dir_legal500",
@@ -292,14 +303,15 @@
    "categories": [
     "professional_services"
    ],
-   "free": "free",
+   "free": "unconfirmed",
    "link": "unknown",
    "quality": 4,
    "why": "Editorial rankings of law firms: not a sign-up, but the submission process is free.",
    "steps": "Submit your practice information in the yearly research window.",
    "checked": {
     "at": "2026-12-16",
-    "how": "fetched"
+    "how": "fetched",
+    "note": "firms make a submission for the rankings; the home page states no price"
    }
   },
   {
@@ -323,7 +335,9 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "needs": "shopify",
+   "profile": "shopify\\.com/partners/directory/partner/[^/?#]+"
   },
   {
    "id": "dir_bigcommerce_partners",
@@ -346,7 +360,9 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "needs": "bigcommerce",
+   "profile": "bigcommerce\\.com/(partners|apps)/[^/?#]+"
   },
   {
    "id": "dir_woocommerce_marketplace",
@@ -368,7 +384,9 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "needs": "woocommerce|woo commerce",
+   "profile": "woocommerce\\.com/(products|vendor)/[^/?#]+"
   },
   {
    "id": "dir_healthgrades",
@@ -389,7 +407,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "healthgrades\\.com/(physician|dentist|group-directory)/[^?#]+"
   },
   {
    "id": "dir_zocdoc",
@@ -410,7 +429,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "zocdoc\\.com/(doctor|practice)/[^/?#]+"
   },
   {
    "id": "dir_vitals",
@@ -431,7 +451,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "vitals\\.com/doctors/[^/?#]+"
   },
   {
    "id": "dir_ratemds",
@@ -453,7 +474,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "ratemds\\.com/(doctor-ratings|clinic)/[^?#]+"
   },
   {
    "id": "dir_doctify",
@@ -478,7 +500,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "doctify\\.com/[a-z]{2}/(specialist|practice)/[^/?#]+"
   },
   {
    "id": "dir_practo",
@@ -499,7 +522,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "profile": "practo\\.com/[^/?#]+/(doctor|clinic)/[^/?#]+"
   },
   {
    "id": "dir_doctoralia",
@@ -591,7 +615,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "profile": "zorgkaartnederland\\.nl/zorginstelling/[^/?#]+"
   },
   {
    "id": "dir_whatclinic",
@@ -615,33 +640,6 @@
    }
   },
   {
-   "id": "dir_edarabia",
-   "name": "Edarabia",
-   "host": "edarabia.com",
-   "url": "https://www.edarabia.com/",
-   "countries": [
-    "AE",
-    "SA",
-    "QA",
-    "KW",
-    "BH",
-    "OM",
-    "EG"
-   ],
-   "categories": [
-    "education"
-   ],
-   "free": "free",
-   "link": "unknown",
-   "quality": 3,
-   "why": "The directory of schools and universities in the Arab region.",
-   "steps": "Contact Edarabia to add or verify your institution.",
-   "checked": {
-    "at": "2026-12-16",
-    "how": "fetched"
-   }
-  },
-  {
    "id": "dir_greatschools",
    "name": "GreatSchools",
    "host": "greatschools.org",
@@ -660,7 +658,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "profile": "greatschools\\.org/[^/?#]+/[^/?#]+/\\d+-[^/?#]+"
   },
   {
    "id": "dir_niche",
@@ -681,7 +680,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "profile": "niche\\.com/(k12|colleges)/[^/?#]+"
   },
   {
    "id": "dir_shiksha",
@@ -702,7 +702,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "shiksha\\.com/(college|university)/[^/?#]+"
   },
   {
    "id": "dir_coursereport",
@@ -727,7 +728,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "profile": "coursereport\\.com/schools/[^/?#]+"
   },
   {
    "id": "dir_studyportals",
@@ -740,14 +742,15 @@
    "categories": [
     "education"
    ],
-   "free": "freemium",
+   "free": "unconfirmed",
    "link": "unknown",
    "quality": 3,
    "why": "Study abroad search sites; universities list programmes through partner accounts.",
    "steps": "Contact Studyportals to publish your programmes.",
    "checked": {
     "at": "2026-12-16",
-    "how": "fetched"
+    "how": "fetched",
+    "note": "institutions section describes paid partnerships; no free listing stated"
    }
   },
   {
@@ -759,7 +762,7 @@
     "*"
    ],
    "categories": [
-    "*"
+    "hospitality"
    ],
    "free": "free",
    "link": "nofollow",
@@ -769,7 +772,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "profile": "tripadvisor\\.[a-z.]+/(Hotel|Restaurant|Attraction)_Review-"
   },
   {
    "id": "dir_yelp",
@@ -793,7 +797,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "profile": "yelp\\.[a-z.]+/biz/[^/?#]+"
   },
   {
    "id": "dir_opentable",
@@ -819,7 +824,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "profile": "opentable\\.[a-z.]+/r/[^/?#]+"
   },
   {
    "id": "dir_thefork",
@@ -843,7 +849,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "thefork\\.[a-z.]+/(restaurant|restaurante|ristorante|restaurants?)/[^/?#]+"
   },
   {
    "id": "dir_foursquare",
@@ -854,7 +861,8 @@
     "*"
    ],
    "categories": [
-    "*"
+    "hospitality",
+    "healthcare"
    ],
    "free": "free",
    "link": "unknown",
@@ -864,7 +872,9 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "local": true,
+   "profile": "foursquare\\.com/v/[^/?#]+"
   },
   {
    "id": "dir_houzz",
@@ -877,15 +887,17 @@
    "categories": [
     "construction_real_estate"
    ],
-   "free": "free",
+   "free": "unconfirmed",
    "link": "nofollow",
    "quality": 4,
    "why": "Homeowners find builders, architects and designers here.",
    "steps": "Create a professional profile with projects and photos.",
    "checked": {
     "at": "2026-12-16",
-    "how": "fetched"
-   }
+    "how": "fetched",
+    "note": "www.houzz.com/pro redirects to the Houzz Pro software pitch; a free profile is not stated"
+   },
+   "profile": "houzz\\.[a-z.]+/pro/[^/?#]+"
   },
   {
    "id": "dir_buildzoom",
@@ -906,7 +918,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "buildzoom\\.com/contractor/[^/?#]+"
   },
   {
    "id": "dir_kompass",
@@ -929,7 +942,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "kompass\\.com/c/[^/?#]+"
   },
   {
    "id": "dir_europages",
@@ -982,7 +996,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "thomasnet\\.com/profile/[^/?#]+"
   },
   {
    "id": "dir_globalspec",
@@ -1059,7 +1074,9 @@
     "*"
    ],
    "categories": [
-    "*"
+    "hospitality",
+    "healthcare",
+    "construction_real_estate"
    ],
    "free": "free",
    "link": "unknown",
@@ -1069,7 +1086,9 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "local": true,
+   "profile": "brownbook\\.net/business/[^/?#]+"
   },
   {
    "id": "dir_hotfrog",
@@ -1077,30 +1096,252 @@
    "host": "hotfrog.com",
    "url": "https://www.hotfrog.com/",
    "countries": [
-    "US",
-    "GB",
-    "AU",
-    "CA",
-    "SG",
-    "MY",
-    "ZA",
-    "IN",
-    "NL",
-    "FR",
-    "DE"
+    "US"
    ],
    "categories": [
     "*"
    ],
-   "free": "free",
+   "free": "unconfirmed",
    "link": "unknown",
    "quality": 2,
    "why": "A free business directory with local sites in many countries.",
    "steps": "Add the business listing for your country site.",
    "checked": {
     "at": "2026-12-16",
-    "how": "fetched"
-   }
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_gb",
+   "name": "Hotfrog (GB)",
+   "host": "hotfrog.co.uk",
+   "url": "https://www.hotfrog.co.uk/",
+   "countries": [
+    "GB"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_au",
+   "name": "Hotfrog (AU)",
+   "host": "hotfrog.com.au",
+   "url": "https://www.hotfrog.com.au/",
+   "countries": [
+    "AU"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_ca",
+   "name": "Hotfrog (CA)",
+   "host": "hotfrog.ca",
+   "url": "https://www.hotfrog.ca/",
+   "countries": [
+    "CA"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_sg",
+   "name": "Hotfrog (SG)",
+   "host": "hotfrog.sg",
+   "url": "https://www.hotfrog.sg/",
+   "countries": [
+    "SG"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_my",
+   "name": "Hotfrog (MY)",
+   "host": "hotfrog.com.my",
+   "url": "https://www.hotfrog.com.my/",
+   "countries": [
+    "MY"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_za",
+   "name": "Hotfrog (ZA)",
+   "host": "hotfrog.co.za",
+   "url": "https://www.hotfrog.co.za/",
+   "countries": [
+    "ZA"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_in",
+   "name": "Hotfrog (IN)",
+   "host": "hotfrog.in",
+   "url": "https://www.hotfrog.in/",
+   "countries": [
+    "IN"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_nl",
+   "name": "Hotfrog (NL)",
+   "host": "hotfrog.nl",
+   "url": "https://www.hotfrog.nl/",
+   "countries": [
+    "NL"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_fr",
+   "name": "Hotfrog (FR)",
+   "host": "hotfrog.fr",
+   "url": "https://www.hotfrog.fr/",
+   "countries": [
+    "FR"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
+  },
+  {
+   "id": "dir_hotfrog_de",
+   "name": "Hotfrog (DE)",
+   "host": "hotfrog.de",
+   "url": "https://www.hotfrog.de/",
+   "countries": [
+    "DE"
+   ],
+   "categories": [
+    "*"
+   ],
+   "free": "unconfirmed",
+   "link": "unknown",
+   "quality": 2,
+   "why": "A free business directory with local sites in many countries.",
+   "steps": "Add the business listing for your country site.",
+   "checked": {
+    "at": "2026-12-16",
+    "how": "fetched",
+    "note": "country site linked from hotfrog.com; the add-a-business terms could not be read"
+   },
+   "profile": "hotfrog\\.[a-z.]+/company/[^/?#]+"
   },
   {
    "id": "dir_cylex",
@@ -1108,15 +1349,7 @@
    "host": "cylex.us.com",
    "url": "https://www.cylex.us.com/",
    "countries": [
-    "US",
-    "GB",
-    "DE",
-    "FR",
-    "NL",
-    "ZA",
-    "SG",
-    "CA",
-    "AU"
+    "US"
    ],
    "categories": [
     "*"
@@ -1128,7 +1361,8 @@
    "steps": "Add the business on the country site.",
    "checked": {
     "at": "2026-12-16",
-    "how": "bot_wall"
+    "how": "bot_wall",
+    "note": "US site only; other countries not confirmed (403)"
    }
   },
   {
@@ -1153,7 +1387,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "profile": "trustpilot\\.com/review/[^/?#]+"
   },
   {
    "id": "dir_abudhabi_chamber",
@@ -1169,12 +1404,20 @@
    "free": "membership",
    "link": "unknown",
    "quality": 3,
-   "why": "The chamber of Abu Dhabi: members appear in its business directory.",
+   "why": "The chamber of Abu Dhabi: members appear in its business directory. Only for businesses licensed in Abu Dhabi.",
    "steps": "Join as a member and complete the directory entry.",
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "cities": [
+    "abu dhabi",
+    "abudhabi",
+    "al ain",
+    "al dhafra",
+    "musaffah",
+    "mussafah"
+   ]
   },
   {
    "id": "dir_sharjah_chamber",
@@ -1190,39 +1433,20 @@
    "free": "membership",
    "link": "unknown",
    "quality": 2,
-   "why": "The chamber of Sharjah: a members directory.",
+   "why": "The chamber of Sharjah: a members directory. Only for businesses licensed in Sharjah.",
    "steps": "Join the chamber and complete the listing.",
    "checked": {
     "at": "2026-12-16",
     "how": "dns_only"
-   }
-  },
-  {
-   "id": "dir_zawya",
-   "name": "Zawya",
-   "host": "zawya.com",
-   "url": "https://www.zawya.com/",
-   "countries": [
-    "AE",
-    "SA",
-    "QA",
-    "KW",
-    "BH",
-    "OM",
-    "EG"
-   ],
-   "categories": [
-    "*"
-   ],
-   "free": "free",
-   "link": "unknown",
-   "quality": 3,
-   "why": "A business information site for the Middle East; company profiles are used by journalists and analysts.",
-   "steps": "Ask Zawya to create or update the company profile.",
-   "checked": {
-    "at": "2026-12-16",
-    "how": "fetched"
-   }
+   },
+   "cities": [
+    "sharjah",
+    "khor fakkan",
+    "khorfakkan",
+    "kalba",
+    "dibba al hisn",
+    "al dhaid"
+   ]
   },
   {
    "id": "dir_saudi_chambers",
@@ -1385,12 +1609,15 @@
    "free": "membership",
    "link": "unknown",
    "quality": 3,
-   "why": "The Karachi chamber member directory.",
+   "why": "The Karachi chamber member directory. Only for businesses licensed in Karachi.",
    "steps": "Join the chamber.",
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "cities": [
+    "karachi"
+   ]
   },
   {
    "id": "dir_daraz_seller",
@@ -1414,7 +1641,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "profile": "daraz\\.(pk|com\\.bd|lk|com\\.np)/shop/[^/?#]+"
   },
   {
    "id": "dir_nasscom",
@@ -1501,27 +1729,6 @@
    }
   },
   {
-   "id": "dir_businesslist_ng",
-   "name": "BusinessList Nigeria",
-   "host": "businesslist.com.ng",
-   "url": "https://www.businesslist.com.ng/",
-   "countries": [
-    "NG"
-   ],
-   "categories": [
-    "*"
-   ],
-   "free": "free",
-   "link": "unknown",
-   "quality": 2,
-   "why": "A free Nigerian business directory.",
-   "steps": "Add the business.",
-   "checked": {
-    "at": "2026-12-16",
-    "how": "fetched"
-   }
-  },
-  {
    "id": "dir_kenya_chamber",
    "name": "Kenya National Chamber of Commerce and Industry",
    "host": "kenyachamber.or.ke",
@@ -1561,27 +1768,6 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
-  },
-  {
-   "id": "dir_businesslist_ke",
-   "name": "BusinessList Kenya",
-   "host": "businesslist.co.ke",
-   "url": "https://www.businesslist.co.ke/",
-   "countries": [
-    "KE"
-   ],
-   "categories": [
-    "*"
-   ],
-   "free": "free",
-   "link": "unknown",
-   "quality": 2,
-   "why": "A free Kenyan business directory.",
-   "steps": "Add the business.",
-   "checked": {
-    "at": "2026-12-16",
-    "how": "bot_wall"
    }
   },
   {
@@ -1645,7 +1831,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "yell\\.com/biz/[^/?#]+"
   },
   {
    "id": "dir_thomsonlocal",
@@ -1686,8 +1873,10 @@
    "steps": "Add the business and ask clients for reviews.",
    "checked": {
     "at": "2026-12-16",
-    "how": "fetched"
-   }
+    "how": "fetched",
+    "note": "\"Advertise for FREE on FreeIndex\""
+   },
+   "profile": "freeindex\\.co\\.uk/profile\\("
   },
   {
    "id": "dir_british_chambers",
@@ -1751,7 +1940,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "bbb\\.org/[a-z]{2}/[^?#]+/profile/[^?#]+"
   },
   {
    "id": "dir_manta",
@@ -1772,7 +1962,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "manta\\.com/c/[^/?#]+"
   },
   {
    "id": "dir_yellowpages_us",
@@ -1793,7 +1984,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "yellowpages\\.com/[^?#]+/mip/[^/?#]+"
   },
   {
    "id": "dir_merchantcircle",
@@ -1813,7 +2005,8 @@
    "steps": "Claim the free listing.",
    "checked": {
     "at": "2026-12-16",
-    "how": "fetched"
+    "how": "fetched",
+    "note": "\"Set up your free listing in under 5 minutes\""
    }
   },
   {
@@ -1835,7 +2028,8 @@
    "steps": "Create a business profile.",
    "checked": {
     "at": "2026-12-16",
-    "how": "fetched"
+    "how": "fetched",
+    "note": "\"Free to join. No credit card needed.\""
    }
   },
   {
@@ -1866,7 +2060,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "profile": "nextdoor\\.com/pages/[^/?#]+"
   },
   {
    "id": "dir_yellowpages_ca",
@@ -1887,7 +2082,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "yellowpages\\.ca/bus/[^?#]+"
   },
   {
    "id": "dir_canada411",
@@ -1950,7 +2146,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "truelocal\\.com\\.au/business/[^/?#]+"
   },
   {
    "id": "dir_localsearch",
@@ -1971,7 +2168,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
+   },
+   "profile": "localsearch\\.com\\.au/profile/[^?#]+"
   },
   {
    "id": "dir_startlocal",
@@ -2028,15 +2226,17 @@
     "ecommerce",
     "software_it"
    ],
-   "free": "free",
+   "free": "unconfirmed",
    "link": "unknown",
    "quality": 3,
    "why": "Product and service reviews in Australia.",
    "steps": "Claim the business page.",
    "checked": {
     "at": "2026-12-16",
-    "how": "fetched"
-   }
+    "how": "fetched",
+    "note": "no business account or claim terms on the home page"
+   },
+   "profile": "productreview\\.com\\.au/listings/[^/?#]+"
   },
   {
    "id": "dir_gelbeseiten",
@@ -2057,7 +2257,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "profile": "gelbeseiten\\.de/gsbiz/[^/?#]+"
   },
   {
    "id": "dir_dasoertliche",
@@ -2122,7 +2323,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "profile": "wlw\\.de/[a-z]{2}/firma/[^/?#]+"
   },
   {
    "id": "dir_provenexpert",
@@ -2172,28 +2374,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "bot_wall"
-   }
-  },
-  {
-   "id": "dir_mappy",
-   "name": "Mappy",
-   "host": "mappy.com",
-   "url": "https://fr.mappy.com/",
-   "countries": [
-    "FR"
-   ],
-   "categories": [
-    "*"
-   ],
-   "free": "free",
-   "link": "unknown",
-   "quality": 2,
-   "why": "A French maps and local listing service.",
-   "steps": "Claim the business place.",
-   "checked": {
-    "at": "2026-12-16",
-    "how": "fetched"
-   }
+   },
+   "profile": "pagesjaunes\\.fr/pros/[^/?#]+"
   },
   {
    "id": "dir_goudengids",
@@ -2251,14 +2433,15 @@
     "construction_real_estate",
     "ecommerce"
    ],
-   "free": "freemium",
+   "free": "unconfirmed",
    "link": "unknown",
    "quality": 2,
    "why": "A Dutch review site.",
    "steps": "Claim the business profile.",
    "checked": {
     "at": "2026-12-16",
-    "how": "fetched"
+    "how": "fetched",
+    "note": "\"Bedrijf aanmelden\" page linked, no price for businesses stated"
    }
   },
   {
@@ -2279,28 +2462,8 @@
    "steps": "Claim the free listing.",
    "checked": {
     "at": "2026-12-16",
-    "how": "fetched"
-   }
-  },
-  {
-   "id": "dir_bestinsingapore",
-   "name": "Best in Singapore",
-   "host": "bestinsingapore.com",
-   "url": "https://www.bestinsingapore.com/",
-   "countries": [
-    "SG"
-   ],
-   "categories": [
-    "*"
-   ],
-   "free": "free",
-   "link": "unknown",
-   "quality": 2,
-   "why": "A Singapore service and review directory.",
-   "steps": "Add the business.",
-   "checked": {
-    "at": "2026-12-16",
-    "how": "fetched"
+    "how": "fetched",
+    "note": "\"List Your Business FREE Here\""
    }
   },
   {
@@ -2401,12 +2564,15 @@
    "free": "membership",
    "link": "unknown",
    "quality": 3,
-   "why": "The Riyadh chamber of commerce member directory.",
+   "why": "The Riyadh chamber of commerce member directory. Only for businesses licensed in Riyadh.",
    "steps": "Join the chamber and complete the entry.",
    "checked": {
     "at": "2026-12-16",
     "how": "dns_only"
-   }
+   },
+   "cities": [
+    "riyadh"
+   ]
   },
   {
    "id": "dir_bahrain_chamber",
@@ -2469,7 +2635,8 @@
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "profile": "zillow\\.com/profile/[^/?#]+"
   },
   {
    "id": "dir_jumia_seller",
@@ -2497,22 +2664,23 @@
   {
    "id": "dir_pseb",
    "name": "Pakistan Software Export Board",
-   "host": "pseb.org.pk",
-   "url": "https://techdestination.com/",
+   "host": "techdestination.com",
+   "url": "https://techdestination.com/pseb/member-directory/",
    "countries": [
     "PK"
    ],
    "categories": [
     "software_it"
    ],
-   "free": "free",
+   "free": "fee",
    "link": "unknown",
    "quality": 4,
-   "why": "The government body for software exporters; registered IT companies are listed and trusted by buyers.",
-   "steps": "Register the company with PSEB through its portal.",
+   "why": "The directory of PSEB-registered IT companies (Pakistan Software Export Board); buyers and partners check it. Registration with PSEB has a yearly fee.",
+   "steps": "Search the member directory for your company; if you are not there, register your company with PSEB (a fee applies) and add your website to the profile.",
    "checked": {
     "at": "2026-12-16",
-    "how": "fetched"
+    "how": "fetched",
+    "note": "pseb.org.pk redirects to techdestination.com (PSEB initiative); fee from public sources, the portal gives no price"
    }
   },
   {
@@ -2529,12 +2697,47 @@
    "free": "membership",
    "link": "unknown",
    "quality": 3,
-   "why": "The Lahore chamber member directory.",
+   "why": "The Lahore chamber member directory. Only for businesses licensed in Lahore.",
    "steps": "Join the chamber.",
    "checked": {
     "at": "2026-12-16",
     "how": "fetched"
-   }
+   },
+   "cities": [
+    "lahore"
+   ]
+  }
+ ],
+ "removed": [
+  {
+   "id": "dir_businesslist_ng",
+   "at": "2026-12-16",
+   "why": "pay-to-list only (listing plans from 36,000 NGN, no free option)"
+  },
+  {
+   "id": "dir_businesslist_ke",
+   "at": "2026-12-16",
+   "why": "same network as businesslist.com.ng (pay-to-list)"
+  },
+  {
+   "id": "dir_bestinsingapore",
+   "at": "2026-12-16",
+   "why": "a media / review site, not a directory with a listing process"
+  },
+  {
+   "id": "dir_zawya",
+   "at": "2026-12-16",
+   "why": "no company profile or listing process on the site (fetched 2026-12-16)"
+  },
+  {
+   "id": "dir_edarabia",
+   "at": "2026-12-16",
+   "why": "no way to add or claim a listing found on the site (fetched 2026-12-16; /add-listing/ 404)"
+  },
+  {
+   "id": "dir_mappy",
+   "at": "2026-12-16",
+   "why": "a map and route planner; no way to add or claim a business found (fetched 2026-12-16)"
   }
  ]
 }

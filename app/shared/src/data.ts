@@ -778,8 +778,8 @@ export interface AiGrowth {
   pages: AiPageStat[];
   targets: AiTargetStat[];
   earned: AiEarnedPage[];
-  /** B45: community threads to join (Reddit / Quora), advice and disclosure included; nothing is posted for anyone */
-  community: AiCommunityThread[];
+  /** B45: community threads to join (Reddit / Quora), advice and disclosure included; nothing is posted for anyone. Optional: absent from an API older than B45 */
+  community?: AiCommunityThread[];
   entity: { checkedAt: string; found: boolean; qid: string; byName: { id: string; label: string; description: string }[] } | null;
   actions: { priority: number; type: string; action: string; why: string }[];
   alerts: { level: string; text: string }[];
