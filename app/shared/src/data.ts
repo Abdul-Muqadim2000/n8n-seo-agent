@@ -1327,6 +1327,20 @@ export interface Recommendation {
   firstSeenAt?: string;
   /** dismissed by the client: the reason and who */
   dismissed?: { reason: string; note: string; at: string };
+  /** Launch gaps 2026-12-16 (A2): a written page the website's CMS can take, as on the Pipeline (`annotatePublishNeeds`). The card's
+   *  button sends it as a draft through that connection; only staff (member and up) get it. Absent without a CMS connection. */
+  cmsSend?: RecommendationCmsSend;
+}
+
+export interface RecommendationCmsSend {
+  /** the page's newest report, the one the CMS publish route sends */
+  reportId: string;
+  connectionId: string;
+  connectionLabel: string;
+  /** "Send to WordPress as a draft" */
+  label: string;
+  /** the CMS already holds a draft of this page (sending again updates that draft) */
+  draftHeld: boolean;
 }
 
 /** CR17-H: the parts of a family rule a card shows (the full registry is `REC_RULES` in recommendation-rules.ts). */

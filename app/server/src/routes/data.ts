@@ -7,10 +7,11 @@ import { HttpError, notFound } from '../lib/errors';
 import { aiAnswersPage, aiCsvStream, aiImportsOverview, aiQuestionHistory } from '../services/aiWave2';
 import { aiData, aiRankShadowData, alertsData, backlinksData, contentData, rankingsData, searchData, settingsData, technicalData } from '../services/data';
 import { requestRecheck } from '../services/pageWatch';
-import { markAlertSeen } from '../services/alerts';
+import { markAlertFixed, markAlertSeen } from '../services/alerts';
 import { navSwitchesData } from '../services/navSwitches';
 import { ladderDetailData, pipelineData } from '../services/pipeline';
 import { loadBundle, overviewData, recommendQueue } from '../services/recommendations';
+import { annotateRecommendationsCms } from '../services/cms/service';
 import { checkRecommendation, dismissRecommendation, recommendationBoard, restoreRecommendation, todoRecommendations } from '../services/recommendationStates';
 
 type P = { orgId: string; siteId: string };
@@ -130,6 +131,12 @@ export async function dataRoutes(app: FastifyInstance) {
     const a = await guard(req, 'member');
     return markAlertSeen(a, req, req.body);
   });
+  // launch gaps 2026-12-16 (A2): "Mark as fixed" ({ id }) on an alert nothing re-checks (Search Console e-mails, check-ins, page watch events).
+  // Members and above; written to the audit log. An alert the daily page watch closes by itself is refused (409).
+  app.post('/api/orgs/:orgId/sites/:siteId/data/alerts/fixed', { config: { rateLimit: { max: 60, timeWindow: '10 minutes' } } }, async (req) => {
+    const a = await guard(req, 'member');
+    return markAlertFixed(a, req, req.body);
+  });
   app.get('/api/orgs/:orgId/sites/:siteId/data/settings', async (req) => {
     const a = await guard(req);
     return settingsData(a.org, a.site);
@@ -156,7 +163,9 @@ export async function dataRoutes(app: FastifyInstance) {
     // site tasks: a step done or skipped on the website is not recommended again; open ones carry their check button
     const tasks = a.site.verifiedAt ? await import('../services/siteTasks').then((m) => m.siteTasksOf(a.org, a.site, req.log)).catch(() => undefined) : undefined;
     // FX-SERVER (review R3 L2): the queue before one card per issue; the states are decided per item, then the tabs fold
-    return { x, tasks, recs: recommendQueue(a.site, x, tasks) };
+    const queue = recommendQueue(a.site, x, tasks);
+    // launch gaps 2026-12-16 (A2): "Publish the page" cards get the Pipeline's CMS action (staff only: client people never send to the CMS)
+    return { x, tasks, recs: isClientRole(a.role) ? queue : await annotateRecommendationsCms(a.org.id, a.site.id, queue) };
   };
   app.get('/api/orgs/:orgId/sites/:siteId/recommendations', async (req) => {
     const a = await portal(req);

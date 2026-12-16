@@ -1,11 +1,15 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { BarChart3, BellRing, CalendarCheck, CheckCircle2, ClipboardCheck, Eye, FileSearch, Info, Mail, OctagonAlert, ShieldAlert, TriangleAlert } from 'lucide-react';
+import { BarChart3, BellRing, CalendarCheck, CheckCircle2, CircleCheckBig, ClipboardCheck, Eye, FileSearch, Info, Mail, OctagonAlert, ShieldAlert, TriangleAlert, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   CHECKIN_NOT_INDEXED_LABEL,
   GOOGLE_PAGES_COUNT_NOTE,
   NO_PAGES_EXPORT,
+  alertAgeLabel,
+  alertClosesItself,
   alertCounts,
+  alertFix,
+  alertIsOld,
   alertSourceLabel,
   alertState,
   alertView,
@@ -17,7 +21,7 @@ import {
 } from '@seo/shared';
 import { Button } from '@/components/ui/button';
 import { toastError } from '@/lib/api';
-import { useMarkAlertSeen } from '@/lib/queries';
+import { useMarkAlertFixed, useMarkAlertSeen } from '@/lib/queries';
 import { GuideButton } from '@/components/guide';
 import { useSiteData } from '@/lib/queries';
 import { cn, fmtAgo, fmtDate } from '@/lib/utils';
@@ -234,9 +238,16 @@ const TONE_ICON: Record<Tone, ReactNode> = {
 /** severity -> the ramp of the distribution bar (status colours: severity is a status) */
 const SEV_COLOR: Record<Tone, string> = { critical: 'var(--critical)', serious: 'var(--serious)', warning: 'var(--warning)', neutral: 'var(--line-strong)', good: 'var(--good)', accent: 'var(--accent)' };
 
+/** A2: the page an alert is about, for its guide (the page watch's subject is "<label>: <host/path>"). */
+const alertPageUrl = (a: ConsoleAlert): string => {
+  const page = a.subject.split(': ').slice(1).join(': ').trim();
+  return /^[a-z0-9.-]+\.[a-z]{2,}(\/\S*)?$/i.test(page) ? `https://${page}` : '';
+};
+
 function AlertList({ alerts }: { alerts: ConsoleAlert[] }) {
   const { org, site, can } = useSitePage();
   const seen = useMarkAlertSeen(org.id, site.id);
+  const fixed = useMarkAlertFixed(org.id, site.id);
   const [filter, setFilter] = useState<'open' | 'resolved'>('open');
   const sorted = useMemo(
     () => [...alerts].sort((a, b) => (filter === 'resolved' ? (b.resolvedAt || b.receivedAt).localeCompare(a.resolvedAt || a.receivedAt) : sevRank(a.severity) - sevRank(b.severity) || (b.lastSeenAt || b.receivedAt).localeCompare(a.lastSeenAt || a.receivedAt))),
@@ -252,7 +263,7 @@ function AlertList({ alerts }: { alerts: ConsoleAlert[] }) {
       <Panel
         icon={<BellRing />}
         title="Alerts"
-        description="Changes on your key pages found by the daily page watch, and Search Console notices. An alert closes by itself when the watch sees the problem gone."
+        description="Changes on your key pages found by the daily page watch, and Search Console notices. A page watch alert closes by itself when the watch sees the problem gone; mark the others as fixed once they are done."
         flush
         actions={
           alerts.length > 0 ? (
@@ -281,6 +292,12 @@ function AlertList({ alerts }: { alerts: ConsoleAlert[] }) {
               const tone = severityTone(a.severity);
               const st = alertState(a);
               const from = alertSourceLabel(a.source);
+              // A2 (launch gaps 2026-12-16): what to do, how it closes, how long it has been open
+              const fix = alertFix(a);
+              const selfClosing = alertClosesItself(a);
+              const age = st !== 'resolved' ? alertAgeLabel(a.receivedAt) : null;
+              const stale = st !== 'resolved' && alertIsOld(a);
+              const pageUrl = alertPageUrl(a);
               return (
                 <li key={`${a.id || a.receivedAt}-${i}`} className={cn('relative flex flex-col gap-2 py-3.5 sm:flex-row sm:items-start sm:gap-4', st !== 'open' && 'opacity-80')}>
                   <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -296,6 +313,22 @@ function AlertList({ alerts }: { alerts: ConsoleAlert[] }) {
                       </div>
                       <p className="mt-1 text-sm font-medium text-ink [overflow-wrap:anywhere]">{a.subject}</p>
                       {a.summary && <p className="mt-1 text-[13px] leading-relaxed text-ink-2 [overflow-wrap:anywhere]">{a.summary}</p>}
+                      {st !== 'resolved' && fix.closes !== 'none' && (
+                        <div className="mt-2 flex flex-col gap-1 rounded-lg bg-surface-2 px-3 py-2 text-[13px] leading-relaxed text-ink-2">
+                          <p className="flex items-start gap-1.5 [overflow-wrap:anywhere]">
+                            <Wrench className="mt-0.5 size-3.5 shrink-0 text-ink-3" aria-hidden />
+                            <span>
+                              <span className="font-medium text-ink">What to do: </span>
+                              {fix.text}
+                            </span>
+                          </p>
+                          {fix.guide && (
+                            <span className="pl-5">
+                              <GuideButton id={fix.guide} variant="link" vars={{ domain: site.domain, ...(pageUrl ? { pageUrl } : {}) }} />
+                            </span>
+                          )}
+                        </div>
+                      )}
                       {st === 'resolved' && a.resolution && (
                         <p className="mt-1 text-[13px] leading-relaxed text-good-text">
                           Resolved{a.resolvedAt ? ` ${fmtDate(a.resolvedAt)}` : ''}: {a.resolution}
@@ -304,6 +337,7 @@ function AlertList({ alerts }: { alerts: ConsoleAlert[] }) {
                       <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-3">
                         {a.kind && a.kind !== 'page_watch' && <Kind>{titleCase(a.kind)}</Kind>}
                         <span title={fmtDate(a.receivedAt)}>first seen {fmtAgo(a.receivedAt)}</span>
+                        {age && <span className={cn(stale && 'font-medium text-critical-text')}>{stale ? `${age[0]!.toUpperCase()}${age.slice(1)}` : age}</span>}
                         {a.count > 1 && st !== 'resolved' && <span>seen again {fmtAgo(a.lastSeenAt)} ({a.count} checks)</span>}
                         {st === 'seen' && <span>marked seen {fmtAgo(a.ackAt)}</span>}
                         {from && (
@@ -318,20 +352,36 @@ function AlertList({ alerts }: { alerts: ConsoleAlert[] }) {
                   <div className="flex shrink-0 items-center gap-2 pl-10 sm:pl-0">
                     {st === 'resolved' ? (
                       <StatusBadge tone="good">Resolved</StatusBadge>
-                    ) : st === 'seen' ? (
-                      <Badge>Seen</Badge>
                     ) : (
                       <>
-                        <Badge tone="accent">Open</Badge>
-                        {can('member') && a.id && (
+                        {st === 'seen' ? <Badge>Seen</Badge> : <Badge tone="accent">Open</Badge>}
+                        {/* A2: the page watch closes its own alerts; "I fixed it" says when it looks again */}
+                        {can('member') && a.id && st === 'open' && (
                           <Button
                             size="sm"
                             variant="ghost"
                             icon={<Eye className="size-4" />}
                             loading={seen.isPending && seen.variables === a.id}
-                            onClick={() => seen.mutate(a.id, { onSuccess: () => toast.success('Marked as seen. It closes by itself when the problem is gone.'), onError: (e) => toastError(e) })}
+                            onClick={() =>
+                              seen.mutate(a.id, {
+                                onSuccess: (r) => toast.success(selfClosing ? 'Noted.' : 'Marked as seen.', { description: r.message ?? (selfClosing ? 'It closes by itself when the problem is gone.' : 'Mark it as fixed once it is done.') }),
+                                onError: (e) => toastError(e),
+                              })
+                            }
                           >
-                            Mark as seen
+                            {selfClosing ? 'I fixed it' : 'Mark as seen'}
+                          </Button>
+                        )}
+                        {/* A2: Search Console e-mails, check-ins and page watch events: nothing re-checks them, so a person closes them */}
+                        {can('member') && a.id && !selfClosing && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={<CircleCheckBig className="size-4" />}
+                            loading={fixed.isPending && fixed.variables === a.id}
+                            onClick={() => fixed.mutate(a.id, { onSuccess: () => toast.success('Marked as fixed. It moved to Resolved.'), onError: (e) => toastError(e) })}
+                          >
+                            Mark as fixed
                           </Button>
                         )}
                       </>
@@ -348,7 +398,7 @@ function AlertList({ alerts }: { alerts: ConsoleAlert[] }) {
             title={filter === 'resolved' ? 'No resolved alerts yet' : alerts.length ? 'No open alerts' : 'No alerts yet'}
             description={
               filter === 'resolved'
-                ? 'When the daily page watch sees a problem gone, its alert moves here with the reason.'
+                ? 'When the daily page watch sees a problem gone, or you mark an alert as fixed, it moves here with the reason.'
                 : alerts.length
                   ? 'Every alert for this website is resolved.'
                   : 'When the daily page watch finds a change that matters on a key page, or Google e-mails a Search Console notice for this website, it appears here and in the weekly report.'
