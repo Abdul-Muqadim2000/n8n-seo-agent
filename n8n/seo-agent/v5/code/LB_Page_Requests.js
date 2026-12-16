@@ -106,7 +106,7 @@ for (const p of plans) {
     for (const c of p.competitors.slice(0, 3)) add('comp_home', 'https://' + c + '/', { competitor: c });
     const kind = siteKind(p.profile.business_type, p.topics.join(' '));
     const slug = String(p.brand || p.domain.split('.')[0]).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    for (const l of listingsFor(kind, p.country_iso, p.topics.join(' ') + ' ' + p.profile.business_type, '')) {
+    for (const l of listingsFor(kind, p.country_iso, p.topics.join(' ') + ' ' + p.profile.business_type, '', { markets: p.markets_iso || [] })) {
       if (l.list) add('listing_list', l.list, { listing_id: l.id });
       else if (l.fetchable && l.guess) add('listing_profile', l.guess({ slug, domain: p.domain }), { listing_id: l.id, guessed: true });
     }

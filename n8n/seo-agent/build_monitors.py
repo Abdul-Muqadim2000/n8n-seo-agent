@@ -40,6 +40,10 @@ _NI = next(n for n in MAIN_WF['nodes'] if n['name'] == 'Normalize Input')['param
 _COUNTRIES = re.search(r"\nconst COUNTRIES = \{.*?\n\};", _NI, re.S); assert _COUNTRIES, 'Normalize Input: COUNTRIES not found'
 import seo_events   # 2026-10-13 (G12 / G29): the dated event registry and the lineage / annotation / change-test kits
 from ladder_common import KI_COMP_TABLE   # CR17-F (section 196): every monitor reads the Competitors page's choices (CMP.oneList in _monitor_sites.js)
+# B45 (launch gaps 2026-12-16): v5/data/listings.json -> the directory data the listings picker (_listings.js) reads; only the fields the picker uses, compact
+_LD = json.load(open(os.path.join(V5, 'data', 'listings.json'), encoding='utf-8'))
+for _e in _LD['entries']: assert _e['countries'] and _e['categories'] and _e['url'].startswith('https://') and _e['free'] in ('free', 'freemium', 'membership') and 1 <= _e['quality'] <= 5 and _e['steps'] and _e['why'], _e['id']
+LISTINGS_DATA_SRC = json.dumps({'reviewed': _LD['reviewed'], 'entries': [{k: e[k] for k in ('id', 'name', 'host', 'url', 'countries', 'categories', 'free', 'link', 'quality', 'why', 'steps')} for e in _LD['entries']]}, ensure_ascii=False, separators=(',', ':'))
 def src(p):   # a Code node source with the shared snippets inlined
     s = seo_events.inline(rd('code/' + p))
     s = s.replace('/*__MONITOR_SITES__*/', rd('code/_monitor_sites.js')).replace('/*__REPORT_KIT__*/', rd('code/_report_kit.js')).replace('/*__AI_STATS__*/', rd('code/_ai_stats.js'))
@@ -64,6 +68,7 @@ def src(p):   # a Code node source with the shared snippets inlined
     s = s.replace('/*__DFS_RETRY__*/', rd('code/_dfs_retry.js').rstrip('\n'))   # R18 / R19 / B-L4 / B-L5: the in-200 retry rule and the two like-for-like guards (RT.comparable, RT.likeForLike)
     s = s.replace('/*__BL_INTERNAL__*/', rd('code/_link_pick.js').rstrip('\n') + '\n' + rd('code/_bl_internal.js').rstrip('\n'))   # R3-P3 (round 3, item 1): the one link rule (LP) + the backlinked pages' internal links (BLI); Backlink Monitor only
     s = s.replace('/*__LINK_KIT__*/', rd('code/_link_kit.js')).replace('/*__OUTREACH_KIT__*/', rd('code/_outreach_kit.js')).replace('/*__LISTINGS__*/', rd('code/_listings.js')).replace('/*__CLAIMS__*/', rd('code/_claims.js')).replace('/*__DRAFT_QA__*/', rd('code/_draft_qa.js')).replace('__BING_ENABLED__', 'true' if BING_ON else 'false').replace('__AHREFS_ENABLED__', 'true' if AHREFS_ON else 'false')
+    s = s.replace('/*__LISTINGS_DATA__*/ { entries: [] }', LISTINGS_DATA_SRC)   # B45 (launch gaps 2026-12-16): the curated directories per country and category (v5/data/listings.json)
     s = s.replace('/*__AI_ENTITIES__*/', rd('code/_ai_entities.js').rstrip('\n'))   # F1a (2026-10-23): who an AI answer names - one entity per business, its role, the client's position (ENGINE_AUDIT E3 E4 E5 E8 E10 E16)
     s = s.replace('/*__AI_ANSWER_DATA__*/', rd('code/_ai_answer_data.js').rstrip('\n'))   # W2-E1 (2026-10-23): the answer-level data (full text, cited / read pages, fan-out, product / ad / local cards, source types)
     s = s.replace('__AI_ANSWERS_COLS__', json.dumps([c for c, _ in AI_ANSWERS_COLS]))   # F2 (2026-10-23): AI Answer Rows / AI Analysed Rows write exactly the table's columns
@@ -949,24 +954,24 @@ G.code('Fetcher Requests (Growth)', 'Growth_Fetcher_Requests.js', at(19, 1)); G.
 g_http('Fetch As AI Bots (Growth)', at(19, 3), batch=4, interval=300, timeout=20000, text=True, headers={'User-Agent': '={{ $json.ua }}', 'Accept': 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8'})
 G.code('Earned Requests', 'Growth_Earned_Requests.js', at(20, 0)); G.iff('Any Earned?', '{{ !$json.skip }}', at(21, 0))
 g_http('Fetch Cited Pages', at(22, -1), batch=4, interval=300, timeout=20000, text=True, headers={'User-Agent': BROWSER_UA, 'Accept': 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.8'})
+# B45 (launch gaps 2026-12-16, RESEARCH.md F): Reddit / Quora threads from search results pages (the stack's SearXNG, free, 3 searches a site a week, never the Reddit API)
+G.code('Community Requests', 'Growth_Community_Requests.js', at(22, 1)); G.iff('Any Community?', '{{ !$json.skip }}', at(22, 2))
+g_http('Fetch Community Threads', at(22, 3), batch=1, interval=1500, timeout=30000, headers={'User-Agent': BOT_UA, 'Accept': 'application/json'})
 G.code('Bing Sites (Growth)', 'Growth_Bing_Sites.js', at(23, 0)); G.iff('Any Bing (Growth)?', '{{ !$json.skip }}', at(24, 0)); g_http('Fetch Bing Sites (Growth)', at(25, -1), cred=BING)
 G.code('Bing Growth Requests', 'Growth_Bing_Requests.js', at(26, 0)); G.iff('Any Bing Requests (Growth)?', '{{ !$json.skip }}', at(27, 0)); g_http('Fetch Bing Growth', at(28, -1), interval=400, cred=BING)
 G.code('Bing Submit Requests', 'Growth_Bing_Submit.js', at(29, 0)); G.iff('Any Bing Submit?', '{{ !$json.skip && !$json.dry_run }}', at(30, 0))   # R94: a dry run (a test) never reaches SubmitUrlBatch
 g_http('Submit to Bing', at(31, -1), method='POST', body='={{ JSON.stringify($json.body) }}', interval=600, cred=BING)
 G.code('IndexNow Key Requests', 'Growth_IndexNow_Keys.js', at(32, 0)); G.iff('Any IndexNow Keys?', '{{ !$json.skip }}', at(33, 0)); g_http('Fetch IndexNow Key', at(34, -1), timeout=15000, text=True, headers={'User-Agent': BOT_UA})
-# B45 (launch gaps 2026-12-16, RESEARCH.md F): Reddit / Quora threads from search results pages (the stack's SearXNG, free, 3 searches a site a week, never the Reddit API)
-G.code('Community Requests', 'Growth_Community_Requests.js', at(22, 1)); G.iff('Any Community?', '{{ !$json.skip }}', at(22, 2))
-g_http('Fetch Community Threads', at(22, 3), batch=1, interval=1500, timeout=30000, headers={'User-Agent': BOT_UA, 'Accept': 'application/json'})
 G.code('IndexNow Requests', 'Growth_IndexNow_Submit.js', at(35, 0)); G.iff('Any IndexNow?', '{{ !$json.skip && !$json.dry_run }}', at(36, 0))   # R94: nor IndexNow
 g_http('Submit IndexNow', at(37, -1), method='POST', body='={{ JSON.stringify($json.body) }}', text=True, headers={'Content-Type': 'application/json; charset=utf-8'})
 G.code('Entity Requests', 'Growth_Entity_Requests.js', at(38, 0)); G.iff('Any Entity?', '{{ !$json.skip }}', at(39, 0)); g_http('Fetch Wikidata', at(40, -1), interval=1100, headers={'User-Agent': WIKI_UA, 'Accept': 'application/json'})
 G.code('AI Readiness', 'AI_Readiness.js', at(41, 0)); G.code('Earned Media', 'Earned_Media.js', at(42, 0))
+G.code('Community Threads', 'Community_Threads.js', at(41, 1))   # B45
 G.code('AI Outreach Input', 'AI_Outreach_Input.js', at(43, 0)); G.iff('Any AI Outreach?', '{{ !$json.skip }}', at(44, 0))
 G.agent('AI Outreach Writer', 'ai_outreach.txt', {'type': 'object', 'properties': {'drafts': {'type': 'array', 'items': {'type': 'object', 'properties': {'n': {'type': 'number'}, 'subject': {'type': 'string'}, 'body': {'type': 'string'}}, 'required': ['n', 'body']}}}, 'required': ['drafts']}, at(45, -1), max_tokens=6000)
 G.code('Growth Metrics', 'Growth_Metrics.js', at(46, 0))
 def exact_rows(name, comment, key, cols, pos, single=False):
     pick = "i.json." + key + " ? [i.json." + key + "] : []" if single else "i.json." + key + " || []"
-G.code('Community Threads', 'Community_Threads.js', at(41, 1))   # B45
     G.code(name, '// ' + comment + ' (exact columns)\nconst COLS = ' + json.dumps([c for c, _ in cols]) + ';\nconst rows = $(\'Growth Metrics\').all().flatMap(i => ' + pick + ').map(r => Object.fromEntries(COLS.map(c => [c, r[c] === undefined ? null : r[c]])));\nreturn rows.length ? rows.map(r => ({ json: r })) : [{ json: { skip: true } }];', pos)
 # R92 part 6 (2026-10-16, re-rating defect C-16): the upsert key is (site_id, url), so a page written under the bare host and the same
 # page under www are two rows — the 17 bare-host rows of 2026-10-10/11 stayed beside their www twins. The key is normalised here: a URL on
