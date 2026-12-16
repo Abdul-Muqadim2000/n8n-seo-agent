@@ -35,6 +35,59 @@ export interface RankReadingRow {
   key: string; site_id: string; domain: string; ladder_id: string; keyword: string; location_code: number | null;
   checked_at: string; site_position: number | null; site_url: string; target_url: string; target_position: number | null;
   own_json: string; n: number | null; clean: boolean | null; top10_json: string; src: string; failed: string;
+  /** fix-kit2 (2026-12-16): the reading's top 20 (D7 tells a page new to the results from one that sat at #11-#20) and the AI Overview its
+   *  answer carried ('cited' | 'present' | ''). Rows stored before then have neither column (or an empty one): read with rankReadingTops */
+  top20_json?: string; aio?: string;
+}
+
+/** seo_rank_readings exactly as the engine defines it (ladder_common.py READINGS_COLS, in order) */
+export const RANK_READINGS_COLUMNS = [
+  'key', 'site_id', 'domain', 'ladder_id', 'keyword', 'location_code', 'checked_at', 'site_position', 'site_url', 'target_url', 'target_position',
+  'own_json', 'n', 'clean', 'top10_json', 'src', 'failed', 'top20_json', 'aio',
+] as const satisfies readonly (keyof RankReadingRow)[];
+
+/** one result of a stored reading's top list: the site (domain, no www), its kind ('' when not stored) and its place */
+export interface RankReadingTop { domain: string; kind: string; p: number }
+
+const topHost = (u: unknown) => {
+  const m = String(u ?? '').toLowerCase().match(/^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#:\s]+)/);
+  return m ? m[1]!.replace(/^www\./, '').replace(/\.$/, '') : '';
+};
+const topList = (v: unknown): RankReadingTop[] | null => {
+  let t: unknown = v;
+  if (typeof v === 'string') {
+    if (!v.trim()) return null;
+    try {
+      t = JSON.parse(v);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(t) || !t.length) return null;
+  return t
+    .map((x, i) => {
+      const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+      const p = Number(o.p);
+      return typeof x === 'string'
+        ? { domain: topHost(x), kind: '', p: i + 1 }
+        : { domain: topHost(o.domain ?? o.d ?? o.url ?? o.u ?? o.host), kind: String(o.kind ?? o.k ?? '').trim(), p: Number.isFinite(p) && p > 0 ? p : i + 1 };
+    })
+    .filter((x) => x.domain);
+};
+
+/**
+ * RP fix-app4: a stored reading's results, read safely whatever its age (the engine kit's topOf): `top10` always (empty when it has none),
+ * `top20` only when the reading stored one (null for rows from before 2026-12-16, an empty or unreadable column), and `aio` ('cited' |
+ * 'present' | '': none stored, or not a known value). Pure; never throws.
+ */
+export function rankReadingTops(row: Partial<RankReadingRow> | Record<string, unknown> | null | undefined): { top10: RankReadingTop[]; top20: RankReadingTop[] | null; aio: '' | 'cited' | 'present' } {
+  const r = (row ?? {}) as Record<string, unknown>;
+  const aio = String(r.aio ?? '').trim().toLowerCase();
+  return {
+    top10: (topList(r.top10_json) ?? []).slice(0, 10),
+    top20: topList(r.top20_json)?.slice(0, 20) ?? null,
+    aio: aio === 'cited' || aio === 'present' ? aio : '',
+  };
 }
 
 /** seo_keyword_state: one row per site x keyword x market (engine-only writer) */

@@ -1,5 +1,5 @@
 import type { Tone as BadgeTone } from '@/components/ui/badge';
-import { RANK_LIMITS, type RankChoice, type RankProtectMode, type RankStateView } from '@seo/shared';
+import { RANK_LIMITS, rankUpdateHoldWords, rankUpdateWaitWords, type RankChoice, type RankProtectMode, type RankStateView, type RankUpdateInfo } from '@seo/shared';
 import { ApiRequestError, CONFIRM_CANCELLED_TEXT, isConfirmCancelled } from './api';
 
 // RANK PROTECTION A3 (2026-12-16, n8n/seo-agent/docs/rank-protect-2026-12-15/CONTRACTS.md C9, C10, G7): the words and rules the screens use
@@ -125,7 +125,7 @@ export function cardPromiseText(lookAfterOn: boolean, googleThin = false): strin
 // ---------- what we see (the cause, as observations: G7 forbids causal words) ----------
 
 /** What our checks show about the fall, one sentence per diagnosis; '' when there is nothing to say. `holder`: the other page of yours. */
-export function rankSeenText(v: Pick<RankStateView, 'diagnosis' | 'holderUrl'> & Partial<Pick<RankStateView, 'cause'>>, fmt: (iso: string) => string = (s) => s.slice(0, 10), now = Date.now()): string {
+export function rankSeenText(v: Pick<RankStateView, 'diagnosis' | 'holderUrl'> & Partial<Pick<RankStateView, 'cause' | 'diagnosisSure' | 'update'>>, fmt: (iso: string) => string = (s) => s.slice(0, 10), now = Date.now()): string {
   const c = v.cause ?? { publishedAt: '', updateStart: '', updateEnd: '', firstBadAt: '' };
   const ok = (s: string) => !!s && Number.isFinite(Date.parse(s));
   switch (String(v.diagnosis || '').toUpperCase()) {
@@ -147,13 +147,21 @@ export function rankSeenText(v: Pick<RankStateView, 'diagnosis' | 'holderUrl'> &
       // its end date, whichever says it is over; "rolling out" only while it has no end date
       const from = ok(c.updateStart) ? ` from ${fmt(c.updateStart)}` : '';
       const hasEnd = ok(c.updateEnd);
-      const ended = c.updateEnded === true || (hasEnd && Date.parse(c.updateEnd) <= now);
+      // RP fix-app4: or the fresh read of Google's announcements says no update runs any more (null) or it has ended
+      const ended = c.updateEnded === true || (hasEnd && Date.parse(c.updateEnd) <= now) || v.update === null || v.update?.status === 'ended';
       if (ended) return `A Google update ran${from}${hasEnd ? ` to ${fmt(c.updateEnd)}` : ' and has ended'}, around the time of the fall. Rankings move for many websites during an update.`;
       if (hasEnd || c.updateRolling === false) return `A Google update runs${from}${hasEnd ? ` to ${fmt(c.updateEnd)}` : ''}, around the time of the fall. Rankings move for many websites during an update.`;
       return `A Google update is rolling out${ok(c.updateStart) ? ` since ${fmt(c.updateStart)}` : ''}. Rankings move for many websites while it runs, so we wait for it to end.`;
     }
-    case 'D7':
-      return 'Other websites\' pages moved above yours in our checks.';
+    case 'D7': {
+      // RP fix-app4: the engine's D7 is `sure` only when our checks before the fall were read to the top 20 (reason_args.depth); with only
+      // their top 10 it is `likely`, and the card says what it could not see. No depth stored (older rows): the plain observation.
+      const depth = c.depth != null && c.depth > 0 ? Math.round(c.depth) : null;
+      const sure = String(v.diagnosisSure || '').toLowerCase() === 'sure';
+      if (!depth) return 'Other websites\' pages moved above yours in our checks.';
+      if (sure) return `Pages from other websites that were not in the top ${depth} of our checks before the fall now rank above yours.`;
+      return `Other websites' pages now rank above yours in our checks. They were not in the top ${depth} before the fall, but those checks did not read further down, so some of them may have been just below and moved up.`;
+    }
     case 'D9':
       return 'Our checks show no single clear reason.';
     default:
@@ -220,12 +228,12 @@ export function orderedChoices(v: Pick<RankStateView, 'choices' | 'suggested'>):
 }
 
 /** A refresh that is offered but must wait: why and until when, in words; '' when it may start. */
-export function refreshWaitText(w: RankStateView['refreshWait'], fmt: (iso: string) => string = (s) => s.slice(0, 10)): string {
+export function refreshWaitText(w: RankStateView['refreshWait'], fmt: (iso: string) => string = (s) => s.slice(0, 10), update?: RankUpdateInfo | null, now = Date.now()): string {
   if (!w) return '';
   const when = w.until && Number.isFinite(Date.parse(w.until)) ? fmt(w.until) : '';
-  return w.blocked === 'update'
-    ? `Google is rolling out an update, so a refresh now could not be judged. You can choose it ${when ? `after ${when}` : 'once the update ends'}.`
-    : `The page changed recently and Google is still reading it. You can choose a refresh ${when ? `after ${when}` : 'once it has settled'}.`;
+  // RP fix-app4: an update hold says "rolling out" only while Google's update runs; after its end date, that rankings are settling
+  if (w.blocked === 'update') return rankUpdateWaitWords({ until: when ? w.until : '' }, update, fmt, now);
+  return `The page changed recently and Google is still reading it. You can choose a refresh ${when ? `after ${when}` : 'once it has settled'}.`;
 }
 
 /** The earliest and latest date "Remind me on a date" takes (yyyy-mm-dd, the browser's own date input) */
@@ -237,7 +245,7 @@ export function remindRange(now = Date.now()): { min: string; max: string } {
 // ---------- error answers in plain sentences ----------
 
 /** POST .../rank/decision refused: one plain sentence per answer (never the server's code). */
-export function rankDecisionErrorText(e: unknown, v?: Pick<RankStateView, 'refreshWait'>, fmt?: (iso: string) => string): string {
+export function rankDecisionErrorText(e: unknown, v?: Pick<RankStateView, 'refreshWait'> & Partial<Pick<RankStateView, 'update'>>, fmt?: (iso: string) => string): string {
   if (isConfirmCancelled(e)) return CONFIRM_CANCELLED_TEXT;
   if (!(e instanceof ApiRequestError)) return 'Something went wrong. Nothing was changed. Please try again.';
   switch (e.code) {
@@ -254,7 +262,7 @@ export function rankDecisionErrorText(e: unknown, v?: Pick<RankStateView, 'refre
     case 'ladder_archived':
       return 'This keyword ladder is archived, so it is not planned again. Start a new keyword ladder for this search instead.';
     case 'refresh_waits':
-      return refreshWaitText(v?.refreshWait ?? null, fmt) || 'A refresh has to wait a little: the page is still settling, or a Google update is rolling out.';
+      return refreshWaitText(v?.refreshWait ?? null, fmt, v?.update) || 'A refresh has to wait a little: the page is still settling after a change, or Google is updating its results.';
     case 'rank_protect_off':
       return 'Rank protection is not switched on for this website, so there is nothing to decide here.';
     case 'states_unread':
@@ -331,7 +339,7 @@ export function lookAfterWhyText(why: string): string {
     case 'not_large':
       return 'The fall is not large or long enough for a refresh by ourselves: the page must be out of the top 20 for 4 weeks, or no longer found.';
     case 'update':
-      return 'A Google update is rolling out. We wait until it has ended.';
+      return 'Google is updating its results, or finished an update in the last days. We wait until rankings have settled after it.';
     case 'settle':
       return 'The page changed recently. We give Google time to read it first.';
     case 'incident':
@@ -478,12 +486,13 @@ export function fallTitleOf(v: Pick<RankStateView, 'keyword' | 'baseline' | 'sit
  * reason that says the fall is not confirmed, or not a fall (the engine can keep `thin` on a fallen row), is never shown on it; the reasons
  * that still hold for a fall (an update, a refresh that waits, the reminder, another page of yours) are. Any other state: holdReasonText.
  */
-export function holdLineOf(v: Pick<RankStateView, 'state' | 'holdReason'>): string {
+export function holdLineOf(v: Pick<RankStateView, 'state' | 'holdReason'> & Partial<Pick<RankStateView, 'update' | 'cause' | 'refreshWait'>>, fmt: (iso: string) => string = (s) => s.slice(0, 10), now = Date.now()): string {
   const state = String(v.state || '').toLowerCase();
-  if (state !== 'slipping' && state !== 'lost') return holdReasonText(v.holdReason);
+  const fell = state === 'slipping' || state === 'lost';
+  // RP fix-app4: "rolling out" only while the update runs; after Google's end date, that rankings are settling (with the day we look again)
+  if (String(v.holdReason || '') === 'update') return rankUpdateHoldWords(v, fell, fmt, now);
+  if (!fell) return holdReasonText(v.holdReason);
   switch (String(v.holdReason || '')) {
-    case 'update':
-      return 'A Google update is rolling out. We wait for it to end before anything is done to the page.';
     case 'refresh_waiting':
     case 'leave_reminder':
     case 'displaced':

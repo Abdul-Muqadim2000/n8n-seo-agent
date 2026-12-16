@@ -1195,6 +1195,13 @@ website). Recommendations hold `rank:drop`, `search:drop`, `search:striking` and
 search, page or undecided fallen ladder. Kill switch `seo_cache rp:kill` (unreadable = killed): no new card, no Look after. Snapshots
 (`page_versions`: title, h1, meta description, main text, html up to 1 MB, the state row's Google figures) are deleted with the company or
 website and after 12 months (daily job).
+Update holds (fix-app4): each view carries `update` (Google's announcements read when the view is built: `{ title, start, end, status:
+rolling|ended|announced, untilActions, untilVerdicts }`, null when no update holds, absent when it could not be read); a hold or a refresh that
+waits for an update says "rolling out" only while it runs, and after its end date that rankings are settling, with the day we look again
+(`rankUpdateHoldWords` / `rankUpdateWaitWords`; the 409 `refresh_waits` says the same). `cause.depth` is D7's reading depth (20 = `sure`, 10 =
+`likely`, the card says which). The Site Tracker callback's `rank_protect: { changed, open_decisions, incident }` (on only) counts changes a
+client can see; the app does not read it (its cards, notices, webhook and delivery read the keyword states themselves, on only), so a shadow
+week, which changes nothing visible, changes nothing here either.
 
 ## Page review: questions, business details, the editor, the final version, approval (H3, 2026-10-28; `shared/src/page-review.ts`, `server/src/services/pageReview.ts`)
 For a written page (a `content` report that carries the page; anything else is 404, as is another company's report). Every write answers the

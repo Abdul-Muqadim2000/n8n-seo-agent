@@ -623,8 +623,9 @@ export interface RankStateView {
   diagnosisSure: string;
   /** the dates behind the diagnosis (diagnosis_json.reason_args): our own publish (D3o), the Google update's start and end (D5), the first bad day;
    *  RP fix-app2 (REVIEW_SEO M7): the engine's own word on the update on the day it judged (rolling: no end yet; ended: its end is past), null
-   *  when the engine did not say (rows from before the fix) */
-  cause: { publishedAt: string; updateStart: string; updateEnd: string; firstBadAt: string; updateRolling?: boolean | null; updateEnded?: boolean | null };
+   *  when the engine did not say (rows from before the fix); RP fix-app4: D7's `depth`, how far down our checks before the fall were read (20:
+   *  the competitor pages are new to the results, `sure`; 10: only the top 10 was stored then, `likely`), null when the engine did not say */
+  cause: { publishedAt: string; updateStart: string; updateEnd: string; firstBadAt: string; updateRolling?: boolean | null; updateEnded?: boolean | null; depth?: number | null };
   /** the choices the client may make now (the engine's, or the fixed set) and the one suggested (only when the diagnosis is sure) */
   choices: RankChoice[];
   suggested: RankChoice | null;
@@ -658,7 +659,38 @@ export interface RankStateView {
   /** RP fix-app3 (REVIEW_SEO M8): Google shows this search too rarely in its market for Look after to act on it by itself (rankGoogleThin);
    *  absent from an older server */
   googleThin?: boolean;
+  /** RP fix-app4: the Google update the holds are about, read from Google's announcements when the view was built (rankUpdateOf): rolling out,
+   *  ended (rankings still settling after it) or announced; null = read, and no update holds now; absent = not read (older server, read
+   *  failed): the screens then go by the dates the engine stored (`cause`, `refreshWait.until`) */
+  update?: RankUpdateInfo | null;
   updatedAt: string;
+}
+
+/** RP fix-app4: a Google update as the screens word it (never "rolling out" once its end date has passed) */
+export interface RankUpdateInfo {
+  title: string;
+  /** 'YYYY-MM-DD' */
+  start: string;
+  /** 'YYYY-MM-DD', '' while it has no end */
+  end: string;
+  status: 'rolling' | 'ended' | 'announced';
+  /** refreshes wait until this day (its end + the kit's freeze.actions_after days), '' while rolling out */
+  untilActions: string;
+  /** a fall is judged again from this day (its end + the kit's freeze.verdicts_after days), '' while rolling out */
+  untilVerdicts: string;
+}
+
+/**
+ * RP fix-app4: the Google update that holds rank protection now, by the engine's own rule (RST.freeze over seo_google_events rows: actions and
+ * verdicts held from its start to a few days after its end, RST.CONFIG.freeze; an announced one within 7 days), or null when none holds. Pure.
+ */
+export function rankUpdateOf(events: readonly Row[] | null | undefined, now: number | string = Date.now()): RankUpdateInfo | null {
+  const f = RST.freeze((events ?? []).filter((e) => e && !e.error), typeof now === 'number' ? new Date(now).toISOString() : now);
+  const e = f.event;
+  if (!e) return null;
+  const today = (typeof now === 'number' ? new Date(now).toISOString() : S(now)).slice(0, 10);
+  const status: RankUpdateInfo['status'] = e.start > today ? 'announced' : !e.end || e.status === 'rolling_out' || e.end > today ? 'rolling' : 'ended';
+  return { title: S(e.title), start: S(e.start), end: S(e.end), status, untilActions: S(f.until_actions), untilVerdicts: S(f.until_verdicts) };
 }
 
 /** What the server adds to a view: the card gate (rankOpenCardKeys), the failed and planned refreshes, and whether the reader is our team. */
@@ -673,6 +705,8 @@ export interface RankViewContext {
   internal?: boolean;
   /** the stored page copies of this website by the refresh run's request id (only copies that hold the page) */
   snapshots?: ReadonlyMap<string, { id: string; at: string }>;
+  /** RP fix-app4: the update that holds now (rankUpdateOf over the website's read of Google's announcements); undefined = not read */
+  update?: RankUpdateInfo | null;
 }
 
 /** the event fields a client reads (review L8): the kinds and words the screens map, never a person's id or an engine-only field */
@@ -699,8 +733,63 @@ const causeOf = (row: Row): RankStateView['cause'] => {
   const a = ra && typeof ra === 'object' ? (ra as Row) : {};
   const day = (v: unknown) => (Number.isFinite(ms(v)) ? S(v) : '');
   const flag = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : v === 'true' ? true : v === 'false' ? false : null);
-  return { publishedAt: day(a.published_at), updateStart: day(a.start), updateEnd: day(a.end), firstBadAt: day(a.first_bad_at), updateRolling: flag(a.rolling), updateEnded: flag(a.ended) };
+  const depth = N(a.depth);
+  return { publishedAt: day(a.published_at), updateStart: day(a.start), updateEnd: day(a.end), firstBadAt: day(a.first_bad_at), updateRolling: flag(a.rolling), updateEnded: flag(a.ended), depth: depth != null && depth > 0 ? depth : null };
 };
+
+// ---------- the words of an update hold (RP fix-app4: never "rolling out" after Google's own end date) ----------
+
+const dayText10 = (iso: string) => S(iso).slice(0, 10);
+
+/**
+ * Whether the update a hold is about is over by now: the fresh read of Google's announcements when there is one (null = read, none holds any
+ * more: it is over), else the dates the engine stored with the row (the D5 cause's `ended` / end date, or a refresh wait that carries a date,
+ * which the engine sets only after an update ended). Pure.
+ */
+export function rankUpdateOver(
+  v: { update?: RankUpdateInfo | null; cause?: Partial<RankStateView['cause']> | null; refreshWait?: RankStateView['refreshWait'] },
+  now = Date.now(),
+): boolean {
+  if (v.update !== undefined) return v.update === null || v.update.status === 'ended';
+  const c = v.cause ?? {};
+  if (c.updateEnded === true) return true;
+  if (c.updateEnd && Number.isFinite(ms(c.updateEnd)) && ms(c.updateEnd) <= now) return true;
+  return !!(v.refreshWait && v.refreshWait.blocked === 'update' && v.refreshWait.until);
+}
+
+/** A refresh held for a Google update, in words (the decision card and the route's 409 say the same). */
+export function rankUpdateWaitWords(
+  wait: { until: string },
+  update: RankUpdateInfo | null | undefined,
+  fmt: (iso: string) => string = dayText10,
+  now = Date.now(),
+): string {
+  if (rankUpdateOver({ update, refreshWait: { blocked: 'update', until: wait.until } }, now)) {
+    const until = update?.untilActions || S(wait.until);
+    const end = update?.end ? ` on ${fmt(update.end)}` : '';
+    return `Google's update ended${end}, and rankings are still settling after it, so a refresh now could not be judged. You can choose it ${until && ms(until) > now ? `after ${fmt(until)}` : 'after our next weekly check'}.`;
+  }
+  if (update?.status === 'announced')
+    return `Google has announced an update for ${fmt(update.start)}, so a refresh now could not be judged. You can choose it once the update has ended.`;
+  return `Google is rolling out an update, so a refresh now could not be judged. You can choose it ${wait.until ? `after ${fmt(wait.until)}` : 'once the update ends'}.`;
+}
+
+/** The hold line of a search held for a Google update (hold reason `update`): rolling out, ended and settling, or announced. `fell`: a confirmed fall. */
+export function rankUpdateHoldWords(
+  v: { update?: RankUpdateInfo | null; cause?: Partial<RankStateView['cause']> | null; refreshWait?: RankStateView['refreshWait'] },
+  fell: boolean,
+  fmt: (iso: string) => string = dayText10,
+  now = Date.now(),
+): string {
+  const after = fell ? 'before anything is done to the page' : 'before we call it a fall';
+  if (rankUpdateOver(v, now)) {
+    const end = v.update?.end || S(v.cause?.updateEnd);
+    const until = v.update?.untilVerdicts ?? '';
+    return `Google's update ${end ? `ended on ${fmt(end)}` : 'has ended'}. Rankings settle for a week or two after an update, so we wait ${after}${until && ms(until) > now ? ` and look again on ${fmt(until)}` : ''}.`;
+  }
+  if (v.update?.status === 'announced') return `Google has announced an update for ${fmt(v.update.start)}. We wait until it has ended ${after}.`;
+  return fell ? 'A Google update is rolling out. We wait for it to end before anything is done to the page.' : 'A Google update is rolling out. We wait for it to end before we call it a fall.';
+}
 
 export function rankStateView(row: Row, decisions: readonly Row[], now = Date.now(), ctx: RankViewContext = {}): RankStateView {
   const d = rankDecisionsOf(row, decisions)[0] ?? null;
@@ -754,6 +843,7 @@ export function rankStateView(row: Row, decisions: readonly Row[], now = Date.no
     planned: ctx.planned?.get(dkey) ?? null,
     snapshot: d && S(d.choice).toLowerCase() === 'refresh' && S(d.request_id) ? (ctx.snapshots?.get(S(d.request_id)) ?? null) : null,
     googleThin: rankGoogleThin(row),
+    ...(ctx.update !== undefined ? { update: ctx.update } : {}),
     updatedAt: S(row.updated_at),
   };
 }

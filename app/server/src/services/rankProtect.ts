@@ -25,6 +25,8 @@ import {
   rankRefreshedOf,
   rankRefreshWaitOf,
   rankStateView,
+  rankUpdateOf,
+  rankUpdateWaitWords,
   rankUrlKeyOf,
   rankWithoutFailed,
   type LookAfterCode,
@@ -88,6 +90,8 @@ export interface RankProtectState {
   live: Map<string, RankRefreshRow>;
   /** the refreshes whose run failed, by decision key (the newest), for the "did not finish" line */
   failed: Map<string, { at: string; requestId: string }>;
+  /** RP fix-app4: Google's update announcements (seo_google_events, newest first), for the words of an update hold; null = could not be read */
+  events?: Row[] | null;
 }
 
 const OFF: RankProtectState = { mode: 'off', killed: false, switchRows: [], states: [], decisions: [], unread: false, decisionsUnread: false, live: new Map(), failed: new Map() };
@@ -104,10 +108,13 @@ export async function rankProtectState(site: Pick<SiteRow, 'domain'> & { id?: st
   const sw = await switchRowsOf(site, o.fresh);
   const mode = rankHoldMode(sw, sid);
   if (mode === 'off' || (mode === 'shadow' && !o.withShadow)) return { ...OFF, mode, switchRows: sw ?? [], live: new Map(), failed: new Map() };
-  const [states, decisions, kill] = await Promise.all([
+  const [states, decisions, kill, events] = await Promise.all([
     siteRows<Row>('keywordState', site.domain, { max: 2000, fresh: o.fresh }).catch(() => null),
     siteRows<Row>('rankDecisions', site.domain, { max: 2000, fresh: o.fresh }).catch(() => null),
     n8nRows<Row>('cache', { filters: [{ columnName: 'key', condition: 'eq', value: 'rp:kill' }], max: 3, fresh: o.fresh }).catch(() => null),
+    // RP fix-app4: the update a hold is about, read now (the stored row says "update" until the engine's next weekly run): never "rolling out"
+    // once Google's own end date has passed. Words only: no hold, card or choice depends on this read
+    n8nRows<Row>('googleEvents', { sortBy: 'started_at:desc', max: 12 }).catch(() => null),
   ]);
   const decided = (decisions ?? []).filter((d) => d && !d.error);
   const claims = site.id ? await refreshClaimsOf(site as Pick<SiteRow, 'domain' | 'id'>, decided).catch(() => null) : null;
@@ -121,6 +128,7 @@ export async function rankProtectState(site: Pick<SiteRow, 'domain'> & { id?: st
     decisionsUnread: decisions === null || (decisions ?? []).some((d) => d && d.error),
     live: claims?.live ?? new Map(),
     failed: claims?.failed ?? new Map(),
+    events: events && !events.some((e) => e && e.error) ? events : null,
   };
 }
 
@@ -296,13 +304,18 @@ async function lookAfterEntries(site: Pick<SiteRow, 'id'>, st: RankProtectState)
   });
 }
 
+/** RP fix-app4: the update that holds now, from the announcements read with the state; undefined when they could not be read or none is stored
+ *  (the engine also knows past updates from its own list: an empty read says nothing), so the screens go by the dates on the row */
+const updateOf = (st: Pick<RankProtectState, 'events'>, now: number) => (st.events && st.events.length ? rankUpdateOf(st.events, now) : undefined);
+
 /** the views of a website's states: the one card gate (rankOpenCardKeys over the opened notices), failed and planned refreshes (review M3, M2, M8) */
 export function rankViewsOf(st: RankProtectState, rows: readonly Row[], noticed: ReadonlySet<string>, o: { internal: boolean; now?: number; copies?: readonly PageVersionView[] }): RankStateView[] {
   const now = o.now ?? Date.now();
   const open = rankOpenCardKeys(cardRows(st), st.decisions, noticed, { killed: st.killed || st.decisionsUnread, now });
   const planned = new Map([...st.live].filter(([, c]) => c.status === 'planned').map(([k, c]) => [k, { id: c.id, dueAt: c.dueAt?.toISOString() ?? '' }]));
   const snapshots = new Map((o.copies ?? []).filter((c) => c.stored && c.requestId).map((c) => [c.requestId, { id: c.id, at: c.fetchedAt }]));
-  return rows.map((r) => rankStateView(r, st.decisions, now, { open, failed: st.failed, planned, internal: o.internal, snapshots }));
+  const update = updateOf(st, now);
+  return rows.map((r) => rankStateView(r, st.decisions, now, { open, failed: st.failed, planned, internal: o.internal, snapshots, ...(update !== undefined ? { update } : {}) }));
 }
 
 /** the rows that may carry a card: not while a refresh of that fall is planned or going (Look after's, or one being started) */
@@ -657,7 +670,7 @@ export async function decide(a: OrgAccess & { site: SiteRow }, body: RankDecisio
     throw new HttpError(
       409,
       wait.blocked === 'update'
-        ? `Google is rolling out an update, so a refresh now could not be judged. It can be chosen${wait.until ? ` after ${wait.until.slice(0, 10)}` : ' once the update ends'}.`
+        ? rankUpdateWaitWords(wait, updateOf(st, Date.now()))
         : `The page changed recently and Google is still settling on it. A refresh can be chosen${wait.until ? ` after ${wait.until.slice(0, 10)}` : ' once it has settled'}.`,
       'refresh_waits',
     );
