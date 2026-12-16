@@ -60,7 +60,11 @@ module.exports = async (ctx) => {
     check('not clean: a live weekly reading, a failed one, -1, flagged poisoned, 12 results', J([c({ ...base, src: 'live' }), c({ ...base, failed: 'not_ready' }), c({ ...base, site_position: -1 }), c({ ...base, poisoned: true }), c({ ...base, n: 12 })])
       === J(['not_queue', 'failed', 'unread', 'poisoned', 'few_results']), '');
     const soc = reading('2026-11-01', 12, { top10: top(['facebook.com', 'www.linkedin.com', 'medium.com', 'rival-1.ae', 'rival-2.com']) });
-    check('more than 2 social / forum hosts in the top 10 (poisoned page) is not clean', c(soc) === 'social', c(soc));
+    // fix-kit M4 (REVIEW_SEO M4): this assertion used to say a FOUND reading with 3 social hosts is not clean (the defect: a real reading of our
+    // page thrown away); the cap now judges only a not-found reading, where a page of social results may be a substitute page that hides ours
+    const socNf = reading('2026-11-01', 0, { top10: top(['facebook.com', 'www.linkedin.com', 'medium.com', 'rival-1.ae', 'rival-2.com']) });
+    check('more than 2 social / forum hosts in the top 10 of a NOT-FOUND reading (maybe a poisoned page) is not clean', c(socNf, reading('2026-10-25', 12)) === 'social', c(socNf, reading('2026-10-25', 12)));
+    check('fix-kit M4: a reading that FOUND our page at #12 with 3 social hosts in the top 10 is clean (the poison check passed)', c(soc) === 'clean', c(soc));
     const nf = reading('2026-11-08', 0);
     check('not found: clean only when the results page is the same as the last clean one (>= 40%); no anchor -> not clean', c(nf, reading('2026-11-01', 12)) === 'clean' && c(nf) === 'no_anchor'
       && c(reading('2026-11-08', 0, { top10: top(['a.com', 'b.com', 'c.com', 'd.com', 'e.com', 'f.com', 'g.com', 'h.com', 'i.com', 'j.com']) }), reading('2026-11-01', 12)) === 'moved', '');
@@ -186,6 +190,15 @@ module.exports = async (ctx) => {
     check('refresh chosen, not live yet: still slipping, tier 1 (refresh_waiting), action recorded, attempts 1', rw.state === 'slipping' && rw.hold_reason === 'refresh_waiting' && rw.tier === 1 && rw.action === 'refresh' && rw.action_ref === 'r1' && rw.attempts === 1, J([rw.state, rw.hold_reason, rw.attempts]));
     const rc = RST.step(rw, input('2026-11-27', { google: G('2026-11-27'), readings: fallR, decision: { choice: 'refresh', episode: ep, at: '2026-11-19T10:00:00Z', request_id: 'r1', published_at: '2026-11-24T08:00:00Z' } }));
     check('the refresh went live: recovering (Being watched after a change) until outcome_at = publish + 56 days', rc.state === 'recovering' && rc.outcome_at === '2027-01-19', J([rc.state, rc.outcome_at]));
+    // fix-kit (app fixer note 3): the app deletes the decision row of a refresh whose run failed; a refresh never published is not live
+    const gone = RST.step(rw, input('2026-11-27', { google: G('2026-11-27'), readings: fallR }));
+    check('fix-kit: the refresh decision row is gone (its run failed): undecided again (no refresh_waiting, no recovering, the refresh action dropped)',
+      gone.state !== 'recovering' && gone.hold_reason !== 'refresh_waiting' && gone.action === '' && gone.action_ref === '', J([gone.state, gone.hold_reason, gone.action, gone.action_ref]));
+    const dead = RST.step(rw, input('2026-12-24', { google: G('2026-12-24'), readings: fallR, decision: { choice: 'refresh', episode: ep, at: '2026-11-19T10:00:00Z', request_id: 'r1' } }));
+    check('fix-kit: a refresh with no published content-log row 35 days after the decision (window 28) never went live: undecided again, not recovering',
+      dead.state !== 'recovering' && dead.hold_reason !== 'refresh_waiting' && dead.action === '', J([dead.state, dead.hold_reason, dead.action]));
+    const wait2 = RST.step(rw, input('2026-12-10', { google: G('2026-12-10'), readings: fallR, decision: { choice: 'refresh', episode: ep, at: '2026-11-19T10:00:00Z', request_id: 'r1' } }));
+    check('fix-kit: ...21 days after the decision it is still waiting for its publish (refresh_waiting, action kept)', wait2.hold_reason === 'refresh_waiting' && wait2.action === 'refresh', J([wait2.state, wait2.hold_reason, wait2.action]));
     const gLow = RST.google({ q_rows: gen('2026-11-01', '2027-02-28', () => ({ pos: 26, imp: 5 })), target_url: TARGET, end: RST.gscRange('2027-01-20').end });
     const oc = RST.step(rc, input('2027-01-20', { google: gLow, readings: [reading('2026-12-20', 26), reading('2027-01-10', 28)], decision: { choice: 'refresh', episode: ep, published_at: '2026-11-24T08:00:00Z', request_id: 'r1' } }));
     const oc2 = RST.step(rc, input('2027-01-20', { google: G('2027-01-20'), readings: [reading('2026-12-20', 26), reading('2027-01-10', 28)], decision: { choice: 'refresh', episode: ep, published_at: '2026-11-24T08:00:00Z', request_id: 'r1' } }));
@@ -377,5 +390,92 @@ module.exports = async (ctx) => {
     for (const d of ['2026-11-19', '2026-11-26', '2026-12-03', '2026-12-10', '2026-12-17']) { const r = RST.step(pv, { now: d + 'T10:00:00Z', site_id: 'site_techand-ai', domain: 'techand.ai', keyword: 'dynamics 365 erp system', location_code: 2784,
       target_url: P0, first_published: '2026-10-23', readings: live0.filter(x => x.checked_at.slice(0, 10) <= d), google: RST.google({ q_rows: D365.filter(x => x.date <= RST.gscRange(d).end), target_url: P0, domain: 'techand.ai', end: RST.gscRange(d).end }) }); dr.push(r); pv = r; }
     check('"dynamics 365 erp system" (tracker 0 four weeks, Google climbing): never watch / slipping / lost', dr.every(r => !RST.isHeld(r.state)), states(dr));
+  });
+
+  // RP11 (fix-kit, REVIEW_SEO 2026-12-16 H2 / H3 / H5 / M1 / M2 / M3 / L1 / L2 / M7): the reviewer's replays (review_sim/sim.js, d7.js) as tests.
+  // Each fails on the kit of c389ee6d and passes on the fixed kit. sim: a search at #6 (or #5) whose Google figure and our clean readings
+  // follow a fall from 2026-10-01; impressions per day by position (page 1 = vol, page 2 = 8%, page 3 = 2%, deeper 0)
+  await guard('RP11 fix-kit replays', async () => {
+    reset(); const SN = 'RP11 fix-kit: real falls of searches with a modest figure slip in time, a slow slide slips, a slot filler is not a competitor gain, an organic place that held is not a fall'; begin(SN); const check = mkCheck(SN);
+    const ST = 'https://www.ex.ae/erp-uae', SDOM = 'ex.ae';
+    const STOP = J(['a.ae', 'b.com', 'c.ae', 'd.com', 'e.ae', 'f.com', 'g.ae', 'h.com', 'i.ae', 'j.com'].map(d => ({ domain: d })));
+    const impAt = (vol, pos) => pos <= 10 ? vol : pos <= 20 ? vol * 0.08 : pos <= 30 ? vol * 0.02 : 0;
+    const sim = (posFn, o = {}) => { const start = o.start || '2026-06-01', fallAt = o.fallAt || '2026-10-01', weeks = o.weeks || 14, other = Math.round(o.pageOther || 0);
+      const tgt = o.target === undefined ? ST : o.target; const q = [], pr = [], sr = [];
+      for (let d = start; d <= add(fallAt, weeks * 7 + 7); d = add(d, 1)) { const x = posFn(d, fallAt);
+        const n = Math.floor(x.imp) + ((Date.parse(d) / DAY) % 100 < (x.imp % 1) * 100 ? 1 : 0);
+        if (n > 0) q.push({ date: d, page: ST, impressions: n, clicks: 0, position: x.pos });
+        pr.push({ date: d, impressions: n + other, clicks: 0, position: x.pos }); sr.push({ date: d, impressions: 50 + n + other, clicks: 5, position: 20 }); }
+      let prev = null; const out = [], rd = [];
+      for (let w = -6; w <= weeks; w++) { const now = add(fallAt, w * 7); const end = RST.gscRange(now).end; const x = posFn(add(now, -1), fallAt);
+        const rp = o.readFn ? o.readFn(now, fallAt) : x.pos;
+        rd.push({ checked_at: now + 'T08:00:00Z', site_position: rp, site_url: rp > 0 ? ST : '', target_position: rp, n: 50, src: 'queue', top10_json: STOP, ...(o.extra ? o.extra(now, fallAt) : {}) });
+        const g = RST.google({ q_rows: q.filter(r => r.date <= end), p_rows: pr.filter(r => r.date <= end), site_rows: sr.filter(r => r.date <= end), target_url: tgt, domain: SDOM, end });
+        const r = RST.step(prev, { now: now + 'T10:00:00Z', site_id: 's', domain: SDOM, keyword: 'erp uae', location_code: 2784, target_url: tgt, first_published: '2026-01-01', readings: rd.slice(), google: g, freeze: RST.freeze([], now), mode: 'on' }, { events: [] });
+        if (w >= -1) out.push({ at: now, state: r.state, hold: r.hold_reason || '', B: r.baseline, d: r.diagnosis || '' }); prev = r; }
+      return out; };
+    const sh = (o) => o.map(r => r.at.slice(5) + ' ' + r.state + (r.hold ? '(' + r.hold + ')' : '') + (r.d ? ' ' + r.d : '')).join(' | ');
+    const firstAt = (o, f) => (o.find(f) || {}).at || 'never';
+    const fall = (to, vol) => (d, f) => { const pos = d < f ? 6 : to; return { pos, imp: impAt(vol, pos) }; };
+    // H2: Google's figure must not turn itself off because of the fall
+    for (const vol of [10, 2]) {
+      const c2 = sim(fall(35, vol), { pageOther: 10 });
+      check('fix-kit H2: ' + vol + ' impressions a day, #6 -> #35, the page earns 10 a day from other searches: slipping within 3 weekly runs (by 10-22; was watch (thin) for ever)',
+        firstAt(c2, r => r.state === 'slipping') <= '2026-10-22' && c2.slice(-6).every(r => r.state === 'slipping'), sh(c2));
+      const c = sim(fall(35, vol));
+      check('fix-kit H2: ' + vol + ' a day, #6 -> #35, only this search: slipping by 10-22 and stays slipping', firstAt(c, r => r.state === 'slipping') <= '2026-10-22' && c.slice(-6).every(r => r.state === 'slipping'), sh(c));
+      const a = sim(fall(18, vol), { pageOther: 10 });
+      check('fix-kit H2: ' + vol + ' a day, #6 -> #18 with other searches on the page: slipping by 10-22 (was watch (thin) until December at 2 a day)', firstAt(a, r => r.state === 'slipping') <= '2026-10-22', sh(a));
+    }
+    // M3: no "our check disagrees" in the weeks Google's 14-day figure lags the fall
+    const c10 = sim(fall(35, 10));
+    check('fix-kit M3: #6 -> #35 at 10 a day: never D0 "our check disagrees" while the last 7 days already show the fall', !c10.some(r => r.hold === 'our_check_disagrees' || r.d === 'D0'), sh(c10));
+    // M2: "fewer people searched" never on a real fall
+    const b10 = sim(fall(18, 10), { pageOther: 10 });
+    check('fix-kit M2: #6 -> #18 at 10 a day: never holding (demand_down) on the way down', !b10.some(r => r.hold === 'demand_down'), sh(b10));
+    // M1: a slow slide (1 place every 2 weeks from #5) is measured against the place it earned
+    const slide = sim((d, f) => { const k = d < f ? 0 : Math.floor((Date.parse(d) - Date.parse(f)) / DAY / 14); const pos = 5 + k; return { pos, imp: impAt(10, pos) }; }, { weeks: 26 });
+    check('fix-kit M1: slow slide #5 -> #17 over 26 weeks: a "drifting" line first, then slipping by February (was holding to March, baseline sliding to 13.9)',
+      slide.some(r => r.hold === 'drifting') && firstAt(slide, r => r.state === 'slipping') <= '2027-02-28' && firstAt(slide, r => r.hold === 'drifting') < firstAt(slide, r => r.state === 'slipping')
+      && slide.filter(r => r.state === 'slipping').every(r => r.B === 5), sh(slide));
+    const steady = sim(() => ({ pos: 8, imp: impAt(10, 8) }), { readFn: (now) => [8, 0, 14, 0, 9, 0, 0, 12][(Date.parse(now) / DAY / 7 | 0) % 8] });
+    check('fix-kit (guard): stable #8 in Google with noisy readings (8, 0, 14, 0, 9, 0, 0, 12): never held', steady.every(r => !RST.isHeld(r.state)), sh(steady));
+    // H5: Google's figure falls while our clean ORGANIC readings in the same weeks hold #6: not a fall
+    const org = sim(fall(18, 10), { readFn: () => 6, pageOther: 10 });
+    check('fix-kit H5: Google\'s figure #6 -> #18 while 2+ clean organic readings in its window hold #6: never slipping / lost, a watch line "organic_held"', org.every(r => !RST.fell(r.state)) && org.some(r => r.hold === 'organic_held'), sh(org));
+    const aio = sim(fall(18, 10), { readFn: () => 6, pageOther: 10, extra: (now, f) => (now >= f ? { aio: 'cited' } : {}) });
+    check('fix-kit H5: the same with the readings naming an AI Overview: hold "ai_answer", never a fall', aio.every(r => !RST.fell(r.state)) && aio.some(r => r.hold === 'ai_answer'), sh(aio));
+    // H3 (d7.js): we fell from #6; k.com was #11 and moved up one slot into the top 10: a slot filler, not a competitor gain
+    const before10 = ['a.ae', 'b.com', 'c.ae', 'd.com', 'e.ae', 'ex.ae', 'f.com', 'g.ae', 'h.com', 'i.ae'], after10 = ['a.ae', 'b.com', 'c.ae', 'd.com', 'e.ae', 'f.com', 'g.ae', 'h.com', 'i.ae', 'k.com'];
+    const R = (d, p, t) => ({ checked_at: d + 'T08:00:00Z', site_position: p, site_url: p > 0 ? ST : '', n: 50, src: 'queue', top10_json: J(t.map(x => ({ domain: x }))) });
+    const d7r = (t2) => [R('2026-09-03', 6, before10), R('2026-09-10', 6, before10), R('2026-09-17', 6, before10), R('2026-09-24', 6, before10), ...['2026-10-01', '2026-10-08', '2026-10-15', '2026-10-22', '2026-10-29', '2026-11-05'].map((d, i) => R(d, 24 + (i % 3), t2))];
+    const row7 = { state: 'slipping', target_url: ST, site_url: ST, baseline: 6, domain: SDOM, g_position: 25, basis_json: J({ g_thin: false }), episode_at: '2026-10-01' };
+    const LA = { on: true, cap: 1 }, CX = { now: '2026-11-06T10:00:00Z', first_bad_at: '2026-10-01' };
+    const dk = RST.diagnose({ row: row7, now: '2026-11-06T10:00:00Z', readings: d7r(after10), domain: SDOM, google: null });
+    const rk = { ...row7, diagnosis: dk.code, diagnosis_sure: dk.sure, diagnosis_json: J(dk) };
+    const refresh = (r) => (RST.choices(r, LA, CX).find(c => c.choice === 'refresh') || {});
+    check('fix-kit H3: k.com moved #11 -> #10 into the slot we left: no D7 (not a competitor gain), refresh not suggested, Look after may not act (cause_not_sure)',
+      dk.code !== 'D7' && !refresh(rk).suggested && RST.lookAfterMay(rk, LA, CX).why === 'cause_not_sure', J({ dk, ch: RST.choices(rk, LA, CX), la: RST.lookAfterMay(rk, LA, CX) }));
+    const newIn = ['a.ae', 'n.com', 'b.com', 'c.ae', 'd.com', 'e.ae', 'f.com', 'g.ae', 'h.com', 'i.ae'];
+    const dn = RST.diagnose({ row: row7, now: '2026-11-06T10:00:00Z', readings: d7r(newIn), domain: SDOM, google: null });
+    check('fix-kit H3: n.com, NOT in the results before the fall, now at #2 (above our old #6) in 6 checks: D7 sure, named, with a plain sentence',
+      dn.code === 'D7' && dn.sure === 'sure' && J(dn.reason_args.entrants) === J(['n.com']) && /not in the results before the fall/.test(dn.evidence[0]) && !/[—“”‘’…]|because|caused|due to/i.test(dn.evidence[0]), J(dn));
+    // L1: a watched search with no target page is followed on Google's own top page of ours for it
+    const g1 = RST.google({ q_rows: [{ date: '2026-11-01', page: ST, impressions: 5, clicks: 0, position: 6 }], target_url: '', domain: SDOM, end: '2026-11-10' });
+    check('fix-kit L1: no target page given: Google\'s top page of ours for the search is the target (target_from gsc)', g1.target_url === ST && g1.target_from === 'gsc', J({ t: g1.target_url, f: g1.target_from }));
+    // L2: earned lapses after 180 days without evidence
+    const prevE = (seen) => ({ earned: true, basis_json: J({ earned_seen: seen }), updated_at: seen + 'T00:00:00Z' });
+    const e100 = RST.earned({ prev: prevE('2026-08-01'), now: '2026-11-09T10:00:00Z', readings: [], first_published: '2026-01-01' });
+    const e200 = RST.earned({ prev: prevE('2026-04-20'), now: '2026-11-09T10:00:00Z', readings: [], first_published: '2026-01-01' });
+    check('fix-kit L2: earned with no new evidence stays earned 100 days, lapses after 180', e100.earned === true && e200.earned === false, J({ e100, e200 }));
+    // M7: the kit's sentences are true in the state they describe
+    const rd7 = [6, 6, 6, 6, 24, 25, 24].map((p, i) => R(add('2026-09-03', 7 * i), p, after10));
+    const ended = RST.diagnose({ row: row7, now: '2026-10-16T10:00:00Z', readings: rd7, domain: SDOM, google: null, events: [{ kind: 'core', title: 'October core update', start: '2026-09-28', end: '2026-10-10' }] });
+    const rolling = RST.diagnose({ row: row7, now: '2026-10-16T10:00:00Z', readings: rd7, domain: SDOM, google: null, events: [{ kind: 'core', title: 'October core update', start: '2026-09-28', end: '' }] });
+    check('fix-kit M7: D5 says whether the update is still rolling out (reason_args rolling / ended); after its end no sentence says "rolling out"',
+      ended.code === 'D5' && ended.reason_args.ended === true && ended.reason_args.rolling === false && !/rolling out/.test(ended.evidence.join(' '))
+      && rolling.code === 'D5' && rolling.reason_args.rolling === true && rolling.reason_args.ended === false, J({ ended, rolling }));
+    const d3 = RST.diagnose({ row: row7, now: '2026-10-16T10:00:00Z', readings: rd7, domain: SDOM, google: null, logs: [{ status: 'published', published_url: ST, published_at: '2026-09-20' }] });
+    check('fix-kit M7: D3o says the change was ours ("We published a new version ... on <date>; the fall started on <date>")', d3.code === 'D3o' && /^We published a new version of .+ on 2026-09-20; the fall started on 2026-10-01\.$/.test(d3.evidence[0]), J(d3));
   });
 };

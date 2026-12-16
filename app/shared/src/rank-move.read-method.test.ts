@@ -39,9 +39,10 @@ describe('RP C1.3 read method', () => {
   });
 
   it('a drop is confirmed only by readings of one method (the "" baseline is not a step of a pr1 sequence)', () => {
-    const mixed = [R('2026-11-30', 5), R('2026-12-07', 20, 'pr1'), R('2026-12-14', 22, 'pr1')];
+    // RP fix-kit H1: the baseline is the position held in several readings before the pair (5, 6, 5), never one reading
+    const mixed = [R('2026-11-16', 5), R('2026-11-23', 6), R('2026-11-30', 5), R('2026-12-07', 20, 'pr1'), R('2026-12-14', 22, 'pr1')];
     expect(confirmedDropOf(mixed).drop).toBe(false);
-    const same = [R('2026-11-30', 5, 'pr1'), R('2026-12-07', 20, 'pr1'), R('2026-12-14', 22, 'pr1')];
+    const same = [R('2026-11-16', 5, 'pr1'), R('2026-11-23', 6, 'pr1'), R('2026-11-30', 5, 'pr1'), R('2026-12-07', 20, 'pr1'), R('2026-12-14', 22, 'pr1')];
     expect(confirmedDropOf(same)).toMatchObject({ drop: true, reason: 'confirmed' });
   });
 

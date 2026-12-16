@@ -57,7 +57,12 @@ module.exports = async (ctx) => {
   // C1.3 (2026-12-16): week N read the old way ('' at "not found"), week N+1 with resolve_poisoned_results ('pr1' at #8), week N+2 'pr1' at #15
   const noPep = () => FX['Load History'].filter(h => !(h.keyword === 'peppol uae'));
   const pepH = (at, p, m) => ({ ladder_id: PEP, domain: 'techand.ai', keyword: 'peppol uae', rung: 4, device: 'desktop', checked_at: at, position: p, url: p > 0 ? PEP_URL : '', ...(m != null ? { read_method: m } : {}) });
-  const VARIANTS = { base: () => FX['Load History'], drop: dropHistory,
+  // fix-kit H1: `drop` has ONE reading (#5) before the fall, and one reading is not a baseline (the "ms 365 erp" false alarm came from a single
+  // #5 among 30s); `drop3` has three readings at #5 before the fall: a held position, so the fall is confirmed
+  const drop3History = () => [...dropHistory(),
+    { ladder_id: PEP, domain: 'techand.ai', keyword: 'peppol uae', rung: 4, device: 'desktop', checked_at: '2026-09-19T16:00:00.000Z', position: 5, url: PEP_URL },
+    { ladder_id: PEP, domain: 'techand.ai', keyword: 'peppol uae', rung: 4, device: 'desktop', checked_at: '2026-09-26T16:00:00.000Z', position: 6, url: PEP_URL }];
+  const VARIANTS = { base: () => FX['Load History'], drop: dropHistory, drop3: drop3History,
     methodN1: () => [...noPep(), pepH('2026-10-10T16:00:00.000Z', 0, '')],
     methodN2: () => [...noPep(), pepH('2026-10-03T16:00:00.000Z', 0, ''), pepH('2026-10-10T16:00:00.000Z', 8, 'pr1')] };
   const PP = { methodN1: 8, methodN2: 15 };
@@ -187,10 +192,14 @@ module.exports = async (ctx) => {
     check('fall line (C5.5): #1 -> 6, #3 -> 6, #4 -> 11, #6 -> 11, #10 -> 15, #11 -> 21, #15 -> 23, #20 -> 28, #21 / none / 0 -> no line',
       J([1, 3, 4, 6, 10, 11, 15, 20, 21, null, 0].map(L)) === J([6, 6, 11, 11, 15, 21, 23, 28, null, null, null]), J([1, 3, 4, 6, 10, 11, 15, 20, 21, null, 0].map(L)));
     check('past the line: worse than it, or not found (0); at the line is not past', RPT.pastLine(12, 11) && RPT.pastLine(0, 11) && !RPT.pastLine(11, 11) && !RPT.pastLine(-1, 11) && !RPT.pastLine(30, null), '');
-    const drop = await report('drop', null);
+    // fix-kit H1: this assertion used to say the `drop` variant (ONE earlier reading at #5, then #15 and #46) is a confirmed drop; one reading is
+    // not a baseline (the defect behind the "ms 365 erp" false alarm), so `drop` now gives none and `drop3` (#5, #6, #5 before the fall) gives one
+    const drop1 = (await report('drop', null)).find(o => o.ladder_id === PEP) || {};
+    check('fix-kit H1: drop variant with ONE earlier reading (#5 on 10-03) -> #15 -> #46: not a confirmed drop (one reading is not a baseline)', !(drop1.confirmed_drops || []).length, J(drop1.confirmed_drops));
+    const drop = await report('drop3', null);
     const pep = drop.find(o => o.ladder_id === PEP) || {};
     const cd = pep.confirmed_drops || [];
-    check('drop variant: peppol uae #5 (10-03) -> #15 (10-10) -> now past line 11: one confirmed drop with baseline 5, line 11 and both readings', cd.length === 1 && cd[0].keyword === 'peppol uae' && cd[0].baseline === 5 && cd[0].line === 11
+    check('drop3 variant: peppol uae #5 (09-19), #6 (09-26), #5 (10-03) -> #15 (10-10) -> now past line 11: one confirmed drop with baseline 5, line 11 and both readings', cd.length === 1 && cd[0].keyword === 'peppol uae' && cd[0].baseline === 5 && cd[0].line === 11
       && cd[0].readings.length === 2 && cd[0].readings[0].position === 15, J(cd));
     check('its text is plain (no em dash, curly quotes, ellipsis) and states readings, not a cause', cd.every(d => !/[—“”‘’…]|because|caused|due to/i.test(d.text)) && /below #11 in the two checks since/.test((cd[0] || {}).text || ''), (cd[0] || {}).text);
     const base = await report('base', null);
@@ -198,17 +207,23 @@ module.exports = async (ctx) => {
     const H = (p, at, extra) => ({ domain: DOM, keyword: 'k', device: 'desktop', checked_at: at, position: p, ...(extra || {}) });
     const cdx = (rows, hist) => RPT.confirmedDrops({ domain: DOM, rows, hist });
     const now = { keyword: 'k', current: 30, at: '2026-12-14T08:00:00.000Z' };
-    check('one-off: baseline #5, then #30 once (the reading before was #6): not confirmed', cdx([now], [H(5, '2026-11-30T08:00:00Z'), H(6, '2026-12-07T08:00:00Z')]).length === 0, '');
-    check('two readings past the line on different days: confirmed', cdx([now], [H(5, '2026-11-30T08:00:00Z'), H(20, '2026-12-07T08:00:00Z')]).length === 1, '');
-    check('two readings on the SAME day count once (a second run that morning is not a second check)', cdx([now], [H(5, '2026-11-30T08:00:00Z'), H(25, '2026-12-14T06:00:00Z')]).length === 0, '');
-    check('#2 -> #6 -> #6: at the line (6) is not past it', cdx([{ ...now, current: 6 }], [H(2, '2026-11-30T08:00:00Z'), H(6, '2026-12-07T08:00:00Z')]).length === 0, '');
-    check('baseline #30: no line, never a confirmed drop', cdx([{ ...now, current: 0 }], [H(30, '2026-11-30T08:00:00Z'), H(0, '2026-12-07T08:00:00Z')]).length === 0, '');
-    check('a move with the results page, or within its noise: never a confirmed drop', cdx([{ ...now, move_kind: 'with_page' }], [H(5, '2026-11-30T08:00:00Z'), H(20, '2026-12-07T08:00:00Z')]).length === 0
-      && cdx([{ ...now, move_kind: 'within_noise' }], [H(5, '2026-11-30T08:00:00Z'), H(20, '2026-12-07T08:00:00Z')]).length === 0, '');
-    check('an unread or poisoned reading this run: never a confirmed drop', cdx([{ ...now, unread: true }], [H(5, '2026-11-30T08:00:00Z'), H(20, '2026-12-07T08:00:00Z')]).length === 0
-      && cdx([{ ...now, poisoned: true }], [H(5, '2026-11-30T08:00:00Z'), H(20, '2026-12-07T08:00:00Z')]).length === 0, '');
-    check('mobile readings and another site\'s readings are not in the sequence', cdx([now], [H(5, '2026-11-30T08:00:00Z'), H(20, '2026-12-07T08:00:00Z', { device: 'mobile' })]).length === 0
-      && cdx([now], [H(5, '2026-11-30T08:00:00Z'), H(20, '2026-12-07T08:00:00Z', { domain: 'other.example' })]).length === 0, '');
+    // fix-kit H1: the cases below used a single #5 as the baseline; a baseline is now the position held over several checks, so each case
+    // carries two more earlier readings (B2) and keeps testing what its name says
+    const B2 = [H(5, '2026-11-16T08:00:00Z'), H(6, '2026-11-23T08:00:00Z')];
+    check('one-off: baseline #5, then #30 once (the reading before was #6): not confirmed', cdx([now], [...B2, H(5, '2026-11-30T08:00:00Z'), H(6, '2026-12-07T08:00:00Z')]).length === 0, '');
+    check('two readings past the line on different days: confirmed', cdx([now], [...B2, H(5, '2026-11-30T08:00:00Z'), H(20, '2026-12-07T08:00:00Z')]).length === 1, '');
+    check('fix-kit H1: the same two readings after ONE earlier reading (#5): not confirmed (few_before)', cdx([now], [H(5, '2026-11-30T08:00:00Z'), H(20, '2026-12-07T08:00:00Z')]).length === 0
+      && RPT.dropOf([{ position: 5, checked_at: '2026-11-30T08:00:00Z' }, { position: 20, checked_at: '2026-12-07T08:00:00Z' }, { position: 22, checked_at: '2026-12-14T08:00:00Z' }]).reason === 'few_before',
+      J({ cd: cdx([now], [H(5, '2026-11-30T08:00:00Z'), H(20, '2026-12-07T08:00:00Z')]), d: RPT.dropOf([{ position: 5, checked_at: '2026-11-30T08:00:00Z' }, { position: 20, checked_at: '2026-12-07T08:00:00Z' }, { position: 22, checked_at: '2026-12-14T08:00:00Z' }]) }));
+    check('two readings on the SAME day count once (a second run that morning is not a second check)', cdx([now], [...B2, H(5, '2026-11-30T08:00:00Z'), H(25, '2026-12-14T06:00:00Z')]).length === 0, '');
+    check('#2 -> #6 -> #6: at the line (6) is not past it', cdx([{ ...now, current: 6 }], [H(2, '2026-11-16T08:00:00Z'), H(2, '2026-11-23T08:00:00Z'), H(2, '2026-11-30T08:00:00Z'), H(6, '2026-12-07T08:00:00Z')]).length === 0, '');
+    check('baseline #30: no line, never a confirmed drop', cdx([{ ...now, current: 0 }], [H(30, '2026-11-16T08:00:00Z'), H(30, '2026-11-23T08:00:00Z'), H(30, '2026-11-30T08:00:00Z'), H(0, '2026-12-07T08:00:00Z')]).length === 0, '');
+    check('a move with the results page, or within its noise: never a confirmed drop', cdx([{ ...now, move_kind: 'with_page' }], [...B2, H(5, '2026-11-30T08:00:00Z'), H(20, '2026-12-07T08:00:00Z')]).length === 0
+      && cdx([{ ...now, move_kind: 'within_noise' }], [...B2, H(5, '2026-11-30T08:00:00Z'), H(20, '2026-12-07T08:00:00Z')]).length === 0, '');
+    check('an unread or poisoned reading this run: never a confirmed drop', cdx([{ ...now, unread: true }], [...B2, H(5, '2026-11-30T08:00:00Z'), H(20, '2026-12-07T08:00:00Z')]).length === 0
+      && cdx([{ ...now, poisoned: true }], [...B2, H(5, '2026-11-30T08:00:00Z'), H(20, '2026-12-07T08:00:00Z')]).length === 0, '');
+    check('mobile readings and another site\'s readings are not in the sequence', cdx([now], [...B2, H(5, '2026-11-30T08:00:00Z'), H(20, '2026-12-07T08:00:00Z', { device: 'mobile' })]).length === 0
+      && cdx([now], [...B2, H(5, '2026-11-30T08:00:00Z'), H(20, '2026-12-07T08:00:00Z', { domain: 'other.example' })]).length === 0, '');
   });
 
   // ===================================================================================================================================
@@ -223,13 +238,16 @@ module.exports = async (ctx) => {
     const on = await report('base', { protect: [protectRow('on')], kill: [], states: st('watch') });
     const x = on.find(o => o.ladder_id === tgt.ladder_id) || {};
     check('the held ladder: next_step wait_rank (was improve_top), no pages, api_body null', (x.next_step || {}).action === 'wait_rank' && x.next_step.was === 'improve_top' && x.next_step.pages.length === 0 && x.api_body === null, J(x.next_step).slice(0, 400));
-    check('its reason is plain: the state in words, the choice is the client\'s, no em dash / curly quotes / ellipsis / cause',
-      /Rank protection is watching "/.test(x.next_step.text) && /one lower reading, not confirmed yet/.test(x.next_step.text) && /your decision in the app/.test(x.next_step.text)
+    // fix-kit M10: this assertion used to require "What to do is your decision in the app" on a WATCH (one lower reading, nothing to decide yet);
+    // a watch now says we wait for a second check, and the decision line is asserted on a fallen state below
+    check('its reason is plain: the state in words, a watch waits for a second check (no decision asked yet), no em dash / curly quotes / ellipsis / cause',
+      /Rank protection is watching "/.test(x.next_step.text) && /one lower reading, not confirmed yet/.test(x.next_step.text) && /We wait for a second check/.test(x.next_step.text) && !/your decision in the app/.test(x.next_step.text)
       && !/[—“”‘’…]|because|caused|due to/i.test(x.next_step.text), x.next_step && x.next_step.text);
     check('the callback carries wait_rank too', callbacks(TR, on).some(c => (JSON.parse(c).next_step || {}).action === 'wait_rank' || String(c).includes('"wait_rank"')), '');
     check('the other ladders keep their next step', on.filter(o => o.ladder_id !== tgt.ladder_id).every(o => J(o.next_step) === J((off.find(p => p.ladder_id === o.ladder_id && p.keyword === o.keyword) || o).next_step)), '');
     for (const s of ['slipping', 'lost', 'recovering', 'parked']) { const r = (await report('base', { protect: [protectRow('on')], kill: [], states: st(s) })).find(o => o.ladder_id === tgt.ladder_id) || {};
-      check('state ' + s + ' holds too', (r.next_step || {}).action === 'wait_rank', (r.next_step || {}).action); }
+      check('state ' + s + ' holds too', (r.next_step || {}).action === 'wait_rank', (r.next_step || {}).action);
+      if (s === 'slipping' || s === 'lost') check('state ' + s + ': the choice is the client\'s ("your decision in the app")', /your decision in the app/.test((r.next_step || {}).text || ''), (r.next_step || {}).text); }
     const holding = await report('base', { protect: [protectRow('on')], kill: [], states: st('holding') });
     check('on + a search that is holding (not held): the report is the off report exactly', J(holding) === J(off), '');
     const killed = await report('base', { protect: [protectRow('on')], kill: [{ key: 'rp:kill', value: '1' }], states: st('watch') });
@@ -347,8 +365,12 @@ module.exports = async (ctx) => {
     const again = await parse({ ...s3, key: 'old', checked_at: '2026-12-07T08:00:00.000Z', clean: true });
     check('crm service provider with an earlier clean reading of the same top 10: clean (C5.4 overlap)', (again.rows.find(r => r.keyword === 'crm service provider') || {}).clean === true, '');
     const T2 = [{ d: 'youtube.com', k: 'social' }, { d: 'reddit.com', k: 'forum' }, { d: 'example.com', k: 'other' }];
-    check('C5.4 (RST.clean): 2 social / forum results in the top 10 is clean, 3 is not; fewer than 20 results read is not; a live (not queue) reading is not',
-      RPT.clean({ src: 'queue', n: 50, site_position: 4, top10: T2 }) && !RPT.clean({ src: 'queue', n: 50, site_position: 4, top10: [...T2, { d: 'facebook.com', k: 'social' }] })
+    // fix-kit M4: the 3-social case used to be a FOUND reading (#4) asserted not clean (the defect); it is now a not-found reading, and the
+    // found one is asserted clean
+    const T3 = [...T2, { d: 'facebook.com', k: 'social' }];
+    check('C5.4 (RST.clean): 2 social / forum results in the top 10 is clean, 3 is not when our page was not found; fewer than 20 results read is not; a live (not queue) reading is not',
+      RPT.clean({ src: 'queue', n: 50, site_position: 4, top10: T2 }) && !RPT.clean({ src: 'queue', n: 50, site_position: 0, top10: T3 }, { src: 'queue', n: 50, site_position: 4, top10: T3 })
+      && RPT.clean({ src: 'queue', n: 50, site_position: 4, top10: T3 })
       && !RPT.clean({ src: 'queue', n: 12, site_position: 4, top10: T2 }) && !RPT.clean({ src: 'live', n: 50, site_position: 4, top10: T2 }), '');
     check('a redirect address left in the top 10 (a poisoned page) is never clean', !RPT.clean({ src: 'queue', n: 50, site_position: 4, top10: [{ d: 'example.com', k: 'other', r: 1 }] }), '');
     reset(); put('RP Read Plan', [{ skip: true, reason: 'x' }]);
@@ -712,5 +734,45 @@ module.exports = async (ctx) => {
       put('RP Balance End (Tracker)', [{}]); put('Load RP Run Ledger (Tracker)', []); });
     check('the RP settle after a run with malformed answers still settles the row: the report\'s money + the paid post that was answered, nothing for the unknown ones',
       s2.status === 'done' && s2.run_id === 'test-exec' && s2.dfs_usd === 0.0248, J([s2.status, s2.dfs_usd, s2.cost_basis]).slice(0, 400));
+  });
+
+  // ===================================================================================================================================
+  // RPT-14 (fix-kit H1 / H6 / M6, REVIEW_SEO 2026-12-16): the confirmed-drop rule on every site. The same cases run in the app
+  // (app/shared/src/rank-drop.parity.test.ts): engine and app give identical answers.
+  await guard('RPT-14 fix-kit confirmed-drop rule', async () => {
+    const SN = 'RPT-14 fix-kit H1 / H6 / M6: a drop is confirmed only against a baseline held over several checks, compared with the baseline pages, never across read methods, never against Search Console';
+    reset(); begin(SN); const check = mkCheck(SN);
+    const F = JSON.parse(fs.readFileSync(path.join(__dirname, 'rank_drop_cases.json'), 'utf8'));
+    for (const c of F.cases) {
+      const list = c.readings.map(r => ({ position: r.p, checked_at: r.at, ...(r.m != null ? { read_method: r.m } : {}), poisoned: !!r.poisoned, snapshot: r.snap || null }));
+      const d = RPT.dropOf(list, { google: c.google || null }); const got = { drop: d.drop, reason: d.reason, baseline: d.baseline, line: d.line };
+      check('case: ' + c.name, J(got) === J(c.expect), J(got) + ' want ' + J(c.expect));
+    }
+    // the production series through the report's own entry point (as Tracker Report calls it): "ms 365 erp" 30, 39, -1, 0, 32, 0, 5, 0, 0
+    const MS = [['2026-10-19', 30], ['2026-10-26', 39], ['2026-11-02', -1], ['2026-11-09', 0], ['2026-11-16', 32], ['2026-11-23', 0], ['2026-11-30', 5], ['2026-12-07', 0]];
+    const hist = MS.map(([d, p]) => ({ domain: DOM, keyword: 'ms 365 erp', device: 'desktop', checked_at: d + 'T08:00:00Z', position: p }));
+    const ms = RPT.confirmedDrops({ domain: DOM, rows: [{ keyword: 'ms 365 erp', current: 0, at: '2026-12-14T08:00:00Z' }], hist });
+    check('fix-kit H1: techand "ms 365 erp" (30, 39, -1, 0, 32, 0, 5, 0, 0) is NOT "not in the top 50 in the last two checks (was #5)"', ms.length === 0, J(ms));
+    // Search Console contradicts: the query history row for the search and the page says it holds about #6 with a usable figure
+    const H5 = [['2026-10-19', 5], ['2026-10-26', 6], ['2026-11-02', 5], ['2026-11-09', 14]].map(([d, p]) => ({ domain: DOM, keyword: 'k', device: 'desktop', checked_at: d + 'T08:00:00Z', position: p }));
+    const rowsNow = [{ keyword: 'k', current: 15, at: '2026-11-16T08:00:00Z' }];
+    check('two readings past the line after a held #5: confirmed without a Search Console row', RPT.confirmedDrops({ domain: DOM, rows: rowsNow, hist: H5 }).length === 1, '');
+    const qr = [{ domain: DOM, query: 'k', period_end: '2026-11-14', position: 6.1, impressions: 40, prev_position: 5.6, prev_impressions: 44 }];
+    check('fix-kit H1: Search Console shows it at about #6 with 40 impressions (usable, fresh): not confirmed', RPT.confirmedDrops({ domain: DOM, rows: rowsNow, hist: H5, query_rows: qr }).length === 0, '');
+    check('...a thin Search Console row (3 impressions) does not overrule our checks', RPT.confirmedDrops({ domain: DOM, rows: rowsNow, hist: H5, query_rows: [{ ...qr[0], impressions: 3 }] }).length === 1, '');
+    // the page-changed guard compares with the BASELINE's results page, not only the reading just before
+    const page = (ds) => J({ device: 'desktop', top: ds.map((d, i) => ({ p: i + 1, u: 'https://' + d + '/page' })) });   // the stored snapshot_json shape
+    const A = ['a.ae', 'b.com', 'c.ae', 'd.com', 'e.ae', 'f.com', 'g.ae', 'h.com', 'i.ae', 'j.com'], Z = ['p.ae', 'q.com', 'r.ae', 's.com', 't.ae', 'u.com', 'v.ae', 'w.com', 'x.ae', 'y.com'];
+    const snapRows = [['2026-10-19', 5, A], ['2026-10-26', 6, A], ['2026-11-02', 5, A], ['2026-11-09', 14, Z]].map(([d, p, t]) => ({ position: p, checked_at: d + 'T08:00:00Z', snapshot: page(t) }));
+    const pc = RPT.dropOf([...snapRows, { position: 15, checked_at: '2026-11-16T08:00:00Z', snapshot: page(Z) }]);
+    check('fix-kit H1: the fallen readings share the same NEW page with each other but not with the baseline\'s page: page_changed, not a drop', pc.drop === false && pc.reason === 'page_changed', J(pc));
+    // H6: RM.of on both sides of the DataForSEO default switch
+    check('fix-kit H6: RM.SWITCH_DATE is 2026-12-21', RM.SWITCH_DATE === '2026-12-21', RM.SWITCH_DATE);
+    check('fix-kit H6: a row with no read_method checked 2026-12-20 is "" (old reading); one checked 2026-12-21 or later is pr1 (DataForSEO resolves by default)',
+      RM.of({ checked_at: '2026-12-20T23:00:00Z' }) === '' && RM.of({ checked_at: '2026-12-21T06:00:00Z' }) === 'pr1' && RM.of({ checked_at: '2027-01-04T08:00:00Z' }) === 'pr1', J([RM.of({ checked_at: '2026-12-20T23:00:00Z' }), RM.of({ checked_at: '2026-12-21T06:00:00Z' })]));
+    check('fix-kit H6: a stamped row keeps its stamp on either side; RM.cacheOk still needs the tracker\'s own stamp', RM.of({ checked_at: '2026-12-28', read_method: 'xx' }) === 'xx' && RM.of({ checked_at: '2026-11-28', read_method: 'pr1' }) === 'pr1'
+      && !RM.cacheOk({ key: 'k', value: '{"v":1}', updated_at: '2026-12-28T00:00:00Z' }), '');
+    check('fix-kit H6: unstamped readings either side of the switch are not compared (no drop across it)', RPT.confirmedDrops({ domain: DOM, rows: [{ keyword: 'k', current: 0, at: '2026-12-28T08:00:00Z' }],
+      hist: [['2026-11-30', 5], ['2026-12-07', 6], ['2026-12-14', 5], ['2026-12-21', 0]].map(([d, p]) => ({ domain: DOM, keyword: 'k', device: 'desktop', checked_at: d + 'T08:00:00Z', position: p })) }).length === 0, '');
   });
 };

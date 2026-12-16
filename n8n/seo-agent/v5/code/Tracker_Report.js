@@ -82,6 +82,8 @@ const td = 'style="padding:4px 8px;border:1px solid #cbd5e1"';
 // desktop row (the series, the rungs, won / stuck and the next step all stay desktop, as they were before G6).
 const isMob = (x) => String((x || {}).device || '') === 'mobile';
 const deskHist = history.filter(h => !isMob(h));
+// RP fix-kit H1: the confirmed-drop rule compares results pages, so each earlier reading carries its stored page as `snapshot` (RPT never reads one)
+const dropHist = deskHist.filter(h => !RS.poisonedRow(h) && !RS.unreadRow(h)).map(h => ({ ...h, snapshot: h.snapshot_json }));
 const deskHistM = (cur) => { const m = RM.of(cur); return deskHist.every(h => RM.of(h) === m) ? deskHist : deskHist.filter(h => RM.of(h) === m); };   // RP C1.3: same read method only
 const mobileNow = new Map();   // keyword -> this run's mobile reading
 plan.forEach((p, i) => { if (isMob(p)) mobileNow.set(p.keyword, { position: Number((pos[i] || {}).position), checked_at: (pos[i] || {}).checked_at || nowCheck, fresh: true }); });
@@ -486,8 +488,10 @@ for (const [id, items] of byLadder) {
     not_compared: notCompared.length, min_places: RS.MOVE.min_places, rule: RS.MOVE.rule };
   // RP C1.2 (every site): a drop is CONFIRMED only by two readings on different days past the fall line of the reading before them (C5.5);
   // a move with the results page or within its noise, an unread or a poisoned reading never is. `drops` stays as it was.
-  const confirmedDrops = RPT.confirmedDrops({ domain: ladDomain, hist: deskHist.filter(h => !RS.poisonedRow(h) && !RS.unreadRow(h)),
-    rows: rowsK.filter(r => !r.deferred).map(r => ({ keyword: r.keyword, rung: r.rung, current: r.current, at: String(r.result.checked_at || nowCheck), read_method: RM.of(r.result),
+  // RP fix-kit H1 (2026-12-16): the baseline is the position held in several checks before the two, each fallen results page is compared with
+  // the baseline's page, and Search Console's own figure for the search (seo_query_history) can contradict the drop
+  const confirmedDrops = RPT.confirmedDrops({ domain: ladDomain, hist: dropHist, query_rows: queryRows,
+    rows: rowsK.filter(r => !r.deferred).map(r => ({ keyword: r.keyword, rung: r.rung, current: r.current, at: String(r.result.checked_at || nowCheck), read_method: RM.of(r.result), snapshot: r.result.snapshot_json,
       unread: r.current < 0 || RS.unreadRow(r.result), poisoned: RS.poisonedRow(r.result), move_kind: ((moves.find(m => m.keyword === r.keyword) || {}).kind) || null })) });
   // ---- B6-6 / B6-10 (2026-10-16): two of the site's own pages on one results page, and who moved above the target URL ----
   const cannibals = new Map(rowsK.map(r => [r.keyword, r.deferred ? null : RS.cannibal(r.result.snapshot_json, { keyword: r.keyword, depth: depthAsked,
@@ -629,9 +633,10 @@ if (watchMeta && (watchMeta.sites || []).length) {
     const poisonW = new Map(seeds.map(sd => [String(sd.keyword).toLowerCase(), !!sd.row && (RS.poisonedRow(sd.row) || RS.unreadRow(sd.row))]));
     const methodW = new Map(seeds.map(sd => [String(sd.keyword).toLowerCase(), RM.of(sd.row)]));
     const methodKwW = rowsW.filter(r => r.read_method_changed).map(r => r.keyword); const methodLineW = RM.noteFor(methodKwW);
-    const confirmedW = RPT.confirmedDrops({ domain: dom, hist: deskHist.filter(h => !RS.poisonedRow(h) && !RS.unreadRow(h)),
+    const snapW = new Map(seeds.map(sd => [String(sd.keyword).toLowerCase(), sd.row ? sd.row.snapshot_json : null]));
+    const confirmedW = RPT.confirmedDrops({ domain: dom, hist: dropHist, query_rows: queryRows,
       rows: rowsW.filter(r => r.read).map(r => ({ keyword: r.keyword, current: r.current, at: String(r.at || nowCheck), unread: r.current < 0 || !!poisonW.get(String(r.keyword).toLowerCase()), poisoned: false, move_kind: r.move_kind,
-        read_method: methodW.get(String(r.keyword).toLowerCase()) || '' })) });
+        read_method: methodW.get(String(r.keyword).toLowerCase()) || '', snapshot: snapW.get(String(r.keyword).toLowerCase()) })) });
     // B6-8: what each five-place move is called; the mail's gains and drops are the page's own moves only
     const bigW = rowsW.filter(r => r.delta != null && Math.abs(r.delta) >= RS.MOVE.min_places && r.move_kind);
     const kindLine = (r) => r.keyword + ' (' + posText(r.previous) + ' → ' + posText(r.current, r.unread_note) + (r.move_kind_note ? '; ' + r.move_kind_note : '') + ')';

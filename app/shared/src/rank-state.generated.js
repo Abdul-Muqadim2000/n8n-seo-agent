@@ -78,7 +78,7 @@ const RST = (() => {
     lost: { lambda_k: 4.6, min_days: 14, min_lambda: 1 / 7, clean_n: 3, span_days: 14 },
     sitewide: { n: 3, share: 0.3, days: 14, min_n: 2 },
     top3_grace_days: 28, read_gap_days: 6, history_days: 120, recent_days: 35, clean_apart_days: 7,
-    earned: { window: 28, min_days: 5, max_pos: 20, clean_n: 3, step_days: 7 },
+    earned: { window: 28, min_days: 5, max_pos: 20, clean_n: 3, step_days: 7, expire_days: 180 },   // fix-kit L2: earned lapses after 180 days without evidence
     won: { of: 4, need: 3, top: 3, g_max: 3, g_days: 5 },
     climb_places: 3,
     volatile: { week_min_impr: 5, week_min_days: 3, clean_bands: 2 },
@@ -89,10 +89,13 @@ const RST = (() => {
     freeze: { kinds: ['core', 'spam'], max_days: 30, actions_after: 7, verdicts_after: 14, due_days: 7 },
     title_settle_days: 14,
     d3o: { min_days: 3, max_days: 28 },
+    d7_depth: 20,                       // fix-kit H3: a page counts as new only when it was not in the top d7_depth of the clean readings before the fall (as stored)
+    anchor_days: 120,                   // fix-kit M1: the best sustained baseline is the anchor for 120 days (a slow slide is measured against it)
     d5_clicks_fall: 0.2,
     console_days: 90,
     large_fall: { from: 10, to: 20, days: 28 },
     outcome_days: 56,                   // a refresh is judged 8 weeks after it went live (DESIGN 4.9: 6-8 weeks)
+    refresh_wait_days: 28,              // fix-kit: a refresh with no published content-log row 28 days after the decision never went live (undecided again)
     leave_remind_days: 56,              // "Leave it for now": one reminder line 8 weeks later if still fallen (V1 F23)
     look_after: { per_page_6m: 2, misses_pause: 2 },
     events_max: 20,
@@ -129,9 +132,10 @@ const RST = (() => {
 
   // ---- clean readings (C5.4) ----
   const hostOf = (u) => { const m = S(u).toLowerCase().match(/^(?:[a-z][a-z0-9+.-]*:\/\/)?([^\/?#:\s]+)/); return m ? m[1].replace(/^www\./, '').replace(/\.$/, '') : ''; };
-  const top10Of = (r) => { const t = pj(r && (r.top10 != null ? r.top10 : r.top10_json), []);
-    return (Array.isArray(t) ? t : []).slice(0, 10).map(x => (typeof x === 'string' ? { domain: hostOf(x), kind: '' }
-      : { domain: hostOf(x && (x.domain || x.d || x.url || x.u || x.host)), kind: S(x && (x.kind || x.k)) })).filter(x => x.domain); };
+  const topOf = (r, depth) => { const t = pj(r && (r.top10 != null ? r.top10 : r.top10_json), []);
+    return (Array.isArray(t) ? t : []).slice(0, depth || 10).map((x, i) => (typeof x === 'string' ? { domain: hostOf(x), kind: '', p: i + 1 }
+      : { domain: hostOf(x && (x.domain || x.d || x.url || x.u || x.host)), kind: S(x && (x.kind || x.k)), p: num(x && x.p) > 0 ? num(x.p) : i + 1 })).filter(x => x.domain); };
+  const top10Of = (r) => topOf(r, 10);
   const isSocial = (d, kind) => /^(social|forum|ugc|video)$/i.test(S(kind)) || CONFIG.clean.social.some(s => d === s || d.endsWith('.' + s));
   /** top-10 overlap of two readings by site (domain), 0..1; null when either has no top 10 */
   const overlap = (a, b) => { const A = new Set(top10Of(a).map(x => x.domain)), B = new Set(top10Of(b).map(x => x.domain));
@@ -150,9 +154,11 @@ const RST = (() => {
     const p = posOf(r); if (p == null || p < 0) return no('unread');
     const n = num(r.n); if (n == null || n < c.min_n) return no('few_results');
     const top = top10Of(r); const social = top.filter(x => isSocial(x.domain, x.kind)).length;
-    if (social > c.max_social) return { clean: false, why: 'social', overlap: null, social };
     const ov = lastClean ? overlap(r, lastClean) : null;
+    // fix-kit M4: a reading that FOUND our page is the poison check passed (resolve_poisoned_results is on): the social / forum cap only
+    // judges a not-found reading (a page of social results may be a substitute page that hides ours)
     if (p > 0) return { clean: true, why: '', overlap: ov, social };
+    if (social > c.max_social) return { clean: false, why: 'social', overlap: null, social };
     if (ov == null) return { clean: false, why: 'no_anchor', overlap: null, social };
     return ov >= c.min_overlap ? { clean: true, why: '', overlap: ov, social } : { clean: false, why: 'moved', overlap: ov, social };
   };
@@ -207,13 +213,16 @@ const RST = (() => {
    *  Console could not be read: { read: false } (never "no impressions"). */
   const google = (o) => { const x = o || {}; if (!Array.isArray(x.q_rows)) return { read: false };
     const W = CONFIG.windows; const E = dayOf(x.end); if (!E) return { read: false };
-    const target = S(x.target_url); const dom = hostOf(x.domain);
+    let target = S(x.target_url); const dom = hostOf(x.domain);
     const pageOfRow = (r) => S(r.page != null ? r.page : (Array.isArray(r.keys) ? r.keys[1] : ''));
     const ours = (u) => !dom || !u || hostOf(u) === dom || hostOf(u).endsWith('.' + dom);
     const q = byDay(arr(x.q_rows).filter(r => ours(pageOfRow(r))));
     const pm = Array.isArray(x.p_rows) ? byDay(x.p_rows) : null; const sm = Array.isArray(x.site_rows) ? byDay(x.site_rows) : null;
     const w = (back, len) => ({ from: addDays(E, -(back + len - 1)), to: addDays(E, -back) });
     const cw = w(0, W.cur), bw = w(W.cur, W.base), lw = w(0, W.last), pw = w(W.week, W.cur);
+    // fix-kit L1: a watched search with no target page (no ladder) is followed on Google's own top page of ours for it (base window first)
+    let target_from = target ? 'input' : '';
+    if (!target) { const t0 = qWin(q, bw.from, bw.to, '').top_page || qWin(q, cw.from, cw.to, '').top_page; if (t0) { target = t0; target_from = 'gsc'; } }
     const bl = []; for (let i = 0; i < W.baseline_n; i++) bl.push(w(W.cur + i * W.baseline_len, W.baseline_len));
     const cur = qWin(q, cw.from, cw.to, target), base = qWin(q, bw.from, bw.to, target), last7 = qWin(q, lw.from, lw.to, target), prev = qWin(q, pw.from, pw.to, target);
     const baseline = bl.map(b => qWin(q, b.from, b.to, target));
@@ -221,6 +230,10 @@ const RST = (() => {
     const m28w = qWin(q, w(0, CONFIG.earned.window).from, E, target);
     const thin = cur.impressions < CONFIG.thin.cur_min_impr || m28w.days < CONFIG.thin.days28_min;
     const thin_why = !thin ? '' : cur.impressions < CONFIG.thin.cur_min_impr ? 'few_impressions' : 'few_days';
+    // fix-kit H2: thinness is judged on the period BEFORE the fall too. A search that had a usable figure in the base window and lost most of
+    // its impressions while the site's market impressions did not (the share test on the QUERY's impressions) collapsed: that is Google's own
+    // evidence of a fall, never "Google shows this search too rarely"
+    const base_thin = base.impressions < CONFIG.thin.base_min_impr || base.days < CONFIG.thin.days28_min;
     const strength = thin ? 'thin' : cur.impressions >= CONFIG.thin.strong_impr ? 'strong' : 'moderate';
     // the page (the target address, no query filter: keeps anonymised searches); without rp_p rows, the target's rows of the search
     const pageWin = (from, to) => { if (pm) return dWin(pm, from, to); const v = qWin(q, from, to, target); return { from, to, impressions: v.target_impressions, clicks: null, days: null, position: v.target_position, last: '' }; };
@@ -233,12 +246,20 @@ const RST = (() => {
     const zero_days = lastImp ? daysBetween(lastImp, E) : W.range_days;
     const sc = sm ? dWin(sm, cw.from, cw.to) : null, sb = sm ? dWin(sm, bw.from, bw.to) : null;
     const st = shareTest(pc.impressions, pb.impressions, sc ? sc.impressions : 0, sb ? sb.impressions : 0);
+    const qst = shareTest(cur.impressions, base.impressions, sc ? sc.impressions : 0, sb ? sb.impressions : 0);
+    const collapse = !base_thin && qst.falls;
+    // fix-kit M3: the last 7 final days lost most of the search's impressions (pro rata of the base window): Google's 14-day figure lags a fall
+    const fading = !base_thin && last7.impressions / W.last < CONFIG.share_fall * (base.impressions / W.base);
+    const qbl = baseline.reduce((t, b) => t + b.impressions, 0); const q_lambda = Math.round(qbl / (W.baseline_n * W.baseline_len) * 1000) / 1000;
+    let lastQ = ''; eachDay(rangeFrom, E, (d) => { if ((q.get(d) || []).some(r => r.impressions > 0)) lastQ = d; });
+    const q_zero_days = lastQ ? daysBetween(lastQ, E) : W.range_days;
     const clicks_fall = sc && sb && sb.clicks > 0 ? Math.round((1 - (sc.clicks / W.cur) / (sb.clicks / W.base)) * 1000) / 1000 : null;
     const demand_fell = !thin && base.impressions >= CONFIG.thin.base_min_impr && cur.impressions / W.cur < CONFIG.share_fall * (base.impressions / W.base);
     const m28 = m28w;
     const daily = []; eachDay(rangeFrom, E, (d) => { const rs = (q.get(d) || []).filter(r => r.impressions > 0 && r.position != null && r.position > 0); if (!rs.length) return;
       const b = rs.reduce((a, v) => (v.position < a.position ? v : a)); daily.push({ date: d, position: b.position, impressions: rs.reduce((s, v) => s + v.impressions, 0), page: b.page }); });
-    return { read: true, end: E, thin, thin_why, strength, windows: { cur, base, last7, prev, baseline, weeks }, median28: { position: m28.median, days: m28.days },
+    return { read: true, end: E, thin, thin_why, strength, base_thin, collapse, fading, q_share_test: qst, q_lambda, q_zero_days, target_url: target, target_from,
+      windows: { cur, base, last7, prev, baseline, weeks }, median28: { position: m28.median, days: m28.days },
       page: { read: !!pm, cur: pc, base: pb, lambda, last_impression: lastImp, zero_days },
       site: sc ? { cur: sc, base: sb, clicks_fall } : null, share: st.share, share_prev: st.share_prev, share_test: st, demand_fell, daily }; };
 
@@ -248,24 +269,33 @@ const RST = (() => {
     return readingsOf(readings, now).filter(r => r.clean && (!hm || r.day >= hm) && (!today || daysBetween(r.day, today) <= CONFIG.history_days)); };
   /** C5.6 (V1 F4, F20): the search really ranked, outside the first honeymoon_days after the page's first publish: Google's figure on >= 5 days
    *  of a 28-day window with a median position <= 20, or 3 clean readings <= 20 within 120 days. Sticky once earned (prev row). */
-  const earned = (o) => { const x = o || {}; const p = x.prev || null; if (p && bool(p.earned)) return { earned: true, by: 'before' };
+  // fix-kit L2: sticky while its evidence is recent: a search earned once and never seen again within expire_days (180) is no longer earned
+  // (seen = the last day Google's figure or the clean readings showed it earned, kept in basis_json.earned_seen)
+  const earned = (o) => { const x = o || {}; const p = x.prev || null; const today = dayOf(x.now);
     const hm = honeymoonEnd(x.first_published); const E = CONFIG.earned;
     const g = x.google && x.google.read ? x.google : null;
     if (g) { const daily = g.daily.filter(d => !hm || d.date >= hm);
       for (let e = g.end, i = 0; i < 12; e = addDays(e, -E.step_days), i++) { if (hm && e < hm) break; const from = addDays(e, -(E.window - 1));
-        const ds = daily.filter(d => d.date >= from && d.date <= e); if (ds.length >= E.min_days && median(ds.map(d => d.position)) <= E.max_pos) return { earned: true, by: 'google' }; } }
-    if (cleanSince(x.readings, x.now, hm).filter(r => r.site_position > 0 && r.site_position <= E.max_pos).length >= E.clean_n) return { earned: true, by: 'clean' };
-    return { earned: false, by: '' }; };
+        const ds = daily.filter(d => d.date >= from && d.date <= e); if (ds.length >= E.min_days && median(ds.map(d => d.position)) <= E.max_pos) return { earned: true, by: 'google', seen: today }; } }
+    if (cleanSince(x.readings, x.now, hm).filter(r => r.site_position > 0 && r.site_position <= E.max_pos).length >= E.clean_n) return { earned: true, by: 'clean', seen: today };
+    if (p && bool(p.earned)) { const seen = S((pj(p.basis_json, {}) || {}).earned_seen) || dayOf(p.updated_at);
+      if (!seen || !today || daysBetween(seen, today) <= E.expire_days) return { earned: true, by: 'before', seen }; }
+    return { earned: false, by: '', seen: '' }; };
   /** C5.7: the baseline position: Google (median of the 4 x 14-day windows before cur) when they hold enough data, else the best position held
    *  in 2 of 3 consecutive clean readings within 120 days; the honeymoon never counts. */
+  const heldBest = (cl) => { let best = null; for (let i = 0; i + 2 < cl.length; i++) { const t = cl.slice(i, i + 3).map(r => (r.site_position > 0 ? r.site_position : Infinity)).sort((a, b) => a - b);
+    if (Number.isFinite(t[1]) && (best == null || t[1] < best)) best = t[1]; } return best; };
   const baseline = (o) => { const x = o || {}; const hm = honeymoonEnd(x.first_published);
-    const g = x.google && x.google.read ? x.google : null;
+    const g = x.google && x.google.read ? x.google : null; const cl = cleanSince(x.readings, x.now, hm);
     if (g) { const ws = g.windows.baseline.filter(w => w.days > 0 && w.position != null && (!hm || w.from >= hm));
       const imp = ws.reduce((s, w) => s + w.impressions, 0), days = ws.reduce((s, w) => s + w.days, 0);
-      if (ws.length >= 2 && imp >= CONFIG.thin.base_min_impr && days >= CONFIG.thin.days28_min) return { baseline: r1(median(ws.map(w => w.position))), baseline_src: 'gsc' }; }
-    const cl = cleanSince(x.readings, x.now, hm); let best = null;
-    for (let i = 0; i + 2 < cl.length; i++) { const t = cl.slice(i, i + 3).map(r => (r.site_position > 0 ? r.site_position : Infinity)).sort((a, b) => a - b);
-      if (Number.isFinite(t[1]) && (best == null || t[1] < best)) best = t[1]; }
+      if (ws.length >= 2 && imp >= CONFIG.thin.base_min_impr && days >= CONFIG.thin.days28_min) { const gb = r1(median(ws.map(w => w.position)));
+        // fix-kit H5: Search Console counts an AI Overview citation at the block's place; when our clean ORGANIC readings of the same weeks (before
+        // Google's cur window, at least 3) already held a place past the line of Google's figure, the organic place is the baseline
+        const org = heldBest(cl.filter(r => r.day < g.windows.cur.from)); const Lg = fallLine(gb);
+        if (org != null && Lg.line != null && org > Lg.line && cl.filter(r => r.day < g.windows.cur.from).length >= 3) return { baseline: org, baseline_src: 'tracker' };
+        return { baseline: gb, baseline_src: 'gsc' }; } }
+    const best = heldBest(cl);
     return best == null ? { baseline: null, baseline_src: '' } : { baseline: best, baseline_src: 'tracker' }; };
 
   // ---- settle and freeze (C5.8) ----
@@ -320,7 +350,8 @@ const RST = (() => {
   // ---- basis (C5.14): every figure says what it stands on ----
   const basis = (o) => { const x = o || {}; const g = x.google && x.google.read ? x.google : null; const rs = arr(x.readings);
     return { clean_n: rs.filter(r => r.clean === true).length, google_days: g ? g.windows.cur.days : null, google_impr: g ? g.windows.cur.impressions : null,
-      checked_of: rs.filter(r => S(r.src).toLowerCase() === 'queue').length, window_days: CONFIG.windows.cur, g_thin: g ? g.thin : null, g_end: g ? g.end : '' }; };
+      checked_of: rs.filter(r => S(r.src).toLowerCase() === 'queue').length, window_days: CONFIG.windows.cur, g_thin: g ? g.thin : null, g_end: g ? g.end : '',
+      g_base_thin: g ? !!g.base_thin : null, g_collapse: g ? !!g.collapse : null }; };
 
   // ---- states (C5.9, C6.3) ----
   const OPEN = ['watch', 'slipping', 'lost', 'recovering'];   // an episode is open while the row is in one of these
@@ -334,7 +365,7 @@ const RST = (() => {
       if (S(r.diagnosis) === 'D5' && S(r.diagnosis_sure) === 'sure') return 1;
       if (['update', 'top3_grace', 'decided', 'refresh_waiting'].includes(S(r.hold_reason))) return 1;
       return 2; }
-    return c.changed || ['demand_down', 'displaced', 'line_only', 'settled_lower', 'thin', 'lost_unsure', 'leave_reminder'].includes(S(r.hold_reason)) ? 1 : 0; };
+    return c.changed || ['demand_down', 'displaced', 'line_only', 'settled_lower', 'thin', 'lost_unsure', 'leave_reminder', 'organic_held', 'ai_answer', 'drifting'].includes(S(r.hold_reason)) ? 1 : 0; };
   const COLS = ['key', 'site_id', 'domain', 'keyword', 'location_code', 'ladder_id', 'rung', 'target_url', 'holder_url', 'site_url', 'displaced', 'earned',
     'state', 'state_since', 'prev_state', 'hold_reason', 'episode', 'episode_at', 'band', 'baseline', 'baseline_src', 'site_position', 'target_position',
     'g_position', 'g_impressions', 'g_days', 'g_prev_position', 'g_prev_impressions', 'share', 'share_prev', 'diagnosis', 'diagnosis_sure', 'diagnosis_json',
@@ -358,9 +389,21 @@ const RST = (() => {
     const ea = earned({ google: g, readings: x.readings, first_published: x.first_published, now, prev: p });
     const prevState = p ? S(p.state) : ''; const wasOpen = OPEN.includes(prevState);
     // an open episode keeps the baseline it opened with (a fall must not become the new normal while it is being decided)
-    const bl = wasOpen && num(p.baseline) != null ? { baseline: num(p.baseline), baseline_src: S(p.baseline_src) } : baseline({ google: g, readings: x.readings, first_published: x.first_published, now });
+    const bl0 = wasOpen && num(p.baseline) != null ? { baseline: num(p.baseline), baseline_src: S(p.baseline_src) } : baseline({ google: g, readings: x.readings, first_published: x.first_published, now });
+    // fix-kit M1: a slow slide moves the 56-day baseline down with the page, so it never crosses a line. The best sustained baseline of the last
+    // anchor_days is kept (basis_json.anchor / anchor_at, refreshed while the page holds within a place of it) and the line is drawn from it
+    const pbj = (p && pj(p.basis_json, {})) || {};
+    let anchor = num(pbj.anchor), anchor_at = S(pbj.anchor_at), anchored = false;
+    if (anchor != null && (!anchor_at || daysBetween(anchor_at, today) > C.anchor_days)) { anchor = null; anchor_at = ''; }
+    let bl = bl0;
+    if (!wasOpen && bl0.baseline != null) {
+      if (anchor == null || bl0.baseline <= anchor + 1) { if (anchor == null || bl0.baseline < anchor) anchor = bl0.baseline; anchor_at = today; }
+      else if (fallLine(anchor).can_slip) { bl = { baseline: anchor, baseline_src: bl0.baseline_src }; anchored = true; }
+    }
     const L = fallLine(bl.baseline); const line = L.line;
     const thin = !g || g.thin;
+    const collapse = !!g && !!g.collapse, fading = !!g && !!g.fading;
+    const thinHold = thin && !collapse;   // fix-kit H2: a collapsed search is never "too rare to tell"
     const gCur = g && !g.thin ? g.windows.cur.position : null, gPrevW = g && !g.thin ? g.windows.prev.position : null, g7 = g ? g.windows.last7.position : null;
     const latest = cl[cl.length - 1] || null;
     const pos = gCur != null ? gCur : latest ? latest.site_position : null;
@@ -386,12 +429,25 @@ const RST = (() => {
     const last3 = cl.slice(-C.lost.clean_n);
     const nf3 = last3.length === C.lost.clean_n && last3.every(r => r.site_position === 0) && daysBetween(last3[0].day, last3[last3.length - 1].day) >= C.lost.span_days;
     const lambda = g ? g.page.lambda : null;
-    const lostOk = nf3 && !!g && lambda != null && lambda >= C.lost.min_lambda && g.page.zero_days >= Math.max(C.lost.min_days, C.lost.lambda_k / lambda);
+    const lostP = nf3 && !!g && lambda != null && lambda >= C.lost.min_lambda && g.page.zero_days >= Math.max(C.lost.min_days, C.lost.lambda_k / lambda);
+    // fix-kit H2: a page that also earns other searches never loses all its impressions: the SEARCH's own impressions (query lambda) decide
+    const qLam = g ? num(g.q_lambda) : null;
+    const lostQ = nf3 && collapse && qLam != null && qLam >= C.lost.min_lambda && num(g.q_zero_days) >= Math.max(C.lost.min_days, C.lost.lambda_k / qLam);
+    const lostOk = lostP || lostQ;
     const lostUnsure = nf3 && !lostOk;
     const shareFalls = !!g && g.share_test.falls;
     // slipping (earned only): Google not thin: the cur window AND the last 7 final days past the line; Google thin: 2 clean readings >= 7 days apart
     // past the line AND the page's share of the market falls (binomial); otherwise watch with hold_reason thin
-    const slip = L.can_slip && (!thin ? gConf : (cPast2 && shareFalls));
+    // fix-kit H2: or the search's impressions collapsed (Google's own evidence) and 2 clean readings >= 7 days apart are past the line
+    const slipG = L.can_slip && !thin && gConf;
+    const slipC = L.can_slip && cPast2 && ((thin && shareFalls) || collapse);
+    // fix-kit H5: a fall in Google's figure only, while 2+ clean ORGANIC readings in Google's cur window stayed found within the line (an AI
+    // Overview citation lost, a results-page feature): no fall of the page's organic place. A line (tier 1), never a card. The readings name
+    // an AI Overview only when they carry one (aio: present / cited); the step-1 read does not ask for it, so the hold is 'organic_held'
+    const orgNow = g ? cl.filter(r => r.day >= g.windows.cur.from) : [];
+    const organicHeld = slipG && !slipC && orgNow.length >= 2 && orgNow.every(r => r.site_position > 0 && !past(r));
+    const aioSeen = orgNow.some(r => /^(present|cited)$/i.test(S(r.aio)));
+    const slip = (slipG && !organicHeld) || slipC;
     let hold = '';
     const nonFall = () => {
       if (inHoney && !ea.earned) return 'new';
@@ -416,10 +472,22 @@ const RST = (() => {
       if (ea.earned && !L.can_slip && bl.baseline != null && pos != null && pos > 0 && pos - bl.baseline >= C.noise.deep) hold = 'line_only'; }
     else if (lostOk) raw = 'lost';
     else if (slip) raw = 'slipping';
-    else if (gPast || gGone || (thin && cPastLatest) || lostUnsure) { raw = 'watch'; hold = lostUnsure ? 'lost_unsure' : thin ? 'thin' : ''; }
-    else { raw = nonFall(); if (!thin && cPastLatest && gCur != null && latest.site_position > 0 && Math.abs(latest.site_position - gCur) > C.agree_places) hold = 'our_check_disagrees'; }
+    else if (organicHeld) { raw = 'watch'; hold = aioSeen ? 'ai_answer' : 'organic_held'; }
+    else if (gPast || gGone || (thin && cPastLatest) || ((collapse || fading) && cPastLatest) || lostUnsure) { raw = 'watch'; hold = lostUnsure ? 'lost_unsure' : thinHold ? 'thin' : ''; }
+    else { raw = nonFall();
+      // fix-kit M3: Google's 14-day figure lags a fall by about 10 days. Our check "disagrees" only when the last 7 days do not agree with it
+      // either, are not moving towards it, and the search's impressions are not fading
+      const lp = latest ? latest.site_position : null;
+      const toward = g7 != null && gCur != null && lp != null && (g7 - gCur) * (lp - gCur) > 0 && Math.abs(g7 - gCur) >= C.climb_places;
+      if (!thin && cPastLatest && gCur != null && lp > 0 && Math.abs(lp - gCur) > C.agree_places && !fading && !(g7 != null && Math.abs(lp - g7) <= C.agree_places) && !toward) hold = 'our_check_disagrees'; }
     // the client's decision for this episode (C9): stop -> parked; a refresh that went live -> recovering until outcome_at
-    const dec = x.decision && typeof x.decision === 'object' && S(x.decision.choice) && (!p || !S(x.decision.episode) || S(x.decision.episode) === S(p.episode)) ? x.decision : null;
+    const dec0 = x.decision && typeof x.decision === 'object' && S(x.decision.choice) && (!p || !S(x.decision.episode) || S(x.decision.episode) === S(p.episode)) ? x.decision : null;
+    // fix-kit (app fixer note 3): a refresh is live only through a published content-log row of its request (published_at). A refresh whose run
+    // never published within refresh_wait_days of the decision is no decision at all (the choices open again); a missing decision row (the app
+    // deletes the row of a failed run) is undecided, and a 'refresh' action carried from the previous row is dropped unless it went live
+    const deadRefresh = !!dec0 && S(dec0.choice) === 'refresh' && !dayOf(dec0.published_at) && !!dayOf(dec0.at) && daysBetween(dayOf(dec0.at), today) > C.refresh_wait_days;
+    const dec = deadRefresh ? null : dec0;
+    const carryAction = !!p && !(S(p.action) === 'refresh' && !dec && prevState !== 'recovering' && !S(p.outcome));
     const choice = dec ? S(dec.choice) : '';
     let outcome = p ? S(p.outcome) : '', outcome_at = p ? S(p.outcome_at) : '';
     const fz = x.freeze || null;
@@ -469,7 +537,11 @@ const RST = (() => {
       else if (hold !== 'lost_unsure' && hold !== 'thin') hold = '';
     }
     if (!FELL.includes(state) && !hold && disp.displaced && !(p && bool(p.displaced))) hold = 'displaced';
-    if (!isHeld(state) && !hold && g && g.demand_fell && !g.share_test.falls && !gPast) hold = 'demand_down';
+    // fix-kit M2: "fewer people searched, its position held" only when the last 7 days and the clean readings hold too and the search's share
+    // of the site's impressions did not collapse (the week after a real fall the 14-day figure still reads the old place)
+    if (!isHeld(state) && !hold && g && g.demand_fell && !g.share_test.falls && !collapse && !gPast && !(L.can_slip && g7 != null && g7 > line) && !cPastLatest) hold = 'demand_down';
+    // fix-kit M1: below its anchor by 3+ places but not past the anchor's line: a tier 1 "drifting lower" line
+    if (!isHeld(state) && !hold && anchored && pos != null && pos > 0 && pos - anchor >= C.climb_places) hold = 'drifting';
     if (!hold && prevState === 'new' && state !== 'new' && !ea.earned && cl.some(r => r.site_position > 0 && r.site_position <= 20 && hm && r.day < hm) && pos != null && (pos === 0 || pos > 20)) hold = 'settled_lower';
     const changedState = !p || prevState !== state;
     if (changedState && p) push({ kind: 'state', from: prevState, to: state, pos });
@@ -481,9 +553,9 @@ const RST = (() => {
       share: g ? g.share : null, share_prev: g ? g.share_prev : null,
       diagnosis: p ? S(p.diagnosis) : '', diagnosis_sure: p ? S(p.diagnosis_sure) : '', diagnosis_json: p ? S(p.diagnosis_json) : '', choices_json: p ? S(p.choices_json) : '',
       incident: p && FELL.includes(state) ? S(p.incident) : '', tier: 0,
-      action: dec ? choice : p ? S(p.action) : '', action_at: dec ? S(dec.at) : p ? S(p.action_at) : '', action_ref: dec ? S(dec.request_id) : p ? S(p.action_ref) : '',
+      action: dec ? choice : carryAction ? S(p.action) : '', action_at: dec ? S(dec.at) : carryAction ? S(p.action_at) : '', action_ref: dec ? S(dec.request_id) : carryAction ? S(p.action_ref) : '',
       outcome, outcome_at, attempts, events_json: JSON.stringify(events.slice(0, C.events_max)),
-      basis_json: JSON.stringify({ ...basis({ google: g, readings }), line, first_bad_at: '' }), mode: modeOf(x.mode || (p && p.mode)), updated_at: now };
+      basis_json: JSON.stringify({ ...basis({ google: g, readings }), line, first_bad_at: '', anchor, anchor_at, earned_seen: ea.seen || '' }), mode: modeOf(x.mode || (p && p.mode)), updated_at: now };
     if (!isHeld(state) || state === 'parked') { row.diagnosis = ''; row.diagnosis_sure = ''; row.diagnosis_json = ''; row.choices_json = ''; }
     row.tier = tier(row, { changed: changedState && !!p });
     return row; };
@@ -538,18 +610,25 @@ const RST = (() => {
     let likely = null;
     const w5 = updateWindows(x.events).find(w => w.start <= fb && fb <= addDays(w.end || addDays(w.start, CONFIG.freeze.max_days), CONFIG.freeze.actions_after));
     if (w5) { const cf = g && g.site ? g.site.clicks_fall : null; const control = !!x.sitewide || (cf != null && cf >= CONFIG.d5_clicks_fall);
-      const d5 = out('D5', control ? 'sure' : 'likely', { title: w5.title, start: w5.start, end: w5.end, first_bad_at: fb, sitewide: !!x.sitewide, clicks_fall: cf },
+      // fix-kit M7: the update's state on this day (rolling = no end yet; ended = its end is past), so no screen says "is rolling out" after it ended
+      const rolling = !w5.end, ended = !!w5.end && !!today && w5.end < today;
+      const d5 = out('D5', control ? 'sure' : 'likely', { title: w5.title, start: w5.start, end: w5.end, first_bad_at: fb, sitewide: !!x.sitewide, clicks_fall: cf, rolling, ended },
         ['The fall started on ' + fb + ', during ' + (w5.title || 'a Google update') + ' (' + w5.start + (w5.end ? ' to ' + w5.end : ', still rolling out') + ').']);
       if (control) return d5; likely = d5; }
-    // D7: new pages above ours in >= 2 clean readings since the fall (social / forum hosts and our own site excluded)
+    // D7 (fix-kit H3): a page NEW to the results (not in the top d7_depth of any clean reading before the fall, as stored) that now holds our OLD
+    // place or better, in >= 2 clean readings since the fall (social / forum hosts and our own site excluded). A page that only moved up into
+    // the slot we left (k.com #11 -> #10 after we fell from #6) is not a competitor gain: no D7 at all (so no refresh is suggested on it)
     const cl = readingsOf(x.readings, x.now).filter(r => r.clean); const dom = hostOf(x.domain || row.domain);
     const before = cl.filter(r => r.day < fb), since = cl.filter(r => r.day >= fb);
-    if (before.length && since.length >= 2) { const was = new Set(before.flatMap(r => top10Of(r).map(t => t.domain)));
-      const above = (r) => { const t = top10Of(r); const lim = r.site_position > 0 ? r.site_position - 1 : t.length;
-        return t.slice(0, lim).map(v => v.domain).filter(d => !was.has(d) && !isSocial(d, '') && !(dom && (d === dom || d.endsWith('.' + dom)))); };
+    const oldFound = before.map(r => r.site_position).filter(v => v > 0);
+    const oldPos = num(row.baseline) > 0 ? num(row.baseline) : oldFound.length ? Math.min(...oldFound) : null;
+    if (before.length && since.length >= 2 && oldPos != null) { const was = new Set(before.flatMap(r => topOf(r, CONFIG.d7_depth).map(t => t.domain)));
+      const above = (r) => top10Of(r).filter(v => v.p <= Math.ceil(oldPos) && (!(r.site_position > 0) || v.p < r.site_position)).map(v => v.domain)
+        .filter(d => !was.has(d) && !isSocial(d, '') && !(dom && (d === dom || d.endsWith('.' + dom))));
       const cnt = new Map(); for (const r of since) for (const d of new Set(above(r))) cnt.set(d, (cnt.get(d) || 0) + 1);
       const entrants = [...cnt.entries()].filter(([, n]) => n >= 2).map(([d]) => d).sort();
-      if (entrants.length) return out('D7', 'sure', { entrants: entrants.slice(0, 5), first_bad_at: fb }, ['New pages from ' + entrants.slice(0, 3).join(', ') + ' now rank above yours in ' + since.length + ' of our checks.']); }
+      if (entrants.length) return out('D7', 'sure', { entrants: entrants.slice(0, 5), first_bad_at: fb, old_position: oldPos },
+        ['Pages from ' + entrants.slice(0, 3).join(', ') + ' that were not in the results before the fall now rank at #' + Math.ceil(oldPos) + ' or higher, where yours was, in ' + since.length + ' of our checks.']); }
     if (likely) return likely;
     return out('D9', 'unsure', { first_bad_at: fb }, []); };
 
