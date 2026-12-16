@@ -7,7 +7,7 @@ import { HttpError, notFound } from '../lib/errors';
 import { aiAnswersPage, aiCsvStream, aiImportsOverview, aiQuestionHistory } from '../services/aiWave2';
 import { aiData, aiRankShadowData, alertsData, backlinksData, contentData, rankingsData, searchData, settingsData, technicalData } from '../services/data';
 import { requestRecheck } from '../services/pageWatch';
-import { markAlertSeen } from '../services/alerts';
+import { markAlertFixed, markAlertSeen } from '../services/alerts';
 import { navSwitchesData } from '../services/navSwitches';
 import { ladderDetailData, pipelineData } from '../services/pipeline';
 import { loadBundle, overviewData, recommendQueue } from '../services/recommendations';
@@ -129,6 +129,12 @@ export async function dataRoutes(app: FastifyInstance) {
   app.post('/api/orgs/:orgId/sites/:siteId/data/alerts/seen', { config: { rateLimit: { max: 60, timeWindow: '10 minutes' } } }, async (req) => {
     const a = await guard(req, 'member');
     return markAlertSeen(a, req, req.body);
+  });
+  // launch gaps 2026-12-16 (A2): "Mark as fixed" ({ id }) on an alert nothing re-checks (Search Console e-mails, check-ins, page watch events).
+  // Members and above; written to the audit log. An alert the daily page watch closes by itself is refused (409).
+  app.post('/api/orgs/:orgId/sites/:siteId/data/alerts/fixed', { config: { rateLimit: { max: 60, timeWindow: '10 minutes' } } }, async (req) => {
+    const a = await guard(req, 'member');
+    return markAlertFixed(a, req, req.body);
   });
   app.get('/api/orgs/:orgId/sites/:siteId/data/settings', async (req) => {
     const a = await guard(req);

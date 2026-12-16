@@ -1715,11 +1715,23 @@ export function useAskedGoogle(orgId: string, siteId: string) {
 export function useMarkAlertSeen(orgId: string, siteId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api<{ id: string; ackAt: string; ackBy: string }>(`/api/orgs/${orgId}/sites/${siteId}/data/alerts/seen`, { method: 'POST', body: { id } }),
+    mutationFn: (id: string) => api<{ id: string; ackAt: string; ackBy: string; message?: string }>(`/api/orgs/${orgId}/sites/${siteId}/data/alerts/seen`, { method: 'POST', body: { id } }),
     onSuccess: () => {
       // a prefix (the stored key ends with the query string, '' here): every read of the alerts and the overview of this website
       void qc.invalidateQueries({ queryKey: ['site', siteId, 'data', 'alerts'] });
       void qc.invalidateQueries({ queryKey: ['site', siteId, 'data', 'overview'] });
+    },
+  });
+}
+
+/** Launch gaps 2026-12-16 (A2): "Mark as fixed" on an alert nothing re-checks ({ id }, members and up). The alert moves to Resolved. */
+export function useMarkAlertFixed(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<{ id: string; resolvedAt: string; resolution: string }>(`/api/orgs/${orgId}/sites/${siteId}/data/alerts/fixed`, { method: 'POST', body: { id } }),
+    onSuccess: () => {
+      // the alerts, the overview's count and the recommendations' alert line
+      void qc.invalidateQueries({ queryKey: ['site', siteId, 'data'] });
     },
   });
 }

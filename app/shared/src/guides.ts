@@ -395,6 +395,68 @@ export const GUIDES = [
     related: ['search-console-access'],
     keywords: ['manual action', 'penalty', 'security', 'indexing', 'coverage'],
   },
+  {
+    // launch gaps 2026-12-16 (A2): the step behind a manual action alert (Search Console e-mail or check-in)
+    id: 'search-console-manual-action',
+    area: 'google',
+    title: 'Deal with a manual action from Google',
+    why: 'A manual action means a person at Google found something against its spam rules on your website. The pages it names rank lower or not at all until you fix them and Google accepts a review.',
+    where: 'Google Search Console',
+    who: 'Whoever owns the website, with whoever edits it',
+    minutes: 60,
+    vars: [V.domain],
+    steps: [
+      {
+        title: 'Read the reason',
+        body: 'In **Search Console**, with {{domain}} selected, open **Security & Manual Actions > Manual actions**. It says what Google found (for example unnatural links, thin content or hidden text) and which pages it affects.',
+        link: { label: 'Google on manual actions', href: 'https://support.google.com/webmasters/answer/9044175' },
+      },
+      {
+        title: 'Fix it everywhere, not only on the examples',
+        body: 'Google lists sample pages. Fix the same problem on every page of the website that has it: remove the spam, the bought links or the copied content, or ask the sites that link to you to remove the links.',
+        warn: 'A review that fixes only the sample pages is usually refused, and the next one takes longer.',
+      },
+      {
+        title: 'Request a review',
+        body: 'Press **Request review** on the same screen and say in plain words what you found, what you changed and where. Google answers by e-mail, usually within days to a few weeks.',
+      },
+      { title: 'Mark the alert as fixed', body: 'Once Google lifts the action, press **Mark as fixed** on the alert here and record it in the next monthly check-in.' },
+    ],
+    done: 'Manual actions in Search Console says "No issues detected".',
+    related: ['search-console-checkin', 'search-console-security-issue'],
+    keywords: ['manual action', 'penalty', 'spam', 'reconsideration', 'request review'],
+  },
+  {
+    // launch gaps 2026-12-16 (A2): the step behind a security issue alert (Search Console e-mail or check-in)
+    id: 'search-console-security-issue',
+    area: 'google',
+    title: 'Clean up a security issue Google found',
+    why: 'Google found hacked content, malware or deceptive pages on your website. Visitors can see a warning before they reach it, and the affected pages drop out of search until it is clean.',
+    where: 'Google Search Console and your website\'s hosting',
+    who: 'Whoever runs your website and its hosting',
+    minutes: 120,
+    vars: [V.domain],
+    steps: [
+      {
+        title: 'Read what Google found',
+        body: 'In **Search Console**, with {{domain}} selected, open **Security & Manual Actions > Security issues**. It names the kind of problem and sample addresses.',
+        link: { label: 'Google on security issues', href: 'https://support.google.com/webmasters/answer/9044101' },
+      },
+      {
+        title: 'Clean the website',
+        body: 'Remove the harmful pages and code, update the CMS, its theme and every plugin, and change every password (hosting, CMS, database, FTP). Your hosting company can often scan the files for you.',
+        warn: 'Removing only the sample pages leaves the way in open. Close it first, or the problem comes back.',
+      },
+      {
+        title: 'Request a review',
+        body: 'Back in **Security issues**, tick **I have fixed these issues** and press **Request review**. Say what you removed and how you closed the way in.',
+      },
+      { title: 'Mark the alert as fixed', body: 'Once Google clears the warning, press **Mark as fixed** on the alert here and record it in the next monthly check-in.' },
+    ],
+    done: 'Security issues in Search Console says "No issues detected" and browsers no longer warn visitors.',
+    related: ['search-console-checkin', 'search-console-manual-action'],
+    keywords: ['hacked', 'malware', 'security issue', 'deceptive', 'warning'],
+  },
 
   // ---------------------------------------------------------------- Proving ownership
   {
