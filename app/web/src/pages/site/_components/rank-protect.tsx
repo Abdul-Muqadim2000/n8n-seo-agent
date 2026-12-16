@@ -87,7 +87,7 @@ export function RankChips({ view, className }: { view: RankStateView; className?
 export function HowWeKnow({ view, defaultOpen = false }: { view: RankStateView; defaultOpen?: boolean }) {
   const lines = howWeKnowLines(view, fmtDate);
   // REVIEW_VERIFY M-2: a confirmed fall never reads "too rarely to confirm" or "not a fall" here
-  const hold = holdLineOf(view);
+  const hold = holdLineOf(view, fmtDate);
   return (
     <Collapsible label="How we know" openLabel="Hide how we know" defaultOpen={defaultOpen} icon={<Info className="size-3.5" aria-hidden />}>
       <div className="space-y-2 pt-2 text-[13px] leading-snug text-ink-2">
@@ -184,7 +184,7 @@ export function RankDecisionCard({ view, refreshCredits, lookAfterOn = false, on
   const range = useMemo(() => remindRange(), []);
   const member = can('member');
   const seen = rankSeenText(view, fmtDate);
-  const wait = refreshWaitText(view.refreshWait, fmtDate);
+  const wait = refreshWaitText(view.refreshWait, fmtDate, view.update);
   const busy = decide.isPending || replan.isPending;
   const suggestRefresh = refreshSuggestedText(view);
 

@@ -167,8 +167,12 @@ describe('the decision card', { timeout: 60_000 }, () => {
     expect(t).not.toMatch(BANNED);
   });
   it('a refresh that must wait says until when and cannot be picked', () => {
-    const h = html(<RankDecisionCard view={view({ suggested: null, refreshWait: { blocked: 'update', until: '2026-12-29T00:00:00Z' } })} refreshCredits={42} />, { role: 'member' });
-    expect(text(h)).toMatch(/Google is rolling out an update, so a refresh now could not be judged\. You can choose it after/);
+    // RP fix-app4: the engine dates an update wait only once the update has ended (RST.freeze until_actions): so it says ended, not "rolling out"
+    const h = html(<RankDecisionCard view={view({ suggested: null, refreshWait: { blocked: 'update', until: '2099-12-29T00:00:00Z' } })} refreshCredits={42} />, { role: 'member' });
+    expect(text(h)).toMatch(/Google's update ended, and rankings are still settling after it, so a refresh now could not be judged\. You can choose it after/);
+    expect(text(h)).not.toContain('rolling out');
+    const r = html(<RankDecisionCard view={view({ suggested: null, refreshWait: { blocked: 'update', until: '' } })} refreshCredits={42} />, { role: 'member' });
+    expect(text(r)).toContain('Google is rolling out an update, so a refresh now could not be judged. You can choose it once the update ends.');
     expect(h).toMatch(/<button[^>]*role="radio"[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Refresh the page/s);
   });
   it('a viewer reads the choices but cannot choose', () => {
@@ -356,7 +360,7 @@ describe('fix round (REVIEW_APP / REVIEW_SEO 2026-12-15)', { timeout: 60_000 }, 
     expect(lookAfterLastText({ status: 'not_started', reason: 'confirm_needed', at: '2026-12-14' }, fmt)).toContain('warnings a person must check first');
     expect(lookAfterLastText({ status: 'skipped', reason: 'client', at: '2026-12-14' }, fmt)).toBe('The planned refresh was skipped on 2026-12-14.');
     const t = wrap(<LookAfterControl ladderId="lad_a" head={view()} entry={{ ladderId: 'lad_a', on: true, cap: 1, since: '', paused: false, now: 'update', planned: null, last: null }} canEdit />);
-    expect(t).toContain('Right now: A Google update is rolling out. We wait until it has ended.');
+    expect(t).toContain('Right now: Google is updating its results, or finished an update in the last days. We wait until rankings have settled after it.');
     const p = wrap(<LookAfterControl ladderId="lad_a" head={view()} entry={{ ladderId: 'lad_a', on: true, cap: 1, since: '', paused: false, now: 'act', planned: { id: 'p1', dueAt: '2026-12-18T10:00:00Z', keyword: 'ms 365 erp', url: 'https://novaand-demo.com/ms-365-erp' }, last: null }} canEdit />);
     expect(p).toContain('Look after plans to refresh /ms-365-erp on');
   });
@@ -506,5 +510,44 @@ describe('fix-app3: what a card may and may not say', { timeout: 60_000 }, () =>
     const data = on([view({ needsDecision: false })], { lookAfter: [{ ladderId: 'lad_a', on: true, cap: 1, since: '', paused: false, planned: { id: 'p1', dueAt: '2026-12-18T10:00:00Z', keyword: 'ms 365 erp', url: 'https://novaand-demo.com/ms-365-erp' }, last: null }] });
     expect(wrap(<LookAfterPlanned rankProtectOn={false} />, { role: 'member', rank: data })).toBe('');
     expect(wrap(<LookAfterPlanned rankProtectOn />, { role: 'member', rank: data })).toContain('Refreshes Look after planned');
+  });
+});
+
+describe('fix-app4: D7 sure or likely, and an update that has ended', { timeout: 60_000 }, () => {
+  const fmt = (s: string) => s.slice(0, 10);
+  const NOW = Date.parse('2026-12-16T10:00:00Z');
+  const cause = (o: Partial<RankStateView['cause']>) => ({ publishedAt: '', updateStart: '', updateEnd: '', firstBadAt: '', ...o });
+  it('D7 sure (our checks read to the top 20): the pages are new to the results', () => {
+    expect(rankSeenText(view({ diagnosis: 'D7', diagnosisSure: 'sure', cause: cause({ depth: 20 }) }), fmt, NOW)).toBe('Pages from other websites that were not in the top 20 of our checks before the fall now rank above yours.');
+  });
+  it('D7 likely (only the top 10 was stored then): says what the checks could not see', () => {
+    const t = rankSeenText(view({ diagnosis: 'D7', diagnosisSure: 'likely', cause: cause({ depth: 10 }) }), fmt, NOW);
+    expect(t).toBe("Other websites' pages now rank above yours in our checks. They were not in the top 10 before the fall, but those checks did not read further down, so some of them may have been just below and moved up.");
+    expect(t).not.toMatch(BANNED);
+    const card = wrap(<RankDecisionCard view={view({ diagnosisSure: 'likely', suggested: null, cause: cause({ depth: 10 }) })} refreshCredits={42} />, { role: 'member' });
+    expect(card).toContain('those checks did not read further down');
+  });
+  it('D7 without a depth (a row from before): the plain observation', () => {
+    expect(rankSeenText(view({ diagnosis: 'D7', cause: cause({}) }), fmt, NOW)).toBe("Other websites' pages moved above yours in our checks.");
+  });
+  const ended = { title: 'December 2026 core update', start: '2026-11-20', end: '2026-12-10', status: 'ended' as const, untilActions: '2026-12-17', untilVerdicts: '2026-12-17' };
+  it('an update hold after the update ended: ended and settling, with the day we look again; never "rolling out"', () => {
+    const t = holdLineOf({ state: 'slipping', holdReason: 'update', update: ended }, fmt, NOW);
+    expect(t).toBe("Google's update ended on 2026-12-10. Rankings settle for a week or two after an update, so we wait before anything is done to the page and look again on 2026-12-17.");
+    expect(holdLineOf({ state: 'watch', holdReason: 'update', update: null, cause: cause({ updateEnd: '2026-11-30' }) }, fmt, NOW)).toBe("Google's update ended on 2026-11-30. Rankings settle for a week or two after an update, so we wait before we call it a fall.");
+    // no fresh read: the engine's stored D5 dates decide
+    expect(holdLineOf({ state: 'slipping', holdReason: 'update', cause: cause({ updateEnd: '2026-12-01' }) }, fmt, NOW)).not.toContain('rolling out');
+    expect(holdLineOf({ state: 'slipping', holdReason: 'update', update: { ...ended, status: 'rolling', end: '', untilActions: '', untilVerdicts: '' } }, fmt, NOW)).toContain('rolling out');
+    const card = wrap(<RankDecisionCard view={view({ holdReason: 'update', update: ended, suggested: null, refreshWait: { blocked: 'update', until: '' } })} refreshCredits={42} />, { role: 'member' });
+    expect(card).not.toContain('rolling out');
+    expect(card).toContain("Google's update ended on");
+    expect(card).not.toMatch(BANNED);
+  });
+  it('the refusal of a refresh that waits for an ended update says the same', () => {
+    const e = new ApiRequestError(409, 'x', {}, 'refresh_waits');
+    expect(rankDecisionErrorText(e, { refreshWait: { blocked: 'update', until: '' }, update: ended }, fmt)).toMatch(/^Google's update ended on 2026-12-10, and rankings are still settling after it/);
+  });
+  it('D5: a fresh read that no update holds any more is never "rolling out"', () => {
+    expect(rankSeenText(view({ diagnosis: 'D5', cause: cause({ updateStart: '2026-12-01' }), update: null }), fmt, NOW)).not.toContain('rolling out');
   });
 });
