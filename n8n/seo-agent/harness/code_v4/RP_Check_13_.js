@@ -1,3 +1,5 @@
+// F-TRK (review M3): rank protection is isolated: a failure here is one explicit "not read this week" item, never a failed run
+try {
 // ---- RST: rank protection's one rule (2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C2 / C5) ----
 // Inlined ONLY in the Rank Tracker, the Site Tracker and the Content Cadence through the block-comment marker __RANK_STATE__ (never in the main
 // workflow: ground rule G1). The app's copy (app/shared/src/rank-state.generated.js) is written from this file by rank_state_app.py.
@@ -659,8 +661,76 @@ const RM = (() => {
   const markCache = (row) => { const v = parse(row); if (!v) return row; return { ...row, value: JSON.stringify({ ...v, read_method: READ_METHOD }) }; };
   return { READ_METHOD, RESOLVE, of, same, NOTE, noteFor, cacheOk, markCache };
 })();
+// ---- RPC: the protected searches of ONE website (rank protection fix F-TRK, 2026-12-16, engine review M1 / M2 / L1 / L5) ----
+// The one rule both planners use, so the paid reader and the state reader can never disagree about which searches exist:
+//   * the Site Tracker's RP Plan (free Search Console figures by market -> the states, seo_keyword_state);
+//   * the Rank Tracker's RP Read Plan and its reservation (paid clean readings, seo_rank_readings), through RPT.candsOf.
+// Inlined through the RP_CAND marker (and in the Rank Tracker inside the RP_TRACKER marker, before RPT). Never in the main workflow (G1).
+// Pure: no node access, no clock, no network; n8n sandbox rules (no URL constructor, no Object.defineProperty / setPrototypeOf, no structuredClone).
+// The fit gate is PASSED IN (`gate: { ctx, rungs }`, the caller's own `FITR.ctx` / `FITR.rungs` calls), so every caller's own code calls the
+// gate (INVARIANTS rule 2, gate_lint.py) and this kit never needs FITR inlined beside it.
+// A search exists for rank protection when:
+//   * the website is not paused (seo_sites.status `paused`, the Rank Tracker's scope.paused): a paused website has none (M1);
+//   * a ladder rung: its ladder is not paused / archived / stopped by the client (seo_ladder_settings status, M1 / L5), its own status is
+//     not one of the four retired statuses (C1.1), its page is live (main page, published, or the page exists), it passes the fit gate on
+//     the way out (a live page is kept and only flagged) and it has its OWN market (location_code on the ladder row). No market = refused
+//     with the reason, never read in the website's market (C1.1, L1: the Rank Tracker never reads it either);
+//   * a watch keyword (seo_sites.keywords): it passes the fit gate (a competitor brand or a government portal is dropped, M2) and the
+//     website has a market.
+// One row per website x normalised keyword x market (the caller's stateKey).
+const RPC = (() => {
+  const S = (v) => (v == null ? '' : String(v)).trim();
+  const normD = (x) => S(x).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/[\/?#].*$/, '').replace(/:\d+$/, '');
+  const kwList = (v) => [...new Set((Array.isArray(v) ? v : S(v).split(/[\n,;]+/)).map(k => S(k).toLowerCase().replace(/\s+/g, ' ')).filter(Boolean))];
+  const RETIRED = ['set_aside', 'stopped', 'merged', 'archived'];   // C1.1: one list with UNTRACKED_RUNG_STATUSES (Site_Plan.js), Tracker_Plan.js, Tracker_Report.js
+  const LADDER_OFF = ['paused', 'archived', 'stopped'];          // seo_ladder_settings status: the client stopped the ladder (Tracker_Report.js ladderStateOf + stopped)
+  const liveRung = (r) => Number(r.rung) === 4 || S(r.status).toLowerCase() === 'published' || r.page_exists === true || r.page_exists === 'true';
+  const sitePaused = (row) => S((row || {}).status || 'active').toLowerCase() === 'paused';
+  const ladderOff = (settings, ladder_id) => { const r = (Array.isArray(settings) ? settings : []).find(x => x && !x.error && S(x.ladder_id) === S(ladder_id));
+    const st = S((r || {}).status).toLowerCase(); return LADDER_OFF.includes(st) ? st : ''; };
+  const OFF_WORDS = { paused: 'its ladder is paused', archived: 'its ladder is archived', stopped: 'its ladder is stopped' };
+  // o: { site_id, domain, site (seo_sites row or the Site Plan item: status, keywords, location_code, language_code), paused (scope),
+  //      ladders (rows of any site), settings (seo_ladder_settings rows; null = unread = none off), competitors (list or text),
+  //      gate: { ctx: (c) => FITR.ctx(c), rungs: (rows, ctx, opt) => FITR.rungs(rows, ctx, opt) }, stateKey: RST.stateKey, where }
+  // -> { site_id, domain, paused, cand: [{ keyword, location_code, language_code, ladder_id, rung, target_url, src, state_key }], skipped:
+  //      [{ keyword, ladder_id, reason }], set_aside: [names the gate dropped], ladders: the gated ladder rows kept, ladders_off: [{ ladder_id, status }] }
+  const site = (o) => {
+    const x = o || {}; const sid = S(x.site_id); const srow = x.site || {}; const dom = normD(x.domain || srow.domain);
+    const out = { site_id: sid, domain: dom, paused: false, cand: [], skipped: [], set_aside: [], ladders: [], ladders_off: [] };
+    if (x.paused === true || sitePaused(srow)) { out.paused = true; out.skipped.push({ keyword: '', ladder_id: '', reason: 'the website is paused, so none of its searches is read' }); return out; }
+    const gate = x.gate || {}; if (typeof gate.ctx !== 'function' || typeof gate.rungs !== 'function') throw new Error('RPC.site: the fit gate was not passed in');
+    const key = typeof x.stateKey === 'function' ? x.stateKey : ((s, k, l) => s + '|' + k + '|' + l);
+    const where = S(x.where) || 'rank protection';
+    const lrows = (Array.isArray(x.ladders) ? x.ladders : []).filter(l => l && !l.error && l.ladder_id && l.keyword && normD(l.domain) === dom);
+    const offSeen = new Set(); const lrowsOn = [];
+    for (const l of lrows) { const st = ladderOff(x.settings, l.ladder_id);
+      if (!st) { lrowsOn.push(l); continue; }
+      if (!offSeen.has(S(l.ladder_id))) { offSeen.add(S(l.ladder_id)); out.ladders_off.push({ ladder_id: S(l.ladder_id), status: st, head_keyword: S(l.head_keyword) }); } }
+    const watchKw = kwList(srow.keywords);
+    // every ladder head of the website is protected (a paused ladder's topic is still the website's own), the declared competitors are refused
+    const ctx = gate.ctx({ own_domain: dom, competitors: kwList(x.competitors).map(normD), heads: lrows.map(l => l.head_keyword), keywords: watchKw });
+    const g = gate.rungs(lrowsOn, ctx, { live: liveRung, where });
+    const w = gate.rungs(watchKw.map(k => ({ keyword: k, domain: dom, ladder_id: 'watch_' + sid })), ctx, { where });
+    out.ladders = g.keep || [];
+    out.set_aside = [...(g.set_aside || []), ...(w.set_aside || [])].filter(a => a && a.dropped).map(a => S(a.keyword));
+    for (const st of out.ladders_off) out.skipped.push({ keyword: S(st.head_keyword), ladder_id: st.ladder_id, reason: (OFF_WORDS[st.status] || 'its ladder is off') + ', so its pages are not read' });
+    const seen = new Set();
+    const add = (c, noMarket) => { if (!c.keyword) return; const loc = Number(c.location_code) || 0;
+      if (!(loc > 0)) { if (!out.skipped.some(s => s.keyword === c.keyword && s.ladder_id === c.ladder_id)) out.skipped.push({ keyword: c.keyword, ladder_id: c.ladder_id, reason: noMarket }); return; }
+      const k = key(sid, c.keyword, loc); if (seen.has(k)) return; seen.add(k); out.cand.push({ ...c, location_code: loc, state_key: k }); };
+    for (const r of out.ladders) { if (RETIRED.includes(S(r.status).toLowerCase()) || !liveRung(r)) continue;
+      add({ keyword: S(r.keyword).toLowerCase().replace(/\s+/g, ' '), location_code: Number(r.location_code) || 0, language_code: S(r.language_code) || 'en', ladder_id: S(r.ladder_id),
+        rung: Number(r.rung) || 0, target_url: S(r.target_url), src: 'ladder' },
+        'no market is stored on its ladder (location_code), so its position is not read in any market: re-plan the ladder with its country');
+    }
+    for (const r of (w.keep || [])) add({ keyword: S(r.keyword), location_code: Number(srow.location_code) || 0, language_code: S(srow.language_code) || 'en', ladder_id: '', rung: 0,
+      target_url: '', src: 'watch' }, 'no market is set for the website (location), so its own keywords are not read in a market');
+    return out;
+  };
+  return { RETIRED, LADDER_OFF, liveRung, sitePaused, ladderOff, site, kwList, normD };
+})();
 // ---- RPT: the Rank Tracker's part of rank protection (package E2, 2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C1.2 / C3) ----
-// Inlined ONLY in the Rank Tracker through the RP_TRACKER marker (which brings RM, _read_method.js, first), always after the RANK_STATE one
+// Inlined ONLY in the Rank Tracker through the RP_TRACKER marker (which brings RM, _read_method.js, and RPC, _rp_cand.js, first), always after the RANK_STATE one
 // (it uses RST's [stable] functions: mode, readCap, killed, mayPay, writes, holds, norm, stateKey, readingKey, urlKey, sameUrl, isHeld).
 // Never in the main workflow (G1).
 // Pure: no node access, no clock unless the caller passes `now`, no network; n8n sandbox rules (no URL constructor, no Object.defineProperty /
@@ -678,6 +748,9 @@ const RPT = (() => {
   // id, collected for free at the start of the next run's clean readings while it is younger than carry_days (DataForSEO keeps ~30 days). ----
   const CONFIG = { depth: 50, resolve_poisoned_results: RM.RESOLVE, priority: 1, price_per_read: 0.0033, gap_days: RST.CONFIG.read_gap_days, rounds: 20, first_wait_s: 120, round_wait_s: 60,
     carry_days: 25,
+    // L4 (review, 2026-12-16): one run buys at most this many clean readings over every website (an all-sites run of a large platform would
+    // otherwise post read_cap x websites tasks, hold that much of the day's budget and run toward the 3600 s limit); the rest waits a run
+    max_reads_per_run: 200,
     post_url: 'https://api.dataforseo.com/v3/serp/google/organic/task_post',
     get_url: 'https://api.dataforseo.com/v3/serp/google/organic/task_get/advanced/',
     // the kinds labelled in top10_json (social / forum / directory); what counts against a clean reading is RST.clean's own list (C5.4)
@@ -767,30 +840,45 @@ const RPT = (() => {
     const r = heldFor(x.held, x.site_id, nextW.keyword, x.loc, x.urls || []); if (!r) return nextW;
     return { ...waitRank({ rung: 0, main_page: '', action: nextW.action }, [{ keyword: S(nextW.keyword), url: S((x.urls || [])[0]), state: S(r.state), since: S(r.state_since) }]), keyword: S(nextW.keyword) }; };
 
-  // ---- C3.2: who is read. o: { protect, kill, ladders, sites, states, readings, history, scope, now } -> { items, skipped, sites } ----
-  const liveRung = (r) => Number(r.rung) === 4 || S(r.status).toLowerCase() === 'published' || r.page_exists === true || r.page_exists === 'true';
-  const kwList = (v) => [...new Set(S(v).split(/[\n,;]+/).map(k => k.trim().toLowerCase().replace(/\s+/g, ' ')).filter(Boolean))];
+  // ---- C3.2: who is read. The searches of each website come from RPC.site (_rp_cand.js), the ONE rule the Site Tracker's RP Plan uses too
+  // (review M2: the paid reader and the state reader agree on which searches exist; fit gate on rungs AND watch keywords; a paused website,
+  // a paused / archived / stopped ladder and a rung with no market of its own are never read, M1 / L1 / L5).
+  // candsOf(o): o = { protect, scope, sites (seo_sites rows), ladders, settings (seo_ladder_settings), monitors (seo_monitors), gate, where }
+  //   -> { [site_id]: RPC.site(...) } for every website of the run's scope that has a seo_rank_protect row
   const sitesOf = (protect, scope) => { const sc = scope || {}; const want = S(sc.site_id), wantD = normD(sc.domain);
     const ids = [...new Set((Array.isArray(protect) ? protect : []).filter(r => r && !r.error && /\|_site$/.test(S(r.key))).map(r => S(r.site_id) || S(r.key).replace(/\|_site$/, '')))];
     return ids.filter(id => sc.all_sites || (!want && !wantD) || id === want || id === siteIdOf(wantD)); };
+  const monOf = (monitors, sid, dom) => (Array.isArray(monitors) ? monitors : []).find(m => m && !m.error && (S(m.site_id) === sid || (dom && normD(m.domain) === dom))) || {};
+  const candsOf = (o) => { const x = o || {}; const sc = x.scope || {}; const out = {};
+    for (const sid of sitesOf(x.protect, sc)) {
+      const prow = (Array.isArray(x.protect) ? x.protect : []).find(r => r && S(r.key) === RST.siteKey(sid)) || {};
+      const srow = (Array.isArray(x.sites) ? x.sites : []).find(r => r && !r.error && (S(r.site_id) === sid || siteIdOf(r.domain) === sid)) || {};
+      const dom = normD(prow.domain || srow.domain || '');
+      const paused = !!(sc.paused && (S(sc.site_id) === sid || (normD(sc.domain) && siteIdOf(sc.domain) === sid)));
+      out[sid] = RPC.site({ site_id: sid, domain: dom, site: srow, paused, ladders: x.ladders, settings: x.settings, competitors: monOf(x.monitors, sid, dom).competitors,
+        gate: x.gate, stateKey: RST.stateKey, where: x.where }); }
+    return out; };
+  // plan(o): o = { protect, kill, cands (candsOf), states, readings, history, scope, now } -> { items, skipped, sites, killed, deferred }.
+  // One reading per search per gap_days; a task we paid for that the queue has not returned yet (`not_ready`, carried while younger than
+  // carry_days) or whose post answer was lost (`post_unknown`: DataForSEO may have created and billed it, review M4) blocks too, so a search is
+  // never bought twice. Per website at most read_cap; per run at most CONFIG.max_reads_per_run over all websites (review L4), the website read
+  // longest ago first, the rest waits for the next run (it stays due).
   const plan = (o) => {
-    const x = o || {}; const nowMs = Date.parse(S(x.now)) || 0; const kill = RST.killed(x.kill);
-    const items = [], skipped = [], sites = [];
-    for (const sid of sitesOf(x.protect, x.scope)) {
+    const x = o || {}; const nowMs = Date.parse(S(x.now)) || 0; const kill = RST.killed(x.kill); const cands = x.cands || {};
+    const items = [], skipped = [], sites = [], deferred = [];
+    const lastRead = (sid) => (x.readings || []).filter(r => r && S(r.site_id) === sid && S(r.src || 'queue') === 'queue' && !S(r.failed)).map(r => S(r.checked_at)).sort().pop() || '';
+    const order = sitesOf(x.protect, x.scope).map(sid => ({ sid, last: lastRead(sid) })).sort((a, b) => a.last.localeCompare(b.last) || a.sid.localeCompare(b.sid)).map(z => z.sid);
+    let room = Math.max(0, Number(CONFIG.max_reads_per_run) || 0);
+    for (const sid of order) {
       const m = RST.mode(x.protect, sid);
       if (!RST.mayPay(m, kill)) { skipped.push({ site_id: sid, mode: m, reason: kill ? 'rank protection is switched off for every site (kill switch, or it could not be read)' : 'rank protection is off for this site' }); continue; }
-      const prow = (x.protect || []).find(r => r && S(r.key) === RST.siteKey(sid)) || {};
-      const srow = (x.sites || []).find(r => r && (S(r.site_id) === sid || siteIdOf(r.domain) === sid)) || {};
-      const dom = normD(prow.domain || srow.domain || ''); const cap = RST.readCap(x.protect, sid);
-      const seen = new Set(); const cand = [];
-      const add = (c) => { const k = RST.stateKey(sid, c.keyword, c.location_code); if (!c.keyword || !(Number(c.location_code) > 0) || seen.has(k)) return; seen.add(k); cand.push({ ...c, state_key: k }); };
-      for (const r of (x.ladders || [])) { if (!r || siteIdOf(r.domain) !== sid || RETIRED.includes(S(r.status).toLowerCase()) || !liveRung(r)) continue;
-        add({ keyword: S(r.keyword), location_code: Number(r.location_code) || 0, language_code: S(r.language_code) || 'en', ladder_id: S(r.ladder_id), rung: Number(r.rung) || 0, target_url: S(r.target_url), src: 'ladder' }); }
-      for (const k of kwList(srow.keywords)) add({ keyword: k, location_code: Number(srow.location_code) || 0, language_code: S(srow.language_code) || 'en', ladder_id: '', rung: 0, target_url: '', src: 'watch' });
-      // one per search per read_gap_days (RST.readDue, C3.2); a task we paid for that the queue has not returned yet (`not_ready`, still carried:
-      // younger than carry_days) blocks too, so a search is never bought twice while its first task may still come back
+      const c0 = cands[sid];
+      if (!c0) { skipped.push({ site_id: sid, mode: m, reason: 'its protected searches were not listed in this run' }); continue; }
+      if (c0.paused) { skipped.push({ site_id: sid, mode: m, reason: 'the website is paused, so no clean reading is bought for it' }); continue; }
+      const dom = S(c0.domain); const cap = RST.readCap(x.protect, sid); const cand = c0.cand || [];
       const ofKey = (k) => (x.readings || []).filter(r => r && S(r.site_id) === sid && RST.stateKey(sid, r.keyword, r.location_code) === k);
-      const paidLate = (k) => ofKey(k).some(r => /^not_ready/.test(S(r.failed)) && nowMs - (Date.parse(S(r.checked_at)) || 0) < CONFIG.carry_days * 864e5);
+      const paidLate = (k) => ofKey(k).some(r => { const age = nowMs - (Date.parse(S(r.checked_at)) || 0);
+        return (/^not_ready/.test(S(r.failed)) && age < CONFIG.carry_days * 864e5) || (/^post_unknown/.test(S(r.failed)) && age < CONFIG.gap_days * 864e5); });
       const due = cand.filter(c => RST.readDue(ofKey(c.state_key), S(x.now)) && !paidLate(c.state_key));
       const st = new Map((x.states || []).filter(r => r && S(r.site_id) === sid).map(r => [S(r.key), r]));
       const best = (c) => { const ps = [...(x.readings || []).filter(r => r && S(r.site_id) === sid && !S(r.failed) && RST.stateKey(sid, r.keyword, r.location_code) === c.state_key).map(r => N(r.site_position)),
@@ -798,30 +886,48 @@ const RPT = (() => {
         return ps.length ? Math.min(...ps) : 999; };
       const earned = (c) => { const s = st.get(c.state_key); return !!s && (s.earned === true || S(s.earned) === 'true'); };
       due.sort((a, b) => (earned(b) ? 1 : 0) - (earned(a) ? 1 : 0) || best(a) - best(b) || a.keyword.localeCompare(b.keyword));
-      const take = due.slice(0, cap);
-      sites.push({ site_id: sid, domain: dom, mode: m, read_cap: cap, candidates: cand.length, recent: cand.length - due.length, read: take.length, over_cap: Math.max(0, due.length - take.length) });
+      const want = due.slice(0, cap); const take = want.slice(0, room); room -= take.length;
+      if (want.length > take.length) deferred.push({ site_id: sid, searches: want.length - take.length, reason: 'the run reads at most ' + CONFIG.max_reads_per_run + ' searches over every website; these wait for the next run' });
+      sites.push({ site_id: sid, domain: dom, mode: m, read_cap: cap, candidates: cand.length, recent: cand.length - due.length, read: take.length, over_cap: Math.max(0, due.length - want.length),
+        over_run_cap: want.length - take.length, skipped: (c0.skipped || []).length, set_aside: (c0.set_aside || []).length });
       for (const c of take) items.push({ rp: true, site_id: sid, domain: dom, ladder_id: c.ladder_id, rung: c.rung, keyword: c.keyword, location_code: c.location_code,
         language_code: c.language_code, target_url: c.target_url, src: c.src, state_key: c.state_key,
         body: [{ keyword: c.keyword, location_code: c.location_code, language_code: c.language_code, device: 'desktop', os: 'windows', depth: CONFIG.depth,
           priority: CONFIG.priority, resolve_poisoned_results: CONFIG.resolve_poisoned_results, tag: 'rp:' + sid }] });
     }
-    return { items, skipped, sites, killed: kill };
+    return { items, skipped, sites, killed: kill, deferred };
   };
-  // C3.1: what the reservation adds: read_cap x the price per read, for every site in the run's scope that may pay
-  const reserve = (protect, kill, scope) => { const k = RST.killed(kill); let reads = 0, n = 0;
-    for (const sid of sitesOf(protect, scope)) { if (!RST.mayPay(RST.mode(protect, sid), k)) continue; reads += RST.readCap(protect, sid); n++; }
-    return { sites: n, reads, usd: +(reads * CONFIG.price_per_read).toFixed(4) }; };
+  // C3.1: what the reservation holds: the clean readings this run COULD buy - the same plan with nothing read yet (an upper bound: a reading
+  // stored since only lowers it), so a paused website, an off ladder or a website with nothing to read reserves nothing, and the per-run cap
+  // applies to the money too. o: plan's input without readings.
+  const reserve = (o) => { const p = plan({ ...(o || {}), readings: [], states: [], history: [] });
+    return { sites: p.sites.filter(s => s.read > 0).length, reads: p.items.length, usd: +(p.items.length * CONFIG.price_per_read).toFixed(4) }; };
+  // M4 (review, 2026-12-16): what a task_post answer says about the task. `created`: an id with 20100 / 20000. `refused`: DataForSEO refused
+  // it before creating a task (a 4xxxx status on the envelope or the task): no task, no charge, it may be sent again. Anything else (no answer,
+  // a transport error, no status, a 5xxxx) is `unknown`: the task may exist and be billed, so it is never posted again in this run and the
+  // search is recorded `post_unknown` (it blocks a re-buy for gap_days).
+  const postOutcome = (a) => { let t = {}, env = {}; try { env = (a && typeof a === 'object') ? a : {}; t = task0(env); } catch (e) { return { kind: 'unknown', why: 'the answer could not be read' }; }
+    const code = Number(t.status_code), ecode = Number(env.status_code), id = S(t.id);
+    if (id && (code === 20100 || code === 20000)) return { kind: 'created', id };
+    const said = S(t.status_message || env.status_message || (env.error && (env.error.message || env.error)) || '');
+    if ((code >= 40000 && code < 50000) || (!code && ecode >= 40000 && ecode < 50000)) return { kind: 'refused', why: said || ('error ' + (code || ecode)), code: code || ecode };
+    return { kind: 'unknown', why: said || (env.error ? 'the request failed' : 'no answer'), code: code || ecode || 0 }; };
+  const postRetryable = (f) => { const c = Number((f || {}).code); return c >= 40000 && c < 50000; };
 
   // ---- the queue rounds (copy of KIW.collectRound, build_ki.py QUEUE): ready / still queued / failed ----
   const QUEUED = [40601, 40602];
   const task0 = (a) => (((a || {}).tasks || [])[0]) || {};
+  // M3 (review, 2026-12-16): an answer that cannot be read (a malformed shape) is never a throw that takes the run with it: it stays pending
+  // (asked again next round; after the last round a not_ready row with its task id, collected for free next run), and the others go on.
   const collectRound = (inputs, answers) => { const ready = [], pending = [], failed = [];
-    (inputs || []).forEach((q, i) => { if (!q || !q.task_id) return; const a = (answers || [])[i];
-      if (!a || a.error) { pending.push(q); return; }
-      const t = task0(a); const code = Number(t.status_code);
-      if (code === 20000 && (t.result || [])[0]) { ready.push({ task_id: q.task_id, answer: a }); return; }
-      if (QUEUED.includes(code) || !code) { pending.push(q); return; }
-      failed.push({ task_id: q.task_id, why: S(t.status_message || 'the task failed') }); });
+    (inputs || []).forEach((q, i) => { if (!q || !q.task_id) return;
+      try { const a = (answers || [])[i];
+        if (!a || a.error) { pending.push(q); return; }
+        const t = task0(a); const code = Number(t.status_code);
+        if (code === 20000 && (t.result || [])[0]) { ready.push({ task_id: q.task_id, answer: a }); return; }
+        if (QUEUED.includes(code) || !code) { pending.push(q); return; }
+        failed.push({ task_id: q.task_id, why: S(t.status_message || 'the task failed') });
+      } catch (e) { pending.push({ ...q, unreadable: S((e && e.message) || e).slice(0, 120) }); } });
     return { ready, pending, failed }; };
 
   // ---- C3.4 / C5.4: one reading from one ready answer ----
@@ -866,7 +972,7 @@ const RPT = (() => {
   const qOfRow = (r) => ({ site_id: S(r.site_id), domain: S(r.domain), ladder_id: S(r.ladder_id), keyword: S(r.keyword), location_code: Number(r.location_code), target_url: S(r.target_url) });
 
   return { CONFIG, RETIRED, taskIdOf, carryPlan, qOfRow, normD, siteIdOf, hostOf, kindOf, fallLine, pastLine, confirmedDrops, heldIndex, heldFor, holdNext, holdNextW, STATE_WORDS,
-    plan, reserve, sitesOf, collectRound, task0, reading, failedRow, cleanOf, clean, isoOf };
+    plan, reserve, candsOf, sitesOf, collectRound, task0, reading, failedRow, cleanOf, clean, isoOf, postOutcome, postRetryable };
 })();
 // RP Check (13) (C3.1, copy of the KI queue rounds): what the free task_get answered this round. The ready pages are read by RP Read
 // Parse from this round's Get node; the ones still queued go round again (RPT.CONFIG.round_wait_s later), up to 20 rounds; after the last round a
@@ -876,3 +982,7 @@ const R0 = 13;
 const r = RPT.collectRound(all('RP Wait (' + R0 + ')'), all('RP Get (' + R0 + ')'));
 const next = r.pending.map(q => ({ ...q, round: R0 + 1 }));
 return next.length ? next.map(j => ({ json: j })) : [{ json: { skip: true, reason: 'every queued reading was collected (round ' + R0 + '): ' + r.ready.length + ' ready, ' + r.failed.length + ' failed' } }];
+} catch (__rpErr) {
+  const __m = String((__rpErr && (__rpErr.message || __rpErr)) || 'unknown error').slice(0, 300);
+  return [{ json: { skip: true, rp_error: __m, rp_node: "RP Check (13)", reason: 'rank protection was not read this week: ' + "RP Check (13)" + ' failed (' + __m + ')' } }];
+}

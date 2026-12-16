@@ -167,7 +167,7 @@ const airKill = AIRF.killed(airCacheRows);
 //     decision of the client in that fall's episode (seo_rank_decisions; snooze / remind is no decision) waits, new rungs included. One choke
 //     point: pageHeld (picks, the level-3 AI page) and the reserved AI ranking slot. Exempt: an item the client approved for this cycle (a
 //     held item may be approved). The keyword states could not be read: no existing page is rewritten on its own that week.
-//   * shadow: the same rule marks `rp_would_block` on the item and in `rank_protect.would_block`, and holds nothing.
+//   * shadow: the same rule marks `rp_would_block` on the item (C8.4: that mark only, no rank_protect block), and holds nothing.
 //   * off: exactly today's plan. The kill switch (seo_cache `rp:kill`, unread = killed) never lifts a hold (G5): it only says so.
 const rawRowsOf = (name) => { try { return $(name).all().map(i => (i && i.json) || {}); } catch (e) { return null; } };
 const rpSwitchRows = rawRowsOf('Load Rank Protect (Cadence)');
@@ -929,10 +929,10 @@ for (const s of list) {
     ...(airOn ? { air: { mode: 'on', reserve: airReserve, reserved: airPick ? { keyword: airPick.keyword, source: airPick.source, target_id: airPick.target_id || '' } : null,
       next: airQueue[0] ? { keyword: airQueue[0].keyword, source: airQueue[0].source, target_id: airQueue[0].target_id || '', why: airQueue[0].why } : null, queued: airQueue.length,
       honoured: air_honoured, protected: air_protected, held: air_held, protect_urls: airProtect.size } } : {}),
-    // RANK PROTECTION (on / shadow only; an off website's output carries no such key): what the hold stopped, or would have stopped
+    // RANK PROTECTION (on only; an off or shadow website's output carries no such key): what the hold stopped
     ...(rpOn ? { rank_protect: { mode: 'on', killed: rpKilled, unread: rpStateUnread, held: rank_held.slice(0, 20),
       ladders_held: [...rpFell.values()].map(r => ({ ladder_id: String(r.ladder_id), keyword: String(r.keyword || ''), state: String(r.state || ''), episode: String(r.episode || '') })) } }
-      : rpMode === 'shadow' ? { rank_protect: { mode: 'shadow', killed: rpKilled, unread: rpStateUnread, would_block: rp_would.slice(0, 20) } } : {}) };
+      : {}) };   // F-TRK (2026-12-16, review L2, C8.4): shadow adds only the rp_would_block mark on its items, no rank_protect block
   const ridOf = (i) => 'cad_' + week.replace(/-/g, '') + '_' + s.site_id.replace(/^site_/, '') + '_' + i;
   // ---- preview: ONE item per site, what the cycle would write — nothing is started, logged or marked ----
   if (preview) {

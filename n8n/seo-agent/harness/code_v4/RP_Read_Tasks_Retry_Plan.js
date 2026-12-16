@@ -1,3 +1,5 @@
+// F-TRK (review M3): rank protection is isolated: a failure here is one explicit "not read this week" item, never a failed run
+try {
 // ---- the in-200 retry gate, for every provider that answers "failed" with HTTP 200 (R18 / R19, 2026-10-14, FIX_PLAN §3.12) ----
 // n8n's `retryOnFail` only fires when a node FAILS. DataForSEO answers a dead task with HTTP 200 and `status_code` 40101
 // ("Internal SE Server Error."), Google's URL Inspection answers HTTP 200 with an `error` object ("Internal error
@@ -178,11 +180,16 @@ if (!live.length || !answers.length) return [{ json: { skip: true, is_retry: fal
 // nothing is sent again and the evidence stays what the first attempt made it (INVARIANTS rule 3's honest half).
 if (live.length !== answers.length) return [{ json: { skip: true, is_retry: false, unpaired: true,
   reason: 'the ' + live.length + ' request(s) and the ' + answers.length + ' answer(s) could not be paired, so nothing was sent again' } }];
+// F-TRK M4: only a refusal before the task exists (a 4xxxx) is re-sent, never an unknown answer (code 0, a 5xxxx)
 const p = RT.plan(live, answers, { max: 24,
   // this call CREATES a paid task (on_page/task_post), so a second attempt is a second crawl: only an envelope or
   // task error is ever re-sent, never a task that answered 20000 with an empty result (that one did the work and was billed).
-  only: (q, f) => !f.code || f.code >= 40000 });
+  only: (q, f) => f.code >= 40000 && f.code < 50000 });
 if (!p.items.length) return [{ json: { skip: true, is_retry: false, failed: p.failed, reasons: p.reasons,
   reason: p.failed ? 'nothing can be gained by asking again: ' + (p.permanent[0] || p.reasons[0] || 'the provider refused') : 'every request answered' } }];
 p.items[0].retry_total = p.items.length; p.items[0].failed_total = p.failed;
 return p.items.map(j => ({ json: j }));
+} catch (__rpErr) {
+  const __m = String((__rpErr && (__rpErr.message || __rpErr)) || 'unknown error').slice(0, 300);
+  return [{ json: { skip: true, rp_error: __m, rp_node: "RP Read Tasks Retry Plan", reason: 'rank protection was not read this week: ' + "RP Read Tasks Retry Plan" + ' failed (' + __m + ')' } }];
+}

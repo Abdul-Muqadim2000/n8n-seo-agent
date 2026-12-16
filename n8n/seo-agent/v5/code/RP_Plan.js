@@ -1,5 +1,6 @@
 /*__RANK_STATE__*/
 /*__FIT_GATE__*/
+/*__RP_CAND__*/
 // RP Plan (rank protection, 2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C4 / C6.1, package E3): the head of the Site Tracker's fenced
 // rank protection chain (between the query rows and Trend Rows, so it runs on every path and before Brief Input). Per site of this run whose rank
 // protection is shadow or on (RST.writes; off = nothing, so the chain passes through and writes nothing): the protected searches (the live rungs of
@@ -8,6 +9,10 @@
 // kw_* requests are never touched: these are separate requests, parsed only by RP State.
 // Kill (seo_cache rp:kill; unread = killed, RST.killed): no Search Console request and no state row is written for any site (holds stay as stored,
 // G5); the site is still listed so the callback of an RP-on site can say nothing changed.
+// F-TRK (2026-12-16, review M1 / M2 / L1 / L5): the protected searches are RPC.site's (_rp_cand.js), the ONE rule the Rank Tracker's RP Read Plan
+// uses too, so both planners agree on which searches exist: a paused website and a paused / archived / stopped ladder (seo_ladder_settings) have
+// none, a rung with no market of its own is refused with the reason (never read in the website's market), stored rungs and own keywords pass
+// the fit gate (called here: INVARIANTS rule 2).
 // One item per RP site (the filtered loads after this node run once per item: seo_rank_readings 120 days and seo_rank_decisions, each by site_id;
 // seo_keyword_state is read once at the head of the run, Load Keyword State (Site), and is written only by this chain); none -> { skip: true }.
 const CONFIG = { rp_gsc_max: 25, max_searches: 100, history_days: 120 };
@@ -22,30 +27,22 @@ const protect = all('Load Rank Protect (Site)');     // null = the switch could 
 const killed = RST.killed(all('Load RP Kill (Site)'));
 const ladders0 = (all('Load Ladders') || []).filter(r => r.ladder_id && r.keyword && !r.error);
 const mons = (all('Load Monitors (Site)') || []).filter(r => !r.error);
+const siteRows = (all('Load Sites') || []).filter(r => r && r.domain && !r.error);
+const settings = all('Load Ladder Settings (Site)');   // null = unread: no ladder is taken as off
 const states0 = (all('Load Keyword State (Site)') || []).filter(r => r.key && !r.error);
 const hist = (all('Load Rank History') || []).filter(r => r.keyword && r.checked_at && !r.error);
 const now = new Date().toISOString(); const nowMs = Date.parse(now);
-const RETIRED = ['set_aside', 'stopped', 'merged', 'archived'];   // one list with Site_Plan.js UNTRACKED and the Rank Tracker (C1.1)
-const liveRung = (r) => Number(r.rung) === 4 || S(r.status).toLowerCase() === 'published' || r.page_exists === true || r.page_exists === 'true';
 const API = 'https://www.googleapis.com/webmasters/v3/sites/';
 const out = []; const off = [];
 for (const p of plans) {
   const sid = S(p.site_id); const dom = normD(p.domain); const mode = RST.mode(protect, sid);
   if (!RST.writes(mode)) { off.push(sid); continue; }
   const mon = mons.find(m => S(m.site_id) === sid || normD(m.domain) === dom) || {};
-  const lrows = ladders0.filter(l => normD(l.domain) === dom);
-  const fitCtx = FITR.ctx({ own_domain: dom, competitors: kwList(mon.competitors).map(normD), heads: lrows.map(l => l.head_keyword), keywords: kwList(p.keywords) });
-  // INVARIANTS rule 2: the stored rungs pass the gate on the way out; a live page is kept and only flagged (a protected page is never dropped here)
-  const gate = FITR.rungs(lrows, fitCtx, { live: liveRung, where: 'rank protection (weekly site tracking)' });
-  const watch = FITR.rungs(kwList(p.keywords).map(k => ({ keyword: k, domain: dom, ladder_id: 'watch_' + sid })), fitCtx, { where: 'rank protection (weekly site tracking)' });
-  const cand = []; const seen = new Set();
-  // a search with no market (no location_code on the ladder row nor on the site) cannot be read in a market: skipped with a plain reason, never guessed
-  const skipped = [];
-  const add = (c) => { const loc = Number(c.location_code) || 0; if (!c.keyword) return;
-    if (!(loc > 0)) { if (!skipped.some(x => x.keyword === c.keyword)) skipped.push({ keyword: c.keyword, reason: 'no market is set for this search (the ladder and the website have no location), so its position cannot be read in a market' }); return; } const k = RST.stateKey(sid, c.keyword, loc); if (seen.has(k)) return; seen.add(k); cand.push({ ...c, location_code: loc, state_key: k }); };
-  for (const r of gate.keep) { if (RETIRED.includes(S(r.status).toLowerCase()) || !liveRung(r)) continue;
-    add({ keyword: S(r.keyword).toLowerCase(), location_code: Number(r.location_code) || Number(p.location_code) || 0, ladder_id: S(r.ladder_id), rung: Number(r.rung) || 0, target_url: S(r.target_url), src: 'ladder' }); }
-  for (const r of watch.keep) add({ keyword: S(r.keyword), location_code: Number(p.location_code) || 0, ladder_id: '', rung: 0, target_url: '', src: 'watch' });
+  const srow = siteRows.find(r => S(r.site_id) === sid || normD(r.domain) === dom) || {};
+  const rc = RPC.site({ site_id: sid, domain: dom, site: { ...p, status: srow.status || p.status || 'active' }, ladders: ladders0, settings, competitors: mon.competitors,
+    gate: { ctx: (c) => FITR.ctx(c), rungs: (rows, ctx, opt) => FITR.rungs(rows, ctx, opt) }, stateKey: RST.stateKey, where: 'rank protection (weekly site tracking)' });
+  const cand = rc.cand.map(c => ({ keyword: c.keyword, location_code: c.location_code, ladder_id: c.ladder_id, rung: c.rung, target_url: c.target_url, src: c.src, state_key: c.state_key }));
+  const skipped = rc.skipped;
   const st = new Map(states0.filter(r => S(r.site_id) === sid).map(r => [S(r.key), r]));
   const earned = (c) => { const r = st.get(c.state_key); return !!r && (r.earned === true || S(r.earned) === 'true'); };
   const best = (c) => { const r = st.get(c.state_key) || {};
@@ -73,7 +70,7 @@ for (const p of plans) {
   }
   out.push({ rp: true, site_id: sid, domain: dom, country: S(p.country), location_code: Number(p.location_code) || 0, mode, killed, visible: RST.clientVisible(mode),
     gsc_connected: !!prop.gsc_connected, range, searches, requests, candidates: cand.length, over_cap: Math.max(0, cand.length - CONFIG.max_searches),
-    no_gsc: searches.filter(c => !c.gsc).length, skipped, ladders: gate.keep, set_aside: gate.set_aside.concat(watch.set_aside).filter(x => x.dropped).map(x => x.keyword) });
+    no_gsc: searches.filter(c => !c.gsc).length, skipped, ladders: rc.ladders, set_aside: rc.set_aside, paused: rc.paused, ladders_off: rc.ladders_off });
 }
 if (!out.length) return [{ json: { skip: true, reason: plans.length ? 'no website of this run has rank protection in shadow or on' : 'no website in this run', off } }];
 return out.map(j => ({ json: j }));

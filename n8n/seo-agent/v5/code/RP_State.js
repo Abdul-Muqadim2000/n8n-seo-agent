@@ -49,7 +49,9 @@ const staleOf = (siteRows) => { if (siteRows == null) return '';
   const lag = Math.round((Date.parse(end) - Date.parse(last)) / 864e5);
   return lag > STALE_DAYS ? 'Search Console\'s latest day for this website in this market is ' + last + ', ' + lag + ' days before ' + end + ': not read this week' : ''; };
 const out = [];
-for (const p of plans) {
+// F-TRK (2026-12-16, review M3): one website's failure is that website's "not read this week" item (rp_error, no rows, no state written),
+// never the other websites' states and never the site report (the whole node is isolated too, rp_guard.py).
+for (const p of plans) { try {
   const sid = S(p.site_id), dom = normD(p.domain), mode = RST.modeOf(p.mode);
   const prevSite = prevAll.filter(r => S(r.site_id) === sid);
   const heldOf = (rows) => rows.filter(r => RST.isHeld(r.state)).map(r => ({ keyword: S(r.keyword), location_code: Number(r.location_code) || 0, state: S(r.state),
@@ -95,5 +97,7 @@ for (const p of plans) {
     open_decisions: r.rows.filter(x => Number(x.tier) >= 2).length, incident: S(r.incident), held: heldOf(r.rows),
     d0: r.rows.filter(x => S(x.diagnosis) === 'D0' || S(x.hold_reason) === 'our_check_disagrees').map(x => ({ keyword: x.keyword, location_code: x.location_code, g_position: x.g_position, site_position: x.site_position })),
     unmeasured, stale: staleN, skipped: p.skipped || [], freeze: freeze.frozen || freeze.verdicts_held ? S(freeze.reason) : '' } });
-}
+} catch (e) { const __m = S((e && e.message) || e).slice(0, 300);
+  out.push({ json: { rp_failed: true, site_id: S(p.site_id), domain: normD(p.domain), rows: [], rp_error: __m, rp_node: 'RP State',
+    reason: 'rank protection was not read this week for ' + normD(p.domain) + ': RP State failed (' + __m + ')' } }); } }
 return out;

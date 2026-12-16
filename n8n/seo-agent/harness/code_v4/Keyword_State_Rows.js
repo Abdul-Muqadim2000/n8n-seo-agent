@@ -1,3 +1,5 @@
+// F-TRK (review M3): rank protection is isolated: a failure here is one explicit "not read this week" item, never a failed run
+try {
 // Keyword State Rows (rank protection, CONTRACTS.md C6.1): the rows RP State says CHANGED, with exactly the columns of seo_keyword_state (the upsert
 // auto-maps every input field) and each value in its column's type: a number column never gets '' (an unchanged row the kit kept carries '' for
 // an empty number) and a boolean column gets true / false. Shadow and on both write; off and killed sites have no rows.
@@ -12,3 +14,7 @@ for (const s of $('RP State').all().map(i => i.json)) {
     rows.push({ json: o }); }
 }
 return rows.length ? rows : [{ json: { skip: true, reason: 'no rank protection state changed this run' } }];
+} catch (__rpErr) {
+  const __m = String((__rpErr && (__rpErr.message || __rpErr)) || 'unknown error').slice(0, 300);
+  return [{ json: { skip: true, rp_error: __m, rp_node: "Keyword State Rows", reason: 'rank protection was not read this week: ' + "Keyword State Rows" + ' failed (' + __m + ')' } }];
+}

@@ -1,3 +1,5 @@
+// F-TRK (review M3): rank protection is isolated: a failure here is one explicit "not read this week" item, never a failed run
+try {
 // ---- the ops alert and its channels (D25b, 2026-10-12, system review FIX_PLAN.md) ----
 // The Error Handler had a single channel: *Email Ops*. On 2026-10-10 and again on 2026-10-12 it failed with a connection error (the Console
 // Alerts watcher triggers the handler), so a failed run told nobody. Now every alert is **recorded first** in the Data Table
@@ -97,3 +99,7 @@ return [{ json: {
     alerts: pending.map(r => ({ key: S(r.alert_key), site: S(r.node), message: S(r.message), severity: S(r.severity), seen_count: Number(r.count) || 1, at: S(r.last_seen_at), source: 'seo-agent-rank-protection' })) },
   note: pending.length ? (webhook_url ? 'posting the rank protection measurement alert to the alert webhook' : 'no alert webhook is configured (SEO_ALERT_WEBHOOK_URL): the alert is on record in seo_ops_alerts') : 'nothing to send',
 } }];
+} catch (__rpErr) {
+  const __m = String((__rpErr && (__rpErr.message || __rpErr)) || 'unknown error').slice(0, 300);
+  return [{ json: { skip: true, rp_error: __m, rp_node: "RP Ops Channels", reason: 'rank protection was not read this week: ' + "RP Ops Channels" + ' failed (' + __m + ')' } }];
+}

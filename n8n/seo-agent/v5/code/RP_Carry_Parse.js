@@ -20,8 +20,9 @@ carried.forEach((p, i) => { const row = byKey.get(String(p.key)); if (!row) retu
   const r = RPT.collectRound([{ task_id: p.task_id }], [answers[i]]);
   const q = RPT.qOfRow(row);
   if (r.ready.length) { const at = String(row.checked_at);
-    const x = RPT.reading(q, SU.fixAnswer(r.ready[0].answer), { fixItems: SU.fixItems, isRedirect: SU.isRedirect, now, at, lastClean: cleanBefore(q, at) });
-    rows.push({ ...x, key: String(row.key) }); return; }
+    // F-TRK (review M3): an answer that cannot be read stays carried (nothing written: collected again next run, for free), never a failed run
+    let x = null; try { x = RPT.reading(q, SU.fixAnswer(r.ready[0].answer), { fixItems: SU.fixItems, isRedirect: SU.isRedirect, now, at, lastClean: cleanBefore(q, at) }); } catch (e) { x = null; }
+    if (x) rows.push({ ...x, key: String(row.key) }); return; }
   if (r.failed.length) rows.push({ ...RPT.failedRow(q, 'failed: ' + r.failed[0].why + ' (carried task ' + p.task_id + ')', String(row.checked_at)), key: String(row.key) }); });
 for (const k of ((plan[0] || {}).expired || [])) { const row = byKey.get(String(k)); if (!row) continue;
   rows.push({ ...RPT.failedRow(RPT.qOfRow(row), 'expired: the queue had not returned task ' + RPT.taskIdOf(row.failed) + ' within ' + RPT.CONFIG.carry_days + ' days', String(row.checked_at)), key: String(row.key) }); }

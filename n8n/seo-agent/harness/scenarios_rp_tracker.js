@@ -14,7 +14,14 @@
 //          the row has exactly READINGS_COLS; a task never ready is a failed row with no position
 //   RPT-8  wiring: rounds 1..5, no results-page cache node in the chain, no node retry on the paid node, free task_get with retry, the
 //          measured list names the paid answers, Ensure + upsert columns are READINGS_COLS, every RP path ends in the settle
-//   RPT-9  the reservation adds read_cap x the price per read for RP sites that may pay, nothing for off / killed sites
+//   RPT-8  (F-TRK M3, 2026-12-16) the chain hangs behind the first settle: the report, the callback and the settle never wait for it;
+//          every RP Code node isolated, every RP IF reads skip / error, RP Outcome + its own settle; M4 retry rule; every Code node parses
+//   RPT-9  the reservation = the clean readings the run could buy (RPC searches, read cap, run cap) x the price; nothing for off / killed /
+//          paused websites or off ladders (F-TRK M1, L4, L5)
+//   RPT-12 (F-TRK) M1 paused website / scope / off ladders never read; M2 own keywords through the fit gate, one RPC kit with the Site
+//          Tracker; L1 no-market rung refused with its reason; L4 one cap a run
+//   RPT-13 (F-TRK) M4 postOutcome + retry only a 4xxxx refusal + post_unknown blocks a re-buy; M3 malformed answers are rows, a failing node
+//          is one ops alert; failure injection: the off site's report, callback and first settle byte for byte
 // GOLDEN: `RP_GOLDEN=1` prints the base build's report + callback digests instead of checking (run once on the code before E2; the
 // result is harness/fixtures/rp_tracker_golden.json).
 const fs = require('fs');
@@ -57,7 +64,7 @@ module.exports = async (ctx) => {
   // every current reading is taken the new way ('pr1', as Parse Positions now stamps it); the stored rows with no method are read as 'pr1'
   // too (harness.js rmSteady), so base / drop are one method throughout and must match the base build byte for byte
   const ppOf = (variant) => FX['Parse Positions'].map(r => ({ ...r, read_method: 'pr1', ...(PP[variant] && r.keyword === 'peppol uae' ? { position: PP[variant], url: PEP_URL } : {}) }));
-  const report = async (variant, rp) => frozen(async () => {
+  const report = async (variant, rp, extra) => frozen(async () => {
     reset();
     put('Tracker Plan', FX['Tracker Plan']); put('Parse Positions', ppOf(variant)); put('SERP Check Answers', FX['SERP Check Answers'] || []);
     put('Load Ladders', FX['Load Ladders']); put('Load History', VARIANTS[variant]()); put('Load Content Log (Tracker)', FX['Load Content Log (Tracker)']);
@@ -66,6 +73,7 @@ module.exports = async (ctx) => {
     delete store['Load Page Watch (Tracker)'];
     if (rp) { put('Load Rank Protect (Tracker)', rp.protect || []); put('Load RP Kill (Tracker)', rp.kill || []); put('Load Keyword State (Tracker)', rp.states || []); }
     else { for (const n of ['Load Rank Protect (Tracker)', 'Load RP Kill (Tracker)', 'Load Keyword State (Tracker)']) put(n, []); }
+    if (typeof extra === 'function') extra();   // RPT-13: what the RP chain left in the run (it runs after the report now, so it cannot be read)
     return (await run('Tracker Report', store['Parse Positions'])).map(i => i.json);
   });
   // the callback exactly as POST Progress sends it: its jsonBody expression evaluated on each report item
@@ -82,8 +90,9 @@ module.exports = async (ctx) => {
   }
 
   const KIT = new Function(fs.readFileSync(path.join(ROOT, 'v5/code/_rank_state.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'v5/code/_read_method.js'), 'utf8') + '\n'
-    + fs.readFileSync(path.join(ROOT, 'v5/code/_rp_tracker.js'), 'utf8') + '\nreturn { RST, RPT, RM };')();
-  const { RST, RPT, RM } = KIT;
+    + fs.readFileSync(path.join(ROOT, 'v5/code/_rp_cand.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'v5/code/_rp_tracker.js'), 'utf8') + '\nreturn { RST, RPT, RM, RPC };')();
+  const { RST, RPT, RM, RPC } = KIT;
+  const FITR = new Function(fs.readFileSync(path.join(ROOT, 'v5/code/_fit_gate.js'), 'utf8') + '\nreturn FITR;')();
   const READINGS_COLS = ['key', 'site_id', 'domain', 'ladder_id', 'keyword', 'location_code', 'checked_at', 'site_position', 'site_url', 'target_url', 'target_position',
     'own_json', 'n', 'clean', 'top10_json', 'src', 'failed'];
   const GOLD = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'rp_tracker_golden.json'), 'utf8'));
@@ -251,6 +260,7 @@ module.exports = async (ctx) => {
   const rpPlan = async (o) => frozenAt(NOW, async () => { reset();
     put('Tracker Plan', [{ keyword: 'x', scope: o.scope || { all_sites: true } }]); put('Load Ladders', o.ladders || RP_LADS); put('Load Sites (Tracker)', o.sites || RP_SITES);
     if (o.carried) put('RP Carry Parse', o.carried); else delete store['RP Carry Parse'];
+    put('Load Ladder Settings (Tracker)', o.settings || []); put('Load Monitors (Tracker)', o.monitors || []);
     put('Load Rank Protect (Tracker)', o.protect); if (o.kill === null) delete store['Load RP Kill (Tracker)']; else put('Load RP Kill (Tracker)', o.kill || []);
     put('Load Keyword State (Tracker)', o.states || []); put('Load RP Readings (Tracker)', o.readings || []); put('Load History', o.history || []);
     return (await run('RP Read Plan', [{ json: {} }])).map(i => i.json); });
@@ -348,13 +358,32 @@ module.exports = async (ctx) => {
 
   // ===================================================================================================================================
   await guard('RPT-8 RP chain wiring', async () => {
-    const SN = 'RPT-8 wiring: rounds 1..5, no results-page cache in the chain, no node retry on the paid node, free task_get with retry, measured list, READINGS_COLS, every path ends in the settle';
+    const SN = 'RPT-8 wiring (F-TRK M3): the RP chain runs AFTER the report, the callback and the first settle, isolated, with its own outcome and settle; rounds 1..20, no cache, no node retry on the paid node, READINGS_COLS';
     reset(); begin(SN); const check = mkCheck(SN);
     const C = TR.connections;
     const outs = (n) => ((C[n] || {}).main || []).flat().map(x => x.node);
+    const ins = (n) => Object.keys(C).filter(s => outs(s).includes(n));
     const walk = (from, stop) => { const seen = new Set([from]); const q = [from]; while (q.length) { const n = q.shift(); if (n === stop) continue; for (const m of outs(n)) if (!seen.has(m)) { seen.add(m); q.push(m); } } return seen; };
-    const chain = walk('Load No Market Alerts (Tracker)', 'DFS Balance End (Tracker)');
-    check('the chain starts after Tracker Report and Nothing To Track', outs('Tracker Report').includes('Load No Market Alerts (Tracker)') && outs('Nothing To Track').includes('Load No Market Alerts (Tracker)'), J([outs('Tracker Report'), outs('Nothing To Track')]));
+    const anc = (n) => { const seen = new Set(); const q = [n]; while (q.length) { const m = q.shift(); for (const p of ins(m)) if (!seen.has(p)) { seen.add(p); q.push(p); } } return seen; };
+    const HEAD = 'Ensure RP Readings Table (Tracker)';
+    const chain = walk(HEAD, null);
+    const isRp = (n) => /^RP |^Any RP |^Save RP |^Load RP |^Ensure RP /.test(n);
+    // M3: the order. The report path reaches the settle with no RP node on it; the RP chain hangs behind the first settle
+    const noMkt = walk('Load No Market Alerts (Tracker)', 'DFS Balance End (Tracker)');
+    check('Tracker Report and Nothing To Track go to the No Market alerts and then straight to the settle chain: no RP node before the report\'s settle',
+      outs('Tracker Report').includes('Load No Market Alerts (Tracker)') && outs('Nothing To Track').includes('Load No Market Alerts (Tracker)') && noMkt.has('DFS Balance End (Tracker)')
+      && ![...noMkt].some(isRp), J([...noMkt].filter(isRp)));
+    check('the RP chain starts only behind Settle Run Ledger (Tracker), after the ops alert sweep (n8n runs the upper branch first)',
+      J(ins(HEAD)) === J(['Settle Run Ledger (Tracker)']) && J(outs('Settle Run Ledger (Tracker)')) === J(['Ensure Ops Alerts (Tracker)', HEAD])
+      && node('Ensure Ops Alerts (Tracker)').position[1] < node(HEAD).position[1], J([ins(HEAD), outs('Settle Run Ledger (Tracker)')]));
+    const MUST = ['POST Progress', 'Callback Ledger (Tracker)', 'Ledger Join (Tracker)', 'Ledger Settle (Tracker)', 'Settle Run Ledger (Tracker)', 'Has Report?'];
+    const before = MUST.filter(n => node(n)).map(n => [n, [...anc(n)].filter(a => chain.has(a))]);
+    check('no RP node is upstream of the callback, the Ledger Join, the first settle or Settle Run Ledger (G2: nothing in the chain can hold them up or fail them)',
+      MUST.every(n => node(n)) && before.every(([, a]) => !a.length) && MUST.every(n => !chain.has(n)), J(before));
+    check('the callback goes out before the RP chain: Ledger Settle feeds Ledger Join (above) and Settle Run Ledger (below)',
+      J(outs('Ledger Settle (Tracker)').slice().sort()) === J(['Ledger Join (Tracker)', 'Settle Run Ledger (Tracker)']) && node('Ledger Join (Tracker)').position[1] < node('Settle Run Ledger (Tracker)').position[1],
+      J([outs('Ledger Settle (Tracker)'), node('Ledger Join (Tracker)').position, node('Settle Run Ledger (Tracker)').position]));
+    // the rounds and the carry-over (unchanged)
     for (let n = 1; n <= 20; n++) {
       const w = node('RP Wait (' + n + ')'), g = node('RP Get (' + n + ')');
       check('round ' + n + ': Wait ' + (n === 1 ? 120 : 60) + ' s, free task_get with retry 3, its Check', w && w.parameters.amount === (n === 1 ? 120 : 60) && w.parameters.unit === 'seconds' && g && g.retryOnFail === true
@@ -369,47 +398,95 @@ module.exports = async (ctx) => {
     const paid = node('RP Read Tasks');
     check('the paid node: task_post, no node-level retry (the in-200 gate retries once, counted by task id), not executeOnce', paid && /task_post$/.test(paid.parameters.url) && !paid.retryOnFail && !paid.executeOnce
       && chain.has('RP Read Tasks Retry Plan') && chain.has('RP Read Tasks Answers'), J(paid && { r: paid.retryOnFail, e: paid.executeOnce }));
+    // M4: the gate re-posts a definite refusal only (a 4xxxx before the task was created), never a transport error / unknown answer
+    const rp = node('RP Read Tasks Retry Plan').parameters.jsCode;
+    check('M4: RP Read Tasks Retry Plan re-sends only a 4xxxx refusal (only: f.code >= 40000 && f.code < 50000), never a transport error (code 0) or a 5xxxx',
+      /only: \(q, f\) => f\.code >= 40000 && f\.code < 50000/.test(rp) && !/only: \(q, f\) => !f\.code/.test(rp), (rp.match(/only: [^\n]{0,80}/) || [''])[0]);
     const dts = [...chain].map(node).filter(n => n && /dataTable/.test(n.type)).map(n => n.parameters.tableName || (n.parameters.dataTableId || {}).value);
-    check('the chain touches only seo_ops_alerts and seo_rank_readings (never seo_cache: no results-page cache; never seo_rank_history)', dts.length && dts.every(t => ['seo_ops_alerts', 'seo_rank_readings'].includes(t)), J(dts));
+    check('the chain touches only seo_ops_alerts, seo_rank_readings and seo_run_ledger (its own settle); never seo_cache, never seo_rank_history', dts.length && dts.every(t => ['seo_ops_alerts', 'seo_rank_readings', 'seo_run_ledger'].includes(t)), J(dts));
     check('no SC kit and no serp: cache key in any RP code node', [...chain].map(node).filter(n => n && /code/.test(n.type)).every(n => !/prefix: 'serp:'|const SC = /.test(n.parameters.jsCode)), '');
-    const ens = node('Ensure RP Readings Table (Tracker)'), sv = node('Save RP Readings');
+    const ens = node(HEAD), sv = node('Save RP Readings');
     check('Ensure RP Readings Table creates exactly READINGS_COLS', J(ens.parameters.columns.column.map(c => c.name)) === J(READINGS_COLS), J(ens.parameters.columns.column.map(c => c.name)));
     const svCols = (sv.parameters.columns.schema || []).map(c => c.id || c.displayName);
     check('Save RP Readings upserts on key with exactly READINGS_COLS', J(svCols) === J(READINGS_COLS) && J(sv.parameters.filters.conditions.map(c => c.keyName)) === J(['key']), J(svCols));
-    const terms = [...walk('Load No Market Alerts (Tracker)', null)].filter(n => !outs(n).length);
-    const after = walk('DFS Balance End (Tracker)', null);
-    check('every RP path ends through DFS Balance End -> the ledger settle', terms.length > 0 && terms.every(t => after.has(t)) && after.has('Ledger Settle (Tracker)'), J(terms));
-    check('every way out of the RP chain into the rest goes to DFS Balance End only', [...chain].filter(n => n !== 'DFS Balance End (Tracker)').flatMap(n => outs(n).filter(m => !chain.has(m))).length === 0, J([...chain].filter(n => n !== 'DFS Balance End (Tracker)').flatMap(n => outs(n).filter(m => !chain.has(m)))));
+    // M3: every way out ends in RP Outcome, then the RP settle (only a run that posted a reading spent anything after the first settle)
+    check('every end of the reads goes to Load RP Alerts -> RP Outcome: nothing to read, nothing came back, the rows saved',
+      J(outs('Any RP Reads?')) === J(['RP Read Tasks', 'Load RP Alerts (Tracker)']) && J(outs('Any RP Rows?')) === J(['Save RP Readings', 'Load RP Alerts (Tracker)'])
+      && J(outs('Save RP Readings')) === J(['Load RP Alerts (Tracker)']) && J(outs('Load RP Alerts (Tracker)')) === J(['RP Outcome (Tracker)']) && J(outs('RP Outcome (Tracker)')) === J(['RP Alert? (Tracker)'])
+      && J(outs('RP Alert? (Tracker)')) === J(['Save RP Alert (Tracker)', 'RP Spent? (Tracker)']) && J(outs('Save RP Alert (Tracker)')) === J(['RP Spent? (Tracker)']), J([outs('Any RP Reads?'), outs('Any RP Rows?'), outs('RP Alert? (Tracker)')]));
+    const spent = node('RP Spent? (Tracker)');
+    check('RP Spent? settles again only when RP Read Tasks ran: true -> RP Balance End -> Load RP Run Ledger -> RP Ledger Settle -> Settle RP Run Ledger (the only end)',
+      spent.parameters.conditions.conditions[0].leftValue === "={{ $('RP Read Tasks').isExecuted }}" && J(((C['RP Spent? (Tracker)'] || {}).main || []).map(o => (o || []).map(x => x.node))) === J([['RP Balance End (Tracker)'], []])
+      && J(outs('RP Balance End (Tracker)')) === J(['Load RP Run Ledger (Tracker)']) && J(outs('Load RP Run Ledger (Tracker)')) === J(['RP Ledger Settle (Tracker)'])
+      && J(outs('RP Ledger Settle (Tracker)')) === J(['Settle RP Run Ledger (Tracker)']) && J([...chain].filter(n => !outs(n).length)) === J(['Settle RP Run Ledger (Tracker)']), J([...chain].filter(n => !outs(n).length)));
+    const rs = node('RP Ledger Settle (Tracker)'), srs = node('Settle RP Run Ledger (Tracker)'), sr = node('Settle Run Ledger (Tracker)');
+    check('RP Ledger Settle is the settle code reading its own balance probe and ledger rows, once, isolated; it counts the paid answers',
+      /const BAL_END = 'RP Balance End \(Tracker\)';/.test(rs.parameters.jsCode) && /const LEDGER = 'Load RP Run Ledger \(Tracker\)';/.test(rs.parameters.jsCode) && /concat\(\['RP Read Tasks Answers'\]\)/.test(rs.parameters.jsCode)
+      && rs.executeOnce === true && rs.onError === 'continueRegularOutput', J({ e: rs.executeOnce, o: rs.onError }));
+    check('Settle RP Run Ledger updates this run\'s row (run_id only: the first settle already marked it done) with the same columns as Settle Run Ledger',
+      J(srs.parameters.filters.conditions.map(c => c.keyName)) === J(['run_id']) && J(Object.keys(srs.parameters.columns.value)) === J(Object.keys(sr.parameters.columns.value)) && srs.parameters.dataTableId.value === 'seo_run_ledger',
+      J(srs.parameters.filters.conditions));
     const settle = node('Ledger Settle (Tracker)');
-    check('the settle counts the paid answers (measured list + RP Read Tasks Answers)', /concat\(\['RP Read Tasks Answers'\]\)/.test(settle.parameters.jsCode) && /const MEASURED = 'Tracker Report';/.test(settle.parameters.jsCode), '');
+    check('the first settle still counts the paid answers when there are any (measured list + RP Read Tasks Answers)', /concat\(\['RP Read Tasks Answers'\]\)/.test(settle.parameters.jsCode) && /const MEASURED = 'Tracker Report';/.test(settle.parameters.jsCode), '');
     const LW = JSON.parse(fs.readFileSync(path.join(__dirname, 'ledger_wiring.json'), 'utf8'));
     const findMode = (o) => { if (!o || typeof o !== 'object') return null; if (o.mode === 'rank_tracker' && o.measured) return o; for (const v of Object.values(o)) { const f = findMode(v); if (f) return f; } return null; };
     const lw = findMode(LW) || {};
     check('ledger_wiring records measured Tracker Report + measured_extra RP Read Tasks Answers', lw.measured === 'Tracker Report' && J(lw.measured_extra) === J(['RP Read Tasks Answers']), J(lw).slice(0, 300));
+    // M3: isolation
+    const CODE_T = ['RP Carry Plan', 'RP Carry Parse', 'RP Read Plan', 'RP Read Tasks Retry Plan', 'RP Read Tasks Answers', 'RP Read Collect', 'RP Read Parse'].concat(Array.from({ length: 20 }, (_, i) => 'RP Check (' + (i + 1) + ')'));
+    const bad = CODE_T.filter(n => !node(n) || node(n).onError !== 'continueRegularOutput' || !/^\/\/ F-TRK \(review M3\): rank protection is isolated[^\n]*\ntry \{\n/.test(node(n).parameters.jsCode) || !/\} catch \(__rpErr\) \{/.test(node(n).parameters.jsCode));
+    check('M3: every RP Code node of the chain is isolated (try / catch -> one "not read this week" item, onError continue as the second net)', !bad.length, J(bad));
+    const IF_T = ['Any RP Carry?', 'Any RP Carry Rows?', 'Any RP Reads?', 'Any RP Tasks?', 'Any RP Rows?', 'RP Alert? (Tracker)'].concat(Array.from({ length: 19 }, (_, i) => 'RP Pending? (' + (i + 1) + ')'));
+    const badIf = IF_T.filter(n => !node(n) || node(n).parameters.conditions.conditions[0].leftValue !== '={{ !$json.skip && !$json.error }}');
+    check('M3: every RP IF sends a skip item AND an n8n error item down its "nothing to do" branch', !badIf.length, J(badIf));
+    const out = node('RP Outcome (Tracker)').parameters.jsCode;
+    check('RP Outcome reads every isolated node and the alert rows it loaded', J(JSON.parse((out.match(/const NODES = (\[[^\n]*\]);/) || [, 'null'])[1])) === J(CODE_T) && out.includes("$('Load RP Alerts (Tracker)')") && node('Load RP Alerts (Tracker)').alwaysOutputData === true, '');
     const rpCode = ['RP Read Plan', 'RP Read Collect', 'RP Read Parse', 'RP Check (1)'].map(node);
-    check('RP code nodes carry RST and RPT once each; Read Parse carries SU; Read Plan gates stored rungs (FITR.rungs)', rpCode.every(n => (n.parameters.jsCode.match(/const RST = \(\(\) =>/g) || []).length === 1 && (n.parameters.jsCode.match(/const RPT = \(\(\) =>/g) || []).length === 1)
+    check('RP code nodes carry RST, RPC and RPT once each; Read Parse carries SU; Read Plan gates stored rungs and own keywords (FITR.rungs)',
+      rpCode.every(n => ['const RST = \\(\\(\\) =>', 'const RPC = \\(\\(\\) =>', 'const RPT = \\(\\(\\) =>'].every(p => (n.parameters.jsCode.match(new RegExp(p, 'g')) || []).length === 1))
       && /var SU = \(typeof SU/.test(node('RP Read Parse').parameters.jsCode) && /FITR\.rungs\(/.test(node('RP Read Plan').parameters.jsCode), '');
+    // every Code node of the workflow parses (an inline // comment in a build-time edit once swallowed the `});` closing RP Read Tasks Retry Plan's call)
+    const AF = Object.getPrototypeOf(async function () {}).constructor;
+    const unparsed = TR.nodes.filter(n => /code/.test(n.type)).filter(n => { try { new AF('$input', '$', '$execution', '$json', n.parameters.jsCode); return false; } catch (e) { return true; } }).map(n => n.name);
+    check('every Code node of the Rank Tracker parses', !unparsed.length, J(unparsed));
     const main = wf('SEO_Agent_v4.json');
-    check('G1: the main workflow carries no RP node and no RPT kit', !main.nodes.some(n => /^RP |Rank Protect|No Market Alert/.test(n.name) || /const RPT = /.test((n.parameters || {}).jsCode || '')), '');
+    check('G1: the main workflow carries no RP node and no RPT / RPC kit', !main.nodes.some(n => /^RP |Rank Protect|No Market Alert/.test(n.name) || /const RP[TC] = /.test((n.parameters || {}).jsCode || '')), '');
   });
 
   // ===================================================================================================================================
   await guard('RPT-9 the reservation', async () => {
-    const SN = 'RPT-9 Run Ledger Row (Tracker): the reservation adds read_cap x $' + RPT.CONFIG.price_per_read + ' for each site that may pay, nothing for off / killed';
+    const SN = 'RPT-9 Run Ledger Row (Tracker): the reservation holds the clean readings this run could buy (the read plan with nothing read yet) x $' + RPT.CONFIG.price_per_read + '; nothing for off / killed / paused websites or off ladders (F-TRK M1, L4)';
     reset(); begin(SN); const check = mkCheck(SN);
-    const row = async (protect, kill) => { reset(); put('Tracker Plan', [{ keyword: 'peppol uae', domain: DOM, site_id: SID, scope: { all_sites: true } }]);
+    const row = async (protect, kill, o) => frozenAt(NOW, async () => { const x = o || {}; reset();
+      put('Tracker Plan', [{ keyword: 'peppol uae', domain: DOM, site_id: SID, scope: x.scope || { all_sites: true } }]);
+      put('Load Ladders', x.ladders || RP_LADS); put('Load Sites (Tracker)', x.sites || RP_SITES); put('Load Ladder Settings (Tracker)', x.settings || []); put('Load Monitors (Tracker)', x.monitors || []);
       put('Load Rank Protect (Tracker)', protect); if (kill === null) delete store['Load RP Kill (Tracker)']; else put('Load RP Kill (Tracker)', kill || []);
       mock('Manual Run', [{ json: {} }]);
-      return (await run('Run Ledger Row (Tracker)', [{ json: {} }]))[0].json; };
+      return (await run('Run Ledger Row (Tracker)', [{ json: {} }]))[0].json; });
+    const P = (m, extra) => [protectRow(m, extra), { key: 'site_other-example|_site', site_id: 'site_other-example', domain: 'other.example', mode: 'off' }];
     const base = await row([], []);
-    const sh = await row([protectRow('shadow')], []);
-    const on10 = await row([protectRow('on', { read_cap: 10 })], []);
-    const off = await row([protectRow('off')], []);
-    const k = await row([protectRow('shadow')], [{ key: 'rp:kill', value: 'true' }]);
-    const ku = await row([protectRow('shadow')], null);
-    check('shadow, default cap 40: +$0.132 (40 x $0.0033)', Math.abs(sh.dfs_est_usd - base.dfs_est_usd - 0.132) < 1e-9 && /includes \$0\.1320 for up to 40 clean readings/.test(sh.cost_basis) && /RP Read Tasks Answers/.test(sh.cost_basis), J([base.dfs_est_usd, sh.dfs_est_usd, sh.cost_basis]));
-    check('on, cap 10: +$0.033', Math.abs(on10.dfs_est_usd - base.dfs_est_usd - 0.033) < 1e-9, J([base.dfs_est_usd, on10.dfs_est_usd]));
+    const d = (r) => +(r.dfs_est_usd - base.dfs_est_usd).toFixed(6);
+    const sh = await row(P('shadow'), []);
+    check('shadow: its 4 searches (2 live rungs + 2 own keywords, read cap 40 not reached) = +$0.0132, named in the cost basis', d(sh) === 0.0132 && /includes \$0\.0132 for up to 4 clean readings/.test(sh.cost_basis) && /RP Read Tasks Answers/.test(sh.cost_basis), J([base.dfs_est_usd, sh.dfs_est_usd, sh.cost_basis]));
+    const on2 = await row(P('on', { read_cap: 2 }), []);
+    check('on, read cap 2: +$0.0066', d(on2) === 0.0066, J([base.dfs_est_usd, on2.dfs_est_usd]));
+    const both = await row([protectRow('shadow'), { key: 'site_other-example|_site', site_id: 'site_other-example', domain: 'other.example', mode: 'shadow' }], []);
+    check('two shadow websites: 4 + 2 searches = +$0.0198', d(both) === 0.0198, J(both.dfs_est_usd));
+    const off = await row(P('off'), []);
+    const k = await row(P('shadow'), [{ key: 'rp:kill', value: 'true' }]);
+    const ku = await row(P('shadow'), null);
     check('off, killed, or the kill row unread: nothing added, the row is the base one', [off, k, ku].every(r => r.dfs_est_usd === base.dfs_est_usd && r.cost_basis === base.cost_basis && r.estimated_usd === base.estimated_usd), J([off, k, ku].map(r => r.dfs_est_usd)));
+    // M1: a paused website (seo_sites.status, or the run's own scope) reserves nothing; an off ladder reserves nothing for its pages
+    const ps = await row(P('shadow'), [], { sites: [{ ...RP_SITES[0], status: 'paused' }, RP_SITES[1]] });
+    const pscope = await row(P('shadow'), [], { scope: { site_id: SID, domain: DOM, paused: true } });
+    check('M1: a paused website (seo_sites.status paused, or the scope says paused) reserves nothing', ps.dfs_est_usd === base.dfs_est_usd && pscope.dfs_est_usd === (await row([], [], { scope: { site_id: SID, domain: DOM, paused: true } })).dfs_est_usd, J([ps.dfs_est_usd, pscope.dfs_est_usd]));
+    for (const st of ['paused', 'archived', 'stopped']) {
+      const r = await row(P('shadow'), [], { settings: [{ key: SID + '|lad_p', ladder_id: 'lad_p', domain: DOM, status: st }] });
+      check('M1 / L5: ladder ' + st + ' -> only the 2 own keywords are reserved (+$0.0066)', d(r) === 0.0066, J(r.dfs_est_usd)); }
+    // L4: the per-run cap holds the money too
+    const cap0 = RPT.CONFIG.max_reads_per_run;
+    check("a website's read cap (default 40) holds the reservation too", cap0 === 200
+      && RPT.reserve({ protect: [protectRow('shadow')], kill: [], cands: { [SID]: { site_id: SID, domain: DOM, cand: Array.from({ length: 300 }, (_, i) => ({ keyword: 'k' + i, location_code: 2784, language_code: 'en', state_key: SID + '|k' + i + '|2784' })) } }, scope: { all_sites: true }, now: NOW }).reads === 40, '');
   });
 
   // ===================================================================================================================================
@@ -494,5 +571,146 @@ module.exports = async (ctx) => {
     check('a results page read today WITHOUT the tracker\'s method is bought again (not used)', un.length === 1 && !un[0].serp_cache_all_read && un[0].keyword === 'peppol uae', J(un));
     check('one read today the tracker\'s way is used at no cost', mk.length === 1 && mk[0].serp_cache_all_read === true, J(mk));
     check('what the tracker stores carries its method (RM.markCache)', JSON.parse(RM.markCache({ key: 'k', value: '{"v":1}' }).value).read_method === 'pr1' && RM.cacheOk(RM.markCache({ key: 'k', value: '{"v":1}' })), '');
+  });
+  // ===================================================================================================================================
+  await guard('RPT-12 who is read: paused, off ladders, the fit gate, no market, one rule with the Site Tracker, the run cap', async () => {
+    const SN = 'RPT-12 F-TRK M1 / M2 / L1 / L4 / L5: a paused website or an off ladder is never read; own keywords pass the fit gate; a rung with no market is refused with its reason; RP Plan and RP Read Plan share RPC; one cap a run';
+    reset(); begin(SN); const check = mkCheck(SN);
+    const P = [protectRow('shadow'), { key: 'site_other-example|_site', site_id: 'site_other-example', domain: 'other.example', mode: 'off' }];
+    const kw = (a) => a.filter(x => x.rp).map(x => x.keyword).sort();
+    const all4 = ['e invoicing uae', 'ms 365 erp', 'peppol access point uae', 'peppol uae'];
+    const a = await rpPlan({ protect: P });
+    check('the baseline: 2 live rungs + 2 own keywords', J(kw(a)) === J(all4), J(kw(a)));
+    const ps = await rpPlan({ protect: P, sites: [{ ...RP_SITES[0], status: 'paused' }, RP_SITES[1]] });
+    check('M1: a paused website (seo_sites.status paused) is never read: one skip item that says so', ps.length === 1 && ps[0].skip === true && /paused/.test(ps[0].reason), J(ps));
+    const pscope = await rpPlan({ protect: P, scope: { site_id: SID, domain: DOM, paused: true } });
+    check('M1: a run whose scope says the website is paused reads nothing for it', pscope.length === 1 && pscope[0].skip === true && /paused/.test(pscope[0].reason), J(pscope));
+    for (const st of ['paused', 'archived', 'stopped']) {
+      const r = await rpPlan({ protect: P, settings: [{ key: SID + '|lad_p', ladder_id: 'lad_p', domain: DOM, status: st }] });
+      check('M1 / L5: a ' + st + ' ladder\'s pages are not read; the own keywords still are', J(kw(r)) === J(['e invoicing uae', 'ms 365 erp']), J(kw(r))); }
+    const act = await rpPlan({ protect: P, settings: [{ key: SID + '|lad_p', ladder_id: 'lad_p', domain: DOM, status: 'active' }, { key: SID + '|_site', ladder_id: '', status: 'paused' }] });
+    check('an active ladder (and the _site defaults row) changes nothing', J(kw(act)) === J(all4), J(kw(act)));
+    const g = await rpPlan({ protect: P, sites: [{ ...RP_SITES[0], keywords: 'e invoicing uae, ms 365 erp, emaratax login, fta portal' }, RP_SITES[1]] });
+    check('M2: an own keyword the fit gate refuses (a government portal) is never bought', J(kw(g)) === J(all4), J(kw(g)));
+    const NOMKT = { ladder_id: 'lad_n', domain: DOM, head_keyword: 'crm uae', rung: 4, page_no: 1, keyword: 'crm uae', status: 'published', page_exists: true, location_code: '', language_code: 'en', target_url: 'https://www.techand.ai/crm/' };
+    const nm = await rpPlan({ protect: P, ladders: [...RP_LADS, NOMKT] });
+    const cs = RPT.candsOf({ protect: P, scope: { all_sites: true }, sites: RP_SITES, ladders: [...RP_LADS, NOMKT], settings: [], monitors: [], gate: { ctx: (c) => FITR.ctx(c), rungs: (r, c, o) => FITR.rungs(r, c, o) } })[SID];
+    check('L1: a live rung with no market of its own is never read in the website\'s market; it is listed with the reason',
+      J(kw(nm)) === J(all4) && cs.skipped.some(s => s.keyword === 'crm uae' && /no market is stored on its ladder \(location_code\)/.test(s.reason)), J([kw(nm), cs.skipped]));
+    // M2: one rule. The Site Tracker's RP Plan and the Rank Tracker's RP Read Plan + reservation carry the same RPC kit and call it with the gate
+    const ST = wf('SEO_Agent_Site_Tracker.json');
+    const rpcOf = (n) => ((n && n.parameters.jsCode) || '').match(/const RPC = \(\(\) => \{[\s\S]*?\n\}\)\(\);/);
+    const blocks = [rpcOf(ST.nodes.find(n => n.name === 'RP Plan')), rpcOf(node('RP Read Plan')), rpcOf(node('Run Ledger Row (Tracker)'))];
+    check('M2: RP Plan (Site Tracker), RP Read Plan and the reservation carry the SAME RPC kit, byte for byte', blocks.every(b => b) && blocks.every(b => b[0] === blocks[0][0])
+      && blocks[0][0] === rpcOf({ parameters: { jsCode: fs.readFileSync(path.join(ROOT, 'v5/code/_rp_cand.js'), 'utf8') } })[0], J(blocks.map(b => b && b[0].length)));
+    const stPlan = ST.nodes.find(n => n.name === 'RP Plan').parameters.jsCode;
+    check('M2: both call RPC.site with their own fit gate (FITR.ctx / FITR.rungs in the node code)', /RPC\.site\(/.test(stPlan) && /FITR\.rungs\(/.test(stPlan) && /FITR\.ctx\(/.test(stPlan)
+      && /RPT\.candsOf\(/.test(node('RP Read Plan').parameters.jsCode) && /FITR\.ctx\(/.test(node('RP Read Plan').parameters.jsCode), '');
+    const direct = RPC.site({ site_id: SID, domain: DOM, site: RP_SITES[0], ladders: RP_LADS, settings: [], competitors: [], gate: { ctx: (c) => FITR.ctx(c), rungs: (r, c, o) => FITR.rungs(r, c, o) }, stateKey: RST.stateKey });
+    check('M2: the state reader\'s searches (RPC.site) are exactly the paid reader\'s (state keys)', J(direct.cand.map(c => c.state_key).sort()) === J(a.filter(x => x.rp).map(x => x.state_key).sort()), J(direct.cand.map(c => c.state_key)));
+    // L4: one cap for the whole run, over every website (the website read longest ago first); the reservation holds the same number
+    const many = (sid, dom, n) => ({ site_id: sid, domain: dom, cand: Array.from({ length: n }, (_, i) => ({ keyword: 'k' + i, location_code: 2784, language_code: 'en', ladder_id: '', rung: 0, target_url: '', src: 'watch', state_key: RST.stateKey(sid, 'k' + i, 2784) })) });
+    const prot3 = ['site_a-example', 'site_b-example', 'site_c-example'].map(s => ({ key: s + '|_site', site_id: s, domain: s.replace(/^site_/, '').replace('-', '.'), mode: 'shadow', read_cap: 100 }));
+    const cands3 = Object.fromEntries(prot3.map(p => [p.site_id, many(p.site_id, p.domain, 100)]));
+    const rd = [{ key: 'x', site_id: 'site_a-example', keyword: 'old', location_code: 2784, checked_at: '2026-12-01T08:00:00.000Z', src: 'queue', failed: '' }];
+    const p3 = RPT.plan({ protect: prot3, kill: [], cands: cands3, states: [], readings: rd, history: [], scope: { all_sites: true }, now: NOW });
+    const rs3 = RPT.reserve({ protect: prot3, kill: [], cands: cands3, scope: { all_sites: true }, now: NOW });
+    const per = (s) => p3.items.filter(i => i.site_id === s).length;
+    check('L4: 3 websites x 100 searches, run cap ' + RPT.CONFIG.max_reads_per_run + ': 200 bought, the never-read websites first, the rest deferred with the reason',
+      RPT.CONFIG.max_reads_per_run === 200 && p3.items.length === 200 && per('site_b-example') === 100 && per('site_c-example') === 100 && per('site_a-example') === 0
+      && p3.deferred.length === 1 && p3.deferred[0].site_id === 'site_a-example' && p3.deferred[0].searches === 100 && /at most 200 searches over every website/.test(p3.deferred[0].reason), J([p3.items.length, p3.deferred]));
+    check('L4: the reservation holds the same 200 readings ($0.66), not 300', rs3.reads === 200 && rs3.usd === 0.66, J(rs3));
+  });
+
+  // ===================================================================================================================================
+  await guard('RPT-13 M4 unknown posts are never re-posted; M3 a malformed answer or a failing RP node never touches the report, the callback or the settle', async () => {
+    const SN = 'RPT-13 F-TRK M4 + M3: the paid post is re-sent only after a 4xxxx refusal; an unknown answer is post_unknown and blocks a re-buy; a malformed queue answer is one not_ready row; a failing RP node is one ops alert; the off sites\' report, callback and settle stay byte for byte';
+    reset(); begin(SN); const check = mkCheck(SN);
+    const kw2 = (a) => a.filter(x => x.rp).map(x => x.keyword).sort();
+    // ---- M4 ----
+    const created = { status_code: 20000, tasks: [{ id: 't-ok', status_code: 20100, status_message: 'Task Created.' }] };
+    const refused = { status_code: 20000, tasks: [{ id: 't-r', status_code: 40501, status_message: 'Invalid Field: device.' }] };
+    const rate = { status_code: 20000, tasks: [{ id: '', status_code: 40202, status_message: 'Rate limit per minute exceeded.' }] };
+    const envRef = { status_code: 40100, status_message: 'You are not authorized.', tasks: [] };
+    const sock = { error: { message: 'socket hang up', code: 'ECONNRESET' } };
+    const s5 = { status_code: 20000, tasks: [{ id: 't-5', status_code: 50000, status_message: 'Internal Error.' }] };
+    const odd = { tasks: 'garbage' };
+    const kinds = [created, refused, rate, envRef, sock, s5, odd, null].map(x => RPT.postOutcome(x).kind);
+    check('M4: postOutcome: created / refused (task 4xxxx) / refused (rate limit) / refused (envelope 4xxxx) / unknown (socket reset, 5xxxx, a shape we cannot read, no answer)',
+      J(kinds) === J(['created', 'refused', 'refused', 'refused', 'unknown', 'unknown', 'unknown', 'unknown']), J(kinds));
+    const Q = (k) => ({ rp: true, site_id: SID, domain: DOM, ladder_id: '', rung: 0, keyword: k, location_code: 2784, language_code: 'en', target_url: '', src: 'watch', state_key: RST.stateKey(SID, k, 2784), body: [{ keyword: k }] });
+    const reqs = ['a uae', 'b uae', 'c uae', 'd uae'].map(Q);
+    const retry = async (answers) => { reset(); put('Any RP Reads?', reqs); return (await run('RP Read Tasks Retry Plan', answers.map(j => ({ json: j })))).map(i => i.json); };
+    const rr = await retry([sock, s5, rate, created]);
+    check('M4: RP Read Tasks Retry Plan re-sends the rate-limit refusal only: never the socket reset (the task may exist and be billed) nor the 5xxxx',
+      rr.length === 1 && rr[0].is_retry === true && rr[0].retry_of === 2 && rr[0].keyword === 'c uae', J(rr).slice(0, 400));
+    const rr2 = await retry([sock, s5, odd, created]);
+    check('M4: nothing definite to re-send -> no retry at all', rr2.length === 1 && rr2[0].skip === true && rr2[0].is_retry === false, J(rr2).slice(0, 300));
+    const parse = async (plan, answers, rounds) => frozenAt('2026-12-15T09:10:00.000Z', async () => { reset(); put('RP Read Plan', plan); put('RP Read Tasks Answers', answers);
+      for (const [n, w, g] of (rounds || [])) { put('RP Wait (' + n + ')', w); put('RP Get (' + n + ')', g); }
+      return (await run('RP Read Parse', [{ json: {} }])).map(i => i.json); });
+    const pr = await parse(reqs, [sock, s5, refused, created]);
+    check('M4: RP Read Parse: socket reset and 5xxxx -> post_unknown (not posted again), 4xxxx -> not_sent, created and not back -> not_ready with its task id',
+      /^post_unknown: socket hang up/.test(pr[0].failed) && /^post_unknown: Internal Error\./.test(pr[1].failed) && /^not_sent: Invalid Field/.test(pr[2].failed)
+      && /^not_ready: the queue had not returned task t-ok after 20 rounds$/.test(pr[3].failed) && pr.every(r => J(Object.keys(r)) === J(READINGS_COLS)), J(pr.map(r => r.failed)));
+    const rdOf = (k, at, failed) => ({ key: RST.readingKey(SID, k, 2784, at.slice(0, 10)), site_id: SID, keyword: k, location_code: 2784, checked_at: at, src: 'queue', failed });
+    const sites1 = [{ site_id: SID, domain: DOM, location_code: 2784, language_code: 'en', keywords: 'a uae, b uae, c uae, d uae' }];
+    const blk = await rpPlan({ protect: [protectRow('shadow')], ladders: [], sites: sites1, readings: [rdOf('a uae', '2026-12-14T09:00:00.000Z', 'post_unknown: socket hang up (the task may exist and be billed, so it is not posted again)'),
+      rdOf('b uae', '2026-12-01T09:00:00.000Z', 'post_unknown: socket hang up'), rdOf('c uae', '2026-12-14T09:00:00.000Z', 'not_sent: Invalid Field: device.')] });
+    check('M4: a post_unknown search is not bought again within ' + RPT.CONFIG.gap_days + ' days (an older one is); a not_sent one is read again now',
+      J(kw2(blk)) === J(['b uae', 'c uae', 'd uae']), J(kw2(blk)));
+    // ---- M3: a malformed queue answer is that search's row, never a failed run ----
+    const ms = PROBE.searches[0];
+    const bad = { status_code: 20000, tasks: [{ id: 't-bad', status_code: 20000, result: [{ keyword: 'a uae', get items() { throw new Error('malformed items'); } }] }] };
+    const two = [Q('a uae'), { ...Q(ms.kw), location_code: ms.loc }];
+    const pm = await parse(two, [{ status_code: 20000, tasks: [{ id: 't-bad', status_code: 20100 }] }, { status_code: 20000, tasks: [{ id: ms.id, status_code: 20100 }] }],
+      [[1, [{ task_id: 't-bad' }, { task_id: ms.id }], [bad, answerOf(ms)]]]);
+    check('M3: a ready answer that cannot be read -> not_ready with its task id (collected free next run); the other search is read as normal',
+      pm.length === 2 && /^not_ready: the queue answer of task t-bad could not be read \(malformed items\)/.test(pm[0].failed) && RPT.taskIdOf(pm[0].failed) === 't-bad'
+      && pm[1].failed === '' && pm[1].site_position > 0 && !pm.some(r => r.rp_error), J(pm.map(r => [r.keyword, r.failed, r.site_position])));
+    const ck = await (async () => { reset(); put('RP Wait (1)', [{ task_id: 't-bad', keyword: 'a uae' }, { task_id: ms.id }]); put('RP Get (1)', [{ get tasks() { throw new Error('torn answer'); } }, answerOf(ms)]);
+      return (await run('RP Check (1)', [{ json: {} }])).map(i => i.json); })();
+    check('M3: RP Check: a torn answer stays pending (asked again next round, marked unreadable); the ready one is not', ck.length === 1 && ck[0].task_id === 't-bad' && ck[0].round === 2 && /torn answer/.test(ck[0].unreadable), J(ck));
+    // ---- M3: a node that fails is one explicit item, then one ops alert row; never silent ----
+    const thrower = { rp: true, get keyword() { throw new Error('injected failure'); }, site_id: SID };
+    const col = await (async () => { reset(); put('RP Read Plan', [thrower]); put('RP Read Tasks Answers', [created]); return (await run('RP Read Collect', [{ json: {} }])).map(i => i.json); })();
+    check('M3: a failing RP node returns ONE item { skip, rp_error, rp_node } instead of failing the run', col.length === 1 && col[0].skip === true && col[0].rp_node === 'RP Read Collect' && /injected failure/.test(col[0].rp_error), J(col));
+    const outcome = (prior, stores) => frozenAt('2026-12-16T10:00:00.000Z', async () => { reset(); put('Load RP Alerts (Tracker)', prior); for (const [n, v] of stores) put(n, v);
+      return (await run('RP Outcome (Tracker)', [{ json: {} }])).map(i => i.json); });
+    const o1 = await outcome([], [['RP Read Plan', reqs], ['RP Read Collect', col]]);
+    const OA = (node('Save RP Alert (Tracker)').parameters.columns.schema || []).map(c => c.id);
+    check('M3: RP Outcome: one high ops alert row for the week (rank-protect-failed|rank-tracker|2026-12-14) naming the node and the error, booked for the retry sweep, only seo_ops_alerts columns',
+      o1.length === 1 && o1[0].alert_key === 'rank-protect-failed|rank-tracker|2026-12-14' && o1[0].node === 'RP Read Collect' && /injected failure/.test(o1[0].message) && o1[0].severity === 'high'
+      && o1[0].count === 1 && o1[0].mode === 'rank_protect' && o1[0].next_attempt_at && Object.keys(o1[0]).every(k => OA.includes(k)) && !('delivered' in o1[0]), J(o1).slice(0, 500));
+    const o2 = await outcome([{ alert_key: 'rank-protect-failed|rank-tracker|2026-12-14', count: 2, first_seen_at: '2026-12-14T09:00:00.000Z', attempts: 1 }], [['RP Read Collect', col]]);
+    check('M3: the same week again: counted (3), first sighting kept', o2[0].count === 3 && o2[0].first_seen_at === '2026-12-14T09:00:00.000Z', J(o2[0]).slice(0, 300));
+    const o3 = await outcome([], [['RP Read Plan', reqs], ['RP Read Parse', pr], ['RP Read Collect', [{ error: 'Cannot read properties of undefined' }]]]);
+    check('M3: the second net (an n8n error item from onError) is caught too', o3.length === 1 && o3[0].node === 'RP Read Collect' && /Cannot read properties/.test(o3[0].message), J(o3).slice(0, 300));
+    const o4 = await outcome([], [['RP Read Plan', reqs], ['RP Read Parse', pr]]);
+    check('M3: no failure -> no alert (a not_ready / post_unknown row is a reading, not a failure)', o4.length === 1 && o4[0].skip === true, J(o4));
+    // ---- M3 failure injection: a shadow site's malformed queue answers + a failed RP node; the off site's report, callback and settle ----
+    const garbage = () => { put('Load RP Readings (Tracker)', [{ key: 'k1', site_id: 'site_shadow-example', top10_json: '{bad', checked_at: 'x' }]);
+      put('RP Read Plan', [{ rp: true, site_id: 'site_shadow-example', domain: 'shadow.example', keyword: 'erp uae', location_code: 2784 }]); put('RP Read Collect', col);
+      put('RP Get (1)', [bad, { tasks: 'garbage' }]); put('RP Read Parse', pm); put('RP Outcome (Tracker)', o1); };
+    const P2 = { protect: [protectRow('off'), { key: 'site_shadow-example|_site', site_id: 'site_shadow-example', domain: 'shadow.example', mode: 'shadow' }], kill: [],
+      states: [{ key: RST.stateKey('site_shadow-example', 'erp uae', 2784), site_id: 'site_shadow-example', keyword: 'erp uae', location_code: 2784, state: 'watch' }] };
+    const strip = (o) => { const c = JSON.parse(J(o)); delete c.confirmed_drops; return c; };
+    const stripS = (s) => { const c = JSON.parse(s); delete c.confirmed_drops; return JSON.stringify(c); };
+    for (const v of ['base', 'drop']) {
+      const outs = await report(v, P2, garbage);
+      check(v + ': the off site\'s report beside a shadow site whose RP failed is the base build\'s byte for byte', outs.length === GOLD[v].items && sha(J(outs.map(strip))) === GOLD[v].report, sha(J(outs.map(strip))));
+      check(v + ': and so is every callback', J(callbacks(TR, outs).map(c => sha(stripS(c)))) === J(GOLD[v].callbacks), ''); }
+    const settle = async (code, extra) => frozenAt('2026-12-15T09:30:00.000Z', async () => { reset();
+      put('Run Ledger Row (Tracker)', [{ id: 1, run_id: 'test-exec', key: 'schedule:rank_tracker', mode: 'rank_tracker', status: 'reserved', est_usd: 0, dfs_est_usd: 0.25, created_at: '2026-12-15T09:00:00.000Z' }]);
+      put('Tracker Report', [{ ladder_id: PEP, domain: DOM, cost_usd: 0.0215 }]);
+      if (extra) extra();
+      return (await run(code, [{ json: {} }]))[0].json; });
+    const s0 = await settle('Ledger Settle (Tracker)', null);
+    const s1 = await settle('Ledger Settle (Tracker)', garbage);
+    check('the first settle (before the RP chain) is the same with or without a failed RP chain beside it', J(s0) === J(s1) && s0.status === 'done' && s0.dfs_usd === 0.0215, J([s0.dfs_usd, s1.dfs_usd, s0.status]));
+    const s2 = await settle('RP Ledger Settle (Tracker)', () => { garbage(); put('RP Read Tasks Answers', [{ ...created, __dfs: { cost_usd: 0.0033 } }, sock, odd]);
+      put('RP Balance End (Tracker)', [{}]); put('Load RP Run Ledger (Tracker)', []); });
+    check('the RP settle after a run with malformed answers still settles the row: the report\'s money + the paid post that was answered, nothing for the unknown ones',
+      s2.status === 'done' && s2.run_id === 'test-exec' && s2.dfs_usd === 0.0248, J([s2.status, s2.dfs_usd, s2.cost_basis]).slice(0, 400));
   });
 };
