@@ -9,8 +9,8 @@
    "subject": 3
   },
   "delivery": {
-   "pass": 34,
-   "subject": 34
+   "pass": 35,
+   "subject": 35
   },
   "promise": {
    "pass": 6,
@@ -530,6 +530,17 @@
     "node": "Alert Retry Result (Site)",
     "ok": true,
     "opener": false,
+    "why": "B-F2: *Post Alert Webhook* was neverError with no fullResponse, so a 404 from a revoked Slack hook arrived as an item with no error and was written down as a delivery. R6 / R30: an alert recorded as sent that was never sent.",
+    "workflow": "SEO Agent \u2014 Site Tracker"
+   },
+   {
+    "blind_sources": [],
+    "fail": "",
+    "how": "judge the POST on its status code (AR.posted reads `statusCode`), and give the HTTP node `fullResponse: true` whenever it is `neverError`",
+    "judges": [],
+    "node": "RP Ops Alert",
+    "ok": true,
+    "opener": true,
     "why": "B-F2: *Post Alert Webhook* was neverError with no fullResponse, so a 404 from a revoked Slack hook arrived as an item with no error and was written down as a delivery. R6 / R30: an alert recorded as sent that was never sent.",
     "workflow": "SEO Agent \u2014 Site Tracker"
    },

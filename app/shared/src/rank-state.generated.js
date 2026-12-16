@@ -86,10 +86,12 @@ const RST = (() => {
       social: ['facebook.com', 'linkedin.com', 'medium.com', 'reddit.com', 'quora.com', 'x.com', 'twitter.com', 'instagram.com', 'youtube.com',
         'pinterest.com', 'tiktok.com', 'rfp.wiki', 'threads.net', 'tumblr.com', 'slideshare.net', 'scribd.com', 'issuu.com', 'wordpress.com',
         'blogspot.com', 'substack.com', 'github.com', 'stackexchange.com', 'stackoverflow.com'] },
-    freeze: { kinds: ['core', 'spam'], max_days: 30, actions_after: 7, verdicts_after: 14, due_days: 7 },
+    // fix-kit2 L5 (REVIEW_SEO): verdict cards are held while an update rolls out and for its settle days after the end (actions_after), then
+    // they open: no longer a week longer than the actions themselves (a fall a client is told about weeks after it was clear)
+    freeze: { kinds: ['core', 'spam'], max_days: 30, actions_after: 7, verdicts_after: 7, due_days: 7 },
     title_settle_days: 14,
     d3o: { min_days: 3, max_days: 28 },
-    d7_depth: 20,                       // fix-kit H3: a page counts as new only when it was not in the top d7_depth of the clean readings before the fall (as stored)
+    d7_depth: 20,                       // fix-kit H3 / fix-kit2 M-3: a page counts as new only when it was not in the top d7_depth of the clean readings before the fall (top20_json)
     anchor_days: 120,                   // fix-kit M1: the best sustained baseline is the anchor for 120 days (a slow slide is measured against it)
     d5_clicks_fall: 0.2,
     console_days: 90,
@@ -132,7 +134,9 @@ const RST = (() => {
 
   // ---- clean readings (C5.4) ----
   const hostOf = (u) => { const m = S(u).toLowerCase().match(/^(?:[a-z][a-z0-9+.-]*:\/\/)?([^\/?#:\s]+)/); return m ? m[1].replace(/^www\./, '').replace(/\.$/, '') : ''; };
-  const topOf = (r, depth) => { const t = pj(r && (r.top10 != null ? r.top10 : r.top10_json), []);
+  // fix-kit2 M-3: a depth past 10 reads the reading's top 20 (top20_json, stored since 2026-12-16) when it has one, else its top 10
+  const top20Raw = (r) => { const t = pj(r && (r.top20 != null ? r.top20 : r.top20_json), null); return Array.isArray(t) && t.length ? t : null; };
+  const topOf = (r, depth) => { const t = ((depth || 10) > 10 && top20Raw(r)) || pj(r && (r.top10 != null ? r.top10 : r.top10_json), []);
     return (Array.isArray(t) ? t : []).slice(0, depth || 10).map((x, i) => (typeof x === 'string' ? { domain: hostOf(x), kind: '', p: i + 1 }
       : { domain: hostOf(x && (x.domain || x.d || x.url || x.u || x.host)), kind: S(x && (x.kind || x.k)), p: num(x && x.p) > 0 ? num(x.p) : i + 1 })).filter(x => x.domain); };
   const top10Of = (r) => topOf(r, 10);
@@ -479,7 +483,11 @@ const RST = (() => {
       // either, are not moving towards it, and the search's impressions are not fading
       const lp = latest ? latest.site_position : null;
       const toward = g7 != null && gCur != null && lp != null && (g7 - gCur) * (lp - gCur) > 0 && Math.abs(g7 - gCur) >= C.climb_places;
-      if (!thin && cPastLatest && gCur != null && lp > 0 && Math.abs(lp - gCur) > C.agree_places && !fading && !(g7 != null && Math.abs(lp - g7) <= C.agree_places) && !toward) hold = 'our_check_disagrees'; }
+      // fix-kit2 (H5 residue): a gap that was already there in the 3 clean readings before Google's cur window (our organic place far below
+      // Google's base figure, as an AI Overview citation counted at the block's place makes it) is not a new disagreement: no weekly D0 alert
+      const prevCl = g ? cl.filter(r => r.day < g.windows.cur.from).slice(-3) : []; const gRef = g ? g.windows.base.position : null;
+      const stableGap = prevCl.length >= 3 && gRef != null && lp > gCur && prevCl.every(r => (r.site_position > 0 ? r.site_position : 100) - gRef > C.agree_places);
+      if (!thin && cPastLatest && gCur != null && lp > 0 && Math.abs(lp - gCur) > C.agree_places && !fading && !(g7 != null && Math.abs(lp - g7) <= C.agree_places) && !toward && !stableGap) hold = 'our_check_disagrees'; }
     // the client's decision for this episode (C9): stop -> parked; a refresh that went live -> recovering until outcome_at
     const dec0 = x.decision && typeof x.decision === 'object' && S(x.decision.choice) && (!p || !S(x.decision.episode) || S(x.decision.episode) === S(p.episode)) ? x.decision : null;
     // fix-kit (app fixer note 3): a refresh is live only through a published content-log row of its request (published_at). A refresh whose run
@@ -534,7 +542,9 @@ const RST = (() => {
       else if (decidedNow) hold = 'decided';
       else if (fz && fz.verdicts_held) hold = 'update';
       else if (L.grace && daysBetween(episode_at || today, today) < C.top3_grace_days && !(pos != null && (pos === 0 || pos > 10))) hold = 'top3_grace';
-      else if (hold !== 'lost_unsure' && hold !== 'thin') hold = '';
+      // fix-kit2 M-2 (REVIEW_VERIFY): a confirmed fall never carries a reason that says the fall is not confirmed ('thin', 'lost_unsure', a
+      // reason carried by the hysteresis from the raw watch branch): the fall stands on the evidence that confirmed it
+      else hold = '';
     }
     if (!FELL.includes(state) && !hold && disp.displaced && !(p && bool(p.displaced))) hold = 'displaced';
     // fix-kit M2: "fewer people searched, its position held" only when the last 7 days and the clean readings hold too and the search's share
@@ -555,7 +565,10 @@ const RST = (() => {
       incident: p && FELL.includes(state) ? S(p.incident) : '', tier: 0,
       action: dec ? choice : carryAction ? S(p.action) : '', action_at: dec ? S(dec.at) : carryAction ? S(p.action_at) : '', action_ref: dec ? S(dec.request_id) : carryAction ? S(p.action_ref) : '',
       outcome, outcome_at, attempts, events_json: JSON.stringify(events.slice(0, C.events_max)),
-      basis_json: JSON.stringify({ ...basis({ google: g, readings }), line, first_bad_at: '', anchor, anchor_at, earned_seen: ea.seen || '' }), mode: modeOf(x.mode || (p && p.mode)), updated_at: now };
+      basis_json: JSON.stringify({ ...basis({ google: g, readings }), line, first_bad_at: '', anchor, anchor_at, earned_seen: ea.seen || '',
+        // fix-kit2 M8: could Look after ever act on this search (the app says it per ladder); the rule itself (lookAfterMay) is unchanged
+        ...(() => { const la = lookAfterReach({ earned: ea.earned, baseline: bl.baseline, state }, g); return { look_after_can: la.can, look_after_why: la.why }; })() }),
+      mode: modeOf(x.mode || (p && p.mode)), updated_at: now };
     if (!isHeld(state) || state === 'parked') { row.diagnosis = ''; row.diagnosis_sure = ''; row.diagnosis_json = ''; row.choices_json = ''; }
     row.tier = tier(row, { changed: changedState && !!p });
     return row; };
@@ -615,21 +628,28 @@ const RST = (() => {
       const d5 = out('D5', control ? 'sure' : 'likely', { title: w5.title, start: w5.start, end: w5.end, first_bad_at: fb, sitewide: !!x.sitewide, clicks_fall: cf, rolling, ended },
         ['The fall started on ' + fb + ', during ' + (w5.title || 'a Google update') + ' (' + w5.start + (w5.end ? ' to ' + w5.end : ', still rolling out') + ').']);
       if (control) return d5; likely = d5; }
-    // D7 (fix-kit H3): a page NEW to the results (not in the top d7_depth of any clean reading before the fall, as stored) that now holds our OLD
-    // place or better, in >= 2 clean readings since the fall (social / forum hosts and our own site excluded). A page that only moved up into
-    // the slot we left (k.com #11 -> #10 after we fell from #6) is not a competitor gain: no D7 at all (so no refresh is suggested on it)
+    // D7 (fix-kit H3, fix-kit2 M-3): a page NEW to the results that now holds our OLD place or better, in >= 2 clean readings since the fall
+    // (social / forum hosts and our own site excluded). NEW = not in the top d7_depth (20) of any clean reading before the fall: a page that sat at
+    // #11-#20 and moved up into the slot we left is not a competitor gain (and an entrant at #20 itself could be a one-slot move from #21, so
+    // it must be above #20). `sure` only when every reading before the fall kept its top 20 (top20_json, stored since 2026-12-16); with only a
+    // top 10 kept the same finding is `likely` and its sentence says "the top 10", so nothing suggests a refresh or lets Look after act on it
     const cl = readingsOf(x.readings, x.now).filter(r => r.clean); const dom = hostOf(x.domain || row.domain);
     const before = cl.filter(r => r.day < fb), since = cl.filter(r => r.day >= fb);
     const oldFound = before.map(r => r.site_position).filter(v => v > 0);
     const oldPos = num(row.baseline) > 0 ? num(row.baseline) : oldFound.length ? Math.min(...oldFound) : null;
-    if (before.length && since.length >= 2 && oldPos != null) { const was = new Set(before.flatMap(r => topOf(r, CONFIG.d7_depth).map(t => t.domain)));
-      const above = (r) => top10Of(r).filter(v => v.p <= Math.ceil(oldPos) && (!(r.site_position > 0) || v.p < r.site_position)).map(v => v.domain)
+    let d7likely = null;
+    if (before.length && since.length >= 2 && oldPos != null) { const D = CONFIG.d7_depth; const deep = before.every(r => !!top20Raw(r)); const depth = deep ? D : 10;
+      const was = new Set(before.flatMap(r => topOf(r, depth).map(t => t.domain))); const lim = Math.min(Math.ceil(oldPos), D - 1);
+      const above = (r) => topOf(r, D).filter(v => v.p <= lim && (!(r.site_position > 0) || v.p < r.site_position)).map(v => v.domain)
         .filter(d => !was.has(d) && !isSocial(d, '') && !(dom && (d === dom || d.endsWith('.' + dom))));
       const cnt = new Map(); for (const r of since) for (const d of new Set(above(r))) cnt.set(d, (cnt.get(d) || 0) + 1);
       const entrants = [...cnt.entries()].filter(([, n]) => n >= 2).map(([d]) => d).sort();
-      if (entrants.length) return out('D7', 'sure', { entrants: entrants.slice(0, 5), first_bad_at: fb, old_position: oldPos },
-        ['Pages from ' + entrants.slice(0, 3).join(', ') + ' that were not in the results before the fall now rank at #' + Math.ceil(oldPos) + ' or higher, where yours was, in ' + since.length + ' of our checks.']); }
+      if (entrants.length) { const d7 = out('D7', deep ? 'sure' : 'likely', { entrants: entrants.slice(0, 5), first_bad_at: fb, old_position: oldPos, depth },
+        ['Pages from ' + entrants.slice(0, 3).join(', ') + ' that were not in the top ' + depth + ' of our checks before the fall now rank at #' + Math.ceil(oldPos)
+          + ' or higher, where yours was, in ' + since.length + ' of our checks' + (deep ? '.' : ' (before the fall we kept only the top 10, so they may have been just below it).')]);
+        if (deep) return d7; d7likely = d7; } }
     if (likely) return likely;
+    if (d7likely) return d7likely;
     return out('D9', 'unsure', { first_bad_at: fb }, []); };
 
   // ---- choices (C5.13) and Look after (C7.2) ----
@@ -640,12 +660,24 @@ const RST = (() => {
     if (pos == null || !(pos === 0 || pos > CONFIG.large_fall.to)) return false;
     const fb = S(x.first_bad_at) || S(bj.first_bad_at) || S((pj(r.diagnosis_json, {}).reason_args || {}).first_bad_at) || S(r.episode_at);
     return !!fb && daysBetween(fb, dayOf(x.now)) >= CONFIG.large_fall.days; };
+  /** fix-kit2 M8 (REVIEW_SEO): could "Look after this ladder" EVER refresh this search's page by itself? It acts only on a large lasting fall
+   *  from the top 10 of an earned search, and only when Google's own figure for the search is not thin (lookAfterMay: never on thin evidence).
+   *  Thinness is judged on the search's usual window: the current one while it holds, the one before the fall while an episode is open.
+   *  -> { can: true | false | null (Google not read), why: '' | 'not_earned' | 'not_top10' | 'google_unread' | 'google_thin' }. The app says
+   *  per ladder "this search has too few searches in your market for us to act by ourselves" on google_thin. */
+  const lookAfterReach = (row, google) => { const r = row || {}; const g = google && google.read ? google : null;
+    if (!bool(r.earned)) return { can: false, why: 'not_earned' };
+    const B = num(r.baseline); if (B == null || B <= 0 || B > CONFIG.large_fall.from) return { can: false, why: 'not_top10' };
+    if (!g) return { can: null, why: 'google_unread' };
+    if (OPEN.includes(S(r.state)) ? !!g.base_thin : !!g.thin) return { can: false, why: 'google_thin' };
+    return { can: true, why: '' }; };
   /** C7.2: may "Look after this ladder" refresh this page now? lookAfter: { on, cap, used_month, used_page_6m, misses } (the app counts them) */
   const lookAfterMay = (row, lookAfterIn, ctx) => { const r = row || {}; const la = lookAfterIn || {}; const c = ctx || {};
     const no = (why) => ({ ok: false, why });
     if (!la.on) return no('off');
     if ((num(la.misses) || 0) >= CONFIG.look_after.misses_pause) return no('paused');
     if (!FELL.includes(S(r.state))) return no('not_fallen');
+    if ((pj(r.basis_json, {}) || {}).look_after_why === 'google_thin') return no('google_thin'); // fix-kit2 M8: the search itself is too rarely shown to act on, whatever the cause
     if (!(S(r.diagnosis) === 'D7' && S(r.diagnosis_sure) === 'sure')) return no('cause_not_sure');
     if ((pj(r.basis_json, {}) || {}).g_thin !== false) return no('google_thin');
     if (!largeLastingFall(r, c)) return no('not_large');
@@ -718,7 +750,7 @@ const RST = (() => {
   return { VERSION, MODES, modeOf, siteKey, ladderKey, mode, readCap, lookAfter, KILL_KEY, killed, mayPay, writes, clientVisible, holds,
     norm, stateKey, readingKey, decisionKey, urlKey, sameUrl, STATES, HELD, FELL, isHeld, fell, ALPHA3, alpha3,
     CONFIG, COLS, band, fallLine, pastLine, overlap, clean, readingsOf, readDue, gscRange, binomCdf, shareTest, google, honeymoonEnd, earned, baseline,
-    settle, updateWindows, freeze, displaced, basis, episodeOpen, tier, next, changed, firstBad, diagnose, largeLastingFall, lookAfterMay, choices,
+    settle, updateWindows, freeze, displaced, basis, episodeOpen, tier, next, changed, firstBad, diagnose, largeLastingFall, lookAfterReach, lookAfterMay, choices,
     incident, step, site };
 })();
 

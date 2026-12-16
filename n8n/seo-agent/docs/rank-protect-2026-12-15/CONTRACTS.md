@@ -46,6 +46,20 @@ order. Step 1 keeps these as `unknown` / absent, never guessed.
    (`recommendations.ts:855-858`), ladder `headChange` (`ladders.ts:715`) and timeline drops (`:789-792`), web `positions.tsx:55 moveOf`.
    Callback consumers: `rank.changed` (`integrations.ts:210-217`) and summaries (`summaries.ts:87`) use `confirmed_drops` when present,
    else `own_drops`. API.md + changelog line: `rank.changed` now fires on confirmed moves.
+   **Round 3 (fix-kit2, 2026-12-16, REVIEW_VERIFY M-1 / L-1 / L-2).** Engine (`_rp_tracker.js` dropOf / confirmedDrops) and app
+   (`rank-move.ts` confirmedDropOf) take the same inputs, pinned by `harness/rank_drop_cases.json` (engine RPT-14, app
+   `rank-drop.parity.test.ts`): (a) Search Console's figure comes from the same rows: `seo_query_history` filtered by the website's
+   `domain`, the newest 4000 rows by `period_end` (`RPT.DROP.g_rows_per_site` = `DROP_RULE.googleRowsPerSite`; the Rank Tracker's
+   `Query Scope (Tracker)` -> `Load Query History (Tracker)` reads once per website of the run); (b) the figure is judged AS OF the
+   latest reading (`asOf` / `googleAsOf`): only rows already written when that reading was taken (`checked_at`, else `period_end`), the
+   newest period among them. **One-week lag, documented:** the Rank Tracker runs Monday 08:00, the Site Tracker (which writes the week's
+   query rows) Monday 09:00, so on a Monday the tracker's newest row is the previous week's; judging as of the reading makes the app give
+   the same answer later in the week instead of a newer figure; (c) readings taken before the page was first published
+   (`before_publish`: the engine marks them from the earliest content-log `published_at` for the search, the app from the page's first
+   publish date) never form a baseline on either side; (d) the "whole page changed" check looks back over the same readings on both sides
+   (the app's look-back is 8 counted readings, which covers the engine's baseline window); (e) a fall right after the read-method switch
+   (`RM.SWITCH_DATE`) with no Search Console figure and too few same-method readings is `few_since_switch` ("Not enough checks since we
+   changed how we read Google's results"), never "within normal movement".
 4. Won text (`shared/src/ladders.ts` ladderStatus): "checked every 4 weeks" (engine `won_every_days` 28). Won ladder whose head is not
    in the top 3 in the last two readings: note "Not in the top 3 in the last two checks" (display only).
 5. `se_domain`: not in step 1 unless R5 proves it helps; if adopted, it joins the `_serp_cache.js` key and a `data_break` mark is recorded.

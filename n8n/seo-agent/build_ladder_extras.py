@@ -190,10 +190,16 @@ N.append(node('Load Monitors (Tracker)', DT_TYPE, DT_VERSION, dt_get_all_params(
 # B6-14 (2026-10-16, benchmark area 6): the site's own Search Console impressions per query (seo_query_history, written weekly by the Site
 # Tracker) weigh the share of voice across a ladder's keywords. The table only grows (one row per site, query and week), so the newest
 # rows are enough: Tracker Report keeps the newest 28-day period per domain and says when a site has none.
-_q_load_t = dt_get_all_params(QUERY_TABLE)
-_q_load_t.update({'returnAll': False, 'limit': 5000, 'orderBy': True, 'orderByColumn': 'period_end', 'orderByDirection': 'DESC'})
+# RP fix-kit2 (2026-12-16, REVIEW_VERIFY M-1): per WEBSITE, as the app reads it (its domain, the newest RPT.DROP.g_rows_per_site rows, newest period
+# first): Query Scope (Tracker) gives one item per website of the run and the load runs once per item, so the drop rule's Search Console figure
+# comes from the same rows on both sides (the platform-wide newest 5000 left a site's rows out once the platform grew).
+_q_rows_site = int(re.search(r'g_rows_per_site: (\d+)', rd('code/_rp_tracker.js')).group(1))
+assert _q_rows_site == 4000, 'M-1: the Rank Tracker reads a different number of query rows per website than the app (4000)'
+_q_load_t = dt_get_where_params(QUERY_TABLE, 'domain', 'eq', '={{ $json.domain }}')
+_q_load_t.update({'returnAll': False, 'limit': _q_rows_site, 'orderBy': True, 'orderByColumn': 'period_end', 'orderByDirection': 'DESC'})
 N.append(node('Ensure Query Table (Tracker)', DT_TYPE, DT_VERSION, dt_create_params(QUERY_TABLE, QUERY_COLS), [900, 540], executeOnce=True, onError='continueRegularOutput'))
-N.append(node('Load Query History (Tracker)', DT_TYPE, DT_VERSION, _q_load_t, [900, 680], alwaysOutputData=True, executeOnce=True, onError='continueRegularOutput'))
+N.append(code('Query Scope (Tracker)', rd('code/Query_Scope_Tracker.js'), [790, 610], executeOnce=True, onError='continueRegularOutput'))
+N.append(node('Load Query History (Tracker)', DT_TYPE, DT_VERSION, _q_load_t, [900, 680], alwaysOutputData=True, onError='continueRegularOutput'))
 # R90 (2026-10-16, re-rating 2026-10-15): the fit gate of the stored rungs is given the names AI uses for other companies, as Ladder Pool
 # and Rank Keywords already are (seo_cache rows of kind 'ai', key ai_brands:<site_id>, written by the AI Visibility Tracker)
 N.append(node('Load AI Brands (Tracker)', DT_TYPE, DT_VERSION, dt_get_where_params(CACHE_TABLE, 'kind', 'eq', 'ai'), [1120, 820], alwaysOutputData=True, executeOnce=True, onError='continueRegularOutput'))
@@ -248,7 +254,7 @@ Wording rules: a call that failed stores `unavailable` and leaves every flag nul
 Form: {FORM_URL} · API: {API_URL}""", [-40, -560], 1000, 600))
 for a, b in [('Manual Run', 'Ensure Ladder Table'), ('Ensure Ladder Table', 'Ensure History Table'), ('Ensure History Table', 'Load Ladders'), ('Load Ladders', 'Load History'), ('Load History', 'Load Content Log (Tracker)'), ('Load Content Log (Tracker)', 'Ensure Pages Table (Tracker)'), ('Ensure Pages Table (Tracker)', 'Load Pages (Tracker)'),
                  ('Load Pages (Tracker)', 'Ensure Sites Table (Tracker)'), ('Ensure Sites Table (Tracker)', 'Load Sites (Tracker)'),
-                 ('Load Sites (Tracker)', 'Ensure Query Table (Tracker)'), ('Ensure Query Table (Tracker)', 'Load Query History (Tracker)'),   # B6-14
+                 ('Load Sites (Tracker)', 'Ensure Query Table (Tracker)'), ('Ensure Query Table (Tracker)', 'Query Scope (Tracker)'), ('Query Scope (Tracker)', 'Load Query History (Tracker)'),   # B6-14, fix-kit2 M-1
                  ('Load Query History (Tracker)', 'Ensure Monitors Table (Tracker)'), ('Ensure Monitors Table (Tracker)', 'Load Monitors (Tracker)'),
                  ('Load Monitors (Tracker)', 'Load AI Brands (Tracker)'), ('Load AI Brands (Tracker)', 'Ensure Ladder Settings Table (Tracker)'), ('Ensure Ladder Settings Table (Tracker)', 'Load Rank Protect (Tracker)'), ('Load Rank Protect (Tracker)', 'Load RP Kill (Tracker)'), ('Load RP Kill (Tracker)', 'Load Keyword State (Tracker)'), ('Load Keyword State (Tracker)', 'Load Page Watch (Tracker)'), ('Load Page Watch (Tracker)', 'Load Index Pages (Tracker)'), ('Load Index Pages (Tracker)', 'Load Ladder Settings (Tracker)'), ('Load Ladder Settings (Tracker)', 'Tracker Plan'), ('Tracker Plan', 'Any Checks?'),
                  ('Tracker Report', 'Tracker Ladder Marks'), ('Tracker Ladder Marks', 'Any Tracker Marks?'), ('SERP Check', 'Parse Positions'), ('Parse Positions', 'Save History'), ('Save History', 'Tracker Report'), ('Tracker Report', 'Has Report?')]:
@@ -555,9 +561,15 @@ _rpn['RP Read Tasks Retry Plan']['parameters']['jsCode'] = _rtp.replace(_m4_old,
 import rp_guard
 RP_CODE_T = ['RP Carry Plan', 'RP Carry Parse', 'RP Read Plan', 'RP Read Tasks Retry Plan', 'RP Read Tasks Answers', 'RP Read Collect', 'RP Read Parse'] + ['RP Check (%d)' % _r for _r in range(1, RP_ROUNDS + 1)]
 RP_IF_T = ['Any RP Carry?', 'Any RP Carry Rows?', 'Any RP Reads?', 'Any RP Tasks?', 'Any RP Rows?'] + ['RP Pending? (%d)' % _r for _r in range(1, RP_ROUNDS)]
-for _nm in RP_CODE_T: rp_guard.isolate(_rpn[_nm])
+# fix-kit2 L-5 (REVIEW_VERIFY): a crash of the paid answers' node never drops the posts' money from the settle: its isolation item carries the posts
+# it could not read, priced at the estimate (extra_est_usd, added to estimated_usd by the cost kit). RP Outcome, the node that turns failures into
+# an ops alert row, is isolated too and, when it fails itself, writes that alert row anyway (never silent)
+_rp_price = float(re.search(r'price_per_read: ([0-9.]+)', rd('code/_rp_tracker.js')).group(1))
+for _nm in RP_CODE_T: rp_guard.isolate(_rpn[_nm], extra_js=rp_guard.paid_estimate_js(['RP Read Tasks', 'RP Read Tasks (Retry)'], _rp_price, 'clean readings') if _nm == 'RP Read Tasks Answers' else None)
 for _nm in RP_IF_T: rp_guard.if_expr(_rpn[_nm])
+assert 'RP Read Tasks (Retry)' in _rpn and _rpn['RP Read Tasks (Retry)']['type'] == 'n8n-nodes-base.httpRequest', 'L-5: the paid retry node is not where the estimate counts it'
 _rpn['RP Outcome (Tracker)']['parameters']['jsCode'] = _rpn['RP Outcome (Tracker)']['parameters']['jsCode'].replace('__RP_NODES__', json.dumps(RP_CODE_T), 1)
+rp_guard.isolate(_rpn['RP Outcome (Tracker)'], fail_js=rp_guard.alert_row_js('SEO Agent — Rank Tracker', 'rank-tracker', 'RP Outcome (Tracker)'))
 assert '__RP_NODES__' not in _rpn['RP Outcome (Tracker)']['parameters']['jsCode'] and '__LOAD__' not in _rpn['RP Outcome (Tracker)']['parameters']['jsCode']
 # the proofs (CONTRACTS C3, C12): the kits are inlined, the rounds match the kit, nothing in the chain reads or writes the results-page cache, the
 # paid node carries no node retry (the harness, RPT-7 / RPT-8, proves Save RP Readings is fed exactly READINGS_COLS)

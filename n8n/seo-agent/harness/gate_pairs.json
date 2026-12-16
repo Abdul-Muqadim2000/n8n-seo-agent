@@ -96,6 +96,7 @@
     "SEO Agent \u2014 Link Builder / LB Plan": false,
     "SEO Agent \u2014 Page Watch / Watch Moves": false,
     "SEO Agent \u2014 Page Watch / Watch Plan": false,
+    "SEO Agent \u2014 Rank Tracker / Query Scope (Tracker)": false,
     "SEO Agent \u2014 Rank Tracker / RP Read Plan": true,
     "SEO Agent \u2014 Rank Tracker / Run Ledger Row (Tracker)": true,
     "SEO Agent \u2014 Rank Tracker / Tracker Plan": true,
@@ -212,6 +213,7 @@
    "SEO Agent \u2014 Link Builder / LB Plan",
    "SEO Agent \u2014 Page Watch / Watch Moves",
    "SEO Agent \u2014 Page Watch / Watch Plan",
+   "SEO Agent \u2014 Rank Tracker / Query Scope (Tracker)",
    "SEO Agent \u2014 Site Tracker / Detect Published",
    "SEO Agent \u2014 Site Tracker / Publish Candidates",
    "SEO Agent \u2014 Site Tracker / Site Metrics"

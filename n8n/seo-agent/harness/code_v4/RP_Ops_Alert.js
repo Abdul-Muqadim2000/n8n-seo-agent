@@ -127,5 +127,14 @@ for (const s of $('RP State').all().map(i => i.json)) {
 return rows.length ? rows.map(r => ({ json: r })) : [{ json: { skip: true, reason: 'no protected search where our check disagrees with Search Console' } }];
 } catch (__rpErr) {
   const __m = String((__rpErr && (__rpErr.message || __rpErr)) || 'unknown error').slice(0, 300);
+  try {
+    const __now = new Date(); const __at = __now.toISOString();
+    const __mon = new Date(Date.UTC(__now.getUTCFullYear(), __now.getUTCMonth(), __now.getUTCDate() - ((__now.getUTCDay() + 6) % 7))).toISOString().slice(0, 10);
+    let __ex = ''; try { __ex = String($execution.id); } catch (e) {}
+    return [{ json: { alert_key: 'rank-protect-failed|site-tracker|' + __mon, workflow: "SEO Agent — Site Tracker", node: "RP Ops Alert",
+      message: ("SEO Agent — Site Tracker: rank protection may have failed this week and its alert could not be prepared (RP Ops Alert failed: " + __m + ').').slice(0, 1500),
+      execution_id: __ex, execution_url: '', mode: 'rank_protect', severity: 'high', first_seen_at: __at, last_seen_at: __at, count: 1, channels: 'data_table',
+      notes: 'fix-kit2 L-5: the alert node itself failed; this row says so', delivered: 'pending', attempts: 0, last_attempt_at: '', next_attempt_at: __at, attempt_log: '' } }];
+  } catch (__e3) {}
   return [{ json: { skip: true, rp_error: __m, rp_node: "RP Ops Alert", reason: 'rank protection was not read this week: ' + "RP Ops Alert" + ' failed (' + __m + ')' } }];
 }

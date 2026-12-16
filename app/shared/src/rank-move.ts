@@ -22,6 +22,12 @@
 // the baseline's page; Search Console's own figure for the search (when the caller passes it) can contradict a drop; a reading with no
 // stamp taken on or after READ_METHOD_SWITCH_DATE counts as 'pr1'. The engine's RPT.dropOf (v5/code/_rp_tracker.js) gives the same answer
 // on every case of n8n/seo-agent/harness/rank_drop_cases.json (rank-drop.parity.test.ts).
+// RP fix-kit2 (2026-12-16, REVIEW_VERIFY M-1 / L-1 / L-2): Search Console's figure is the one known when the newest reading was taken
+// (googleAsOf: rows checked at or before it, newest period, most impressions), so the app and the weekly report judge by the same period
+// (the Rank Tracker runs before the Site Tracker, so that is usually LAST week's period: a one-week lag, on both sides). Both read the newest
+// DROP_RULE.googleRowsPerSite rows of the website's domain. Right after a change of read method with no baseline of the new method:
+// `few_since_switch`. The server annotates every reading with the overlaps of up to EARLIER_N earlier readings (the deepest baseline the rule
+// can use, a seeded one, sits 6 back).
 
 /** One stored reading. `top` / `overlapPrev` come from the stored results page (server rankSeries); absent on older readings. */
 export interface RankReading {
@@ -187,8 +193,9 @@ export function overlapAnnotations(rows: readonly { checkedAt: string; position:
   }
   return out;
 }
-/** how many earlier readings the server compares each reading with (the previous one plus the baseline's up to three) */
-const EARLIER_N = 4;
+/** how many earlier readings the server compares each reading with: the previous one plus every baseline reading the rule can use (a
+ *  seeded baseline of the old method sits up to 6 back from the newest reading; RP fix-kit2 L-2: the engine compares any of them) */
+const EARLIER_N = 8;
 
 /** The overlap between two readings that count: their own pages when both carry them, else the server's annotations on the newer one. */
 function overlapBetween(older: RankReading, newer: RankReading): number | null {
@@ -236,7 +243,9 @@ export type DropReason =
   /** RP fix-kit H1: both lower than the one earlier reading there is, but no baseline of several readings yet */
   | 'few_before'
   /** RP fix-kit H1: Search Console's own figure for the search holds within the line (and is not moving down): not a drop */
-  | 'google_disagrees';
+  | 'google_disagrees'
+  /** RP fix-kit2 L-1: the read method changed and the new method has no baseline of several checks yet (none seeded from Search Console) */
+  | 'few_since_switch';
 
 /** Search Console's own figure for the search (the Site Tracker's newest period; all countries is enough), for confirmedDropOf. */
 export interface DropGoogleFigure {
@@ -246,6 +255,8 @@ export interface DropGoogleFigure {
   prevImpressions?: number | null;
   /** 'YYYY-MM-DD', the period's last day; a figure older than 21 days before the newest reading is not used */
   periodEnd?: string;
+  /** RP fix-kit2 M-1: every row of the search (googleFigureOf), so the rule takes the one known when the newest reading was taken */
+  rows?: { position: number | null; impressions: number | null; prevPosition: number | null; prevImpressions: number | null; periodEnd: string; knownAt: string }[];
 }
 
 /**
@@ -264,6 +275,8 @@ export interface GoogleQueryRowLike {
   prevPosition?: unknown;
   prev_impressions?: unknown;
   prevImpressions?: unknown;
+  checked_at?: unknown;
+  checkedAt?: unknown;
 }
 
 // the engine's N (Number, else null: a stored null reads 0, a missing field null), RST.norm and RPT.normD, word for word
@@ -293,7 +306,34 @@ export function googleFigureOf(rows: readonly GoogleQueryRowLike[] | null | unde
     prevPosition: engineN(pick(last, 'prev_position', 'prevPosition')),
     prevImpressions: engineN(pick(last, 'prev_impressions', 'prevImpressions')),
     periodEnd: end(last),
+    rows: mine.map((q) => ({
+      position: engineN(q.position),
+      impressions: engineN(q.impressions),
+      prevPosition: engineN(pick(q, 'prev_position', 'prevPosition')),
+      prevImpressions: engineN(pick(q, 'prev_impressions', 'prevImpressions')),
+      periodEnd: end(q),
+      knownAt: S(pick(q, 'checked_at', 'checkedAt')) || end(q),
+    })),
   };
+}
+
+const msOf = (v: unknown): number | null => {
+  const s = S(v);
+  const t = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00Z` : s);
+  return Number.isFinite(t) ? t : null;
+};
+/**
+ * RP fix-kit2 M-1 (the engine's RPT.asOf): the figure Search Console had given by `at` (the newest reading's time): among the rows known by
+ * then, the newest period and its row with most impressions. A figure without rows is used as it is; none known by then: null.
+ */
+export function googleAsOf(g: DropGoogleFigure | null | undefined, at: string | null | undefined): DropGoogleFigure | null {
+  if (!g || !Array.isArray(g.rows)) return g ?? null;
+  const t = msOf(at);
+  if (t == null) return g.rows.length ? g : null;
+  const known = g.rows.filter((q) => { const k = msOf(q.knownAt); return k != null && k <= t; });
+  if (!known.length) return null;
+  const last = known.reduce((a, q) => (q.periodEnd > a.periodEnd || (q.periodEnd === a.periodEnd && (q.impressions || 0) > (a.impressions || 0)) ? q : a));
+  return { position: last.position, impressions: last.impressions, prevPosition: last.prevPosition, prevImpressions: last.prevImpressions, periodEnd: last.periodEnd };
 }
 
 /** How the baseline of a drop was found, in the words "How we know" uses ('' when there is nothing to say). */
@@ -324,9 +364,11 @@ export interface ConfirmedDrop {
 
 /** The single not-found reading, in the words every screen uses. */
 export const ONE_READING_NOT_FOUND = "Not found in this week's check (one reading)";
+/** RP fix-kit2 L-1: the words of `few_since_switch` */
+export const FEW_SINCE_SWITCH = "Not enough checks since we changed how we read Google's results";
 
 /** the rule's numbers (the engine's RPT.DROP + RST.CONFIG.agree_places / thin.cur_min_impr / climb_places) */
-export const DROP_RULE = { baseN: 3, baseMin: 2, baseDays: 120, googleMinImpressions: 4, agreePlaces: 12, googleToward: 3, googleStaleDays: 21 } as const;
+export const DROP_RULE = { baseN: 3, baseMin: 2, baseDays: 120, googleMinImpressions: 4, agreePlaces: 12, googleToward: 3, googleStaleDays: 21, googleRowsPerSite: 4000 } as const;
 
 const dayDiff = (a: string, b: string): number | null => {
   const x = Date.parse(`${dayOf(a)}T00:00:00Z`), y = Date.parse(`${dayOf(b)}T00:00:00Z`);
@@ -343,7 +385,6 @@ const gUsable = (g: DropGoogleFigure | null | undefined): g is DropGoogleFigure 
 
 /** The one rule (see the header). Pure. `opts.google`: Search Console's figure for the search, when the caller has it. */
 export function confirmedDropOf(history: readonly RankReading[] | null | undefined, opts?: { google?: DropGoogleFigure | null }): ConfirmedDrop {
-  const g = opts?.google ?? null;
   // RP C1.3: only readings of the newest reading's method count; none earlier of its kind but one of another = not compared
   const all = readingsOf(history);
   const sm = sameMethodReadings(history);
@@ -355,6 +396,7 @@ export function confirmedDropOf(history: readonly RankReading[] | null | undefin
     drop, reason, baseline: null, baselineSrc: '', line: null, latest: L1 ? L1.position : null, previous: L2 ? L2.position : null, latestAt: L1 ? L1.checkedAt : null, overlap: null, label: '', ...x,
   });
   if (!L1) return out(false, 'too_few');
+  const g = googleAsOf(opts?.google ?? null, L1.checkedAt);
   if (sm.changed && n === 1) return out(false, 'method_changed', { label: READ_METHOD_NOTE });
   const before = L2 ? r.slice(0, n - 2).filter((h) => { const d = dayDiff(h.checkedAt, L2.checkedAt); return d != null && d <= DROP_RULE.baseDays; }).slice(-DROP_RULE.baseN) : [];
   let B = before.length >= DROP_RULE.baseMin ? heldBy2(before.map((h) => h.position)) : null;
@@ -398,6 +440,12 @@ export function confirmedDropOf(history: readonly RankReading[] | null | undefin
   if (L1.position === 0 && (!L2 || L2.position > 0)) return out(false, 'one_reading', { ...ext, line: prevLine, label: ONE_READING_NOT_FOUND });
   if (L2 && pastLine(L1.position, prevLine)) return out(false, 'one_reading', { ...ext, line: prevLine, label: `#${L1.position} in this week's check (one reading)` });
   if (!L2) return out(false, 'too_few', ext);
+  // RP fix-kit2 L-1: readings of the other method within baseDays before the pair, no baseline of the new one (none seeded), and the pair
+  // past the line of the newest of them (it would read as a fall): too few checks since the switch, never "within normal movement"
+  const olds = all.filter((h) => readMethodOf(h) !== readMethodOf(L1) && h.checkedAt < L2.checkedAt && (dayDiff(h.checkedAt, L2.checkedAt) ?? 0) <= DROP_RULE.baseDays);
+  const oLine = olds.length ? fallLineOf(olds[olds.length - 1].position) : null;
+  if (oLine != null && B == null && before.length < DROP_RULE.baseMin && pastLine(L1.position, oLine) && pastLine(L2.position, oLine))
+    return out(false, 'few_since_switch', { ...ext, label: FEW_SINCE_SWITCH });
   if (B == null && before.length === 1) {
     const l1 = fallLineOf(before[0].position);
     if (l1 != null && pastLine(L1.position, l1) && pastLine(L2.position, l1))

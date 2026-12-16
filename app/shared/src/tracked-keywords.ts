@@ -158,7 +158,8 @@ export function confirmedMoveOf(prev: number | null | undefined, cur: number | n
   if (cur === 0 && c.reason === 'one_reading') return { kind: 'unconfirmed', places: m.places, label: ONE_READING_NOT_FOUND };
   // RP fix-kit H1: two more reasons a fall is not a drop (no baseline of several checks yet; Search Console's own figure disagrees)
   const why = c.reason === 'one_reading' ? 'one reading' : c.reason === 'page_changed' ? 'the whole results page changed' : c.reason === 'few_before' ? 'not confirmed yet'
-    : c.reason === 'google_disagrees' ? 'Search Console shows it holding' : c.reason === 'deep' || (prev != null && prev > 20) ? 'outside the top 20' : 'within normal movement';
+    : c.reason === 'google_disagrees' ? 'Search Console shows it holding'
+    : c.reason === 'few_since_switch' ? "not enough checks since we changed how we read Google's results" : c.reason === 'deep' || (prev != null && prev > 20) ? 'outside the top 20' : 'within normal movement';
   return { kind: 'unconfirmed', places: m.places, label: `${m.kind === 'down' ? m.label : 'left the top 50'} (${why})` };
 }
 

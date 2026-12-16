@@ -22,6 +22,9 @@ const RPT = new Function(`${kit('_rank_state.js')}\n${kit('_read_method.js')}\n$
 const camel = (g: Record<string, unknown> | null) =>
   g ? { position: g.position, impressions: g.impressions, prevPosition: g.prev_position, prevImpressions: g.prev_impressions, periodEnd: g.period_end } : null;
 
+// fix-kit2 M-1: the figure also carries its rows (`rows`), checked on their own below
+const noRows = (g: ReturnType<typeof googleFigureOf>) => { if (!g) return g; const { rows: _rows, ...rest } = g; return rest; };
+
 const ROWS: GoogleQueryRowLike[] = [
   { query: 'MS 365 ERP', domain: 'techand.ai', period_end: '2026-12-13', position: 6.2, impressions: 20, prev_position: 5.5, prev_impressions: 25, page: 'https://techand.ai/ms-365-erp' } as GoogleQueryRowLike,
   { query: 'ms 365 erp', domain: 'techand.ai', period_end: '2026-12-13', position: 11, impressions: 3, prev_position: 9, prev_impressions: 1, page: 'https://techand.ai/erp' } as GoogleQueryRowLike,
@@ -45,14 +48,18 @@ describe('googleFigureOf builds the figure the engine builds (RPT.gscOf)', () =>
   ];
   for (const [kw, dom] of cases)
     it(`"${kw}" on "${dom}"`, () => {
-      expect(googleFigureOf(ROWS, kw, dom)).toEqual(camel(RPT.gscOf(ROWS, dom, kw)));
+      const app = googleFigureOf(ROWS, kw, dom), eng = RPT.gscOf(ROWS, dom, kw);
+      expect(app ? noRows(app) : null).toEqual(camel(eng));
+      // fix-kit2 M-1: both carry the search's rows (when each was known), the same ones in the same order
+      expect((app?.rows ?? []).map((r) => [r.position, r.impressions, r.periodEnd, r.knownAt])).toEqual(
+        ((eng?.rows as Record<string, unknown>[] | undefined) ?? []).map((r) => [r.position, r.impressions, r.period_end, r.known_at]));
     });
   it('the newest period wins, then the row with most impressions; a failed row and another website are left out', () => {
-    expect(googleFigureOf(ROWS, 'ms 365 erp', 'techand.ai')).toEqual({ position: 6.2, impressions: 20, prevPosition: 5.5, prevImpressions: 25, periodEnd: '2026-12-13' });
+    expect(noRows(googleFigureOf(ROWS, 'ms 365 erp', 'techand.ai'))).toEqual({ position: 6.2, impressions: 20, prevPosition: 5.5, prevImpressions: 25, periodEnd: '2026-12-13' });
   });
   it('reads the app\'s own rows too (QueryPoint, camel case)', () => {
     const pts = [{ query: 'crm uae', periodEnd: '2026-12-13', position: 8, impressions: 12, prevPosition: 7, prevImpressions: 15 }];
-    expect(googleFigureOf(pts, 'crm uae')).toEqual({ position: 8, impressions: 12, prevPosition: 7, prevImpressions: 15, periodEnd: '2026-12-13' });
+    expect(noRows(googleFigureOf(pts, 'crm uae'))).toEqual({ position: 8, impressions: 12, prevPosition: 7, prevImpressions: 15, periodEnd: '2026-12-13' });
   });
 });
 

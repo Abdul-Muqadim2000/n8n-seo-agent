@@ -491,7 +491,9 @@ for (const [id, items] of byLadder) {
   // RP fix-kit H1 (2026-12-16): the baseline is the position held in several checks before the two, each fallen results page is compared with
   // the baseline's page, and Search Console's own figure for the search (seo_query_history) can contradict the drop
   const confirmedDrops = RPT.confirmedDrops({ domain: ladDomain, hist: dropHist, query_rows: queryRows,
+    // fix-kit2 L-2: the page's first publish, so a reading taken before it went live is not a reading (the app's markBeforePublish)
     rows: rowsK.filter(r => !r.deferred).map(r => ({ keyword: r.keyword, rung: r.rung, current: r.current, at: String(r.result.checked_at || nowCheck), read_method: RM.of(r.result), snapshot: r.result.snapshot_json,
+      published_at: (pubLog.filter(l => normK(l.keyword) === normK(r.keyword) && (!l.ladder_id || l.ladder_id === id) && String(l.published_at || '').slice(0, 10)).map(l => String(l.published_at)).sort()[0]) || '',
       unread: r.current < 0 || RS.unreadRow(r.result), poisoned: RS.poisonedRow(r.result), move_kind: ((moves.find(m => m.keyword === r.keyword) || {}).kind) || null })) });
   // ---- B6-6 / B6-10 (2026-10-16): two of the site's own pages on one results page, and who moved above the target URL ----
   const cannibals = new Map(rowsK.map(r => [r.keyword, r.deferred ? null : RS.cannibal(r.result.snapshot_json, { keyword: r.keyword, depth: depthAsked,

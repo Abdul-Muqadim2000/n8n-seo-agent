@@ -39,6 +39,8 @@ module.exports = async (ctx) => {
   const RIVALS = ['rival-1.ae', 'rival-2.com', 'rival-3.ae', 'rival-4.com', 'rival-5.ae', 'rival-6.com', 'rival-7.ae', 'rival-8.com', 'rival-9.ae'];
   const reading = (day, pos, o = {}) => ({ checked_at: day + 'T09:00:00Z', site_position: pos, site_url: pos > 0 ? (o.url || TARGET) : '', target_position: pos > 0 && !o.url ? pos : 0, n: o.n == null ? 50 : o.n,
     src: o.src || 'queue', failed: o.failed || '', top10_json: o.top10 || top(pos > 0 && pos <= 10 ? [...RIVALS.slice(0, pos - 1), 'example-site.ae', ...RIVALS.slice(pos - 1)].slice(0, 10) : RIVALS.concat(['rival-10.ae'])), ...(o.extra || {}) });
+  // fix-kit2 M-3: a reading kept with its top 20 (the slots below the top 10 filled by deep-11 .. deep-20)
+  const deep = (r) => ({ ...r, top20_json: J(JSON.parse(r.top10_json).concat(Array.from({ length: 10 }, (_, i) => ({ domain: 'deep-' + (i + 11) + '.ae', kind: 'organic' })))) });
   const SITE = 'site_example-site-ae';
   const input = (now, o = {}) => ({ now: now + 'T10:00:00Z', site_id: SITE, domain: 'example-site.ae', keyword: o.keyword || 'erp guide uae', location_code: 2784, ladder_id: 'lad_x', rung: 4,
     target_url: o.target || TARGET, first_published: o.first_published == null ? '2026-01-10' : o.first_published, readings: o.readings || [], google: o.google, freeze: o.freeze, decision: o.decision, mode: 'shadow' });
@@ -226,7 +228,7 @@ module.exports = async (ctx) => {
     const now = '2026-12-20';
     const q = gen('2026-08-01', '2027-02-28', (d) => (d < '2026-11-28' ? { pos: 6, imp: 6 } : { pos: 25, imp: 6 }));
     const g = goog(q, now);
-    const pre = [reading('2026-10-20', 6), reading('2026-11-01', 6), reading('2026-11-15', 5)];
+    const pre = [reading('2026-10-20', 6), reading('2026-11-01', 6), reading('2026-11-15', 5)].map(deep);
     const post = [reading('2026-12-01', 24, { top10: top(['new-a.ae', 'new-b.com', ...RIVALS.slice(0, 8)]) }), reading('2026-12-08', 25, { top10: top(['new-a.ae', 'new-b.com', ...RIVALS.slice(0, 8)]) }), reading('2026-12-15', 26, { top10: top(['new-a.ae', 'facebook.com', 'new-b.com', ...RIVALS.slice(0, 7)]) })];
     const base = { google: g, readings: pre.concat(post) };
     const row = RST.next(null, input(now, base));
@@ -304,8 +306,8 @@ module.exports = async (ctx) => {
     const f3 = RST.freeze(prod, '2026-12-20');
     check('12-20 (26 days into the December rollout): frozen', f3.frozen, J(f3));
     const f4 = RST.freeze([{ name: 'March 2026 core update', start: '2026-03-27', end: '2026-04-08' }], '2026-04-12');
-    check('a finished update: actions to end + 7, verdicts to end + 14 (static seo_events.json marks work too)', f4.frozen && f4.until_actions === '2026-04-15' && f4.until_verdicts === '2026-04-22' && !RST.freeze([{ name: 'March 2026 core update', start: '2026-03-27', end: '2026-04-08' }], '2026-04-18').frozen
-      && RST.freeze([{ name: 'March 2026 core update', start: '2026-03-27', end: '2026-04-08' }], '2026-04-18').verdicts_held, J(f4));
+    check('a finished update: actions to end + 7, verdicts to end + 7 too (fix-kit2 L5: cards open with the actions; static seo_events.json marks work too)', f4.frozen && f4.until_actions === '2026-04-15' && f4.until_verdicts === '2026-04-15' && !RST.freeze([{ name: 'March 2026 core update', start: '2026-03-27', end: '2026-04-08' }], '2026-04-18').frozen
+      && !RST.freeze([{ name: 'March 2026 core update', start: '2026-03-27', end: '2026-04-08' }], '2026-04-18').verdicts_held, J(f4));
     check('an announced update starting within 7 days: due (refreshes wait)', RST.freeze([{ kind: 'core', title: 'January 2027 core update', started_at: '2027-01-05', status: 'announced' }], '2027-01-01').due, '');
   });
 
@@ -369,7 +371,7 @@ module.exports = async (ctx) => {
     const tops = (us) => J([...['erp-a.ae', 'erp-b.com', 'erp-c.ae'], ...(us ? ['techand.ai'] : []), 'microsoft.com', 'oracle.com', 'sap.com', 'erp-d.com', 'erp-e.ae', 'erp-f.com'].slice(0, 10).map(d => ({ domain: d })));
     const topsAfter = J(['new-rival.ae', 'erp-a.ae', 'other-new.com', 'erp-b.com', 'erp-c.ae', 'microsoft.com', 'oracle.com', 'sap.com', 'erp-d.com', 'erp-e.ae'].map(d => ({ domain: d })));
     const clean = [['2026-11-20', 17, tops(true)], ['2026-11-27', 15, tops(true)], ['2026-12-04', 16, tops(true)], ['2026-12-11', 14, tops(true)], ['2026-12-18', 31, topsAfter], ['2026-12-25', 33, topsAfter], ['2027-01-01', 34, topsAfter], ['2027-01-08', 32, topsAfter]]
-      .map(([d, p, t]) => ({ checked_at: d + 'T08:00:00Z', site_position: p, site_url: P0, target_position: p, n: 60, src: 'queue', top10_json: t }));
+      .map(([d, p, t]) => ({ checked_at: d + 'T08:00:00Z', site_position: p, site_url: P0, target_position: p, n: 60, src: 'queue', top10_json: t })).map(r => (r.checked_at < '2026-12-14' ? deep(r) : r));
     const ev = [{ kind: 'core', title: 'December 2026 core update', started_at: '2026-11-24T15:02:00+00:00', ended_at: '', status: 'rolling_out' }];
     const mk = (now) => ({ now: now + 'T10:00:00Z', site_id: 'site_techand-ai', domain: 'techand.ai', keyword: 'microsoft dynamics erp', location_code: 2784, ladder_id: 'lad_mvjsa7995bsr', rung: 3,
       target_url: P0, first_published: '2026-08-01', readings: clean.filter(r => r.checked_at.slice(0, 10) <= now),
@@ -422,6 +424,8 @@ module.exports = async (ctx) => {
       const c2 = sim(fall(35, vol), { pageOther: 10 });
       check('fix-kit H2: ' + vol + ' impressions a day, #6 -> #35, the page earns 10 a day from other searches: slipping within 3 weekly runs (by 10-22; was watch (thin) for ever)',
         firstAt(c2, r => r.state === 'slipping') <= '2026-10-22' && c2.slice(-6).every(r => r.state === 'slipping'), sh(c2));
+      check('fix-kit2 M-2: ' + vol + ' a day, #6 -> #35 with other searches: once slipping / lost the hold reason is never a not-confirmed one (thin, lost_unsure, our_check_disagrees)',
+        c2.filter(r => RST.fell(r.state)).length > 0 && c2.filter(r => RST.fell(r.state)).every(r => !['thin', 'lost_unsure', 'our_check_disagrees', 'organic_held', 'ai_answer', 'drifting', 'demand_down'].includes(r.hold)), sh(c2));
       const c = sim(fall(35, vol));
       check('fix-kit H2: ' + vol + ' a day, #6 -> #35, only this search: slipping by 10-22 and stays slipping', firstAt(c, r => r.state === 'slipping') <= '2026-10-22' && c.slice(-6).every(r => r.state === 'slipping'), sh(c));
       const a = sim(fall(18, vol), { pageOther: 10 });
@@ -440,6 +444,26 @@ module.exports = async (ctx) => {
       && slide.filter(r => r.state === 'slipping').every(r => r.B === 5), sh(slide));
     const steady = sim(() => ({ pos: 8, imp: impAt(10, 8) }), { readFn: (now) => [8, 0, 14, 0, 9, 0, 0, 12][(Date.parse(now) / DAY / 7 | 0) % 8] });
     check('fix-kit (guard): stable #8 in Google with noisy readings (8, 0, 14, 0, 9, 0, 0, 12): never held', steady.every(r => !RST.isHeld(r.state)), sh(steady));
+    // fix-kit2 H5 residue: our check reads a steady #14 while Google says #6 all along (a stable gap: another market view, an AI Overview slot):
+    // a disagreement that was there before the window is not news, so no "our check disagrees" hold and no D0 card on it
+    const gap = sim(() => ({ pos: 6, imp: impAt(10, 6) }), { readFn: () => 14 });
+    check('fix-kit2 H5: a stable gap (our #14 vs Google #6 for months) never raises "our check disagrees" / D0', !gap.some(r => r.hold === 'our_check_disagrees' || r.d === 'D0'), sh(gap));
+    // fix-kit2 M8: per earned search, could Look after EVER act? google_thin when Google shows the search too rarely (the rule stays: no refresh on thin evidence)
+    {
+      const gThin = { read: true, thin: true, base_thin: true }, gOk = { read: true, thin: false, base_thin: false };
+      const LR = RST.lookAfterReach;
+      check('fix-kit2 M8: lookAfterReach: earned top-10 search shown too rarely -> {can:false, why:google_thin}; enough data -> can; not earned / not top 10 / unread named',
+        LR({ earned: true, baseline: 6, state: 'holding' }, gThin).why === 'google_thin' && LR({ earned: true, baseline: 6, state: 'holding' }, gThin).can === false
+        && LR({ earned: true, baseline: 6, state: 'holding' }, gOk).can === true && LR({ earned: false, baseline: 6 }, gOk).why === 'not_earned'
+        && LR({ earned: true, baseline: 14 }, gOk).why === 'not_top10' && LR({ earned: true, baseline: 6 }, null).why === 'google_unread', '');
+      const thinRow = RST.step(null, input('2026-12-15', { google: goog(gen('2026-08-01', '2026-12-31', () => ({ pos: 6, imp: 0.2 })), '2026-12-15'), readings: [reading('2026-11-20', 6), reading('2026-12-01', 6), reading('2026-12-08', 6)] }));
+      const tb = JSON.parse(thinRow.basis_json || '{}');
+      check('fix-kit2 M8: the state row\'s basis_json carries look_after_can / look_after_why for the app (a thin search: google_thin unless it was never earned)',
+        'look_after_why' in tb && 'look_after_can' in tb && (tb.look_after_why === 'google_thin' || tb.look_after_why === 'not_earned'), J({ st: thinRow.state, earned: thinRow.earned, tb: { can: tb.look_after_can, why: tb.look_after_why, g_thin: tb.g_thin } }));
+      const fallen = { state: 'slipping', diagnosis: 'D9', diagnosis_sure: 'unsure', basis_json: J({ g_thin: true, look_after_why: 'google_thin' }) };
+      check('fix-kit2 M8: a fallen row on a search Look after could never act on: the refresh choice says google_thin (not cause_not_sure)',
+        RST.lookAfterMay(fallen, { on: true, cap: 1 }, {}).why === 'google_thin' && (RST.choices(fallen, { on: true, cap: 1 }, {}).find(c => c.choice === 'refresh') || {}).look_after_why === 'google_thin', J(RST.choices(fallen, { on: true, cap: 1 }, {})));
+    }
     // H5: Google's figure falls while our clean ORGANIC readings in the same weeks hold #6: not a fall
     const org = sim(fall(18, 10), { readFn: () => 6, pageOther: 10 });
     check('fix-kit H5: Google\'s figure #6 -> #18 while 2+ clean organic readings in its window hold #6: never slipping / lost, a watch line "organic_held"', org.every(r => !RST.fell(r.state)) && org.some(r => r.hold === 'organic_held'), sh(org));
@@ -447,8 +471,9 @@ module.exports = async (ctx) => {
     check('fix-kit H5: the same with the readings naming an AI Overview: hold "ai_answer", never a fall', aio.every(r => !RST.fell(r.state)) && aio.some(r => r.hold === 'ai_answer'), sh(aio));
     // H3 (d7.js): we fell from #6; k.com was #11 and moved up one slot into the top 10: a slot filler, not a competitor gain
     const before10 = ['a.ae', 'b.com', 'c.ae', 'd.com', 'e.ae', 'ex.ae', 'f.com', 'g.ae', 'h.com', 'i.ae'], after10 = ['a.ae', 'b.com', 'c.ae', 'd.com', 'e.ae', 'f.com', 'g.ae', 'h.com', 'i.ae', 'k.com'];
-    const R = (d, p, t) => ({ checked_at: d + 'T08:00:00Z', site_position: p, site_url: p > 0 ? ST : '', n: 50, src: 'queue', top10_json: J(t.map(x => ({ domain: x }))) });
-    const d7r = (t2) => [R('2026-09-03', 6, before10), R('2026-09-10', 6, before10), R('2026-09-17', 6, before10), R('2026-09-24', 6, before10), ...['2026-10-01', '2026-10-08', '2026-10-15', '2026-10-22', '2026-10-29', '2026-11-05'].map((d, i) => R(d, 24 + (i % 3), t2))];
+    const R = (d, p, t, t20) => ({ checked_at: d + 'T08:00:00Z', site_position: p, site_url: p > 0 ? ST : '', n: 50, src: 'queue', top10_json: J(t.map(x => ({ domain: x }))), ...(t20 ? { top20_json: J(t20.map(x => ({ domain: x }))) } : {}) });
+    const before20 = before10.concat(['k.com', 'l.ae', 'm.com', 'o.ae', 'p.com', 'q.ae', 'r.com', 's.ae', 't.com', 'u.ae']);
+    const d7r = (t2, b20) => [R('2026-09-03', 6, before10, b20), R('2026-09-10', 6, before10, b20), R('2026-09-17', 6, before10, b20), R('2026-09-24', 6, before10, b20), ...['2026-10-01', '2026-10-08', '2026-10-15', '2026-10-22', '2026-10-29', '2026-11-05'].map((d, i) => R(d, 24 + (i % 3), t2))];
     const row7 = { state: 'slipping', target_url: ST, site_url: ST, baseline: 6, domain: SDOM, g_position: 25, basis_json: J({ g_thin: false }), episode_at: '2026-10-01' };
     const LA = { on: true, cap: 1 }, CX = { now: '2026-11-06T10:00:00Z', first_bad_at: '2026-10-01' };
     const dk = RST.diagnose({ row: row7, now: '2026-11-06T10:00:00Z', readings: d7r(after10), domain: SDOM, google: null });
@@ -457,9 +482,21 @@ module.exports = async (ctx) => {
     check('fix-kit H3: k.com moved #11 -> #10 into the slot we left: no D7 (not a competitor gain), refresh not suggested, Look after may not act (cause_not_sure)',
       dk.code !== 'D7' && !refresh(rk).suggested && RST.lookAfterMay(rk, LA, CX).why === 'cause_not_sure', J({ dk, ch: RST.choices(rk, LA, CX), la: RST.lookAfterMay(rk, LA, CX) }));
     const newIn = ['a.ae', 'n.com', 'b.com', 'c.ae', 'd.com', 'e.ae', 'f.com', 'g.ae', 'h.com', 'i.ae'];
-    const dn = RST.diagnose({ row: row7, now: '2026-11-06T10:00:00Z', readings: d7r(newIn), domain: SDOM, google: null });
-    check('fix-kit H3: n.com, NOT in the results before the fall, now at #2 (above our old #6) in 6 checks: D7 sure, named, with a plain sentence',
-      dn.code === 'D7' && dn.sure === 'sure' && J(dn.reason_args.entrants) === J(['n.com']) && /not in the results before the fall/.test(dn.evidence[0]) && !/[—“”‘’…]|because|caused|due to/i.test(dn.evidence[0]), J(dn));
+    const dn = RST.diagnose({ row: row7, now: '2026-11-06T10:00:00Z', readings: d7r(newIn, before20), domain: SDOM, google: null });
+    check('fix-kit H3: n.com, NOT in the top 20 before the fall, now at #2 (above our old #6) in 6 checks: D7 sure, named, with a plain sentence',
+      dn.code === 'D7' && dn.sure === 'sure' && J(dn.reason_args.entrants) === J(['n.com']) && dn.reason_args.depth === 20 && /not in the top 20 of our checks before the fall/.test(dn.evidence[0]) && !/[—“”‘’…]|because|caused|due to/i.test(dn.evidence[0]), J(dn));
+    // fix-kit2 M-3: depth 20 is real. (a) before-readings kept only the top 10: the same n.com is D7 likely, never sure, and says why
+    const dsh = RST.diagnose({ row: row7, now: '2026-11-06T10:00:00Z', readings: d7r(newIn), domain: SDOM, google: null });
+    check('fix-kit2 M-3: before-readings with only a top 10: D7 likely (not sure), the sentence says the top 10 and that they may have been just below it',
+      dsh.code === 'D7' && dsh.sure === 'likely' && dsh.reason_args.depth === 10 && /not in the top 10 of our checks/.test(dsh.evidence[0]) && /just below it/.test(dsh.evidence[0]), J(dsh));
+    // (b) the entrant was at #12 in the baseline top 20 (o.ae there): not a new page, no D7
+    const newO = ['a.ae', 'o.ae', 'b.com', 'c.ae', 'd.com', 'e.ae', 'f.com', 'g.ae', 'h.com', 'i.ae'];
+    const doo = RST.diagnose({ row: row7, now: '2026-11-06T10:00:00Z', readings: d7r(newO, before20), domain: SDOM, google: null });
+    check('fix-kit2 M-3: a page that was at #14 in the top 20 before the fall and is now #2: not counted as new (no D7 naming it)', !(doo.code === 'D7' && (doo.reason_args.entrants || []).includes('o.ae')), J(doo));
+    // (c) a page new to the top 20 but only below our old place (#9) is not an entrant above us
+    const lowIn = ['a.ae', 'b.com', 'c.ae', 'd.com', 'e.ae', 'f.com', 'g.ae', 'h.com', 'z.com', 'i.ae'];
+    const dlo = RST.diagnose({ row: row7, now: '2026-11-06T10:00:00Z', readings: d7r(lowIn, before20), domain: SDOM, google: null });
+    check('fix-kit2 M-3: a new page that ranks only below our old #6 is never named as D7', !(dlo.code === 'D7' && (dlo.reason_args.entrants || []).includes('z.com')), J(dlo));
     // L1: a watched search with no target page is followed on Google's own top page of ours for it
     const g1 = RST.google({ q_rows: [{ date: '2026-11-01', page: ST, impressions: 5, clicks: 0, position: 6 }], target_url: '', domain: SDOM, end: '2026-11-10' });
     check('fix-kit L1: no target page given: Google\'s top page of ours for the search is the target (target_from gsc)', g1.target_url === ST && g1.target_from === 'gsc', J({ t: g1.target_url, f: g1.target_from }));

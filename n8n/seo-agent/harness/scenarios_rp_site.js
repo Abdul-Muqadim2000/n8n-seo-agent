@@ -276,6 +276,12 @@ module.exports = async (ctx) => {
     mock('Load Ops Alerts (RP)', [{ json: { error: 'table missing' } }]);
     const a4 = await run('RP Ops Alert', [{ json: {} }]);
     check('an unreadable alert table: nothing written', a4[0].json.skip, J(a4[0].json));
+    // fix-kit2 L-5: the node that turns rank protection failures into alerts fails itself: one alert row says so (never silent)
+    mock('Load Ops Alerts (RP)', items([])); mock('RP State', [{ json: { rp: true, get visible() { throw new Error('injected alert failure'); }, d0: [{ keyword: 'x' }] } }]);
+    const a5 = await run('RP Ops Alert', [{ json: {} }]);
+    check('fix-kit2 L-5: RP Ops Alert failing itself writes ONE seo_ops_alerts row (rank-protect-failed|site-tracker|<Monday>, high, pending, the error named), exactly the table columns',
+      a5.length === 1 && /^rank-protect-failed\|site-tracker\|\d{4}-\d{2}-\d{2}$/.test(a5[0].json.alert_key) && a5[0].json.severity === 'high' && a5[0].json.delivered === 'pending'
+      && /injected alert failure/.test(a5[0].json.message) && J(Object.keys(a5[0].json).sort()) === J([...OPS].sort()), J(a5[0].json));
     mock('RP Ops Alert', a1); mock('Save RP Ops Alert', a1);
     const ch = await run('RP Ops Channels', [{ json: {} }]);
     check('no alert webhook configured (placeholder): recorded, not posted', ch[0].json.send_webhook === false && ch[0].json.alerts === 1, J(ch[0].json));

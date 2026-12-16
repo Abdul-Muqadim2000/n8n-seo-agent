@@ -72,23 +72,39 @@ const RPT = (() => {
   //   pages with the newest baseline reading's page, or with each other ("the whole results page changed");
   // - never when Search Console has a usable figure for the search (RST.CONFIG.thin.cur_min_impr impressions, fresh) inside the line that is
   //   not itself moving down ("Search Console disagrees").
-  // list: readings [{ position, checked_at, read_method, poisoned?, snapshot? }]; o.google: { position, impressions, prev_position,
-  // prev_impressions, period_end } or null. -> { drop, reason, baseline, baseline_src, baseline_at, line, latest, previous, latest_at, overlap,
-  // google_position, pair } (reason: confirmed | one_reading | page_changed | deep | within_line | too_few | method_changed | few_before |
-  // google_disagrees, the app's DropReason). ----
-  const DROP = { base_n: 3, base_min: 2, base_days: 120, page_changed_below: 0.5, g_toward: 3, g_stale_days: 21 };
+  // RP fix-kit2 (2026-12-16, REVIEW_VERIFY M-1 / L-1 / L-2):
+  // - Search Console's figure is the one KNOWN WHEN THE NEWEST READING WAS TAKEN: among the search's seo_query_history rows whose checked_at
+  //   (else period_end) is at or before that reading, the newest period, the row with most impressions (asOf). The Rank Tracker runs before
+  //   the Site Tracker in a week, so the figure it judges by is usually LAST week's period (a one-week lag, documented in CONTRACTS C1.3); the
+  //   app reading the same rows later judges by that same period, never by the week written an hour after the reading, so both answer alike.
+  //   Both read the newest g_rows_per_site (4000) rows of the website's own domain, newest period first;
+  // - a reading taken before the page went live (`before_publish`, the app's beforePublish) is not a reading;
+  // - right after a change of read method with no baseline of the new method yet (and none seeded): reason `few_since_switch` ("not enough
+  //   checks since we changed how we read Google's results"), never "within normal movement".
+  // list: readings [{ position, checked_at, read_method, poisoned?, before_publish?, snapshot? }]; o.google: { position, impressions,
+  // prev_position, prev_impressions, period_end, rows? } (gscOf) or null. -> { drop, reason, baseline, baseline_src, baseline_at, line, latest,
+  // previous, latest_at, overlap, google_position, pair } (reason: confirmed | one_reading | page_changed | deep | within_line | too_few |
+  // method_changed | few_before | few_since_switch | google_disagrees, the app's DropReason). ----
+  const DROP = { base_n: 3, base_min: 2, base_days: 120, page_changed_below: 0.5, g_toward: 3, g_stale_days: 21, g_rows_per_site: 4000 };
   const dayDiff = (a, b) => { const x = Date.parse(day(a) + 'T00:00:00Z'), y = Date.parse(day(b) + 'T00:00:00Z'); return Number.isFinite(x) && Number.isFinite(y) ? Math.round((y - x) / 864e5) : null; };
   const heldBy2 = (ps) => { const a = ps.map(p => (Number(p) > 0 ? Number(p) : Infinity)).sort((m, k) => m - k); return a.length >= 2 && Number.isFinite(a[1]) ? a[1] : null; };
   const gUsable = (g) => !!g && N(g.position) != null && N(g.position) > 0 && (N(g.impressions) || 0) >= RST.CONFIG.thin.cur_min_impr;
   const gFresh = (g, at) => { if (!S(g && g.period_end)) return true; const d = dayDiff(g.period_end, at); return d != null && d <= DROP.g_stale_days; };
+  const tms = (v) => { const s = S(v); const t = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(s) ? s + 'T00:00:00Z' : s); return Number.isFinite(t) ? t : null; };
+  // the figure Search Console had given by `at` (gscOf's rows); a figure without rows is used as it is (callers that pass one figure)
+  const asOf = (g, at) => { if (!g || !Array.isArray(g.rows)) return g || null; const t = tms(at); if (t == null) return g.rows.length ? g : null;
+    const known = g.rows.filter(q => { const k = tms(q.known_at); return k != null && k <= t; }); if (!known.length) return null;
+    const last = known.reduce((a, q) => (S(q.period_end) > S(a.period_end) || (S(q.period_end) === S(a.period_end) && (N(q.impressions) || 0) > (N(a.impressions) || 0)) ? q : a));
+    return { position: N(last.position), impressions: N(last.impressions), prev_position: N(last.prev_position), prev_impressions: N(last.prev_impressions), period_end: S(last.period_end) }; };
   const perDay = (rs) => { const out = []; for (const h of rs) { if (out.length && day(out[out.length - 1].checked_at) === day(h.checked_at)) out[out.length - 1] = h; else out.push(h); } return out; };
   const dropOf = (list, o) => {
-    const x = o || {}; const g = x.google || null;
-    const ok = (list || []).filter(h => h && valid(h.position) && !h.poisoned && !snapPoisoned(h.snapshot) && S(h.checked_at)).slice().sort((a, b) => S(a.checked_at).localeCompare(S(b.checked_at)));
+    const x = o || {};
+    const ok = (list || []).filter(h => h && valid(h.position) && !h.poisoned && !h.before_publish && !snapPoisoned(h.snapshot) && S(h.checked_at)).slice().sort((a, b) => S(a.checked_at).localeCompare(S(b.checked_at)));
     const all = perDay(ok); const L1 = all[all.length - 1] || null;
     const res = (drop, reason, extra) => ({ drop, reason, baseline: null, baseline_src: '', baseline_at: '', line: null, latest: L1 ? Number(L1.position) : null, previous: null,
       latest_at: L1 ? S(L1.checked_at) : '', overlap: null, google_position: null, pair: [], ...(extra || {}) });
     if (!L1) return res(false, 'too_few');
+    const g = asOf(x.google || null, L1.checked_at);
     const m = RM.of(L1); const r = perDay(ok.filter(h => RM.of(h) === m)); const n = r.length;
     const P1 = r[n - 1], P2 = r[n - 2] || null;
     if (r.length < all.length && n === 1) return res(false, 'method_changed');
@@ -116,17 +132,29 @@ const RPT = (() => {
     if (Number(P1.position) === 0 && (!P2 || Number(P2.position) > 0)) return res(false, 'one_reading', { ...ext, line: prevLine });
     if (P2 && pastLine(Number(P1.position), prevLine)) return res(false, 'one_reading', { ...ext, line: prevLine });
     if (!P2) return res(false, 'too_few', ext);
+    // L-1: other-method readings within base_days before the pair, no baseline of the new method (none seeded), and the pair is past the
+    // line of the newest of those readings (it would read as a fall): too few checks since the switch, never "within normal movement"
+    const olds = all.filter(h => RM.of(h) !== m && S(h.checked_at) < S(P2.checked_at) && (dayDiff(h.checked_at, P2.checked_at) || 0) <= DROP.base_days);
+    const oLine = olds.length ? fallLine(Number(olds[olds.length - 1].position)) : null;
+    if (oLine != null && B == null && before.length < DROP.base_min && pastLine(Number(P1.position), oLine) && pastLine(Number(P2.position), oLine)) return res(false, 'few_since_switch', ext);
     if (B == null && before.length === 1) { const l1 = fallLine(Number(before[0].position));
       if (l1 != null && pastLine(Number(P1.position), l1) && pastLine(Number(P2.position), l1)) return res(false, 'few_before', { ...ext, line: l1 }); }
     const deep = (B != null && line == null) || (B == null && before.length >= DROP.base_min) || (B == null && before.length === 1 && fallLine(Number(before[0].position)) == null);
     return res(false, deep ? 'deep' : 'within_line', ext);
   };
   // Search Console's figure for one search from seo_query_history rows (the Site Tracker's newest period, all countries: enough for C1)
+  // fix-kit2 M-1: the figure carries the search's rows (`rows`, with known_at = checked_at, else period_end) so dropOf takes the one known when
+  // its newest reading was taken (asOf); the top-level fields are the newest period, as before (shown, never judged on by dropOf)
   const gscOf = (rows, domain, keyword) => { const k = RST.norm(keyword); const dom = normD(domain); if (!k) return null;
     const mine = (rows || []).filter(q => q && !q.error && RST.norm(q.query) === k && (!dom || !S(q.domain) || normD(q.domain) === dom));
     if (!mine.length) return null;
     const last = mine.reduce((a, q) => (S(q.period_end) > S(a.period_end) || (S(q.period_end) === S(a.period_end) && (N(q.impressions) || 0) > (N(a.impressions) || 0)) ? q : a));
-    return { position: N(last.position), impressions: N(last.impressions), prev_position: N(last.prev_position), prev_impressions: N(last.prev_impressions), period_end: S(last.period_end) }; };
+    return { position: N(last.position), impressions: N(last.impressions), prev_position: N(last.prev_position), prev_impressions: N(last.prev_impressions), period_end: S(last.period_end),
+      rows: mine.map(q => ({ position: N(q.position), impressions: N(q.impressions), prev_position: N(q.prev_position), prev_impressions: N(q.prev_impressions), period_end: S(q.period_end),
+        known_at: S(q.checked_at) || S(q.period_end) })) }; };
+  // the query rows one website's drop rule reads (the app reads the same: its domain, newest period first, g_rows_per_site)
+  const queryRowsOf = (rows, domain) => { const dom = normD(domain);
+    return (rows || []).filter(q => q && !q.error && (!dom || normD(q.domain) === dom)).sort((a, b) => S(b.period_end).localeCompare(S(a.period_end))).slice(0, DROP.g_rows_per_site); };
 
   // ---- C1.2: confirmed drops (the rule above, per search). rows: this run's desktop readings [{ keyword, rung?, current, at, read_method,
   // snapshot?, unread, poisoned, move_kind }]; hist: earlier desktop readings (seo_rank_history rows, each with its stored results page as
@@ -136,14 +164,17 @@ const RPT = (() => {
   const confirmedDrops = (o) => {
     const x = o || {}; const dom = normD(x.domain); const out = [];
     const hist = (x.hist || []).filter(h => h && normD(h.domain) === dom && valid(h.position) && S(h.device || 'desktop') !== 'mobile');
+    const qrows = queryRowsOf(x.query_rows, dom);
     for (const r of (x.rows || [])) {
       if (!r || r.unread || r.poisoned || !valid(r.current) || !S(r.at)) continue;
       if (['with_page', 'within_noise'].includes(S(r.move_kind))) continue;
       const kw = S(r.keyword).toLowerCase();
+      // fix-kit2 L-2: a reading taken before the page went live (r.published_at: the page's publish, as the app's markBeforePublish) never counts
+      const pub = tms(r.published_at); const bp = (at) => pub != null && tms(at) != null && tms(at) < pub;
       const list = hist.filter(h => S(h.keyword).toLowerCase() === kw && S(h.checked_at) < S(r.at))
-        .map(h => ({ position: Number(h.position), checked_at: S(h.checked_at), read_method: RM.of(h), poisoned: !!h.poisoned, snapshot: h.snapshot }))
-        .concat([{ position: Number(r.current), checked_at: S(r.at), read_method: RM.of(r), snapshot: r.snapshot }]);
-      const d = dropOf(list, { google: gscOf(x.query_rows, dom, kw) });
+        .map(h => ({ position: Number(h.position), checked_at: S(h.checked_at), read_method: RM.of(h), poisoned: !!h.poisoned, before_publish: bp(h.checked_at), snapshot: h.snapshot }))
+        .concat([{ position: Number(r.current), checked_at: S(r.at), read_method: RM.of(r), before_publish: bp(r.at), snapshot: r.snapshot }]);
+      const d = dropOf(list, { google: gscOf(qrows, dom, kw) });
       if (!d.drop) continue;
       const [r1, r2] = d.pair.map(p => ({ position: Number(p.position), checked_at: S(p.checked_at) }));
       out.push({ keyword: S(r.keyword), ...(r.rung != null ? { rung: Number(r.rung) } : {}), baseline: d.baseline, baseline_at: d.baseline_at, baseline_src: d.baseline_src, line: d.line,
@@ -297,22 +328,32 @@ const RPT = (() => {
   const reading = (q, a, o) => {
     const x = o || {}; const fixItems = typeof x.fixItems === 'function' ? x.fixItems : ((v) => v); const isRedirect = typeof x.isRedirect === 'function' ? x.isRedirect : (() => false);
     const res = ((task0(a).result || [])[0]) || {};
-    const items = (fixItems(Array.isArray(res.items) ? res.items : []) || []).filter(it => it && it.type === 'organic').sort((p, r) => (N(p.rank_group) || 999) - (N(r.rank_group) || 999));
+    const all = fixItems(Array.isArray(res.items) ? res.items : []) || [];
+    const items = all.filter(it => it && it.type === 'organic').sort((p, r) => (N(p.rank_group) || 999) - (N(r.rank_group) || 999));
     const dom = normD(q.domain); const at = S(x.at) || isoOf(res.datetime) || S(x.now);   // x.at: a carried task keeps the day it was posted (its key)
     const own = items.filter(it => ownHost(hostOf(it.url) || S(it.domain), dom)).map(it => ({ p: N(it.rank_group), u: it.url_exact === false ? '' : S(it.url), exact: it.url_exact !== false })).filter(o2 => o2.p > 0);
     const best = own[0] || null;
     const tgt = q.target_url ? own.find(o2 => o2.u && RST.sameUrl(o2.u, q.target_url)) : null;
-    const top10 = items.filter(it => (N(it.rank_group) || 99) <= 10).map(it => { const u = S(it.url); const k = kindOf(u || ('https://' + S(it.domain)), dom);
-      return { p: N(it.rank_group), d: hostOf(u) || normD(it.domain), u: RST.urlKey(u), k, ...((isRedirect(u) || it.redirect_url) ? { r: 1 } : {}) }; });
+    const entry = (it) => { const u = S(it.url); const k = kindOf(u || ('https://' + S(it.domain)), dom);
+      return { p: N(it.rank_group), d: hostOf(u) || normD(it.domain), u: RST.urlKey(u), k, ...((isRedirect(u) || it.redirect_url) ? { r: 1 } : {}) }; };
+    const top10 = items.filter(it => (N(it.rank_group) || 99) <= 10).map(entry);
+    // fix-kit2 M-3 (REVIEW_VERIFY): the top 20 too (top20_json), so D7 can tell a page new to the results from one that sat at #11-#20 and moved up
+    const top20 = items.filter(it => (N(it.rank_group) || 99) <= RST.CONFIG.d7_depth).map(entry);
+    // fix-kit2 (H5 residue): an AI Overview the answer carries (no extra request is bought: an asynchronous one comes without its sources), and
+    // whether it cites our site: 'cited' | 'present' | '' (none in the answer). RST reads it as `aio` (hold ai_answer instead of organic_held)
+    const aioIt = all.filter(it => it && it.type === 'ai_overview');
+    const refs = aioIt.flatMap(it => [...(Array.isArray(it.references) ? it.references : []), ...(Array.isArray(it.items) ? it.items : []).flatMap(e => (e && Array.isArray(e.references)) ? e.references : [])]);
+    const aio = !aioIt.length ? '' : refs.some(r => r && ownHost(hostOf(r.url) || S(r.domain), dom)) ? 'cited' : 'present';
     const row = { key: RST.readingKey(q.site_id, q.keyword, q.location_code, day(at)), site_id: S(q.site_id), domain: dom, ladder_id: S(q.ladder_id), keyword: S(q.keyword),
       location_code: Number(q.location_code), checked_at: at, site_position: best ? best.p : 0, site_url: best ? best.u : '', target_url: S(q.target_url),
-      target_position: tgt ? tgt.p : 0, own_json: JSON.stringify(own.slice(0, 10)), n: items.length, clean: false, top10_json: JSON.stringify(top10), src: 'queue', failed: '' };
+      target_position: tgt ? tgt.p : 0, own_json: JSON.stringify(own.slice(0, 10)), n: items.length, clean: false, top10_json: JSON.stringify(top10), src: 'queue', failed: '',
+      top20_json: JSON.stringify(top20), aio };
     row.clean = clean({ ...row, top10 }, x.lastClean || null);
     return row;
   };
   const failedRow = (q, why, now) => ({ key: RST.readingKey(q.site_id, q.keyword, q.location_code, day(now)), site_id: S(q.site_id), domain: normD(q.domain), ladder_id: S(q.ladder_id),
     keyword: S(q.keyword), location_code: Number(q.location_code), checked_at: S(now), site_position: null, site_url: '', target_url: S(q.target_url), target_position: null,
-    own_json: '[]', n: null, clean: false, top10_json: '[]', src: 'queue', failed: S(why).slice(0, 200) });
+    own_json: '[]', n: null, clean: false, top10_json: '[]', src: 'queue', failed: S(why).slice(0, 200), top20_json: '[]', aio: '' });
 
   // ---- the carry-over: tasks a run paid for that the queue had not returned (failed `not_ready: ... task <id> ...`) ----
   const taskIdOf = (failed) => { const m = S(failed).match(/^not_ready\b.*?\btask ([A-Za-z0-9-]+)/); return m ? m[1] : ''; };
@@ -327,6 +368,6 @@ const RPT = (() => {
     return { live, expired, killed: false }; };
   const qOfRow = (r) => ({ site_id: S(r.site_id), domain: S(r.domain), ladder_id: S(r.ladder_id), keyword: S(r.keyword), location_code: Number(r.location_code), target_url: S(r.target_url) });
 
-  return { CONFIG, RETIRED, taskIdOf, carryPlan, qOfRow, normD, siteIdOf, hostOf, kindOf, fallLine, pastLine, DROP, dropOf, gscOf, serpTop, serpOverlap, confirmedDrops, heldIndex, heldFor, holdNext, holdNextW, STATE_WORDS,
+  return { CONFIG, RETIRED, taskIdOf, carryPlan, qOfRow, normD, siteIdOf, hostOf, kindOf, fallLine, pastLine, DROP, dropOf, gscOf, asOf, queryRowsOf, serpTop, serpOverlap, confirmedDrops, heldIndex, heldFor, holdNext, holdNextW, STATE_WORDS,
     plan, reserve, candsOf, sitesOf, collectRound, task0, reading, failedRow, cleanOf, clean, isoOf, postOutcome, postRetryable };
 })();

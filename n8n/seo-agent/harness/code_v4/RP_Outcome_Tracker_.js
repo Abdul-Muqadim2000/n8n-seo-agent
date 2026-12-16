@@ -1,3 +1,5 @@
+// F-TRK (review M3): rank protection is isolated: a failure here is one explicit "not read this week" item, never a failed run
+try {
 // RP Outcome (Tracker) (rank protection fix F-TRK, 2026-12-16, engine review M3): the end of the Rank Tracker's rank protection chain, which
 // runs AFTER the weekly report, the callback and the ledger settle (G2: nothing of the chain can hold them up or fail them). Every RP Code node
 // is isolated (rp_guard.py): a failure there is one explicit item { skip, rp_error, rp_node } and the chain goes on to here as "not read this
@@ -30,3 +32,16 @@ return [{ json: { alert_key: key, workflow: 'SEO Agent — Rank Tracker', node: 
   mode: 'rank_protect', severity: 'high', first_seen_at: seen ? S(seen.first_seen_at) || at : at, last_seen_at: at, count: seen ? (Number(seen.count) || 0) + 1 : 1,
   channels: 'data_table', notes: ('F-TRK M3: rank protection failure, one row per week (week of ' + monday + ')').slice(0, 500), attempts: seen ? (Number(seen.attempts) || 0) : 0,
   last_attempt_at: seen ? S(seen.last_attempt_at) : '', next_attempt_at: at, attempt_log: seen ? S(seen.attempt_log) : '' } }];
+} catch (__rpErr) {
+  const __m = String((__rpErr && (__rpErr.message || __rpErr)) || 'unknown error').slice(0, 300);
+  try {
+    const __now = new Date(); const __at = __now.toISOString();
+    const __mon = new Date(Date.UTC(__now.getUTCFullYear(), __now.getUTCMonth(), __now.getUTCDate() - ((__now.getUTCDay() + 6) % 7))).toISOString().slice(0, 10);
+    let __ex = ''; try { __ex = String($execution.id); } catch (e) {}
+    return [{ json: { alert_key: 'rank-protect-failed|rank-tracker|' + __mon, workflow: "SEO Agent — Rank Tracker", node: "RP Outcome (Tracker)",
+      message: ("SEO Agent — Rank Tracker: rank protection may have failed this week and its alert could not be prepared (RP Outcome (Tracker) failed: " + __m + ').').slice(0, 1500),
+      execution_id: __ex, execution_url: '', mode: 'rank_protect', severity: 'high', first_seen_at: __at, last_seen_at: __at, count: 1, channels: 'data_table',
+      notes: 'fix-kit2 L-5: the alert node itself failed; this row says so', attempts: 0, last_attempt_at: '', next_attempt_at: __at, attempt_log: '' } }];
+  } catch (__e3) {}
+  return [{ json: { skip: true, rp_error: __m, rp_node: "RP Outcome (Tracker)", reason: 'rank protection was not read this week: ' + "RP Outcome (Tracker)" + ' failed (' + __m + ')' } }];
+}

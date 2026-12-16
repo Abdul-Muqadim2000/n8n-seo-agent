@@ -10817,14 +10817,16 @@ def _b116_checks():
                    ("share_of_voice_weight: voiceW.weight", 'B6-14: the summary does not say which weight was used')):
         assert _a in _r, _m
     _ld = _nodes.get('Load Query History (Tracker)')
-    assert _ld and _ld['parameters'].get('dataTableId', {}).get('value') == QUERY_TABLE and _ld['parameters'].get('limit') == 5000 \
-        and _ld['parameters'].get('orderByColumn') == 'period_end', 'B6-14: the Rank Tracker does not load seo_query_history, newest first and bounded'
+    # RP fix-kit2 M-1 (2026-12-16): bounded PER WEBSITE (the app's own read: its domain, 4000 rows, newest period first), once per Query Scope item
+    assert _ld and _ld['parameters'].get('dataTableId', {}).get('value') == QUERY_TABLE and _ld['parameters'].get('limit') == 4000 \
+        and _ld['parameters'].get('orderByColumn') == 'period_end' and not _ld.get('executeOnce') \
+        and [c.get('keyName') for c in ((_ld['parameters'].get('filters') or {}).get('conditions') or [])] == ['domain'], 'B6-14: the Rank Tracker does not load seo_query_history per website, newest first and bounded'
     _down = {}
     for _s, _o in (_wf.get('connections') or {}).items():
         for _l in (_o.get('main') or []):
             for _t in (_l or []):
                 _down.setdefault(_s, []).append(_t['node'])
-    for _a, _b in (('Load Sites (Tracker)', 'Ensure Query Table (Tracker)'), ('Ensure Query Table (Tracker)', 'Load Query History (Tracker)'),
+    for _a, _b in (('Load Sites (Tracker)', 'Ensure Query Table (Tracker)'), ('Ensure Query Table (Tracker)', 'Query Scope (Tracker)'), ('Query Scope (Tracker)', 'Load Query History (Tracker)'),
                    ('Load Query History (Tracker)', 'Ensure Monitors Table (Tracker)')):
         assert _b in (_down.get(_a) or []), 'B6-14: %s does not feed %s in the Rank Tracker' % (_a, _b)
     assert _nodes['Ensure Monitors Table (Tracker)'].get('executeOnce') is True, 'B6-14: the node after 5,000 query rows would run once per row'

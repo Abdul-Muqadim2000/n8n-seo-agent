@@ -5,6 +5,7 @@
  "_note_cr23_r1": "CR23 fix round R1 (2026-11-24, PLAN ADDENDUM 3, REVIEW_ENGINE L3): 'SEO Agent \u2014 Site Tracker / Detect Published' joins Publish Check: it reads the site's seo_ladders rows only to decide which page a search keeps (SP.consolidation through publishedRows: who holds an address, which pages answer one search), never to recommend, plan or write a keyword. The CR23 readers E1 added (Cadence Plan's ownership, Tracker Report, Growth Plan, Own Coverage) read the rows the same way: ownership only (SP.ownerOf / SP.mayRefresh), and every keyword they WRITE still goes through the gate on its own write path.",
  "_note_cr26_fxe": "CR26 fix round (section 210, REVIEW_ENGINE M4): Site Tracker / Site Metrics and Keyword Intelligence / Research Result read seo_ladders ONLY to hand SP.settle the ladder rows of pages we published (their address and publish date: a page settles 28 days and until Google read it). No stored rung becomes a keyword, a question or a target on this path, so the keyword fit gate has nothing to refuse there.",
  "_note_cr26_r": "CR26-R (2026-11-27, build section 209): 'SEO Agent \u2014 AI Visibility Tracker / AI Metrics' reads seo_link_outreach ONLY for the Link Builder's refusals (status not_fit and its reason_code, filtered server-side in 'Load Link Outreach (AI)'): it never pitches, drafts or lists a row it reads; a refused site is kept OUT of the AI visibility items and prospects (CMP.pitchTarget `refused`). Calling OK.sellsSame on a refusal would only refuse it again.",
+ "_note_rp_fixkit2": "RP fix-kit2 (2026-12-16, REVIEW_VERIFY M-1): 'SEO Agent \u2014 Rank Tracker / Query Scope (Tracker)' reads seo_ladders rows only for their DOMAIN (which websites' Search Console rows the drop rule loads, as the app does per domain); no keyword of a rung is used, so the fit gate has nothing to refuse there.",
  "competitor | seo_link_outreach": {
   "read_entry": "OK.sellsSame",
   "ungated": [
@@ -49,6 +50,7 @@
    "SEO Agent \u2014 Link Builder / LB Plan",
    "SEO Agent \u2014 Page Watch / Watch Moves",
    "SEO Agent \u2014 Page Watch / Watch Plan",
+   "SEO Agent \u2014 Rank Tracker / Query Scope (Tracker)",
    "SEO Agent \u2014 Site Tracker / Detect Published",
    "SEO Agent \u2014 Site Tracker / Publish Candidates",
    "SEO Agent \u2014 Site Tracker / Site Metrics"

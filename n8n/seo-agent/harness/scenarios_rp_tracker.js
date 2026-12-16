@@ -99,7 +99,7 @@ module.exports = async (ctx) => {
   const { RST, RPT, RM, RPC } = KIT;
   const FITR = new Function(fs.readFileSync(path.join(ROOT, 'v5/code/_fit_gate.js'), 'utf8') + '\nreturn FITR;')();
   const READINGS_COLS = ['key', 'site_id', 'domain', 'ladder_id', 'keyword', 'location_code', 'checked_at', 'site_position', 'site_url', 'target_url', 'target_position',
-    'own_json', 'n', 'clean', 'top10_json', 'src', 'failed'];
+    'own_json', 'n', 'clean', 'top10_json', 'src', 'failed', 'top20_json', 'aio'];   // fix-kit2 M-3 / H5: + the top 20 and the AI Overview flag
   const GOLD = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'rp_tracker_golden.json'), 'utf8'));
   const TR = wf('SEO_Agent_Rank_Tracker.json');
   const node = (n) => TR.nodes.find(x => x.name === n);
@@ -355,6 +355,9 @@ module.exports = async (ctx) => {
     check('ms 365 erp: the reading time is the answer\'s, the key is the reading key of that day, src queue, n = organic results read', m.checked_at === '2026-12-14T23:41:30.000Z' && m.key === RST.readingKey(SID, 'ms 365 erp', 2784, '2026-12-14')
       && m.src === 'queue' && m.n === ms.organic.length && m.failed === '', J([m.checked_at, m.key, m.n]));
     check('ms 365 erp: top 10 with kinds (own at #8, youtube social, nothing poisoned) and clean', top.length === 10 && top.find(t => t.p === 8).k === 'own' && top.find(t => /youtube/.test(t.d)).k === 'social' && !top.some(t => t.r) && m.clean === true, J(top).slice(0, 600));
+    const t20 = JSON.parse(m.top20_json || '[]');
+    check('fix-kit2 M-3: ms 365 erp: the top 20 is stored too (its first 10 are the top 10, our own #20 in it), and the AI Overview flag is a plain string', t20.length > 10 && t20.length <= 20
+      && J(t20.slice(0, 10)) === J(top) && t20.every(t => t.p <= 20) && t20.some(t => t.p === 20 && t.k === 'own') && ['', 'present', 'cited'].includes(m.aio), J({ n: t20.length, aio: m.aio, last: t20.slice(-2) }).slice(0, 400));
     const p2 = R('dynamics crm partner in uae');
     check('crm partner: site #22 (best of three own results), clean', p2.site_position === 22 && /dynamics-365-crm-uae$/.test(p2.site_url) && JSON.parse(p2.own_json).length === 3 && p2.clean === true && p2.target_position === 0, J([p2.site_position, p2.site_url, p2.clean]));
     const s3 = R('crm service provider');
@@ -710,6 +713,15 @@ module.exports = async (ctx) => {
     check('M3: the second net (an n8n error item from onError) is caught too', o3.length === 1 && o3[0].node === 'RP Read Collect' && /Cannot read properties/.test(o3[0].message), J(o3).slice(0, 300));
     const o4 = await outcome([], [['RP Read Plan', reqs], ['RP Read Parse', pr]]);
     check('M3: no failure -> no alert (a not_ready / post_unknown row is a reading, not a failure)', o4.length === 1 && o4[0].skip === true, J(o4));
+    // fix-kit2 L-5: RP Outcome itself fails (the node that turns failures into alerts): one alert row says so, never silent
+    const o5 = await outcome([], [['RP Read Plan', reqs], ['RP Read Collect', [{ skip: true, get rp_error() { throw new Error('injected outcome failure'); }, rp_node: 'RP Read Collect' }]]]);
+    check('fix-kit2 L-5: RP Outcome failing itself writes ONE ops alert row (rank-protect-failed|rank-tracker|2026-12-14, high, the error named), only seo_ops_alerts columns',
+      o5.length === 1 && o5[0].alert_key === 'rank-protect-failed|rank-tracker|2026-12-14' && o5[0].severity === 'high' && /injected outcome failure/.test(o5[0].message) && Object.keys(o5[0]).every(k => OA.includes(k)) && !o5[0].skip, J(o5).slice(0, 500));
+    // fix-kit2 L-5: RP Read Tasks Answers crashes after its posts were paid: the isolation item carries the posts' estimate, never $0
+    const ans = await (async () => { reset(); const torn = () => ({ get tasks() { throw new Error('torn answers'); }, get id() { throw new Error('torn answers'); } });
+      put('RP Read Tasks', [torn(), torn(), torn()]); return (await run('RP Read Tasks Answers', [{ json: {} }])).map(i => i.json); })();
+    check('fix-kit2 L-5: RP Read Tasks Answers crashing returns one isolation item that keeps what the 3 posted reads may have cost (extra_est_usd, counted as spent)',
+      ans.length === 1 && ans[0].skip === true && ans[0].rp_node === 'RP Read Tasks Answers' && ans[0].extra_est_usd > 0 && /could not be read/.test(ans[0].extra_est_basis || ''), J(ans).slice(0, 500));
     // ---- M3 failure injection: a shadow site's malformed queue answers + a failed RP node; the off site's report, callback and settle ----
     const garbage = () => { put('Load RP Readings (Tracker)', [{ key: 'k1', site_id: 'site_shadow-example', top10_json: '{bad', checked_at: 'x' }]);
       put('RP Read Plan', [{ rp: true, site_id: 'site_shadow-example', domain: 'shadow.example', keyword: 'erp uae', location_code: 2784 }]); put('RP Read Collect', col);
@@ -734,6 +746,20 @@ module.exports = async (ctx) => {
       put('RP Balance End (Tracker)', [{}]); put('Load RP Run Ledger (Tracker)', []); });
     check('the RP settle after a run with malformed answers still settles the row: the report\'s money + the paid post that was answered, nothing for the unknown ones',
       s2.status === 'done' && s2.run_id === 'test-exec' && s2.dfs_usd === 0.0248, J([s2.status, s2.dfs_usd, s2.cost_basis]).slice(0, 400));
+    // fix-kit2 L-5: the crash above reaches the RP settle as estimated money (both settles never drop it)
+    const s3 = await settle('RP Ledger Settle (Tracker)', () => { put('RP Read Tasks Answers', ans); put('RP Balance End (Tracker)', [{}]); put('Load RP Run Ledger (Tracker)', []); });
+    check('fix-kit2 L-5: the RP settle after RP Read Tasks Answers crashed: the report\'s money measured, the unread posts in estimated_usd and the basis',
+      s3.status === 'done' && s3.dfs_usd === 0.0215 && s3.estimated_usd >= ans[0].extra_est_usd && /could not be read/.test(s3.cost_basis), J([s3.status, s3.dfs_usd, s3.estimated_usd, s3.cost_basis]).slice(0, 500));
+    // fix-kit2 L-7: the second settle on a row the FIRST settle already closed (status done, settled_at set): the RP reads billed after it
+    // are still counted, on the same run's row, once (the report's money and the reads; the first settle's own figure is not added twice)
+    const s4 = await frozenAt('2026-12-15T09:30:00.000Z', async () => { reset();
+      const closed = { id: 1, run_id: 'test-exec', key: 'schedule:rank_tracker', mode: 'rank_tracker', status: 'done', est_usd: 0, dfs_est_usd: 0.25, dfs_usd: 0.0215, settled_usd: 0,
+        created_at: '2026-12-15T09:00:00.000Z', settled_at: '2026-12-15T09:10:00.000Z', dfs_balance: 30 };
+      put('Run Ledger Row (Tracker)', [closed]); put('Tracker Report', [{ ladder_id: PEP, domain: DOM, cost_usd: 0.0215 }]);
+      put('RP Read Tasks Answers', [{ ...created, __dfs: { cost_usd: 0.0066 } }]); put('RP Balance End (Tracker)', [{}]); put('Load RP Run Ledger (Tracker)', [closed]);
+      return (await run('RP Ledger Settle (Tracker)', [{ json: {} }]))[0].json; });
+    check('fix-kit2 L-7: second settle on a row the first settle closed: status done, same run, the report\'s money + the RP reads once (0.0281)',
+      s4.status === 'done' && s4.run_id === 'test-exec' && s4.dfs_usd === 0.0281, J([s4.status, s4.run_id, s4.dfs_usd, s4.dfs_source, s4.cost_basis]).slice(0, 500));
   });
 
   // ===================================================================================================================================
@@ -744,8 +770,8 @@ module.exports = async (ctx) => {
     reset(); begin(SN); const check = mkCheck(SN);
     const F = JSON.parse(fs.readFileSync(path.join(__dirname, 'rank_drop_cases.json'), 'utf8'));
     for (const c of F.cases) {
-      const list = c.readings.map(r => ({ position: r.p, checked_at: r.at, ...(r.m != null ? { read_method: r.m } : {}), poisoned: !!r.poisoned, snapshot: r.snap || null }));
-      const d = RPT.dropOf(list, { google: c.google || null }); const got = { drop: d.drop, reason: d.reason, baseline: d.baseline, line: d.line };
+      const list = c.readings.map(r => ({ position: r.p, checked_at: r.at, ...(r.m != null ? { read_method: r.m } : {}), poisoned: !!r.poisoned, ...(r.bp ? { before_publish: true } : {}), snapshot: r.snap || null }));
+      const d = RPT.dropOf(list, { google: c.google_rows ? RPT.gscOf(c.google_rows, '', 'k') : (c.google || null) }); const got = { drop: d.drop, reason: d.reason, baseline: d.baseline, line: d.line };
       check('case: ' + c.name, J(got) === J(c.expect), J(got) + ' want ' + J(c.expect));
     }
     // the production series through the report's own entry point (as Tracker Report calls it): "ms 365 erp" 30, 39, -1, 0, 32, 0, 5, 0, 0
@@ -774,5 +800,24 @@ module.exports = async (ctx) => {
       && !RM.cacheOk({ key: 'k', value: '{"v":1}', updated_at: '2026-12-28T00:00:00Z' }), '');
     check('fix-kit H6: unstamped readings either side of the switch are not compared (no drop across it)', RPT.confirmedDrops({ domain: DOM, rows: [{ keyword: 'k', current: 0, at: '2026-12-28T08:00:00Z' }],
       hist: [['2026-11-30', 5], ['2026-12-07', 6], ['2026-12-14', 5], ['2026-12-21', 0]].map(([d, p]) => ({ domain: DOM, keyword: 'k', device: 'desktop', checked_at: d + 'T08:00:00Z', position: p })) }).length === 0, '');
+  });
+
+  // ===================================================================================================================================
+  // RPT-15 (fix-kit2 M-1, REVIEW_VERIFY): Search Console's figure from the same rows as the app: the Rank Tracker reads seo_query_history per
+  // website (domain filter, 4000 newest rows, period_end DESC), never the newest rows of the whole platform
+  await guard('RPT-15 fix-kit2 query history per website', async () => {
+    const SN = 'RPT-15 fix-kit2 M-1: Load Query History (Tracker) runs once per website of the run, filtered by domain, with the app\'s limit and order';
+    reset(); begin(SN); const check = mkCheck(SN);
+    const lq = node('Load Query History (Tracker)'), qs = node('Query Scope (Tracker)');
+    const ps = J(lq && lq.parameters);
+    check('Load Query History: filtered by domain = the scope item\'s domain, limit 4000 (RPT.DROP.g_rows_per_site), newest period first, once per item (not executeOnce)',
+      !!lq && /"domain"/.test(ps) && /\$json\.domain/.test(ps) && /4000/.test(ps) && /period_end/.test(ps) && /DESC/i.test(ps) && !lq.executeOnce && RPT.DROP.g_rows_per_site === 4000, ps.slice(0, 600));
+    const into = (n) => Object.entries(TR.connections).filter(([, c]) => (c.main || []).some(b => (b || []).some(e => e.node === n))).map(([k]) => k);
+    check('Query Scope feeds Load Query History', !!qs && J(into('Load Query History (Tracker)')) === J(['Query Scope (Tracker)']), J(into('Load Query History (Tracker)')));
+    const scope = async (start) => { reset(); put('Manual Run', [start]); put('Load Sites (Tracker)', [{ site_id: 'site_a', domain: 'www.a-site.ae' }, { site_id: 'site_b', domain: 'b-site.com' }]);
+      put('Load Ladders', [{ domain: 'https://c-site.ae/' }, { domain: 'a-site.ae' }]); return (await run('Query Scope (Tracker)', [{ json: {} }])).map(i => i.json.domain); };
+    const d1 = await scope({ domain: 'https://a-site.ae/' }), d2 = await scope({ site_id: 'site_b' }), d3 = await scope({}), d4 = await scope({ site_id: 'nope' });
+    check('one item per website: a start for one domain reads that site\'s own stored domain; by site id; a schedule run reads every site and ladder domain once; nothing known -> one empty read',
+      J(d1) === J(['www.a-site.ae']) && J(d2) === J(['b-site.com']) && J(d3) === J(['www.a-site.ae', 'b-site.com', 'c-site.ae']) && J(d4) === J(['']), J([d1, d2, d3, d4]));
   });
 };

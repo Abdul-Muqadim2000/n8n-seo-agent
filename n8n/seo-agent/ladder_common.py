@@ -729,7 +729,10 @@ RANK_PROTECT_COLS = [('key', 'string'), ('site_id', 'string'), ('domain', 'strin
 READINGS_TABLE = 'seo_rank_readings'
 READINGS_COLS = [('key', 'string'), ('site_id', 'string'), ('domain', 'string'), ('ladder_id', 'string'), ('keyword', 'string'), ('location_code', 'number'),
                  ('checked_at', 'string'), ('site_position', 'number'), ('site_url', 'string'), ('target_url', 'string'), ('target_position', 'number'),
-                 ('own_json', 'string'), ('n', 'number'), ('clean', 'boolean'), ('top10_json', 'string'), ('src', 'string'), ('failed', 'string')]
+                 ('own_json', 'string'), ('n', 'number'), ('clean', 'boolean'), ('top10_json', 'string'), ('src', 'string'), ('failed', 'string'),
+                 # fix-kit2 (2026-12-16, REVIEW_VERIFY M-3 / H5): the top 20 of the reading (D7 tells a page new to the results from one that sat at
+                 # #11-#20) and the AI Overview the answer carried ('cited' | 'present' | ''); added to the live table by sync_tables.py
+                 ('top20_json', 'string'), ('aio', 'string')]
 # seo_keyword_state: one row per site x keyword x market, written only by the Site Tracker's RP State node (upsert on key
 # '<site_id>|<keyword>|<location_code>'). Shadow and on write the same row; off writes nothing.
 KEYWORD_STATE_TABLE = 'seo_keyword_state'

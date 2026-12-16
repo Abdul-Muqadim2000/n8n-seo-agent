@@ -511,7 +511,8 @@ link(C, 'Post RP Alert', 'RP Ops Delivery'); link(C, 'RP Ops Delivery', 'Save RP
 import rp_guard
 RP_CODE_S = ['RP Plan', 'RP GSC Requests', 'RP State', 'Keyword State Rows', 'RP Ops Alert', 'RP Ops Channels', 'RP Ops Delivery']
 _nS = {n_['name']: n_ for n_ in N}
-for _nm in RP_CODE_S: rp_guard.isolate(_nS[_nm])
+# fix-kit2 L-5 (REVIEW_VERIFY): RP Ops Alert turns every RP failure into an alert row; when it fails itself, its catch writes that row anyway
+for _nm in RP_CODE_S: rp_guard.isolate(_nS[_nm], fail_js=rp_guard.alert_row_js('SEO Agent — Site Tracker', 'site-tracker', 'RP Ops Alert', delivered='pending') if _nm == 'RP Ops Alert' else None)
 for _nm in ('Any RP Sites?', 'Any RP GSC?', 'Any Keyword State Rows?', 'Any RP Ops Alert?'): rp_guard.if_expr(_nS[_nm])
 _crp = {n_['name']: n_['parameters'].get('jsCode', '') for n_ in N if n_['type'] == 'n8n-nodes-base.code'}
 for _n in ('RP Plan', 'RP State', 'Site Metrics'): assert _crp[_n].count('const RST = (() => {') == 1, 'rank protection: RST not inlined in ' + _n

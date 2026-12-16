@@ -35,7 +35,7 @@ export type RstCode = 'D0' | 'D1' | 'D1b' | 'D2' | 'D4' | 'D3o' | 'D5' | 'D7' | 
 export type RstSure = 'sure' | 'likely' | 'unsure';
 /** why a state has no card this week, or the line it gets */
 export type RstHoldReason = '' | 'thin' | 'update' | 'top3_grace' | 'our_check_disagrees' | 'demand_down' | 'displaced' | 'lost_unsure' | 'line_only'
-  | 'settled_lower' | 'decided' | 'refresh_waiting' | 'leave_reminder';
+  | 'settled_lower' | 'decided' | 'refresh_waiting' | 'leave_reminder' | 'organic_held' | 'ai_answer' | 'drifting';
 
 export interface RstFallLine { B: number | null; line: number | null; can_slip: boolean; band: RstBand; grace: boolean }
 export interface RstClean { clean: boolean; why: '' | 'failed' | 'unread' | 'poisoned' | 'not_queue' | 'stored_not_clean' | 'few_results' | 'social' | 'no_anchor' | 'moved'; overlap: number | null; social: number | null }
@@ -180,6 +180,8 @@ export declare const RST: {
   firstBad(row: RstRow, o: { google?: RstGoogleAnswer | null; readings?: readonly RstRow[]; now?: string | number; known?: string }): string;
   diagnose(input: RstDiagnoseInput): RstDiagnosis | null;
   largeLastingFall(row: RstRow, o?: { now?: string | number; first_bad_at?: string }): boolean;
+  /** fix-kit2 M8: could Look after ever act on this search by itself (google_thin: too few searches in its market) */
+  lookAfterReach(row: RstRow, google: RstGoogleAnswer | null | undefined): { can: boolean | null; why: '' | 'not_earned' | 'not_top10' | 'google_unread' | 'google_thin' };
   lookAfterMay(row: RstRow, lookAfter: RstLookAfterCount | null | undefined, ctx?: RstChoiceCtx): { ok: boolean; why: string };
   choices(row: RstRow, lookAfter: RstLookAfterCount | null | undefined, ctx?: RstChoiceCtx): RstChoice[];
   incident(rows: readonly RstRow[], now: string | number): { incident: string; keys: string[] };

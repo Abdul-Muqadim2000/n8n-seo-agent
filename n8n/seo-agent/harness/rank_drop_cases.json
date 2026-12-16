@@ -1,5 +1,5 @@
 {
- "_note": "RP fix-kit H1 / H6 / M6 (2026-12-16): the confirmed-drop rule, run by the engine (scenarios_rp_tracker.js RPT-12, RPT.dropOf) and the app (app/shared/src/rank-drop.parity.test.ts, confirmedDropOf). Each reading: at, p (position; 0 not found, -1 unread), m (read method; absent = no stamp), poisoned, snap (stored results page). google: Search Console figure (engine field names; the app maps prev_position -> prevPosition).",
+ "_note": "RP fix-kit H1 / H6 / M6 (2026-12-16): the confirmed-drop rule, run by the engine (scenarios_rp_tracker.js RPT-12, RPT.dropOf) and the app (app/shared/src/rank-drop.parity.test.ts, confirmedDropOf). Each reading: at, p (position; 0 not found, -1 unread), m (read method; absent = no stamp), poisoned, snap (stored results page). google: Search Console figure (engine field names; the app maps prev_position -> prevPosition). RP fix-kit2 (2026-12-16, REVIEW_VERIFY M-1 / L-1 / L-2): bp = taken before the page went live (engine before_publish, app beforePublish); google_rows = Search Console rows of the search (query \"k\", checked_at = when the Site Tracker wrote them): the figure is the one known when the newest reading was taken (engine RPT.gscOf + asOf, app googleFigureOf + googleAsOf); reason few_since_switch = not enough checks since the read method changed.",
  "cases": [
   {
    "name": "techand \"ms 365 erp\" production series 30, 39, -1, 0, 32, 0, 5, 0, 0: no drop (the #5 is one reading among 32 and not found)",
@@ -946,7 +946,7 @@
    }
   },
   {
-   "name": "read method switch, no Search Console figure: no baseline of the new method, nothing confirmed",
+   "name": "read method switch, no Search Console figure: no baseline of the new method, nothing confirmed, said as too few checks since the switch (fix-kit2 L-1)",
    "readings": [
     {
      "at": "2026-10-19T08:00:00Z",
@@ -976,7 +976,7 @@
    ],
    "expect": {
     "drop": false,
-    "reason": "within_line",
+    "reason": "few_since_switch",
     "baseline": null,
     "line": null
    }
@@ -1186,6 +1186,531 @@
     "reason": "within_line",
     "baseline": 7,
     "line": 12
+   }
+  },
+  {
+   "name": "fix-kit2 L-1: the replay 6, 6, 6 (old) then 18, 19 (pr1), no Search Console: not enough checks since the switch, never \"within normal movement\"",
+   "readings": [
+    {
+     "at": "2026-11-23T08:00:00Z",
+     "p": 6,
+     "m": ""
+    },
+    {
+     "at": "2026-11-30T08:00:00Z",
+     "p": 6,
+     "m": ""
+    },
+    {
+     "at": "2026-12-07T08:00:00Z",
+     "p": 6,
+     "m": ""
+    },
+    {
+     "at": "2026-12-21T08:00:00Z",
+     "p": 18,
+     "m": "pr1"
+    },
+    {
+     "at": "2026-12-28T08:00:00Z",
+     "p": 19,
+     "m": "pr1"
+    }
+   ],
+   "expect": {
+    "drop": false,
+    "reason": "few_since_switch",
+    "baseline": null,
+    "line": null
+   }
+  },
+  {
+   "name": "fix-kit2 L-1: one reading of the new method before the pair (5, 5, 6 old; 18, 19, 20 pr1): still too few since the switch",
+   "readings": [
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 5,
+     "m": ""
+    },
+    {
+     "at": "2026-11-23T08:00:00Z",
+     "p": 5,
+     "m": ""
+    },
+    {
+     "at": "2026-11-30T08:00:00Z",
+     "p": 6,
+     "m": ""
+    },
+    {
+     "at": "2026-12-07T08:00:00Z",
+     "p": 18,
+     "m": "pr1"
+    },
+    {
+     "at": "2026-12-14T08:00:00Z",
+     "p": 19,
+     "m": "pr1"
+    },
+    {
+     "at": "2026-12-21T08:00:00Z",
+     "p": 20,
+     "m": "pr1"
+    }
+   ],
+   "expect": {
+    "drop": false,
+    "reason": "few_since_switch",
+    "baseline": null,
+    "line": null
+   }
+  },
+  {
+   "name": "fix-kit2 L-1: two readings of the new method before the pair form its baseline (no longer \"since the switch\")",
+   "readings": [
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 5,
+     "m": ""
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 5,
+     "m": ""
+    },
+    {
+     "at": "2026-11-23T08:00:00Z",
+     "p": 6,
+     "m": ""
+    },
+    {
+     "at": "2026-11-30T08:00:00Z",
+     "p": 6,
+     "m": "pr1"
+    },
+    {
+     "at": "2026-12-07T08:00:00Z",
+     "p": 5,
+     "m": "pr1"
+    },
+    {
+     "at": "2026-12-14T08:00:00Z",
+     "p": 14,
+     "m": "pr1"
+    },
+    {
+     "at": "2026-12-21T08:00:00Z",
+     "p": 15,
+     "m": "pr1"
+    }
+   ],
+   "expect": {
+    "drop": true,
+    "reason": "confirmed",
+    "baseline": 6,
+    "line": 11
+   }
+  },
+  {
+   "name": "fix-kit2 L-2: readings taken before the page went live are not readings (5, 5, 6 before publish, then 14, 15): no baseline",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5,
+     "bp": true
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 5,
+     "bp": true
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 6,
+     "bp": true
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 14
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 15
+    }
+   ],
+   "expect": {
+    "drop": false,
+    "reason": "within_line",
+    "baseline": null,
+    "line": null
+   }
+  },
+  {
+   "name": "fix-kit2 L-2: one not-found reading before publish does not count against a page held at #5 after it",
+   "readings": [
+    {
+     "at": "2026-10-12T08:00:00Z",
+     "p": 0,
+     "bp": true
+    },
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 6
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 14
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 15
+    }
+   ],
+   "expect": {
+    "drop": true,
+    "reason": "confirmed",
+    "baseline": 5,
+    "line": 11
+   }
+  },
+  {
+   "name": "fix-kit2 L-2: a seeded baseline whose only comparable results page is 5 checks before the first fallen one (the server annotates that far): page changed",
+   "readings": [
+    {
+     "at": "2026-10-05T08:00:00Z",
+     "p": 5,
+     "m": "",
+     "snap": {
+      "device": "desktop",
+      "top": [
+       {
+        "p": 1,
+        "u": "https://a.com/page"
+       },
+       {
+        "p": 2,
+        "u": "https://b.com/page"
+       },
+       {
+        "p": 3,
+        "u": "https://c.com/page"
+       },
+       {
+        "p": 4,
+        "u": "https://d.com/page"
+       },
+       {
+        "p": 5,
+        "u": "https://e.com/page"
+       },
+       {
+        "p": 6,
+        "u": "https://f.com/page"
+       },
+       {
+        "p": 7,
+        "u": "https://g.com/page"
+       },
+       {
+        "p": 8,
+        "u": "https://h.com/page"
+       },
+       {
+        "p": 9,
+        "u": "https://i.com/page"
+       },
+       {
+        "p": 10,
+        "u": "https://j.com/page"
+       }
+      ]
+     }
+    },
+    {
+     "at": "2026-10-12T08:00:00Z",
+     "p": 5,
+     "m": ""
+    },
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5,
+     "m": ""
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 9,
+     "m": "pr1"
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 9,
+     "m": "pr1"
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 15,
+     "m": "pr1",
+     "snap": {
+      "device": "desktop",
+      "top": [
+       {
+        "p": 1,
+        "u": "https://p.com/page"
+       },
+       {
+        "p": 2,
+        "u": "https://q.com/page"
+       },
+       {
+        "p": 3,
+        "u": "https://r.com/page"
+       },
+       {
+        "p": 4,
+        "u": "https://s.com/page"
+       },
+       {
+        "p": 5,
+        "u": "https://t.com/page"
+       },
+       {
+        "p": 6,
+        "u": "https://u.com/page"
+       },
+       {
+        "p": 7,
+        "u": "https://v.com/page"
+       },
+       {
+        "p": 8,
+        "u": "https://w.com/page"
+       },
+       {
+        "p": 9,
+        "u": "https://x.com/page"
+       },
+       {
+        "p": 10,
+        "u": "https://y.com/page"
+       }
+      ]
+     }
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 16,
+     "m": "pr1",
+     "snap": {
+      "device": "desktop",
+      "top": [
+       {
+        "p": 1,
+        "u": "https://p.com/page"
+       },
+       {
+        "p": 2,
+        "u": "https://q.com/page"
+       },
+       {
+        "p": 3,
+        "u": "https://r.com/page"
+       },
+       {
+        "p": 4,
+        "u": "https://s.com/page"
+       },
+       {
+        "p": 5,
+        "u": "https://t.com/page"
+       },
+       {
+        "p": 6,
+        "u": "https://u.com/page"
+       },
+       {
+        "p": 7,
+        "u": "https://v.com/page"
+       },
+       {
+        "p": 8,
+        "u": "https://w.com/page"
+       },
+       {
+        "p": 9,
+        "u": "https://x.com/page"
+       },
+       {
+        "p": 10,
+        "u": "https://y.com/page"
+       }
+      ]
+     }
+    }
+   ],
+   "google": {
+    "position": 14,
+    "impressions": 20,
+    "prev_position": 5,
+    "prev_impressions": 30,
+    "period_end": "2026-11-14"
+   },
+   "expect": {
+    "drop": false,
+    "reason": "page_changed",
+    "baseline": 5,
+    "line": 11
+   }
+  },
+  {
+   "name": "fix-kit2 M-1: Search Console rows written an hour AFTER the newest reading are not its figure: the period known then holds at #6 (google_disagrees)",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 6
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 14
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 15
+    }
+   ],
+   "google_rows": [
+    {
+     "query": "k",
+     "period_end": "2026-11-07",
+     "checked_at": "2026-11-09T09:00:00.000Z",
+     "position": 6.2,
+     "impressions": 30,
+     "prev_position": 5.8,
+     "prev_impressions": 32
+    },
+    {
+     "query": "k",
+     "period_end": "2026-11-14",
+     "checked_at": "2026-11-16T09:00:00.000Z",
+     "position": 15,
+     "impressions": 12,
+     "prev_position": 6.2,
+     "prev_impressions": 30
+    }
+   ],
+   "expect": {
+    "drop": false,
+    "reason": "google_disagrees",
+    "baseline": 5,
+    "line": 11
+   }
+  },
+  {
+   "name": "fix-kit2 M-1: the same rows written before the newest reading: the new period (moving down to #15) is the figure, confirmed",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 6
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 14
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 15
+    }
+   ],
+   "google_rows": [
+    {
+     "query": "k",
+     "period_end": "2026-11-07",
+     "checked_at": "2026-11-09T09:00:00.000Z",
+     "position": 6.2,
+     "impressions": 30,
+     "prev_position": 5.8,
+     "prev_impressions": 32
+    },
+    {
+     "query": "k",
+     "period_end": "2026-11-14",
+     "checked_at": "2026-11-16T07:00:00.000Z",
+     "position": 15,
+     "impressions": 12,
+     "prev_position": 6.2,
+     "prev_impressions": 30
+    }
+   ],
+   "expect": {
+    "drop": true,
+    "reason": "confirmed",
+    "baseline": 5,
+    "line": 11
+   }
+  },
+  {
+   "name": "fix-kit2 M-1: no Search Console row known by the newest reading: no figure, the readings decide (confirmed)",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 6
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 14
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 15
+    }
+   ],
+   "google_rows": [
+    {
+     "query": "k",
+     "period_end": "2026-11-14",
+     "checked_at": "2026-11-17T09:00:00.000Z",
+     "position": 6,
+     "impressions": 40,
+     "prev_position": 6,
+     "prev_impressions": 40
+    }
+   ],
+   "expect": {
+    "drop": true,
+    "reason": "confirmed",
+    "baseline": 5,
+    "line": 11
    }
   }
  ]
