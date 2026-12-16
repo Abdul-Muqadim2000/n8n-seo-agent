@@ -34,6 +34,22 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 
 export const changelog: ChangelogEntry[] = [
   {
+    date: '2026-12-16',
+    version: '4.30',
+    title: 'Rank protection: a fall is confirmed, explained and yours to decide',
+    summary:
+      'Every search that ranked shows how it holds. When one falls, you get one card with how we know and your choices, and nothing on that page is rewritten until you choose. Our team switches it on per website.',
+    highlights: [
+      'Each search that ranked shows how it holds on its keyword ladder and on Rankings: New page, Climbing, Holding, Top 3, Unsettled, Slipping or No longer found, with How we know beside it (Google\'s own position and impressions for your market, where it ranked before, our latest check).',
+      'A fall is called only when two of our checks on different days agree, or when Google\'s own figures show it; a search Google shows too rarely to confirm is said to be so.',
+      'When a search that ranked falls, you get one card in Needs you with your choices: leave it, refresh the page (priced in credits before you confirm, with a copy of the page kept first), plan it again, stop working on it, or be reminded in 2 weeks or on a date. A ladder whose main keyword fell writes nothing until you choose.',
+      'When the page has a problem Google can see, or another page of yours shows for the search, the card says so and offers the fix first instead of a rewrite.',
+      'Look after this ladder, off until an owner or admin switches it on: when the main keyword falls and other pages moved above yours, we may refresh its page, at most as often a month as you set, never during a Google update, and it pauses after two refreshes that did not bring the page back.',
+      'Rank protection ships switched off and is switched on per website by our team.',
+    ],
+    features: ['keyword-ladders', 'site-tracking'],
+  },
+  {
     date: '2026-12-15',
     version: '4.29',
     title: 'A drop is a drop only when a second check confirms it',

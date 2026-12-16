@@ -566,6 +566,7 @@ function LadderSpotlight() {
                 'Weekly rank checks for every rung and the head term, on desktop and on a phone',
                 'Every check records the results page too: AI Overview, snippet, who ranks above you and your share of voice',
                 'No keyword overlap between ladders, and a guard against drafts piling up',
+                'With rank protection on, a ranked search that falls is confirmed first, and its page is never rewritten without your choice',
               ]}
             />
           </div>

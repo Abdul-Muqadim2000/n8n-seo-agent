@@ -23,6 +23,7 @@ import { PositionHistoryCard, type HistoryLine } from './_components/history';
 import { ladderShape, MAIN_RUNG, rungName, rungViewOf, type RungView } from './_components/rungs';
 import { ChartTitle, DashSkeleton, HeroEyebrow } from './_components/visuals';
 import { NotCompetitorButton } from './_components/not-competitor';
+import { RankingsProtection, RankStateOfKeyword } from './_components/rank-protect';
 
 export default function RankingsPage() {
   const { org, site } = useSitePage();
@@ -267,6 +268,9 @@ function Rankings({ d, refetching }: { d: RankingsData; refetching: boolean }) {
         </Panel>
       )}
 
+      {/* RANK PROTECTION A3 (2026-12-16): the searches that ranked, their state and any fall waiting for a choice (on only: renders nothing otherwise) */}
+      <RankingsProtection />
+
       {d.ladders.length > 0 && (
         <section>
           <SectionHeading icon={<TrendingUp />} title="Keyword ladders" description="Each ladder climbs from winnable long-tail pages (rung 1) to the main page for the head term at the top. Write and publish rung by rung; the rank tracker checks every page weekly." />
@@ -327,6 +331,7 @@ function Rankings({ d, refetching }: { d: RankingsData; refetching: boolean }) {
               ...(dialog.serp && dialog.serp.shareOfVoice != null ? [{ label: 'Share of voice', value: <span className="inline-flex items-center gap-2"><ShareOfVoice value={dialog.serp.shareOfVoice} /> <span className="text-[13px] text-ink-3">estimated, not measured clicks</span></span> }] : []),
             ]}
           />
+          <RankStateOfKeyword keyword={dialog.keyword} />
           <SerpPanel serp={dialog.serp ?? null} />
           {dialog.history.length ? (
             <PositionHistoryCard title="Position history" lines={[{ key: dialog.keyword, label: dialog.keyword, history: sortByDate(dialog.history, (h) => h.checkedAt) }]} height={220} />

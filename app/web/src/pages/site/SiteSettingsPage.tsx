@@ -15,6 +15,7 @@ import { completeMonitors, MonitoringCost, MonitorSettingsFields } from '@/compo
 import { aiMeasuredFrom } from '@/components/site/AiPrecision';
 import { AiRankingCard } from '@/components/site/AiRankingCard';
 import { KiModeCard } from '@/components/site/KiModeCard';
+import { RankProtectModeCard } from '@/components/site/RankProtectModeCard';
 import { ProfileForm, profileSavedToast, useSaveProfile } from '@/components/site/ProfileForm';
 import { businessOnly, SiteBusinessForm } from '@/components/site/SiteBusinessFields';
 import { BLOG_OPTIONS, blogMonthlyCost, trackDefaults, TrackingForm, type TrackFormOutput } from '@/components/site/TrackingForm';
@@ -278,6 +279,8 @@ function TrackingSettings({ data, admin }: { data: SiteSettingsData; admin: bool
         <AiRankingCard initial={data.aiRank} admin={admin} />
         {/* KI (2026-11-08): Off / Trial / On, platform admins only (renders nothing for anyone else) */}
         <KiModeCard />
+        {/* RANK PROTECTION A3 (2026-12-16): Off / Trial / On, platform admins only (renders nothing for anyone else) */}
+        <RankProtectModeCard />
       </div>
     );
 
@@ -319,6 +322,7 @@ function TrackingSettings({ data, admin }: { data: SiteSettingsData; admin: bool
       {/* AIR (2026-11-06): the AI ranking setting, saved on its own (never with the monitors above) */}
       <AiRankingCard initial={data.aiRank} admin={admin} />
       <KiModeCard />
+      <RankProtectModeCard />
 
       <ContentGroupsCard initial={data.contentGroups ?? []} admin={admin} />
 

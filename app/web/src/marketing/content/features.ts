@@ -340,6 +340,10 @@ export const features: Feature[] = [
       'How many different websites own the results page for your head term is counted and stated, and a page owned by a few of them is reflected in how realistic the plan says it is',
       'Your topic radius with every plan: which topics are within reach for your site today, which are a stretch and why (the difficulty against the level you already win, a position you already hold, a page you already have, a service you sell)',
       'A ladder that has not moved for weeks comes back with a proposal: improve the page you already have, write the easier keyword first, change the order, or stop, with the evidence behind it. It is a suggestion; your plan is never rewritten for you',
+      'Rank protection, switched on per website by our team: every search that ranked shows how it holds (Holding, Top 3, Unsettled, Slipping, No longer found), with how we know beside it',
+      'A fall is called only when two of our checks on different days agree, or Google\'s own figures for your market do; a search Google shows too rarely to confirm is said to be so',
+      'When a search that ranked falls, nothing on its page is rewritten until you choose: leave it, refresh the page (priced in credits first, with a copy of the page kept), plan it again, stop, or be reminded later',
+      'Look after this ladder, off until you switch it on: when the main keyword falls and other pages moved above yours, we may refresh its page, at most as often a month as you set, and never during a Google update',
     ],
     steps: [
       { title: 'Choose the keyword', body: 'Pick a recommended keyword or type your own. Alaventra shows the reach for your site and the plan type.' },
@@ -375,6 +379,10 @@ export const features: Feature[] = [
       {
         q: 'What is share of voice?',
         a: 'An estimate of how much of the attention page one offers goes to your site, weighted by position and by the features on the page. It is a model built on published click-through rates, not measured clicks, and it is always labelled that way.',
+      },
+      {
+        q: 'What happens when a keyword that ranked falls?',
+        a: 'With rank protection switched on for your website, we first make sure the fall is real: two of our checks on different days, or Google\'s own figures for your market. Then you get one card with how we know and your choices, and nothing on that page is rewritten until you choose, unless you switched on Look after for its ladder. Our team switches rank protection on per website.',
       },
       {
         q: 'Why check on a phone too?',
@@ -695,6 +703,7 @@ export const features: Feature[] = [
       'Every connection has a guide: Search Console, Analytics and the property ID, step by step, with your own values ready to copy',
       'Alerts close themselves when the problem is fixed, with the reason, and moved pages are followed to their new address',
       'Tracked keywords counted the same way everywhere: your keyword ladders\' searches plus your own list, each once',
+      'With rank protection switched on for your website, Google\'s own position and impressions in your market back up a fall before it is called, and a search Google shows too rarely is said to be too thin to confirm',
     ],
     steps: [
       { title: 'Connect', body: 'Add Alaventra\'s service account to Search Console and choose your GA4 property.' },
@@ -1201,7 +1210,7 @@ export const features: Feature[] = [
       { title: 'Alaventra checks the result', body: 'The button at the end runs the check (verified, connected, file found), so nobody is left guessing whether it worked.' },
     ],
     facts: [
-      { value: 106, label: 'guides, one for each thing we ask of you' },
+      { value: 107, label: 'guides, one for each thing we ask of you' },
       { value: 'Your values', label: 'in every copy box, not an example' },
       { value: 'One e-mail', label: 'hands a guide to the person who can do it' },
     ],

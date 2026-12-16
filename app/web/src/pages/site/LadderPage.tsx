@@ -47,6 +47,7 @@ import { DeleteLadderButton, LadderModeSwitch, LadderPauseButton, MODE_HELP } fr
 import { HeroMeter, WarnLine } from './_components/pipeline/home';
 import { Panel } from './_components/kit';
 import { WriteNowDialog, type WriteNowItem } from './_components/pipeline/WriteNowDialog';
+import { LadderRankProtection } from './_components/rank-protect';
 import { BEFORE_PUBLISH_NOTE, trafficHint } from './_components/pipeline/rank-notes';
 import { DetailsDisclosure } from '@/components/insight/once';
 import { simplifyOn } from '@/lib/flags';
@@ -104,6 +105,7 @@ function Ladder({ ladder: l, back }: { ladder: LadderDetail; back: ReactNode }) 
   const admin = can('admin');
   const [writing, setWriting] = useState<WriteNowItem | null>(null);
   const series = sparkRows(l.headSeries);
+  const rankFirst = (l.rank_states ?? []).some((v) => v.needsDecision);
   // LT-TR-B1: never "Not checked yet" for a main keyword that was checked: the shared reason (its note below says why)
   const headWhy = l.headPosition == null ? noPositionReason(((l.pages ?? []).find((p) => p.keyword.toLowerCase() === l.head.toLowerCase()) ?? (l.pages ?? []).find((p) => p.rung >= 4))?.history) : null;
   const liveHint = [l.counts.waiting ? `${l.counts.waiting} waiting for you to publish` : '', l.counts.writing ? `${l.counts.writing} being written` : '', l.counts.planned ? `${l.counts.planned} planned` : '', l.counts.leftOut ? `${l.counts.leftOut} left out` : ''].filter(Boolean).join(' · ');
@@ -229,10 +231,15 @@ function Ladder({ ladder: l, back }: { ladder: LadderDetail; back: ReactNode }) 
           }
         />
 
+        {/* RANK PROTECTION A3 (2026-12-16): a fall that waits for your choice comes before the climb; otherwise after it (on only: renders nothing else) */}
+        {rankFirst && <LadderRankProtection ladderId={l.id} head={l.head} states={l.rank_states} />}
+
         <Climb ladder={l} onWrite={setWriting} />
 
         {/* CR23-L (2026-11-23): no pages left (or stuck): what was left out and the ways forward */}
         {l.waysForward && <WaysForward ladder={l} onWrite={setWriting} />}
+
+        {!rankFirst && <LadderRankProtection ladderId={l.id} head={l.head} states={l.rank_states} />}
 
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] xl:items-start">
           <Timeline events={l.timeline ?? []} />
