@@ -43,6 +43,7 @@ export * from './share';
 export * from './brand';
 export * from './queue';
 export * from './report-delivery';
+export * from './first-cycle';   // launch gaps 2026-12-16 (A1): a new website's first cycle, expected reports vs received
 export * from './ai-visibility';
 export * from './ai-claims';   // CR1201-CLAIM (2026-12-01): what AI says about the client that differs from its facts (the engine's kit _ai_claims.js, generated) + its lifecycle
 export * from './ai-focus';   // AI-FOCUS (2026-10-27): the AI panel follows the client's focus (the engine's kit _ai_focus.js, generated) + its two warnings

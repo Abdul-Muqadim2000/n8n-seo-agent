@@ -1,7 +1,7 @@
 // The two operator tools kept from the first admin page (2026-10-13): the delivery rate (G21) and the password reset link (no app e-mails).
 import { useMemo, useState } from 'react';
-import { Activity, AlarmClock, KeyRound } from 'lucide-react';
-import { compactNumber, plural, type DeliveryReport, type DeliveryWeek } from '@seo/shared';
+import { Activity, AlarmClock, KeyRound, ListChecks } from 'lucide-react';
+import { compactNumber, FIRST_CYCLE_STAGES, firstCycleLine, plural, type DeliveryReport, type DeliveryWeek, type FirstCycleAdminRow } from '@seo/shared';
 import { StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout, EmptyState, ErrorState, Skeleton } from '@/components/ui/feedback';
@@ -10,7 +10,7 @@ import { CopyButton } from '@/components/ui/misc';
 import { CountUp, InfoTip, MetricCard } from '@/components/insight';
 import { DataTable, type Column } from '@/components/ui/table';
 import { errorMessage } from '@/lib/api';
-import { useAdminDelivery, usePost } from '@/lib/queries';
+import { useAdminDelivery, useAdminFirstCycles, usePost } from '@/lib/queries';
 import { fmtDate, fmtDateTime } from '@/lib/utils';
 import { SettingsCard } from '@/pages/settings/_components/SettingsCard';
 
@@ -208,6 +208,69 @@ export function DeliveryCard({ enabled, className }: { enabled: boolean; classNa
             )}
           </>
         )}
+      </div>
+    </SettingsCard>
+  );
+}
+
+// launch gaps 2026-12-16 (A1, item 5): a day after a new website's first cycle, the reports it owed against the reports that arrived. A
+// missing report also goes to the platform admins by e-mail (ops alert). Internal only.
+export function FirstCycleCard({ enabled, className }: { enabled: boolean; className?: string }) {
+  const q = useAdminFirstCycles(enabled);
+  const run = usePost<Record<string, never>, { checked: number }>('/api/admin/first-cycles/run', [['admin', 'first-cycles']]);
+  const name = (s: string) => FIRST_CYCLE_STAGES[s] ?? s;
+  const columns: Column<FirstCycleAdminRow>[] = [
+    {
+      key: 'site',
+      header: 'Website',
+      cell: (r) => (
+        <span className="block min-w-0">
+          <span className="block truncate font-medium">{r.domain}</span>
+          <span className="block truncate text-xs text-ink-3">{r.orgName}</span>
+        </span>
+      ),
+      sortValue: (r) => r.domain,
+    },
+    { key: 'cycle', header: 'First cycle', hideOnMobile: true, cell: (r) => <span className="font-mono text-xs">{fmtDateTime(r.cycleAt)}</span>, sortValue: (r) => r.cycleAt },
+    {
+      key: 'result',
+      header: 'Reports',
+      cell: (r) => (
+        <span className="flex flex-wrap items-center gap-2">
+          <StatusBadge tone={r.ok ? 'good' : 'critical'}>
+            {r.received.length} of {r.expected.length}
+          </StatusBadge>
+          {!r.ok && <span className="text-xs text-ink-2">{firstCycleLine(r).replace(`${r.domain}: `, '')}</span>}
+          {r.ok && <span className="text-xs text-ink-3">{r.expected.map(name).join(', ')}</span>}
+        </span>
+      ),
+      sortValue: (r) => (r.ok ? 1 : 0),
+    },
+    { key: 'checked', header: 'Checked', align: 'right', hideOnMobile: true, cell: (r) => <span className="font-mono text-xs text-ink-3">{fmtDateTime(r.checkedAt)}</span>, sortValue: (r) => r.checkedAt },
+  ];
+  return (
+    <SettingsCard
+      className={className}
+      icon={<ListChecks />}
+      title="First cycle of new websites"
+      description="A day after a new website's first cycle: the reports it should have delivered against the reports that arrived. The site report always; AI visibility, backlinks, the audit and index coverage when they are on; the rank report when the website has a keyword ladder."
+      actions={
+        <Button size="sm" variant="secondary" loading={run.isPending} onClick={() => run.mutate({})}>
+          Check now
+        </Button>
+      }
+    >
+      <div className="px-5 py-4">
+        {q.isLoading ? (
+          <Skeleton className="h-24 w-full" />
+        ) : q.isError ? (
+          <ErrorState error={q.error} onRetry={() => q.refetch()} title="Could not load the first-cycle checks" />
+        ) : !q.data?.length ? (
+          <EmptyState icon={<ListChecks className="size-5" />} title="No first cycle checked yet" description="A new website is checked a day after its first cycle." />
+        ) : (
+          <DataTable rows={q.data} columns={columns} rowKey={(r) => r.siteId} empty="No first cycle checked yet." />
+        )}
+        {run.isError && <Callout className="mt-3" tone="critical">{errorMessage(run.error)}</Callout>}
       </div>
     </SettingsCard>
   );

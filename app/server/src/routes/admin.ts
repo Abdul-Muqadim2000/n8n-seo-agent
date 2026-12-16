@@ -11,6 +11,7 @@ import { issueToken } from '../auth/tokens';
 import { config } from '../config';
 import { monthStart } from '../services/runs';
 import { loadDeliveryReport } from '../services/delivery';
+import { firstCycleChecks, firstCycleTick } from '../services/firstCycle';
 import {
   adminActivityQuerySchema,
   adminCompanyUpdateSchema,
@@ -119,6 +120,18 @@ export async function adminRoutes(app: FastifyInstance) {
   app.get('/api/admin/delivery', async (req) => {
     guard(req);
     return loadDeliveryReport();
+  });
+
+  // launch gaps 2026-12-16 (A1): a new website's first cycle, the reports expected vs received (services/firstCycle.ts); "run now" checks
+  // every website that is due without waiting for the hourly pass
+  app.get('/api/admin/first-cycles', async (req) => {
+    guard(req);
+    return firstCycleChecks();
+  });
+  app.post('/api/admin/first-cycles/run', async (req) => {
+    guard(req);
+    const checked = await firstCycleTick(req.log);
+    return { checked, rows: await firstCycleChecks() };
   });
 
   // without account e-mails, a forgotten password is reset with a link the platform admin creates and hands over
