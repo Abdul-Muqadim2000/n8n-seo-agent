@@ -1152,7 +1152,7 @@ export interface BacklinksData {
   /** R3-P4 (item 10): the site's exact-keyword limit (percent of linking sites, link settings) */
   anchorLimit?: number;
   /** v4.10: the uploads (latest per kind) */
-  imports: { source: string; rows: number; importedAt: string }[];
+  imports: { source: string; rows: number; importedAt: string; /** launch gaps B1: the tool by name ("Ahrefs", "Search Console") */ tool?: string }[];
   /** N45 (2026-11-11): the e-mail address of the Bing account the engine reads, to add as a Read only user ('' = not set) */
   bingShareWith?: string;
   /** v4.10: the Common Crawl graph rows written for this site (monthly job) */

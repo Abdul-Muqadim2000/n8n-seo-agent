@@ -142,6 +142,7 @@ export const RULE_SCORES: Record<string, { impact: number; effort: EffortBand; b
   'bl:followup': { impact: 3, effort: 'minutes', basis: 'a first follow-up roughly doubles the replies' },
   'bl:spam': { impact: 1, effort: 'minutes', basis: 'Google ignores most link spam on its own' },
   'bl:gsc-import': { impact: 2, effort: 'minutes', basis: "Google's own sample of your links, which its API will not hand over" },
+  'bl:fresh-export': { impact: 2, effort: 'minutes', basis: 'links found since your last export are missing from your list' },
   // AI
   'ai:outreach': { impact: 6, effort: 'hour', basis: 'the pages AI answers already rely on, which do not name you' },
   'ai:indexnow': { impact: 4, effort: 'minutes', basis: 'one file that gets every new page to Bing and Copilot in the same week' },

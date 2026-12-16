@@ -511,7 +511,10 @@ for (const p of plans) {
   for (const x of myImp) if (!latestAt[x.source] || String(x.imported_at) > latestAt[x.source]) latestAt[x.source] = String(x.imported_at);
   const gsc = { rows: 0, domains: new Set(), uploaded_at: Object.values(latestAt).sort().pop() || '' };
   for (const x of myImp) { if (String(x.imported_at) !== latestAt[x.source]) continue; const host = x.ref_domain || LK.hostOf(x.from_url); const e = get(host); if (!e) continue;
-    const src = String(x.source || '').startsWith('gsc') ? 'gsc' : 'import'; seen(e, src, x.last_crawled || x.imported_at); if (x.from_url) page(e, x.from_url, src); if (x.to_url && !e.to_url) e.to_url = x.to_url; e.links = Math.max(e.links, Number(x.links) || 0); gsc.rows++; if (src === 'gsc') gsc.domains.add(e.ref_domain); }
+    const src = String(x.source || '').startsWith('gsc') ? 'gsc' : 'import'; seen(e, src, x.last_crawled || x.imported_at); if (x.from_url) page(e, x.from_url, src); if (x.to_url && !e.to_url) e.to_url = x.to_url; e.links = Math.max(e.links, Number(x.links) || 0); gsc.rows++; if (src === 'gsc') gsc.domains.add(e.ref_domain);
+    // launch gaps B1 (2026-12-16): the export's link type and Ahrefs Domain rating (an index's rel stays first; our own reading of the page
+    // wins over both in Parse Backlinks), the DR only where the free DR check did not read the site
+    if (!e.rel && /^(follow|nofollow|ugc|sponsored)$/.test(String(x.rel || ''))) e.rel = String(x.rel); const idr = Number(x.dr) || 0; if (idr > 0 && idr <= 100) e.import_dr = Math.max(Number(e.import_dr) || 0, idr); }
   // ---- GA4 referrals
   const ga4 = { connected: false, error: '', sources: 0, visits: 0, key_events: 0, excluded: [] };
   for (const [r, resp] of mine(gresps, greqs)) {

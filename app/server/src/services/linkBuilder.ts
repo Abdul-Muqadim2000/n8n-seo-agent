@@ -62,7 +62,8 @@ import { db, schema } from '../db';
 import type { MailboxRow, OrgRow, OutreachSequenceRow, SiteRow } from '../db/schema';
 import { sha256 } from '../lib/crypto';
 import { badRequest, conflict, HttpError, notFound } from '../lib/errors';
-import { siteAdmin, siteRows, updateRows } from '../n8n/client';
+import { invalidateSite, siteAdmin, siteRows, updateRows } from '../n8n/client';
+import { recheckBrokenPitch } from './deadLinkCheck';
 import { funnelPart } from './linkFunnelView';
 import { redirectPlanInputs } from './siteTasks';
 import { mxCheck } from './mail';
@@ -452,6 +453,9 @@ export async function approve(org: OrgRow, site: SiteRow, userId: string | null,
   // checked the claims against the business facts and left anything unproven in brackets, so here a leftover bracket is enough to hold it.
   const qa = draftGate(gateInput(row, a.type, a.prospectDomain, to, steps), gateContext(site, row, true, { brand: await brandOf(site.domain), signer: senderLine(mb) }));
   if (!qa.ok) throw heldError(`This pitch cannot go out yet: ${qa.held.join('; ')}.`, qa.held);
+  // launch gaps B1 (2026-12-16, spec item 1d): a broken-link pitch is sent only while the link on their page is still dead (404 / 410 / no
+  // DNS, redirects followed) and still on their page; it was read when the pitch was drafted, often weeks before this approval
+  await recheckDeadLinkAtApprove(site, row);
   // L1: an address whose domain has no mail server would only bounce, and bounces cost the mailbox its reputation
   const mx = await mxCheck(to);
   if (!mx.ok) { await suppress(org.id, 'email', to, mx.via === 'none' ? 'no mail server for the domain (MX)' : 'not a valid address'); throw new HttpError(409, `Not sent: ${mx.reason}.`, 'no_mx'); }
@@ -465,6 +469,33 @@ export async function approve(org: OrgRow, site: SiteRow, userId: string | null,
       subjectVariant: ['A', 'B'].includes(String(steps[0]?.variant ?? '').toUpperCase()) ? String(steps[0]!.variant).toUpperCase() : '' }).returning();   // L7: which subject style went out
     return q!;
   });
+}
+
+/** the dead page and their page of a broken-link pitch (type `broken`, or the dead-link angle on a list / resource page); null otherwise */
+export function brokenPitchOf(row: Pick<LinkOutreachRow, 'type' | 'checks_json' | 'page_url'>): { deadUrl: string; pageUrl: string } | null {
+  const ck = json<{ dead?: { url?: string }; angle?: string }>(row.checks_json, {}) || {};
+  if (s(row.type) !== 'broken' && s(ck.angle) !== 'broken') return null;
+  const deadUrl = s(ck.dead?.url).trim();
+  return deadUrl ? { deadUrl, pageUrl: s(row.page_url) } : null;
+}
+/** launch gaps B1: the re-check at approval. A pitch with nothing left to replace is set aside on the engine's row (the weekly run keeps the
+ *  verdict); one we could not confirm waits, unchanged. Either way the approval is refused with the reason in plain words. */
+async function recheckDeadLinkAtApprove(site: SiteRow, row: LinkOutreachRow): Promise<void> {
+  const brk = brokenPitchOf(row);
+  if (!brk) return;
+  const v = await recheckBrokenPitch(brk.deadUrl, brk.pageUrl);
+  if (v.ok) return;
+  if (v.action === 'set_aside') {
+    const ck = json<Record<string, unknown>>(row.checks_json, {}) || {};
+    await updateRows('linkOutreach', [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(site.domain) }, { columnName: 'prospect_domain', condition: 'eq', value: s(row.prospect_domain) }, { columnName: 'type', condition: 'eq', value: s(row.type) }], {
+      status: 'not_fit',
+      reason_code: v.reasonCode,
+      fit_reason: v.fitReason,
+      checks_json: JSON.stringify({ ...ck, reasons: [v.fitReason], approve_check: { code: v.code, at: new Date().toISOString() } }),
+    });
+    invalidateSite(site.domain);
+  }
+  throw new HttpError(409, v.message, v.code);
 }
 
 /**

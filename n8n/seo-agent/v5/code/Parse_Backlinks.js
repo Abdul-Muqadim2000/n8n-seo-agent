@@ -157,7 +157,7 @@ return plans.map(p => {
     if (!from_url && status === 'live') status = 'unverified';
     const sources = [...new Set([...String(pv.sources || '').split(',').filter(Boolean), ...e.sources])];
     const authority = Math.max(Number(e.authority) || 0, rankOf.get(e.ref_domain) || 0, (rankOf.has(e.ref_domain) || e.authority > 0) ? 0 : Number(pv.authority) || 0);
-    const dr = drOf.has(e.ref_domain) ? drOf.get(e.ref_domain) : Number(pv.dr) || 0;
+    const dr = drOf.has(e.ref_domain) ? drOf.get(e.ref_domain) : Number(e.import_dr) || Number(pv.dr) || 0;   // launch gaps B1: the uploaded Ahrefs export's DR when the free check did not read the site
     const cc_rank = Number(e.cc_rank) || Number(pv.cc_rank) || 0;
     const spam = Math.max(Number(e.spam) || 0, spamOfD.get(e.ref_domain) || 0, e.spam ? 0 : Number(pv.spam_score) || 0);
     const link_type = lab.link_type || e.link_type || pv.link_type || ''; const relevance = lab.relevance != null ? lab.relevance : (pv.relevance !== '' && pv.relevance != null ? Number(pv.relevance) : null);

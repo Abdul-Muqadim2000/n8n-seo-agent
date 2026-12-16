@@ -543,7 +543,9 @@ LINK_GRAPH_COLS = [('site_id', 'string'), ('domain', 'string'), ('release', 'str
                    ('n_hosts', 'number'), ('links_to', 'string'), ('checked_at', 'string')]
 LINK_IMPORTS_TABLE = 'seo_link_imports'
 LINK_IMPORTS_COLS = [('site_id', 'string'), ('domain', 'string'), ('import_id', 'string'), ('source', 'string'), ('ref_domain', 'string'), ('from_url', 'string'), ('to_url', 'string'),
-                     ('anchor', 'string'), ('links', 'number'), ('last_crawled', 'string'), ('imported_at', 'string')]
+                     ('anchor', 'string'), ('links', 'number'), ('last_crawled', 'string'), ('imported_at', 'string'),
+                     # launch gaps B1 (2026-12-16): the export's Domain rating (Ahrefs) and link type; Link Merge uses them until our own check reads the page
+                     ('dr', 'number'), ('rel', 'string')]
 AUDITS_COLS = [('site_id', 'string'), ('domain', 'string'), ('audit_id', 'string'), ('audited_at', 'string'), ('report_type', 'string'), ('health_score', 'number'), ('grade', 'string'), ('pages_crawled', 'number'),
                ('findings', 'number'), ('critical', 'number'), ('high', 'number'), ('medium', 'number'), ('low', 'number'), ('scheduled', 'boolean'), ('request_id', 'string'),
                # B-5 + INVARIANTS rule 1 (F-B, 2026-10-17): whether the crawl ran JavaScript (a JavaScript crawl is never compared like for like
