@@ -16,6 +16,7 @@ import { expireStaleRuns } from './services/runs';
 import { startPortalJobs } from './services/portalHosts';
 import { webhookTick } from './services/webhooks';
 import { siteTaskTick } from './services/siteTasks';
+import { monthlySummaryTick } from './services/monthlySummary';
 import { exportTick } from './services/exports';
 import { startCostSync } from './services/admin/costSync';
 import { alignExistingCompanies, startCreditGuard } from './services/billing';
@@ -91,6 +92,11 @@ async function main() {
   const stopPortalJobs = startPortalJobs(app.log);
   // site tasks (app/docs/SITE_TASKS.md): every 30 minutes the steps on clients' websites whose last check is a day old; SITE_TASK_JOBS=false stops it
   const siteTaskTimer = config.siteTaskJobs ? setInterval(() => void jobs.track(siteTaskTick(app.log).catch((err) => app.log.warn({ err: String(err) }, 'site task check failed'))), 30 * 60 * 1000) : null;
+  // R1 (launch gaps 2026-12-16): last month's client summary for every verified website, from the 1st (hourly, catch-up in the first week);
+  // MONTHLY_SUMMARY_JOBS=false stops it
+  const monthlySummaryTimer = config.monthlySummaryJobs
+    ? setInterval(() => void jobs.track(monthlySummaryTick(app.log).catch((err) => app.log.warn({ err: String(err) }, 'monthly summaries failed'))), 60 * 60 * 1000)
+    : null;
   // admin panel: what every run cost (engine ledger -> cost_events) and the credits it used, every 10 minutes; ADMIN_COST_SYNC=false stops it
   const stopCostSync = config.admin.costSync ? startCostSync(app.log) : () => undefined;
   // credits (app/docs/CREDITS.md): plan credits, expiry, pausing / resuming schedules, low-balance notices
@@ -106,6 +112,7 @@ async function main() {
     for (const t of crawlerTimers) clearInterval(t);
     stopPortalJobs();
     if (siteTaskTimer) clearInterval(siteTaskTimer);
+    if (monthlySummaryTimer) clearInterval(monthlySummaryTimer);
     for (const t of lbTimers) clearInterval(t);
     stopProposals();
     clearInterval(deliveryTimer);

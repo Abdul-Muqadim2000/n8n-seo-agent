@@ -17,6 +17,7 @@ import { integrationRoutes } from './routes/integrations';
 import { cmsRoutes } from './routes/cms';
 import { pageReviewRoutes } from './routes/pageReview';
 import { siteTaskRoutes } from './routes/siteTasks';
+import { monthlySummaryRoutes } from './routes/monthlySummary';
 import { indexingRoutes } from './routes/indexing';
 import { agencyRoutes } from './routes/agency';
 import { hostGate } from './services/portalHosts';
@@ -213,6 +214,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(cmsRoutes);
   await app.register(pageReviewRoutes);
   await app.register(siteTaskRoutes);
+  await app.register(monthlySummaryRoutes);
   await app.register(indexingRoutes);
   await app.register(agencyRoutes);
 

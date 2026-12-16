@@ -675,6 +675,26 @@ A `keyword` run with a website and `receiveContent` is logged in n8n's `seo_cont
 90 days); when the keyword is a planned page of one of the website's ladders and no `ladder` is given, the server attaches that
 ladder page (`ladder` fields, ladder links, row marked `writing`), as "Write now" on the Pipeline page does.
 
+### Monthly summary (R1, launch gaps 2026-12-16; `shared/src/monthly-summary.ts`, `server/src/services/monthlySummary.ts`)
+One client-ready page per website and month: **what we did** (pages written, new pages live, pages improved, technical checks and the
+issues no longer found, links pursued, AI questions tracked, steps the client completed) and **what it won** (Search Console clicks and
+impressions against the same days of the month before, searches into the top 10 / top 3 confirmed by two readings in a row, new linking
+websites our own check found live, AI answers that name the business with the sample and its range, pages Google indexed), plus
+**Worth knowing** (a confirmed fall, fewer clicks) and the notes on the data (Google's delay, a source that could not be read). Every
+figure carries its source and its days; nothing is said to be caused by us; an empty section is left out. Free: it only reads what is
+stored (the content log, audits and findings, rank history, the link ledger, prospects, listings, AI visibility rows, index pages, the
+outreach sequences, the weekly site reports' daily Search Console series, and the audit log's confirmed "I've done it" checks).
+
+It is stored as an ordinary report of the website (`stage: 'monthly_summary'`, `status: 'completed'`, `payload` = the summary), so the
+report routes, share links (`SharedReport.monthly` carries the summary for `/share/:token`), report delivery and the agency portal
+treat it like any other report and a shared link never changes under its reader.
+- **The whole month**: made from the 1st of the next month by the hourly job (catch-up during the first 7 days; `MONTHLY_SUMMARY_JOBS=false`
+  stops it), once per verified website (`request_id` `msum:<site id>:<YYYY-MM>`), `scheduled: true`, then pushed by the report delivery.
+- **The month so far**: `POST /api/orgs/:orgId/sites/:siteId/monthly-summary` (member, verified website, 10 per user per 10 minutes)
+  `{ month? }` -> `{ reportId, reused, final, month }`. No month (or this month) makes the month so far (one made in the last 10 minutes
+  is handed back, `reused: true`); last month makes the whole month if it is not stored yet; any other month is 400. A summary of the
+  month so far is never pushed by the delivery (hold code `month_so_far`); it can be shared by link.
+
 ## Read API v1 — the customer's own data, for scripts, BI tools and agents (B5-11 / area 12 G-5, B3-7)
 
 **Why.** Until v4.18 a company's data could leave the product only as a dashboard, a PDF / Word / Markdown file or a delivered report.

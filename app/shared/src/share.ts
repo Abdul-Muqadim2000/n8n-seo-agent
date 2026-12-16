@@ -8,6 +8,7 @@
 
 import type { SharedBrand } from './brand';
 import type { PortalBrand } from './agency';
+import type { MonthlySummary } from './monthly-summary';
 
 export const SHARE = {
   /** random bytes behind a token (256 bits, base64url -> 43 characters) */
@@ -142,4 +143,6 @@ export interface SharedReport {
   expiresAt: string;
   /** G5: the agency's brand when the report belongs to a white-label client workspace (its name replaces ours in the footer) */
   agencyBrand?: PortalBrand | null;
+  /** R1 (launch gaps 2026-12-16): a monthly summary's own page (stage `monthly_summary`), read back field by field; absent otherwise */
+  monthly?: MonthlySummary | null;
 }

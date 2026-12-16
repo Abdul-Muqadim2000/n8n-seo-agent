@@ -13,6 +13,7 @@ import {
   summarySamePage,
   type MonthlySummaryInput,
 } from './monthly-summary';
+import { deliveryDecision } from './report-delivery';
 
 /** every day of a month as a Search Console daily row */
 const days = (month: string, last: number, clicks: number, impressions: number) =>
@@ -317,5 +318,16 @@ describe('monthly summary: the month so far, and a fall', () => {
     expect(s.notes[0]).toBe('The month is not over yet. Search Console figures run to 14 December and are compared with the same days of November 2026.');
     expect(s.notes[s.notes.length - 1]).toContain('the month so far');
     expect(monthlySummaryFigures(s)).toEqual({ month: 'December 2026', soFar: true });
+  });
+});
+
+describe('monthly summary: scheduled delivery', () => {
+  it('the whole month is sent; a summary of the month so far is held with its reason', () => {
+    const whole = composeMonthlySummary(FIXTURE);
+    expect(deliveryDecision({ stage: 'monthly_summary', status: 'completed', payload: whole as unknown as Record<string, unknown> }).deliver).toBe(true);
+    const soFar = composeMonthlySummary({ ...FIXTURE, month: '2026-12', now: '2026-12-16T09:00:00Z', final: false });
+    const d = deliveryDecision({ stage: 'monthly_summary', status: 'completed', payload: soFar as unknown as Record<string, unknown> });
+    expect(d.deliver).toBe(false);
+    expect(d.code).toBe('month_so_far');
   });
 });

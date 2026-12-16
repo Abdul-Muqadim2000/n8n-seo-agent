@@ -53,6 +53,8 @@ const Env = z.object({
   LINK_BUILDER_JOBS: bool(true),
   /** site tasks (app/docs/SITE_TASKS.md): the daily check of the steps on clients' websites */
   SITE_TASK_JOBS: bool(true),
+  /** R1 (launch gaps 2026-12-16): the 1st-of-the-month client summaries (free: reads of stored data) */
+  MONTHLY_SUMMARY_JOBS: bool(true),
   /** client reports 2026-11-11: the engine grades live pages after each publish check (services/liveGrade.ts); free, no report, no e-mail */
   LIVE_GRADE_JOBS: bool(true),
   /** L1: check the recipient's domain for a mail server before the first e-mail; false only for a local mail test with made-up domains */
@@ -270,6 +272,7 @@ export const config = {
   },
   linkBuilderJobs: e.LINK_BUILDER_JOBS,
   siteTaskJobs: e.SITE_TASK_JOBS,
+  monthlySummaryJobs: e.MONTHLY_SUMMARY_JOBS,
   // the test runner never grades in the background (a callback test would otherwise start the job against its own database)
   liveGradeJobs: e.LIVE_GRADE_JOBS && e.NODE_ENV !== 'test',
   crawlers: {

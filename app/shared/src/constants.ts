@@ -401,6 +401,8 @@ export const STAGE_LABELS: Record<string, string> = {
   // Index coverage (2026-10-29): the daily index check's weekly report (and the same-day one when a page drops out or a Google update
   // starts or ends); free, Google data only
   index_coverage: 'Index coverage',
+  // R1 (launch gaps 2026-12-16): what we did this month and what it won, one per website and month (made by the app, not the engine)
+  monthly_summary: 'Monthly summary',
 };
 
 /** Monthly cost of the background monitors per site (HANDOVER.md §1, v4.6 reuse rules; AI visibility: estimateAiVisibilityCost, v4.9). */

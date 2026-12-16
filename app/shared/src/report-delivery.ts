@@ -171,7 +171,9 @@ export type HoldCode =
   | 'no_channel'
   | 'already_delivered'
   /** KI (2026-11-08): a run in Trial is our team's own check, for platform admins only */
-  | 'trial';
+  | 'trial'
+  /** R1 (launch gaps 2026-12-16): a monthly summary of the month so far; the whole month's summary is the one that is sent */
+  | 'month_so_far';
 
 export interface DeliveryDecision {
   deliver: boolean;
@@ -261,6 +263,10 @@ export function deliveryDecision(c: DeliveryCandidate): DeliveryDecision {
   if ((stage === 'ki_competitors' || stage === 'ki_research') && text(p.mode).toLowerCase() === 'trial')
     return hold('trial', 'This analysis ran in trial for our team only, so it is not sent.');
   if (!finishedStatus(stage, status)) return hold('rejected', `This run finished as "${status}", not as a completed report.`);
+  // R1 (launch gaps 2026-12-16): a summary of the month so far is made on demand and shared by hand; the summary of the whole month,
+  // made on the 1st, is the one the delivery sends (so the digest never carries two summaries of one month)
+  if (stage === 'monthly_summary' && p.final !== true)
+    return hold('month_so_far', 'This is a summary of the month so far. The whole month\'s summary is made on the 1st of next month and sent then.');
   if (text(p.validation_error)) return hold('refused', `The engine refused this run: ${text(p.validation_error).slice(0, 200)}`);
   // C-11 (re-rating 2026-10-17): a dry run is a test the owner started - AI Growth's `dry_run: true` submitted nothing, so a report titled
   // "done for you this week" must never be pushed to anyone. It stays in the app, marked as a test.
@@ -427,6 +433,15 @@ const FIGURE_LABELS: Record<string, string> = {
   drafted: 'Outreach drafted',
   listingsMissing: 'Listings missing',
   submitted: 'Pages submitted',
+  // R1: the monthly summary's figures (monthly-summary.ts monthlySummaryFigures)
+  month: 'Month',
+  soFar: 'Month so far',
+  pagesWritten: 'Pages written',
+  pagesLive: 'Pages live',
+  searchClicks: 'Clicks from Google search',
+  searchesIntoTop10: 'Searches into the top 10',
+  newLinkingWebsites: 'New linking websites',
+  pagesIndexed: 'Pages Google indexed',
 };
 
 export const figureLabel = (key: string): string => FIGURE_LABELS[key] ?? key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());

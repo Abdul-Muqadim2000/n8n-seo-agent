@@ -1,4 +1,4 @@
-import { changePct, indexingReportFailed, indexReportFigures, STAGE_LABELS } from '@seo/shared';
+import { changePct, indexingReportFailed, indexReportFigures, monthlySummaryFigures, readMonthlySummary, STAGE_LABELS } from '@seo/shared';
 
 // Headline values per callback stage for lists and run cards (field names from the live callbacks of 2026-10-01/02).
 
@@ -244,6 +244,12 @@ export function summarize(stage: string, p: P): Summary {
       if (m.freeze === true) put('freeze', true);
       const ev = arr(m.events).map(obj).find((e) => e.status === 'rolling_out');
       put('updateRollingOut', ev ? str(ev.title) : null);
+      break;
+    }
+    case 'monthly_summary': {
+      // R1 (launch gaps 2026-12-16): the app's own monthly summary; its figures come from the one composer (monthly-summary.ts)
+      const m = readMonthlySummary(p);
+      if (m) for (const [k, v] of Object.entries(monthlySummaryFigures(m))) put(k, v);
       break;
     }
     case 'ki_competitors':
