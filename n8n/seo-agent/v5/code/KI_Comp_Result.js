@@ -130,7 +130,7 @@ for (const sc of scoredRows) {
     scored: !!sc.scored, score: sc.score, score_low: sc.score_low, score_high: sc.score_high, serp_share: sc.serp_share, topic_sim: sc.topic_sim, geo_match: sc.geo_match, ai_share: sc.ai_share,
     size_tag: sc.size_tag, seeds_seen: sc.seeds_seen, seeds_total: sc.seeds_total, reasons_json: reasonsOf(c, sc), evidence_json: sc.evidence || [],
     declared, status, status_by, first_seen: (st && st.first_seen) || now, last_seen: now, misses: 0,
-    profile_json: status === 'chosen' ? profile(d) : null, run_id: p.run_id, updated_at: now, _needs_review: !!(c.cls && c.cls.needs_review) });
+    profile_json: status === 'chosen' ? (profile(d) || (st && st.profile_json) || null) : null,   /* launch-gaps review L4: a chosen competitor seen this run but not bought keeps its stored profile, as a kept row does */ run_id: p.run_id, updated_at: now, _needs_review: !!(c.cls && c.cls.needs_review) });
   seen.add(d);
 }
 // stored rows this run did not see: a miss each (only when this run read results pages at all), out after two, the client's own never

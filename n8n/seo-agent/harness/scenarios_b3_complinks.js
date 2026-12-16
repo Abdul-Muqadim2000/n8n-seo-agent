@@ -53,7 +53,8 @@ module.exports = async (ctx) => {
     check('full run: one comp_links request per competitor, all 5', cl.length === 5 && J(cl.map(r => r.competitor).sort()) === J(P.gap_competitors.slice().sort()), J(cl.map(r => r.competitor)));
     const b = (cl[0] || {}).body[0] || {};
     check('full run body: backlinks/backlinks/live, one link per linking site, live, subdomains, strongest first, 100 rows, spam under 30', /backlinks\/backlinks\/live$/.test(cl[0].endpoint) && b.target === cl[0].competitor && b.mode === 'one_per_domain' && b.backlinks_status_type === 'live' && b.include_subdomains === true && J(b.order_by) === J(['domain_from_rank,desc']) && b.limit === 100 && J(b.filters) === J([['backlink_spam_score', '<', 30]]), J(b));
-    check('full run: no weekly watch request (the monthly list carries the new ones)', !RF.some(r => r.kind === 'comp_watch'), J(RF.map(r => r.kind)));
+    const fw = RF.filter(r => r.kind === 'comp_watch');
+    check('full run (launch-gaps review M2): the weekly watch is sent too, the first 3 competitors since the last check (the monthly list is the strongest 100 of all time, not the newest)', fw.length === 3 && J(fw.map(r => r.competitor)) === J(P.gap_competitors.slice(0, 3)) && J(fw[0].body[0].filters) === J([['first_seen', '>', full.since], 'and', ['backlink_spam_score', '<', 30]]), J(RF.map(r => [r.kind, r.competitor])));
     check('full run: the existing requests are still there (summary, comp_new, refdomains)', ['summary', 'refdomains', 'comp_new'].every(k => RF.some(r => r.kind === k)), J([...new Set(RF.map(r => r.kind))]));
     reset(); loadBL({ mon: { competitors: FIVE } }); mock('BL Plan', [{ json: light }]);
     const RL = (await run('BL Requests', [{ json: {} }])).map(r => r.json); const cw = RL.filter(r => r.kind === 'comp_watch');
@@ -72,7 +73,7 @@ module.exports = async (ctx) => {
     const CPL = new Function('LK', 'OK', src.slice(src.indexOf('const CPL = (() => {'), src.indexOf('const plans = ')) + '\nreturn CPL;')({}, {});
     const c5 = CPL.monthCost(5), c3 = CPL.monthCost(3), c8 = CPL.monthCost(8);
     console.log('   B3-1 cost ceilings ->', J({ five: c5, three: c3 }));
-    check('cost ceiling with 5 competitors: full $0.138, a light week $0.0731, a month about $0.38 (every row limit filled)', c5.full === 0.138 && c5.light_week === 0.0731 && Math.abs(c5.month - 0.3814) < 0.0002, J(c5));
+    check('cost ceiling with 5 competitors: full $0.2111 (the monthly lists + the week\'s watch, M2), a light week $0.0731, a month about $0.45 (every row limit filled)', c5.full === 0.2111 && c5.light_week === 0.0731 && Math.abs(c5.month - 0.4545) < 0.0002, J(c5));
     check('more than 5 competitors cost no more (capped)', J(c8) === J(c5) && c3.full < c5.full && c3.light_week === c5.light_week, J([c3, c8]));
   });
 
@@ -222,7 +223,7 @@ module.exports = async (ctx) => {
     const wf = JSON.parse(fs.readFileSync(WF, 'utf8')); const W = Array.isArray(wf) ? wf[0] : wf; const C = W.connections; const node = (n) => W.nodes.find(x => x.name === n);
     const to = (n, i = 0) => ((((C[n] || {}).main || [])[i]) || []).map(t => t.node);
     check('Ensure Competitor Links Table and Load Competitor Links exist', !!node('Ensure Competitor Links Table') && !!node('Load Competitor Links') && /seo_competitor_links/.test(J(node('Load Competitor Links').parameters)), J([!!node('Ensure Competitor Links Table'), !!node('Load Competitor Links')]));
-    check('chain: the source alert -> Comp Links -> Comp Link Rows -> Any Comp Links? -> Save Competitor Links -> Home Requests (BL), the skip branch straight on', to('Save Source Alert').includes('Comp Links') && to('Any Source Alerts?', 1).includes('Comp Links') && to('Comp Links').includes('Comp Link Rows') && to('Comp Link Rows').includes('Any Comp Links?') && to('Any Comp Links?', 0).includes('Save Competitor Links') && to('Any Comp Links?', 1).includes('Home Requests (BL)') && to('Save Competitor Links').includes('Home Requests (BL)'), J([to('Save Source Alert'), to('Comp Links'), to('Any Comp Links?', 0), to('Any Comp Links?', 1)]));
+    check('chain: the source alert -> Comp Links -> Comp Link Rows -> Any Comp Links? -> Save Competitor Links -> Home Requests (BL), the skip branch straight on', to('Save Source Alert').includes('Comp Links') && to('Any Source Alerts?', 1).includes('Comp Links') && to('Comp Links').includes('Comp Link Rows') && to('Comp Link Rows').includes('Any Comp Links?') && to('Any Comp Links?', 0).includes('Save Competitor Links') && to('Any Comp Links?', 1).includes('Home Requests (BL)') && to('Save Competitor Links').includes('Prune Competitor Links') && to('Prune Competitor Links').includes('Home Requests (BL)'), J([to('Save Source Alert'), to('Comp Links'), to('Any Comp Links?', 0), to('Any Comp Links?', 1)]));
     const sv = node('Save Competitor Links'); const sp = J(sv ? sv.parameters : {});
     check('Save Competitor Links upserts by site, competitor and linking site, and never fails the run', /seo_competitor_links/.test(sp) && /upsert/.test(sp) && ['site_id', 'competitor', 'ref_domain'].every(k => sp.includes('"' + k + '"')) && sv.onError === 'continueRegularOutput', sp.slice(0, 600));
     const cl = node('Comp Links'); const code = String((cl || {}).parameters.jsCode || '');
@@ -230,5 +231,63 @@ module.exports = async (ctx) => {
     check('no Ahrefs DR is read for competitor links (the free DR licence covers the site\'s own links only)', !/DR Requests|Fetch DR|drOf/.test(code), 'Comp Links reads DR');
     const purge = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'app', 'shared', 'src', 'engine-purge.generated.ts'), 'utf8');
     check('the table is purged with the website (app list generated from ladder_common.SITE_PURGE)', /seo_competitor_links/.test(purge), 'not in engine-purge.generated.ts');
+  });
+
+  // ================= B3-7 (launch-gaps review M1 / M2, live data 2026-12-16) =================
+  await guard('B3-7 link dumps on live data', async () => {
+    reset(); const SN = 'B3-7 (review M1, M2): the link kit\'s one link-dump rule on the live DataForSEO answers (complyance.io monthly, cleartax.com watch); real sites kept; a full run reads the week once'; begin(SN); const check = mkCheck(SN);
+    const zlib = require('zlib');
+    const L = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures_b3_live.json.gz'))).toString('utf8'));
+    const R = await compLinks({ reads: [['comp_links', 'complyance.io'], ['comp_watch', 'cleartax.com']], answers: [ans(L.full_complyance.items), ans(L.watch_cleartax.items)], ledger });
+    const kept = new Set((R.rows || []).map(r => r.ref_domain));
+    console.log('   B3-7 kept ->', J([...kept].sort())); console.log('   B3-7 dropped ->', J(R.summary.dropped));
+    const planted = ['nocturnevents.fr', 'gagan.tokyo', 'aadhienterprises.co.in', 'placetopeer.com', 'focomusica.com', 'seek-space.com', 'nctaskills.com', 'centredge.com', 'elissabaker.com', 'concept.com.mk', 'cueee.jp', 'acelb.co', 'ssashram.org', 'espaciodeenergia.cl', 'drghannad.ir', 'caaguazu.com.py', 'teafellows.de'];
+    check('the hacked sites with the planted "telegram-seo-linkk-mass-backlinking-black-seo" page are all out (spam 0 to 25 passed the cap)', planted.every(d => !kept.has(d)), J(planted.filter(d => kept.has(d))));
+    check('a link seller, a search page, an AI search page and a spam page on a hacked test host are out', ['algolinkers.com', 'bing.com', 'glarity.app', 'bart.gov'].every(d => !kept.has(d)), J(['algolinkers.com', 'bing.com', 'glarity.app', 'bart.gov'].filter(d => kept.has(d))));
+    const jobs = ['bossjob.my', 'jobspipe.dev', 'prupro.com', 'weekday.works', 'fintechjobsuae.com', 'jobassist.com', 'remoteok.com'];
+    check('job boards and job pages are set aside as job listings, not as spam', jobs.every(d => !kept.has(d)) && (R.summary.dropped['a job listing (not a site to pitch)'] || 0) >= jobs.length, J([jobs.filter(d => kept.has(d)), R.summary.dropped]));
+    check('the planted pages are counted as planted by a link spammer, by reason', (R.summary.dropped['a page planted by a link spammer or selling links'] || 0) >= planted.length, J(R.summary.dropped));
+    const real = ['mof.gov.ae', 'peppolstatus.com', 'nazm.ae', 'compareinvoicing.ae', 'uae-asp.ae', 'businesstoday.com.my', 'mabbaz.com', 'elitemindz.co', 'g2.com', 'github.com', 'vatupdate.com', 'businessnews.com.my', 'calx-ae.com', 'uaeasp.ae'];
+    check('real sites are kept: the MoF accredited list, registries and directories, news, blogs, best-of lists, G2, a GitHub wiki', real.every(d => kept.has(d)), J(real.filter(d => !kept.has(d))));
+    const ct = (R.rows || []).filter(r => r.competitor === 'cleartax.com').map(r => r.ref_domain);
+    check('the competitor\'s own brand on other addresses (cleartax.in, clear.in in its header) is its own site, never a new link', !ct.includes('cleartax.in') && !ct.includes('clear.in') && !(R.alerts || []).some(a => /clear\.in|cleartax\.in/.test(a.text)) && ct.includes('wise.com'), J([ct, R.alerts]));
+    // the link kit's rule itself: one rule, three gates
+    const src = fs.readFileSync(path.join(CD, 'Comp_Links.js'), 'utf8');
+    const K = new Function('$', src.slice(0, src.indexOf('const plans = ')) + '\nreturn { LK, OK, CPL };')(() => ({ all: () => [] }));
+    const dumps = ['socialbookmarkssite.com', 'video-bookmark.com', 'bookmarkingfree.com', 'dofollowbookmarking.com', 'bookmarkzones.com', 'social-bookmarking.net', 'submiturlsite.com', 'linkdirectory.org', 'addurl.nu', 'bookmarks4seo.com'];
+    const fine = ['bookmark.com', 'bookmarkcontent.com', 'submittable.com', 'linkdirect.com', 'g2.com', 'clutch.co', 'goodfirms.co', 'selectedfirms.co', 'topsoftwarecompanies.co', 'carmatec.com', 'storyblok.com', 'peppol.org', 'mof.gov.ae', 'nazm.ae', 'jobber.com', 'uae-asp.ae'];
+    check('LK.linkDump: social-bookmark and link-submission hosts (the 2026-12-16 probe: socialbookmarkssite.com spam 20, video-bookmark.com spam 25) are link dumps; bookmark.com, bookmarkcontent.com, submittable.com and real directories are not',
+      dumps.every(d => K.LK.linkDump(d)) && fine.every(d => !K.LK.linkDump(d)), J([dumps.filter(d => !K.LK.linkDump(d)), fine.filter(d => K.LK.linkDump(d))]));
+    check('LK.linkDump on the page address: Pligg story pages and planted spam slugs yes; an ordinary article or /stories/ no',
+      !!K.LK.linkDump('', 'https://somesite.com/story12345/carmatec-services') && !!K.LK.linkDump('', 'https://x.net/story.php?title=carmatec') && !!K.LK.linkDump('', 'https://cueee.jp/2025/08/12/telegram-seo-linkk-mass-backlinking-black-seo-4-7/')
+      && !K.LK.linkDump('', 'https://www.bbc.com/news/articles/c123') && !K.LK.linkDump('', 'https://site.com/stories/12345') && !K.LK.linkDump('', 'https://www.fastlanecareer.com/blog/uae-e-invoicing-provider-prices-comparison'), '');
+    const bmRow = (d) => it(d, 'https://' + d + '/story' + (d.length * 97) + '/carmatec-software-development', { to: 'carmatec.com', domain_from_rank: 180, backlink_spam_score: d.startsWith('video') ? 25 : 20, page_from_external_links: 40, first_seen: ago(2) });
+    check('the three gates agree: CPL.junk, LK.junkLink and OK.badHost refuse the probe\'s two bookmark sites and keep G2',
+      ['socialbookmarkssite.com', 'video-bookmark.com'].every(d => K.CPL.junk(bmRow(d), { domain: 'techand.ai', competitors: ['carmatec.com'] }) && K.LK.junkLink({ ref_domain: d, from_url: 'https://' + d + '/story1/x' }) && K.OK.badHost(d))
+      && !K.CPL.junk(it('g2.com', 'https://www.g2.com/products/carmatec/reviews', { to: 'carmatec.com' }), { domain: 'techand.ai', competitors: ['carmatec.com'] }) && !K.LK.junkLink({ ref_domain: 'g2.com', from_url: 'https://www.g2.com/products/x/reviews' }) && !K.OK.badHost('g2.com'), '');
+    check('OK.badHost refuses job-board hosts (the Link Builder never pitches them), not a software maker named "jobber"', ['bossjob.my', 'jobspipe.dev', 'fintechjobsuae.com', 'jobassist.com', 'remoteok.com'].every(d => K.OK.badHost(d)) && !K.OK.badHost('jobber.com') && !K.OK.badHost('mabbaz.com'), J(['bossjob.my', 'jobspipe.dev', 'fintechjobsuae.com', 'jobassist.com', 'remoteok.com'].map(d => [d, K.OK.badHost(d)])));
+    // M2: a full run reads a competitor twice (monthly list + watch): one row per site, the monthly source, one alert
+    const dup = it('newlist.ae', 'https://newlist.ae/best-e-invoicing-uae', { domain_from_rank: 400, page_from_title: 'Best E-invoicing Software in UAE', first_seen: ago(2) });
+    const R2 = await compLinks({ reads: [['comp_watch', 'complyance.io'], ['comp_links', 'complyance.io']], answers: [ans([dup]), ans([dup, complyanceList[1]])], ledger });
+    const nl = (R2.rows || []).filter(r => r.ref_domain === 'newlist.ae');
+    check('M2: a site in both the monthly list and the week\'s watch is one row (source monthly) and one alert', nl.length === 1 && nl[0].source === 'monthly' && (R2.alerts || []).filter(a => a.ref_domain === 'newlist.ae').length === 1, J([nl, R2.alerts]));
+  });
+
+  // ================= LG-FX L3 / L4 (launch-gaps review, package E1) =================
+  await guard('LGFX-E1 homepage wall words and kept profiles', async () => {
+    reset(); const SN = 'LGFX-E1 (review L3, L4): a short real homepage that names reCAPTCHA is read, a challenge page is not; a chosen competitor seen but not bought keeps its stored profile'; begin(SN); const check = mkCheck(SN);
+    const src = fs.readFileSync(path.join(CD, 'Comp_Result.js'), 'utf8'); const a = src.indexOf('const KIW = (() => {'); const b = src.indexOf('})();', a) + 5;
+    const KIW = new Function('KI', 'CAPS', src.slice(a, b) + '\nreturn KIW;')(undefined, undefined);
+    const words = 'Acme Plumbing Dubai. Emergency plumbers for villas and offices, water heaters, leak detection, bathroom fitting. Call us any time. ';
+    const page = (body, title) => ({ statusCode: 200, data: '<html><head><title>' + (title || 'Acme Plumbing') + '</title></head><body><p>' + body + '</p></body></html>' });
+    const contact = KIW.homeRead(page(words.repeat(3) + 'Contact us: this site is protected by reCAPTCHA and the Google Privacy Policy and Terms of Service apply.'));
+    check('L3: a short real homepage whose contact form says "protected by reCAPTCHA" is read (bare "captcha" refused it before)', contact.ok === true && /plumbers/.test(contact.txt), J(contact));
+    const denied = KIW.homeRead(page('Access denied. You do not have permission to access this page on this server. Reference #18.' + ' '.repeat(10) + words.slice(0, 120), 'Access denied'));
+    const cf = KIW.homeRead(page('Just a moment... Checking your browser before accessing the site. ' + words));
+    const solve = KIW.homeRead(page('Please solve the captcha to continue. ' + words));
+    const g2 = KIW.homeRead({ statusCode: 200, data: 'Title: G2\nURL Source: https://www.g2.com/\nWarning: This page maybe requiring CAPTCHA, please make sure you are authorized to access this page.\nMarkdown Content:\nVerify you are human by completing the action below. g2.com needs to review the security of your connection before proceeding.' });
+    check('L3: challenge pages are still refused: "Access denied" as the page\'s first words, a Cloudflare check, "solve the captcha", and the g2.com reader answer (CAPTCHA warning)', !denied.ok && !cf.ok && !solve.ok && !g2.ok, J([denied, cf.why, solve.why, g2.why]));
+    const rsrc = fs.readFileSync(path.join(CD, 'Comp_Result.js'), 'utf8');
+    check('L4: Comp Result writes the stored profile of a chosen competitor seen this run when this run bought none (the same rule as a kept row)', /profile_json: status === 'chosen' \? \(profile\(d\) \|\| \(st && st\.profile_json\) \|\| null\) : null/.test(rsrc), 'the seen-row profile rule is missing');
   });
 };

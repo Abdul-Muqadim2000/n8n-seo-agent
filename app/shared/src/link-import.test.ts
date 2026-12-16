@@ -209,6 +209,10 @@ describe('staleImports / freshExportText', () => {
     ];
     expect(staleImports(imports, now)).toEqual([{ group: 'ahrefs', name: 'Ahrefs', importedAt: '2026-10-01T00:00:00Z', days: 76 }]);
     expect(staleImports([], now)).toEqual([]);
+    // launch-gaps review L2: a `csv` slot older than a named tool's newest upload never reminds (no named upload could ever clear it)
+    expect(staleImports([{ source: 'csv', importedAt: '2026-10-01T00:00:00Z' }, { source: 'ahrefs', importedAt: '2026-12-10T00:00:00Z' }], now)).toEqual([]);
+    expect(staleImports([{ source: 'csv', importedAt: '2026-10-01T00:00:00Z' }, { source: 'gsc_latest', importedAt: '2026-12-10T00:00:00Z' }], now).map((x) => x.group)).toEqual(['csv']);
+    expect(staleImports([{ source: 'csv', importedAt: '2026-11-01T00:00:00Z' }, { source: 'ahrefs', importedAt: '2026-10-01T00:00:00Z' }], now).map((x) => x.group)).toEqual(['ahrefs', 'csv']);
     expect(staleImports([{ source: 'semrush', importedAt: new Date(now - IMPORT_FRESH_DAYS * 864e5).toISOString() }], now)).toEqual([]);
   });
   it('words for one tool and for several, plain', () => {

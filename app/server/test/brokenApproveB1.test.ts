@@ -46,7 +46,7 @@ const { db, schema } = await import('../src/db');
 const { signUp } = await import('./helpers/client');
 const { setMxLookup } = await import('../src/services/mail');
 const { setDeadLinkFetch, readDeadLink, pageStillLinks, recheckBrokenPitch } = await import('../src/services/deadLinkCheck');
-const { brokenPitchOf } = await import('../src/services/linkBuilder');
+const { brokenPitchOf, unconfirmedRecently, UNCONFIRMED_MAX } = await import('../src/services/linkBuilder');
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 120_000 });
 
 // ---- the fake web: one answer per address (a function may throw like the real fetcher does) ----
@@ -84,6 +84,26 @@ describe('readDeadLink: what counts as dead', () => {
     expect(await readDeadLink(DEAD)).toMatchObject({ state: 'dead', status: null });
     web = { [DEAD]: throws('getaddrinfo EAI_AGAIN oldtool.example.com', 'EAI_AGAIN') };
     expect((await readDeadLink(DEAD)).state).toBe('unsure');
+  });
+  it('a broken security certificate is dead, as for the engine (launch-gaps review M3)', async () => {
+    for (const code of ['CERT_HAS_EXPIRED', 'ERR_TLS_CERT_ALTNAME_INVALID', 'DEPTH_ZERO_SELF_SIGNED_CERT']) {
+      web = { [DEAD]: throws('certificate problem', code) };
+      expect(await readDeadLink(DEAD)).toMatchObject({ state: 'dead', status: null, why: `its security certificate is broken (${code})` });
+    }
+    web = { [DEAD]: throws('certificate has expired') };
+    expect((await readDeadLink(DEAD)).state).toBe('dead');
+  });
+  it('every read has a total time limit, and the hops of one address share one (launch-gaps review L1)', async () => {
+    const seen: number[] = [];
+    setDeadLinkFetch(async (u, init) => {
+      seen.push(Number(init.totalTimeoutMs));
+      return fake(u);
+    });
+    web = { [DEAD]: { status: 301, location: 'https://oldtool.example.com/b' }, 'https://oldtool.example.com/b': { status: 404 } };
+    await readDeadLink(DEAD);
+    expect(seen.length).toBe(2);
+    expect(seen.every((x) => x > 0 && x <= 20_000)).toBe(true);
+    setDeadLinkFetch(fake);
   });
   it('a page that opens (also after a redirect) is alive', async () => {
     web = { [DEAD]: { status: 301, location: 'https://oldtool.example.com/crm' }, 'https://oldtool.example.com/crm': { status: 200, body: 'ok' } };
@@ -204,6 +224,30 @@ describe('Approve re-checks the dead link (launch gaps B1)', () => {
     // later the server answers 404 again: the same approval goes through
     web = { [DEAD]: { status: 404 }, 'https://flaky.example/best-crm-resources': { status: 200, body: pageWith(DEAD) } };
     expect((await approve('flaky.example')).status).toBe(200);
+  });
+  it('an unconfirmed check is recorded on the row; the automatic mode leaves it alone for 24 hours; after several over days it is set aside with the reason (launch-gaps review M3)', async () => {
+    st.tables.linkOutreach!.push(row('unsure.example'));
+    web = { [DEAD]: { status: 503 } };
+    const r1 = await approve('unsure.example');
+    expect([r1.status, r1.body.code]).toEqual([409, 'dead_link_unconfirmed']);
+    const ck1 = JSON.parse(String(outreach('unsure.example').checks_json)).approve_check;
+    expect(ck1).toMatchObject({ code: 'dead_link_unconfirmed', n: 1 });
+    expect(ck1.why).toMatch(/503/);
+    expect(outreach('unsure.example').status).toBe('drafted');
+    expect(unconfirmedRecently(outreach('unsure.example') as never)).toBe(true);
+    expect(unconfirmedRecently(outreach('unsure.example') as never, Date.now() + 25 * 3600_000)).toBe(false);
+    // checks on the same day never set it aside (it needs several over days)
+    for (let i = 0; i < UNCONFIRMED_MAX; i++) await approve('unsure.example');
+    expect(outreach('unsure.example').status).toBe('drafted');
+    // the first unconfirmed check was four days ago: the next one sets it aside, with the reason in plain words
+    const ck = JSON.parse(String(outreach('unsure.example').checks_json));
+    outreach('unsure.example').checks_json = JSON.stringify({ ...ck, approve_check: { ...ck.approve_check, first_at: new Date(Date.now() - 4 * 864e5).toISOString() } });
+    const r2 = await approve('unsure.example');
+    expect([r2.status, r2.body.code]).toEqual([409, 'dead_link_unconfirmed']);
+    expect(r2.body.error ?? r2.body.message).toMatch(/set aside/);
+    expect(outreach('unsure.example')).toMatchObject({ status: 'not_fit' });
+    expect(String(outreach('unsure.example').fit_reason)).toMatch(/^the dead link could not be confirmed as still dead: \d+ checks over 4 days/);
+    expect(await seqFor('unsure.example')).toBeUndefined();
   });
   it('their page blocks our read: the dead-link reading alone decides', async () => {
     web = { [DEAD]: { status: 404 }, 'https://blocked.example/best-crm-resources': { status: 403 } };

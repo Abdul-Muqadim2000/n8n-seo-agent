@@ -18,6 +18,9 @@ const MAX_BYTES = 1024 * 1024;
  * - `maxBytes` / `truncate`: read at most this much; with `truncate` a longer page is cut there instead of failing (a page read for one
  *   link does not need its last megabyte);
  * - `timeoutMs`, `timeoutText`: the time limit and its message.
+ * - `totalTimeoutMs` (launch-gaps review L1): a limit on the WHOLE read. `timeoutMs` is the socket's idle limit, reset by every chunk, so a
+ *   page that trickles a few bytes every few seconds was read for as long as it liked (and held an approval, and the automatic approvals,
+ *   with it). Past this limit the request and the answer are destroyed with `timeoutText`.
  */
 export interface GuardedFetchOpts {
   allowHttp?: boolean;
@@ -25,6 +28,7 @@ export interface GuardedFetchOpts {
   truncate?: boolean;
   timeoutMs?: number;
   timeoutText?: string;
+  totalTimeoutMs?: number;
 }
 
 export async function guardedFetch(url: string, init: { method?: string; headers?: Record<string, string> | Headers; body?: unknown; signal?: AbortSignal } & GuardedFetchOpts = {}): Promise<Response> {
@@ -47,11 +51,22 @@ export async function guardedFetch(url: string, init: { method?: string; headers
   if (body) headers['content-length'] = String(body.length);
   const request = u.protocol === 'https:' ? httpsRequest : httpRequest;
   const maxBytes = init.maxBytes ?? MAX_BYTES;
-  return new Promise<Response>((resolve, reject) => {
+  return new Promise<Response>((resolveP, rejectP) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let answer: import('node:http').IncomingMessage | undefined;
+    const resolve = (r: Response) => {
+      if (timer) clearTimeout(timer);
+      resolveP(r);
+    };
+    const reject = (e: unknown) => {
+      if (timer) clearTimeout(timer);
+      rejectP(e);
+    };
     const req = request(
       u,
       { method: init.method ?? 'GET', headers, lookup: allowPrivate ? undefined : (publicLookup as never), timeout: init.timeoutMs ?? 10_000, signal: init.signal },
       (res) => {
+        answer = res;
         const chunks: Buffer[] = [];
         let size = 0;
         let settled = false;
@@ -79,6 +94,13 @@ export async function guardedFetch(url: string, init: { method?: string; headers
       },
     );
     req.on('timeout', () => req.destroy(new Error(init.timeoutText ?? 'The identity provider did not answer in time')));
+    if (init.totalTimeoutMs && init.totalTimeoutMs > 0)
+      timer = setTimeout(() => {
+        const err = new Error(init.timeoutText ?? 'The identity provider did not answer in time');
+        if (answer) answer.destroy(err);
+        req.destroy(err);
+        reject(err);
+      }, init.totalTimeoutMs);
     req.on('error', reject);
     if (body) req.write(body);
     req.end();

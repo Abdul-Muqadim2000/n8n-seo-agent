@@ -156,7 +156,8 @@ const OK = (() => {
     if (DATABROKER.test(d)) return 'a contact / company database (' + d + '): its pages are generated, nobody there edits them';
     if (LK.isInfra(d)) return 'infrastructure (' + d + ': a CDN, a hosting platform or a link shortener), not a site to write to';
     if (LK.isScraper(d)) return 'an automatically generated statistics page (' + d + '), not a site to write to';
-    if (LK.isJobBoard(d, '')) return 'a job board (' + d + '): its pages are job listings, nobody there adds a link';   // CR17-E: bebee.com was drafted a pitch
+    if (LK.jobPage(d, '')) return 'a job board (' + d + '): its pages are job listings, nobody there adds a link';   // CR17-E: bebee.com was drafted a pitch
+    if (LK.linkDump(d)) return 'a social-bookmarking or link-submission site (' + d + '): anyone can post a link there, a pitch earns nothing';   // LG-FX M1: the one link-dump rule
     return '';
   }
   // a bare homepage is no place for a link to add: only a listing, a list, a mention or a journalist request is pitched on the front page

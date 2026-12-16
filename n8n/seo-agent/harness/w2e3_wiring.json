@@ -5033,6 +5033,20 @@
     "operation": "get",
     "table": "seo_sites"
    },
+   "Prune Competitor Links": {
+    "filters": {
+     "conditions": [
+      {
+       "condition": "lt",
+       "keyName": "read_at",
+       "keyValue": "={{ new Date(Date.now() - 90 * 864e5).toISOString() }}"
+      }
+     ]
+    },
+    "mapping": null,
+    "operation": "deleteRows",
+    "table": "seo_competitor_links"
+   },
    "Refuse Run Ledger (BL)": {
     "filters": {
      "conditions": [

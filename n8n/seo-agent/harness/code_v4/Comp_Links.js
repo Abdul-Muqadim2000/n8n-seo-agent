@@ -186,6 +186,39 @@ const LK = (() => {
   // (live finding 2026-10-08: whois.com came back as an "unlinked mention" of techand.ai)
   const SCRAPER = /(^|[.-])(whois|who\.is|worth|siteprice|sitestats?|site-?info|hypestat|similarsites?|sitelike|sitesimilar|websiteoutlook|statshow|domaintools|robtex|builtwith|urlscan|siteindices|dnslytics|ipaddress|host\.io|domainbigdata|webstatsdomain|siteliner|rank2traffic|websiteinformer|informer|valuation|traffic-?estimate|seo-?analy[sz]er|seositecheckup|sitechecker|webrank|domainstats)/i;
   const isScraper = (d) => SCRAPER.test(String(d || '').toLowerCase().replace(/^www\./, ''));
+  // LG-FX M1 (launch gaps review 2026-12-16): LINK-DUMP pages, one named rule for every gate (CPL.junk for competitors' links, LK.junkLink for
+  // the ledger and won links, OK.badHost for the Link Builder, which knows the host only). A page anyone (or a spammer) can put a link on is
+  // no lesson, no prospect and no win, whatever its spam score. Live 2026-12-16 (DataForSEO, the exact B3 requests, complyance.io and
+  // cleartax.com / carmatec.com): social-bookmark sites (socialbookmarkssite.com spam 20, video-bookmark.com spam 25); about 15 hacked sites
+  // each carrying an injected "telegram-seo-linkk-mass-backlinking-black-seo-4-N" page (spam 0 to 25); a link seller's post
+  // ("...-our-link-building-services-..."); a spam download page on a hacked test host (certtest.bart.gov/download/...). Every spam cap missed
+  // them. The signals:
+  // - the host: a social-bookmarking / link-submission name. Bare "bookmark" is NOT enough (bookmark.com is a website builder,
+  //   bookmarkcontent.com a content agency): the word must come with a link-dump companion, or be "bookmarking" itself;
+  // - the page address: Pligg / bookmark-script story pages (/story12345/..., /story.php?title=...), per-user bookmark lists, and link-selling
+  //   or black-hat slugs (mass-backlinking, black-seo, seo-linkk, buy-backlinks, link-building-services, backlink-package ...);
+  // - the anchor or title (when the caller has them): the same link-selling words;
+  // - a test / staging copy of a site (certtest., staging., uat. ...): nobody reads it, a link there is an injection or a leak.
+  // (the code is kept short on purpose: the link kit is inlined into 17 nodes of the main workflow, which has a size guard)
+  const DUMP_LABEL = /bookmarking|social-?bookmark|(?:^|-)(?:video|free|top|best|seo|dofollow|web|links?|news|story|social)-?bookmarks?|bookmarks?-?(?:sites?|lists?|zones?|hubs?|dir|feeds?|seo|links?|spot|4[a-z]+|wiki|planet|tube|maps?|submit)(?:-|$|\d)|linkdir(?:-|$|\d|s)|link-?director|submit-?(?:urls?|links?|sites?|your-?site|articles?)|addurl|add-url|pligg/;
+  const DUMP_PATH = /^\/(?:story\d+(?:\/|$)|story\.php\?(?:title|id)=|bookmarks?\/\d|user\/[^\/?#]+\/bookmarks?\/?(?:$|\?))/i;
+  const DUMP_SLUG = /\b(?:mass ?backlink|black ?(?:hat ?)?seo|seo ?linkk|buy ?(?:cheap ?)?backlinks?|link ?building ?services?|backlinks? ?(?:service|package)s?)/i;
+  const TEST_HOST = /^(?:cert)?test\d*$|^staging|^uat\d*$|^preprod$/;
+  // d: a host or registrable domain, url: the linking page (optional), text: its anchor / title (optional) -> '' or the reason in plain words
+  const linkDump = (d, url, text) => { const h = String(d || hostOf(url)).toLowerCase().replace(/^www\./, ''), u = hostOf(url) || h, p = /:\/\//.test(url || '') ? pathOf(url) + (String(url).match(/\?[^#]*/) || [''])[0] : '';
+    if (h.split('.').slice(0, -1).some(l => DUMP_LABEL.test(l))) return 'a social-bookmarking or link-submission site (anyone can post a link there)';
+    if (u.split('.').length > 2 && u !== regDomain(u) && TEST_HOST.test(u.split('.')[0])) return 'a test copy of a website (nobody reads it)';
+    if (DUMP_PATH.test(p)) return 'a social-bookmarking story page (anyone can post a link there)';
+    return DUMP_SLUG.test((p.replace(/\?.*/, '') + ' ' + (text || '')).replace(/[-_\/.]+/g, ' ')) ? 'a page planted by a link spammer or selling links' : ''; };
+  // LG-FX (coordinator, live 2026-12-16): a JOB page in a competitor's or our link data (bossjob.my, jobspipe.dev/hiring/..., prupro.com/internships/...,
+  // remoteok.com/@user): an employer page or a listing names the company, nobody there adds a link. isJobBoard (the app's equal copy) plus job
+  // words in the host name, or a job path with a job title. Not spam: it is just not a site to pitch or learn from.
+  // a job word in the host name ("career" alone is not one: fastlanecareer.com is a blog about prices) counts with a job / employer path, or
+  // on its own when only the host is known (OK.badHost); jobber.com (field-service software) is not a job site
+  const JOB_LABEL = /jobs|^job(?!ber)|job$|hiring|recruit|remoteok|remotive/;
+  const jobPage = (u, title) => { const h = hostOf(u) || String(u || '').toLowerCase().replace(/^www\./, '').replace(/\/.*/, ''), p = /:\/\//.test(u || '') ? pathOf(u) : '';
+    return isJobBoard(u, title) || (h.split('.').slice(0, -1).some(l => JOB_LABEL.test(l)) ? !p || p === '/' || /\/(?:@|employers?\/|compan(?:y|ies)\/|hiring\/|jobs?\/|careers?\/|internships?\/)/i.test(p + '/')
+      : /\/(?:hiring|internships?)\//i.test(p) && /\b(?:intern|hiring|jobs?)\b/i.test(title || '')); };
   // G18-1 (2026-10-12, the accuracy set): a SEARCH-RESULTS page of someone else's site. Its content is whatever was typed into a search box,
   // it is noindex or canonicalised away on most sites, and Google passes nothing from it — yet robuta.com/?q=business+impact came back as
   // techand.ai's best link (SEO value 57, above OpenPeppol's members list at 35) because only whois / stats / valuation hosts counted as
@@ -348,8 +381,9 @@ const LK = (() => {
     if (isGambling(d)) return 'a gambling site';
     if (isWire(d)) return 'a press-release wire';
     if (isInfra(d)) return 'a hosting or link-shortener page';
+    const dump = linkDump(d, url, [r.anchor, r.page_title || r.title].filter(Boolean).join(' ')); if (dump) return dump;   // LG-FX M1: the one link-dump rule
     const kind = domainKind(d); if (['search', 'ai', 'mail', 'tool'].includes(kind)) return 'not a website page';
-    if (isJobBoard(url || d, r.page_title || r.title)) return 'a job listing';
+    if (jobPage(url || d, r.page_title || r.title)) return 'a job listing';   // LG-FX: + job words in the host, job paths with a job title
     const prof = profilePage(url); if (prof) return prof;
     if (isSearchPage(url)) return "a search-results page of someone else's site";
     if (r.noindex === true || r.noindex === 'true') return 'a page search engines are told not to index';
@@ -419,7 +453,7 @@ const LK = (() => {
     if (!a) return own.slice(0, Math.max(max, own.length));
     return own.length + NOTE_MARK.length + a.length <= max ? own + NOTE_MARK + a : own.length + NOTE_MARK.length + 20 <= max ? own + NOTE_MARK + a.slice(0, max - own.length - NOTE_MARK.length) : own;   // the person's text is never cut
   };
-  return { hopOf, absUrl, soldAnchor, isJobBoard, profilePage, junkLink, wonCheck, noteWith, personNote, text, ent, attr, hostOf, regDomain, isSuffix, refKey, sameSite, isInfra, isScraper, isAutoReport, isSearchPage, isWire, normUrl, cleanUrl, placementAt, anchorPlacements, linksTo, pageFacts, contextAt, challenge, emailsIn, verify, mention, domainKind, quality, values, anchorKind, SPAM_RE, isGambling, footPath, footprints };
+  return { hopOf, absUrl, soldAnchor, isJobBoard, profilePage, junkLink, linkDump, jobPage, wonCheck, noteWith, personNote, text, ent, attr, hostOf, regDomain, isSuffix, refKey, sameSite, isInfra, isScraper, isAutoReport, isSearchPage, isWire, normUrl, cleanUrl, placementAt, anchorPlacements, linksTo, pageFacts, contextAt, challenge, emailsIn, verify, mention, domainKind, quality, values, anchorKind, SPAM_RE, isGambling, footPath, footprints };
 })();
 
 // ---- outreach kit (v4.13 Link Builder, LINK_BUILDER_SPEC.md; inlined after the link kit): contacts, qualification, topic fit, our page and
@@ -1260,7 +1294,8 @@ const OK = (() => {
     if (DATABROKER.test(d)) return 'a contact / company database (' + d + '): its pages are generated, nobody there edits them';
     if (LK.isInfra(d)) return 'infrastructure (' + d + ': a CDN, a hosting platform or a link shortener), not a site to write to';
     if (LK.isScraper(d)) return 'an automatically generated statistics page (' + d + '), not a site to write to';
-    if (LK.isJobBoard(d, '')) return 'a job board (' + d + '): its pages are job listings, nobody there adds a link';   // CR17-E: bebee.com was drafted a pitch
+    if (LK.jobPage(d, '')) return 'a job board (' + d + '): its pages are job listings, nobody there adds a link';   // CR17-E: bebee.com was drafted a pitch
+    if (LK.linkDump(d)) return 'a social-bookmarking or link-submission site (' + d + '): anyone can post a link there, a pitch earns nothing';   // LG-FX M1: the one link-dump rule
     return '';
   }
   // a bare homepage is no place for a link to add: only a listing, a list, a mention or a journalist request is pitched on the front page
@@ -1689,16 +1724,19 @@ const CPL = (() => {
   function requests(p) {
     if (!p || p.nothing_to_do || p.free_only) return [];
     const comps = competitorsOf(p);
-    if (p.mode === 'full') return comps.slice(0, MONTHLY_MAX).map(c => ({ kind: 'comp_links', competitor: c, body: monthlyBody(c) }));
-    if (!p.since) return [];
-    return comps.slice(0, WATCH_MAX).map(c => ({ kind: 'comp_watch', competitor: c, body: watchBody(c, p.since) }));
+    // LG-FX M2 (review 2026-12-16): the full run sends the weekly watch too. The monthly list is the strongest 100 of all time, so a new
+    // rank-180 site from the days before the full run was never read (and the next light week starts at the full run): one week in four had
+    // no watch. Rows read by both calls are kept once (build), so only the watch requests are added (at most WATCH_MAX x $0.024 + rows).
+    const watch = p.since ? comps.slice(0, WATCH_MAX).map(c => ({ kind: 'comp_watch', competitor: c, body: watchBody(c, p.since) })) : [];
+    if (p.mode === 'full') return [...comps.slice(0, MONTHLY_MAX).map(c => ({ kind: 'comp_links', competitor: c, body: monthlyBody(c) })), ...watch];
+    return watch;
   }
   // the most a month can cost for n competitors (every row limit filled): the full run, one light week, the month
   function monthCost(n) {
     const k = Math.max(0, Number(n) || 0);
     const full = Math.min(k, MONTHLY_MAX) * (PRICE.request + MONTHLY_LIMIT * PRICE.row);
     const week = Math.min(k, WATCH_MAX) * (PRICE.request + WATCH_LIMIT * PRICE.row);
-    return { full: r4(full), light_week: r4(week), month: r4(full + LIGHT_WEEKS * week) };
+    return { full: r4(full + week), light_week: r4(week), month: r4(full + week + LIGHT_WEEKS * week) };   // LG-FX M2: the full run's own watch included
   }
   // ---- dates: DataForSEO writes "2026-11-18 10:56:46 +00:00" ----
   const ms = (t) => { const s = String(t || '').trim(); if (!s) return NaN; const iso = s.replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}(?::\d{2})?)\s*\+00:?00$/, '$1T$2Z'); return Date.parse(iso); };
@@ -1730,17 +1768,30 @@ const CPL = (() => {
     return { method: 'other', why: 'the page details do not show how it was won' };
   }
   const relOf = (x) => { const a = (Array.isArray(x.attributes) ? x.attributes : []).map(low); return a.includes('sponsored') ? 'sponsored' : a.includes('ugc') ? 'ugc' : x.dofollow === false ? 'nofollow' : 'follow'; };
+  // LG-FX (live 2026-12-16: cleartax.com's watch returned cleartax.in and clear.in): the competitor's own brand on another address. The same name
+  // before the ending (cleartax.in / cleartax.com) is the same brand; a shorter or longer form of the name (clear / cleartax, 5+ letters)
+  // only when the link sits in that site's header, footer or navigation (a site-wide link between sister sites), never by the name alone
+  const nameOf = (d) => { const r = LK.regDomain(normD(d)); return r.split('.')[0] || ''; };
+  const sameBrand = (d, c, x) => { const a = nameOf(d), b = nameOf(c); if (!a || !b || a.length < 4 || b.length < 4) return false;
+    const nav = ['header', 'footer', 'nav', 'navigation'].includes(low(x && x.semantic_location));
+    if (a === b) return a.length >= 6 || nav;   // a short common word (clear.ae / clear.com) is another company unless the link is site-wide
+    const [sh, lo] = a.length < b.length ? [a, b] : [b, a];
+    return sh.length >= 5 && lo.startsWith(sh) && nav; };
   // a linking site that is no prospect and no lesson (ours, the competitor's own, infrastructure, automatic reports, gambling, wires, spam)
   function junk(x, ctx) {
     const d = LK.refKey(normD(x.domain_from || LK.hostOf(x.url_from)));
     if (!d || !DOMAIN.test(d)) return 'no linking site';
     if (LK.sameSite(d, ctx.domain)) return 'your own site';
     if ((ctx.competitors || []).some(c => LK.sameSite(d, c))) return 'a competitor\'s own site';
+    if ((ctx.competitors || []).some(c => sameBrand(d, c, x))) return 'a competitor\'s own site (the same brand on another address)';   // LG-FX: cleartax.in / clear.in for cleartax.com
     if (['search', 'ai', 'mail', 'tool'].includes(LK.domainKind(d))) return 'not a website page';
     if (LK.isInfra(d)) return 'a hosting or link-shortener page';
     if (LK.isScraper(d) || LK.isAutoReport(d, { sources: ['dfs'] })) return 'an automatic report page';
     if (LK.isGambling(d)) return 'a gambling site';
     if (LK.isWire(d)) return 'a press-release wire';
+    const dump = LK.linkDump(d, x.url_from, String(x.anchor || '') + ' ' + String(x.page_from_title || '')); if (dump) return dump;   // LG-FX M1: the link kit's one link-dump rule (spam 0-25 passed the cap live)
+    if (LK.isSearchPage(x.url_from)) return 'a search-results page';   // askai.glarity.app/search/..., an image search
+    if (LK.jobPage(x.url_from || d, x.page_from_title)) return 'a job listing (not a site to pitch)';   // bossjob.my, jobspipe.dev/hiring, prupro.com/internships
     if (Number(x.backlink_spam_score) >= SPAM_MAX) return 'spam score ' + Number(x.backlink_spam_score);
     if (LK.SPAM_RE.test(String(x.anchor || '') + ' ' + String(x.page_from_title || ''))) return 'link-selling words';
     if (ctx.junk && ctx.junk.has(d)) return 'a link farm or scraper in your own link data';
@@ -1761,8 +1812,11 @@ const CPL = (() => {
     const linking = o.linking || new Set();
     const usOf = (d) => linking.has(d) || linking.has(LK.regDomain(d) || d);
     const rows = []; const read = []; const dropped = {}; const isFresh = new Set();
-    for (const g of o.reads || []) {
-      const c = normD(g.competitor); const mine = new Set(); let kept = 0;
+    // LG-FX M2: a full run reads a competitor twice (the monthly list and the watch): the monthly list first, one row per competitor x site
+    const seen = new Map(); const mineOf = (c) => { if (!seen.has(c)) seen.set(c, new Set()); return seen.get(c); };
+    const ordered = [...(o.reads || [])].sort((a, b) => (a.kind === 'comp_links' ? 0 : 1) - (b.kind === 'comp_links' ? 0 : 1));
+    for (const g of ordered) {
+      const c = normD(g.competitor); const mine = mineOf(c); let kept = 0;
       for (const x of (g.ok ? g.items || [] : [])) {
         const why = junk(x, ctx); if (why) { dropped[why] = (dropped[why] || 0) + 1; continue; }
         const d = LK.refKey(normD(x.domain_from || LK.hostOf(x.url_from))); if (mine.has(d)) continue; mine.add(d);

@@ -4,7 +4,8 @@ import { guardedFetch, type GuardedFetchOpts } from '../lib/safeFetch';
 // page, ours could replace it". The engine found the dead page when it drafted the pitch, days or weeks before a person approves it; by
 // then the page may be back, or the editor may have removed the link. When a person (or the automatic mode) approves one, the dead page is
 // read again through the safe fetcher, redirects followed:
-// - only a 404 / 410 at the end, or a website that no longer exists (no DNS), counts as dead;
+// - only a 404 / 410 at the end, a website that no longer exists (no DNS), or a broken security certificate (expired, for another name,
+//   self-signed: the engine's rule, LB_Assemble / LK.verify, so a pitch the engine drafted on such a page can be approved) counts as dead;
 // - a 5xx, a timeout, a refused connection, a bot wall (401 / 403 / 429) or anything else = "could not confirm": nothing is sent, try later;
 // - a page that opens = their link works again: the pitch is set aside with that reason.
 // When the dead page is confirmed, their page is read once too (cheap: one request): if it no longer carries the dead link, or no longer
@@ -22,6 +23,13 @@ const UA = 'Mozilla/5.0 (compatible; AlaventraLinkCheck/1.0)';
 const HOPS = 5;
 /** the error codes of a host name that does not exist (NXDOMAIN, no address at all); EAI_AGAIN is a DNS server that did not answer */
 const NO_DNS = new Set(['ENOTFOUND', 'ENODATA']);
+/** launch-gaps review M3: a broken certificate is dead for the engine (LB_Assemble `certificate has expired`, LK.verify ERR_TLS_CERT_ALTNAME):
+ *  the same here, or the app called "could not confirm" every pitch the engine drafted on such a page, for ever */
+const TLS_DEAD = new Set(['CERT_HAS_EXPIRED', 'ERR_TLS_CERT_ALTNAME_INVALID', 'DEPTH_ZERO_SELF_SIGNED_CERT']);
+/** launch-gaps review L1: at most this long for one read, and for all the hops of one address together (the idle limit alone let a page that
+ *  trickles bytes hold the approval) */
+export const READ_TOTAL_MS = 20_000;
+export const HOPS_TOTAL_MS = 30_000;
 
 export type DeadLinkReading =
   | { state: 'dead'; status: number | null; finalUrl: string; why: string }
@@ -34,7 +42,7 @@ interface Read {
   text: string;
   truncated: boolean;
 }
-type ReadOut = { ok: true; r: Read } | { ok: false; noDns: boolean; why: string };
+type ReadOut = { ok: true; r: Read } | { ok: false; noDns: boolean; why: string };   // noDns: the site is gone (no DNS, or a broken certificate)
 
 const errCode = (e: unknown): string => {
   const x = e as { code?: unknown; cause?: { code?: unknown } };
@@ -44,13 +52,17 @@ const errCode = (e: unknown): string => {
 /** GET with redirects followed by hand (each hop goes through the safe fetcher's public-address check) */
 async function readFollowing(url: string, maxBytes: number): Promise<ReadOut> {
   let current = url;
+  const until = Date.now() + HOPS_TOTAL_MS;
   for (let i = 0; i <= HOPS; i++) {
+    const left = until - Date.now();
+    if (left <= 0) return { ok: false, noDns: false, why: 'it did not answer in time' };
     let res: Response;
     try {
-      res = await fetcher(current, { method: 'GET', headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,*/*;q=0.8' }, allowHttp: true, maxBytes, truncate: true, timeoutMs: 10_000, timeoutText: 'did not answer in time' });
+      res = await fetcher(current, { method: 'GET', headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,*/*;q=0.8' }, allowHttp: true, maxBytes, truncate: true, timeoutMs: 10_000, totalTimeoutMs: Math.min(READ_TOTAL_MS, left), timeoutText: 'did not answer in time' });
     } catch (e) {
       const code = errCode(e);
       if (NO_DNS.has(code)) return { ok: false, noDns: true, why: 'its website no longer exists (no DNS record)' };
+      if (TLS_DEAD.has(code) || /certificate has expired/i.test(String((e as Error)?.message ?? ''))) return { ok: false, noDns: true, why: `its security certificate is broken (${code || 'certificate has expired'})` };
       const m = String((e as Error)?.message ?? e);
       if (/only https|not a public address|private address|EPRIVATE/i.test(m + ' ' + code)) return { ok: false, noDns: false, why: 'the address cannot be checked from here' };
       if (/in time|timeout|ETIMEDOUT/i.test(m + ' ' + code)) return { ok: false, noDns: false, why: 'it did not answer in time' };
@@ -72,7 +84,7 @@ async function readFollowing(url: string, maxBytes: number): Promise<ReadOut> {
   return { ok: false, noDns: false, why: 'it redirects too many times' };
 }
 
-/** Reads the dead page again: dead (404 / 410 / no DNS), alive (opens), or unsure (anything else). */
+/** Reads the dead page again: dead (404 / 410 / no DNS / a broken certificate), alive (opens), or unsure (anything else). */
 export async function readDeadLink(url: string): Promise<DeadLinkReading> {
   if (!/^https?:\/\/[^\s/]+/i.test(String(url ?? '').trim())) return { state: 'unsure', why: 'the dead address is not a web address' };
   const out = await readFollowing(url.trim(), 64 * 1024);
@@ -112,14 +124,14 @@ export async function pageStillLinks(pageUrl: string, deadUrl: string): Promise<
 export type BrokenPitchVerdict =
   | { ok: true; dead: DeadLinkReading; page: PageLinkReading }
   | { ok: false; action: 'set_aside'; code: 'dead_link_alive' | 'dead_link_removed' | 'page_gone'; reasonCode: string; fitReason: string; message: string }
-  | { ok: false; action: 'wait'; code: 'dead_link_unconfirmed'; message: string };
+  | { ok: false; action: 'wait'; code: 'dead_link_unconfirmed'; message: string; why: string };
 
 const short = (u: string) => u.replace(/^https?:\/\/(www\.)?/i, '').replace(/[?#].*$/, '').slice(0, 120);
 
 export async function recheckBrokenPitch(deadUrl: string, pageUrl: string): Promise<BrokenPitchVerdict> {
   const dead = await readDeadLink(deadUrl);
   if (dead.state === 'unsure')
-    return { ok: false, action: 'wait', code: 'dead_link_unconfirmed', message: `Not sent: we could not confirm that ${short(deadUrl)} is still dead (${dead.why}). The pitch stays ready; approve it again later.` };
+    return { ok: false, action: 'wait', code: 'dead_link_unconfirmed', message: `Not sent: we could not confirm that ${short(deadUrl)} is still dead (${dead.why}). The pitch stays ready; approve it again later.`, why: dead.why };
   if (dead.state === 'alive')
     return {
       ok: false,

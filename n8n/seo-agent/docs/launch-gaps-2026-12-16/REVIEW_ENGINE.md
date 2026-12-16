@@ -156,3 +156,45 @@ No High finding. Three Medium, five Low.
   request and writes no `comp_links` block.
 - B1 dead-link page check: the app's link match is a superset of the engine's (scheme-less, case-insensitive, slash and `&amp;` forms),
   and both read the raw HTML, so a pitch the engine found on the page is not set aside by a stricter app match.
+
+## Fixes (fixer session, branch `lg/fx-eng`, 2026-12-16)
+
+Every finding was read at its cited place first; all eight held and are fixed. Live data: the coordinator's DataForSEO answers to the exact
+B3 bodies (complyance.io monthly, cleartax.com watch, fetched 2026-12-16) are a harness fixture, trimmed (`harness/fixtures_b3_live.json.gz`).
+
+- **M1** one named rule in the link kit, `LK.linkDump(host, url, text)` (`v5/code/_link_kit.js` ~185-208): social-bookmark / link-submission
+  host names (bare "bookmark" is not enough: bookmark.com, bookmarkcontent.com stay), Pligg story paths (`/story123/`, `/story.php?title=`,
+  per-user bookmark lists), planted or link-selling slugs and anchors (mass-backlinking, black-seo, seo-linkk, buy-backlinks,
+  link-building-services, backlink packages: about 15 hacked sites in the live answer carried
+  "telegram-seo-linkk-mass-backlinking-black-seo-4-N" at spam 0-25), and test copies of a site (certtest.bart.gov). Used by the three gates:
+  `CPL.junk` (`_comp_links.js:101`), `LK.junkLink` (`_link_kit.js:379`), `OK.badHost` (`_outreach_kit.js:160`, host only). Also, from the
+  live answer: `LK.jobPage` (`_link_kit.js:214`; job words in the host with an employer / job path, or a hiring / internship path with a job
+  title) in all three gates, as "a job listing", not as spam (bossjob.my, jobspipe.dev, prupro.com, jobs.weekday.works, fintechjobsuae.com,
+  jobassist.com, remoteok.com); a search-results page in `CPL.junk` (askai.glarity.app/search/...); the competitor's own brand on another
+  address (`_comp_links.js:84` `sameBrand`: the same name of 6+ letters, or a shorter / longer form only for a header / footer link:
+  cleartax.in, clear.in for cleartax.com; clear.ae vs clear.com is NOT merged). Kept, pinned: mof.gov.ae, peppolstatus.com, nazm.ae,
+  compareinvoicing.ae, uae-asp.ae, businesstoday.com.my, mabbaz.com, elitemindz.co, g2.com, github.com, vatupdate.com, fastlanecareer.com.
+  Pinned by harness **B3-7** (`scenarios_b3_complinks.js`). Cost: the rule is inlined into the main workflow's 17 link-kit copies, +40 KB
+  (15,305,669 bytes, 194 KB under the 15.5 MB guard); the R3-P3 size ratchet moved by 45 KB with a comment (`scenarios_r3_p3.js`).
+- **M2** the full run sends the weekly watch too (`_comp_links.js:39`, at most 3 x $0.024 + rows a month); a site read by both calls is one
+  row (`_comp_links.js:126`: the monthly list first, one set per competitor), alerted once; `monthCost` and the Backlink Monitor note say
+  ~$0.45 a month at most. Pinned by B3-1 (full run carries 3 watches, new ceilings) and B3-7 (one row, one alert).
+- **M3** `deadLinkCheck.ts:28` a broken certificate (CERT_HAS_EXPIRED, ERR_TLS_CERT_ALTNAME_INVALID, DEPTH_ZERO_SELF_SIGNED_CERT, "certificate
+  has expired") is dead, as for the engine; `linkBuilder.ts` ~480-540 records every unconfirmed check on the row (`checks_json.approve_check`:
+  code, at, first_at, n, why), `unconfirmedRecently` makes `autoApproveTick` (`outreachJobs.ts:313`) skip it for 24 h, and after 4 checks over
+  3+ days the pitch is set aside with "the dead link could not be confirmed as still dead: N checks over D days, the last one: ...". Pinned by
+  `app/server/test/brokenApproveB1.test.ts` (TLS dead; record, 24 h skip, set aside only after several checks over days).
+- **L1** `safeFetch.ts` `totalTimeoutMs` (whole-read limit that destroys the request and the answer); `deadLinkCheck.ts` passes 20 s a read
+  and 30 s for all hops of one address. Pinned by `app/server/test/safeFetchTotal.test.ts` (a page trickling a byte every 100 ms is cut at
+  the limit) and a brokenApproveB1 case (every hop carries a limit).
+- **L2** `app/shared/src/link-import.ts:75` `LEGACY_CSV_BEFORE` + `isNamedToolSource`: a named tool's upload also deletes `csv` rows stored
+  before the per-tool slots (`routes/sites.ts:554`), and `staleImports` (`link-import.ts:461`) never reminds about a `csv` slot older than a
+  named tool's newest upload. Pinned by `link-import.test.ts` (staleImports cases) and `linkImportB1.test.ts` (legacy csv removed, a later
+  generic file kept).
+- **L3** `_ki_io.js:67-68` the wall words are challenge signatures only (Cloudflare markers, "solve / complete the captcha", "requiring
+  captcha", "verify you are human"; "Access denied" only as the page's first words). Pinned by harness **LGFX-E1** (a short homepage with
+  "protected by reCAPTCHA" is read; Access denied, Cloudflare, "solve the captcha" and the g2.com reader answer still refused).
+- **L4** `KI_Comp_Result.js:133` a chosen competitor seen this run keeps its stored profile when this run bought none (same rule as a kept
+  row). Pinned by LGFX-E1 (source assertion on the generated node; the replay fixture has no path where a seen chosen row gets no profile).
+- **L5** app read newest first (`data.ts:2111`, `sortBy: 'read_at:desc'`); engine node `Prune Competitor Links` after the save
+  (`build_monitors.py:820`, rows not read for 90 days, one delete for all sites, never fails the run). Pinned by B3-6 and R3P3-5 wiring.
