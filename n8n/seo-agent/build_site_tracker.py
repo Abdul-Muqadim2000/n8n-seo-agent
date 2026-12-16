@@ -85,6 +85,7 @@ rd = lambda p: (seo_events.inline(_rdt(p)).replace('/*__SITE_MODEL__*/', SITE_MO
                 .replace('/*__DUP_TARGETS__*/', __import__('kit_src').dup_src(_rdt))   # client reports 2026-11-16 (INV1 F2): the page that owns an AI question's search, by market
                 .replace('/*__LADDER_RULES__*/', _rdt('code/_ladder_rules.js').rstrip('\n')).replace('/*__SITE_PAGES__*/', _rdt('code/_site_pages.js').rstrip('\n'))   # CR23 (sections 202 / 203): SP after LRU   # LADDER PACKAGE (2026-11-09, build_v4.py section 183): one search, one address at write and publish time
                 .replace('/*__AI_MEASURE__*/', _rdt('code/_ai_measure.js').rstrip('\n'))
+                .replace('/*__RP_CAND__*/', _rdt('code/_rp_cand.js').rstrip('\n'))   # rank protection fix F-TRK (2026-12-16, review M2): one list of protected searches with the Rank Tracker
                 .replace('/*__RANK_STATE__*/', _rdt('code/_rank_state.js').rstrip('\n'))   # rank protection (2026-12-15, CONTRACTS.md C5): RST, inlined only where a marker asks (Content Cadence here)
                 .replace('/*__AI_RANK_FLAGS__*/', _rdt('code/_ai_rank_flags.js').rstrip('\n'))   # AIR (2026-11-06, CONTRACTS.md §2, P4): Site Admin validates the AI-ranking settings with the one rule (AIRF)
                 .replace('/*__FACT_ANSWERS__*/', _rdt('code/_fact_answers.js').rstrip('\n'))   # H3 (2026-10-28): the client's stored answers (Site Admin facts, the cadence's page runs)
@@ -455,10 +456,13 @@ N.append(node('Load Rank Protect (Site)', DT_TYPE, DT_VERSION, dt_get_all_params
 N.append(node('Load RP Kill (Site)', DT_TYPE, DT_VERSION, dt_get_where_params(CACHE_TABLE, 'key', 'eq', 'rp:kill'), at(12, 8), **LOAD))
 N.append(node('Ensure Keyword State Table (Site)', DT_TYPE, DT_VERSION, dt_create_params(KEYWORD_STATE_TABLE, KEYWORD_STATE_COLS), at(13, 8), executeOnce=True, onError='continueRegularOutput'))
 N.append(node('Load Keyword State (Site)', DT_TYPE, DT_VERSION, dt_get_all_params(KEYWORD_STATE_TABLE), at(14, 8), **LOAD))
+# F-TRK (2026-12-16, review M1 / L5): RP Plan reads the client's ladder switches (seo_ladder_settings: paused / archived / stopped ladders have no
+# protected searches, the same rule as the Rank Tracker's RP Read Plan, RPC.site)
+N.append(node('Load Ladder Settings (Site)', DT_TYPE, DT_VERSION, dt_get_all_params(LADDER_SETTINGS_TABLE), at(15, 8), **LOAD))
 assert [t['node'] for t in C['Load Cycles']['main'][0]] == ['Site Plan'], 'rank protection: the Site Tracker load chain moved'
 C['Load Cycles']['main'][0] = [{'node': 'Load Rank Protect (Site)', 'type': 'main', 'index': 0}]   # (section 210 keeps Load Watch Cache -> Load Index Pages -> Load Cycles)
 for _a, _b in (('Load Rank Protect (Site)', 'Load RP Kill (Site)'), ('Load RP Kill (Site)', 'Ensure Keyword State Table (Site)'),
-               ('Ensure Keyword State Table (Site)', 'Load Keyword State (Site)'), ('Load Keyword State (Site)', 'Site Plan')): link(C, _a, _b)
+               ('Ensure Keyword State Table (Site)', 'Load Keyword State (Site)'), ('Load Keyword State (Site)', 'Load Ladder Settings (Site)'), ('Load Ladder Settings (Site)', 'Site Plan')): link(C, _a, _b)
 N.append(code('RP Plan', rd('code/RP_Plan.js'), at(20, 11), executeOnce=True))
 N.append(iff('Any RP Sites?', '{{ !$json.skip }}', at(21, 11)))
 N.append(node('Load RP Readings', DT_TYPE, DT_VERSION, dt_get_all_where_params(READINGS_TABLE, [('site_id', 'eq', '={{ $json.site_id }}'),
@@ -501,6 +505,14 @@ link(C, 'Load Ops Alerts (RP)', 'RP Ops Alert'); link(C, 'RP Ops Alert', 'Any RP
 link(C, 'Any RP Ops Alert?', 'Save RP Ops Alert', 0); link(C, 'Any RP Ops Alert?', 'Trend Rows', 1); link(C, 'Save RP Ops Alert', 'RP Ops Channels')
 link(C, 'RP Ops Channels', 'Send RP Webhook?'); link(C, 'Send RP Webhook?', 'Post RP Alert', 0); link(C, 'Send RP Webhook?', 'Trend Rows', 1)
 link(C, 'Post RP Alert', 'RP Ops Delivery'); link(C, 'RP Ops Delivery', 'Save RP Ops Delivery'); link(C, 'Save RP Ops Delivery', 'Trend Rows')
+# F-TRK (2026-12-16, review M3, CONTRACTS G2): no RP failure can fail the site report. Every RP Code node is isolated (one explicit "not read
+# this week" item, onError as the second net: rp_guard.py), every RP IF sends such an item down its "nothing to do" branch, RP State isolates
+# each website, and RP Ops Alert turns any failure into one ops alert row; the chain still ends in Trend Rows on every path.
+import rp_guard
+RP_CODE_S = ['RP Plan', 'RP GSC Requests', 'RP State', 'Keyword State Rows', 'RP Ops Alert', 'RP Ops Channels', 'RP Ops Delivery']
+_nS = {n_['name']: n_ for n_ in N}
+for _nm in RP_CODE_S: rp_guard.isolate(_nS[_nm])
+for _nm in ('Any RP Sites?', 'Any RP GSC?', 'Any Keyword State Rows?', 'Any RP Ops Alert?'): rp_guard.if_expr(_nS[_nm])
 _crp = {n_['name']: n_['parameters'].get('jsCode', '') for n_ in N if n_['type'] == 'n8n-nodes-base.code'}
 for _n in ('RP Plan', 'RP State', 'Site Metrics'): assert _crp[_n].count('const RST = (() => {') == 1, 'rank protection: RST not inlined in ' + _n
 assert 'FITR.rungs(' in _crp['RP Plan'] and 'RST.gscRange(' in _crp['RP Plan'] and 'RST.alpha3(' in _crp['RP Plan'], 'C4: RP Plan does not gate the rungs or build the requests by market'
@@ -721,7 +733,7 @@ N.append(node('Load AIR Cache (Cadence)', DT_TYPE, DT_VERSION, dt_get_where_para
 # the client's decisions on a fall (seo_rank_decisions; missing = none, so a fallen ladder keeps waiting) and the kill switch (seo_cache rp:kill;
 # unread = killed, which never lifts a hold). Cadence Plan reads them only for a website whose mode is shadow or on; off plans exactly as before.
 N.append(node('Load Rank Protect (Cadence)', DT_TYPE, DT_VERSION, dt_get_all_params(RANK_PROTECT_TABLE), at(17, 2), **LOAD))
-N.append(node('Ensure Keyword State Table (Cadence)', DT_TYPE, DT_VERSION, dt_create_params(KEYWORD_STATE_TABLE, KEYWORD_STATE_COLS), at(18, 2), onError='continueRegularOutput'))
+N.append(node('Ensure Keyword State Table (Cadence)', DT_TYPE, DT_VERSION, dt_create_params(KEYWORD_STATE_TABLE, KEYWORD_STATE_COLS), at(18, 2), executeOnce=True, onError='continueRegularOutput'))   # F-TRK (review L3): once, not once per switch row
 N.append(node('Load Keyword State (Cadence)', DT_TYPE, DT_VERSION, dt_get_where_params(KEYWORD_STATE_TABLE, 'earned', 'isTrue'), at(19, 2), **LOAD))
 N.append(node('Load Rank Decisions (Cadence)', DT_TYPE, DT_VERSION, dt_get_all_params(RANK_DECISIONS_TABLE), at(20, 2), **LOAD))
 N.append(node('Load RP Kill (Cadence)', DT_TYPE, DT_VERSION, dt_get_where_params(CACHE_TABLE, 'key', 'eq', 'rp:kill'), at(21, 2), **LOAD))

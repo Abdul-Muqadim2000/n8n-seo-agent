@@ -8,10 +8,26 @@ const S = (v) => (v == null ? '' : String(v)).trim();
 const now = new Date();
 const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7))).toISOString().slice(0, 10);
 let prior = null; try { prior = $('Load Ops Alerts (RP)').all().map(i => i.json).filter(r => r && typeof r === 'object'); } catch (e) { prior = null; }
-// an unreadable alert table: nothing is written (a second copy of the alert is worse than none; the state row already carries the reason)
-if (prior == null || prior.some(r => r.error)) return [{ json: { skip: true, reason: 'the ops alert table could not be read' } }];
-prior = prior.filter(r => r.alert_key);
+const priorOk = !(prior == null || prior.some(r => r.error));
 const rows = [];
+// F-TRK (2026-12-16, review M3): a rank protection failure in this run (an isolated RP node's { rp_error } item, or the second net's lone
+// { error }) never fails the site report and is never silent: ONE ops alert row per run (any mode: it is our engine, not the client's site,
+// and before the isolation the same failure reached the Error Handler's ops alert). Written even when the alert table could not be read.
+{ const fails = [];
+  for (const n of ['RP Plan', 'RP GSC Requests', 'RP State', 'Keyword State Rows']) {
+    let items = null; try { items = $(n).all().map(i => (i && i.json) || {}); } catch (e) { items = null; }
+    for (const j of (items || [])) { const why = S(j.rp_error) || (j.error && Object.keys(j).length === 1 ? S(j.error.message || j.error) : '');
+      if (why) fails.push(n + (j.domain ? ' (' + S(j.domain) + ')' : '') + ': ' + why.slice(0, 200)); } }
+  if (fails.length) {
+    const alert = { workflow: 'SEO Agent — Site Tracker', node: 'rank protection', mode: 'rank_protect', execution_id: S($execution.id), execution_url: '',
+      message: 'Rank protection was not read this week in the Site Tracker (the site report went out without it). ' + fails.slice(0, 5).join('; ') + (fails.length > 5 ? '; and ' + (fails.length - 5) + ' more' : ''),
+      subject: '[high] rank protection failed in the Site Tracker' };
+    const p = OA.plan({ ...alert, message: 'Rank protection was not read this week in the Site Tracker. ' }, priorOk ? prior.filter(r => r.alert_key) : [], { webhook_url: '', email_to: '' });
+    rows.push({ ...p.row, message: S(alert.message).slice(0, 800), severity: 'high', notes: (S(p.row.notes) + '; F-TRK M3 rank protection failure').slice(0, 500) });
+  } }
+// an unreadable alert table: no D0 alert is written (a second copy of the alert is worse than none; the state row already carries the reason)
+if (!priorOk) return rows.length ? rows.map(r => ({ json: r })) : [{ json: { skip: true, reason: 'the ops alert table could not be read' } }];
+prior = prior.filter(r => r.alert_key);
 for (const s of $('RP State').all().map(i => i.json)) {
   if (!s || !s.rp || !s.visible || s.killed || !(s.d0 || []).length) continue;
   const list = s.d0.slice(0, 5).map(d => '"' + S(d.keyword) + '" (Search Console about ' + (d.g_position == null || d.g_position === '' ? '?' : d.g_position) + ', our check '

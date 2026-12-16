@@ -59,10 +59,18 @@ module.exports = async (ctx) => {
       if (e.same_as_base) { const b = airCase(e.same_as_base).expect;
         check(c.name + ': picks and suggestions are exactly ' + e.same_as_base + '\'s', eq(ks(r.picks), b.picks) && eq(ks(f.suggestions), b.suggestions), J({ picks: ks(r.picks), suggestions: ks(f.suggestions) })); }
       if (e.mode === null) check(c.name + ': no rank_protect key and no rp_would_block mark anywhere', !r.out.some(j => 'rank_protect' in j || 'rp_would_block' in j), J(r.out.map(j => Object.keys(j).filter(k => /^rp_|rank_protect/.test(k)))));
-      else check(c.name + ': rank_protect.mode ' + e.mode, !!rp && rp.mode === e.mode, J(rp));
+      else if (e.mode === 'on') check(c.name + ': rank_protect.mode ' + e.mode, !!rp && rp.mode === e.mode, J(rp));
       if (e.mode === 'shadow') {
-        check(c.name + ': shadow lists what it would have held, and marks the written pick', eq((rp.would_block || []).map(x => ({ keyword: x.keyword, reason: x.reason })), e.would_block)
-          && e.would_block.every(w => r.picks.some(p => p.keyword === w.keyword && p.rp_would_block === w.reason)) && !('held' in rp), J({ would: rp.would_block, picks: r.picks.map(p => [p.keyword, p.rp_would_block]) }));
+        // F-TRK (2026-12-16, review L2, C8.4): shadow adds the rp_would_block mark on the items it would have held, and nothing else
+        const srt = (a) => a.slice().sort((x, y) => (x.keyword + x.reason).localeCompare(y.keyword + y.reason));
+        const marks = r.out.filter(j => j.rp_would_block).map(j => ({ keyword: j.keyword, reason: j.rp_would_block }));
+        check(c.name + ': shadow marks exactly the picks it would have held (rp_would_block), and carries no rank_protect block on any item or the preview',
+          eq(srt(marks), srt(e.would_block)) && e.would_block.every(w => r.picks.some(p => p.keyword === w.keyword && p.rp_would_block === w.reason)) && !r.out.some(j => 'rank_protect' in j),
+          J({ marks, keys: r.out.map(j => Object.keys(j).filter(k => /^rp_|rank_protect/.test(k))) }));
+        const offC = JSON.parse(J(c)); for (const x of (offC.tables.rank_protect || [])) x.mode = 'off';
+        const ro = await planCase(offC);
+        const unmark = (o) => o.map(j => { const k = { ...j }; delete k.rp_would_block; return k; });
+        check(c.name + ': shadow minus the mark is the same website switched off, byte for byte', J(unmark(r.out)) === J(unmark(ro.out)) && !ro.out.some(j => 'rp_would_block' in j), '');
       }
       if (e.mode === 'on') {
         check(c.name + ': the held items (keyword, reason)', eq((rp.held || []).map(x => ({ keyword: x.keyword, reason: x.reason })), e.held || []), J(rp.held));
@@ -99,6 +107,7 @@ module.exports = async (ctx) => {
     check('the chain: Load AIR Cache -> Load Rank Protect -> Ensure Keyword State Table -> Load Keyword State -> Load Rank Decisions -> Load RP Kill -> Load Cycle Jobs',
       eq(next('Load AIR Cache (Cadence)'), ['Load Rank Protect (Cadence)']) && eq(next('Load Rank Protect (Cadence)'), ['Ensure Keyword State Table (Cadence)']) && eq(next('Ensure Keyword State Table (Cadence)'), ['Load Keyword State (Cadence)'])
       && eq(next('Load Keyword State (Cadence)'), ['Load Rank Decisions (Cadence)']) && eq(next('Load Rank Decisions (Cadence)'), ['Load RP Kill (Cadence)']) && eq(next('Load RP Kill (Cadence)'), ['Load Cycle Jobs (Cadence)']), J(loads.map(next)));
+    check('L3: Ensure Keyword State Table (Cadence) runs once a run, not once per item', node('Ensure Keyword State Table (Cadence)').executeOnce === true, J(node('Ensure Keyword State Table (Cadence)').executeOnce));
     const src = fs.readFileSync(path.join(CODE, 'Cadence_Plan.js'), 'utf8');
     check('Cadence Plan inlines RST and uses its stable rules (mode, killed, urlKey, fell)', src.includes('const RST = (() => {') && !/\n\/\*__RANK_STATE__\*\/\n/.test(src) && /RST\.mode\(/.test(src) && /RST\.killed\(/.test(src) && /RST\.urlKey\(/.test(src) && /RST\.fell\(/.test(src), '');
     check('one choke point: pageHeld asks the rank rule first, and the AIR loop asks it for the reserved slot', /const pageHeld = \(p\) => \{ const rk = rankHeld\(p\); if \(rk\) return rk;/.test(src) && /const rk = rankHeld\(o\); if \(rk\) \{ air_held\.push/.test(src), '');

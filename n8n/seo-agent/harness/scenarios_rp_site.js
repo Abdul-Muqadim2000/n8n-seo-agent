@@ -127,7 +127,11 @@ module.exports = async (ctx) => {
       const range = RST.gscRange(new Date().toISOString());
       check('one item for the RP site, mode on, visible', p.rp && p.mode === 'on' && p.visible === true && !p.killed, J(p));
       check('the earned searches come first, then the best recent position (#4 from the live history)', p.searches[0].earned && p.searches[1].earned && earnedKw.includes(p.searches[0].keyword) && p.searches[2].keyword === 'erp software uae option 3', J(p.searches.slice(0, 4).map(s => [s.keyword, s.earned])));
-      check('33 protected searches (31 rungs, the one without a market of its own in the site\'s market, + 2 own keywords), at most 25 with Search Console', p.searches.length === 33 && p.searches.filter(s => s.gsc).length === 25 && p.searches.slice(0, 25).every(s => s.gsc), J([p.searches.length, p.searches.filter(s => s.gsc).length]));
+      check('32 protected searches (30 rungs + 2 own keywords), at most 25 with Search Console', p.searches.length === 32 && p.searches.filter(s => s.gsc).length === 25 && p.searches.slice(0, 25).every(s => s.gsc), J([p.searches.length, p.searches.filter(s => s.gsc).length]));
+      // F-TRK L1 (C1.1): a rung with no market of its own is refused with the reason even when the website has one (the Rank Tracker never reads it
+      // in the website's market either); before the fix it was read in the website's market (33 searches)
+      check('L1: the rung with no market of its own is NOT read in the website\'s market: skipped with a plain reason', !p.searches.some(x => x.keyword === 'erp software abu dhabi')
+        && (p.skipped || []).some(x => x.keyword === 'erp software abu dhabi' && /no market is stored on its ladder/.test(x.reason)), J(p.skipped));
       check('alpha-3 are for 2784 (Search Console\'s own lower-case code); range = RST.gscRange(now) (73 days ending 3 days ago)', p.searches.every(s => s.alpha3 === 'are') && J(p.range) === J(range), J([p.range, range]));
       const q = p.requests.filter(r => r.rp_kind === 'rp_q'), pp = p.requests.filter(r => r.rp_kind === 'rp_p'), ss = p.requests.filter(r => r.rp_kind === 'rp_site');
       check('rp_q per Search Console search (date x page, query + country filters, final data, the range)', q.length === 25 && q.every(r => J(r.body.dimensions) === J(['date', 'page']) && r.body.dataState === 'final' && r.body.startDate === range.start && r.body.endDate === range.end
@@ -144,6 +148,23 @@ module.exports = async (ctx) => {
       planMocks({ mode: 'shadow' });
       const sh = (await run('RP Plan', [{ json: {} }]))[0].json;
       check('shadow plans and reads like on (states are computed), but is not visible', sh.rp && sh.mode === 'shadow' && sh.visible === false && sh.requests.length === p.requests.length, J([sh.mode, sh.visible]));
+      // F-TRK M1 / L5 (review): a paused website and a paused / archived / stopped ladder have no protected searches (RPC.site, the Rank Tracker's rule)
+      planMocks({ mode: 'shadow' }); mock('Load Sites', [{ json: { site_id: SITE, domain: DOM, status: 'paused' } }]);
+      const ps = (await run('RP Plan', [{ json: {} }]))[0].json;
+      check('M1: a paused website: no protected search, no Search Console request, the reason said', ps.rp && ps.paused === true && ps.searches.length === 0 && ps.requests.length === 0
+        && (ps.skipped || []).some(x => /website is paused/.test(x.reason)), J({ paused: ps.paused, n: ps.searches.length, skipped: ps.skipped }));
+      unmock('Load Sites');   // the next cases read the website as active again
+      for (const st of ['paused', 'archived', 'stopped']) {
+        planMocks({ mode: 'shadow' }); mock('Load Ladder Settings (Site)', [{ json: { ladder_id: 'lad_0', status: st } }, { json: { ladder_id: 'lad_1', status: 'active' } }]);
+        const pl = (await run('RP Plan', [{ json: {} }]))[0].json;
+        check('M1 / L5: a ' + st + ' ladder (seo_ladder_settings): its 5 rungs are not protected, the others are, the reason said', pl.searches.length === 27 && !pl.searches.some(x => x.ladder_id === 'lad_0')
+          && pl.ladders_off.some(x => x.ladder_id === 'lad_0' && x.status === st) && pl.skipped.some(x => x.ladder_id === 'lad_0' && new RegExp('ladder is ' + st).test(x.reason)), J({ n: pl.searches.length, off: pl.ladders_off }));
+      }
+      // M2: an own keyword that is a government portal query is dropped by the fit gate (the B-G3 rule Site Plan uses), as the stored rungs are
+      planMocks({ mode: 'shadow', site: { keywords: 'erp partner dubai, emaratax login' } });
+      const cg = (await run('RP Plan', [{ json: {} }]))[0].json;
+      check('M2: the own keyword "emaratax login" (a government portal) is set aside by the fit gate, "erp partner dubai" is kept', !cg.searches.some(x => x.keyword === 'emaratax login') && cg.searches.some(x => x.keyword === 'erp partner dubai')
+        && (cg.set_aside || []).includes('emaratax login'), J({ set_aside: cg.set_aside, watch: cg.searches.filter(x => x.src === 'watch').map(x => x.keyword) }));
     });
   });
 
@@ -307,8 +328,17 @@ module.exports = async (ctx) => {
     check('RP Plan / RP State run once (executeOnce); the readings load runs once per RP site (filtered by site_id, 120 days)', byName['RP Plan'].executeOnce && byName['RP State'].executeOnce && !byName['Load RP Readings'].executeOnce
       && J(byName['Load RP Readings'].parameters.filters.conditions.map(c => [c.keyName, c.condition])) === J([['site_id', 'eq'], ['checked_at', 'gte']]), '');
     // head: the switch, the kill switch and the stored states are loaded before Site Plan (Site Metrics reads them)
-    let n = 'Load Watch Cache (Site)'; const head = []; for (let i = 0; i < 7; i++) { n = outs(n)[0]; head.push(n); }
-    check('head loads: Load Watch Cache -> Load Index Pages -> Load Cycles -> Load Rank Protect -> Load RP Kill -> Ensure Keyword State Table -> Load Keyword State -> Site Plan', J(head) === J(['Load Index Pages (Site)', 'Load Cycles', 'Load Rank Protect (Site)', 'Load RP Kill (Site)', 'Ensure Keyword State Table (Site)', 'Load Keyword State (Site)', 'Site Plan']), J(head));
+    let n = 'Load Watch Cache (Site)'; const head = []; for (let i = 0; i < 8; i++) { n = outs(n)[0]; head.push(n); }
+    check('head loads: Load Watch Cache -> Load Index Pages -> Load Cycles -> Load Rank Protect -> Load RP Kill -> Ensure Keyword State Table -> Load Keyword State -> Load Ladder Settings (F-TRK M1) -> Site Plan', J(head) === J(['Load Index Pages (Site)', 'Load Cycles', 'Load Rank Protect (Site)', 'Load RP Kill (Site)', 'Ensure Keyword State Table (Site)', 'Load Keyword State (Site)', 'Load Ladder Settings (Site)', 'Site Plan']), J(head));
+    check('Load Ladder Settings (Site) reads seo_ladder_settings once, continues on error and always outputs', byName['Load Ladder Settings (Site)'].parameters.dataTableId.value === 'seo_ladder_settings'
+      && byName['Load Ladder Settings (Site)'].onError === 'continueRegularOutput' && byName['Load Ladder Settings (Site)'].alwaysOutputData === true && byName['Load Ladder Settings (Site)'].executeOnce === true, J(byName['Load Ladder Settings (Site)']).slice(0, 300));
+    // F-TRK M3 (G2): every RP Code node of the chain is isolated (one explicit "not read this week" item, onError as the second net) and every IF
+    // sends such an item down its "nothing to do" branch, so no RP failure can fail the site report
+    const WRAP = '// F-TRK (review M3): rank protection is isolated';
+    const rpCode = [...chain].filter(x => byName[x].type === 'n8n-nodes-base.code');
+    check('M3: every RP Code node of the chain is isolated (try / catch to an rp_error item + onError continue)', rpCode.length === 7 && rpCode.every(x => byName[x].parameters.jsCode.startsWith(WRAP) && /catch \(__rpErr\)/.test(byName[x].parameters.jsCode)
+      && byName[x].onError === 'continueRegularOutput'), J(rpCode.map(x => [x, byName[x].onError, byName[x].parameters.jsCode.slice(0, 40)])));
+    check('M3: every RP IF reading skip also routes an error item to its "nothing to do" branch', ['Any RP Sites?', 'Any RP GSC?', 'Any Keyword State Rows?', 'Any RP Ops Alert?'].every(x => byName[x].parameters.conditions.conditions[0].leftValue === '={{ !$json.skip && !$json.error }}'), '');
     // before Brief Input: Trend Rows -> ... -> Save Sites -> Brief Input
     const reach = (from, to) => { const seen = new Set(); const st = [from]; while (st.length) { const x = st.pop(); if (x === to) return true; if (seen.has(x)) continue; seen.add(x); for (const m of ((C[x] || {}).main || []).flat()) st.push(m.node); } return false; };
     check('RP State runs before Brief Input and Build Site Callback (both reachable from it)', reach('RP State', 'Brief Input') && reach('RP State', 'Build Site Callback'), '');
@@ -316,5 +346,48 @@ module.exports = async (ctx) => {
     check('gate_lint: RP Plan reads Load Ladders through FITR.rungs (paired)', JSON.stringify(gp).includes('SEO Agent \\u2014 Site Tracker / RP Plan') || J(gp).includes('Site Tracker / RP Plan'), '');
     const main = wf('SEO_Agent_v4.json');
     check('the main workflow has no rank protection node', !main.nodes.some(x => /^RP |Keyword State/.test(x.name)), '');
+  });
+  // F-TRK (2026-12-16, review M3, CONTRACTS G2): an RP failure in the Site Tracker never fails or changes the site report
+  await guard('RPS10 rank protection failure isolation', async () => {
+    reset(); const SN = 'RPS10 M3 isolation: a failing RP node is one "not read this week" item; one failing website leaves the others\' states; the site report and callback stay byte-identical; one ops alert row'; begin(SN); const check = mkCheck(SN);
+    const now = '2026-12-16T09:00:00.000Z';
+    // per website: RP State on the real techand answers, then a second website whose plan item throws when read
+    const good = await stateRun(now, { keyword: 'microsoft dynamics erp', target: P0, q_rows: GSC.queries['microsoft dynamics erp'].rows });
+    check('the base run computes a state for the good website', good.rp && good.site_id === TSID, J(good).slice(0, 200));
+    const A = store['RP Plan'][0].json; const B = { ...A, site_id: 'site_bad-example', domain: 'bad.example' };
+    Object.defineProperty(B, 'skipped', { enumerable: false, get() { throw new Error('injected failure in one website'); } });
+    mock('RP Plan', [{ json: A }, { json: B }]);
+    const two = (await at(now, () => run('RP State', [{ json: {} }]))).map(i => i.json);
+    const gA = two.find(x => x.site_id === TSID) || {}, gB = two.find(x => x.site_id === 'site_bad-example') || {};
+    check('per website: the good website keeps its state item (byte-identical to the run alone); the failing one is a not-read item (rp_error, no rp, no rows)', J(gA) === J(good)
+      && gB.rp_failed === true && !gB.rp && /injected failure/.test(gB.rp_error) && (gB.rows || []).length === 0 && /not read this week for bad\.example/.test(gB.reason), J(two.map(x => [x.site_id, x.rp, x.rp_error])));
+    mock('RP State', two.map(j => ({ json: j })));
+    const ksr = (await run('Keyword State Rows', [{ json: {} }])).map(i => i.json);
+    check('Keyword State Rows writes the good website\'s rows only', ksr.every(r => r.site_id === TSID || r.skip), J(ksr.map(r => r.site_id || r.reason)));
+    // the whole node: a throw outside the per-website guard is one explicit item, never a failed run
+    const bad = {}; Object.defineProperty(bad, 'rp', { enumerable: false, get() { throw new Error('injected node failure'); } });
+    mock('RP Plan', [{ json: bad }]);
+    const whole = (await at(now, () => run('RP State', [{ json: {} }]))).map(i => i.json);
+    check('the whole RP State node failing: one item { skip, rp_error, rp_node } (the IF sends it on to Trend Rows)', whole.length === 1 && whole[0].skip === true && /injected node failure/.test(whole[0].rp_error) && whole[0].rp_node === 'RP State', J(whole));
+    // the failure reaches the people who run the platform: one ops alert row, also for a shadow website
+    mock('RP State', two.map(j => ({ json: j }))); mock('Load Ops Alerts (RP)', [{ json: {} }]); unmock('RP GSC Requests', 'Keyword State Rows'); mock('RP Plan', [{ json: A }]);
+    const oa = (await run('RP Ops Alert', [{ json: {} }])).map(i => i.json);
+    const fr = oa.filter(r => r.node === 'rank protection');
+    check('RP Ops Alert: ONE ops alert row naming the failed node and website (seo_ops_alerts columns, pending for the sweep)', fr.length === 1 && /RP State \(bad\.example\): injected failure/.test(fr[0].message)
+      && fr[0].workflow === 'SEO Agent \u2014 Site Tracker' && fr[0].delivered === 'pending' && !('rp_error' in fr[0]), J(oa));
+    mock('Load Ops Alerts (RP)', [{ json: { error: { message: 'table unreadable' } } }]);
+    const oa2 = (await run('RP Ops Alert', [{ json: {} }])).map(i => i.json);
+    check('...written even when the alert table could not be read (a failure is never silent)', oa2.some(r => r.node === 'rank protection'), J(oa2));
+    // the site report: a failed RP State changes nothing the client sees (off and shadow), the same bytes as a run with no rank protection data
+    reset();
+    await at(NOW, async () => {
+      await siteRun(); unmock(...RP_LOADS); const none = await tail();
+      for (const mode of ['off', 'shadow']) {
+        mock('Load Rank Protect (Site)', [{ json: { key: RST.siteKey(SID), site_id: SID, mode } }]); mock('Load Keyword State (Site)', [{ json: {} }]);
+        mock('RP State', [{ json: { skip: true, rp_error: 'injected', rp_node: 'RP State', reason: 'rank protection was not read this week: RP State failed (injected)' } }]);
+        const v = await tail();
+        check(mode + ' + an RP failure: Site Metrics, brief, report and callback byte-identical to a run with no rank protection data', J(v.sm) === J(none.sm) && J(v.bi) === J(none.bi) && v.html === none.html && J(v.cb) === J(none.cb), 'differs');
+      }
+    });
   });
 };

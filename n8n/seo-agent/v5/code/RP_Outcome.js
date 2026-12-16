@@ -1,0 +1,32 @@
+// RP Outcome (Tracker) (rank protection fix F-TRK, 2026-12-16, engine review M3): the end of the Rank Tracker's rank protection chain, which
+// runs AFTER the weekly report, the callback and the ledger settle (G2: nothing of the chain can hold them up or fail them). Every RP Code node
+// is isolated (rp_guard.py): a failure there is one explicit item { skip, rp_error, rp_node } and the chain goes on to here as "not read this
+// week". Never silent: each failure of this run becomes ONE ops alert row (seo_ops_alerts, the platform's own people, never the client), key
+// rank-protect-failed|rank-tracker|<week's Monday>, counted when it happens again that week and booked for the retry sweep every scheduled run
+// makes. Columns are seo_ops_alerts' except `delivered` (only a sender writes it, INVARIANTS rule 4). No failure -> { skip: true }.
+// An unreadable alert table does not silence a failure: the row is written as a first sighting.
+const S = (v) => (v == null ? '' : String(v)).trim();
+const NODES = __RP_NODES__;
+const fails = [];
+for (const n of NODES) {
+  let items = null; try { items = $(n).all().map(i => (i && i.json) || {}); } catch (e) { items = null; }   // a node that did not run
+  if (!items) continue;
+  for (const j of items) {
+    // the isolation item; or the second net's { error } (a failure the try could not catch: n8n's own error item has no other field)
+    const why = S(j.rp_error) || (j.error && Object.keys(j).length === 1 ? S((j.error && (j.error.message || j.error)) || 'unknown error') : '');
+    if (why && !fails.some(f => f.node === n)) fails.push({ node: n, why: why.slice(0, 300) });
+  }
+}
+if (!fails.length) return [{ json: { skip: true, reason: 'rank protection ran without a failure' } }];
+const now = new Date();
+const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7))).toISOString().slice(0, 10);
+const key = 'rank-protect-failed|rank-tracker|' + monday;
+let prior = null; try { prior = $('__LOAD__').all().map(i => i.json).filter(r => r && typeof r === 'object' && !r.error); } catch (e) { prior = null; }
+const seen = (prior || []).find(r => S(r.alert_key) === key) || null;
+const at = now.toISOString();
+const msg = ('Rank Tracker: rank protection was not read this week (the weekly report, the callback and the cost settle went out without it). '
+  + fails.map(f => f.node + ': ' + f.why).join('; ')).slice(0, 1500);
+return [{ json: { alert_key: key, workflow: 'SEO Agent — Rank Tracker', node: fails[0].node, message: msg, execution_id: S($execution && $execution.id), execution_url: '',
+  mode: 'rank_protect', severity: 'high', first_seen_at: seen ? S(seen.first_seen_at) || at : at, last_seen_at: at, count: seen ? (Number(seen.count) || 0) + 1 : 1,
+  channels: 'data_table', notes: ('F-TRK M3: rank protection failure, one row per week (week of ' + monday + ')').slice(0, 500), attempts: seen ? (Number(seen.attempts) || 0) : 0,
+  last_attempt_at: seen ? S(seen.last_attempt_at) : '', next_attempt_at: at, attempt_log: seen ? S(seen.attempt_log) : '' } }];

@@ -1,3 +1,5 @@
+// F-TRK (review M3): rank protection is isolated: a failure here is one explicit "not read this week" item, never a failed run
+try {
 // ---- the in-200 retry gate, for every provider that answers "failed" with HTTP 200 (R18 / R19, 2026-10-14, FIX_PLAN §3.12) ----
 // n8n's `retryOnFail` only fires when a node FAILS. DataForSEO answers a dead task with HTTP 200 and `status_code` 40101
 // ("Internal SE Server Error."), Google's URL Inspection answers HTTP 200 with an `error` object ("Internal error
@@ -353,3 +355,7 @@ const pairCost = (a, b) => { const ids = new Set(); let c = 0;
 const out = (stats.answers || []).map((a, i) => ({ ...(SU.fixAnswer(a) || {}), __dfs: ev,
   __dfs_cost_usd: pairCost(first[i], retryFor.get(i)) }));
 return out.length ? out.map(j => ({ json: j })) : [{ json: { __dfs: ev, __dfs_cost_usd: 0 } }];
+} catch (__rpErr) {
+  const __m = String((__rpErr && (__rpErr.message || __rpErr)) || 'unknown error').slice(0, 300);
+  return [{ json: { skip: true, rp_error: __m, rp_node: "RP Read Tasks Answers", reason: 'rank protection was not read this week: ' + "RP Read Tasks Answers" + ' failed (' + __m + ')' } }];
+}

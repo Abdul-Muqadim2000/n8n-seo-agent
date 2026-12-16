@@ -6,6 +6,11 @@
 // position, the top 10 with each result's kind (social / forum / directory / other / own), clean (C5.4). A task the post could not create:
 // `not_sent: <why>`; a task the queue failed: `failed: <why>`; a task not ready after the last round: `not_ready` (no position, never a
 // reading). Never through the results-page cache (_serp_cache.js), never into seo_rank_history.
+// F-TRK (2026-12-16, review M4): what the post answered decides the failed row. DataForSEO REFUSED the task before creating it (a 4xxxx status):
+// `not_sent: <why>` (no task, no charge, read again when due). Anything else that is not a created task (no answer, a transport error, a
+// 5xxxx, a shape we cannot read) may be a task DataForSEO created and billed: `post_unknown: <why>`, never posted again in this run (the
+// gate's retry re-sends a 4xxxx refusal only) and it blocks a re-buy for read_gap_days (RPT.plan). Review M3: one answer that cannot be read
+// is that search's row (`not_ready` with its task id when the task exists, so the next run collects it for free), never a failed run.
 const all = (n) => { try { return $(n).all().map(i => (i && i.json) || {}); } catch (e) { return []; } };
 const ROUNDS = __ROUNDS__;
 const now = new Date().toISOString();
@@ -21,9 +26,13 @@ const stored = [...all('Load RP Readings (Tracker)'), ...all('RP Carry Parse')].
   .sort((a, b) => String(b.checked_at).localeCompare(String(a.checked_at)));
 const lastCleanOf = (q) => stored.find(r => RST.stateKey(r.site_id, r.keyword, r.location_code) === RST.stateKey(q.site_id, q.keyword, q.location_code)) || null;
 const rows = reqs.map((q, i) => {
-  const t = RPT.task0(ans[i]); const id = String(t.id || ''); const code = Number(t.status_code);
-  if (!id || !(code === 20100 || code === 20000)) return RPT.failedRow(q, 'not_sent: ' + String(t.status_message || (ans[i] && ans[i].error && (ans[i].error.message || ans[i].error)) || 'the task was not created'), now);
-  if (ready.has(id)) return RPT.reading(q, SU.fixAnswer(ready.get(id)), { fixItems: SU.fixItems, isRedirect: SU.isRedirect, now, lastClean: lastCleanOf(q) });
+  const po = RPT.postOutcome(ans[i]);
+  if (po.kind === 'refused') return RPT.failedRow(q, 'not_sent: ' + po.why, now);
+  if (po.kind !== 'created') return RPT.failedRow(q, 'post_unknown: ' + po.why + ' (the task may exist and be billed, so it is not posted again)', now);
+  const id = po.id;
+  try {
+    if (ready.has(id)) return RPT.reading(q, SU.fixAnswer(ready.get(id)), { fixItems: SU.fixItems, isRedirect: SU.isRedirect, now, lastClean: lastCleanOf(q) });
+  } catch (e) { return RPT.failedRow(q, 'not_ready: the queue answer of task ' + id + ' could not be read (' + String((e && e.message) || e).slice(0, 80) + ')', now); }
   if (failed.has(id)) return RPT.failedRow(q, 'failed: ' + failed.get(id), now);
   return RPT.failedRow(q, 'not_ready: the queue had not returned task ' + id + ' after ' + ROUNDS + ' rounds', now);
 });

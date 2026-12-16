@@ -1,3 +1,5 @@
+// F-TRK (review M3): rank protection is isolated: a failure here is one explicit "not read this week" item, never a failed run
+try {
 // ---- the ops alert and its channels (D25b, 2026-10-12, system review FIX_PLAN.md) ----
 // The Error Handler had a single channel: *Email Ops*. On 2026-10-10 and again on 2026-10-12 it failed with a connection error (the Console
 // Alerts watcher triggers the handler), so a failed run told nobody. Now every alert is **recorded first** in the Data Table
@@ -252,3 +254,7 @@ return sent.map(key => {
       : 'the alert did not arrive (' + res.detail + '); the next run of any workflow tries again after ' + AR.RETRY_MINUTES + ' minutes').slice(0, 500)
   } };
 });
+} catch (__rpErr) {
+  const __m = String((__rpErr && (__rpErr.message || __rpErr)) || 'unknown error').slice(0, 300);
+  return [{ json: { skip: true, rp_error: __m, rp_node: "RP Ops Delivery", reason: 'rank protection was not read this week: ' + "RP Ops Delivery" + ' failed (' + __m + ')' } }];
+}
