@@ -192,6 +192,7 @@ import {
 } from '@seo/shared';
 import { aiAnswerNamesYou, importToolName, backlinkPitchOf, backlinkedPagesOfSnapshots, fixPlurals } from '@seo/shared';   // TR28-E (H10): one names-you rule
 import { redirectsToAdd } from '@seo/shared';   // R3-P1 (item 2): the one "Redirects to add" list
+import { COMP_LINKS_NEW_DAYS, competitorLinksOf, compLinksSnapshotOf, type CompetitorLinkRow, type CompetitorLinksView } from '@seo/shared';   // B3 (launch gaps 2026-12-16): competitors' links
 import { redirectPlanInputs } from './siteTasks';   // R3-5: the inputs of the one redirect plan
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
@@ -2064,6 +2065,29 @@ const toCoverage = (c: P | null): BacklinkCoverage | null => {
   };
 };
 
+/**
+ * B3 (launch gaps 2026-12-16): the "Competitors' links" section. The rows still current (competitor-links.ts), for the competitors the latest
+ * check read (a competitor the client has since marked "not a competitor" is left out), whether the site links to us now (the link ledger),
+ * the pitch "Make a pitch" made (gap for a site linking to 2+ competitors, else comp_new), and the newest check's new-link alerts.
+ */
+export function competitorLinksView(rows: readonly CompetitorLinkRow[], snaps: readonly BacklinkSnapshotRow[], refs: readonly BacklinkRow[], notCompetitors: readonly string[],
+  linkRows: Parameters<typeof backlinkPitchOf>[0], outreach: Parameters<typeof backlinkPitchOf>[1], now = Date.now()): CompetitorLinksView {
+  let latest: CompetitorLinksView['latest'] = null; let read: string[] = [];
+  for (let i = snaps.length - 1; i >= 0; i--) {
+    const c = compLinksSnapshotOf(safeJson<P>(snaps[i]!.values_json, {}).comp_links);
+    if (!c) continue;
+    latest = { checkedAt: s(snaps[i]!.checked_at), alerts: c.alerts, newCount: c.newCount, read: c.read };
+    read = c.competitors;
+    break;
+  }
+  const not = new Set(notCompetitors.map((x) => s(x).toLowerCase().replace(/^www\./, '')));
+  const tracked = read.filter((c) => !not.has(c));
+  const ours = new Set(refs.filter((r) => s(r.status) !== 'lost' && (s(r.kind) || 'web') === 'web').map((r) => s(r.ref_domain).toLowerCase().replace(/^www\./, '')));
+  const links = competitorLinksOf(rows.filter((r) => !not.has(s(r.competitor).toLowerCase())), { now, tracked, ours }).map((x) => ({ ...x, pitch: x.linksToUs ? undefined : backlinkPitchOf(linkRows, outreach, x.refDomain, x.pitchType) }));
+  if (latest) latest = { ...latest, alerts: latest.alerts.filter((a) => !not.has(a.competitor)) };
+  return { links, competitors: tracked.length ? tracked : [...new Set(links.map((x) => x.competitor))].sort(), readAt: links.reduce((m, x) => (x.readAt > m ? x.readAt : m), ''), latest };
+}
+
 export async function backlinksData(org: OrgRow, site: SiteRow): Promise<BacklinksData> {
   const d = site.domain;
   const [snaps, prospectsAll, report, refs, imports, graphSummary, outreach, seqs, blMons, kiComps] = await Promise.all([
@@ -2083,6 +2107,8 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
   ]);
   // R3-P4 (contract 12): the weekly scorecard, last 8 weeks (a failed read: no strip, never zeros)
   const scoreRows = await siteRows<BacklinkScorecardRow>('backlinkScorecard', d, { sortBy: 'week:desc', max: 20 }).catch(() => [] as BacklinkScorecardRow[]);
+  // B3 (launch gaps 2026-12-16): the competitors' linking sites (a failed read: no section, never an empty picture)
+  const compRows = await siteRows<CompetitorLinkRow>('competitorLinks', d, { max: 3000 }).catch(() => null);
   // CR17-F: a prospect retired with its AI question is kept for the record, never offered
   const prospects = prospectsAll.filter((p) => !isRetiredProspect(p));
   const blCtx = competitorSiteOf(site, Array.isArray(blMons) ? blMons[0] : undefined, kiComps);
@@ -2127,6 +2153,7 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
       : null,
     refs: refs.map(toRef).sort((a, c) => c.seoValue - a.seoValue || c.referralValue - a.referralValue),
     scorecard: scorecardWeeks(scoreRows),
+    ...(compRows ? { competitorLinks: competitorLinksView(compRows, snaps, refs, blCtx.notCompetitors ?? [], linkRows, outreach) } : {}),
     anchorLimit: anchorLimitOf(site.linkSettings?.anchorKeywordLimit),
     imports: [...latestAt].map(([source, at]) => ({ source, tool: importToolName(source), rows: imports.filter((r) => s(r.source) === source && s(r.imported_at) === at).length, importedAt: at })),
     bingShareWith: config.bing.shareWith,
@@ -2198,9 +2225,11 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
 
 export async function alertsData(site: SiteRow): Promise<AlertsData> {
   const d = site.domain;
-  const [alerts, checkins] = await Promise.all([
+  const [alerts, checkins, blSnaps] = await Promise.all([
     siteRows<ConsoleAlertRow>('consoleAlerts', d, { sortBy: 'received_at:desc', max: 300 }),
     siteRows<CheckinRow>('checkins', d, { sortBy: 'month:desc', max: 60 }),
+    // B3 (launch gaps 2026-12-16): the newest backlink checks, for the week's "competitor got a new link" lines (a failed read: none)
+    siteRows<BacklinkSnapshotRow>('backlinkSnapshots', d, { sortBy: 'checked_at:desc', max: 6 }).catch(() => [] as BacklinkSnapshotRow[]),
   ]);
   const month = new Date().toISOString().slice(0, 7);
   return {
@@ -2223,7 +2252,21 @@ export async function alertsData(site: SiteRow): Promise<AlertsData> {
       };
     }),
     checkinDue: site.trackingStatus === 'active' && !checkins.some((c) => s(c.month) === month),
+    competitorLinks: competitorLinkAlertsOf(blSnaps),
   };
+}
+
+/** B3: the newest check that read competitors and found new linking sites, when it is at most COMP_LINKS_NEW_DAYS old (null: nothing this week) */
+export function competitorLinkAlertsOf(snaps: readonly BacklinkSnapshotRow[], now = Date.now()): AlertsData['competitorLinks'] {
+  const newest = [...snaps].sort((a, c) => s(c.checked_at).localeCompare(s(a.checked_at)));
+  for (const r of newest) {
+    const c = compLinksSnapshotOf(safeJson<P>(r.values_json, {}).comp_links);
+    if (!c) continue;
+    const at = Date.parse(s(r.checked_at));
+    if (!c.alerts.length || !Number.isFinite(at) || (now - at) / 864e5 > COMP_LINKS_NEW_DAYS) return null;
+    return { checkedAt: s(r.checked_at), alerts: c.alerts, newCount: c.newCount };
+  }
+  return null;
 }
 
 /** v4.12: the AI growth loop's latest run with the current page / target / prospect rows (the rows change between runs: a target written by the

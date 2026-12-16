@@ -30,6 +30,7 @@ import { DataTable, type Column } from '@/components/ui/table';
 import { CountUp, DistributionBar, HeroNextStep, HeroStat, IconTile, ScoreRing, Stagger, SummaryHero, type IconTileTone } from '@/components/insight';
 import { DataGate, FilterChips, Panel, SectionHeading, Kind, ToolButton, useSitePage } from './_components/kit';
 import { diff, fmtMonth, fmtMonthShort, plural, sortByDate } from './_components/format';
+import { CompetitorNewLinks } from './_components/links/competitor-links';
 
 export default function AlertsPage() {
   const { org, site } = useSitePage();
@@ -165,6 +166,8 @@ function Alerts({ d, refetching }: { d: AlertsData; refetching: boolean }) {
       />
 
       <AlertList alerts={d.alerts} />
+
+      {d.competitorLinks && d.competitorLinks.alerts.length > 0 && <CompetitorNewLinks alerts={d.competitorLinks.alerts} checkedAt={d.competitorLinks.checkedAt} newCount={d.competitorLinks.newCount} more />}
 
       <section>
         <SectionHeading icon={<CalendarCheck />} title="Monthly check-ins" description="What you recorded from Search Console each month" />

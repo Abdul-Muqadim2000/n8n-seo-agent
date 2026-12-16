@@ -206,6 +206,8 @@ const ST = (() => {
   return { ENGINE_TZ, okTz, zone, engineTz, parts, dayKey, monthKey, weekday, weekdayOfDate, cycleRow, tzOf, cycleWeekday, dayName, everyText, onText, weekOf, keyDate, cycleOf, callbackFields, DAYS };
 })();
 const sites = $('Parse Backlinks').all().map(i => i.json);
+// B3 (launch gaps 2026-12-16): the competitors' linking sites (Comp Links): the new ones of the week on every report, the picture on the full one
+let compBy = new Map(); try { compBy = new Map($('Comp Links').all().map(i => i.json).filter(x => x && x.site_id).map(x => [x.site_id, x])); } catch (e) {}
 let rows = []; try { rows = $('Prospect Rows').all().map(i => i.json).filter(r => !r.skip); } catch (e) {}
 let stored = []; try { stored = $('Load Link Prospects').all().map(i => i.json).filter(x => x && x.prospect_domain); } catch (e) {}
 const csvCell = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
@@ -240,6 +242,10 @@ return sites.filter(s => s.deliver).map(s => {
   const realN = Number(s.real_domains != null ? s.real_domains : C.real_domains) || 0, rawN = Number(C.union) || 0, junkN = Math.max(0, rawN - realN);
   html += p_('<b>' + n(realN) + ' real site(s) link to you.</b> ' + (junkN > 0 ? 'The full count is ' + n(rawN) + ' linking sites, but ' + n(junkN) + ' of them are automatic report pages, link farms or your own sites. They are made by tools for every website, Google ignores them, and they do not need any action.' : 'Every linking site we know of is a real one.')
     + (Number(s.unverified_domains) > 0 ? ' ' + n(s.unverified_domains) + ' site(s) were named by a source without the page that links to you, so we cannot check them yet.' : ''));
+  const CK3 = compBy.get(s.site_id) || null;
+  if (CK3 && (CK3.alerts || []).length) html += h3('Your competitors got new links') + '<ul style="margin:4px 0;padding-left:18px;font-size:13px">'
+    + CK3.alerts.map(a => '<li>' + esc(a.text) + (a.source_url ? ' ' + link(a.source_url, 'their page') : '') + (a.shared_n >= 2 ? ' <span style="color:#64748b">(links to ' + n(a.shared_n) + ' of your competitors)</span>' : '') + '</li>').join('')
+    + '</ul>' + p_('From DataForSEO\'s link index' + (Number((CK3.summary || {}).new_count) > CK3.alerts.length ? ', the ' + CK3.alerts.length + ' strongest of ' + n(CK3.summary.new_count) : '') + '. Each one is a site that writes about what you sell: see Competitors\' links on the Backlinks page to ask for a link.', true);
   // R2-E2 (round 2 contract 8, MENTIONS): brand mentions of the last 30 days, in plain words; nothing is said when no mention source ran
   const MM = s.mentions_month; const MSW = { news: 'news', web: 'web search', wikipedia: 'Wikipedia', hacker_news: 'Hacker News', index: 'a link index' };
   if (MM && typeof MM === 'object') { const by = Object.keys(MM.sources || {}); const hit = by.filter(k => Number(MM.sources[k]) > 0);
@@ -315,6 +321,10 @@ return sites.filter(s => s.deliver).map(s => {
           + (M.note ? ' ' + esc(M.note) : ''), true); })() : '')
       + table(['Anchor', 'Referring domains', 'Kind'], ((s.anchors || {}).top || []).slice(0, 10).map(a => [esc(a.anchor), n(a.referring_domains), esc(a.kind) + (a.farm ? ' <span style="color:#b91c1c">· link farm, set aside</span>' : '')]));
     if (s.comp_new.length) html += h3('Sites that just linked to a competitor') + table(['Site', 'Linked to', 'When', 'Page', 'Authority'], s.comp_new.slice(0, 12).map(c => [esc(c.domain) + (c.off_topic ? '<div style="font-size:11px;color:#64748b">not a prospect: ' + esc(c.topic_reason || 'off topic') + '</div>' : ''), esc(c.competitor), esc(c.first_seen), link(c.url, c.title || c.url), auth(c)]));
+    if (CK3 && full && Number((CK3.summary || {}).sites) > 0) { const SU = CK3.summary; const ML = { guest_post: 'guest posts', resource: 'resource pages', directory: 'directories and lists', editorial: 'editorial and news', forum: 'forums', other: 'other' };
+      html += h3('Competitors\' links') + p_(n(SU.sites) + ' sites link to ' + esc((SU.competitors || []).join(', ')) + ' (the strongest 100 per competitor in DataForSEO\'s link index; rank is DataForSEO\'s, 0 to 1,000). ' + n(SU.not_us) + ' of them do not link to you; <b>' + n(SU.shared) + ' link to 2 or more of your competitors and not to you</b>. How they were likely won: '
+        + Object.entries(SU.by_method || {}).filter(([, v]) => v > 0).map(([k, v]) => n(v) + ' ' + (ML[k] || k)).join(', ') + '.')
+        + table(['Site', 'Links to', 'How', 'Rank'], (SU.top_shared || []).map(x => [x.source_url ? link(x.source_url, x.ref_domain) : esc(x.ref_domain), esc(x.competitors.join(', ')), esc(x.method_label), n(x.rank)]), 'No site links to 2 or more of your competitors without linking to you.'); }
     // C-2 (re-rating 2026-10-17): the rivals the prospect list leaves out, with the reason
     if ((s.rival_refused || []).length) html += p_('Not in your prospect list because they are rivals: ' + s.rival_refused.slice(0, 12).map(r => esc(r.domain) + ' (' + esc(r.why) + ')').join('; ') + '.', true);
     if (s.lists.length) html += h3('"Best of" lists') + table(['Page', 'Names competitors', 'You'], s.lists.slice(0, 10).map(l => [link(l.url, l.title || l.url), esc(l.competitors.join(', ') || '—'), l.linked ? '<span style="color:#15803d">linked</span>' : l.named ? 'named, no link' : '<b>missing</b>']));
@@ -363,5 +373,5 @@ return sites.filter(s => s.deliver).map(s => {
   if (full && pipe.length) binary.prospects_csv = { data: b64(csv), mimeType: 'text/csv', fileName: 'prospects-' + s.domain.replace(/[^a-z0-9]+/gi, '-') + '.csv', fileExtension: 'csv' };
   if (s.disavow_text) binary.disavow_txt = { data: b64(s.disavow_text), mimeType: 'text/plain', fileName: 'disavow-candidates-' + s.domain.replace(/[^a-z0-9]+/gi, '-') + '.txt', fileExtension: 'txt' };
   const best = L.filter(r => r.status !== 'lost' && r.kind === 'web' && r.link_type !== 'spam').sort((a, b) => b.seo_value - a.seo_value).slice(0, 25).map(r => ({ ref_domain: r.ref_domain, from_url: r.from_url, seo_value: r.seo_value, referral_value: r.referral_value, brand_value: r.brand_value, link_type: r.link_type, rel: r.rel, placement: r.placement, authority: r.authority, dr: r.dr, verify: r.verify, visits: r.visits, sources: r.sources }));
-  return { json: { ...s, refdomains: undefined, ledger_rows: undefined, lineage, best, pipeline: { counts, won: won.map(w => w.prospect_domain), total: pipe.length }, prospects: pipe.slice(0, 60), subject, html, file_name, status: 'progress', stage: 'backlinks' }, binary };
+  return { json: { ...s, refdomains: undefined, ledger_rows: undefined, lineage, best, pipeline: { counts, won: won.map(w => w.prospect_domain), total: pipe.length }, prospects: pipe.slice(0, 60), competitor_links: CK3 ? { alerts: CK3.alerts || [], summary: CK3.summary || null } : null, subject, html, file_name, status: 'progress', stage: 'backlinks' }, binary };
 });

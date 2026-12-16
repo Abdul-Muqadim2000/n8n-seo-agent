@@ -8,7 +8,7 @@
 // MODE / EST / HEAVY are written in by the builder at build time (one source: build_monitors.py's WF.run_ledger).
 const PLAN = 'BL Plan';
 const MODE = 'backlinks';
-const EST = {"ai": 0.05, "dfs": 0.05, "dfs_full": 0.45};   // { ai: <usd per site>, dfs: <usd per site>, dfs_full?: <usd per site for a full run> }
+const EST = {"ai": 0.05, "dfs": 0.12, "dfs_full": 0.59};   // { ai: <usd per site>, dfs: <usd per site>, dfs_full?: <usd per site for a full run> }
 const n0 = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 let rows = [];
 try { rows = $(PLAN).all().map(i => i.json || {}).filter(r => !r.nothing_to_do && !r.skip && (r.domain || r.site_id)); } catch (e) { rows = []; }

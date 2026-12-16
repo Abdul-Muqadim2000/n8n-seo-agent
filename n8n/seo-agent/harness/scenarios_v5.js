@@ -2490,7 +2490,7 @@ await guard('backlinks v4.10', async () => {
   const p2 = await run('BL Plan', store['Load Link Graph'], PLAN); const rq2 = await run('BL Requests', p2);
   mock('Run BL Requests', rq2.map(r => r.json.kind === 'lost' || r.json.kind === 'new' ? { tasks: [{ status_code: 20000, cost: 0.024, result: [{ items: [] }] }] } : B.blFor(r.json)));
   await run('Gap Requests', store['Run BL Requests']); delete store['Run Gap Requests']; const sr2 = await run('Source Requests', store['Gap Requests']);
-  check('light run: 3 DataForSEO requests, no Wikipedia / HN / best-of lists (monthly), only the free brand-mention searches (B45, weekly), GDELT for the past 8 days', p2[0].json.mode === 'light' && rq2.length === 3 && sr2.length >= 1 && sr2.length <= 3 && sr2.every(r => r.json.kind === 'searx_mention' && r.json.light === true), JSON.stringify([rq2.map(r => r.json.kind), sr2.map(r => r.json.kind)]));
+  check('light run: 3 DataForSEO requests (+ B3: up to 3 competitor watches), no Wikipedia / HN / best-of lists (monthly), only the free brand-mention searches (B45, weekly), GDELT for the past 8 days', p2[0].json.mode === 'light' && rq2.filter(r => r.json.kind !== 'comp_watch').length === 3 && rq2.filter(r => r.json.kind === 'comp_watch').length <= 3 && sr2.length >= 1 && sr2.length <= 3 && sr2.every(r => r.json.kind === 'searx_mention' && r.json.light === true), JSON.stringify([rq2.map(r => r.json.kind), sr2.map(r => r.json.kind)]));
   delete store['Fetch Sources']; const nr2 = await run('News Requests', sr2); mock('Fetch News', [{ articles: [] }]);
   await run('Bing Sites', store['Fetch News']); mock('Fetch Bing Sites', [B.bingSites()]); const br2 = await run('Bing Requests', store['Fetch Bing Sites']); mock('Fetch Bing Counts', br2.map(r => B.bingCounts(/page=1/.test(r.json.url) ? 1 : 0)));
   const bl2 = await run('Bing Link Requests', store['Fetch Bing Counts']); mock('Fetch Bing', bl2.map(r => B.bingLinks(r.json.link)));
@@ -10262,12 +10262,12 @@ await guard('R31 R32 R33 the money a run reports is the money that happened', as
     freeRow.dfs_balance === 13.847929, JSON.stringify({ balance: freeRow.dfs_balance }));
   mock('BL Plan', [{ json: { site_id: 's2', domain: 'azdan.com', mode: 'light' } }, { json: { site_id: 's3', domain: 'peppol.org', mode: 'full' } }]);
   const paidRow = (await run('Run Ledger Row (BL)', [{ json: {} }], { code: 'Run_Ledger_Row_BL_' }))[0].json;
-  check('R31: a paid watch is unchanged — two sites, the light one at $0.05 of DataForSEO and the monthly full one at $0.45',
-    paidRow.est_usd === 0.1 && paidRow.dfs_est_usd === 0.5, JSON.stringify(paidRow));
+  check('R31: a paid watch is unchanged — two sites, the light one at $0.12 of DataForSEO and the monthly full one at $0.59 (B3 2026-12-16: + competitors\' links)',
+    paidRow.est_usd === 0.1 && paidRow.dfs_est_usd === 0.71, JSON.stringify(paidRow));
   mock('BL Plan', [{ json: { site_id: 's2', domain: 'azdan.com', mode: 'light' } }, { json: { site_id: 'site_techand-ai', domain: 'techand.ai', mode: 'free', free_only: true } }]);
   const mixedRow = (await run('Run Ledger Row (BL)', [{ json: {} }], { code: 'Run_Ledger_Row_BL_' }))[0].json;
   check('R31: a run covering one paid site and one free one reserves for the paid one only',
-    mixedRow.est_usd === 0.05 && mixedRow.dfs_est_usd === 0.05 && /1 free-only site\(s\)/.test(mixedRow.cost_basis), JSON.stringify(mixedRow));
+    mixedRow.est_usd === 0.05 && mixedRow.dfs_est_usd === 0.12 && /1 free-only site\(s\)/.test(mixedRow.cost_basis), JSON.stringify(mixedRow));
 
   // ---------- 4. what the build proved about the schedules (the three "also seen" items of the live check) ----------
   const MON69 = Object.keys(CT.monitors).filter(w => !/Reply Reader|AI Repeat Pilot|Page Finalize|Index Coverage|Keyword Intelligence/.test(w)).sort();   // KI E2 (2026-11-08): on demand, settles its measured DataForSEO figure (KIE2-11)   // Index coverage (2026-10-29): no DataForSEO, its balance probes are no-ops (scenarios_index.js IX12)   // H3: the Page Finalize calls no DataForSEO either (FIN1)
@@ -20023,5 +20023,6 @@ await require('./scenarios_r3_p2')({ H, run, mock, store, guard, reset, begin })
 await require('./scenarios_r3_p6')({ H, run, mock, store, guard, reset, begin });   // R3P6-1..5 (backlinks upgrade round 3, package P6): link assets: the monthly data report from the site's own data (item 6), the free tool plan (item 8)
 await require('./scenarios_r3_p3')({ H, run, mock, store, guard, reset, begin });   // R3P3-1..5 (backlinks upgrade round 3, package P3, item 1): internal links from backlinked pages (BLI), the snapshot's internal list, the publish check prefers backlinked pages (pin), wiring + main size
 await require('./scenarios_r3_fe')({ H, run, mock, store, guard, reset, begin });   // R3FE-1..8 (backlinks upgrade round 3, review fixes, engine): profile address safety + monthly recheck, published asset target, report gate vs every rival, registrable domains / footprints / 25% floor, Link Assets once a week, every source page skips its own links, gap lookup by host, clean count + prompt
+await require('./scenarios_b3_complinks')({ H, run, mock, store, guard, reset, begin });   // B3-1..6 (launch gaps 2026-12-16, package B3): competitor link intelligence (requests + cost ceiling, methods, 2+ competitors, weekly alert, rows, report / snapshot / callback, wiring)
 H.report();
 })();

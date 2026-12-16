@@ -410,8 +410,10 @@ export const MONITOR_COSTS = {
   /** v4.12: the AI growth loop with its default AI pages, see estimateAiGrowthCost */
   aiGrowthMonthly: 0,
   /** v4.10 (BACKLINKS_SPEC.md §6): the monthly full run $0.51 (DataForSEO incl. link details, anchors, pages, competitors' new links,
-   *  bulk authority; Link Analyst; outreach) + 3.33 light weeks at $0.09; the free sources and the link check cost nothing */
-  backlinksMonthly: 0.51 + 3.33 * 0.09,
+   *  bulk authority; Link Analyst; outreach) + 3.33 light weeks at $0.09; the free sources and the link check cost nothing.
+   *  B3 (launch gaps 2026-12-16): competitors' links at most $0.138 a full run (5 competitors x 100 linking sites) and $0.073 a light
+   *  week (3 competitors x 10 new sites), about $0.38 a month when every row limit is filled */
+  backlinksMonthly: (0.51 + 0.138) + 3.33 * (0.09 + 0.073),
   /** v4.13 (LINK_BUILDER_SPEC.md §8): the sequence writer (≤ 10 a week) ≈ $0.25, competitors' broken backlinks ≈ $0.07, replies ≈ $0.001 each; the rest is free */
   linkBuilderMonthly: 0.35,
   siteTrackerMonthly: 4 * 0.03,
