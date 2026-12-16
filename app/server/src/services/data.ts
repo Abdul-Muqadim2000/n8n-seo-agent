@@ -190,7 +190,7 @@ import {
   engineAlertsOf,
   sinceReport,
 } from '@seo/shared';
-import { aiAnswerNamesYou, backlinkPitchOf, backlinkedPagesOfSnapshots, fixPlurals } from '@seo/shared';   // TR28-E (H10): one names-you rule
+import { aiAnswerNamesYou, importToolName, backlinkPitchOf, backlinkedPagesOfSnapshots, fixPlurals } from '@seo/shared';   // TR28-E (H10): one names-you rule
 import { redirectsToAdd } from '@seo/shared';   // R3-P1 (item 2): the one "Redirects to add" list
 import { redirectPlanInputs } from './siteTasks';   // R3-5: the inputs of the one redirect plan
 import { and, desc, eq, sql } from 'drizzle-orm';
@@ -2128,7 +2128,7 @@ export async function backlinksData(org: OrgRow, site: SiteRow): Promise<Backlin
     refs: refs.map(toRef).sort((a, c) => c.seoValue - a.seoValue || c.referralValue - a.referralValue),
     scorecard: scorecardWeeks(scoreRows),
     anchorLimit: anchorLimitOf(site.linkSettings?.anchorKeywordLimit),
-    imports: [...latestAt].map(([source, at]) => ({ source, rows: imports.filter((r) => s(r.source) === source && s(r.imported_at) === at).length, importedAt: at })),
+    imports: [...latestAt].map(([source, at]) => ({ source, tool: importToolName(source), rows: imports.filter((r) => s(r.source) === source && s(r.imported_at) === at).length, importedAt: at })),
     bingShareWith: config.bing.shareWith,
     linkGraph: graphRow
       ? { release: s(graphRow.release), checkedAt: s(graphRow.checked_at), counts: Object.fromEntries(s(graphRow.links_to).split(',').map((x) => x.split('=')).filter((x) => x.length === 2).map(([k, v]) => [k!, n(v)])) }

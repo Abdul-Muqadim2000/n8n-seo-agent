@@ -527,6 +527,35 @@ export async function ensureTable(table: TableKey, columns: readonly { name: str
   return id;
 }
 
+/**
+ * Launch gaps B1 (2026-12-16): adds the columns an older Data Table lacks, as sync_tables.py does on an engine deploy, so an app release
+ * that writes a new column never waits for the engine's. Returns the column names the table has now; null when n8n could not be read (the
+ * caller then leaves the new fields out of its rows).
+ */
+export async function ensureColumns(table: TableKey, columns: readonly { name: string; type: string }[]): Promise<Set<string> | null> {
+  if (!config.n8n.apiKey) return null;
+  try {
+    const id = await tableId(TABLES[table]);
+    if (!id) return null;
+    const got = await api<unknown>(`/data-tables/${id}/columns`);
+    const list = (Array.isArray(got) ? got : ((got as { data?: unknown[] })?.data ?? [])) as { name?: unknown }[];
+    const have = new Set(list.map((c) => String(c?.name ?? '')));
+    for (const c of columns) {
+      if (have.has(c.name)) continue;
+      const res = await fetch(`${config.n8n.baseUrl}/api/v1/data-tables/${id}/columns`, {
+        method: 'POST',
+        headers: { 'x-n8n-api-key': config.n8n.apiKey, 'content-type': 'application/json' },
+        body: JSON.stringify({ name: c.name, type: c.type }),
+        signal: AbortSignal.timeout(20000),
+      });
+      if (res.ok || res.status === 409) have.add(c.name);
+    }
+    return have;
+  } catch {
+    return null;
+  }
+}
+
 /** Rows of one site: every table carries `domain` (rank history too). */
 export function siteRows<T>(table: TableKey, domain: string, q: Omit<RowQuery, 'filters'> & { extra?: Filter[] } = {}): Promise<T[]> {
   return rows<T>(table, { ...q, filters: [{ columnName: 'domain', condition: 'eq', value: domain }, ...(q.extra ?? [])] });
