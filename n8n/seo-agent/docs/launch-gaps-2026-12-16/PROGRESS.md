@@ -15,11 +15,27 @@ review and test (paid runs allowed), for launch.
 
 ## State
 - [x] Worktree + inputs copied
-- [ ] Survey (code + prod): SURVEY_B_backlinks.md DONE 2026-12-16; SURVEY_A_gap_doc.md, SURVEY_C_production.md running
-  (03:14 PKT Claude Code restarted; agents resumed; cron re-created, session-only)
-- [ ] Research (market, facts in the docs) -> `RESEARCH.md`
-- [ ] Plan -> `PLAN.md` (verdict per point: right / wrong / already built; packages)
-- [ ] Implement packages
+- [x] Survey DONE (SURVEY_A, SURVEY_B; production read is private: ~/seo-agent-secrets/launch-gaps-2026-12-16/SURVEY_C_production.md)
+- [x] Research DONE -> `RESEARCH.md`
+- [x] Plan DONE -> `PLAN.md`
+- [x] Owner's pre-launch audit committed as 42f8bde5 (stack base); engine rebuild identical
+- [ ] Implement packages. Wave 1 started ~03:45 PKT in worktrees /Users/abdul.muqadim/lg-{a1,a2,a3,b1,e1}, branches lg/<pkg>
+      (A1 launch fixes, A2 alerts + CMS button, A3 KI refresh, B1 link import + approve recheck, E1 competitor homepages).
+      Wave 2 after merge: B3, C1, R1, B4, B5, M1 (PLAN.md section 3).
 - [ ] Review + tests
 - [ ] Paid live checks
 - [ ] Report to the owner -> `README.md`
+
+## Log
+- 03:50 PKT baseline harness on 42f8bde5 (audit stack, app mounted at /app): 22371 passed, 6 failed (S12 level-3 cadence x2, R90 x3,
+  AD10 speed under load). Same failures on plain origin/main. To check: date-dependence of S12 / R90.
+- 03:55 PKT wave 2 started in parallel: lg-{c1,r1,b3,b45} (C1 crawler data, R1 monthly summary, B3 competitor links, B45 mentions +
+  community + directories). Nine agents running.
+- ~04:40 PKT all nine agents stopped: 5-hour usage limit (reset 08:00). Session idle until 09:47 (check-ins queued while limited).
+- 09:47 PKT state: C1 done (3 commits), B45 done (3 commits); A1 1 commit + WIP, R1 1 commit + WIP, B3 engine committed + app WIP;
+  A2, A3, B1, E1 uncommitted WIP. Seven agents resumed with a 45-minute time box. Reviewer started on C1 + B45.
+- ~10:20 PKT merged into launch branch: C1, B45, B1, E1 (rebuild after each: exit 0, no drift). REVIEW_C1_B45.md: 0 High,
+  6 Medium, 9 Low -> fixers on lg/c1 and lg/b45 (re-merge after). Migration clash (C1 0030 vs A1 0030): regenerate at merge.
+- ~10:20 PKT merged: A3, B3 (scenario assertion combined with B45), B45 fixes, A1 (migration regenerated as 0031 after C1's 0030;
+  billing.ts imports from A1 + A3 both kept), A2 (API.md + index.ts combined). Live checks in LIVE_CHECKS.md ($0.027).
+  Reviews running: REVIEW_ENGINE.md (E1, B3, B1), REVIEW_APP.md (A1, A2, A3). Still building: R1; fixing: C1 review findings.
