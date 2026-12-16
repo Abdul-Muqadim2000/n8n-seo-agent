@@ -1210,6 +1210,8 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
     // P1: is the website ready for a written page (the author profile and the business facts), and what is missing
     readiness,
     siteTasks: siteTasks ?? [],
+    // RP fix-app3 (REVIEW_VERIFY L-4): Coming up reads the rank states only for a website that is on (rankHoldRowsFor answers only then)
+    rankProtectOn: !!rankProtect,
   };
   // G12 / G29: the rows the ladder detail marks its charts and states its lineage from (already read for the pipeline)
   return { data, ladders: build, rows: { logs, queries, audits: x.technical.audits } };

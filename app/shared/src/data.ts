@@ -1531,6 +1531,9 @@ export interface PipelineData {
   readiness?: import('./readiness').ContentReadiness | null;
   /** site tasks (2026-10-28, app/docs/SITE_TASKS.md): the steps on the client's own website, to do, done or skipped (older servers: absent) */
   siteTasks?: import('./site-tasks').SiteTask[];
+  /** RP fix-app3 (REVIEW_VERIFY L-4): rank protection is on for this website (the switch row the Pipeline already read). Coming up reads the
+   *  rank states (a refresh Look after planned) only when true; absent from an older server (then it reads them as before) */
+  rankProtectOn?: boolean;
 }
 
 /** What the autopilot does for the website this cycle (keyword-first, plan §5.5). */

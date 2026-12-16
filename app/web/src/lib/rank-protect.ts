@@ -29,7 +29,7 @@ export interface LookAfterEntry {
   /** a refresh Look after planned and has not started: it starts at `dueAt` unless someone skips it */
   planned?: { id: string; dueAt: string; keyword: string; url: string } | null;
   /** the last planned refresh of this fall that did not run, and why */
-  last?: { status: 'skipped' | 'dropped' | 'not_started'; reason: string; at: string } | null;
+  last?: { status: 'skipped' | 'dropped' | 'not_started' | 'cancelled'; reason: string; at: string } | null;
 }
 
 /** POST .../rank/decision */
@@ -67,7 +67,7 @@ export const RANK_CHIPS: Record<string, RankChip> = {
   parked: { label: 'Resting', tone: 'neutral', hint: 'You chose to stop working on this search. We do not ask about it or write for it.' },
 };
 
-const BACK_UP: RankChip = { label: 'Back up', tone: 'good', hint: 'After the refresh the search came back to where it ranked.' };
+const BACK_UP: RankChip = { label: 'Back up', tone: 'good', hint: 'After the refresh it is back within the range it held, so it is no longer counted as a fall.' };
 const NOT_BACK: RankChip = { label: 'Not back yet', tone: 'warning', hint: 'After the refresh the search has not come back yet.' };
 const REFRESH_FAILED: RankChip = { label: 'The refresh did not finish', tone: 'warning', hint: 'The refresh run stopped before a new version was written, so your page did not change. You can choose again.' };
 const REFRESH_PLANNED: RankChip = { label: 'Refresh planned', tone: 'accent', hint: 'Look after plans to refresh this page. It shows the date here first, and you can skip it until then.' };
@@ -75,14 +75,27 @@ const REFRESH_STARTED: RankChip = { label: 'Refresh started, not live yet', tone
 /** how long a judged refresh keeps its "Back up" / "Not back yet" chip */
 const OUTCOME_SHOWN_DAYS = 56;
 
+/**
+ * RP fix-app3 (REVIEW_SEO L3): what "Back up" means for this search, from its own figures. The engine's `back_up` says the search is no longer
+ * a fall (back within the range it held), not that it is back at its old place: we say "back where it ranked before" only when our latest
+ * check is at or above that place, and otherwise give both figures.
+ */
+export function backUpHint(v: Partial<Pick<RankStateView, 'baseline' | 'sitePosition'>>): string {
+  const b = v.baseline != null && v.baseline > 0 ? Math.round(v.baseline) : null;
+  const now = v.sitePosition != null && v.sitePosition > 0 ? Math.round(v.sitePosition) : null;
+  if (b && now && now <= b) return `After the refresh it is back where it ranked before: #${now} in our latest check, about #${b} before.`;
+  if (b && now) return `After the refresh it is back within the range it held, so it is no longer counted as a fall: #${now} in our latest check, about #${b} before.`;
+  return BACK_UP.hint;
+}
+
 /** The chip of a search; unknown states read as Holding (never an internal name). */
-export function rankChipOf(v: Pick<RankStateView, 'state' | 'outcome' | 'outcomeAt' | 'decision'> & Partial<Pick<RankStateView, 'refreshFailed' | 'planned'>>, now = Date.now()): RankChip {
+export function rankChipOf(v: Pick<RankStateView, 'state' | 'outcome' | 'outcomeAt' | 'decision'> & Partial<Pick<RankStateView, 'refreshFailed' | 'planned' | 'baseline' | 'sitePosition'>>, now = Date.now()): RankChip {
   const state = String(v.state || '').toLowerCase();
   const outcome = String(v.outcome || '').toLowerCase();
   const judged = Date.parse(String(v.outcomeAt || ''));
   const recent = Number.isFinite(judged) && judged <= now && now - judged < OUTCOME_SHOWN_DAYS * 864e5;
   if (state !== 'recovering' && recent) {
-    if (outcome === 'back_up' && (state === 'holding' || state === 'climbing' || state === 'won')) return BACK_UP;
+    if (outcome === 'back_up' && (state === 'holding' || state === 'climbing' || state === 'won')) return { ...BACK_UP, hint: backUpHint(v) };
     if (outcome === 'not_back' && (state === 'slipping' || state === 'lost')) return NOT_BACK;
   }
   const fell = state === 'slipping' || state === 'lost';
@@ -101,7 +114,9 @@ export const WAITING_CHIP: RankChip = { label: 'Waiting for your choice', tone: 
  * What the card promises about the page (SEO review M9): without Look after, nothing is rewritten until the client chooses; on a ladder with
  * Look after on, say what Look after may do instead (a planned refresh shown 2 days ahead, which can be skipped).
  */
-export function cardPromiseText(lookAfterOn: boolean): string {
+export function cardPromiseText(lookAfterOn: boolean, googleThin = false): string {
+  // RP fix-app3 (REVIEW_SEO M8): Look after never acts on a search Google shows too rarely; the card does not pretend it might
+  if (lookAfterOn && googleThin) return 'Look after is on for this ladder, but Google shows this search too rarely for it to refresh the page by itself. Nothing on your page is rewritten until you choose what to do.';
   return lookAfterOn
     ? 'Look after is on for this ladder: if the fall is large and lasting and other pages stay above yours, it may plan a refresh of this page. A planned refresh shows here 2 days before it starts, and you can skip it.'
     : 'Nothing on your page is rewritten until you choose what to do.';
@@ -170,7 +185,7 @@ export function rankChoiceText(choice: RankChoice, v: Pick<RankStateView, 'diagn
     case 'leave':
       return { label: 'Leave it for now', body: 'Nothing changes. We keep checking every week and ask again if it falls further.' };
     case 'refresh':
-      return { label: 'Refresh the page', body: 'We rewrite this page at its own address against the pages now above it, as its own run, now (it uses one of your writing slots). We keep a copy of the page as it is now first, and you can download it.' };
+      return { label: 'Refresh the page', body: REFRESH_BODY };
     case 'replan':
       return d === 'D4'
         ? { label: 'Plan it again', body: `Decide which of your pages carries this search${v.holderUrl ? `, ${pathOf(v.holderUrl)} or the planned page` : ''}. Nothing changes until the new plan is saved.` }
@@ -186,6 +201,16 @@ export function rankChoiceText(choice: RankChoice, v: Pick<RankStateView, 'diagn
         ? { label: 'Remind me after the update', body: 'We ask again once Google\'s update has ended, or on a date you choose.' }
         : { label: 'Remind me on a date', body: 'We ask again on the date you choose, within the next 2 months.' };
   }
+}
+
+/** RP fix-app3 (REVIEW_SEO M5): a refresh is a full rewrite of the page; say so plainly, and that a copy is kept and can be downloaded */
+const REFRESH_BODY =
+  'We rewrite the whole page at its own address against the pages now above it, as its own run, now (it uses one of your writing slots). Every true fact on the page is kept; the wording, headings and sections can change. We keep a copy of the page as it is now first, and you can download it here.';
+
+/** When a refresh is our suggestion: one plain line on the card that it rewrites the page and that the copy can be downloaded ('' otherwise). */
+export function refreshSuggestedText(v: Pick<RankStateView, 'suggested' | 'choices'>): string {
+  if (v.suggested !== 'refresh' || !(v.choices ?? []).includes('refresh')) return '';
+  return 'Our suggestion is a refresh. A refresh rewrites the whole page, not one part of it. Before it starts we keep a copy of the page as it is now, and you can download that copy here.';
 }
 
 /** The choices in the order the card shows them: the suggested one first (only when we are sure), then the engine's order. */
@@ -280,7 +305,7 @@ export function lookAfterWhyText(why: string): string {
     case 'not_competitor':
       return 'We only refresh by ourselves when other pages moved above yours. That is not what our checks show for this fall, so we ask you.';
     case 'thin':
-      return 'Google shows this search too rarely to confirm the fall, so we ask you instead of refreshing.';
+      return 'Google shows this search too rarely for us to refresh the page by ourselves, so we ask you instead.';
     case 'held':
       return 'We are still checking this fall before anything is done.';
     case 'no_page':
@@ -302,7 +327,7 @@ export function lookAfterWhyText(why: string): string {
     case 'cause_not_sure':
       return 'We only refresh by ourselves when our checks show other pages moved above yours. That is not clear for this fall, so we ask you.';
     case 'google_thin':
-      return 'Google shows this search too rarely to confirm the fall, so we ask you instead of refreshing.';
+      return 'Google shows this search too rarely for us to refresh the page by ourselves, so we ask you instead.';
     case 'not_large':
       return 'The fall is not large or long enough for a refresh by ourselves: the page must be out of the top 20 for 4 weeks, or no longer found.';
     case 'update':
@@ -324,6 +349,8 @@ export function lookAfterWhyText(why: string): string {
 export function lookAfterLastText(last: LookAfterEntry['last'], fmt: (iso: string) => string = (s) => s.slice(0, 10)): string {
   if (!last) return '';
   const when = last.at && Number.isFinite(Date.parse(last.at)) ? ` on ${fmt(last.at)}` : '';
+  if (last.status === 'cancelled')
+    return `The planned refresh was cancelled${when} because ${last.reason === 'rank_protect_off' ? 'rank protection was switched off' : last.reason === 'look_after_paused' ? 'Look after paused' : last.reason === 'look_after_cap' ? 'Look after was set to 0 refreshes a month' : 'Look after was switched off'}. Nothing on your page changed.`;
   if (last.status === 'skipped') return last.reason === 'client_decided' ? `The planned refresh was set aside${when} because a choice was made on the fall.` : `The planned refresh was skipped${when}.`;
   if (last.status === 'not_started') {
     if (last.reason === 'credits') return `The planned refresh did not start${when}: your company did not have enough credits. Nothing was charged.`;
@@ -332,6 +359,15 @@ export function lookAfterLastText(last: LookAfterEntry['last'], fmt: (iso: strin
   }
   const why = lookAfterWhyText(last.reason);
   return `The planned refresh was not started${when}.${why ? ` ${why}` : ''}`;
+}
+
+/**
+ * RP fix-app3 (REVIEW_SEO M8): Look after acts only on a main keyword Google shows often enough in its market to judge a fall from its own
+ * figures. For a ladder whose main keyword Google shows too rarely the panel says so instead of what Look after would do ('' otherwise).
+ */
+export function lookAfterThinText(head: Pick<RankStateView, 'keyword'> & Partial<Pick<RankStateView, 'googleThin'>> | null | undefined): string {
+  if (!head || !head.googleThin) return '';
+  return `Google shows "${head.keyword}" to too few people in your market for Look after to act on it by itself. Look after does not refresh this page on its own: if it falls, we ask you what to do.`;
 }
 
 /** "Look after plans to refresh /path on 18 Dec." */
@@ -437,6 +473,26 @@ export function fallTitleOf(v: Pick<RankStateView, 'keyword' | 'baseline' | 'sit
   return b ? `"${v.keyword}" fell from about #${b} to about #${now}` : `"${v.keyword}" fell to about #${now}`;
 }
 
+/**
+ * The hold sentence "How we know" shows for a search (REVIEW_VERIFY M-2): a slipping or lost search is a confirmed fall with its choices, so a
+ * reason that says the fall is not confirmed, or not a fall (the engine can keep `thin` on a fallen row), is never shown on it; the reasons
+ * that still hold for a fall (an update, a refresh that waits, the reminder, another page of yours) are. Any other state: holdReasonText.
+ */
+export function holdLineOf(v: Pick<RankStateView, 'state' | 'holdReason'>): string {
+  const state = String(v.state || '').toLowerCase();
+  if (state !== 'slipping' && state !== 'lost') return holdReasonText(v.holdReason);
+  switch (String(v.holdReason || '')) {
+    case 'update':
+      return 'A Google update is rolling out. We wait for it to end before anything is done to the page.';
+    case 'refresh_waiting':
+    case 'leave_reminder':
+    case 'displaced':
+      return holdReasonText(v.holdReason);
+    default:
+      return '';
+  }
+}
+
 /** Why a search has no card this week, or what its line means (the engine's hold reason), in words; '' for none. */
 export function holdReasonText(reason: string): string {
   switch (String(reason || '')) {
@@ -537,7 +593,7 @@ export function rankEventText(e: unknown): string {
     case 'decision':
       return `${x.by === 'look_after' ? 'Look after' : 'You'} chose: ${CHOICE_SHORT[String(x.choice)] ?? 'a choice'}.`;
     case 'outcome':
-      return x.outcome === 'back_up' ? 'Back up after the refresh.' : x.outcome === 'not_back' ? 'Not back after the refresh.' : x.outcome === 'cant_tell' ? 'After the refresh we cannot tell yet whether it came back.' : '';
+      return x.outcome === 'back_up' ? 'Back within the range it held after the refresh.' : x.outcome === 'not_back' ? 'Not back after the refresh.' : x.outcome === 'cant_tell' ? 'After the refresh we cannot tell yet whether it came back.' : '';
     case 'reopened':
       return 'It fell further, so we ask again.';
     case 'leave_reminder':
