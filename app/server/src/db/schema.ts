@@ -1204,6 +1204,8 @@ export const logSources = pgTable('log_sources', {
   cfLastOkAt: ts('cf_last_ok_at'),
   cfPulledThrough: ts('cf_pulled_through'),
   cfLastRows: integer('cf_last_rows'),
+  /** C1-5: pulls in a row Cloudflare refused for the token itself; at 2 the daily pull stops until the token is replaced */
+  cfAuthFailures: integer('cf_auth_failures').notNull().default(0),
   cfError: text('cf_error').notNull().default(''),
   /** what the zone's plan does not give us, in plain words (JSON array of strings) */
   cfMissing: jsonb('cf_missing').$type<string[]>(),

@@ -125,13 +125,40 @@ export interface IngestInput {
   domain: string;
   path: string;
   dns?: Dns;
+  /** C1-1: where the lines come from ('upload', 'push', 'cloudflare'); lines of any other source skip hours a Cloudflare pull already filled */
+  source?: string;
   /** progress callback every 50,000 lines (the worker writes it to the row so the page can show it) */
   onProgress?: (s: IngestStats) => Promise<void> | void;
+}
+
+/**
+ * C1-1: an hour is counted from one source only. The Cloudflare pull leaves out hours another source already filled
+ * (cloudflare.ts `hoursFromOtherSources`); this is the other direction: a push or an upload that arrives for an hour a pull already
+ * filled drops its crawler lines of that hour (counted as duplicates). One query per hour seen, only for sites that were ever pulled.
+ */
+export function cloudflareHourCheck(siteId: string, source: string | undefined): ((at: Date) => Promise<boolean>) | null {
+  if (!source || source === 'cloudflare') return null;
+  let pulled: Promise<boolean> | null = null;
+  const memo = new Map<number, Promise<boolean>>();
+  return async (at: Date) => {
+    pulled ??= sqlClient<{ x: boolean }[]>`select exists(select 1 from log_ingests where site_id = ${siteId} and source = 'cloudflare') as x`.then((r) => !!r[0]?.x);
+    if (!(await pulled)) return false;
+    const h = Math.floor(at.getTime() / 3_600_000) * 3_600_000;
+    let m = memo.get(h);
+    if (!m) {
+      m = sqlClient<{ x: boolean }[]>`
+        select exists(select 1 from crawler_hits c join log_ingests i on i.id = c.ingest_id
+          where c.site_id = ${siteId} and c.at >= ${new Date(h).toISOString()} and c.at < ${new Date(h + 3_600_000).toISOString()} and i.source = 'cloudflare') as x`.then((r) => !!r[0]?.x);
+      memo.set(h, m);
+    }
+    return m;
+  };
 }
 
 export async function processIngestFile(input: IngestInput): Promise<{ stats: IngestStats; format: LogFormat; truncated: false | 'lines' | 'bytes' }> {
   await loadRanges();
   const stats = emptyStats();
+  const pulledHour = cloudflareHourCheck(input.siteId, input.source);
   const verifier = new Verifier(input.dns);
   let stream: Readable = createReadStream(input.path);
   const source: Readable = stream;
@@ -178,6 +205,10 @@ export async function processIngestFile(input: IngestInput): Promise<{ stats: In
     const bot = classifyUserAgent(rec.ua);
     if (!bot) {
       stats.people++;
+      return;
+    }
+    if (pulledHour && (await pulledHour(rec.at))) {
+      stats.duplicates++;
       return;
     }
     stats.bots++;

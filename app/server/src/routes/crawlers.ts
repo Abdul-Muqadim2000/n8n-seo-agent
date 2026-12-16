@@ -105,12 +105,13 @@ export async function crawlerRoutes(app: FastifyInstance) {
     return r;
   });
 
-  app.post(`${base}/cloudflare/pull`, { config: { rateLimit: { max: 12, timeWindow: '1 hour' } } }, async (req) => {
+  app.post(`${base}/cloudflare/pull`, { config: { rateLimit: { max: 12, timeWindow: '1 hour' } } }, async (req, reply) => {
     const p = req.params as P;
     const a = await siteAccess(req, p.orgId, p.siteId, 'member');
     requireVerified(a.site);
+    // C1-6: the pull runs in the background; the page shows "Pulling" from the setup and polls until it is done
     const result = await pullNow(a.site.id);
-    return { result, setup: await cloudflareSetup(a.site.id) };
+    return reply.status(202).send({ result, setup: await cloudflareSetup(a.site.id) });
   });
 
   app.delete(`${base}/cloudflare`, async (req) => {

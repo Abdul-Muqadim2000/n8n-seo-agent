@@ -136,15 +136,15 @@ export async function drain(): Promise<number> {
   return done;
 }
 
-async function claim(): Promise<{ id: string; siteId: string; spoolPath: string } | null> {
-  const rows = await sqlClient<{ id: string; site_id: string; spool_path: string }[]>`
+async function claim(): Promise<{ id: string; siteId: string; spoolPath: string; source: string } | null> {
+  const rows = await sqlClient<{ id: string; site_id: string; spool_path: string; source: string }[]>`
     update log_ingests set status = 'processing', started_at = now()
     where id = (select id from log_ingests where status = 'queued' and host = ${HOST} order by created_at for update skip locked limit 1)
-    returning id, site_id, spool_path`;
-  return rows[0] ? { id: rows[0].id, siteId: rows[0].site_id, spoolPath: rows[0].spool_path } : null;
+    returning id, site_id, spool_path, source`;
+  return rows[0] ? { id: rows[0].id, siteId: rows[0].site_id, spoolPath: rows[0].spool_path, source: rows[0].source } : null;
 }
 
-async function runJob(job: { id: string; siteId: string; spoolPath: string }): Promise<void> {
+async function runJob(job: { id: string; siteId: string; spoolPath: string; source?: string }): Promise<void> {
   const t0 = Date.now();
   try {
     const site = await sqlClient<{ domain: string }[]>`select domain from sites where id = ${job.siteId}`;
@@ -154,6 +154,7 @@ async function runJob(job: { id: string; siteId: string; spoolPath: string }): P
       siteId: job.siteId,
       domain: site[0].domain,
       path: job.spoolPath,
+      source: job.source,
       dns: dnsForJobs,
       onProgress: async (s: IngestStats) => {
         await sqlClient`update log_ingests set stats = ${JSON.stringify(s)}::jsonb where id = ${job.id}`;

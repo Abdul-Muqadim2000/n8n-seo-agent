@@ -1400,7 +1400,7 @@ export function useCrawlers(orgId: string, siteId: string, days: number) {
     placeholderData: keepPreviousData,
     retry: noRetryOn4xx,
     staleTime: 60_000,
-    refetchInterval: (q) => (q.state.data?.ingests.some((i) => i.status === 'queued' || i.status === 'processing') ? 5000 : false),
+    refetchInterval: (q) => (q.state.data?.ingests.some((i) => i.status === 'queued' || i.status === 'processing') || q.state.data?.setup.cloudflare?.pulling ? 5000 : false),
   });
 }
 
@@ -1487,7 +1487,8 @@ export function useConnectCloudflare(orgId: string, siteId: string) {
 export function usePullCloudflare(orgId: string, siteId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api<{ result: { ok: boolean; requests: number; error: string }; setup: CloudflareSetup }>(`/api/orgs/${orgId}/sites/${siteId}/crawlers/cloudflare/pull`, { method: 'POST' }),
+    // C1-6: the server starts the pull in the background and answers at once (older servers answered with the finished pull)
+    mutationFn: () => api<{ result: { started?: boolean; ok?: boolean; requests?: number; error?: string }; setup: CloudflareSetup }>(`/api/orgs/${orgId}/sites/${siteId}/crawlers/cloudflare/pull`, { method: 'POST' }),
     onSettled: () => qc.invalidateQueries({ queryKey: crawlersKey(siteId) }),
   });
 }

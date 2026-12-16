@@ -64,6 +64,18 @@ describe('the server-side snippets', () => {
     expect(WORDPRESS_SNIPPET).toContain("add_action('shutdown'");
   });
 
+  it('C1-2: no snippet lets a visitor choose the address that gets proved', () => {
+    // WordPress: REMOTE_ADDR is the address; CF-Connecting-IP rides in its own field (the server checks it came through Cloudflare)
+    expect(WORDPRESS_SNIPPET).toContain("'client_ip' => isset($_SERVER['REMOTE_ADDR'])");
+    expect(WORDPRESS_SNIPPET).toContain("'cf_connecting_ip' => isset($_SERVER['HTTP_CF_CONNECTING_IP'])");
+    expect(WORDPRESS_SNIPPET).not.toMatch(/\$forwarded/);
+    // Next.js: an address only on Vercel, where the platform sets it; never the visitor's own X-Forwarded-For
+    expect(NEXTJS_SNIPPET).toContain('process.env.VERCEL');
+    expect(NEXTJS_SNIPPET).toContain('x-vercel-forwarded-for');
+    expect(NEXTJS_SNIPPET).not.toContain('x-forwarded-for');
+    expect(NEXTJS_SNIPPET).toMatch(/if \(ON_VERCEL === false\) return '';/);
+  });
+
   it('are filled with the site values in the guides', () => {
     const g = guideById('crawler-logs-worker')!;
     const code = g.steps.flatMap((s) => s.copy ?? []).find((c) => c.label === 'Worker code')!.value;

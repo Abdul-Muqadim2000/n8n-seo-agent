@@ -3130,7 +3130,7 @@ export const GUIDES = [
     ],
     done: 'The Crawlers page shows "Last push" and the crawler counts grow.',
     trouble: [
-      { q: 'Every request shows as "unchecked"', a: 'Your host does not set `x-real-ip`. On Vercel it does; elsewhere, set it in the proxy in front of Next.js (for example Nginx `proxy_set_header X-Real-IP $remote_addr`).' },
+      { q: 'Every request shows as "unchecked"', a: 'Outside Vercel the code sends no visitor address, because on other hosts a visitor can fake the headers that carry it. Requests are still counted; to have each crawler proved, upload your server or proxy log, use a log drain, or put the site behind Cloudflare and use the Worker or the read-only token.' },
       { q: 'Nothing arrives', a: 'Check the variable is set for Production and that the key is the current one.' },
     ],
     related: ['crawler-logs-drain', 'crawler-logs-upload', 'ai-crawler-access'],

@@ -366,6 +366,12 @@ export interface CloudflareSetup {
   error: string;
   /** what this zone's plan does not give us, in plain words (an empty list when everything is there) */
   missing: string[];
+  /** C1-5: Cloudflare refused the token twice in a row: daily pulls are stopped until it is replaced (absent on older servers) */
+  broken?: boolean;
+  /** C1-6: a pull is running now (absent on older servers) */
+  pulling?: boolean;
+  /** C1-1: pushes (Worker, Logpush, a snippet) arrived in the last 7 days: hours they cover are skipped in the pull (absent on older servers) */
+  overlap?: boolean;
 }
 
 export interface CrawlerSetup {
@@ -520,7 +526,9 @@ export const cloudflareConnectSchema = z.object({
 export type CloudflareConnectInput = z.infer<typeof cloudflareConnectSchema>;
 
 /** The answer to a connect attempt: connected, or the zones to choose from when the token sees several for this website. */
-export type CloudflareConnectResult = { connected: true; setup: CloudflareSetup } | { connected: false; zones: { id: string; name: string; plan: string }[] };
+export type CloudflareConnectResult =
+  | { connected: true; setup: CloudflareSetup; /** C1-1: a plain note, e.g. that hours a push already covers are skipped */ warning?: string }
+  | { connected: false; zones: { id: string; name: string; plan: string }[] };
 
 /** "https://www.x.com/a/" and "/a" are one page of x.com: the host (bare or www of the site, or none) and the path key. */
 export function sitePathOf(url: string, domain: string): string | null {

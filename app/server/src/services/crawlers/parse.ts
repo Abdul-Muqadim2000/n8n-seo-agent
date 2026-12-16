@@ -97,6 +97,18 @@ export function clientAddress(remote: string | null | undefined, forwarded?: str
   return { ip: r, proxied: !!r };
 }
 
+/**
+ * C1-2: the address of a JSON line. `cf_connecting_ip` (the WordPress snippet sends Cloudflare's `CF-Connecting-IP` header in it) is
+ * believed only when the address that connected is in Cloudflare's published ranges: only then did Cloudflare set it. Anything else
+ * goes through `clientAddress`, where a forwarded list counts only behind a Cloudflare or private address.
+ */
+export function edgeClientAddress(remote: string | null | undefined, cfConnecting: string | null | undefined, forwarded?: string | null): { ip: string | null; proxied: boolean } {
+  const r = normalizeIp(remote);
+  const cf = normalizeIp(cfConnecting);
+  if (r && cf && isCloudflareIp(r) && !isCloudflareIp(cf) && !isPrivateIp(cf)) return { ip: cf, proxied: false };
+  return clientAddress(remote, forwarded);
+}
+
 function requestLine(req: string): { method: string; target: string } | null {
   const m = /^([A-Z]{3,10})\s+(\S+)(?:\s+HTTP\/[\d.]+)?$/.exec(req.trim());
   if (!m) return null;
@@ -259,6 +271,7 @@ export function parseJsonObject(o: Obj): LineResult {
   const status = asNum(pick(o, ['EdgeResponseStatus', 'proxy.statusCode', 'status', 'status_code', 'statusCode', 'sc-status', 'OriginResponseStatus']));
   const remote = asStr(pick(o, ['ClientIP', 'proxy.clientIp', 'client_ip', 'clientIp', 'remote_addr', 'cliIP', 'ip', 'client.ip', 'c-ip', 'clientip']));
   const fwd = asStr(pick(o, ['http_x_forwarded_for', 'x_forwarded_for', 'xForwardedFor']));
+  const cfConnecting = asStr(pick(o, ['cf_connecting_ip', 'http_cf_connecting_ip']));
   const msDirect = asNum(pick(o, ['OriginResponseDurationMs', 'response_time_ms', 'duration_ms', 'time_elapsed_ms', 'time_taken_ms', 'turnAroundTimeMSec', 'EdgeTimeToFirstByteMs', 'latency_ms']));
   const secs = asNum(pick(o, ['request_time', 'response_time']));
   const micros = asNum(pick(o, ['time_elapsed', 'duration_us']));
@@ -268,7 +281,7 @@ export function parseJsonObject(o: Obj): LineResult {
   const verifiedCat = asStr(pick(o, ['VerifiedBotCategory', 'verifiedBotCategory', 'verified_bot_category']));
   return finish({
     at,
-    ...clientAddress(remote, fwd),
+    ...edgeClientAddress(remote, cfConnecting, fwd),
     method: asStr(pick(o, ['ClientRequestMethod', 'proxy.method', 'method', 'request_method', 'reqMethod', 'cs-method'])) ?? rl?.method ?? 'GET',
     host: asStr(pick(o, ['ClientRequestHost', 'proxy.host', 'host', 'reqHost', 'http_host', 'hostname'])),
     target,

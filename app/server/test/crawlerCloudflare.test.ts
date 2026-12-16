@@ -12,10 +12,18 @@ import {
   planQuery,
   readWindow,
   setCloudflareFetch,
+  setCloudflarePacing,
+  QueryPacer,
+  listZones,
+  zoneNameCandidates,
+  dropCoveredHours,
+  AUTH_FAILURES_TO_STOP,
+  RECONNECT_MESSAGE,
+  pushedRecently,
   settingsQuery,
   zonesForDomain,
 } from '../src/services/crawlers/cloudflare';
-import { lineParser, type LogRecord } from '../src/services/crawlers/parse';
+import { edgeClientAddress, lineParser, parseJsonLine, type LogRecord } from '../src/services/crawlers/parse';
 import { joinAiCitations } from '../src/services/crawlers/analytics';
 
 // C1 (launch gaps 2026-12-16): the Cloudflare pull's pure parts. Fixtures follow the answer shapes documented by Cloudflare (see each
@@ -215,6 +223,122 @@ describe('reading a window', () => {
     const limits = { enabled: true, fields: [], maxDuration: 86400, notOlderThan: 2678400, maxPageSize: 5000, maxNumberOfFields: 30 };
     const r = await readWindow('t', ZONE, 0, 3_600_000, limits, planQuery(limits));
     expect(r.error?.kind).toBe('auth');
+  });
+});
+
+describe('C1 review fixes (REVIEW_C1_B45.md)', () => {
+  afterEach(() => {
+    setCloudflareFetch(undefined);
+    setCloudflarePacing(undefined);
+  });
+  const limits = { enabled: true, fields: [], maxDuration: 86400, notOlderThan: 2678400, maxPageSize: 5000, maxNumberOfFields: 30 };
+  const empty = () => new Response(JSON.stringify({ data: { viewer: { zones: [{ httpRequestsAdaptiveGroups: [] }] } } }), { status: 200 });
+
+  // C1-1
+  it('C1-1: the pull leaves out the hours another source already filled, and only those', () => {
+    const h = (hr: number) => ({ count: 3, dimensions: { datetimeHour: `2026-12-15T${String(hr).padStart(2, '0')}:00:00Z`, userAgent: 'GPTBot/1.2', clientRequestPath: '/', clientRequestHTTPHost: 'techand-example.com' } });
+    const groups = [h(1), h(2), h(2), h(3)];
+    const covered = new Set([Date.UTC(2026, 11, 15, 2)]);
+    const r = dropCoveredHours(groups, covered);
+    expect(r.kept.map((g) => g.dimensions.datetimeHour)).toEqual(['2026-12-15T01:00:00Z', '2026-12-15T03:00:00Z']);
+    expect(r.skippedHours).toBe(1);
+    expect(dropCoveredHours(groups, new Set()).kept).toHaveLength(4);
+    expect(pushedRecently(new Date(Date.now() - 2 * 86_400_000))).toBe(true);
+    expect(pushedRecently(new Date(Date.now() - 8 * 86_400_000))).toBe(false);
+    expect(pushedRecently(null)).toBe(false);
+    expect(cloudflareSetupOf({ cf_token: 'v1:x', cf_zone_id: ZONE, last_push_at: new Date() }).overlap).toBe(true);
+    expect(cloudflareSetupOf({ cf_token: 'v1:x', cf_zone_id: ZONE, last_push_at: null }).overlap).toBe(false);
+  });
+
+  // C1-2
+  it("C1-2: CF-Connecting-IP is believed only when the address that connected is Cloudflare's", () => {
+    // a visitor who sends the header straight to a site that is not behind Cloudflare
+    expect(edgeClientAddress('203.0.113.9', '66.249.66.1', null)).toEqual({ ip: '203.0.113.9', proxied: false });
+    // behind the site's own load balancer (private), the header is still not believed; the load balancer's forwarded entry is
+    expect(edgeClientAddress('10.0.0.5', '66.249.66.1', '66.249.66.1, 198.51.100.7')).toEqual({ ip: '198.51.100.7', proxied: false });
+    // really through Cloudflare
+    expect(edgeClientAddress('172.70.1.5', '66.249.66.1', null)).toEqual({ ip: '66.249.66.1', proxied: false });
+    const forged = parseJsonLine(JSON.stringify({ timestamp: '2026-12-15T10:00:00Z', client_ip: '203.0.113.9', cf_connecting_ip: '66.249.66.1', host: 'techand-example.com', path: '/', status: 200, user_agent: 'Googlebot/2.1' }));
+    expect(forged.kind === 'record' && forged.rec.ip).toBe('203.0.113.9');
+    const real = parseJsonLine(JSON.stringify({ timestamp: '2026-12-15T10:00:00Z', client_ip: '172.70.1.5', cf_connecting_ip: '66.249.66.1', host: 'techand-example.com', path: '/', status: 200, user_agent: 'Googlebot/2.1' }));
+    expect(real.kind === 'record' && real.rec.ip).toBe('66.249.66.1');
+  });
+
+  // C1-4
+  it('C1-4: the zone is looked up by name, so a token with hundreds of zones still finds it', async () => {
+    expect(zoneNameCandidates('www.shop.techand-example.com')).toEqual(['shop.techand-example.com', 'techand-example.com']);
+    expect(zoneNameCandidates('techand-example.com')).toEqual(['techand-example.com']);
+    const asked: string[] = [];
+    setCloudflareFetch(async (url) => {
+      asked.push(url);
+      const name = new URLSearchParams(url.split('?')[1]).get('name');
+      const result = name === 'techand-example.com' ? [{ id: ZONE, name: 'techand-example.com', plan: { name: 'Free Website' } }] : [];
+      return new Response(JSON.stringify({ success: true, result }), { status: 200 });
+    });
+    const z = await listZones('t'.repeat(40), 'shop.techand-example.com');
+    expect(z).toEqual([{ id: ZONE, name: 'techand-example.com', plan: 'Free Website' }]);
+    expect(asked.every((u) => /\/zones\?name=/.test(u))).toBe(true);
+    expect(zonesForDomain(z, 'shop.techand-example.com')).toHaveLength(1);
+  });
+
+  // C1-5
+  it('C1-5: an authentication error on the GraphQL path is a revoked token, not a missing permission', () => {
+    expect(classifyGqlError([{ message: 'Authentication error', extensions: { code: 'authn' } }]).kind).toBe('auth');
+    expect(classifyGqlError([{ message: 'Invalid API token' }]).kind).toBe('auth');
+    expect(classifyGqlError([{ message: 'not authorized for that zone' }]).kind).toBe('scope');
+    expect(classifyGqlError([{ message: 'does not have permission', extensions: { code: 'authz' } }]).kind).toBe('scope');
+  });
+
+  it('C1-5: after two refusals of the token in a row the setup says "connect again" and nothing else', () => {
+    const base = { cf_token: 'v1:x', cf_zone_id: ZONE, cf_error: 'Cloudflare did not accept the token' };
+    expect(AUTH_FAILURES_TO_STOP).toBe(2);
+    expect(cloudflareSetupOf({ ...base, cf_auth_failures: 1 })).toMatchObject({ broken: false, error: base.cf_error });
+    expect(cloudflareSetupOf({ ...base, cf_auth_failures: 2 })).toMatchObject({ broken: true, error: RECONNECT_MESSAGE });
+    expect(RECONNECT_MESSAGE).not.toMatch(/[\u2014\u2013\u201c\u201d]/);
+  });
+
+  // C1-6
+  it('C1-6: the pacer keeps a token under its query window', async () => {
+    let now = 0;
+    const waits: number[] = [];
+    const p = new QueryPacer(3, 1000, () => now, async (ms) => {
+      waits.push(ms);
+      now += ms;
+    });
+    for (let i = 0; i < 3; i++) await p.take('k');
+    expect(waits).toEqual([]);
+    now = 400;
+    await p.take('k');
+    expect(waits).toEqual([600]);
+    expect(p.used('k')).toBe(1);
+    await p.take('other');
+    expect(waits).toHaveLength(1);
+  });
+
+  it('C1-6: a "slow down" answer is retried after a wait; a spent query budget stops cleanly and says more is to come', async () => {
+    const slept: number[] = [];
+    setCloudflarePacing(new QueryPacer(1000, 300_000), async (ms) => void slept.push(ms));
+    let calls = 0;
+    setCloudflareFetch(async () => (++calls === 1 ? new Response('{}', { status: 429 }) : empty()));
+    const start = Date.UTC(2026, 11, 10, 0);
+    const a = await readWindow('t', ZONE, start, start + 86_400_000, limits, planQuery(limits));
+    expect(a.error).toBeNull();
+    expect(slept).toEqual([20_000]);
+    expect(a.through).toBe(start + 86_400_000);
+
+    setCloudflareFetch(async () => empty());
+    const b = await readWindow('t', ZONE, start, start + 5 * 86_400_000, limits, planQuery(limits), 2);
+    expect(b).toMatchObject({ error: null, more: true, queries: 2, through: start + 2 * 86_400_000 });
+
+    setCloudflareFetch(async () => new Response('{}', { status: 429 }));
+    const c = await readWindow('t', ZONE, start, start + 86_400_000, limits, planQuery(limits));
+    expect(c.error?.kind).toBe('rate');
+    expect(c.through).toBe(start);
+  });
+
+  it('C1-6: the setup says a pull is running', () => {
+    expect(cloudflareSetupOf({ cf_token: 'v1:x', cf_zone_id: ZONE }, true).pulling).toBe(true);
+    expect(cloudflareSetupOf(null, true).pulling).toBe(false);
   });
 });
 

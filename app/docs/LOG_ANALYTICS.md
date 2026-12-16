@@ -156,7 +156,7 @@ API: `app/API.md` → "Crawlers". Read API: `GET /api/v1/websites/:websiteId/cra
 **Cloudflare pull** (`services/crawlers/cloudflare.ts`, migration `0030_c1_cloudflare_crawlers`: `log_sources.cf_*`). An admin pastes a
 Cloudflare API token with **Zone > Analytics > Read** and **Zone > Zone > Read** on the site's zone
 (https://developers.cloudflare.com/fundamentals/api/reference/permissions/). `POST …/crawlers/cloudflare` lists the zones the token sees
-(`GET /zones`), keeps the zone named like the domain or a parent of it, reads the dataset's limits from the GraphQL Settings node and only
+(`GET /zones?name=` for the domain and each parent, so a token that sees hundreds of zones still finds it; C1-4), keeps the zone named like the domain or a parent of it, reads the dataset's limits from the GraphQL Settings node and only
 then stores the token, sealed with `MAILBOX_KEY` (`lib/secretBox.ts`, like mailbox passwords and CMS secrets). The first pull reads 7
 days back; then the server pulls every connected, verified site once a day (an hourly sweep, claimed in the database). Each pull reads
 `httpRequestsAdaptiveGroups` from where the last one stopped to the last whole hour at least 15 minutes old, grouped by `datetimeHour`,
@@ -183,13 +183,28 @@ Cloudflare facts relied on (read 2026-12-16):
 - A chunk that fills a whole page is split in two down to one hour; a one-hour chunk that is still full is noted ("the smallest groups of
   those hours are left out"). At most 1,000,000 requests a pull.
 
+Review fixes of 2026-12-16 (`docs/launch-gaps-2026-12-16/REVIEW_C1_B45.md`):
+- **C1-1, one source per hour (never counted twice).** A pull leaves out every hour that already holds crawler rows from another source
+  (a push from Logpush / the Worker / a snippet, or an upload); a push or upload that arrives for an hour a pull already filled drops its
+  crawler lines of that hour as duplicates (`ingest.ts` `cloudflareHourCheck`). Chosen over refusing the connection: nothing is counted
+  twice and nothing is lost when one source stops. When a push arrived in the last 7 days the panel says so (`setup.cloudflare.overlap`)
+  and connecting returns a plain `warning`.
+- **C1-5, a refused token.** An authentication error (HTTP 401 / 403, or a GraphQL "authentication" / invalid-token error) is `auth`, not
+  a missing permission. `log_sources.cf_auth_failures` counts them in a row; at 2 the daily sweep skips the site, the setup says
+  `broken: true` with one plain "Replace the token" message, and one log line is written. Connecting again resets the count.
+- **C1-6, pacing.** "Pull now" answers 202 at once and runs in the background (`setup.cloudflare.pulling`; the page polls). Every GraphQL
+  query takes a slot of its token's window (240 per 5 minutes, below Cloudflare's 300), a "slow down" answer is retried after 20 s and
+  60 s, a pull spends at most 120 queries and a longer backfill carries on at the next hourly sweep; the sweep pulls 2 sites at a time.
+
 **Server-side snippets** (`shared/src/crawler-snippets.ts`, guides `crawler-logs-worker`, `crawler-logs-nextjs`, `crawler-logs-wordpress`):
 a Cloudflare Worker (`ctx.waitUntil`, `CF-Connecting-IP`, `request.cf.verifiedBotCategory`; Workers Free = 100,000 requests a day, the
 route must be **fail open**, https://developers.cloudflare.com/workers/platform/limits/#daily-requests), Next.js middleware
 (`event.waitUntil`; it runs before the page answers, so it sends `status_unknown: true` and those requests are stored with status 0:
 counted, never as a success, redirect or error) and a WordPress must-use plugin (`shutdown`, `fastcgi_finish_request`,
-`wp_remote_post` with `blocking => false`; `REMOTE_ADDR` plus the forwarded address, which the parser only trusts behind a Cloudflare or
-private address). Each sends only user agents matching `KNOWN_BOT_UA_SOURCE`, one JSON line to the push endpoint with the site's key.
+`wp_remote_post` with `blocking => false`; `REMOTE_ADDR` is the address sent, `CF-Connecting-IP` goes in its own `cf_connecting_ip` field
+and is believed only when `REMOTE_ADDR` is in Cloudflare's published ranges (`parse.ts` `edgeClientAddress`), `X-Forwarded-For` only
+behind a Cloudflare or private address, rightmost non-proxy entry). The Next.js middleware sends an address only on Vercel
+(`x-vercel-forwarded-for` / `x-real-ip`, set by the platform); on any other host it sends none and the rows show as unchecked (C1-2). Each sends only user agents matching `KNOWN_BOT_UA_SOURCE`, one JSON line to the push endpoint with the site's key.
 Server side on purpose: AI crawlers do not run JavaScript (https://vercel.com/blog/the-rise-of-the-ai-crawler).
 
 **Cloudflare's own verified-bot label**: a line carrying `VerifiedBotCategory` (Logpush), `verifiedBotCategory` (the pull) or the Worker's
