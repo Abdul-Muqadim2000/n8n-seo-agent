@@ -26,6 +26,7 @@ import { Chips, DataGate, FilterChips, MetricSwitch, Kind, Panel, RelBadge, Sect
 import { countBy, diff, fmtMonthShort, lastTwo, plural, sortByDate, timeAxisFormat, urlPath } from './_components/format';
 import { ChartTitle, DashSkeleton, HeroChip, HeroEyebrow } from './_components/visuals';
 import { PitchPart } from './_components/links/pitch';
+import { CompetitorLinksSection } from './_components/links/competitor-links';
 
 // v4.10 (n8n/seo-agent/BACKLINKS_SPEC.md): DataForSEO is one source among several, Bing Webmaster Tools, the Search Console export you
 // upload, GA4 referrals, the Common Crawl web graph, Wikipedia, Hacker News, news and web search, and every important link is checked on
@@ -285,6 +286,8 @@ function Backlinks({ d, refetching }: { d: BacklinksData; refetching: boolean })
       {(d.latest?.internal?.pages.length ?? 0) > 0 && <LandingPanel pages={d.latest!.internal!.pages} />}
 
       <Opportunities d={d} />
+
+      {d.competitorLinks && <CompetitorLinksSection v={d.competitorLinks} />}
 
       <section>
         <SectionHeading

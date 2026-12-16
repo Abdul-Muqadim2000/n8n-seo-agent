@@ -15,6 +15,7 @@ import type { AiRankPlanData, AiRankSettings } from './ai-rank';
 import type { LinkState, LinkStatusCounts } from './link-status';
 import type { AnchorMix } from './anchor-mix';
 import type { ScorecardWeek } from './backlink-scorecard';
+import type { CompLinkAlert, CompetitorLinksView } from './competitor-links';
 import type { AiAnswerDetail, AiEngineRate, AiLatestExtras, AiSovPoint } from './ai-detail';
 import type { AiFilter, AiFilterDim } from './ai-trends';
 import type { FindingLive } from './technical-live';
@@ -1131,6 +1132,9 @@ export interface BacklinksData {
   refs: BacklinkRef[];
   /** R3-P4 (contract 12): the last 8 weekly scorecard rows, oldest first */
   scorecard?: ScorecardWeek[];
+  /** B3 (launch gaps 2026-12-16): the competitors' linking sites from DataForSEO's link index, with the latest check's new-link alerts
+   *  (undefined: the table could not be read; links [] and latest null: no check has read a competitor yet) */
+  competitorLinks?: CompetitorLinksView;
   /** R3-P4 (item 10): the site's exact-keyword limit (percent of linking sites, link settings) */
   anchorLimit?: number;
   /** v4.10: the uploads (latest per kind) */
@@ -1222,6 +1226,8 @@ export interface AlertsData {
   alerts: ConsoleAlert[];
   checkins: Checkin[];
   checkinDue: boolean;
+  /** B3 (launch gaps 2026-12-16): this week's new links of the competitors (DataForSEO's link index); null: none this week */
+  competitorLinks?: { checkedAt: string; alerts: CompLinkAlert[]; newCount: number } | null;
 }
 
 /** CR26 fix round (review M6): the switches the sidebar's "Off" marks read (GET .../data/switches -> { monitors }); indexWatch is absent
