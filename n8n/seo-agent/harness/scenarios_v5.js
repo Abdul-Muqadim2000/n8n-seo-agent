@@ -1616,7 +1616,7 @@ await guard('pipeline', async () => {
   const pml = await plan({ ladders: A(), queries: queryRows, trends: trendRows, pages: 3, settings: [siteSet({ opportunities: 'manual' })] });
   check('opportunities manual with a ladder: ladder pages only, suggestions on the picks', pml.picks.every(x => x.source === 'ladder') && pml.picks[0].suggestions.length > 0, pml.kws);
   // 10. no settings rows: same picks as the v4.7 plan (frozen copy in harness/legacy/)
-  const logRows12 = [{ json: { site_id: SITE, domain: D, keyword: 'wms uae', source: 'trend', page_type: 'Guide', existing_page_url: '', rung: 0, ladder_id: '', request_id: 'cad_old', started_at: '2026-09-15T10:00:00.000Z', status: 'written', published_url: '', published_at: '', week: '2026-09-15' } }];   // R1 (2026-10-13): a page that waits says `written`, which the frozen v4.7 copy counts too
+  const logRows12 = [{ json: { site_id: SITE, domain: D, keyword: 'wms uae', source: 'trend', page_type: 'Guide', existing_page_url: '', rung: 0, ladder_id: '', request_id: 'cad_old', started_at: daysAgo(35), status: 'written', published_url: '', published_at: '', week: daysAgo(35).slice(0, 10) } }];   // 2026-12-16: was a fixed 2026-09-15, 35 days old when written; the frozen v4.7 plan skips a keyword written in the last 90 days and the new plan never re-writes it, so from 2026-12-14 the two disagreed on the fixture's age, not on a rule.   // R1 (2026-10-13): a page that waits says `written`, which the frozen v4.7 copy counts too
   // R15 (2026-10-13): the ladder page's planned URL (`ladder_target_url`) is new in the spawn body and is checked on its own below, so the
   // P1 (2026-10-20): so are the stored business facts and call to action (with the empty `business` / `customers` sent before them), checked in KF3
   // H3 (2026-10-28): so are the client's stored answers and whether the page refreshed is ours (business_facts_kv, stored_fact_keys, existing_page_ours), checked in FIN9
@@ -16849,7 +16849,8 @@ await guard('S110 R111 a draft that failed its quality check is never "publish i
   check('R111: the same target IS advanced when its page passed', ats2.some(x => x.target_id === 'ait_x' && x.status === 'written'), JSON.stringify(ats2));
 });
 
-await guard('S111 R87 R90 R91 a set-aside head pauses its ladder; the stored rungs see the head\'s results page', async () => {
+const pinClock = async (iso, fn) => { const RealDate = Date, T = RealDate.parse(iso); class PinnedDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(T); } static now() { return T; } } global.Date = PinnedDate; try { return await fn(); } finally { global.Date = RealDate; } };   // the pattern of scenarios_air_exec.js `frozen`
+await guard('S111 R87 R90 R91 a set-aside head pauses its ladder; the stored rungs see the head\'s results page', async () => { await pinClock('2026-10-16T12:00:00Z', async () => {   // 2026-12-16: the scenario replays exec 632 / 638 (recorded 2026-10-14 / 15) and the plan reads a stored results page only for 60 days (Tracker_Plan.js SERP_DAYS), so it runs on the day after its recording, not on the clock (it began failing on 2026-12-13)
   const SN = 'S111 R87 R90 R91 — the Rank Tracker plans and reports on exec 632\'s inputs: "facts erp" is set aside by the head\'s own stored results page, a head set aside by THIS check pauses its ladder (report, ladder row, cadence) and says it was checked, two readings of one domain are not counted twice, and the subject names the depth really asked for';
   reset(); begin(SN); const check = a4check(SN);
   if (!A4) { check('the live fixture is readable', false, 'missing'); return; }
@@ -16905,7 +16906,7 @@ await guard('S111 R87 R90 R91 a set-aside head pauses its ladder; the stored run
   console.log('   cadence set aside ->', JSON.stringify((st0.set_aside || []).map(a => [a.keyword, a.reason])));
   check('R90: the cadence sets "facts erp" aside too — by the head\'s stored results page (facts.ae), not only by its own (it has none)', (st0.set_aside || []).some(a => a.keyword === 'facts erp' && a.reason === 'other brand' && a.dropped), JSON.stringify(st0.set_aside));
   check('R87: with the head row untouched the e-invoicing ladder is NOT paused on exec 638\'s data — the head is a topic, not a government query', !(st0.paused_ladders || []).some(p => p.ladder_id === 'lad_mupia2l2c0tp'), JSON.stringify(st0.paused_ladders));
-});
+}); });
 
 await guard('S112 R88 one baseline per keyword per run', async () => {
   const SN = 'S112 R88 — one keyword, one run, one baseline: the ladder report and the tracked-keyword report compare this reading with the same earlier reading of the domain, whoever took it, and a change no larger than two readings of the same moment show is not called movement';
