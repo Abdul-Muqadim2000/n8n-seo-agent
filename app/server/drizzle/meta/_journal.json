@@ -218,6 +218,13 @@
       "when": 1797372366444,
       "tag": "0030_rank_protect_page_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797394819897,
+      "tag": "0031_rank_protect_refreshes",
+      "breakpoints": true
     }
   ]
 }

@@ -170,8 +170,13 @@ export interface LadderStatusInput {
   headChecks?: RankPoint[] | null;
   /** rank protection (2026-12-15, CONTRACTS C10.2): the main keyword's state row (seo_keyword_state), passed only when rank protection is on */
   headRank?: { state?: unknown; baseline?: unknown; site_position?: unknown } | null;
-  /** the client already answered this fall (seo_rank_decisions, current episode): the status stays `fell`, the line says so */
+  /** the client decided this fall (seo_rank_decisions, current episode, the cadence's rule rankHoldDecidedOf: "ask me later" is no decision):
+   *  the status stays `fell`, the line says so */
   headRankDecided?: boolean;
+  /** "ask me later" (snooze / remind) runs until this date: the ladder keeps waiting and the line says until when (review M1) */
+  headRankWaitUntil?: string | null;
+  /** Look after is on for this ladder (it may plan a refresh of the main page; SEO review M9) */
+  headLookAfter?: boolean;
 }
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -199,7 +204,14 @@ export function ladderStatus(i: LadderStatusInput): { status: LadderStatus; stat
     const p = Number(i.headRank.site_position);
     const was = Number.isFinite(b) && b > 0 ? ` It was about #${Math.round(b)}` : '';
     const now = String(i.headRank.state).toLowerCase() === 'lost' || !(p > 0) ? (was ? `${was} and is no longer found.` : ' It is no longer found.') : was ? `${was} and is now about #${Math.round(p)}.` : ` It is now about #${Math.round(p)}.`;
-    const tail = i.headRankDecided ? ' You have chosen what to do; positions are still checked every week.' : ' Nothing is rewritten until you choose what to do on this ladder\'s page.';
+    const waitAt = !i.headRankDecided && i.headRankWaitUntil && Number.isFinite(Date.parse(i.headRankWaitUntil)) ? dayText(i.headRankWaitUntil) : '';
+    const tail = i.headRankDecided
+      ? ' You have chosen what to do; positions are still checked every week.'
+      : waitAt
+        ? ` You asked us to ask again on ${waitAt}. Until you choose what to do, no page of this ladder is written.`
+        : i.headLookAfter
+          ? ' Look after is on: it may plan a refresh of the main page, shown on this ladder\'s page 2 days before it starts so you can skip it.'
+          : ' Nothing is rewritten until you choose what to do on this ladder\'s page.';
     return { status: 'fell', statusText: `Fell: the main keyword dropped in Google.${now}${tail}` };
   }
   // RANK PROTECTION C1.4 (2026-12-15): the engine checks a won ladder every 28 days (Tracker_Plan LIMITS.won_every_days), not every week; a

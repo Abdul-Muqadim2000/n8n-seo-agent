@@ -881,6 +881,8 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   const HELD_PREFIX = ['rank:drop:', 'search:drop:', 'search:striking:'];
   const shown = x.rankHeld
     ? out.filter((r) => {
+        // L10: the ladder's "Next page" waits while its main keyword's fall is undecided (the cadence holds every pick of that ladder, C8.3)
+        if (r.id.startsWith('rank:next:')) return !x.rankHeld!.ladders.has(r.id.slice('rank:next:'.length));
         const p = HELD_PREFIX.find((h) => r.id.startsWith(h));
         if (!p) return true;
         const pre = r.action?.prefill;

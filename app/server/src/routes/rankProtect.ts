@@ -6,13 +6,13 @@ import { db, schema } from '../db';
 import { HttpError, notFound, parse } from '../lib/errors';
 import { audit } from '../services/audit';
 import { takeAcknowledge } from '../services/consistency';
-import { decide, rankStatesData, setLookAfter, setRankMode } from '../services/rankProtect';
+import { decide, listPageVersions, pageVersionFile, rankStatesData, setLookAfter, setRankMode, skipPlanned } from '../services/rankProtect';
 
 // RANK PROTECTION A2 (2026-12-15, n8n/seo-agent/docs/rank-protect-2026-12-15/CONTRACTS.md C10): the switch (platform admins), Look after
 // (owner / admin), the client's decisions (member) and the read of the keyword states. Everything reads the engine's states; the app writes
 // only its decisions (seo_rank_decisions) and, through Site Admin, the switch rows.
 
-type P = { orgId: string; siteId: string; ladderId?: string };
+type P = { orgId: string; siteId: string; ladderId?: string; id?: string };
 const R = '/api/orgs/:orgId/sites/:siteId';
 const lists = { config: { rateLimit: { max: 240, timeWindow: '1 minute' } } };
 const writes = { config: { rateLimit: { max: 60, timeWindow: '10 minutes' } } };
@@ -59,6 +59,36 @@ export async function rankProtectRoutes(app: FastifyInstance) {
     const { acknowledge, rest } = takeAcknowledge(req.body);
     const body = parse(rankDecisionSchema, rest ?? {});
     return decide(a, body, { acknowledge, req });
+  });
+
+  // C7.3 (review M8): "Skip it": a member skips a refresh Look after planned, before it starts; the fall's decision card opens instead
+  app.post(`${R}/rank/planned/:id/skip`, writes, async (req) => {
+    const p = req.params as P;
+    const a = await siteAccess(req, p.orgId, p.siteId, 'member');
+    requireVerified(a.site);
+    if (!isUuid(p.id)) throw notFound('Planned refresh not found');
+    return skipPlanned(a, String(p.id), req);
+  });
+
+  // C11 (SEO review M5): the stored copies of the website's pages, taken before each refresh we ran, and the download of one (member)
+  app.get(`${R}/rank/page-versions`, lists, async (req) => {
+    const p = req.params as P;
+    const a = await siteAccess(req, p.orgId, p.siteId, 'member');
+    const url = typeof (req.query as { url?: unknown })?.url === 'string' ? String((req.query as { url: string }).url).slice(0, 2000) : undefined;
+    return { versions: await listPageVersions(a.site, { url }) };
+  });
+  app.get(`${R}/rank/page-versions/:id`, lists, async (req, reply) => {
+    const p = req.params as P;
+    const a = await siteAccess(req, p.orgId, p.siteId, 'member');
+    if (!isUuid(p.id)) throw notFound('Page copy not found');
+    const f = await pageVersionFile(a.site, String(p.id));
+    // the client's own HTML: downloaded, never rendered on our origin
+    return reply
+      .header('content-type', 'text/html; charset=utf-8')
+      .header('content-disposition', `attachment; filename="${f.filename}"`)
+      .header('x-content-type-options', 'nosniff')
+      .header('content-security-policy', "sandbox; default-src 'none'")
+      .send(f.html);
   });
 
   // the keyword states: on = every reader of the website; shadow = platform admins only (our own trial); off = mode only

@@ -26,7 +26,10 @@ const st = vi.hoisted(() => ({
   order: [] as string[],
   runs: [] as { input: Record<string, unknown>; opts: Record<string, unknown> }[],
   enough: true,
-  pg: { page_versions: [] as Record<string, unknown>[], rank_fall_notices: [] as Record<string, unknown>[] },
+  warnings: [] as { id: string; code: string; title: string }[],
+  cards: [{ id: 'lad_erp', status: 'fell', archived: false }] as { id: string; status: string; archived?: boolean }[],
+  deleted: [] as { table: string; filters: unknown }[],
+  pg: { page_versions: [] as Record<string, unknown>[], rank_fall_notices: [] as Record<string, unknown>[], rank_refreshes: [] as Record<string, unknown>[], runs: [] as Record<string, unknown>[] },
 }));
 
 vi.mock('../src/auth/access', () => ({
@@ -72,6 +75,12 @@ vi.mock('../src/n8n/client', () => ({
     return { ok: true, action: 'rank_protect', affected: 1, error: null };
   }),
   ensureTable: vi.fn(async () => undefined),
+  deleteRows: vi.fn(async (table: string, filters: { columnName: string; value: string }[]) => {
+    st.deleted.push({ table, filters });
+    const t = st.tables[table] ?? [];
+    st.tables[table] = t.filter((r) => !filters.every((f) => String(r[f.columnName]) === f.value));
+    return true;
+  }),
   upsertRow: vi.fn(async (table: string, filters: { value: string }[], data: Record<string, unknown>) => {
     const t = (st.tables[table] ??= []);
     const i = t.findIndex((r) => r.key === filters[0]!.value);
@@ -90,26 +99,48 @@ vi.mock('drizzle-orm', async (orig) => {
     eq: (col: unknown, v: unknown) => (row: Row) => row[keyOf(col, row)] === v,
     lt: (col: unknown, v: Date) => (row: Row) => (row[keyOf(col, row)] as Date).getTime() < v.getTime(),
     and: (...ps: ((r: Row) => boolean)[]) => (row: Row) => ps.every((p) => p(row)),
+    inArray: (col: unknown, vs: unknown[]) => (row: Row) => vs.includes(row[keyOf(col, row)]),
+    desc: (col: unknown) => col,
   };
 });
 vi.mock('../src/db', async () => {
   const schema = await vi.importActual<typeof import('../src/db/schema')>('../src/db/schema');
-  const tableOf = (t: unknown) => (t === schema.pageVersions ? st.pg.page_versions : t === schema.rankFallNotices ? st.pg.rank_fall_notices : []);
+  const tableOf = (t: unknown) =>
+    t === schema.pageVersions ? st.pg.page_versions : t === schema.rankFallNotices ? st.pg.rank_fall_notices : t === schema.rankRefreshes ? st.pg.rank_refreshes : t === schema.runs ? st.pg.runs : [];
   let n = 0;
-  const pick = (rows: Row[], cols?: Record<string, unknown>) => (cols ? rows.map((r) => Object.fromEntries(Object.keys(cols).map((k) => [k, r[k]]))) : rows);
-  return {
-    schema,
-    db: {
-      query: { sites: { findFirst: vi.fn(async () => SITES[SITE]) } },
+  const pick = (rows: Row[], cols?: Record<string, unknown>) =>
+    cols ? rows.map((r) => Object.fromEntries(Object.keys(cols).map((k) => [k, k === 'size' ? String(r.html ?? '').length : r[k]]))) : rows;
+  const LIVE = ['planned', 'starting', 'started'];
+  // chainable select: .where(p) is awaitable and has orderBy / limit (no-ops here; the rows are kept in insertion order)
+  const chain = (rows: () => Row[]) => {
+    const c = {
+      orderBy: () => c,
+      limit: () => c,
+      then: (ok: (v: Row[]) => unknown, no?: (e: unknown) => unknown) => Promise.resolve().then(rows).then(ok, no),
+      catch: (no: (e: unknown) => unknown) => Promise.resolve().then(rows).catch(no),
+    };
+    return c;
+  };
+  const db = {
+      query: {
+        sites: { findFirst: vi.fn(async () => SITES[SITE]) },
+        organizations: { findFirst: vi.fn(async () => ({ id: ORG, name: 'Nova', creditLimits: null })) },
+      },
+      transaction: async <T,>(fn: (tx: unknown) => Promise<T>) => fn({ execute: async () => undefined }),
       insert: (t: unknown) => ({
         values: (v: Row | Row[]) => {
-          const list: Row[] = (Array.isArray(v) ? v : [v]).map((x) => ({ id: `id-${++n}`, fetchedAt: new Date(), createdAt: new Date(), ...x }));
+          const list: Row[] = (Array.isArray(v) ? v : [v]).map((x) => ({ id: `id-${++n}`, fetchedAt: new Date(), createdAt: new Date(), updatedAt: new Date(), reason: '', requestId: '', runId: null, credits: null, dueAt: null, ...x }));
           const store = tableOf(t);
           let conflictFree = false;
           const run = () => {
             const added: Row[] = [];
             for (const x of list) {
               if (conflictFree && t === schema.rankFallNotices && store.some((y) => y.siteId === x.siteId && y.stateKey === x.stateKey && y.episode === x.episode)) continue;
+              // the partial unique index rank_refreshes_live_idx
+              if (t === schema.rankRefreshes && LIVE.includes(String(x.status)) && store.some((y) => y.siteId === x.siteId && y.stateKey === x.stateKey && y.episode === x.episode && LIVE.includes(String(y.status)))) {
+                if (conflictFree) continue;
+                throw new Error('duplicate key value violates unique constraint "rank_refreshes_live_idx"');
+              }
               store.push(x);
               if (t === schema.pageVersions) st.order.push('snapshot');
               added.push(x);
@@ -125,7 +156,7 @@ vi.mock('../src/db', async () => {
       }),
       select: (cols?: Record<string, unknown>) => ({
         from: (t: unknown) => ({
-          where: async (p: (r: Row) => boolean) => pick(tableOf(t).filter(p), cols),
+          where: (p: (r: Row) => boolean) => chain(() => pick(tableOf(t).filter(p), cols)),
         }),
       }),
       delete: (t: unknown) => ({
@@ -140,14 +171,28 @@ vi.mock('../src/db', async () => {
       }),
       update: (t: unknown) => ({
         set: (v: Row) => ({
-          where: async (p: (r: Row) => boolean) => {
-            for (const r of tableOf(t).filter(p)) Object.assign(r, v);
+          where: (p: (r: Row) => boolean) => {
+            const hit = tableOf(t).filter(p);
+            for (const r of hit) Object.assign(r, v);
+            const out = Promise.resolve(undefined) as Promise<unknown> & { returning: () => Promise<Row[]> };
+            out.returning = async () => hit.map((r) => ({ id: r.id }));
+            return out;
           },
         }),
       }),
-    },
   };
+  return { schema, db };
 });
+vi.mock('../src/services/pipeline', () => ({ ladderCards: vi.fn(async () => st.cards) }));
+vi.mock('../src/services/consistency', async (orig) => ({
+  ...(await orig<typeof import('../src/services/consistency')>()),
+  runWarnings: vi.fn(async () => st.warnings),
+  assertConsistent: (w: { id: string }[], ack: readonly string[] = []) => {
+    const open = w.filter((x) => !ack.includes(x.id));
+    if (open.length) throw Object.assign(new Error('Check this first'), { statusCode: 409, code: 'confirm_needed' });
+    return { ids: [], codes: [] };
+  },
+}));
 vi.mock('../src/services/audit', () => ({ audit: vi.fn(async (_r: unknown, _o: unknown, e: Record<string, unknown>) => void st.audits.push(e)) }));
 vi.mock('../src/services/admin/settings', () => ({ settingsRow: vi.fn(async () => ({ creditValueUsd: 0.05, markup: 3 })) }));
 vi.mock('../src/services/billing', () => ({
@@ -168,7 +213,9 @@ vi.mock('../src/services/runs', () => ({
   createRunWithMeta: vi.fn(async (_a: unknown, input: Record<string, unknown>, opts: Record<string, unknown>) => {
     st.order.push('run');
     st.runs.push({ input, opts });
-    return { run: { id: `run-${st.runs.length}`, status: 'accepted', requestId: `req-${st.runs.length}`, quotedCredits: 57, error: null }, replayed: false };
+    const run = { id: `run-${st.runs.length}`, status: 'accepted', requestId: `req-${st.runs.length}`, quotedCredits: 57, error: null };
+    st.pg.runs.push({ ...run });
+    return { run, replayed: false };
   }),
 }));
 vi.mock('../src/services/webhooks', () => ({ emit: vi.fn(async (_o: unknown, _s: unknown, ev: { type: string; data: Record<string, unknown> }[]) => (st.emitted.push(...ev), ev.length)) }));
@@ -219,6 +266,11 @@ beforeEach(() => {
   log.warn.mockClear();
   st.pg.page_versions = [];
   st.pg.rank_fall_notices = [];
+  st.pg.rank_refreshes = [];
+  st.pg.runs = [];
+  st.warnings = [];
+  st.deleted = [];
+  st.cards = [{ id: 'lad_erp', status: 'fell', archived: false }];
 });
 
 // ---------------- routes and roles ----------------
@@ -264,7 +316,8 @@ describe('rank protection A2: routes and roles', () => {
     const on = (await get()).json();
     expect(on.mode).toBe('on');
     expect(on.states).toHaveLength(1);
-    expect(on.states[0]).toMatchObject({ keyword: 'erp service 0 dubai', choices: ['leave', 'refresh', 'replan', 'stop', 'snooze'], suggested: 'refresh', needsDecision: true });
+    // review M3: no card is open before the job opened it (the one gate); the choices are still served
+    expect(on.states[0]).toMatchObject({ keyword: 'erp service 0 dubai', choices: ['leave', 'refresh', 'replan', 'stop', 'snooze'], suggested: 'refresh', needsDecision: false });
     switchOn('shadow');
     expect((await get()).json()).toMatchObject({ mode: 'off', states: [] });
     st.platform = true;
@@ -383,32 +436,128 @@ describe('rank protection A2: decision cards and the webhook', () => {
 // ---------------- Look after ----------------
 describe('rank protection A2: Look after this ladder', () => {
   const org = { id: ORG, name: 'Nova' } as never;
-  const deps = () => ({
+  let clock = Date.now();
+  const deps = (pages: { logs: Row[] | null; watch: Row[] | null } = { logs: [], watch: [] }) => ({
     owner: async () => ({ id: 'owner-1', email: 'o@nova-a.example' }) as never,
     start: rp.startRefresh,
-    write: async (site: unknown, d: Row) => {
-      const key = `${d.stateKey}|${d.episode}`;
-      (st.tables.rankDecisions ??= []).push({ key, state_key: d.stateKey, episode: d.episode, choice: d.choice, by: d.by, at: new Date().toISOString(), request_id: d.requestId, note: d.note });
-      void site;
-      return {} as never;
-    },
     pause: vi.fn(async () => undefined),
+    pages: async () => pages,
+    now: () => clock,
   });
   const lookAfterOn = (over: Row = {}) => st.tables.rankProtect!.push({ key: `${SID}|lad_erp`, site_id: SID, ladder_id: 'lad_erp', look_after: true, look_after_cap: 1, look_after_since: iso(200), ...over });
+  beforeEach(() => {
+    clock = Date.now();
+  });
 
-  it('refreshes a large lasting fall (D7, sure) with autopilot billing and a decision by look_after; at most once a month', async () => {
+  it('plans a refresh of a large lasting fall (D7, sure) 48 hours ahead; it starts when due with autopilot billing and a decision by look_after; at most once a month', async () => {
     lookAfterOn();
     const site = SITES[SITE] as never;
     const d = deps();
     const r = await rp.lookAfterTick(org, site, await rp.rankProtectState(site), log, d);
     expect(log.warn.mock.calls).toEqual([]);
-    expect(r.acted).toEqual(['lad_erp']);
+    expect(r.planned).toEqual(['lad_erp']);
+    // C7.3: nothing is fetched or started yet; the plan is visible (and skippable) on the screens
+    expect(st.order).toEqual([]);
+    expect(st.pg.rank_refreshes).toEqual([expect.objectContaining({ status: 'planned', by: 'look_after', ladderId: 'lad_erp' })]);
+    const data = (await app.inject({ method: 'GET', url: `${base}/data/rank-states` })).json();
+    expect(data.lookAfter[0].planned).toMatchObject({ keyword: 'erp service 0 dubai' });
+    expect(data.states[0]).toMatchObject({ needsDecision: false, planned: expect.objectContaining({ id: st.pg.rank_refreshes[0]!.id }) });
+    // not due yet: nothing starts
+    expect((await rp.lookAfterDue(log, d)).started).toEqual([]);
+    clock += 49 * 3600_000;
+    expect((await rp.lookAfterDue(log, d)).started).toHaveLength(1);
     expect(st.order).toEqual(['fetch:1048576', 'snapshot', 'run']);
     expect(st.runs[0]!.opts).toMatchObject({ startedBy: 'auto' });
     expect(st.tables.rankDecisions![0]).toMatchObject({ choice: 'refresh', by: 'look_after', request_id: 'req-1', note: `look_after ladder=lad_erp page=https://${DOMAIN}/erp-0` });
+    expect(st.pg.rank_refreshes[0]).toMatchObject({ status: 'started', requestId: 'req-1' });
     // a new fall of the same search in the same month: the month's cap is used
     st.tables.keywordState = [state(0, { episode: 'ep-0b' })];
-    expect((await rp.lookAfterTick(org, site, await rp.rankProtectState(site), log, d)).acted).toEqual([]);
+    expect((await rp.lookAfterTick(org, site, await rp.rankProtectState(site), log, d)).planned).toEqual([]);
+  });
+
+  it('a planned refresh can be skipped before it starts (member); the card opens instead and nothing is started', async () => {
+    lookAfterOn();
+    const site = SITES[SITE] as never;
+    const d = deps();
+    await rp.lookAfterTick(org, site, await rp.rankProtectState(site), log, d);
+    const id = String(st.pg.rank_refreshes[0]!.id);
+    st.role = 'viewer';
+    expect((await app.inject({ method: 'POST', url: `${base}/rank/planned/${'1'.repeat(8)}-1111-4111-8111-111111111111/skip` })).statusCode).toBe(403);
+    st.role = 'member';
+    st.pg.rank_refreshes[0]!.id = '22222222-2222-4222-8222-222222222222';
+    const r = await app.inject({ method: 'POST', url: `${base}/rank/planned/22222222-2222-4222-8222-222222222222/skip` });
+    expect(r.statusCode).toBe(200);
+    void id;
+    expect(st.pg.rank_refreshes[0]).toMatchObject({ status: 'skipped', reason: 'client_skipped' });
+    expect(st.emitted).toHaveLength(1);
+    clock += 49 * 3600_000;
+    expect((await rp.lookAfterDue(log, d)).started).toEqual([]);
+    expect(st.runs).toEqual([]);
+    expect(st.audits).toEqual([expect.objectContaining({ action: 'site.rank_look_after_skip' })]);
+  });
+
+  it('a planned refresh whose fall was answered, or that can no longer act, is dropped with its reason when due', async () => {
+    lookAfterOn();
+    const site = SITES[SITE] as never;
+    const d = deps();
+    await rp.lookAfterTick(org, site, await rp.rankProtectState(site), log, d);
+    // an announced Google update since the plan: the engine blocks the refresh
+    st.tables.keywordState = [state(0, { choices_json: JSON.stringify([{ choice: 'leave' }, { choice: 'refresh', blocked: 'update', until: '2026-12-30' }]) })];
+    clock += 49 * 3600_000;
+    expect((await rp.lookAfterDue(log, d)).dropped).toHaveLength(1);
+    expect(st.pg.rank_refreshes[0]).toMatchObject({ status: 'dropped', reason: 'update' });
+    expect(st.runs).toEqual([]);
+  });
+
+  it('H4 / M7: never during an update or settle period (the engine blocks the refresh, or its Look-after flag says why)', async () => {
+    lookAfterOn();
+    const site = SITES[SITE] as never;
+    const cases: [Row, string][] = [
+      [{ choices_json: JSON.stringify([{ choice: 'leave' }, { choice: 'refresh', blocked: 'settle', until: '2026-12-30' }]) }, 'settle'],
+      [{ choices_json: JSON.stringify([{ choice: 'leave' }, { choice: 'refresh', look_after: false, look_after_why: 'update' }]) }, 'update'],
+      [{ choices_json: JSON.stringify([{ choice: 'leave' }, { choice: 'refresh', look_after: false, look_after_why: 'incident' }]) }, 'incident'],
+    ];
+    for (const [over, code] of cases) {
+      st.tables.keywordState = [state(0, over)];
+      expect((await rp.lookAfterTick(org, site, await rp.rankProtectState(site), log, deps())).planned).toEqual([]);
+      const data = (await app.inject({ method: 'GET', url: `${base}/data/rank-states` })).json();
+      expect(data.lookAfter[0].now).toBe(code);
+    }
+    expect(st.pg.rank_refreshes).toEqual([]);
+  });
+
+  it('never overwrites the client\'s own edit (Page Watch saw the page change after our last publish) and waits 60 days after our own publish', async () => {
+    lookAfterOn();
+    const site = SITES[SITE] as never;
+    const page = `https://${DOMAIN}/erp-0`;
+    const edited = deps({ logs: [{ published_url: page, published_at: iso(120) }], watch: [{ url: page, last_change_at: iso(30) }] });
+    expect((await rp.lookAfterTick(org, site, await rp.rankProtectState(site), log, edited)).planned).toEqual([]);
+    const ours = deps({ logs: [{ published_url: page, published_at: iso(20) }], watch: [] });
+    expect((await rp.lookAfterTick(org, site, await rp.rankProtectState(site), log, ours)).planned).toEqual([]);
+    const unread = deps({ logs: null, watch: [] });
+    expect((await rp.lookAfterTick(org, site, await rp.rankProtectState(site), log, unread)).planned).toEqual([]);
+    // the card opens for the client instead (the job after the weekly report)
+    expect(await rp.openRankFalls(org, site, await rp.rankProtectState(site))).toBe(1);
+  });
+
+  it('M6: fails closed when the decisions cannot be read (no plan, no card, the decision route answers 503)', async () => {
+    lookAfterOn();
+    const site = SITES[SITE] as never;
+    const n8n = await import('../src/n8n/client');
+    const real = vi.mocked(n8n.siteRows).getMockImplementation()!;
+    vi.mocked(n8n.siteRows).mockImplementation(async (table: string, domain: string) => {
+      if (table === 'rankDecisions') throw new Error('n8n down');
+      return (await real(table as never, domain, {} as never)) as never;
+    });
+    try {
+      const s = await rp.rankProtectState(site);
+      expect(s.decisionsUnread).toBe(true);
+      expect((await rp.lookAfterTick(org, site, s, log, deps())).planned).toEqual([]);
+      expect(await rp.openRankFalls(org, site, s)).toBe(0);
+      expect((await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'leave' })).json()).toMatchObject({ code: 'decisions_unread' });
+    } finally {
+      vi.mocked(n8n.siteRows).mockImplementation(real);
+    }
   });
 
   it('never acts on a cause that is not sure, a small fall, or Google figures too thin', async () => {
@@ -416,7 +565,7 @@ describe('rank protection A2: Look after this ladder', () => {
     const site = SITES[SITE] as never;
     for (const over of [{ diagnosis_sure: 'likely' }, { diagnosis: 'D4' }, { state: 'slipping', site_position: 14, g_position: 14 }, { basis_json: JSON.stringify({ g_thin: true }) }]) {
       st.tables.keywordState = [state(0, over)];
-      expect((await rp.lookAfterTick(org, site, await rp.rankProtectState(site), log, deps())).acted).toEqual([]);
+      expect((await rp.lookAfterTick(org, site, await rp.rankProtectState(site), log, deps())).planned).toEqual([]);
     }
     expect(st.runs).toEqual([]);
   });
@@ -431,7 +580,7 @@ describe('rank protection A2: Look after this ladder', () => {
     const site = SITES[SITE] as never;
     const d = deps();
     const r = await rp.lookAfterTick(org, site, await rp.rankProtectState(site), log, d);
-    expect(r).toEqual({ acted: [], paused: ['lad_erp'] });
+    expect(r).toEqual({ planned: [], paused: ['lad_erp'] });
     expect(d.pause).toHaveBeenCalled();
     // the paused row asks the client (Needs you)
     expect(rp.lookAfterPausedItems({ switchRows: [{ ladder_id: 'lad_erp', look_after: false, updated_by: rp.LOOK_AFTER_PAUSED_BY }] })).toEqual([expect.objectContaining({ kind: 'rank_fall', ladderId: 'lad_erp' })]);
@@ -453,5 +602,196 @@ describe('rank protection A2: page snapshots (C11)', () => {
     expect(r.statusCode).toBe(409);
     expect(st.pg.page_versions).toEqual([]);
     expect(st.tables.rankDecisions).toEqual([]);
+  });
+});
+
+// ---------------- the review's fix round (REVIEW_APP M1-M9, L1-L11; REVIEW_SEO H4, M5) ----------------
+describe('rank protection fix round: decisions', () => {
+  const site = SITES[SITE] as never;
+  const org = { id: ORG, name: 'Nova' } as never;
+
+  it('M2: a refresh whose run failed does not lock the fall: its row is marked failed, the decision row removed, the card and a new refresh are open again', async () => {
+    await rp.openRankFalls(org, site, await rp.rankProtectState(site));
+    expect((await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'refresh' })).statusCode).toBe(200);
+    expect((await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'refresh' })).json()).toMatchObject({ code: 'already_refreshed' });
+    // the engine fails the run later (credits refunded by the cost sync)
+    st.pg.runs[0]!.status = 'failed';
+    const data = (await app.inject({ method: 'GET', url: `${base}/data/rank-states` })).json();
+    expect(st.pg.rank_refreshes[0]).toMatchObject({ status: 'failed', reason: 'run_failed' });
+    expect(st.deleted).toEqual([expect.objectContaining({ table: 'rankDecisions' })]);
+    expect(st.tables.rankDecisions).toEqual([]);
+    expect(data.states[0]).toMatchObject({ needsDecision: true, decision: null, refreshFailed: expect.objectContaining({ requestId: 'req-1' }) });
+    // a new attempt is a new run (never the failed one replayed)
+    const again = await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'refresh' });
+    expect(again.statusCode).toBe(200);
+    expect(st.runs).toHaveLength(2);
+    expect(st.runs[1]!.opts.idempotency).not.toEqual(st.runs[0]!.opts.idempotency);
+  });
+
+  it('M2: an engine that refuses at start (a failed run) frees the fall at once: the next try starts a new run', async () => {
+    const runs = await import('../src/services/runs');
+    vi.mocked(runs.createRunWithMeta).mockImplementationOnce(async () => ({ run: { id: 'run-x', status: 'failed', requestId: 'req-x', quotedCredits: 57, error: null } as never, replayed: false }));
+    const r = await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'refresh' });
+    expect(r.json()).toMatchObject({ code: 'engine_refused' });
+    expect(st.pg.page_versions).toEqual([]);
+    expect((await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'refresh' })).statusCode).toBe(200);
+  });
+
+  it('M9: two people deciding at once: the refresh that started is never overwritten by another choice', async () => {
+    const [a, b] = await Promise.all([decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'refresh' }), decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'leave' })]);
+    const codes = [a.statusCode, b.statusCode];
+    expect(codes).toContain(200);
+    if (a.statusCode === 200) {
+      // the refresh won: the leave was refused and the decision row is still the refresh
+      expect(b.json()).toMatchObject({ code: 'already_refreshed' });
+      expect(st.tables.rankDecisions).toEqual([expect.objectContaining({ choice: 'refresh', request_id: 'req-1' })]);
+    }
+    // whatever the order, a started refresh is never replaced by a later non-refresh choice
+    expect((await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'stop' })).json()).toMatchObject({ code: 'already_refreshed' });
+    expect(st.tables.rankDecisions!.find((d) => d.choice === 'refresh')).toMatchObject({ request_id: 'req-1' });
+  });
+
+  it('M4: "Plan it again" stores nothing until its re-plan run starts', async () => {
+    const r = await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'replan' });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().decision).toBeNull();
+    expect(st.tables.rankDecisions).toEqual([]);
+    expect(await rp.recordReplan(SITES[SITE] as never, 'u1', { state_key: String(state(0).key), episode: 'ep-0' }, 'req-replan')).toBe(true);
+    expect(st.tables.rankDecisions).toEqual([expect.objectContaining({ choice: 'replan', request_id: 'req-replan', by: 'u1' })]);
+    // a stale card stores nothing
+    expect(await rp.recordReplan(SITES[SITE] as never, 'u1', { state_key: String(state(0).key), episode: 'ep-old' }, 'req-2')).toBe(false);
+  });
+
+  it('M4: a ladder that cannot be planned again (won: its main keyword holds) is not offered as a re-plan: a new ladder for this search instead', async () => {
+    st.cards = [{ id: 'lad_erp', status: 'won' }];
+    const r = await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'replan' });
+    expect(r.json()).toEqual({ decision: null, replan: null });
+    expect(st.tables.rankDecisions).toEqual([]);
+  });
+
+  it('M5: an empty engine list offers nothing (no fallback refresh); a watch row with no fall cannot be decided', async () => {
+    st.tables.keywordState = [state(0, { state: 'watch', diagnosis: 'D7', choices_json: '[]', tier: 1 })];
+    expect((await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'refresh' })).json()).toMatchObject({ code: 'choice_not_offered' });
+    expect((await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'leave' })).json()).toMatchObject({ code: 'choice_not_offered' });
+    st.tables.keywordState = [state(0, { diagnosis: '', choices_json: '' })];
+    expect((await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'stop' })).json()).toMatchObject({ code: 'choice_not_offered' });
+    expect(st.runs).toEqual([]);
+  });
+
+  it('L2: "Remind me on" the last day the picker offers works at any hour (a bare date is that day at 09:00 UTC)', () => {
+    const now = Date.parse('2026-12-16T07:30:00Z');
+    const last = new Date(now + 60 * 864e5).toISOString().slice(0, 10);
+    expect(rp.remindUntilOf(last, now)).toEqual({ until: `${last}T09:00:00.000Z` });
+    expect(rp.remindUntilOf(`${last}T09:00:00.000Z`, now)).toEqual({ until: `${last}T09:00:00.000Z` });
+    expect(rp.remindUntilOf(new Date(now + 61 * 864e5).toISOString().slice(0, 10), now)).toEqual({ bad: true });
+    expect(rp.remindUntilOf('2026-12-01', now)).toEqual({ bad: true });
+  });
+
+  it('L3: "Remind me after the update" waits for the update\'s own end on the remind choice, not 2 weeks', async () => {
+    st.tables.keywordState = [state(0, { diagnosis: 'D5', diagnosis_json: JSON.stringify({ reason_args: { end: '' } }), choices_json: JSON.stringify([{ choice: 'remind', suggested: true, until: '2027-01-20' }, { choice: 'leave' }, { choice: 'snooze' }]) })];
+    expect((await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'remind' })).statusCode).toBe(200);
+    expect(st.tables.rankDecisions![0]).toMatchObject({ choice: 'remind', until: '2027-01-20T00:00:00.000Z' });
+  });
+
+  it('L4: the answer says whether a copy of the page was kept (a page we could not read keeps none)', async () => {
+    const v = await import('../src/services/verify');
+    vi.mocked(v.fetchPublicText).mockResolvedValueOnce(null as never);
+    const r = await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'refresh' });
+    expect(r.json()).toMatchObject({ run: { snapshotStored: false } });
+  });
+
+  it('L5: a refresh that started but whose decision row could not be written still answers its run; the next read writes the row', async () => {
+    const n8n = await import('../src/n8n/client');
+    vi.mocked(n8n.upsertRow).mockRejectedValueOnce(new Error('n8n write failed'));
+    const r = await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'refresh' });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ run: { id: 'run-1', decisionSaved: false } });
+    expect(st.tables.rankDecisions).toEqual([]);
+    await rp.rankProtectState(site, { fresh: true });
+    expect(st.tables.rankDecisions).toEqual([expect.objectContaining({ choice: 'refresh', request_id: 'req-1' })]);
+  });
+
+  it('L11: a start that needs a "Check this first" answer fetches and stores nothing; the answered retry fetches once', async () => {
+    st.warnings = [{ id: 'w1', code: 'page.x', title: 'Check this first' }];
+    expect((await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'refresh' })).json()).toMatchObject({ code: 'confirm_needed' });
+    expect(st.order).toEqual([]);
+    expect(st.pg.rank_refreshes[0]).toMatchObject({ status: 'not_started', reason: 'confirm_needed' });
+    expect((await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'refresh', acknowledge: ['w1'] })).statusCode).toBe(200);
+    expect(st.order).toEqual(['fetch:1048576', 'snapshot', 'run']);
+    expect(st.pg.page_versions).toHaveLength(1);
+  });
+});
+
+describe('rank protection fix round: one card gate, suppression, the copy of the page', () => {
+  const site = SITES[SITE] as never;
+  const org = { id: ORG, name: 'Nova' } as never;
+  const get = () => app.inject({ method: 'GET', url: `${base}/data/rank-states` });
+
+  it('M3: Rankings and the ladder page show only the cards the job opened (at most 3), none under the kill switch', async () => {
+    st.tables.keywordState = [0, 1, 2, 3, 4].map((i) => state(i));
+    // before the job: no card anywhere
+    expect((await get()).json().states.filter((v: Row) => v.needsDecision)).toEqual([]);
+    await rp.openRankFalls(org, site, await rp.rankProtectState(site));
+    const open = (await get()).json().states.filter((v: Row) => v.needsDecision).map((v: Row) => v.keyword);
+    expect(open).toEqual(expect.arrayContaining(['erp service 4 dubai', 'erp service 3 dubai', 'erp service 2 dubai']));
+    expect(open).toHaveLength(3);
+    st.cache = [{ key: 'rp:kill', value: 'true' }];
+    expect((await get()).json().states.filter((v: Row) => v.needsDecision)).toEqual([]);
+    expect(await rp.rankFallNeedsYou(site)).toEqual([]);
+  });
+
+  it('L8: a client reads no kill switch, no tier, no basis, and events without person ids; our team reads them', async () => {
+    st.cache = [{ key: 'rp:kill', value: 'true' }];
+    st.tables.keywordState = [state(0, { incident: `${SID}:2026-11-05`, events_json: JSON.stringify([{ at: '2026-12-01', kind: 'decision', choice: 'leave', by: 'user-uuid-123', secret: 'x' }]) })];
+    const c = (await get()).json();
+    expect(c.killed).toBe(false);
+    expect(c.states[0]).toMatchObject({ tier: null, basis: {}, incident: '2026-11-05', events: [{ at: '2026-12-01', kind: 'decision', choice: 'leave', by: 'client' }] });
+    st.platform = true;
+    const a = (await get()).json();
+    expect(a.killed).toBe(true);
+    expect(a.states[0]).toMatchObject({ tier: 2, incident: `${SID}:2026-11-05` });
+  });
+
+  it('L9: a held search is matched in its own market, not the website\'s', async () => {
+    st.tables.keywordState = [state(0, { location_code: 2682, keyword: 'erp software riyadh' })];
+    const held = (await rp.rankHeldFor(SITES[SITE] as never))!;
+    expect(held.searches[0]).toMatchObject({ keyword: 'erp software riyadh', market: 'Saudi Arabia' });
+  });
+
+  it('M1: a snoozed fall keeps its ladder held for the suppression (as the cadence holds it)', async () => {
+    await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'snooze' });
+    expect((await rp.rankHeldFor(site))!.ladders.has('lad_erp')).toBe(true);
+    const v = (await get()).json().states[0];
+    expect(v).toMatchObject({ needsDecision: false, waitUntil: expect.any(String) });
+    await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'leave' });
+    expect((await rp.rankHeldFor(site))!.ladders.has('lad_erp')).toBe(false);
+  });
+
+  it('C11: a member downloads the stored copy of the page (attachment, sandboxed); a viewer cannot; another website\'s copy is 404', async () => {
+    await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'refresh' });
+    const copy = st.pg.page_versions[0]!;
+    copy.id = '33333333-3333-4333-8333-333333333333';
+    const list = (await app.inject({ method: 'GET', url: `${base}/rank/page-versions` })).json();
+    expect(list.versions).toEqual([expect.objectContaining({ id: copy.id, url: `https://${DOMAIN}/erp-0`, stored: true, requestId: 'req-1' })]);
+    const view = (await get()).json().states[0];
+    expect(view.snapshot).toMatchObject({ id: copy.id });
+    const f = await app.inject({ method: 'GET', url: `${base}/rank/page-versions/${copy.id}` });
+    expect(f.statusCode).toBe(200);
+    expect(f.headers['content-disposition']).toMatch(/^attachment; filename="nova-a\.example-erp-0-\d{4}-\d{2}-\d{2}\.html"$/);
+    expect(f.headers['content-security-policy']).toContain('sandbox');
+    expect(f.body).toContain('<title>ERP in Dubai</title>');
+    st.role = 'viewer';
+    expect((await app.inject({ method: 'GET', url: `${base}/rank/page-versions/${copy.id}` })).statusCode).toBe(403);
+    st.role = 'member';
+    copy.siteId = 'another-site';
+    expect((await app.inject({ method: 'GET', url: `${base}/rank/page-versions/${copy.id}` })).statusCode).toBe(404);
+  });
+
+  it('L1: a card opened 6 days and some minutes ago no longer counts for this week\'s cap', async () => {
+    st.tables.keywordState = [0, 1, 2, 3].map((i) => state(i));
+    st.pg.rank_fall_notices.push(
+      ...[5, 6, 7].map((i) => ({ id: `n${i}`, orgId: ORG, siteId: SITE, stateKey: `old ${i}`, episode: 'e', keyword: '', createdAt: new Date(Date.now() - (6 * 864e5 + 10 * 60_000)) })),
+    );
+    expect(await rp.openRankFalls(org, site, await rp.rankProtectState(site))).toBe(3);
   });
 });

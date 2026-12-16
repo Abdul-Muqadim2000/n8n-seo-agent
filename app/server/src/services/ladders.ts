@@ -52,8 +52,9 @@ import {
   type RankPoint,
   type Report,
   type SiteAutomation,
-  rankAnswerOf,
+  rankHoldDecidedOf,
   rankHeadRowOf,
+  rankWaitOf,
 } from '@seo/shared';
 import { and, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
@@ -190,6 +191,8 @@ export interface LadderSources {
   inventory?: SitePageRow[];
   /** RANK PROTECTION A2 (C10.2): the website's keyword states, only when rank protection is on (a fallen main keyword shows `fell`) */
   rankStates?: Record<string, unknown>[] | null;
+  /** the ladders whose Look after is on (rank protection on only) */
+  rankLookAfter?: ReadonlySet<string> | null;
   /** the client's decisions on those states (seo_rank_decisions): an answered fall no longer holds the ladder's pages */
   rankDecisions?: Record<string, unknown>[] | null;
 }
@@ -701,9 +704,14 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
   // RANK PROTECTION A2 (C10.2): a ladder whose main keyword fell shows `fell`; while the client has not answered that fall, nothing of it is
   // written (the cadence mirror holds it too, rankHold.ts)
   const headRankOf = (b: { id: string; head: string }) => (src.rankStates?.length ? rankHeadRowOf(src.rankStates, b.id, b.head) : null);
+  // review M1: the cadence's rule (Cadence_Plan.js rpDecided): "ask me later" (snooze / remind) is no decision, the ladder keeps waiting
   const rankDecided = (b: { id: string; head: string }) => {
     const r = headRankOf(b);
-    return !!r && !!rankAnswerOf(r, src.rankDecisions ?? []);
+    return !!r && rankHoldDecidedOf(r, src.rankDecisions ?? []);
+  };
+  const rankWaitUntil = (b: { id: string; head: string }) => {
+    const r = headRankOf(b);
+    return r ? (rankWaitOf(r, src.rankDecisions ?? [], now)?.until ?? null) : null;
   };
   const fellHeld = new Set<string>();
   built.forEach((b, i) => {
@@ -722,6 +730,8 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
       headChecks: (pages.find((p) => norm(p.keyword) === norm(b.head)) ?? pages.find((p) => p.rung === 4))?.history ?? null,
       headRank: headRankOf(b),
       headRankDecided: rankDecided(b),
+      headRankWaitUntil: rankWaitUntil(b),
+      headLookAfter: !!src.rankLookAfter?.has(b.id),
     });
     if (status === 'fell' && !rankDecided(b)) fellHeld.add(b.id);
     const count = (st: LadderPageState) => pages.filter((p) => p.state === st).length;
@@ -746,7 +756,10 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
     if (!hasHeadPage && headPosition != null && headPosition > 0) ranked.push(headPosition);
 
     // the Mondays that write one of its pages (the cadence mirror: only Auto ladders that are active, not won, and not while pages pile up)
-    const writes = b.mode === 'auto' && !['paused', 'queued', 'won'].includes(status) && !fellHeld.has(b.id) && !pileup?.now;
+    // L6: a won ladder whose main keyword fell and was answered stays won for what is written (the engine keeps a won ladder non-writable, C8.3)
+    const wonUnder = status === 'fell' && (s(b.settings?.status).toLowerCase() === 'won' || isWon(b.headHistory));
+    const shown = status === 'fell' && !fellHeld.has(b.id) ? (wonUnder ? 'won' : 'climbing') : status;
+    const writes = b.mode === 'auto' && !['paused', 'queued', 'won'].includes(shown) && !fellHeld.has(b.id) && !pileup?.now;
     const mine = writes
       ? sched.dated.filter((d) => d.item.ladder?.id === b.id && d.at && pages.some((p) => norm(p.keyword) === norm(d.item.keyword) && (p.state === 'planned' || p.state === 'gated')))
       : [];
@@ -755,7 +768,7 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
     // R111: a draft that failed its quality check waits too, but the next step for it is a fix, never "publish"
     const fixes = pages.filter((p) => p.state === 'waiting' && draftQa(logsBy.get(norm(p.keyword)) ?? []).needsFix).length;
     // TR28-H (L9): an archived ladder is shown as paused, but it can never be resumed: its next step says so, never "until you resume it"
-    const next = s(b.settings?.status).toLowerCase() === 'archived' ? ARCHIVED_NEXT : nextStep(status === 'fell' && !fellHeld.has(b.id) ? 'climbing' : status, b.mode, pages, mine, sched, counts.waiting, { approve, nextPage: plan?.nextOf.get(b.id), planned: !!plan, fixes });
+    const next = s(b.settings?.status).toLowerCase() === 'archived' ? ARCHIVED_NEXT : nextStep(shown, b.mode, pages, mine, sched, counts.waiting, { approve, nextPage: plan?.nextOf.get(b.id), planned: !!plan, fixes });
     const kwCount = new Set([b.head, ...pages.map((p) => p.keyword)].map(norm)).size;
     const monthWrites = mine.filter((m) => Date.parse(m.at!) <= now + 28 * 864e5).length;
     // credits (app/docs/CREDITS.md): the month's rank checks and pages at the platform's credit rate

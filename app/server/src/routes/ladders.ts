@@ -19,6 +19,15 @@ type P = { orgId: string; siteId: string; ladderId?: string };
  * The person's controls over a website's keyword ladders and its pipeline defaults (PIPELINE_FEATURE_SPEC.md §6-7), written to
  * n8n's seo_ladder_settings. Admins of a verified website only; a ladder that is not one of the domain's is a 404.
  */
+/** RANK PROTECTION fix round (review M4): the fallen search a re-plan answers (`rankDecision: { state_key, episode }`), or null */
+function rankDecisionRefOf(body: unknown): { state_key: string; episode: string } | null {
+  const r = body && typeof body === 'object' ? (body as { rankDecision?: unknown }).rankDecision : null;
+  if (!r || typeof r !== 'object') return null;
+  const sk = String((r as Record<string, unknown>).state_key ?? '').trim();
+  const ep = String((r as Record<string, unknown>).episode ?? '').trim();
+  return sk && ep && sk.length <= 400 && ep.length <= 120 ? { state_key: sk, episode: ep } : null;
+}
+
 export async function ladderRoutes(app: FastifyInstance) {
   const guard = async (req: Parameters<typeof siteAccess>[0]) => {
     const p = req.params as P;
@@ -108,13 +117,21 @@ export async function ladderRoutes(app: FastifyInstance) {
     if (!card) throw notFound('Keyword ladder not found');
     if (card.status === 'won') throw conflict('This keyword ladder is won: its main keyword holds the top 3, so there is nothing to plan again.', 'ladder_won');
     if (card.archived) throw conflict('This keyword ladder is archived, so it is not planned again. Start a new keyword ladder to work on this search again.', 'ladder_archived');
+    const { acknowledge, rest } = takeAcknowledge(req.body);
+    const rankRef = rankDecisionRefOf(rest);
     const open = await openReplanRun(a.org.id, a.site.id, ladderId);
-    if (open) return { runId: open.id, replayed: true };
-    const { acknowledge } = takeAcknowledge(req.body);
+    if (open) {
+      if (rankRef && open.requestId)
+        await import('../services/rankProtect').then((m) => m.recordReplan(a.site, a.user.id, rankRef, String(open.requestId))).catch((err) => req.log.warn({ err: String(err) }, 'rank decision for the re-plan not stored'));
+      return { runId: open.id, replayed: true };
+    }
     const parsed = parseRunInput({ mode: 'ladder', siteId: a.site.id, keyword: card.head, country: card.country || a.site.country, chosenBy: 'client_typed', ladderPrefs: { mode: card.mode } });
     if (!parsed.success) throw validationError(parsed.error);
     const idempotency = replanIdempotency(ladderId, await finishedReplans(a.org.id, ladderId));
     const { run, replayed } = await createRunWithMeta(a, parsed.data, { acknowledge, req, replacesLadder: ladderId, idempotency });
+    // RANK PROTECTION fix round (review M4): "Plan it again" on a fallen search is stored now that its re-plan run started, never before
+    if (rankRef && run.status !== 'failed' && run.requestId)
+      await import('../services/rankProtect').then((m) => m.recordReplan(a.site, a.user.id, rankRef, String(run.requestId))).catch((err) => req.log.warn({ err: String(err) }, 'rank decision for the re-plan not stored'));
     if (replayed) return { runId: run.id, replayed: true };
     await audit(req, a.org.id, { action: 'site.ladder_replanned', target: { type: 'site', id: a.site.id, label: a.site.domain }, details: { ladderId, status: card.status, runId: run.id } });
     return { runId: run.id };

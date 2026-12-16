@@ -2,7 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import { ladderStatus } from './ladders';
 import {
+  lookAfterPageGate,
   lookAfterVerdict,
+  rankDecidable,
+  rankHoldDecidedOf,
+  rankOpenCardKeys,
+  rankWaitOf,
+  rankWithoutFailed,
   pageSnapshotOf,
   rankChoicesOf,
   rankFallGroups,
@@ -17,12 +23,13 @@ import {
 
 type Row = Record<string, unknown>;
 const NOW = Date.parse('2026-12-15T12:00:00Z');
+const OFFERED = JSON.stringify([{ choice: 'leave' }, { choice: 'refresh', suggested: true }, { choice: 'replan' }, { choice: 'snooze' }]);
 const iso = (d: number) => new Date(NOW - d * 864e5).toISOString();
 const row = (i: number, over: Row = {}): Row => ({
   key: `site_x|kw ${i}|2784`, site_id: 'site_x', keyword: `erp ${i}`, ladder_id: i === 0 ? 'lad_a' : '', rung: i === 0 ? 4 : null, earned: true, state: 'lost',
   state_since: iso(40), episode: `ep-${i}`, episode_at: iso(40), baseline: 4, site_position: 0, g_position: 31, g_impressions: 100, g_days: 14,
   g_prev_impressions: 500 + 100 * i, tier: 2, diagnosis: 'D7', diagnosis_sure: 'sure', hold_reason: '', incident: '', target_url: `https://x.example/p${i}`,
-  basis_json: JSON.stringify({ clean_n: 3, g_thin: false, first_bad_at: iso(40).slice(0, 10) }), choices_json: '', ...over,
+  basis_json: JSON.stringify({ clean_n: 3, g_thin: false, first_bad_at: iso(40).slice(0, 10) }), choices_json: OFFERED, ...over,
 });
 
 describe('rank-decisions: choices', () => {
@@ -30,9 +37,15 @@ describe('rank-decisions: choices', () => {
     expect(rankChoicesOf(row(0, { choices_json: JSON.stringify([{ choice: 'fix', task: 'page_fix' }, { choice: 'snooze' }]) }))).toEqual(['snooze']);
     expect(rankChoicesOf(row(0, { choices_json: JSON.stringify(['leave', 'replan', 'bogus']) }))).toEqual(['leave', 'replan']);
   });
-  it('without a stored list, the kit decides (D7 sure and a large lasting fall offers refresh)', () => {
-    expect(rankChoicesOf(row(0))).toContain('refresh');
-    expect(rankChoicesOf(row(0, { diagnosis: 'D3o' }))).not.toContain('refresh');
+  it('without the column at all (a row older than it), the kit decides (D7 sure and a large lasting fall offers refresh)', () => {
+    const { choices_json: _c, ...old } = row(0);
+    expect(rankChoicesOf(old)).toContain('refresh');
+    expect(rankChoicesOf({ ...old, diagnosis: 'D3o' })).not.toContain('refresh');
+  });
+  it('M5: a stored empty list means the engine offered nothing (no fallback that adds refresh to an unconfirmed fall)', () => {
+    expect(rankChoicesOf(row(0, { choices_json: '' }))).toEqual([]);
+    expect(rankChoicesOf(row(0, { choices_json: '[]' }))).toEqual([]);
+    expect(rankChoicesOf(row(0, { choices_json: null }))).toEqual([]);
   });
   it('a refresh that must wait says why and until when', () => {
     expect(rankRefreshWaitOf(row(0, { choices_json: JSON.stringify([{ choice: 'refresh', blocked: 'settle', until: '2026-12-20' }]) }))).toEqual({ blocked: 'settle', until: '2026-12-20' });
@@ -136,5 +149,115 @@ describe('rank-decisions: snapshot and view', () => {
     expect(open).toMatchObject({ needsDecision: true, suggested: 'refresh', choices: ['leave', 'refresh'], decision: null, lookAfterWhy: 'cap_month', refreshWait: null });
     const done = rankStateView(r, [{ state_key: r.key, episode: 'ep-0', choice: 'leave', by: 'u1', at: iso(1) }], NOW);
     expect(done).toMatchObject({ needsDecision: false, decision: { choice: 'leave', by: 'client' } });
+  });
+});
+
+describe('rank-decisions: fix round (REVIEW_APP 2026-12-15)', () => {
+  const snooze = (r: Row, until = iso(-5)) => ({ state_key: r.key, episode: r.episode, choice: 'snooze', until, at: iso(1) });
+
+  it('M1: "ask me later" is no answer for the hold: the ladder stays held and says until when', () => {
+    const r = row(0);
+    expect(rankHoldDecidedOf(r, [snooze(r)])).toBe(false);
+    expect(rankHoldDecidedOf(r, [{ ...snooze(r), choice: 'remind' }])).toBe(false);
+    expect(rankHoldDecidedOf(r, [{ state_key: r.key, episode: 'ep-0', choice: 'leave', at: iso(1) }])).toBe(true);
+    expect(rankHoldDecidedOf(r, [{ state_key: r.key, episode: 'ep-old', choice: 'leave', at: iso(1) }])).toBe(false);
+    expect(rankHeldKeysOf([r], 'United Arab Emirates', [snooze(r)], NOW).ladders.has('lad_a')).toBe(true);
+    expect(rankHeldKeysOf([r], 'United Arab Emirates', [{ state_key: r.key, episode: 'ep-0', choice: 'leave', at: iso(1) }], NOW).ladders.has('lad_a')).toBe(false);
+    expect(rankWaitOf(r, [snooze(r)], NOW)).toEqual({ choice: 'snooze', until: iso(-5) });
+    expect(rankWaitOf(r, [snooze(r, iso(2))], NOW)).toBeNull();
+    const base = { settingsStatus: 'active', queued: false, pages: [], headHistory: [], siteWaiting: 0, maxWaiting: 3, now: NOW, headRank: { state: 'lost', baseline: 2, site_position: 0 } };
+    const text = ladderStatus({ ...base, headRankWaitUntil: '2026-12-20T09:00:00.000Z' } as never).statusText;
+    expect(text).toContain('You asked us to ask again on');
+    expect(text).toContain('no page of this ladder is written');
+    expect(text).not.toContain('You have chosen what to do');
+    expect(text).not.toMatch(/[—‘’“”]|\.\.\./);
+  });
+
+  it('M5: only an earned confirmed fall (or a watch row with a page problem) can be decided; D0 never', () => {
+    expect(rankDecidable(row(0))).toBe(true);
+    expect(rankDecidable(row(0, { diagnosis: 'D0' }))).toBe(false);
+    expect(rankDecidable(row(0, { earned: false }))).toBe(false);
+    expect(rankDecidable(row(0, { state: 'holding' }))).toBe(false);
+    expect(rankDecidable(row(0, { state: 'watch', diagnosis: 'D1' }))).toBe(true);
+    expect(rankDecidable(row(0, { state: 'watch', diagnosis: 'D7' }))).toBe(false);
+  });
+
+  it('M2: a refresh whose run failed is no answer: the card opens again and the view says it did not finish', () => {
+    const r = row(0);
+    const ref = { state_key: r.key, episode: 'ep-0', choice: 'refresh', request_id: 'req-1', at: iso(2) };
+    expect(rankWithoutFailed([ref], new Set(['req-1']))).toEqual([]);
+    expect(rankWithoutFailed([ref], new Set(['other']))).toEqual([ref]);
+    const v = rankStateView(r, [], NOW, { failed: new Map([[`${r.key}|ep-0`, { at: iso(1), requestId: 'req-1' }]]) });
+    expect(v.refreshFailed).toEqual({ at: iso(1), requestId: 'req-1' });
+    expect(v.needsDecision).toBe(true);
+  });
+
+  it('M3: one card gate: only cards the job opened, at most 3, an incident as one card, none while the kill switch is on', () => {
+    const rows = [0, 1, 2, 3].map((i) => row(i));
+    const groups = rankFallGroups(rows, [], NOW);
+    const noticed = new Set(groups.slice(0, 2).map(rankNoticeKeyOf));
+    const open = rankOpenCardKeys(rows, [], noticed, { killed: false, now: NOW });
+    expect([...open].sort()).toEqual(groups.slice(0, 2).map((g) => (g.kind === 'search' ? String(g.row.key) : '')).sort());
+    expect(rankOpenCardKeys(rows, [], noticed, { killed: true, now: NOW }).size).toBe(0);
+    const inc = [1, 2, 3].map((i) => row(i, { incident: 'site_x:2026-11-05' }));
+    const incOpen = rankOpenCardKeys(inc, [], new Set(rankFallGroups(inc, [], NOW).map(rankNoticeKeyOf)), { killed: false, now: NOW });
+    expect(incOpen.size).toBe(3);
+    const r = row(5);
+    expect(rankStateView(r, [], NOW, { open: new Set() }).needsDecision).toBe(false);
+    expect(rankStateView(r, [], NOW, { open: new Set([String(r.key)]) }).needsDecision).toBe(true);
+    expect(rankStateView(r, [], NOW, { open: new Set([String(r.key)]), planned: new Map([[`${r.key}|ep-5`, { id: 'p1', dueAt: iso(-2) }]]) })).toMatchObject({ needsDecision: false, planned: { id: 'p1' } });
+  });
+
+  it('L8: an ordinary reader gets no engine-only fields (tier, raw basis, raw events, the incident site id)', () => {
+    const r = row(0, { incident: 'site_x:2026-11-05', events_json: JSON.stringify([{ at: iso(3), kind: 'state', from: 'holding', to: 'lost', by: 'user-123', secret: 'x' }]) });
+    const client = rankStateView(r, [], NOW, { internal: false });
+    expect(client).toMatchObject({ tier: null, basis: {}, incident: '2026-11-05', events: [{ at: iso(3), kind: 'state', from: 'holding', to: 'lost', by: 'client' }] });
+    const admin = rankStateView(r, [], NOW, { internal: true });
+    expect(admin).toMatchObject({ tier: 2, incident: 'site_x:2026-11-05' });
+  });
+
+  it('C11: the stored copy shows only for a refresh whose run kept one', () => {
+    const r = row(0);
+    const d = { state_key: r.key, episode: 'ep-0', choice: 'refresh', request_id: 'req-9', by: 'u1', at: iso(1) };
+    expect(rankStateView(r, [d], NOW, { snapshots: new Map([['req-9', { id: 'v1', at: iso(1) }]]) }).snapshot).toEqual({ id: 'v1', at: iso(1) });
+    expect(rankStateView(r, [d], NOW, { snapshots: new Map() }).snapshot).toBeNull();
+  });
+
+  describe('Look after: the engine\'s waits, the page gate and an unreadable decisions table', () => {
+    const ladder = { ladder_id: 'lad_a', look_after: true, look_after_cap: 1, look_after_since: iso(300) };
+    const verdict = (over: Row = {}, o: Partial<Parameters<typeof lookAfterVerdict>[0]> = {}) =>
+      lookAfterVerdict({ ladderRow: { ...ladder }, row: row(0, over), decisions: [], rows: [row(0, over)], killed: false, now: NOW, ...o }).code;
+    it('M6: fails closed when the decisions could not be read', () => expect(verdict({}, { decisionsUnread: true })).toBe('unread'));
+    it('M7 / H4: the refresh the engine holds back (settling page, Google update) is not started', () => {
+      expect(verdict({ choices_json: JSON.stringify([{ choice: 'refresh', blocked: 'update', until: '2026-12-20' }]) })).toBe('update');
+      expect(verdict({ choices_json: JSON.stringify([{ choice: 'refresh', blocked: 'settle', until: '2026-12-20' }]) })).toBe('settle');
+      expect(verdict({ choices_json: JSON.stringify([{ choice: 'refresh', look_after: false, look_after_why: 'incident' }]) })).toBe('incident');
+      expect(verdict({ choices_json: JSON.stringify([{ choice: 'leave' }]) })).toBe('not_competitor');
+    });
+    it('the page gate: our own recent publish settles, the client\'s own later edit opens a card instead, unread fails closed', () => {
+      const url = 'https://x.example/p0';
+      expect(lookAfterPageGate(url, { logs: null, watch: [], now: NOW })).toBe('unread');
+      expect(lookAfterPageGate(url, { logs: [], watch: [], now: NOW })).toBe('');
+      expect(lookAfterPageGate(url, { logs: [{ published_url: 'https://www.x.example/p0/', published_at: iso(20) }], watch: [], now: NOW })).toBe('settle');
+      expect(lookAfterPageGate(url, { logs: [{ published_url: url, published_at: iso(120) }], watch: [{ url, last_change_at: iso(90) }], now: NOW })).toBe('client_edit');
+      expect(lookAfterPageGate(url, { logs: [{ published_url: url, published_at: iso(120) }], watch: [{ url, last_change_at: iso(120) }], now: NOW })).toBe('');
+      expect(lookAfterPageGate(url, { logs: [], watch: [{ url, last_change_at: iso(10) }], now: NOW })).toBe('client_edit');
+      expect(verdict({}, { logs: [], watch: [{ url, last_change_at: iso(10) }] })).toBe('client_edit');
+      expect(verdict({}, { logs: null, watch: [] })).toBe('unread');
+      expect(verdict({}, { logs: [], watch: [] })).toBe('act');
+    });
+  });
+});
+
+describe('rank-decisions: Look-after ladders say what Look after may do (SEO review M9)', () => {
+  it('the Needs-you card and the ladder status', () => {
+    const g = rankFallGroups([row(0)], [], NOW)[0]!;
+    expect(rankFallItem(g, 0).detail).toContain('Nothing on your page is rewritten until you choose');
+    const la = rankFallItem(g, 0, new Set(['lad_a'])).detail;
+    expect(la).toContain('Look after is on for this ladder');
+    expect(la).not.toContain('Nothing on your page is rewritten');
+    const base = { settingsStatus: 'active', queued: false, pages: [], headHistory: [], siteWaiting: 0, maxWaiting: 3, now: NOW, headRank: { state: 'lost', baseline: 2, site_position: 0 } };
+    expect(ladderStatus({ ...base, headLookAfter: true } as never).statusText).toContain('Look after is on: it may plan a refresh of the main page');
+    expect(ladderStatus(base as never).statusText).toContain('Nothing is rewritten until you choose');
   });
 });

@@ -1893,5 +1893,49 @@ export const rankFallNotices = pgTable(
   (t) => [uniqueIndex('rank_fall_notices_once_idx').on(t.siteId, t.stateKey, t.episode), index('rank_fall_notices_site_idx').on(t.siteId, t.createdAt)],
 );
 
+/**
+ * RANK PROTECTION fix round (review M2 / M8 / M9 / L5 / L7, 2026-12-16): one row per refresh of a fallen search that the app plans or starts,
+ * by the client or by Look after. At most one LIVE row (planned / starting / started) per website, search and fall episode (the partial unique
+ * index): two people deciding at once cannot both start, nor overwrite a started refresh. A run that failed marks its row `failed` (the fall
+ * is open again); a Look-after refresh is `planned` with `due_at` (visible and skippable before it starts), then `started`, or `skipped` /
+ * `dropped` / `not_started` with its `reason` code. Cascades with the website and the company.
+ */
+export const rankRefreshes = pgTable(
+  'rank_refreshes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id')
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    stateKey: text('state_key').notNull(),
+    episode: text('episode').notNull(),
+    keyword: text('keyword').notNull().default(''),
+    ladderId: text('ladder_id').notNull().default(''),
+    url: text('url').notNull().default(''),
+    /** the user id of the client, or 'look_after' */
+    by: text('by').notNull(),
+    /** planned | starting | started | failed | skipped | dropped | not_started */
+    status: text('status').notNull(),
+    /** why it was skipped, dropped or not started (a code), '' otherwise */
+    reason: text('reason').notNull().default(''),
+    /** a planned Look-after refresh starts at this time unless it is skipped */
+    dueAt: ts('due_at'),
+    runId: uuid('run_id'),
+    requestId: text('request_id').notNull().default(''),
+    credits: doublePrecision('credits'),
+    createdAt: created(),
+    updatedAt: ts('updated_at').defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('rank_refreshes_live_idx').on(t.siteId, t.stateKey, t.episode).where(sql`status in ('planned', 'starting', 'started')`),
+    index('rank_refreshes_site_idx').on(t.siteId, t.createdAt),
+    index('rank_refreshes_due_idx').on(t.status, t.dueAt),
+  ],
+);
+
 export type PageVersionRow = typeof pageVersions.$inferSelect;
+export type RankRefreshRow = typeof rankRefreshes.$inferSelect;
 export type RankFallNoticeRow = typeof rankFallNotices.$inferSelect;

@@ -62,6 +62,15 @@ async function main() {
         .catch((err) => app.log.warn({ err: String(err) }, 'stuck ladder rung check failed')),
     15 * 60 * 1000,
   );
+  // RANK PROTECTION fix round (review M8, C7.3): a refresh Look after planned starts when due (if the fall still stands and nobody skipped it)
+  const lookAfterTimer = setInterval(
+    () =>
+      void import('./services/rankProtect')
+        .then((m) => m.lookAfterDue(app.log))
+        .then((r) => (r.started.length || r.dropped.length) && app.log.info({ started: r.started.length, dropped: r.dropped.length }, 'look after: planned refreshes handled'))
+        .catch((err) => app.log.warn({ err: String(err) }, 'look after due check failed')),
+    15 * 60 * 1000,
+  );
   // client reports 2026-11-11: the engine grades each live page after its publish check (free; services/liveGrade.ts); LIVE_GRADE_JOBS=false stops it
   const stopLiveGrade = startLiveGradeJobs(app.log);
   // keyword-first (SCHEDULING_KEYWORDS_PLAN.md §5.6 / §5.7): keyword proposals and the start of announced keywords (level 3), every
@@ -111,6 +120,7 @@ async function main() {
     clearInterval(exportTimer);
     clearInterval(failureTimer);
     clearInterval(stuckRungTimer);
+    clearInterval(lookAfterTimer);
     stopLiveGrade();
     clearInterval(timer);
     clearInterval(flowTimer);

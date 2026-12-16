@@ -538,6 +538,7 @@ export const AUDIT_ACTIONS = {
   // rank protection (2026-12-15, CONTRACTS C2 / C7 / C9)
   'site.rank_mode': { label: 'Switched rank protection for a website', category: 'websites' },
   'site.rank_look_after': { label: 'Switched "Look after this ladder" on or off', category: 'websites' },
+  'site.rank_look_after_skip': { label: 'Skipped a page refresh that "Look after this ladder" had planned', category: 'websites' },
   'site.rank_decision': { label: 'Chose what to do about a search that fell', category: 'websites' },
   // MKT (2026-10-27, AUDIT.md §2): a warning the person (or an API caller) went past with Continue anyway, and the market fixes
   'warning.overridden': { label: 'Continued past a warning', category: 'websites' },

@@ -84,7 +84,7 @@ import { scheduleState } from './delivery';
 import { annotatePublishNeeds } from './cms/service';
 import { CADENCE, simulateCadence, type CadenceWeek } from './cadence';
 import { rankHoldRowsFor } from './rankHold';
-import { ladderRankStates, rankFallNeedsYou, rankProtectState } from './rankProtect';
+import { ladderRankStates, lookAfterLadders, rankFallNeedsYou, rankProtectState } from './rankProtect';
 import { profileNeedsYou } from './readiness';
 import { aiPanelNeedsYou } from '@seo/shared';
 import { backlinkFigures, openProspectCount } from '@seo/shared';   // TR28-G M29
@@ -676,7 +676,7 @@ export async function ladderDetailData(org: OrgRow, site: SiteRow, ladderId: str
     : null;
   // RANK PROTECTION A2 (C10.1): the keyword states of this ladder's searches, only on a website where rank protection is on
   const rp = site.verifiedAt ? await rankProtectState(site).catch(() => null) : null;
-  const rankStates = rp ? ladderRankStates(rp, ladderId) : [];
+  const rankStates = rp ? await ladderRankStates(site, rp, ladderId).catch(() => []) : [];
   return { ...d, reports: await ladderReports(org, site, ladderId, pageReports), annotations, changeTests, lineage: lineageList, ...(wf ? { waysForward: wf } : {}), ...(rankStates.length ? { rank_states: rankStates } : {}) };
 }
 
@@ -1106,7 +1106,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       ? { at: lastAt, waiting: Number(cp.waiting_publish) || 0, max: Number(cp.max_waiting) || week0.config.maxWaiting }
       : null;
   const build = buildLadders(
-    { ladders, history, logs, queries, settings: settingsRows, ...app, siteCountry: String(site.country ?? ''), inventory: sitePages, rankStates: rankProtect?.states ?? null, rankDecisions: rankProtect?.decisions ?? null },   // RANK PROTECTION A2: `fell` (on only); LADDER PACKAGE: the market line; CR23: the page plan reads the inventory
+    { ladders, history, logs, queries, settings: settingsRows, ...app, siteCountry: String(site.country ?? ''), inventory: sitePages, rankStates: rankProtect?.states ?? null, rankDecisions: rankProtect?.decisions ?? null, rankLookAfter: rankProtect ? lookAfterLadders(rankProtect) : null },   // RANK PROTECTION A2: `fell` (on only); LADDER PACKAGE: the market line; CR23: the page plan reads the inventory
     { ...cadenceSchedule(weeks, cadenceOn), cadenceRuns: cadenceCycles.map((c) => c.at), rankNextAt: on('rank_tracker')?.nextRunAt ?? null, lastRunPileup, held: readiness.ready ? null : READINESS_REASON },
     { pageCredits: measured?.pageCredits ?? null, timeZone: String(site.timezone ?? '') },   // TR28-C (M11); LT TR-H2: draft ages in the website's calendar days
   );
