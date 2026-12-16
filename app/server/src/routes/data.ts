@@ -11,6 +11,7 @@ import { markAlertFixed, markAlertSeen } from '../services/alerts';
 import { navSwitchesData } from '../services/navSwitches';
 import { ladderDetailData, pipelineData } from '../services/pipeline';
 import { loadBundle, overviewData, recommendQueue } from '../services/recommendations';
+import { annotateRecommendationsCms } from '../services/cms/service';
 import { checkRecommendation, dismissRecommendation, recommendationBoard, restoreRecommendation, todoRecommendations } from '../services/recommendationStates';
 
 type P = { orgId: string; siteId: string };
@@ -162,7 +163,9 @@ export async function dataRoutes(app: FastifyInstance) {
     // site tasks: a step done or skipped on the website is not recommended again; open ones carry their check button
     const tasks = a.site.verifiedAt ? await import('../services/siteTasks').then((m) => m.siteTasksOf(a.org, a.site, req.log)).catch(() => undefined) : undefined;
     // FX-SERVER (review R3 L2): the queue before one card per issue; the states are decided per item, then the tabs fold
-    return { x, tasks, recs: recommendQueue(a.site, x, tasks) };
+    const queue = recommendQueue(a.site, x, tasks);
+    // launch gaps 2026-12-16 (A2): "Publish the page" cards get the Pipeline's CMS action (staff only: client people never send to the CMS)
+    return { x, tasks, recs: isClientRole(a.role) ? queue : await annotateRecommendationsCms(a.org.id, a.site.id, queue) };
   };
   app.get('/api/orgs/:orgId/sites/:siteId/recommendations', async (req) => {
     const a = await portal(req);

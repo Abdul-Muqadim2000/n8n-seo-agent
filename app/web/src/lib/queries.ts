@@ -1369,6 +1369,9 @@ export function useCmsPublish(orgId: string, reportId: string, siteId: string) {
     mutationFn: (body: CmsPublishInput) => api<CmsPublishResult>(`/api/orgs/${orgId}/reports/${reportId}/cms/publish`, { method: 'POST', body }),
     onSuccess: (r) => {
       done();
+      // A2 (launch gaps 2026-12-16): a "Publish the page" card now says a draft is in the CMS
+      qc.invalidateQueries({ queryKey: ['site', siteId, 'data', 'recommendations'] });
+      qc.invalidateQueries({ queryKey: ['site', siteId, 'data', 'recommendations-board'] });
       // a live page started the engine's publish check: the website's pipeline and runs change
       if (r.engine.runId) {
         qc.invalidateQueries({ queryKey: ['org', orgId, 'runs'] });

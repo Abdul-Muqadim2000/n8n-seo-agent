@@ -26,6 +26,7 @@ import {
   type CmsRemoteStatus,
   type CmsReportState,
   type CmsSiteState,
+  type Recommendation,
   cmsUpdateNotFound,
   cmsUpdateElsewhere,
   indexPath,
@@ -601,6 +602,30 @@ export async function siteState(orgId: string, siteId: string): Promise<CmsSiteS
 const norm = (k: string) => k.trim().toLowerCase().replace(/\s+/g, ' ');
 
 /**
+ * Where a written page can go (pure, shared by the Pipeline's "publish" items and the Recommendations' publish cards): the CMS item that
+ * already holds the keyword's page (`held`), and the connection to send it through, or null when nothing can be sent (no connection, no
+ * keyword, or the page is already live there). The connection that holds the draft is used again; otherwise one that passed its test,
+ * otherwise the first.
+ */
+export function publishTargetFor(keyword: string, state: Pick<CmsSiteState, 'connections' | 'items'>): { held: CmsItemView | undefined; send: { connectionId: string; connectionLabel: string } | null } {
+  const held = keyword ? state.items.find((i) => norm(i.keyword) === norm(keyword)) : undefined;
+  if (!state.connections.length || !keyword || held?.remoteStatus === 'published') return { held, send: null };
+  const conn = (held && state.connections.find((c) => c.id === held.connectionId)) || state.connections.find((c) => c.status === 'ok') || state.connections[0]!;
+  return { held, send: { connectionId: conn.id, connectionLabel: conn.label } };
+}
+
+/** The newest written page (content report) of this keyword on this website, or null. */
+async function contentReportFor(orgId: string, siteId: string, keyword: string): Promise<string | null> {
+  const [r] = await db
+    .select({ id: schema.reports.id })
+    .from(schema.reports)
+    .where(and(eq(schema.reports.orgId, orgId), eq(schema.reports.siteId, siteId), eq(schema.reports.stage, 'content'), sql`lower(${schema.reports.payload}->>'keyword') = ${norm(keyword)}`))
+    .orderBy(desc(schema.reports.receivedAt))
+    .limit(1);
+  return r?.id ?? null;
+}
+
+/**
  * The Pipeline's "publish" items say what the CMS already holds and, when the website has a connection, offer to send the page from
  * its report. Read-only; a failure leaves the items as they were.
  */
@@ -608,19 +633,46 @@ export async function annotatePublishNeeds(orgId: string, siteId: string, items:
   const publish = items.filter((i) => i.kind === 'publish');
   if (!publish.length) return;
   const state = await siteState(orgId, siteId);
-  const drafts = new Map(state.items.map((i) => [norm(i.keyword), i]));
   for (const it of publish) {
     const keyword = typeof it.action?.prefill?.keyword === 'string' ? (it.action.prefill.keyword as string) : '';
-    const held = keyword ? drafts.get(norm(keyword)) : undefined;
+    const { held, send } = publishTargetFor(keyword, state);
     if (held) it.detail += ` A ${held.remoteStatus === 'published' ? 'live page' : 'draft'} of "${keyword}" is in ${held.connectionLabel}.`;
-    if (!state.connections.length || !keyword || held?.remoteStatus === 'published') continue;
-    const [r] = await db
-      .select({ id: schema.reports.id })
-      .from(schema.reports)
-      .where(and(eq(schema.reports.orgId, orgId), eq(schema.reports.siteId, siteId), eq(schema.reports.stage, 'content'), sql`lower(${schema.reports.payload}->>'keyword') = ${norm(keyword)}`))
-      .orderBy(desc(schema.reports.receivedAt))
-      .limit(1);
-    if (r && it.action) it.action = { label: held ? `Publish from ${held.connectionLabel}` : 'Send to your CMS', reportId: r.id };
+    if (!send) continue;
+    const reportId = await contentReportFor(orgId, siteId, keyword);
+    if (reportId && it.action) it.action = { label: held ? `Publish from ${held.connectionLabel}` : 'Send to your CMS', reportId };
+  }
+}
+
+/** The Recommendations' publish cards (`content:publish:<keyword>`). */
+export const isPublishRecommendation = (r: Pick<Recommendation, 'id'>) => r.id.startsWith('content:publish:');
+
+/**
+ * Launch gaps 2026-12-16 (A2, SURVEY_A section 1): the Recommendations' "Publish the page" cards get the Pipeline's CMS action. When the
+ * website has a CMS connection and the page's report exists, the card carries `cmsSend` (its button sends a DRAFT through the CMS publish
+ * route, which keeps every rule of that route: quality blockers, placeholders, roles, a live page never replaced). A page already live in
+ * the CMS gets nothing to send. Read-only; any failure returns the list as it was.
+ */
+export async function annotateRecommendationsCms(
+  orgId: string,
+  siteId: string,
+  recs: readonly Recommendation[],
+  /** the two reads, replaceable in unit tests */
+  deps: { state: (orgId: string, siteId: string) => Promise<Pick<CmsSiteState, 'connections' | 'items'>>; reportFor: (orgId: string, siteId: string, keyword: string) => Promise<string | null> } = { state: siteState, reportFor: contentReportFor },
+): Promise<Recommendation[]> {
+  if (!recs.some(isPublishRecommendation)) return [...recs];
+  try {
+    const state = await deps.state(orgId, siteId);
+    if (!state.connections.length) return [...recs];
+    const out: Recommendation[] = [];
+    for (const r of recs) {
+      const keyword = isPublishRecommendation(r) ? (typeof r.action?.prefill?.keyword === 'string' ? (r.action.prefill.keyword as string) : r.id.slice('content:publish:'.length)) : '';
+      const { held, send } = keyword ? publishTargetFor(keyword, state) : { held: undefined, send: null };
+      const reportId = send ? await deps.reportFor(orgId, siteId, keyword) : null;
+      out.push(send && reportId ? { ...r, cmsSend: { reportId, connectionId: send.connectionId, connectionLabel: send.connectionLabel, label: `Send to ${send.connectionLabel} as a draft`, draftHeld: !!held } } : r);
+    }
+    return out;
+  } catch {
+    return [...recs];
   }
 }
 
