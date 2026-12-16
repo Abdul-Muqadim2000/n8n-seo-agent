@@ -14,7 +14,11 @@ import {
   baselineSourceText,
   cardPromiseText,
   fallTitleOf,
+  backUpHint,
+  holdLineOf,
   holdReasonText,
+  lookAfterThinText,
+  refreshSuggestedText,
   howWeKnowLines,
   plannedRefreshesOf,
   plannedStartText,
@@ -215,7 +219,7 @@ describe('what we did and the log', () => {
   it('reads the engine events in plain words', () => {
     expect(rankEventText({ kind: 'state', from: 'holding', to: 'slipping' })).toBe('Now Slipping (was Holding).');
     expect(rankEventText({ kind: 'decision', by: 'look_after', choice: 'refresh' })).toBe('Look after chose: refresh the page.');
-    expect(rankEventText({ kind: 'outcome', outcome: 'back_up' })).toBe('Back up after the refresh.');
+    expect(rankEventText({ kind: 'outcome', outcome: 'back_up' })).toBe('Back within the range it held after the refresh.');
     expect(rankEventText({ kind: 'mystery' })).toBe('');
   });
 });
@@ -438,5 +442,69 @@ describe('fix-app2: a refresh Look after planned shows in the Pipeline\'s Coming
     expect(wrap(<LookAfterPlanned />, { rank: on([view()]) })).toBe('');
     expect(wrap(<LookAfterPlanned />, { rank: { ...data, mode: 'off' } })).toBe('');
     expect(wrap(<LookAfterPlanned />, { rank: { ...data, mode: 'shadow' } })).toBe('');
+  });
+});
+
+// RP fix-app3 (2026-12-16, REVIEW_VERIFY M-2 / L-4, REVIEW_SEO L3 / L6 / M5 / M8)
+describe('fix-app3: what a card may and may not say', { timeout: 60_000 }, () => {
+  const THIN = 'too rarely to confirm';
+  it('M-2: a slipping or lost card with choices never says the fall is not confirmed', () => {
+    for (const state of ['slipping', 'lost']) {
+      for (const r of ['thin', 'organic_held', 'ai_answer', 'drifting', 'our_check_disagrees', 'lost_unsure', 'demand_down', 'line_only', 'top3_grace', 'settled_lower']) expect(holdLineOf({ state, holdReason: r })).toBe('');
+      expect(holdLineOf({ state, holdReason: 'update' })).toContain('before anything is done to the page');
+      expect(holdLineOf({ state, holdReason: 'refresh_waiting' })).toBe(holdReasonText('refresh_waiting'));
+      const card = wrap(<RankDecisionCard view={view({ state, holdReason: 'thin', sitePosition: state === 'lost' ? 0 : 18 })} refreshCredits={42} />, { role: 'member' });
+      expect(card).not.toContain(THIN);
+      expect(card).not.toContain('we keep watching');
+      const row = wrap(<ul><RankSearchRow view={view({ state, holdReason: 'thin', needsDecision: false })} refreshCredits={42} /></ul>);
+      expect(row).not.toContain(THIN);
+    }
+    // a watched search still says it
+    expect(holdLineOf({ state: 'watch', holdReason: 'thin' })).toContain(THIN);
+    for (const r of ['thin', 'google_thin']) expect(lookAfterWhyText(r)).not.toContain('confirm');
+  });
+  it('L3: Back up says "where it ranked before" only when our latest check is there or higher', () => {
+    expect(backUpHint({ baseline: 4, sitePosition: 3 })).toBe('After the refresh it is back where it ranked before: #3 in our latest check, about #4 before.');
+    expect(backUpHint({ baseline: 4, sitePosition: 9 })).toContain('back within the range it held');
+    expect(backUpHint({ baseline: 4, sitePosition: 9 })).not.toContain('where it ranked before:');
+    expect(backUpHint({})).not.toContain('came back to where it ranked');
+    const NOW = Date.parse('2026-12-10T00:00:00Z');
+    expect(rankChipOf({ state: 'holding', outcome: 'back_up', outcomeAt: '2026-12-01', decision: null, baseline: 4, sitePosition: 9 }, NOW).hint).toContain('#9 in our latest check, about #4 before');
+    for (const t of [backUpHint({ baseline: 4, sitePosition: 3 }), backUpHint({ baseline: 4, sitePosition: 9 }), backUpHint({})]) expect(t).not.toMatch(BANNED);
+  });
+  it('M5: a suggested refresh says it rewrites the whole page and that the copy can be downloaded', () => {
+    expect(refreshSuggestedText(view())).toContain('rewrites the whole page');
+    expect(refreshSuggestedText(view())).toContain('download that copy');
+    expect(refreshSuggestedText(view({ suggested: 'leave' }))).toBe('');
+    expect(refreshSuggestedText(view({ choices: ['leave'], suggested: 'refresh' }))).toBe('');
+    const card = wrap(<RankDecisionCard view={view()} refreshCredits={42} />, { role: 'member' });
+    expect(card).toContain('Our suggestion is a refresh. A refresh rewrites the whole page');
+    expect(rankChoiceText('refresh', view()).body).toContain('Every true fact on the page is kept');
+    expect(wrap(<RankDecisionCard view={view({ suggested: null })} refreshCredits={42} />, { role: 'member' })).not.toContain('Our suggestion is a refresh');
+    for (const t of [refreshSuggestedText(view()), rankChoiceText('refresh', view()).body]) expect(t).not.toMatch(BANNED);
+  });
+  it('M8: Look after on a main keyword Google shows too rarely says it does not act by itself, on the panel and the card', () => {
+    const entry = { ladderId: 'lad_a', on: true, cap: 1, since: '', paused: false, now: 'thin', planned: null, last: null };
+    const thin = view({ googleThin: true });
+    expect(lookAfterThinText(thin)).toContain('to too few people in your market for Look after to act on it by itself');
+    expect(lookAfterThinText(view({ googleThin: false }))).toBe('');
+    const panel = wrap(<LookAfterControl ladderId="lad_a" head={thin} entry={entry} canEdit />);
+    expect(panel).toContain('Look after does not refresh this page on its own');
+    expect(panel).not.toContain('Right now:');
+    expect(wrap(<LookAfterControl ladderId="lad_a" head={view()} entry={entry} canEdit />)).not.toContain('to too few people');
+    const card = wrap(<RankDecisionCard view={thin} refreshCredits={42} lookAfterOn />, { role: 'member' });
+    expect(card).toContain('but Google shows this search too rarely for it to refresh the page by itself');
+    expect(card).not.toContain('it may plan a refresh');
+    expect(wrap(<LadderRankProtection ladderId="lad_a" head="ms 365 erp" states={[thin]} />, { rank: on([thin], { lookAfter: [entry] }) })).not.toContain('Look after may plan a refresh of the main page');
+    for (const t of [lookAfterThinText(thin), cardPromiseText(true, true)]) expect(t).not.toMatch(BANNED);
+  });
+  it('L-3: a cancelled planned refresh says why, in plain words', () => {
+    expect(lookAfterLastText({ status: 'cancelled', reason: 'look_after_off', at: '2026-12-16T10:00:00Z' })).toBe('The planned refresh was cancelled on 2026-12-16 because Look after was switched off. Nothing on your page changed.');
+    expect(lookAfterLastText({ status: 'cancelled', reason: 'rank_protect_off', at: '' })).toContain('rank protection was switched off');
+  });
+  it('L-4: Coming up reads no rank states for a website where rank protection is off', () => {
+    const data = on([view({ needsDecision: false })], { lookAfter: [{ ladderId: 'lad_a', on: true, cap: 1, since: '', paused: false, planned: { id: 'p1', dueAt: '2026-12-18T10:00:00Z', keyword: 'ms 365 erp', url: 'https://novaand-demo.com/ms-365-erp' }, last: null }] });
+    expect(wrap(<LookAfterPlanned rankProtectOn={false} />, { role: 'member', rank: data })).toBe('');
+    expect(wrap(<LookAfterPlanned rankProtectOn />, { role: 'member', rank: data })).toContain('Refreshes Look after planned');
   });
 });

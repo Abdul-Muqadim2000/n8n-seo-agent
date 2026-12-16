@@ -29,6 +29,7 @@ const st = vi.hoisted(() => ({
   warnings: [] as { id: string; code: string; title: string }[],
   cards: [{ id: 'lad_erp', status: 'fell', archived: false }] as { id: string; status: string; archived?: boolean }[],
   deleted: [] as { table: string; filters: unknown }[],
+  txQueries: 0 as number,
   pg: { page_versions: [] as Record<string, unknown>[], rank_fall_notices: [] as Record<string, unknown>[], rank_refreshes: [] as Record<string, unknown>[], runs: [] as Record<string, unknown>[] },
 }));
 
@@ -126,7 +127,14 @@ vi.mock('../src/db', async () => {
         sites: { findFirst: vi.fn(async () => SITES[SITE]) },
         organizations: { findFirst: vi.fn(async () => ({ id: ORG, name: 'Nova', creditLimits: null })) },
       },
-      transaction: async <T,>(fn: (tx: unknown) => Promise<T>) => fn({ execute: async () => undefined }),
+      // the lock's own connection (REVIEW_VERIFY L-6): its queries are counted, so a test sees they ran on `tx`, not on the pool
+      transaction: async <T,>(fn: (tx: unknown) => Promise<T>) =>
+        fn({
+          execute: async () => undefined,
+          select: (...a: unknown[]) => ((st.txQueries = (st.txQueries ?? 0) + 1), (db.select as (...x: unknown[]) => unknown)(...a)),
+          insert: (...a: unknown[]) => ((st.txQueries = (st.txQueries ?? 0) + 1), (db.insert as (...x: unknown[]) => unknown)(...a)),
+          update: (...a: unknown[]) => ((st.txQueries = (st.txQueries ?? 0) + 1), (db.update as (...x: unknown[]) => unknown)(...a)),
+        }),
       insert: (t: unknown) => ({
         values: (v: Row | Row[]) => {
           const list: Row[] = (Array.isArray(v) ? v : [v]).map((x) => ({ id: `id-${++n}`, fetchedAt: new Date(), createdAt: new Date(), updatedAt: new Date(), reason: '', requestId: '', runId: null, credits: null, dueAt: null, ...x }));
@@ -793,5 +801,86 @@ describe('rank protection fix round: one card gate, suppression, the copy of the
       ...[5, 6, 7].map((i) => ({ id: `n${i}`, orgId: ORG, siteId: SITE, stateKey: `old ${i}`, episode: 'e', keyword: '', createdAt: new Date(Date.now() - (6 * 864e5 + 10 * 60_000)) })),
     );
     expect(await rp.openRankFalls(org, site, await rp.rankProtectState(site))).toBe(3);
+  });
+});
+
+// RP fix-app3 (2026-12-16, REVIEW_VERIFY L-3 / L-6): switching Look after or rank protection off cancels a planned refresh at once (it leaves
+// every screen, is recorded as cancelled, never starts), and the decision lock's queries run on the lock's own connection.
+describe('rank protection fix-app3: cancel on switch-off, one connection under the lock', () => {
+  const org = { id: ORG, name: 'Nova' } as never;
+  let clock = Date.now();
+  const deps = () => ({
+    owner: async () => ({ id: 'owner-1', email: 'o@nova-a.example' }) as never,
+    start: rp.startRefresh,
+    pause: vi.fn(async () => undefined),
+    pages: async () => ({ logs: [] as Row[], watch: [] as Row[] }),
+    now: () => clock,
+  });
+  const lookAfterOn = () => st.tables.rankProtect!.push({ key: `${SID}|lad_erp`, site_id: SID, ladder_id: 'lad_erp', look_after: true, look_after_cap: 1, look_after_since: iso(200) });
+  const plan = async () => {
+    lookAfterOn();
+    const site = SITES[SITE] as never;
+    const d = deps();
+    expect((await rp.lookAfterTick(org, site, await rp.rankProtectState(site), log, d)).planned).toEqual(['lad_erp']);
+    return d;
+  };
+  const getStates = async () => (await app.inject({ method: 'GET', url: `${base}/data/rank-states` })).json();
+  beforeEach(() => {
+    clock = Date.now();
+    st.txQueries = 0;
+  });
+
+  it('Look after off: the planned refresh is cancelled at once, leaves the screens, never starts, and the card opens', async () => {
+    const d = await plan();
+    expect((await getStates()).lookAfter[0].planned).toMatchObject({ keyword: 'erp service 0 dubai' });
+    st.role = 'admin';
+    const r = await app.inject({ method: 'PATCH', url: `${base}/ladders/lad_erp/look-after`, payload: { on: false } });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ on: false, cancelled: 1 });
+    expect(st.pg.rank_refreshes[0]).toMatchObject({ status: 'cancelled', reason: 'look_after_off' });
+    const data = await getStates();
+    expect(data.lookAfter[0]).toMatchObject({ planned: null, last: { status: 'cancelled', reason: 'look_after_off' } });
+    expect(data.states[0].planned).toBeNull();
+    expect(st.emitted).toHaveLength(1);
+    clock += 49 * 3600_000;
+    expect(await rp.lookAfterDue(log, d)).toEqual({ started: [], dropped: [] });
+    expect(st.runs).toEqual([]);
+  });
+
+  it('0 refreshes a month cancels it too (Look after only asks then)', async () => {
+    await plan();
+    st.role = 'admin';
+    const r = await app.inject({ method: 'PATCH', url: `${base}/ladders/lad_erp/look-after`, payload: { on: true, cap: 0 } });
+    expect(r.json()).toMatchObject({ on: true, cap: 0, cancelled: 1 });
+    expect(st.pg.rank_refreshes[0]).toMatchObject({ status: 'cancelled', reason: 'look_after_cap' });
+  });
+
+  it('rank protection off (or back to the trial) cancels every planned refresh of the website', async () => {
+    await plan();
+    st.platform = true;
+    const r = await app.inject({ method: 'PATCH', url: `${base}/rank/mode`, payload: { mode: 'off' } });
+    expect(r.json()).toEqual({ ok: true, mode: 'off', cancelled: 1 });
+    expect(st.pg.rank_refreshes[0]).toMatchObject({ status: 'cancelled', reason: 'rank_protect_off' });
+    // switching it on again cancels nothing
+    expect((await app.inject({ method: 'PATCH', url: `${base}/rank/mode`, payload: { mode: 'on' } })).json()).toEqual({ ok: true, mode: 'on' });
+  });
+
+  it('cancels only planned refreshes, and only the ladder asked for', async () => {
+    st.pg.rank_refreshes.push(
+      { id: 'c1', siteId: SITE, ladderId: 'lad_a', stateKey: 'a', episode: 'e', status: 'planned' },
+      { id: 'c2', siteId: SITE, ladderId: 'lad_b', stateKey: 'b', episode: 'e', status: 'planned' },
+      { id: 'c3', siteId: SITE, ladderId: 'lad_a', stateKey: 'c', episode: 'e', status: 'started' },
+    );
+    expect(await rp.cancelPlannedRefreshes(SITE, { ladderId: 'lad_a', reason: 'look_after_paused' })).toEqual(['c1']);
+    expect(st.pg.rank_refreshes.map((r) => r.status)).toEqual(['cancelled', 'planned', 'started']);
+  });
+
+  it('L-6: the claim check and the claim update under the decision lock run on the lock\'s own connection', async () => {
+    await plan();
+    st.txQueries = 0;
+    const r = await decideReq({ state_key: state(0).key, episode: 'ep-0', choice: 'leave' });
+    expect(r.statusCode).toBe(200);
+    expect(st.pg.rank_refreshes[0]).toMatchObject({ status: 'skipped', reason: 'client_decided' });
+    expect(st.txQueries).toBeGreaterThanOrEqual(2);
   });
 });

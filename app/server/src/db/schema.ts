@@ -1917,7 +1917,7 @@ export const rankRefreshes = pgTable(
     url: text('url').notNull().default(''),
     /** the user id of the client, or 'look_after' */
     by: text('by').notNull(),
-    /** planned | starting | started | failed | skipped | dropped | not_started */
+    /** planned | starting | started | failed | skipped | dropped | not_started | cancelled (Look after or rank protection switched off before it started) */
     status: text('status').notNull(),
     /** why it was skipped, dropped or not started (a code), '' otherwise */
     reason: text('reason').notNull().default(''),

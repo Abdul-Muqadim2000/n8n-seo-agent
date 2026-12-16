@@ -46,7 +46,7 @@ export async function rankProtectRoutes(app: FastifyInstance) {
     requireVerified(a.site);
     if (!LADDER_ID_RE.test(String(p.ladderId ?? ''))) throw notFound('Keyword ladder not found');
     const body = parse(lookAfterSchema, req.body ?? {});
-    const r = await setLookAfter(a.site, String(p.ladderId), body, a.user.email);
+    const r = await setLookAfter(a.site, String(p.ladderId), body, a.user.email, a.org);
     await audit(req, a.site.orgId, { action: 'site.rank_look_after', target: { type: 'site', id: a.site.id, label: a.site.domain }, details: { ladderId: r.ladderId, on: r.on, cap: r.cap } });
     return r;
   });

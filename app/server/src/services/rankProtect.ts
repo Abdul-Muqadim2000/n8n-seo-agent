@@ -63,6 +63,9 @@ import { fetchPublicText } from './verify';
 // reads the shadow states through GET .../data/rank-states.
 
 type Row = Record<string, unknown>;
+/** a transaction, or the pool: the queries under the decision lock run on the lock's own connection (REVIEW_VERIFY L-6) */
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Q = typeof db | Tx;
 const S = (v: unknown) => (v == null ? '' : String(v)).trim();
 const appUrl = (path: string) => `${config.appUrl}${path}`;
 const sitePage = (site: Pick<SiteRow, 'orgId' | 'id'>, page: string) => appUrl(`/o/${site.orgId}/sites/${site.id}/${page}`);
@@ -169,14 +172,28 @@ export const ladderRowOf = (st: Pick<RankProtectState, 'switchRows'>, ladderId: 
 const adminBase = (site: Pick<SiteRow, 'domain'>) => ({ action: 'rank_protect', domain: site.domain, site_id: n8nSiteId(site.domain), request_id: `app-rank_protect-${Date.now().toString(36)}` });
 
 /** PATCH .../rank/mode: writes the `_site` row through Site Admin, then reads the stored mode back. */
-export async function setRankMode(site: SiteRow, mode: RankProtectMode, by: string, readCap?: number): Promise<{ ok: true; mode: RankProtectMode }> {
+export async function setRankMode(site: SiteRow, mode: RankProtectMode, by: string, readCap?: number): Promise<{ ok: true; mode: RankProtectMode; cancelled?: number }> {
   const r = await siteAdmin({ ...adminBase(site), mode, ...(readCap !== undefined ? { read_cap: readCap } : {}), by });
   invalidateSite(site.domain);
   if (!r.ok) throw new HttpError(502, r.error || 'The SEO engine could not save the change.', 'admin_failed');
   const back = await switchRowsOf(site, true);
   const stored = rankHoldMode(back, n8nSiteId(site.domain));
   if (!back || stored !== mode) throw new HttpError(502, 'The SEO engine did not keep the change. Please try again in a minute.', 'admin_failed');
-  return { ok: true, mode: stored };
+  // RP fix-app3 (REVIEW_VERIFY L-3): rank protection no longer on: every refresh Look after planned on this website is cancelled at once
+  const cancelled = stored !== 'on' ? (await cancelPlannedRefreshes(site.id, { reason: 'rank_protect_off' })).length : 0;
+  return { ok: true, mode: stored, ...(cancelled ? { cancelled } : {}) };
+}
+
+/**
+ * RP fix-app3 (REVIEW_VERIFY L-3): cancels the refreshes Look after planned and has not started (status `planned` -> `cancelled`, with the
+ * reason): when rank protection is switched off (every ladder), or Look after is switched off, set to 0 a month or pauses itself (one ladder).
+ * A cancelled refresh is no longer live, so it leaves the ladder's page, Rankings and Coming up at once, and lookAfterDue never starts it.
+ */
+export async function cancelPlannedRefreshes(siteId: string, o: { ladderId?: string; reason: 'rank_protect_off' | 'look_after_off' | 'look_after_cap' | 'look_after_paused' }): Promise<string[]> {
+  const R = schema.rankRefreshes;
+  const where = o.ladderId ? and(eq(R.siteId, siteId), eq(R.status, 'planned'), eq(R.ladderId, o.ladderId)) : and(eq(R.siteId, siteId), eq(R.status, 'planned'));
+  const done = await db.update(R).set({ status: 'cancelled', reason: o.reason, updatedAt: new Date() }).where(where).returning({ id: R.id });
+  return done.map((d) => d.id);
 }
 
 /** Look after on / off for one ladder (and its refreshes a month), through Site Admin. */
@@ -190,7 +207,7 @@ export async function writeLookAfter(site: Pick<SiteRow, 'domain'>, ladderId: st
  * PATCH .../ladders/:ladderId/look-after. Only while rank protection is on. Switching it ON needs the ladder's main keyword to have earned
  * its place in the top 10 (the engine's `earned` and a baseline of 10 or better): the offer never arrives on one good reading (V1 F14).
  */
-export async function setLookAfter(site: SiteRow, ladderId: string, body: { on: boolean; cap?: number }, by: string): Promise<{ ladderId: string; on: boolean; cap: number | null; since: string }> {
+export async function setLookAfter(site: SiteRow, ladderId: string, body: { on: boolean; cap?: number }, by: string, org?: OrgRow): Promise<{ ladderId: string; on: boolean; cap: number | null; since: string; cancelled?: number }> {
   const st = await rankProtectState(site, { fresh: true });
   if (st.mode !== 'on') throw new HttpError(409, 'Rank protection is not switched on for this website yet.', 'rank_protect_off');
   const ladders = await siteRows<Row>('ladders', site.domain, { max: 1000 }).catch(() => null);
@@ -209,7 +226,11 @@ export async function setLookAfter(site: SiteRow, ladderId: string, body: { on: 
   const on = back ? back.look_after === true || /^(true|1|yes|on)$/i.test(S(back.look_after)) : false;
   if (on !== body.on) throw new HttpError(502, 'The SEO engine did not keep the change. Please try again in a minute.', 'admin_failed');
   const cap = Number(back?.look_after_cap);
-  return { ladderId, on, cap: S(back?.look_after_cap) !== '' && Number.isFinite(cap) ? cap : null, since: S(back?.look_after_since) };
+  const capOut = S(back?.look_after_cap) !== '' && Number.isFinite(cap) ? cap : null;
+  // RP fix-app3 (REVIEW_VERIFY L-3): Look after off (or 0 refreshes a month) cancels its planned refresh at once; the fall's card opens instead
+  const cancelled = !on || capOut === 0 ? await cancelPlannedRefreshes(site.id, { ladderId, reason: on ? 'look_after_cap' : 'look_after_off' }) : [];
+  if (cancelled.length && org) await openRankFalls(org, site, await rankProtectState(site, { fresh: true })).catch(() => 0);
+  return { ladderId, on, cap: capOut, since: S(back?.look_after_since), ...(cancelled.length ? { cancelled: cancelled.length } : {}) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -240,7 +261,7 @@ export interface LookAfterEntryView {
   /** a refresh Look after planned and has not started yet: it starts at `dueAt` unless someone skips it (C7.3) */
   planned: { id: string; dueAt: string; keyword: string; url: string } | null;
   /** the last planned refresh of this fall that did not run, and why (skipped, dropped: the reason code, not_started: why the start failed) */
-  last: { status: 'skipped' | 'dropped' | 'not_started'; reason: string; at: string } | null;
+  last: { status: 'skipped' | 'dropped' | 'not_started' | 'cancelled'; reason: string; at: string } | null;
 }
 
 const onOf = (r: Row | null | undefined) => !!r && (r.look_after === true || /^(true|1|yes|on)$/i.test(S(r.look_after)));
@@ -259,7 +280,7 @@ async function lookAfterEntries(site: Pick<SiteRow, 'id'>, st: RankProtectState)
     const ep = (x: RankRefreshRow) => !!head && x.stateKey === S(head.key) && x.episode === S(head.episode);
     const plan = mine.find((x) => x.ladderId === lid && x.status === 'planned' && ep(x));
     const last = mine
-      .filter((x) => x.ladderId === lid && ['skipped', 'dropped', 'not_started'].includes(x.status) && ep(x))
+      .filter((x) => x.ladderId === lid && ['skipped', 'dropped', 'not_started', 'cancelled'].includes(x.status) && ep(x))
       .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0];
     const on = onOf(r);
     return {
@@ -270,7 +291,7 @@ async function lookAfterEntries(site: Pick<SiteRow, 'id'>, st: RankProtectState)
       paused: S(r.updated_by) === LOOK_AFTER_PAUSED_BY && !on,
       now: on && head ? lookAfterVerdict({ ladderRow: r, row: head, decisions: st.decisions, rows: st.states, killed: st.killed, decisionsUnread: st.decisionsUnread }).code : null,
       planned: plan ? { id: plan.id, dueAt: plan.dueAt?.toISOString() ?? '', keyword: plan.keyword, url: plan.url } : null,
-      last: last ? { status: last.status as 'skipped' | 'dropped' | 'not_started', reason: last.reason, at: last.updatedAt.toISOString() } : null,
+      last: last ? { status: last.status as 'skipped' | 'dropped' | 'not_started' | 'cancelled', reason: last.reason, at: last.updatedAt.toISOString() } : null,
     };
   });
 }
@@ -423,23 +444,26 @@ async function countryFor(site: SiteRow, row: Row): Promise<string | null> {
   return S(ladders.find((l) => S(l.ladder_id) === lid && S(l.country))?.country) || site.country || null;
 }
 
-/** Serialises the decision writes of one fall (review M9): the live-refresh check and the write run under one advisory lock. */
-async function underDecisionLock<T>(siteId: string, dkey: string, fn: () => Promise<T>): Promise<T> {
+/**
+ * Serialises the decision writes of one fall (review M9): the live-refresh check and the write run under one advisory lock. The queries inside
+ * run on the lock's own connection (`tx`, REVIEW_VERIFY L-6): a second pool connection is never held while the lock is.
+ */
+export async function underDecisionLock<T>(siteId: string, dkey: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`alaventra.rank_decision:${siteId}|${dkey}`}))`);
-    return fn();
+    return fn(tx);
   });
 }
 
-const liveClaimOf = async (siteId: string, stateKey: string, episode: string): Promise<RankRefreshRow | null> => {
+export const liveClaimOf = async (siteId: string, stateKey: string, episode: string, q: Q = db): Promise<RankRefreshRow | null> => {
   const R = schema.rankRefreshes;
-  const rows = await db.select().from(R).where(and(eq(R.siteId, siteId), eq(R.stateKey, stateKey), eq(R.episode, episode)));
+  const rows = await q.select().from(R).where(and(eq(R.siteId, siteId), eq(R.stateKey, stateKey), eq(R.episode, episode)));
   return rows.find((r) => LIVE.includes(r.status)) ?? null;
 };
 
-async function setClaim(id: string, set: Partial<Pick<RankRefreshRow, 'status' | 'reason' | 'runId' | 'requestId' | 'credits'>>, from?: string): Promise<boolean> {
+async function setClaim(id: string, set: Partial<Pick<RankRefreshRow, 'status' | 'reason' | 'runId' | 'requestId' | 'credits'>>, from?: string, q: Q = db): Promise<boolean> {
   const R = schema.rankRefreshes;
-  const done = await db
+  const done = await q
     .update(R)
     .set({ ...set, updatedAt: new Date() })
     .where(from ? and(eq(R.id, id), eq(R.status, from)) : eq(R.id, id))
@@ -506,9 +530,9 @@ export async function startRefresh(
   if (claimId) {
     if (!(await setClaim(claimId, { status: 'starting' }, 'planned'))) throw new HttpError(409, 'This refresh was skipped or has already started.', 'already_refreshed');
   } else {
-    const claimed = await underDecisionLock(site.id, dkey, async () => {
-      if (await liveClaimOf(site.id, stateKey, episode)) return null;
-      const [c] = await db
+    const claimed = await underDecisionLock(site.id, dkey, async (tx) => {
+      if (await liveClaimOf(site.id, stateKey, episode, tx)) return null;
+      const [c] = await tx
         .insert(schema.rankRefreshes)
         .values({ orgId: site.orgId, siteId: site.id, stateKey, episode, keyword: S(row.keyword).slice(0, 200), ladderId: S(row.ladder_id), url, by: o.by, status: 'starting' })
         .onConflictDoNothing()
@@ -655,11 +679,11 @@ export async function decide(a: OrgAccess & { site: SiteRow }, body: RankDecisio
   }
   // M4: "Plan it again" is stored only when its re-plan run starts (the replan route, with `rankDecision`); here it answers where to plan
   if (body.choice === 'replan') return { decision: null, replan: await replanTarget(a, row) };
-  const d = await underDecisionLock(site.id, dkey, async () => {
-    const claim = await liveClaimOf(site.id, body.state_key, body.episode);
+  const d = await underDecisionLock(site.id, dkey, async (tx) => {
+    const claim = await liveClaimOf(site.id, body.state_key, body.episode, tx);
     if (claim && claim.status !== 'planned') throw new HttpError(409, 'A refresh of this page has already started for this fall. We check the result and tell you.', 'already_refreshed');
     // the client's own answer replaces a refresh Look after planned (it never starts)
-    if (claim) await setClaim(claim.id, { status: 'skipped', reason: 'client_decided' }, 'planned');
+    if (claim) await setClaim(claim.id, { status: 'skipped', reason: 'client_decided' }, 'planned', tx);
     return writeDecision(site, { ...base, choice: body.choice, until, by });
   });
   await audit(o.req ?? null, site.orgId, { action: 'site.rank_decision', target: { type: 'site', id: site.id, label: site.domain }, details: { keyword: S(row.keyword), choice: body.choice, ...(until ? { until } : {}) } });
@@ -676,10 +700,10 @@ export async function recordReplan(site: SiteRow, by: string, ref: { state_key: 
   const row = st.states.find((r) => S(r.key) === ref.state_key);
   if (!row || S(row.episode) !== ref.episode || !rankDecidable(row) || !rankChoicesOf(row).includes('replan')) return false;
   const dkey = rankDecisionKey(ref.state_key, ref.episode);
-  await underDecisionLock(site.id, dkey, async () => {
-    const claim = await liveClaimOf(site.id, ref.state_key, ref.episode);
+  await underDecisionLock(site.id, dkey, async (tx) => {
+    const claim = await liveClaimOf(site.id, ref.state_key, ref.episode, tx);
     if (claim && claim.status !== 'planned') return;
-    if (claim) await setClaim(claim.id, { status: 'skipped', reason: 'client_decided' }, 'planned');
+    if (claim) await setClaim(claim.id, { status: 'skipped', reason: 'client_decided' }, 'planned', tx);
     await writeDecision(site, { stateKey: ref.state_key, episode: ref.episode, choice: 'replan', by, requestId, note: 'replan' });
   });
   return true;
@@ -821,7 +845,10 @@ export interface LookAfterDeps {
 const defaultDeps = (): LookAfterDeps => ({
   owner: async (orgId) => (await import('./companyOwner')).ownerOf(orgId),
   start: startRefresh,
-  pause: (site, ladderId) => writeLookAfter(site, ladderId, false, LOOK_AFTER_PAUSED_BY),
+  pause: async (site, ladderId) => {
+    await writeLookAfter(site, ladderId, false, LOOK_AFTER_PAUSED_BY);
+    await cancelPlannedRefreshes(site.id, { ladderId, reason: 'look_after_paused' });
+  },
   pages: async (site) => {
     const [logs, watch] = await Promise.all([
       siteRows<Row>('contentLog', site.domain, { max: 1000, fresh: true }).catch(() => null),
