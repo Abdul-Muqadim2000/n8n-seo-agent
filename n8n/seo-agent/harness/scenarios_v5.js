@@ -2490,7 +2490,7 @@ await guard('backlinks v4.10', async () => {
   const p2 = await run('BL Plan', store['Load Link Graph'], PLAN); const rq2 = await run('BL Requests', p2);
   mock('Run BL Requests', rq2.map(r => r.json.kind === 'lost' || r.json.kind === 'new' ? { tasks: [{ status_code: 20000, cost: 0.024, result: [{ items: [] }] }] } : B.blFor(r.json)));
   await run('Gap Requests', store['Run BL Requests']); delete store['Run Gap Requests']; const sr2 = await run('Source Requests', store['Gap Requests']);
-  check('light run: 3 DataForSEO requests, no Wikipedia / HN / web search (monthly), GDELT for the past 8 days', p2[0].json.mode === 'light' && rq2.length === 3 && sr2[0].json.skip === true, JSON.stringify(rq2.map(r => r.json.kind)));
+  check('light run: 3 DataForSEO requests, no Wikipedia / HN / best-of lists (monthly), only the free brand-mention searches (B45, weekly), GDELT for the past 8 days', p2[0].json.mode === 'light' && rq2.length === 3 && sr2.length >= 1 && sr2.length <= 3 && sr2.every(r => r.json.kind === 'searx_mention' && r.json.light === true), JSON.stringify([rq2.map(r => r.json.kind), sr2.map(r => r.json.kind)]));
   delete store['Fetch Sources']; const nr2 = await run('News Requests', sr2); mock('Fetch News', [{ articles: [] }]);
   await run('Bing Sites', store['Fetch News']); mock('Fetch Bing Sites', [B.bingSites()]); const br2 = await run('Bing Requests', store['Fetch Bing Sites']); mock('Fetch Bing Counts', br2.map(r => B.bingCounts(/page=1/.test(r.json.url) ? 1 : 0)));
   const bl2 = await run('Bing Link Requests', store['Fetch Bing Counts']); mock('Fetch Bing', bl2.map(r => B.bingLinks(r.json.link)));
@@ -19996,3 +19996,4 @@ await require('./scenarios_r3_p3')({ H, run, mock, store, guard, reset, begin })
 await require('./scenarios_r3_fe')({ H, run, mock, store, guard, reset, begin });   // R3FE-1..8 (backlinks upgrade round 3, review fixes, engine): profile address safety + monthly recheck, published asset target, report gate vs every rival, registrable domains / footprints / 25% floor, Link Assets once a week, every source page skips its own links, gap lookup by host, clean count + prompt
 H.report();
 })();
+await require('./scenarios_b45')({ H, run, mock, store, guard, reset, begin });   // B45-1.. (launch gaps 2026-12-16): weekly brand mentions in the light watch, community threads (in S29), the directory finder
