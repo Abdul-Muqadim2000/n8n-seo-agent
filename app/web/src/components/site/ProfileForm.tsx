@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { z } from 'zod';
 import { toast } from 'sonner';
 import { BadgeCheck, Building2, CheckCircle2, Circle, MapPin, UserRound } from 'lucide-react';
-import { COUNTRIES, profileChecksFor, profileFields, profileLocationProblems, profileFieldsChecked, splitBrandForm, type ProfileFields, type ProfileLike, type ProfileReadiness, type Run } from '@seo/shared';
+import { COUNTRIES, profileChecksFor, profileFields, profileLocationProblems, profileOfficeFix, profileFieldsChecked, splitBrandForm, type ProfileFields, type ProfileLike, type ProfileReadiness, type Run } from '@seo/shared';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/feedback';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
@@ -16,6 +16,7 @@ import { errorMessage, isConfirmCancelled } from '@/lib/api';
 import { qk, useStartRun } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { applyServerErrors, asCountry, errorText, urlValidator } from './helpers';
+import { OfficeFixBox } from './OfficeFix';
 
 // The business profile behind E-E-A-T (mode `profile`, Data Table seo_profiles): author, expert reviewer, business name, address
 // (NAP) and links. Every later page gets a byline, an author box, Person / Organization / LocalBusiness schema and "Reviewed by".
@@ -201,6 +202,9 @@ export function ProfileForm({
   // is changed until the person saves)
   const office = profileLocationProblems(values as Parameters<typeof profileLocationProblems>[0]);
   const officeMsg = (path: string) => office.find((x) => x.path.join('.') === path)?.message;
+  // launch gaps 2026-12-16 (A1): the one consistent office, shown before anything changes; "Fix it and save" changes only the fields it
+  // lists. A phone of another country is never rewritten: then "Fix it" fills the form and the person changes the phone and saves.
+  const officeFix = readOnly ? null : profileOfficeFix(values as Parameters<typeof profileOfficeFix>[0]);
 
   const submit = form.handleSubmit(async (v) => {
     setErr(null);
@@ -217,6 +221,13 @@ export function ProfileForm({
       if (!applyServerErrors(e, setError)) setErr(e);
     }
   });
+
+  const applyOfficeFix = () => {
+    if (!officeFix) return;
+    for (const c of officeFix.changes) form.setValue(c.field, c.to as never, { shouldDirty: true });
+    if (officeFix.remaining.length) form.setFocus('phone');
+    else void submit();
+  };
 
   const urlTags = (name: 'author.sameAs', label: string, hint: string, max: number) => (
     <Controller
@@ -480,6 +491,7 @@ export function ProfileForm({
 
   return (
     <form id={formId} onSubmit={submit} noValidate className="space-y-6">
+      {officeFix && <OfficeFixBox fix={officeFix} onFix={applyOfficeFix} busy={submitting ?? formState.isSubmitting} saves={officeFix.remaining.length === 0} />}
       {layout === 'aside' ? (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
           {fields}

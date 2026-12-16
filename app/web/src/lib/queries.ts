@@ -14,6 +14,7 @@ import type {
   PublishCheckInput,
   PublishCheckResult,
   DeliveryReport,
+  FirstCycleAdminRow,
   AdminResult,
   AiData,
   AlertsData,
@@ -874,6 +875,10 @@ export interface MailboxTestResult {
   smtp: { ok: boolean; error: string | null };
   imap: { ok: boolean; error: string | null };
   dns: DnsCheck;
+  /** launch gaps 2026-12-16 (A1): Microsoft 365 refused password sign-in */
+  blocked?: 'microsoft';
+  blockedText?: string;
+  microsoftSignIn?: boolean;
 }
 
 const mailboxesKey = (orgId: string) => [...qk.org(orgId), 'mailboxes'] as const;
@@ -1249,6 +1254,10 @@ export const useAdminSaveSettings = () => useAdminMutation((body: z.output<typeo
 
 export const useAdminActivity = (limit: number) =>
   useQuery({ queryKey: ['admin', 'activity', limit], queryFn: () => api<AdminActivityRow[]>(`/api/admin/activity${qsOf({ limit })}`), placeholderData: keepPreviousData, retry: noRetryOn4xx });
+
+/** launch gaps 2026-12-16 (A1): new websites' first cycles, the reports expected vs received */
+export const useAdminFirstCycles = (enabled: boolean) =>
+  useQuery({ queryKey: ['admin', 'first-cycles'], queryFn: () => api<FirstCycleAdminRow[]>('/api/admin/first-cycles'), enabled, staleTime: 60_000 });
 
 /** G21: runs delivered / runs started per week, the schedule fires that left no execution behind, and how ops alerts went out. */
 export const useAdminDelivery = (enabled: boolean) =>

@@ -7,7 +7,12 @@ import {
   creditRunways,
   KI_RUN_MODES,
   measuredForecast,
+  shortfallNotice,
   typicalPageCredits,
+  upcomingCharges,
+  upcomingCycles,
+  weekShortfall,
+  type WeekShortfall,
   type AutoTopUpView,
   type CreditForecast,
   type CreditUsage,
@@ -52,6 +57,7 @@ import { execRows, tsv } from './admin/sqlRows';
 import { monitorsFromRow } from './data';
 import { chosenLadderPagesLeft, chosenLadderWriting } from './cadence';
 import { kiAutoRefreshOn } from './ki';
+import { cycleIntentOf, siteTimezone } from './cycles';
 
 // Credits as the customer lives with them (app/docs/CREDITS.md): the balance and what can be spent now, the schedules' forecast and
 // the credits kept for them, the company's own limits, the check every analysis passes before it starts, the Credits page, and the
@@ -917,6 +923,65 @@ export async function alignExistingCompanies(log: Log, opts: { auto?: boolean; a
   });
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Launch gaps 2026-12-16 (A1, item 3): the next 7 days of scheduled work against the credits available
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The level notices read the daily burn; a company whose next weekly cycle costs more than it has left heard nothing until the schedules
+// paused. Each pass compares the credits available with the charges the websites' schedules make in the next 7 days (each website's own
+// cycle dates, the measured forecast's rows) and, once per episode, tells the billing contacts which run is the first not covered. The
+// episode ends when the credits cover the week again (a later shortfall is announced again).
+
+/** The scheduled charges of a company's websites in the next `days` days (only websites whose schedules run). */
+export function companyUpcomingCharges(st: Pick<CreditState, 'forecast'>, sites: Pick<SiteRow, 'domain' | 'trackingStatus' | 'timezone' | 'trackingStartedAt' | 'cycleWeekday'>[], now: Date, days = 7) {
+  const host = (d: string) => d.trim().toLowerCase().replace(/^www\./, '');
+  return upcomingCharges(
+    sites
+      .filter((x) => x.trackingStatus === 'active')
+      .map((x) => {
+        const intent = cycleIntentOf(x, null);
+        return {
+          domain: x.domain,
+          rows: st.forecast.sites.find((f) => host(f.domain) === host(x.domain))?.rows ?? [],
+          cycles: intent ? upcomingCycles(intent, now.getTime(), 3) : [],
+        };
+      }),
+    now,
+    days,
+  );
+}
+
+/** "Saturday 19 December" in the website's own time zone. */
+const dayIn = (iso: string, tz: string) => {
+  try {
+    return new Intl.DateTimeFormat('en-GB', { timeZone: tz || 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso));
+  } catch {
+    return new Date(iso).toUTCString().slice(0, 11);
+  }
+};
+
+/** One company's step: announce a new shortfall once, clear an episode that ended. Returns the shortfall announced (null otherwise). */
+async function shortfallStep(org: OrgRow, st: CreditState, level: CreditStatus, sites: SiteRow[], now: Date, log: Log): Promise<WeekShortfall | null> {
+  // only enforced companies are paused at 0; an empty or paused company already heard the stronger notice
+  if (!org.creditsEnforced || level === 'empty' || level === 'paused') return null;
+  const s = weekShortfall(companyUpcomingCharges(st, sites, now), st.available);
+  if (!s.short) {
+    if (org.creditShortfall) await db.update(schema.organizations).set({ creditShortfall: null }).where(eq(schema.organizations.id, org.id));
+    return null;
+  }
+  if (org.creditShortfall) return null;   // this episode was announced already
+  const f = s.first!;
+  const site = sites.find((x) => x.domain === f.domain);
+  const n = shortfallNotice(s, (iso) => dayIn(iso, site ? siteTimezone(site) : 'UTC'));
+  await db
+    .update(schema.organizations)
+    .set({ creditShortfall: { at: now.toISOString(), domain: f.domain, run: f.row, label: f.label, due: f.at, credits: f.credits, needed: s.needed, available: s.available } })
+    .where(eq(schema.organizations.id, org.id));
+  for (const to of await billingContacts(org.id))
+    await sendMail({ to, subject: `${n.subject} · ${org.name}`, lines: n.lines, action: { label: 'Open Credits', url: `${config.appUrl}/o/${org.id}/settings/credits` } }, log).catch(() => false);
+  log.info({ org: org.id, domain: f.domain, run: f.row, due: f.at, needed: s.needed, available: s.available }, 'credits do not cover the next 7 days: notice sent');
+  return s;
+}
+
 type GuardResult = { granted: number; expired: number; paused: number; resumed: number; notices: number; requested: number };
 let guardInFlight: Promise<GuardResult> | null = null;
 
@@ -962,6 +1027,8 @@ async function guardPass(log: Log, now: Date): Promise<GuardResult> {
       const level: CreditStatus = changed ? (await creditState(db, org, { now, sites: await siteForecasts(org.id, { fresh: true }) })).status : st.status;
       // CR17-I: the automatic top-up request, once per low episode (re-armed when the balance is back to ok)
       if (await autoTopUpStep(org, level, st.balance, log).catch((e) => (log.warn({ org: org.id, err: String(e) }, 'automatic top-up failed'), null))) out.requested++;
+      // launch gaps 2026-12-16 (A1): the next 7 days of scheduled work against what is available, once per episode
+      if (await shortfallStep(org, st, level, sites, now, log).catch((e) => (log.warn({ org: org.id, err: String(e) }, 'credit week check failed'), null))) out.notices++;
       const before = (org.creditAlertLevel as CreditStatus) in SEVERITY ? (org.creditAlertLevel as CreditStatus) : 'ok';
       if (level !== before) {
         await db.update(schema.organizations).set({ creditAlertLevel: level, creditAlertAt: now }).where(eq(schema.organizations.id, org.id));

@@ -97,6 +97,24 @@ export const DEFAULT_DELIVERY_SETTINGS: DeliverySettings = {
   shareLinks: true,
 };
 
+/**
+ * Launch gaps 2026-12-16 (A1, item 4): what a NEW company starts with. Delivery was off for everyone, so a client who never opened Settings >
+ * Report delivery never received a report outside the app. A new company gets a weekly summary on Monday (08:00 UTC) by e-mail to the
+ * owner who created it; it changes or switches it off in Settings > Report delivery. Companies that exist already keep what they have.
+ * The stored shape (no `hasSecret`, which the server computes).
+ */
+export function newCompanyDelivery(ownerEmail: string): Omit<DeliverySettings, 'webhook'> & { webhook: { enabled: boolean; url: string } } {
+  const email = String(ownerEmail ?? '').trim().toLowerCase();
+  return {
+    ...DEFAULT_DELIVERY_SETTINGS,
+    frequency: email ? 'weekly' : 'off',
+    weekday: 0,
+    hour: 8,
+    email: { enabled: !!email, recipients: email ? [email] : [], attachFiles: true },
+    webhook: { enabled: false, url: '' },
+  };
+}
+
 const emailList = z
   .array(z.string().trim().toLowerCase().email('Enter a valid e-mail address'))
   .max(DELIVERY.maxRecipients, `At most ${DELIVERY.maxRecipients} recipients`)

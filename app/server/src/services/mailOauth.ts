@@ -82,7 +82,8 @@ export const mailProviderInfo = (): MailProviderInfo[] =>
       disabledWhy: mailOauthEnabled(p)
         ? ''
         : // D-12: customer text, so no setting names or file paths (the operator's README says which settings turn it on)
-          `${d.label} sign-in is not set up on this installation. Connect this mailbox with an app password, or ask your administrator to set up ${d.label} sign-in.`,
+          // launch gaps 2026-12-16 (A1): switching it on is the platform's job (an app registered with the provider), never the customer's admin
+          `${d.label} sign-in is not set up on this installation yet: we switch it on for you, so write to our support. Until then, connect this mailbox with an app password if your organisation allows it.`,
       withdraw: d.withdraw,
     };
   });

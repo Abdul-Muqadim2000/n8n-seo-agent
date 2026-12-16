@@ -1,9 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CalendarClock, Receipt, ShieldAlert } from 'lucide-react';
-import { AI_ENGINES, AUTOPILOT_LEVELS, autopilotMonthlyUsd, autopilotRows, contentReadiness, firstCycleChecksUsd, formatCredits, GOALS, type Run } from '@seo/shared';
+import { AI_ENGINES, AUTOPILOT_LEVELS, autopilotMonthlyUsd, autopilotRows, contentReadiness, deliveryOn, firstCycleChecksUsd, formatCredits, GOALS, WEEKDAYS, type Run } from '@seo/shared';
 import { useEngineCal } from '@/lib/engine-cal';
 import { runCost } from '@/lib/prices';
 import { creditsLabel, quoteCredits, quoteLabel } from '@/lib/credits';
@@ -19,7 +19,7 @@ import { IconTile } from '@/components/insight';
 import { GuideButton } from '@/components/guide';
 import { ApiRequestError, errorMessage, toastError, isConfirmCancelled } from '@/lib/api';
 import { paths } from '@/lib/paths';
-import { qk, useBilling, useGoogleConnection, useOnboardingStep, useSiteData, useStartRun, useUpdateAutomation } from '@/lib/queries';
+import { qk, useBilling, useDelivery, useGoogleConnection, useOnboardingStep, useSiteData, useStartRun, useUpdateAutomation } from '@/lib/queries';
 import { browserTimezone, siteWeekdayName, todayWeekdayName } from '@/lib/cycle-day';
 import { cn } from '@/lib/utils';
 import { sizeLabel } from './CompanyStep';
@@ -285,6 +285,8 @@ export function LaunchStep() {
 
         <WhatHappensNext steps={steps} vars={guideVars} action={<GuideButton id={AUTOPILOT_SCREEN_GUIDES.launch} vars={guideVars} label="What happens when" />} />
 
+        <ReportsByEmail orgId={org.id} />
+
         {/* what happens today, then every week (plan §5.2) */}
         <div className="flex items-start gap-3 rounded-lg border border-line bg-surface px-4 py-3.5 text-[13px] leading-relaxed text-ink-2">
           <IconTile size="sm">
@@ -366,6 +368,24 @@ export function LaunchStep() {
         {error != null && (error instanceof ApiRequestError && isCreditRefusal(error) ? <CreditRefusal orgId={org.id} error={error} /> : <Callout tone="critical">{errorMessage(error)}</Callout>)}
       </div>
     </StepFrame>
+  );
+}
+
+/** launch gaps 2026-12-16 (A1, item 4): where the reports go outside the app (a new company: a weekly e-mail summary to its owner). */
+function ReportsByEmail({ orgId }: { orgId: string }) {
+  const q = useDelivery(orgId);
+  const s = q.data?.settings;
+  if (!s) return null;
+  const on = deliveryOn(s) && s.email.enabled && q.data!.mailReady;
+  const to = s.email.recipients.length ? s.email.recipients.join(', ') : 'everyone in your company who can see reports';
+  const when = s.frequency === 'weekly' ? `Every ${WEEKDAYS[s.weekday] ?? 'Monday'}` : s.frequency === 'daily' ? 'Every day' : s.frequency === 'monthly' ? 'Every month' : 'As each report arrives';
+  return (
+    <p className="text-[13px] leading-relaxed text-ink-2">
+      {on ? `${when}, we e-mail ${s.frequency === 'each' ? 'each new report' : 'a summary of your new reports'} to ${to}.` : 'Your reports are kept here in the app; they are not e-mailed to you yet.'}{' '}
+      <Link to={paths.settings(orgId, 'delivery')} className="font-medium text-accent-text underline-offset-4 hover:underline">
+        {on ? 'Change it' : 'Have them e-mailed'}
+      </Link>
+    </p>
   );
 }
 

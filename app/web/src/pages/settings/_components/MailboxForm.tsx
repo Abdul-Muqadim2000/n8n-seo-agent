@@ -12,6 +12,7 @@ import { GuideButton } from '@/components/guide';
 import { ApiRequestError, errorMessage } from '@/lib/api';
 import { useCreateMailbox, useUpdateMailbox } from '@/lib/queries';
 import { applyServerErrors } from '@/components/site/helpers';
+import { MicrosoftBlocked } from './MicrosoftSignIn';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/feedback';
 import { Checkbox, ChoiceCard, Field, Input, Select, Textarea } from '@/components/ui/field';
@@ -185,7 +186,7 @@ export function MailboxDialog({ orgId, company, mailbox, onClose }: { orgId: str
   const oauth = mailbox?.authType === 'oauth';   // L4: granted by the provider, so there is nothing here to log in with
   const create = useCreateMailbox(orgId);
   const update = useUpdateMailbox(orgId);
-  const [error, setError] = useState<{ title: string; text: string } | null>(null);
+  const [error, setError] = useState<{ title: string; text: string; microsoft?: boolean; microsoftSignIn?: boolean } | null>(null);
   const [provider, setProvider] = useState(editing ? providerOf(mailbox.smtpHost) : 'google');
   const form = useForm<Values, unknown, Output>({
     resolver: (oauth ? zodResolver(oauthSchema) : editing ? zodResolver(editSchema) : zodResolver(mailboxSchema)) as unknown as Resolver<Values, unknown, Output>,
@@ -232,7 +233,9 @@ export function MailboxDialog({ orgId, company, mailbox, onClose }: { orgId: str
       }
       onClose();
     } catch (err) {
-      if (err instanceof ApiRequestError && err.code === 'mailbox_test_failed') setError({ title: 'We could not log in with these settings', text: err.message });
+      // launch gaps 2026-12-16 (A1): Microsoft 365 refusing password sign-in, said plainly, with Sign in with Microsoft when it is on
+      if (err instanceof ApiRequestError && err.code === 'mailbox_m365_blocked') setError({ title: '', text: err.message, microsoft: true, microsoftSignIn: err.data.microsoftSignIn === true });
+      else if (err instanceof ApiRequestError && err.code === 'mailbox_test_failed') setError({ title: 'We could not log in with these settings', text: err.message });
       else if (err instanceof ApiRequestError && err.code === 'no_key') setError({ title: 'Mailboxes cannot be connected on this server yet', text: err.message });
       else if (!applyServerErrors(err, form.setError)) setError({ title: 'Not saved', text: errorMessage(err) });
     }
@@ -396,11 +399,13 @@ export function MailboxDialog({ orgId, company, mailbox, onClose }: { orgId: str
           </div>
         </fieldset>
 
-        {error && (
+        {error?.microsoft ? (
+          <MicrosoftBlocked orgId={orgId} text={error.text} microsoftSignIn={error.microsoftSignIn} />
+        ) : error ? (
           <Callout tone="critical" title={error.title}>
             {error.text}
           </Callout>
-        )}
+        ) : null}
       </form>
     </Dialog>
   );

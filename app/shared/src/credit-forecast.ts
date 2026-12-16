@@ -1,5 +1,5 @@
 import type { AutopilotRow } from './autopilot';
-import type { CreditForecast, CreditOrigin, CreditRunways, ForecastBasis, ForecastRow, OutcomeCost, OutcomeKind, SiteCreditForecast } from './billing';
+import { formatCredits, type CreditForecast, type CreditOrigin, type CreditRunways, type ForecastBasis, type ForecastRow, type OutcomeCost, type OutcomeKind, type SiteCreditForecast } from './billing';
 import { isKiRunMode } from './ki';
 
 // CR17-I (client report 2026-11-17, M2): the credit forecast from what the work REALLY charged, not from the price list.
@@ -364,4 +364,87 @@ export function creditRunways(available: number, autopilotMonthly: number, onDem
   const dailyWithOwn = r2((Math.max(0, autopilotMonthly) + Math.max(0, onDemandMonthly)) / 30);
   const days = (daily: number) => (daily > 0 ? Math.max(0, Math.floor((Math.max(0, available) / daily) * 10) / 10) : null);
   return { autopilotAlone: days(dailyAutopilot), withOwn: days(dailyWithOwn), dailyAutopilot, dailyWithOwn };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Launch gaps 2026-12-16 (A1, item 3): the next 7 days of scheduled charges against the credits available
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The runway warning reads the daily burn ("about 9 days left"), so a company with 80 credits and a 120-credit weekly cycle due on Monday
+// heard nothing until the cycle ran dry. This walks the schedules' own dates: each website's weekly cycle carries its weekly rows (a
+// measured row's month / 4.33), the monthly cycle carries the audit, the daily AI pulse one share a day. Research refreshes and "other"
+// work have no date on the schedule and are left out. The first charge the credits do not cover is the run the notice names.
+
+const WEEKLY_ROWS = new Set(['site_report', 'ai_visibility', 'ai_growth', 'backlinks', 'link_builder', 'rank_tracker', 'blog_posts']);
+
+export interface ScheduledChargeSite {
+  domain: string;
+  /** the measured forecast's rows of the website (credits a month) */
+  rows: readonly Pick<ForecastRow, 'id' | 'label' | 'credits'>[];
+  /** the website's next cycles (upcomingCycles), any order */
+  cycles: readonly { at: string; monthly: boolean }[];
+}
+
+export interface ScheduledCharge {
+  domain: string;
+  row: string;
+  label: string;
+  /** when it is due (ISO) */
+  at: string;
+  credits: number;
+}
+
+/** The charges the schedules make in (now, now + days], soonest first. Pure. */
+export function upcomingCharges(sites: readonly ScheduledChargeSite[], now: Date = new Date(), days = 7): ScheduledCharge[] {
+  const t = now.getTime();
+  const end = t + days * DAY;
+  const out: ScheduledCharge[] = [];
+  for (const s of sites) {
+    const cycles = s.cycles.filter((c) => Date.parse(c.at) > t && Date.parse(c.at) <= end);
+    for (const r of s.rows) {
+      if (!(r.credits > 0)) continue;
+      if (WEEKLY_ROWS.has(r.id)) for (const c of cycles) out.push({ domain: s.domain, row: r.id, label: r.label, at: c.at, credits: r2(r.credits / WEEKS) });
+      else if (r.id === 'audit') for (const c of cycles.filter((x) => x.monthly)) out.push({ domain: s.domain, row: r.id, label: r.label, at: c.at, credits: r2(r.credits) });
+      else if (r.id === 'ai_pulse') for (let i = 1; i <= days; i++) out.push({ domain: s.domain, row: r.id, label: r.label, at: new Date(t + i * DAY).toISOString(), credits: r2(r.credits / 30) });
+    }
+  }
+  return out.filter((c) => c.credits > 0).sort((a, b) => a.at.localeCompare(b.at) || a.domain.localeCompare(b.domain));
+}
+
+export interface WeekShortfall {
+  /** what the next days of scheduled work need in all */
+  needed: number;
+  available: number;
+  /** the credits do not cover them */
+  short: boolean;
+  /** the first charge the credits do not cover (null when they do) */
+  first: ScheduledCharge | null;
+  /** what the charges before it use */
+  usedBefore: number;
+}
+
+/** Whether `available` credits cover the scheduled charges, and the first run they do not. Pure. */
+export function weekShortfall(charges: readonly ScheduledCharge[], available: number): WeekShortfall {
+  const sorted = [...charges].sort((a, b) => a.at.localeCompare(b.at));
+  let used = 0;
+  let first: ScheduledCharge | null = null;
+  let usedBefore = 0;
+  for (const c of sorted) {
+    if (!first && used + c.credits > available) [first, usedBefore] = [c, r2(used)];
+    used += c.credits;
+  }
+  return { needed: r2(used), available: r2(available), short: !!first, first, usedBefore };
+}
+
+/** The notice of a shortfall, in the customer's words: what the week needs, the first run not covered, and what happens then. */
+export function shortfallNotice(s: WeekShortfall, when: (iso: string) => string): { subject: string; lines: string[] } {
+  const f = s.first!;
+  const left = Math.max(0, r2(s.available - s.usedBefore));
+  return {
+    subject: 'Your credits do not cover the next 7 days of scheduled work',
+    lines: [
+      `Your websites' scheduled work for the next 7 days needs about ${formatCredits(s.needed)}, and you have ${formatCredits(s.available)} available.`,
+      `The first run your credits do not cover: ${f.label} for ${f.domain} on ${when(f.at)}. It needs about ${formatCredits(f.credits)}, and about ${formatCredits(left)} will be left by then.`,
+      'When the credits run out, the automatic work of your websites pauses until credits are added. Add credits before that run to keep it going.',
+    ],
+  };
 }

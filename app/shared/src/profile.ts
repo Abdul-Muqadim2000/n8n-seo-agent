@@ -136,3 +136,59 @@ export function profileLocationProblems(p: { address?: { city?: string; region?:
   if (home && phoneIsos.length && !phoneIsos.includes(home)) out.push({ path: ['phone'], message: `This is a ${nameOfIso(phoneIsos[0]!)} number, and the address is in ${nameOfIso(home)}. ${one}` });
   return out;
 }
+
+// ---------------- launch gaps 2026-12-16 (A1, item 1): "Fix it", one office in one click ----------------
+// A profile stored before the one-office rule (devaicon: Sharjah, Pakistan, +971) stayed blocked until a person found the right fields. The
+// fix proposes the one consistent set and changes only what is ours to change: the country (from the city when the city stands for exactly
+// one country, else from the phone's calling code) and a region that names a place in another country (left empty). It never writes a
+// street, a city or a phone number (we do not invent an address), and the service areas are never read or touched: a second office or an
+// area served in another country stays where it is. Shown before anything is saved; saved only when the person clicks.
+
+export interface ProfileOfficeChange {
+  field: 'address.country' | 'address.region';
+  label: string;
+  /** the value now ('' = empty) */
+  from: string;
+  /** the value after the fix ('' = left empty) */
+  to: string;
+}
+
+export interface ProfileOfficeFix {
+  /** the office's country after the fix (ISO-2) and its name as the form lists it */
+  iso: string;
+  country: string;
+  /** what decided it */
+  basis: 'city' | 'phone';
+  changes: ProfileOfficeChange[];
+  /** what the fix cannot change (a phone of another country): the save's own message, for a person to fix by hand */
+  remaining: string[];
+}
+
+/**
+ * The one consistent office of a mixed profile, or null when the profile agrees with itself or nothing can be fixed without inventing a value
+ * (an unknown city and a local phone number, a country the product does not list, a fix that changes nothing). Pure.
+ */
+export function profileOfficeFix(p: { address?: { city?: string; region?: string; country?: string } | null; phone?: string | null } | null | undefined): ProfileOfficeFix | null {
+  if (!p || !profileLocationProblems(p).length) return null;
+  const a = p.address ?? {};
+  const cityIsos = placeCountries(a.city);
+  const phoneIsos = phoneCountries(p.phone);
+  let iso = '';
+  let basis: ProfileOfficeFix['basis'] = 'city';
+  if (cityIsos.length === 1) iso = cityIsos[0]!;
+  else if (phoneIsos.length === 1 && (!cityIsos.length || cityIsos.includes(phoneIsos[0]!))) [iso, basis] = [phoneIsos[0]!, 'phone'];
+  const target = countryOf(iso);
+  if (!target) return null;
+  const changes: ProfileOfficeChange[] = [];
+  const nowCountry = countryOf(a.country);
+  if (nowCountry?.iso !== target.iso) changes.push({ field: 'address.country', label: 'Country', from: nowCountry?.name ?? String(a.country ?? '').trim(), to: target.name });
+  const regionIsos = placeCountries(a.region);
+  if (regionIsos.length && !regionIsos.includes(target.iso)) changes.push({ field: 'address.region', label: 'Region or state', from: String(a.region ?? '').trim(), to: '' });
+  if (!changes.length) return null;
+  const fixed = { address: { ...a, country: target.name, region: changes.some((c) => c.field === 'address.region') ? '' : a.region }, phone: p.phone };
+  return { iso: target.iso, country: target.name, basis, changes, remaining: profileLocationProblems(fixed).map((x) => x.message) };
+}
+
+/** One line per change, as the "Fix it" box shows it: "Country: Pakistan becomes United Arab Emirates", "Region or state: Punjab is cleared". */
+export const officeChangeText = (c: ProfileOfficeChange): string =>
+  c.to ? `${c.label}: ${c.from || 'not set'} becomes ${c.to}` : `${c.label}: ${c.from} is cleared (it is in another country)`;

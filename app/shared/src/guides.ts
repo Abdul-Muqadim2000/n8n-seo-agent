@@ -1546,9 +1546,9 @@ export const GUIDES = [
       },
       {
         title: 'Choose how to connect it',
-        body: 'Microsoft 365 and Gmail connect on their own sign-in screen with no password to store. Any other host connects with an app password.',
+        body: 'Where Company settings > Mailboxes shows a **Connect Microsoft 365** or **Connect Gmail** button, that mailbox connects on the provider\'s own sign-in screen with no password to store. If the button is not shown, it is not switched on for your account yet: write to our support and we switch it on. Any other host connects with an app password.',
         choices: [
-          { label: 'Microsoft 365', body: 'One click. You grant sending and reading the replies to your own pitches; nothing but a renewable permission is stored, and disconnecting withdraws it.' },
+          { label: 'Microsoft 365', body: 'One click, once the Connect Microsoft 365 button is shown. You grant sending and reading the replies to your own pitches; nothing but a renewable permission is stored, and disconnecting withdraws it.' },
           { label: 'Gmail / Workspace', body: 'One click for sending. Google treats inbox access as a restricted scope, so replies are read by you in Gmail rather than shown here; the app says so before you connect.' },
           { label: 'Anything else', body: 'An app password plus your host\'s SMTP and IMAP servers. There is a guide for finding those.' },
         ],
@@ -1626,13 +1626,13 @@ export const GUIDES = [
         title: 'Let the mailbox send with a password',
         body: 'An administrator opens the **Microsoft 365 admin center > Users > Active users**, picks the person, then **Mail > Manage email apps**, and ticks **Authenticated SMTP**.',
         link: { label: 'Open the Microsoft 365 admin center', href: 'https://admin.microsoft.com' },
-        warn: 'Microsoft is retiring password-based SMTP. The dates have moved before and may move again. The one-click Microsoft 365 connection does not depend on it.',
+        warn: 'Microsoft is retiring password-based SMTP, and many organisations have already switched it off. Sign in with Microsoft does not depend on it: Company settings > Mailboxes shows its button when it is switched on for your account.',
       },
       {
         title: 'Create an app password',
         body: 'With multi-factor sign-in on the account, open **Security info** and add an **App password**. Copy it: it is shown once.',
         link: { label: 'Open Microsoft security info', href: 'https://mysignins.microsoft.com/security-info' },
-        note: 'No **App password** option means the administrator has disabled them. Connect with one click instead.',
+        note: 'No **App password** option means the administrator has disabled them. Use Sign in with Microsoft instead (if its button is not shown, write to our support).',
       },
       {
         title: 'Use Microsoft\'s servers',
@@ -1648,7 +1648,8 @@ export const GUIDES = [
     done: 'The mailbox saves with a green test, and the sender starts at five pitches a day.',
     trouble: [
       { q: 'The test says authentication is unsuccessful', a: 'Authenticated SMTP is still off for that mailbox, or the change has not reached the server yet (it can take up to an hour). Ask your administrator to confirm the tick.' },
-      { q: 'Our policy forbids app passwords', a: 'Then use the one-click Microsoft 365 connection: it stores a permission instead of a password and can be withdrawn at any time.' },
+      { q: 'The test says SmtpClientAuthentication is disabled (535 5.7.139)', a: 'Your organisation has switched password sign-in off for every mailbox. Ticking the box for one person does not help. Use Sign in with Microsoft instead; if its button is not shown, write to our support and we switch it on.' },
+      { q: 'Our policy forbids app passwords', a: 'Then use Sign in with Microsoft: it stores a permission instead of a password and can be withdrawn at any time. If its button is not shown on the Mailboxes page, write to our support and we switch it on.' },
     ],
     related: ['mailbox-connect', 'email-authentication'],
     keywords: ['microsoft', 'office 365', 'outlook', 'smtp auth', 'app password'],

@@ -121,7 +121,9 @@ export interface MailboxView {
   today: { first: number; total: number; firstCap: number; totalCap: number };
 }
 export interface SuppressionView { id: string; kind: 'email' | 'domain'; hint: string; reason: string; createdAt: string }
-export interface MailboxTestResult { ok: boolean; smtp: { ok: boolean; error: string }; imap: { ok: boolean; error: string }; dns: DnsCheck }
+export interface MailboxTestResult { ok: boolean; smtp: { ok: boolean; error: string }; imap: { ok: boolean; error: string }; dns: DnsCheck;
+  /** launch gaps 2026-12-16 (A1): Microsoft 365 refused password sign-in; the plain message, and whether Sign in with Microsoft is offered */
+  blocked?: 'microsoft'; blockedText?: string; microsoftSignIn?: boolean }
 export interface DnsCheck { spf: 'pass' | 'missing' | 'weak'; dmarc: 'pass' | 'missing' | 'none'; dkim: 'found' | 'unknown'; checkedAt: string; notes: string[] }
 export interface LinkSettings { mode: 'approve' | 'auto'; mailboxId: string | null; autoDailyMax: number;
   /** R3-P5 (item 7): the topic watch list for journalist requests ([] = from the website's services and market) */
@@ -417,4 +419,30 @@ export function mailText(t: unknown): string {
     }
     return MAIL_ENTITIES[String(n).toLowerCase()] ?? m;
   });
+}
+
+// ---- launch gaps 2026-12-16 (A1, item 2): Microsoft 365 refuses password sign-in ----
+// A tenant with SMTP AUTH switched off answers "535 5.7.139 Authentication unsuccessful, SmtpClientAuthentication is disabled for the
+// Tenant"; security defaults or a conditional-access rule answer 5.7.57 / "535 5.7.3 Authentication unsuccessful"; IMAP with a password is
+// off for every Microsoft 365 mailbox, so a refused IMAP login on Microsoft's server means the same. The raw text told the customer nothing
+// they could act on; the plain message names the way that works (Sign in with Microsoft) or says that we have to switch it on first.
+
+/** Sign-in for Microsoft 365 is offered (MS_OAUTH_* set on the server). */
+export const MS365_BLOCKED = 'Your Microsoft 365 organisation blocks this sign-in method. Use Sign in with Microsoft instead.';
+/** ... and it is not set up on this platform yet: no button to promise. */
+export const MS365_BLOCKED_NOT_ENABLED =
+  'Your Microsoft 365 organisation blocks this sign-in method. The way that works is Sign in with Microsoft, which we have not switched on for your account yet: write to our support and we switch it on for you.';
+export const ms365BlockedText = (microsoftSignIn: boolean): string => (microsoftSignIn ? MS365_BLOCKED : MS365_BLOCKED_NOT_ENABLED);
+
+const MS_HOST = /(^|\.)(office365\.com|outlook\.com|office\.com|microsoft\.com|hotmail\.com|live\.com)$/i;
+const MS_BLOCKED_SMTP = /\b5\.7\.139\b|\b5\.7\.57\b|\b535\b[^\n]*\b5\.7\.3\b|SmtpClientAuthentication is disabled|basic authentication is disabled/i;
+
+/**
+ * Whether a failed mailbox login is Microsoft 365 refusing password sign-in (not a wrong password on any other host). The SMTP codes are
+ * Microsoft's own; an IMAP login refused by Microsoft's server counts only when the IMAP host is Microsoft's. Pure.
+ */
+export function ms365AuthBlocked(t: { smtpError?: string | null; imapError?: string | null; imapHost?: string | null; smtpHost?: string | null }): boolean {
+  if (MS_BLOCKED_SMTP.test(String(t.smtpError ?? ''))) return true;
+  const imapHost = String(t.imapHost ?? '').trim().toLowerCase();
+  return !!imapHost && MS_HOST.test(imapHost) && /authenticat|login|invalid credentials/i.test(String(t.imapError ?? ''));
 }

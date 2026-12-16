@@ -20,6 +20,7 @@ import { siteTaskTick } from './services/siteTasks';
 import { exportTick } from './services/exports';
 import { startCostSync } from './services/admin/costSync';
 import { alignExistingCompanies, startCreditGuard } from './services/billing';
+import { startFirstCycleJobs } from './services/firstCycle';
 
 async function main() {
   await runMigrations();
@@ -101,12 +102,15 @@ async function main() {
   // credits (app/docs/CREDITS.md): the companies from before credits get what a new company gets, once, before the guard's first pass
   await alignExistingCompanies(app.log, { auto: true }).catch((err) => app.log.error({ err: String(err) }, 'bringing existing companies onto credits failed'));
   const stopCreditGuard = config.admin.creditGuard ? startCreditGuard(app.log) : () => undefined;
+  // launch gaps 2026-12-16 (A1): a day after a new website's first cycle, its expected reports vs received (admin page + ops alert)
+  const stopFirstCycle = startFirstCycleJobs(app.log);
   let stopping = false;
   const stop = async () => {
     if (stopping) return;
     stopping = true;
     stopCostSync();
     stopCreditGuard();
+    stopFirstCycle();
     for (const t of crawlerTimers) clearInterval(t);
     stopPortalJobs();
     if (siteTaskTimer) clearInterval(siteTaskTimer);

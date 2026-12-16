@@ -11,7 +11,7 @@ import { errorMessage, toastError } from '@/lib/api';
 import { useAdminCostSync, useAdminOverview, useAdminRuns } from '@/lib/queries';
 import { useAdminPeriod } from './AdminLayout';
 import { AdminCard, AdminPageHeader, CostSplitCell, DailyCostChart, EstimatedTip, FlushTable, Money, Num, ProviderBillCard } from './_components/kit';
-import { DeliveryCard } from './_components/tools';
+import { DeliveryCard, FirstCycleCard } from './_components/tools';
 import { OverviewSkeleton } from './OverviewPage';
 import { aggregateByMode, credits, estimatedShare, marginPct, modeLabel, money, PERIOD_LABELS, ratioLabel } from './lib';
 
@@ -182,6 +182,7 @@ export default function AdminCostsPage() {
           </AdminCard>
 
           <DeliveryCard enabled />
+          <FirstCycleCard enabled />
         </Stagger>
       )}
     </>
