@@ -17,8 +17,9 @@ import {
   mailboxOauthStartSchema,
   mailboxPatchSchema,
   mailboxSchema,
-  ms365AuthBlocked,
+  ms365AuthRefusal,
   ms365BlockedText,
+  ms365RefusedText,
   n8nSiteId,
   cleanPressTopics,
   profileUrlProblem,
@@ -75,12 +76,13 @@ const MB_COOKIE = { path: '/api/mailbox-oauth', httpOnly: true, sameSite: 'lax' 
 const mailboxErr = (t: Awaited<ReturnType<typeof testMailbox>>) => [!t.smtp.ok ? `Sending (SMTP) failed: ${t.smtp.error}` : '', !t.imap.ok ? `Reading replies (IMAP) failed: ${t.imap.error}` : ''].filter(Boolean).join(' · ');
 // launch gaps 2026-12-16 (A1, item 2): Microsoft 365 refusing password sign-in (535 5.7.139 and its kin) is said in plain words, with the
 // Microsoft button when this server has it (`microsoftSignIn`), and never a promise of a button that is not there
-const ms365Blocked = (t: Awaited<ReturnType<typeof testMailbox>>, imapHost: string) =>
-  ms365AuthBlocked({ smtpError: t.smtp.ok ? '' : t.smtp.error, imapError: t.imap.ok ? '' : t.imap.error, imapHost });
-const mailboxFailed = (t: Awaited<ReturnType<typeof testMailbox>>, imapHost: string) => {
-  if (!ms365Blocked(t, imapHost)) return badRequest(mailboxErr(t), undefined, 'mailbox_test_failed');
+// REVIEW_APP M3: a bare 535 5.7.3 is a wrong password as often as the organisation's rule: both are said, the raw answer kept
+const mailboxFailed = (t: Awaited<ReturnType<typeof testMailbox>>, imapHost: string, smtpHost: string) => {
+  const kind = ms365AuthRefusal({ smtpError: t.smtp.ok ? '' : t.smtp.error, imapError: t.imap.ok ? '' : t.imap.error, imapHost, smtpHost });
+  if (!kind) return badRequest(mailboxErr(t), undefined, 'mailbox_test_failed');
   const microsoftSignIn = mailOauthEnabled('ms_graph');
-  return new HttpError(400, ms365BlockedText(microsoftSignIn), 'mailbox_m365_blocked', undefined, { microsoftSignIn });
+  const text = kind === 'blocked' ? ms365BlockedText(microsoftSignIn) : ms365RefusedText(microsoftSignIn, t.smtp.ok ? '' : t.smtp.error);
+  return new HttpError(400, text, 'mailbox_m365_blocked', undefined, { microsoftSignIn, refusal: kind });
 };
 
 export async function linkBuilderRoutes(app: FastifyInstance) {
@@ -97,7 +99,7 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
     const m = parse(mailboxSchema, req.body);
     if (m.windowStart >= m.windowEnd) throw badRequest('The sending window must end after it starts.');
     const t = await testMailbox({ ...m }, m.fromEmail);   // nothing is stored unless both logins work
-    if (!t.smtp.ok || !t.imap.ok) throw mailboxFailed(t, m.imapHost);
+    if (!t.smtp.ok || !t.imap.ok) throw mailboxFailed(t, m.imapHost, m.smtpHost);
     const { password, ...rest } = m;
     const [row] = await db.insert(schema.mailboxes).values({ ...rest, orgId: org.id, secret: seal(password), sentFolder: t.imap.sentFolder, lastUid: Math.max(0, t.imap.uidNext - 1), uidValidity: t.imap.uidValidity, dns: t.dns as unknown as Record<string, unknown>, createdBy: user.id })
       .onConflictDoNothing().returning();
@@ -120,7 +122,7 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
     if (connChanged) {
       const conn = { smtpHost: m.smtpHost ?? mb.smtpHost, smtpPort: m.smtpPort ?? mb.smtpPort, smtpSecure: m.smtpSecure ?? mb.smtpSecure, imapHost: m.imapHost ?? mb.imapHost, imapPort: m.imapPort ?? mb.imapPort, imapSecure: m.imapSecure ?? mb.imapSecure, username: m.username ?? mb.username, password: m.password ?? unseal(mb.secret) };
       const t = await testMailbox(conn, mb.fromEmail);
-      if (!t.smtp.ok || !t.imap.ok) throw mailboxFailed(t, conn.imapHost);
+      if (!t.smtp.ok || !t.imap.ok) throw mailboxFailed(t, conn.imapHost, conn.smtpHost);
       if (m.password) patch.secret = seal(m.password);
       Object.assign(patch, { sentFolder: t.imap.sentFolder, dns: t.dns, status: mb.status === 'error' ? 'active' : mb.status, statusReason: mb.status === 'error' ? '' : mb.statusReason, lastError: '' });
     }
@@ -136,10 +138,12 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
       ? await testOauthMailbox(mb)
       : await testMailbox({ smtpHost: mb.smtpHost, smtpPort: mb.smtpPort, smtpSecure: mb.smtpSecure, imapHost: mb.imapHost, imapPort: mb.imapPort, imapSecure: mb.imapSecure, username: mb.username, password: unseal(mb.secret) }, mb.fromEmail);
     const ok = t.smtp.ok && (t.imap.ok || !mb.readsReplies);
-    const blocked = !ok && !isOauthMailbox(mb) && ms365Blocked(t, mb.imapHost);
+    const refusal = ok || isOauthMailbox(mb) ? null : ms365AuthRefusal({ smtpError: t.smtp.ok ? '' : t.smtp.error, imapError: t.imap.ok ? '' : t.imap.error, imapHost: mb.imapHost, smtpHost: mb.smtpHost });
     const microsoftSignIn = mailOauthEnabled('ms_graph');
-    await db.update(schema.mailboxes).set({ dns: t.dns as unknown as Record<string, unknown>, ...(t.imap.sentFolder ? { sentFolder: t.imap.sentFolder } : {}), ...(ok && mb.status === 'error' ? { status: 'active', statusReason: '' } : {}), lastError: ok ? '' : blocked ? `${ms365BlockedText(microsoftSignIn)} (${mailboxErr(t)})` : mailboxErr(t), updatedAt: new Date() }).where(eq(schema.mailboxes.id, mb.id));
-    return { ok, smtp: t.smtp, imap: { ok: t.imap.ok, error: t.imap.error }, dns: t.dns, ...(blocked ? { blocked: 'microsoft' as const, blockedText: ms365BlockedText(microsoftSignIn), microsoftSignIn } : {}) };
+    // M3: `refused` (a bare 535 5.7.3) names the password first and keeps the server's answer in its own text
+    const blockedText = refusal === 'blocked' ? ms365BlockedText(microsoftSignIn) : refusal === 'refused' ? ms365RefusedText(microsoftSignIn, t.smtp.ok ? '' : t.smtp.error) : '';
+    await db.update(schema.mailboxes).set({ dns: t.dns as unknown as Record<string, unknown>, ...(t.imap.sentFolder ? { sentFolder: t.imap.sentFolder } : {}), ...(ok && mb.status === 'error' ? { status: 'active', statusReason: '' } : {}), lastError: ok ? '' : refusal === 'blocked' ? `${blockedText} (${mailboxErr(t)})` : refusal === 'refused' ? blockedText : mailboxErr(t), updatedAt: new Date() }).where(eq(schema.mailboxes.id, mb.id));
+    return { ok, smtp: t.smtp, imap: { ok: t.imap.ok, error: t.imap.error }, dns: t.dns, ...(refusal ? { blocked: 'microsoft' as const, blockedText, microsoftSignIn } : {}) };
   });
 
   for (const action of ['pause', 'resume'] as const) app.post(`/api/orgs/:orgId/mailboxes/:id/${action}`, async (req) => {

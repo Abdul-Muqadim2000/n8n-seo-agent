@@ -86,6 +86,19 @@ describe('what to do about each alert', () => {
     // a webhook's index drop has a step but is no page watch row: nothing in the app closes or marks it
     expect(alertClosesItself({ code: 'index_dropped' })).toBe(false);
   });
+
+  // REVIEW_APP M6 (2026-12-16): a page watch row with a code the app does not know is the watch's, never "Mark as fixed"
+  it('an unknown page watch code is closed by the watch; the explicit person-closed codes and good news stay as they are', () => {
+    expect(alertClosesItself({ source: 'page_watch', kind: 'page_watch', subject: 'Something new the engine reports', id: 'watch:example.com:brand_new_code:/x' })).toBe(true);
+    expect(alertClosesItself({ id: 'watch:example.com:another_new_code:/y' })).toBe(true);
+    for (const code of ['move_undone', 'title_changed', 'robots_changed', 'page_back']) {
+      const r = watchRow(code);
+      expect(alertClosesItself({ source: r.source, kind: r.kind, subject: r.subject, id: r.message_id }), code).toBe(false);
+    }
+    expect(alertClosesItself({ source: 'page_watch', id: 'watch:example.com:move_undone:0a1b2c3d:2026-12-01' })).toBe(false);
+    // not a page watch row: unknown stays the person's
+    expect(alertClosesItself({ source: 'mail', subject: 'Something new' })).toBe(false);
+  });
 });
 
 describe('how long an alert is open', () => {

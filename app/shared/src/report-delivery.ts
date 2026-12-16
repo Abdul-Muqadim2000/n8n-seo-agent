@@ -284,7 +284,7 @@ export function deliveryDecision(c: DeliveryCandidate): DeliveryDecision {
   // R1 (launch gaps 2026-12-16): a summary of the month so far is made on demand and shared by hand; the summary of the whole month,
   // made on the 1st, is the one the delivery sends (so the digest never carries two summaries of one month)
   if (stage === 'monthly_summary' && p.final !== true)
-    return hold('month_so_far', 'This is a summary of the month so far. The whole month\'s summary is made on the 1st of next month and sent then.');
+    return hold('month_so_far', 'This is a summary of the month so far. The whole month\'s summary is made early next month and sent then.');
   if (text(p.validation_error)) return hold('refused', `The engine refused this run: ${text(p.validation_error).slice(0, 200)}`);
   // C-11 (re-rating 2026-10-17): a dry run is a test the owner started - AI Growth's `dry_run: true` submitted nothing, so a report titled
   // "done for you this week" must never be pushed to anyone. It stays in the app, marked as a test.
@@ -322,6 +322,12 @@ export function deliveryDecision(c: DeliveryCandidate): DeliveryDecision {
 
   return DELIVER;
 }
+
+/**
+ * REVIEW_APP H1 (2026-12-16): whether a finished report is pushed the moment it arrives. Only `each` does; `daily` / `weekly` /
+ * `monthly` collect reports into their summary (the digest job), and `off` sends nothing. A person's own "Send it now" is separate.
+ */
+export const deliversOnArrival = (s: Pick<DeliverySettings, 'frequency'>): boolean => s.frequency === 'each';
 
 /** The same decision, plus the customer's own settings: which stages they asked for and whether a channel exists at all. */
 export function deliveryDecisionFor(c: DeliveryCandidate, s: DeliverySettings): DeliveryDecision {

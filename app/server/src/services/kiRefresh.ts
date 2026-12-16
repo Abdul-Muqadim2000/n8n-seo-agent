@@ -35,9 +35,11 @@ import { db, schema } from '../db';
 import type { OrgRow, RunRow, SiteRow, UserRow } from '../db/schema';
 import { HttpError } from '../lib/errors';
 import { siteRows } from '../n8n/client';
+import { sendMail } from '../lib/mailer';
 import { ownerOf } from './companyOwner';
+import { billingContacts } from './invoices';
 import { firstOpenTitle, isConfirmNeeded } from './consistency';
-import { kiAutoRefreshOn } from './ki';
+import { kiAutoRefreshOn, NOT_KI_TRIAL_REPORT } from './ki';
 import { createRun } from './runs';
 
 type Log = { info: (o: object, m: string) => void; warn: (o: object, m: string) => void };
@@ -54,7 +56,13 @@ export interface KiRefreshDeps {
   runs: (siteId: string) => Promise<KiRefreshRun[]>;
   owner: (orgId: string) => Promise<UserRow | null>;
   start: (a: OrgAccess, input: RunInput, opts: Parameters<typeof createRun>[2]) => Promise<RunRow>;
+  /** L6: keeps the hold (and the month the owner was told) on the website's row, so a restart does not retry at once */
+  saveHold?: (siteId: string, hold: KiRefreshHold) => Promise<void>;
+  /** M4: tells the company's billing contacts that the refresh could not start for credits (once a month per website) */
+  notify?: (org: OrgRow, site: SiteRow, message: string) => Promise<void>;
 }
+
+export type KiRefreshHold = { until?: string; noticeMonth?: string };
 
 /** The engine's monitors row of this website (its own row, by domain); null when it has none. Throws when the engine cannot be read. */
 async function monitorsOf(domain: string): Promise<MonitorsRow | null> {
@@ -73,11 +81,47 @@ async function kiRunsOf(siteId: string): Promise<KiRefreshRun[]> {
   return rows.map((r) => ({ mode: r.mode, status: r.status, createdAt: r.createdAt.toISOString(), completedAt: r.completedAt?.toISOString() ?? null, auto: (r.input as Record<string, unknown>)?.autoStart === true }));
 }
 
-const defaultDeps: KiRefreshDeps = { monitors: monitorsOf, runs: kiRunsOf, owner: ownerOf, start: (a, input, opts) => createRun(a, input, opts) };
+const saveHoldRow = async (siteId: string, hold: KiRefreshHold) => {
+  await db.update(schema.sites).set({ kiRefreshHold: hold }).where(eq(schema.sites.id, siteId));
+};
 
-/** websites held after a start that was refused before any run existed (siteId -> until, ms); per process */
+/** M4: the owner hears once (a month, per website) that the automatic refresh could not start, in the credit notices' style. */
+async function notifyRefused(org: OrgRow, site: SiteRow, message: string): Promise<void> {
+  const quiet = { info: () => undefined, error: () => undefined };
+  for (const to of await billingContacts(org.id))
+    await sendMail(
+      {
+        to,
+        subject: `Monthly research refresh could not start · ${site.domain}`,
+        lines: [
+          `This month's automatic refresh of the competitors and keyword research for ${site.domain} could not start.`,
+          message,
+          'We try again each day. Your other automatic work keeps its own schedule.',
+        ],
+        action: { label: 'Open Credits', url: `${config.appUrl}/o/${org.id}/settings/credits` },
+      },
+      quiet,
+    ).catch(() => false);
+}
+
+const defaultDeps: KiRefreshDeps = {
+  monitors: monitorsOf,
+  runs: kiRunsOf,
+  owner: ownerOf,
+  start: (a, input, opts) => createRun(a, input, opts),
+  saveHold: saveHoldRow,
+  notify: notifyRefused,
+};
+
+/** websites held after a start that was refused before any run existed (siteId -> until, ms); kept in memory and on the website's row */
 const held = new Map<string, number>();
-export const clearKiRefreshHolds = () => held.clear();
+/** the month each website's owner was told the refresh could not start (siteId -> YYYY-MM), also kept on the row */
+const noticed = new Map<string, string>();
+export const clearKiRefreshHolds = () => (held.clear(), noticed.clear());
+const storedHold = (site: SiteRow): KiRefreshHold => {
+  const h = (site as { kiRefreshHold?: KiRefreshHold | null }).kiRefreshHold;
+  return h && typeof h === 'object' ? h : {};
+};
 
 const pausedSite = (org: OrgRow, site: SiteRow) => org.disabled || !site.verifiedAt || site.trackingStatus !== 'active' || !!site.creditsPausedAt;
 
@@ -89,7 +133,7 @@ export function refreshInput(site: Pick<SiteRow, 'id' | 'country' | 'competitors
 /** One website: start what is due, or say why not. */
 export async function refreshForSite(org: OrgRow, site: SiteRow, deps: KiRefreshDeps = defaultDeps, now = Date.now()): Promise<{ runId?: string; mode?: KiRunMode; reason: string }> {
   if (!config.kiAutoRefresh) return { reason: 'the monthly refresh is switched off for the platform (KI_AUTO_REFRESH)' };
-  const until = held.get(site.id) ?? 0;
+  const until = Math.max(held.get(site.id) ?? 0, Date.parse(storedHold(site).until ?? '') || 0);
   if (until > now) return { reason: 'held after a refused start' };
   const mon = await deps.monitors(site.domain);
   if (!kiAutoRefreshOn(mon)) return { reason: 'the monthly refresh does not apply to this website' };
@@ -98,16 +142,33 @@ export async function refreshForSite(org: OrgRow, site: SiteRow, deps: KiRefresh
   const owner = await deps.owner(org.id);
   if (!owner) return { reason: 'the company has no owner to start it for' };
   const parsed = refreshInput(site, step.mode);
+  const hold = async (extra: KiRefreshHold = {}) => {
+    const until = now + KI_REFRESH_JOB.holdMs;
+    held.set(site.id, until);
+    const value: KiRefreshHold = { ...storedHold(site), until: new Date(until).toISOString(), ...extra };
+    await deps.saveHold?.(site.id, value).catch(() => undefined);
+  };
   if (!parsed.success) {
-    held.set(site.id, now + KI_REFRESH_JOB.holdMs);
+    await hold();
     return { reason: "the website's details are incomplete (its country)" };
   }
   try {
     const run = await deps.start({ user: owner, org, role: 'owner' }, parsed.data as RunInput, { startedBy: 'auto' });
     return { runId: run.id, mode: step.mode, reason: `${step.why}: ${run.status === 'failed' ? 'the engine did not take it' : 'started'}` };
   } catch (err) {
-    held.set(site.id, now + KI_REFRESH_JOB.holdMs);
-    if (err instanceof HttpError && (err.statusCode === 402 || err.statusCode === 429)) return { reason: `${step.why}; could not start (${err.statusCode === 402 ? 'no credits left' : 'a limit was reached'})` };
+    if (err instanceof HttpError && err.statusCode === 402) {
+      // M4: refused for credits (the balance, or the company's automatic-work limit): the owner is told once a month, not left to a log
+      const month = new Date(now).toISOString().slice(0, 7);
+      const told = noticed.get(site.id) === month || storedHold(site).noticeMonth === month;
+      if (!told && deps.notify) {
+        noticed.set(site.id, month);
+        await deps.notify(org, site, err.message).catch(() => undefined);
+      }
+      await hold(told || !deps.notify ? {} : { noticeMonth: month });
+      return { reason: `${step.why}; could not start (no credits left)${told ? '' : deps.notify ? ', the owner was told' : ''}` };
+    }
+    await hold();
+    if (err instanceof HttpError && err.statusCode === 429) return { reason: `${step.why}; could not start (a limit was reached)` };
     if (isConfirmNeeded(err)) return { reason: `${step.why}; waits for a person (${firstOpenTitle(err)})` };
     if (err instanceof HttpError) return { reason: `${step.why}; refused: ${err.message}` };
     throw err;
@@ -170,9 +231,9 @@ export async function kiRefreshView(site: Pick<SiteRow, 'id'>, mon: MonitorsRow 
 }
 
 /**
- * The latest two finished readings of each kind, compared (shared kiResearchChanges / kiCompetitorChanges). Read from the stored final
- * reports, whatever their Trial mark, as kiPlanFor does: this is only called for a website whose research is visible to this person, and
- * the topics and competitors of the latest run are on the page already. A read error leaves the card out.
+ * The latest two finished readings of each kind, compared (shared kiResearchChanges / kiCompetitorChanges). A read error leaves the card out.
+ * REVIEW_APP L5 (2026-12-16): our team's Trial readings are left out (the report mark `summary.trial`, and the callback's own `mode: trial`
+ * for reports stored before that mark): the client never saw them, so the first On reading is not compared with one.
  */
 export async function kiChangesFor(siteId: string): Promise<{ research: KiResearchChanges | null; competitors: KiCompetitorChanges | null }> {
   const read = async (stage: 'ki_research' | 'ki_competitors', field: 'clusters' | 'competitors') =>
@@ -185,7 +246,7 @@ export async function kiChangesFor(siteId: string): Promise<{ research: KiResear
         receivedAt: schema.reports.receivedAt,
       })
       .from(schema.reports)
-      .where(and(eq(schema.reports.siteId, siteId), eq(schema.reports.stage, stage)))
+      .where(and(eq(schema.reports.siteId, siteId), eq(schema.reports.stage, stage), NOT_KI_TRIAL_REPORT, sql`lower(coalesce(${schema.reports.payload}->>'mode', '')) <> 'trial'`))
       .orderBy(desc(schema.reports.receivedAt))
       .limit(12);
   try {

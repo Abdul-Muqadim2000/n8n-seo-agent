@@ -792,7 +792,7 @@ with `websiteId` accepted for `siteId` and the website's country filled in when 
 - `dryRun: true` — answer the quote in credits, the warnings and the credit check, start nothing.
 
 Every start runs the **app's own run path** (`createRunWithMeta`): the company's advisory lock, the credit check (402 `credits` with
-`reason` balance / reserve / on_demand_limit; a company without credit enforcement: the platform's own guard, 402 `budget`), the
+`reason` balance / reserve / on_demand_limit, and for automatic starts balance / autopilot_limit only; a company without credit enforcement: the platform's own guard, 402 `budget`), the
 platform's daily ceiling (429 `platform_capacity`), the engine's front door, the ladder-page and tracking bookkeeping. The forms'
 duplicate warnings (`pipelineNotices`: the same run already going, a page already written for the keyword, a ladder for the same
 search, the schedule doing it anyway…) are computed on the server from the same pipeline data; one the form asks a person to tick is

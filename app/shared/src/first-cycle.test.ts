@@ -1,8 +1,8 @@
 // Launch gaps 2026-12-16 (A1, item 5): a new website's first cycle, expected reports vs received.
 import { describe, expect, it } from 'vitest';
-import { expectedFirstCycleStages, firstCycleCheck, firstCycleLine } from './first-cycle';
+import { expectedFirstCycleStages, firstCycleCheck, firstCycleLine, indexRunBetween } from './first-cycle';
 
-const all = { aiVisibility: true, backlinks: true, auditMonthly: true, indexWatch: true, hasLadder: false, monthly: true };
+const all = { aiVisibility: true, backlinks: true, auditMonthly: true, indexWatch: true, indexMonday: true, hasLadder: false, monthly: true };
 
 describe('expectedFirstCycleStages', () => {
   it('the site report always; the monitors that are on; the audit only in a monthly cycle; the rank report with a ladder', () => {
@@ -10,6 +10,33 @@ describe('expectedFirstCycleStages', () => {
     expect(expectedFirstCycleStages({ ...all, hasLadder: true })).toContain('rank_tracker');
     expect(expectedFirstCycleStages({ ...all, monthly: false })).not.toContain('site_audit');
     expect(expectedFirstCycleStages({ aiVisibility: false, backlinks: false, auditMonthly: false, indexWatch: false, hasLadder: false, monthly: true })).toEqual(['site_tracker']);
+  });
+});
+
+// REVIEW_APP M2 (2026-12-16): the daily index check reports on Mondays only (05:15, the engine's clock), so a website set up Tuesday to
+// Saturday got a false "Index coverage did not arrive" a day later
+describe('Index coverage is owed only after a Monday run', () => {
+  const H = 3_600_000;
+  it('not owed without a Monday run in the window, even with the index watch on', () => {
+    expect(expectedFirstCycleStages({ ...all, indexMonday: false })).not.toContain('index_coverage');
+    expect(expectedFirstCycleStages({ ...all, indexMonday: undefined })).not.toContain('index_coverage');
+  });
+  it('a website set up on a Tuesday: no Monday run in its first 24 hours', () => {
+    const from = Date.parse('2026-12-15T15:00:00Z'); // Tuesday
+    expect(indexRunBetween(from, from + 24 * H)).toBe(false);
+  });
+  it('set up on a Sunday: the Monday 05:15 New York run (10:15 UTC) falls inside, once its report had two hours', () => {
+    const from = Date.parse('2026-12-13T15:00:00Z'); // Sunday
+    expect(indexRunBetween(from, Date.parse('2026-12-14T15:00:00Z'))).toBe(true);
+    expect(indexRunBetween(from, Date.parse('2026-12-14T11:00:00Z'))).toBe(false); // the run has only just started
+  });
+  it('set up on a Monday after the run: the next Monday is outside the day', () => {
+    const from = Date.parse('2026-12-14T14:00:00Z');
+    expect(indexRunBetween(from, from + 24 * H)).toBe(false);
+  });
+  it('nonsense windows are not owed', () => {
+    expect(indexRunBetween(NaN, 5)).toBe(false);
+    expect(indexRunBetween(10, 5)).toBe(false);
   });
 });
 

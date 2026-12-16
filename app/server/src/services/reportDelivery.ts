@@ -7,6 +7,8 @@ import {
   deliveryDecision,
   deliveryDecisionFor,
   deliveryLines,
+  deliversOnArrival,
+  DELIVERY_FREQUENCY_LABELS,
   deliverySettingsSchema,
   deliverySubject,
   deliveryWebhookBody,
@@ -297,6 +299,9 @@ async function record(o: {
     .values(values)
     .onConflictDoUpdate({
       target: [schema.reportDeliveries.reportId, schema.reportDeliveries.channel],
+      // the unique index is partial (report_id is not null): Postgres only matches it when the conflict target names the same
+      // predicate, without it every per-report row failed with 42P10 after the mail had gone (found with H1, 2026-12-16)
+      targetWhere: sql`${schema.reportDeliveries.reportId} is not null`,
       set: {
         status: values.status,
         target: values.target,
@@ -341,6 +346,11 @@ export async function deliverReport(orgId: string, reportId: string, log: Log, o
   const report = { ...row.r, domain: row.domain ?? null };
   // FX-A (CONSISTENCY H1 a): our team's Trial check never leaves the app and leaves no row in the company's delivery log (like an interim notice)
   if (!kiReportVisible(report, null)) return { delivered: false, reason: 'Not a report for this company', outcomes: [] };
+  // REVIEW_APP H1 (2026-12-16): a company that chose a daily / weekly / monthly summary gets its reports in that summary only, never one
+  // e-mail per report as it arrives (the digest job collects them, holds included, so nothing is logged here). Only "Send it now"
+  // (`force`) sends a single report at once. `off` falls through to the decision below, which says so.
+  if (!opts.force && s.frequency !== 'off' && !deliversOnArrival(s))
+    return { delivered: false, reason: `Collected into the ${DELIVERY_FREQUENCY_LABELS[s.frequency].toLowerCase()}`, outcomes: [] };
 
   // the readiness rule applies even to a delivery somebody asked for by hand: `force` skips the settings, never the refusal
   const decision = opts.force ? deliveryDecision(candidateOf(report)) : deliveryDecisionFor(candidateOf(report), s);
@@ -485,6 +495,8 @@ export async function retryTick(log: Log, now = new Date()): Promise<number> {
     }
     const res = await deliverReport(row.orgId, row.reportId, log).catch(() => null);
     if (res?.delivered) done++;
+    // H1: nothing was tried (the company switched delivery off, or to a summary that will carry the report): stop picking this row up
+    else if (res && !res.outcomes.length) await db.update(schema.reportDeliveries).set({ nextAttemptAt: null }).where(eq(schema.reportDeliveries.id, row.id));
   }
   return done;
 }

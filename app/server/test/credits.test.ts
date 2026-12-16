@@ -1,14 +1,14 @@
 import { and, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { autopilotMonthlyUsd, autopilotRows, monitorSettingsSchema } from '@seo/shared';
+import { RUN_SCHEMAS, autopilotMonthlyUsd, autopilotRows, monitorSettingsSchema } from '@seo/shared';
 
 // Credits as customers live with them (app/docs/CREDITS.md), end to end on a real Postgres (PGlite, every migration): lots used
 // soonest-expiring first, debt paid down by the next lot, expiry, plan months, the quote held and never exceeded, failed runs free,
 // autopilot / on-demand kept apart, credits kept for the schedules, the company's own limits, the guard pausing and resuming the
 // schedules, "Buy credits" requests fulfilled by the admin, the Credits page, its activity and CSV, and no dollar figure anywhere.
 
-const sa = vi.hoisted(() => ({ calls: [] as Record<string, unknown>[], mails: [] as { to: string; subject: string }[] }));
+const sa = vi.hoisted(() => ({ calls: [] as Record<string, unknown>[], mails: [] as { to: string; subject: string; lines?: string[] }[] }));
 vi.hoisted(() => {
   process.env.PLATFORM_ADMIN_EMAILS = 'boss@admin.test';
   process.env.APP_URL = 'http://localhost:5173';
@@ -22,7 +22,7 @@ vi.hoisted(() => {
 vi.mock('../src/db', async () => (await import('./helpers/pg')).pgDbModule());
 vi.mock('../src/lib/mailer', async (orig) => {
   const real = await orig<typeof import('../src/lib/mailer')>();
-  return { ...real, sendMail: vi.fn(async (m: { to: string; subject: string }) => (sa.mails.push({ to: m.to, subject: m.subject }), true)) };
+  return { ...real, sendMail: vi.fn(async (m: { to: string; subject: string; lines?: string[] }) => (sa.mails.push({ to: m.to, subject: m.subject, lines: m.lines }), true)) };
 });
 vi.mock('../src/n8n/client', async (orig) => {
   const real = await orig<typeof import('../src/n8n/client')>();
@@ -47,6 +47,7 @@ const { Client, signUp } = await import('./helpers/client');
 const { syncCosts } = await import('../src/services/admin/costSync');
 const { addCreditEntry, creditBalance } = await import('../src/services/admin/credits');
 const billing = await import('../src/services/billing');
+const runs = await import('../src/services/runs');
 vi.setConfig({ testTimeout: 30_000 });
 
 let app: FastifyInstance;
@@ -255,6 +256,12 @@ describe('the credits kept for the schedules, and the company\'s own limits', ()
     expect(r.body).toMatchObject({ code: 'credits', creditsNeeded: 12, reason: 'reserve' });
     expect(r.body.error).toMatch(/kept for your websites' automatic work/);
     expect(r.body.error).not.toMatch(/\$/);
+    // REVIEW_APP M4: the same work started automatically (the monthly research refresh, an automatic ladder) is what the reserve is
+    // kept for: it is checked against the whole balance, so it starts where the person's on-demand run was refused
+    expect(await billing.creditCheck(db, await orgRow(org.id), 0.2, { autopilot: true })).toMatchObject({ enough: true, reason: null });
+    const user = (await db.query.users.findFirst({ where: eq(schema.users.email, 'reserve@credits.test') }))!;
+    const auto = await runs.createRun({ user, org: await orgRow(org.id), role: 'owner' } as never, RUN_SCHEMAS.verdict.parse(verdict) as never, { startedBy: 'auto' });
+    expect(auto.quotedCredits).toBe(12);
     // a viewer / admin cannot change the limits; the owner can
     expect((await c.put(`/api/orgs/${org.id}/billing/limits`, { reserveForAutopilot: false })).status).toBe(200);
     expect((await c.post(`/api/orgs/${org.id}/runs`, verdict)).status).toBe(200);
@@ -270,6 +277,12 @@ describe('the credits kept for the schedules, and the company\'s own limits', ()
     expect(r.body).toMatchObject({ reason: 'on_demand_limit' });
     expect(r.body.error).toMatch(/on-demand limit of 20 credits/);
     expect((await c.put(`/api/orgs/${org.id}/billing/limits`, { onDemandMonthly: -1 })).status).toBe(400);
+    // M4: the on-demand limit is not the automatic work's; the automatic-work limit is
+    expect((await billing.creditCheck(db, await orgRow(org.id), 0.2, { autopilot: true })).enough).toBe(true);
+    await c.put(`/api/orgs/${org.id}/billing/limits`, { autopilotMonthly: 5 });
+    const capped = await billing.creditCheck(db, await orgRow(org.id), 0.2, { autopilot: true });
+    expect(capped).toMatchObject({ enough: false, reason: 'autopilot_limit' });
+    expect(billing.refusalMessage(capped, 'This run', { onDemandMonthly: 20, autopilotMonthly: 5 } as never, 0)).toMatch(/limit for automatic work this month \(5 credits\)/);
   });
 });
 
@@ -341,7 +354,7 @@ describe('Buy credits: the request, the admin\'s confirmation', () => {
     expect((await c.post(`/api/orgs/${org.id}/billing/requests`, { packId: 'nope' })).status).toBe(400);
     const req = (await c.post(`/api/orgs/${org.id}/billing/requests`, { packId: 'standard', note: 'PO 4411' })).body;
     expect(req).toMatchObject({ packId: 'standard', credits: 2000, priceUsd: 100, status: 'pending', requestedBy: 'buy@credits.test' });
-    expect(sa.mails).toContainEqual({ to: 'boss@admin.test', subject: expect.stringMatching(/^Credit request: Buy Co asks for 2,000 credits \(\$100\.00\)/) });
+    expect(sa.mails).toContainEqual(expect.objectContaining({ to: 'boss@admin.test', subject: expect.stringMatching(/^Credit request: Buy Co asks for 2,000 credits \(\$100\.00\)/) }));
     const list = (await boss.get('/api/admin/credit-requests')).body;
     expect(list).toContainEqual(expect.objectContaining({ id: req.id, orgName: 'Buy Co' }));
     const g = await grant(org.id, { credits: 2000, paidUsd: 100, requestId: req.id });
@@ -474,3 +487,46 @@ describe('AUDIT C-4: an expiry never takes credits a debit already used', () => 
   });
 });
 
+// REVIEW_APP M1 (2026-12-16): the 7-day week check counted the full monthly audit in every week; it now follows the engine's cycle row
+describe('the 7-day credit check follows each website\'s own cycle row', () => {
+  const now = new Date('2026-12-16T12:00:00Z');
+  const st = { forecast: { sites: [{ domain: 'cycle.test', rows: [{ id: 'site_report', label: 'Weekly site report', credits: 43.3 }, { id: 'audit', label: 'Monthly technical audit', credits: 120 }] }] } } as never;
+  const site = { domain: 'cycle.test', trackingStatus: 'active', timezone: 'UTC', trackingStartedAt: new Date('2026-11-02T06:00:00Z'), cycleWeekday: 1 } as never;
+  const row = (lastMonthlyKey: string) => ({ anchor_at: '2026-11-02T06:00:00Z', tz: 'UTC', cycle_weekday: 1, local_time: '06:00', monthly_day: 1, last_cycle_at: '2026-12-14T06:00:00Z', last_monthly_key: lastMonthlyKey, next_due_at: '2026-12-21T06:00:00Z' });
+  const audit = (c: { row: string }[]) => c.filter((x) => x.row === 'audit');
+  it('mid-month (this month\'s audit already ran): the next cycle carries no audit', () => {
+    const c = billing.companyUpcomingCharges(st, [{ ...(site as object), cycleRow: row('2026-12') } as never], now);
+    expect(audit(c)).toEqual([]);
+    expect(c.filter((x) => x.row === 'site_report')).toHaveLength(1);
+  });
+  it('the cycle that opens a new month carries it', () => {
+    expect(audit(billing.companyUpcomingCharges(st, [{ ...(site as object), cycleRow: row('2026-11') } as never], now))).toHaveLength(1);
+  });
+  it('no engine row (or one that could not be read): the audit is left out rather than charged on a guess', () => {
+    const c = billing.companyUpcomingCharges(st, [{ ...(site as object), cycleRow: null } as never], now);
+    expect(audit(c)).toEqual([]);
+    expect(c.filter((x) => x.row === 'site_report').length).toBeGreaterThan(0);
+  });
+});
+
+// REVIEW_APP L2 (2026-12-16): one pass that crosses into "low" and finds the week not covered sends one e-mail, not two
+describe('the level notice and the week check in one pass', () => {
+  it('one e-mail carries both', async () => {
+    sa.mails.length = 0;
+    const { org } = await company('onemail@credits.test', 'One Mail Co');
+    await trackedSite(org.id, 'onemail.test', { trackingStartedAt: new Date(Date.now() - 20 * DAY), timezone: 'UTC' });
+    const daily = DEFAULT_FORECAST / 30;
+    const bal = await creditBalance(db, org.id);
+    await addCreditEntry(db, { orgId: org.id, kind: 'adjust', credits: Math.round(daily * 5) - bal, note: 'set' });
+    await billing.creditGuardTick(log);
+    expect((await orgRow(org.id)).creditAlertLevel).toBe('low');
+    const mine = sa.mails.filter((m) => m.to === 'onemail@credits.test' && !/^Confirm/.test(m.subject));
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.subject).not.toMatch(/next 7 days/);
+    expect((await orgRow(org.id)).creditShortfall).not.toBeNull();
+    expect(mine[0]!.lines!.join(' ')).toMatch(/scheduled work for the next 7 days/);
+    // the episode is recorded: the next pass says nothing more
+    await billing.creditGuardTick(log);
+    expect(sa.mails.filter((m) => m.to === 'onemail@credits.test' && !/^Confirm/.test(m.subject))).toHaveLength(1);
+  });
+});

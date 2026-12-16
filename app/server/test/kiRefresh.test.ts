@@ -85,6 +85,47 @@ describe('KI monthly refresh: one website', () => {
     expect(calls).toBe(2);
   });
 
+  // REVIEW_APP M4 / L6 (2026-12-16): a refusal for credits is told to the owner once a month, and the hold lives on the website's row
+  it('M4: refused for credits, the owner is told once a month (not on every daily retry), and the hold is saved on the row', async () => {
+    const told: string[] = [];
+    const saved: unknown[] = [];
+    let calls = 0;
+    const { d } = deps({
+      start: async () => {
+        calls++;
+        throw new HttpError(402, 'This run needs about 40 credits, but 12 credits are available.', 'credits');
+      },
+    });
+    d.notify = async (_o, s, message) => void told.push(`${s.domain}: ${message}`);
+    d.saveHold = async (_id, h) => void saved.push(h);
+    expect((await refreshForSite(org, site, d, NOW)).reason).toMatch(/owner was told/);
+    expect(told).toEqual(['techand.ai: This run needs about 40 credits, but 12 credits are available.']);
+    expect(saved[0]).toMatchObject({ until: new Date(NOW + 24 * 3600_000).toISOString(), noticeMonth: '2026-12' });
+    // the next day's try is refused again: no second e-mail this month
+    await refreshForSite(org, site, d, NOW + 25 * 3600_000);
+    expect(calls).toBe(2);
+    expect(told).toHaveLength(1);
+  });
+
+  it('L6: after a restart (memory empty) the hold and the month already told come from the website row', async () => {
+    const told: string[] = [];
+    let calls = 0;
+    const { d } = deps({
+      start: async () => {
+        calls++;
+        throw new HttpError(402, 'No credits', 'credits');
+      },
+    });
+    d.notify = async () => void told.push('x');
+    const stored = { ...site, kiRefreshHold: { until: new Date(NOW + 3600_000).toISOString(), noticeMonth: '2026-12' } } as unknown as SiteRow;
+    expect((await refreshForSite(org, stored, d, NOW)).reason).toMatch(/held/);
+    expect(calls).toBe(0);
+    // once the hold has passed it tries again, and the owner, already told this month, hears nothing more
+    await refreshForSite(org, stored, d, NOW + 2 * 3600_000);
+    expect(calls).toBe(1);
+    expect(told).toEqual([]);
+  });
+
   it('a website without a country cannot be refreshed: held, nothing started', async () => {
     const { d, started } = deps();
     expect((await refreshForSite(org, { ...site, country: '' } as SiteRow, d, NOW)).reason).toMatch(/incomplete/);

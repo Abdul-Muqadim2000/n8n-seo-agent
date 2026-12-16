@@ -5,6 +5,7 @@ import {
   FIRST_CYCLE_MAX_AGE_DAYS,
   firstCycleCheck,
   firstCycleLine,
+  indexRunBetween,
   type FirstCycleAdminRow,
   type FirstCycleCheck,
   type LadderRow,
@@ -45,6 +46,8 @@ export async function checkFirstCycle(site: Pick<SiteRow, 'id' | 'domain' | 'tra
     backlinks: m?.backlinks ?? true,
     auditMonthly: m?.auditMonthly ?? true,
     indexWatch: m?.indexWatch ?? true,   // the engine reads an empty index_watch as on
+    // M2: Index coverage reports on Mondays (other days only on news), so it is owed only when a Monday run fell inside the 24 hours
+    indexMonday: indexRunBetween(cycleAt.getTime(), now.getTime()),
     hasLadder,
     monthly: true,   // cycle 0 is the website's monthly cycle
   });

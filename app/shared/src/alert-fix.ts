@@ -147,8 +147,17 @@ export function alertFix(a: AlertFixInput): AlertFix {
   return { code, text: row.text, guide: row.guide ?? null, closes: row.closes, known: true };
 }
 
-/** True when the daily page watch closes this alert by itself (so the app offers "I fixed it", not "Mark as fixed"). */
-export const alertClosesItself = (a: AlertFixInput): boolean => alertFix(a).closes === 'watch' && (low(a.source) === 'page_watch' || low(a.kind) === 'page_watch' || /^watch:/.test(low(a.id)));
+/**
+ * True when the daily page watch closes this alert by itself (so the app offers "I fixed it", not "Mark as fixed").
+ * REVIEW_APP M6 (2026-12-16): a page watch alert whose code this table does not know (a new engine code, a relabelled one) used to fall
+ * to the generic `closes: 'you'`, so "Mark as fixed" resolved a row the watch owns and the watch stopped following it. A page watch row
+ * now closes by the watch unless its code is one of the watch's explicit person-closed codes (robots_changed, title_changed, move_undone).
+ */
+export const alertClosesItself = (a: AlertFixInput): boolean => {
+  if (!(low(a.source) === 'page_watch' || low(a.kind) === 'page_watch' || /^watch:/.test(low(a.id)))) return false;
+  const f = alertFix(a);
+  return f.known ? f.closes === 'watch' : true;
+};
 
 // ---- how long an alert has been open ----
 

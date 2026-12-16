@@ -1,3 +1,4 @@
+import { addLocalDays, cycleDueAt, ENGINE_TIMEZONE, localDateOf } from './cycle-clock';
 import { finishedStatus } from './report-delivery';
 
 // Launch gaps 2026-12-16 (A1, item 5): did a new website's first cycle deliver every report it should have?
@@ -30,6 +31,12 @@ export interface FirstCycleSetup {
   backlinks: boolean;
   auditMonthly: boolean;
   indexWatch: boolean;
+  /**
+   * REVIEW_APP M2 (2026-12-16): the daily index check sends its report on Mondays (the engine's calendar; other days only when a page
+   * dropped out or Google announced an update, IX_Report.js), so Index coverage is owed only when a Monday run fell inside the window
+   * (`indexRunBetween`). Left out = not owed.
+   */
+  indexMonday?: boolean;
   /** the website had a keyword ladder when the cycle began */
   hasLadder: boolean;
   /** the cycle is the website's monthly one (cycle 0 always is): the audit runs in it */
@@ -44,8 +51,25 @@ export function expectedFirstCycleStages(s: FirstCycleSetup): string[] {
     ...(s.hasLadder ? ['rank_tracker'] : []),
     'site_tracker',
     ...(s.auditMonthly && s.monthly ? ['site_audit'] : []),
-    ...(s.indexWatch ? ['index_coverage'] : []),
+    ...(s.indexWatch && s.indexMonday ? ['index_coverage'] : []),
   ];
+}
+
+/** When the engine's daily index check runs (workflow SEOagentIndexCv1, 05:15 on the engine's clock). */
+export const INDEX_CHECK_LOCAL_TIME = '05:15';
+/** How long after its start the Monday run's report is given to arrive before it counts as owed. */
+const INDEX_REPORT_GRACE_MS = 2 * 3_600_000;
+
+/** M2: whether a Monday run of the daily index check (the day it always reports) fell in [from, to - grace), on the engine's clock. */
+export function indexRunBetween(fromMs: number, toMs: number, tz: string = ENGINE_TIMEZONE): boolean {
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs <= fromMs) return false;
+  let date = localDateOf(tz, fromMs).date;
+  for (let i = 0; i < 14; i++, date = addLocalDays(date, 1)) {
+    const at = cycleDueAt(tz, date, INDEX_CHECK_LOCAL_TIME);
+    if (!Number.isFinite(at) || at >= toMs - INDEX_REPORT_GRACE_MS) break;
+    if (at >= fromMs && localDateOf(tz, at).weekday === 1) return true;
+  }
+  return false;
 }
 
 export interface FirstCycleReport {
