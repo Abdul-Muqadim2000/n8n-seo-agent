@@ -1,10 +1,10 @@
 {
  "base": {
   "items": 3,
-  "report": "d6735604a5c05529fbf82591e52bce2b3af1136f391380073759867922df44ff",
+  "report": "c73915fe99442c324cd4d0fcf5724edf4790b3d76aab3063f60ed3d6da21ccda",
   "callbacks": [
-   "997692791c920034e303feaa14a46f81a449048502ac6bd1863197db65791d29",
-   "404bf646a2aa763374e5a19e1a5ae8d84544203deb48bfa8b5d5a298a2d7836a",
+   "26e44d28df827d671d4da81771509119d2333ab5e6de5e6782747bcda32b8543",
+   "df25fc4212ea0547b7a079d156f085e2d95e7d06ca6a273363d6339432ca5831",
    "80f23bcfaa59bd9ed60c732246bc5a5aab5394be1205605f908893a71642b5f1"
   ],
   "next": [
@@ -15,10 +15,10 @@
  },
  "drop": {
   "items": 3,
-  "report": "515a4d01c91a69376f02dbf4e749c54fc8b6fede4b4ce831aef89c3b271279de",
+  "report": "bc5c3118c98a806a9ae07b14023f76632529bdbed6d4dd8a335bc6104385e826",
   "callbacks": [
-   "08bc17c46ba0cced436aa886ec758955e9111213c97968278aed0b81b6da3734",
-   "404bf646a2aa763374e5a19e1a5ae8d84544203deb48bfa8b5d5a298a2d7836a",
+   "94f027b943de93d3d40053f3ffcf774c792c1a3330bfe67da5baec8a26373ec9",
+   "df25fc4212ea0547b7a079d156f085e2d95e7d06ca6a273363d6339432ca5831",
    "05ab298b9fda395698db80afe42b51822d8caa59bec18c145fc3f3a12b2b7d1c"
   ],
   "next": [
@@ -27,5 +27,5 @@
    "hold"
   ]
  },
- "_about": "Base build (rp/e2 before package E2, a68a5a9a): sha256 of the Tracker Report output and of each POST Progress body on fixtures_fl_785 with the clock frozen at 2026-10-17T16:45:21.110Z. Written by RP_GOLDEN=1 node scenarios_rp_tracker.js; never regenerate after E2."
+ "_about": "Base build = origin/main b44feb69 (pre-launch audit + launch gaps, before rank protection was merged on it): sha256 of the Tracker Report output and of each POST Progress body on fixtures_fl_785 with the clock frozen at 2026-10-17T16:45:21.110Z. Written by RP_GOLDEN=1 on a worktree of b44feb69 (its code_v4 and workflows, this harness). First written 2026-12-16 on a68a5a9a; regenerated 2026-12-16 after merging main, whose audit F-4 changed the share-of-voice text. Regenerate only from the base, never from the rank-protection build."
 }
