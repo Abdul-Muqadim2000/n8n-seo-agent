@@ -77,6 +77,7 @@ module.exports = async (ctx) => {
         const heldK = (e.held || []).map(x => x.keyword);
         check(c.name + ': a held item is not written and waits as a suggestion with its reason in plain words', heldK.every(k => !r.picks.some(p => p.keyword === k))
           && heldK.every(k => (f.suggestions || []).some(s => s.keyword === k && /ranks in Google|already ranks in Google|dropped in Google|could not read which of your pages rank/.test(s.why) && !EMDASH.test(s.why))), J({ picks: ks(r.picks), sug: (f.suggestions || []).map(s => [s.keyword, s.why.slice(-200)]) }));
+        check(c.name + ': RP phase 8 M2: no held item is listed as coming up (upcoming)', heldK.every(k => !(f.upcoming || []).some(u => u.keyword === k)), J((f.upcoming || []).map(u => u.keyword)));
         if (e.ladders_held) check(c.name + ': the ladders that wait', eq((rp.ladders_held || []).map(x => x.ladder_id), e.ladders_held), J(rp.ladders_held));
         check(c.name + ': killed ' + !!e.killed + ', unread ' + !!e.unread, rp.killed === !!e.killed && rp.unread === !!e.unread, J({ killed: rp.killed, unread: rp.unread }));
         if (e.air_held) check(c.name + ': the AI ranking page held by the rank rule (air.held)', !!f.air && eq((f.air.held || []).map(x => ({ keyword: x.keyword, reason: x.reason })), e.air_held) && !(f.air.reserved && heldK.includes(f.air.reserved.keyword)), J(f.air));

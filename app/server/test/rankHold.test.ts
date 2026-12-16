@@ -76,6 +76,7 @@ describe('the shared rank hold cases (n8n/seo-agent/harness/rank_hold_cases.json
         const heldK = (e.held ?? []).map((x) => x.keyword);
         for (const k of heldK) {
           expect(p.picks.some((x) => x.keyword === k)).toBe(false);
+          expect(p.candidates.some((x) => x.keyword === k)).toBe(false); // RP phase 8 M2: never listed as coming (the engine's upcoming)
           const s = p.suggestions.find((x) => x.keyword === k);
           expect(s?.why).toMatch(/ranks in Google|already ranks in Google|dropped in Google|could not read which of your pages rank/);
           expect(s?.why).not.toMatch(DASHES);

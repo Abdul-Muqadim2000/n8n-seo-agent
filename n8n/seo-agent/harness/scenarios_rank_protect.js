@@ -437,6 +437,10 @@ module.exports = async (ctx) => {
     // M2: "fewer people searched" never on a real fall
     const b10 = sim(fall(18, 10), { pageOther: 10 });
     check('fix-kit M2: #6 -> #18 at 10 a day: never holding (demand_down) on the way down', !b10.some(r => r.hold === 'demand_down'), sh(b10));
+    // RP phase 8 L3: a watched search we never ranked for (no publish date, no Google figure, never found) reads `new` like a rung, never `holding`
+    { const w = RST.step(null, input('2026-12-15', { first_published: '', google: null, readings: [reading('2026-11-24', 0), reading('2026-12-01', 0), reading('2026-12-08', 0)] }));
+      const w2 = RST.step(null, input('2026-12-15', { first_published: '2026-01-10', google: null, readings: [reading('2026-11-24', 0), reading('2026-12-01', 0), reading('2026-12-08', 0)] }));
+      check('RP phase 8 L3: never ranked, not earned, no Google figure: `new` for a watched search and for a rung past its honeymoon alike', w.state === 'new' && w2.state === 'new' && !w.earned, J([w.state, w2.state, w.earned])); }
     // M1: a slow slide (1 place every 2 weeks from #5) is measured against the place it earned
     const slide = sim((d, f) => { const k = d < f ? 0 : Math.floor((Date.parse(d) - Date.parse(f)) / DAY / 14); const pos = 5 + k; return { pos, imp: impAt(10, pos) }; }, { weeks: 26 });
     check('fix-kit M1: slow slide #5 -> #17 over 26 weeks: a "drifting" line first, then slipping by February (was holding to March, baseline sliding to 13.9)',

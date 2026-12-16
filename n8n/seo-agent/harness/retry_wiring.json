@@ -4280,7 +4280,7 @@
     "paid": true,
     "per_item": true,
     "retryOnFail": false,
-    "timeout": 90000,
+    "timeout": 240000,
     "waitBetweenTries": null
    },
    {
@@ -4302,7 +4302,7 @@
     "paid": true,
     "per_item": true,
     "retryOnFail": false,
-    "timeout": 90000,
+    "timeout": 240000,
     "waitBetweenTries": null
    },
    {
@@ -4871,7 +4871,7 @@
     "paid": true,
     "per_item": true,
     "retryOnFail": false,
-    "timeout": 90000,
+    "timeout": 240000,
     "waitBetweenTries": null
    },
    {
@@ -4882,7 +4882,7 @@
     "paid": true,
     "per_item": true,
     "retryOnFail": false,
-    "timeout": 90000,
+    "timeout": 240000,
     "waitBetweenTries": null
    },
    {
@@ -4959,7 +4959,7 @@
     "paid": true,
     "per_item": true,
     "retryOnFail": false,
-    "timeout": 90000,
+    "timeout": 240000,
     "waitBetweenTries": null
    },
    {

@@ -1564,7 +1564,8 @@ export function planCadence(input: CadenceInput, now: number, trigger: CadenceTr
     waitingForKeyword,
     // a preview starts nothing: what the cycle would write is in `items`
     picks: preview ? [] : picks.map(clean),
-    candidates: uniqP.map(clean),
+    // RP phase 8 M2 (the engine's `upcoming`): a candidate rank protection holds (on) is never shown as coming; it waits for the client's yes
+    candidates: uniqP.filter((x) => !(rpOn && rpRule(x))).map(clean),
     suggestions: suggestions.map(clean),
     awaitingApproval: awaitingApproval.map(clean),
     items,

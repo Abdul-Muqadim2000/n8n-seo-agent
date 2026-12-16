@@ -10,12 +10,12 @@ const RPT = (() => {
   const S = (v) => (v == null ? '' : String(v)).trim();
   const N = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
   // ---- CONFIG (R5 probe 2026-12-15, ~/seo-agent-secrets/rank-protect-2026-12-15/r5/probe: queue normal priority + resolve_poisoned_results
-  // gave exact own addresses on 12 of 12 searches). price_per_read is an ESTIMATE: the probe posted $0.0066 a task at depth 100, read here as
-  // $0.00066 a page of 10, so depth 50 = $0.0033 (phase 8 checks it with one paid task). Depth 50 is enough: fall lines stop at #21, and "lost"
+  // gave exact own addresses on 12 of 12 searches). price_per_read is MEASURED 2026-12-16 (phase 8, run b: the account moved $0.0144 for 6
+  // clean readings = $0.0024 a read; the task_post answer reports the $0.0036 it reserves, the kept cost is lower). It was $0.0033, an estimate. Depth 50 is enough: fall lines stop at #21, and "lost"
   // needs not found here AND Google's own figure gone. The queue answered in 446-1194 s in the probe, so the run looks first after
   // first_wait_s, then every round_wait_s, `rounds` looks in all (about 20 minutes); a task still queued is a `not_ready` row carrying its task
   // id, collected for free at the start of the next run's clean readings while it is younger than carry_days (DataForSEO keeps ~30 days). ----
-  const CONFIG = { depth: 50, resolve_poisoned_results: RM.RESOLVE, priority: 1, price_per_read: 0.0033, gap_days: RST.CONFIG.read_gap_days, rounds: 20, first_wait_s: 120, round_wait_s: 60,
+  const CONFIG = { depth: 50, resolve_poisoned_results: RM.RESOLVE, priority: 1, price_per_read: 0.0024, gap_days: RST.CONFIG.read_gap_days, rounds: 20, first_wait_s: 120, round_wait_s: 60,
     carry_days: 25,
     // L4 (review, 2026-12-16): one run buys at most this many clean readings over every website (an all-sites run of a large platform would
     // otherwise post read_cap x websites tasks, hold that much of the day's budget and run toward the 3600 s limit); the rest waits a run
@@ -330,7 +330,7 @@ const RPT = (() => {
     const res = ((task0(a).result || [])[0]) || {};
     const all = fixItems(Array.isArray(res.items) ? res.items : []) || [];
     const items = all.filter(it => it && it.type === 'organic').sort((p, r) => (N(p.rank_group) || 999) - (N(r.rank_group) || 999));
-    const dom = normD(q.domain); const at = S(x.at) || isoOf(res.datetime) || S(x.now);   // x.at: a carried task keeps the day it was posted (its key)
+    const dom = normD(q.domain); const at = isoOf(res.datetime) || S(x.at) || S(x.now);   // RP phase 8 L4: the results page's own time (DataForSEO's datetime), also for a carried task (its key keeps the posted day); x.at only when the answer has none
     const own = items.filter(it => ownHost(hostOf(it.url) || S(it.domain), dom)).map(it => ({ p: N(it.rank_group), u: it.url_exact === false ? '' : S(it.url), exact: it.url_exact !== false })).filter(o2 => o2.p > 0);
     const best = own[0] || null;
     const tgt = q.target_url ? own.find(o2 => o2.u && RST.sameUrl(o2.u, q.target_url)) : null;

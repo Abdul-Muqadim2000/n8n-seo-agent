@@ -850,7 +850,7 @@ const CC = (() => {
     out.usd = out.account_usd;
     out.diff_usd = r4(engine - out.account_usd);
     out.diff_pct = out.account_usd > 0 ? +((out.diff_usd / out.account_usd) * 100).toFixed(1) : null;
-    out.within = Math.abs(out.diff_usd) <= Math.max(RECONCILE_FLOOR, out.account_usd * RECONCILE_TOLERANCE);
+    out.within = Math.abs(out.diff_usd) <= Math.max(RECONCILE_FLOOR, out.account_usd * RECONCILE_TOLERANCE) && !(out.diff_pct != null && Math.abs(out.diff_pct) > RECONCILE_TOLERANCE * 100);   // RP phase 8 L1: never "agrees" past 10%
     out.basis = 'measured against the account: this run was the only one in flight between ' + from.slice(11, 19) + ' and '
       + to.slice(11, 19) + ', and the balance fell $' + out.account_usd.toFixed(4) + ' — its own tasks report $' + engine.toFixed(4)
       + (out.within ? ', which agrees' : ' ($' + out.diff_usd.toFixed(4) + (out.diff_pct == null ? '' : ', ' + out.diff_pct + '%')

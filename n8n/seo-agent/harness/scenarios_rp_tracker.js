@@ -492,11 +492,12 @@ module.exports = async (ctx) => {
     const base = await row([], []);
     const d = (r) => +(r.dfs_est_usd - base.dfs_est_usd).toFixed(6);
     const sh = await row(P('shadow'), []);
-    check('shadow: its 4 searches (2 live rungs + 2 own keywords, read cap 40 not reached) = +$0.0132, named in the cost basis', d(sh) === 0.0132 && /includes \$0\.0132 for up to 4 clean readings/.test(sh.cost_basis) && /RP Read Tasks Answers/.test(sh.cost_basis), J([base.dfs_est_usd, sh.dfs_est_usd, sh.cost_basis]));
+    const PR = RPT.CONFIG.price_per_read, usd = (n) => +(n * PR).toFixed(4);   // RP phase 8 L1: the measured price ($0.0024 since 2026-12-16)
+    check('shadow: its 4 searches (2 live rungs + 2 own keywords, read cap 40 not reached) = 4 x the read price, named in the cost basis', d(sh) === usd(4) && sh.cost_basis.includes('includes $' + usd(4).toFixed(4) + ' for up to 4 clean readings') && /RP Read Tasks Answers/.test(sh.cost_basis), J([base.dfs_est_usd, sh.dfs_est_usd, sh.cost_basis]));
     const on2 = await row(P('on', { read_cap: 2 }), []);
-    check('on, read cap 2: +$0.0066', d(on2) === 0.0066, J([base.dfs_est_usd, on2.dfs_est_usd]));
+    check('on, read cap 2: 2 reads', d(on2) === usd(2), J([base.dfs_est_usd, on2.dfs_est_usd]));
     const both = await row([protectRow('shadow'), { key: 'site_other-example|_site', site_id: 'site_other-example', domain: 'other.example', mode: 'shadow' }], []);
-    check('two shadow websites: 4 + 2 searches = +$0.0198', d(both) === 0.0198, J(both.dfs_est_usd));
+    check('two shadow websites: 4 + 2 searches = 6 reads', d(both) === usd(6), J(both.dfs_est_usd));
     const off = await row(P('off'), []);
     const k = await row(P('shadow'), [{ key: 'rp:kill', value: 'true' }]);
     const ku = await row(P('shadow'), null);
@@ -507,7 +508,7 @@ module.exports = async (ctx) => {
     check('M1: a paused website (seo_sites.status paused, or the scope says paused) reserves nothing', ps.dfs_est_usd === base.dfs_est_usd && pscope.dfs_est_usd === (await row([], [], { scope: { site_id: SID, domain: DOM, paused: true } })).dfs_est_usd, J([ps.dfs_est_usd, pscope.dfs_est_usd]));
     for (const st of ['paused', 'archived', 'stopped']) {
       const r = await row(P('shadow'), [], { settings: [{ key: SID + '|lad_p', ladder_id: 'lad_p', domain: DOM, status: st }] });
-      check('M1 / L5: ladder ' + st + ' -> only the 2 own keywords are reserved (+$0.0066)', d(r) === 0.0066, J(r.dfs_est_usd)); }
+      check('M1 / L5: ladder ' + st + ' -> only the 2 own keywords are reserved (2 reads)', d(r) === usd(2), J(r.dfs_est_usd)); }
     // L4: the per-run cap holds the money too
     const cap0 = RPT.CONFIG.max_reads_per_run;
     check("a website's read cap (default 40) holds the reservation too", cap0 === 200
@@ -543,8 +544,8 @@ module.exports = async (ctx) => {
     const K = (kw) => rows.find(r => r.keyword === kw) || {};
     check('every row is exactly READINGS_COLS', rows.length === 4 && rows.every(r => J(Object.keys(r)) === J(READINGS_COLS)), J(rows.map(r => [r.keyword, Object.keys(r).length])));
     const m = K('ms 365 erp');
-    check('a carried task that came back: the reading under its ORIGINAL key and posted date (not the answer time), src queue, #8, the target found, clean',
-      m.key === R[0].key && m.checked_at === POSTED && m.src === 'queue' && m.site_position === 8 && m.target_position === 8 && m.failed === '' && m.clean === true, J(m).slice(0, 400));
+    check('a carried task that came back: the reading under its ORIGINAL key (the posted day), checked_at the results page\'s own time (RP phase 8 L4: was the post time), src queue, #8, the target found, clean',
+      m.key === R[0].key && m.checked_at === '2026-12-14T23:41:30.000Z' && m.checked_at !== POSTED && m.src === 'queue' && m.site_position === 8 && m.target_position === 8 && m.failed === '' && m.clean === true, J(m).slice(0, 400));
     check('the second one came back too (#22)', K('dynamics crm partner in uae').site_position === 22 && K('dynamics crm partner in uae').key === R[1].key, '');
     check('still queued: nothing written, it is carried again next run', !rows.some(r => r.keyword === 'still queued uae'), '');
     check('failed by the queue: a failed row under the same key with the reason and the task id', K('queue failed uae').key === R[3].key && /^failed: No Search Results\. \(carried task c-f\)$/.test(K('queue failed uae').failed) && K('queue failed uae').site_position === null, J(K('queue failed uae')));
@@ -644,7 +645,7 @@ module.exports = async (ctx) => {
     check('L4: 3 websites x 100 searches, run cap ' + RPT.CONFIG.max_reads_per_run + ': 200 bought, the never-read websites first, the rest deferred with the reason',
       RPT.CONFIG.max_reads_per_run === 200 && p3.items.length === 200 && per('site_b-example') === 100 && per('site_c-example') === 100 && per('site_a-example') === 0
       && p3.deferred.length === 1 && p3.deferred[0].site_id === 'site_a-example' && p3.deferred[0].searches === 100 && /at most 200 searches over every website/.test(p3.deferred[0].reason), J([p3.items.length, p3.deferred]));
-    check('L4: the reservation holds the same 200 readings ($0.66), not 300', rs3.reads === 200 && rs3.usd === 0.66, J(rs3));
+    check('L4: the reservation holds the same 200 readings (200 x the read price), not 300', rs3.reads === 200 && rs3.usd === +(200 * RPT.CONFIG.price_per_read).toFixed(4), J(rs3));
   });
 
   // ===================================================================================================================================
@@ -760,6 +761,15 @@ module.exports = async (ctx) => {
       return (await run('RP Ledger Settle (Tracker)', [{ json: {} }]))[0].json; });
     check('fix-kit2 L-7: second settle on a row the first settle closed: status done, same run, the report\'s money + the RP reads once (0.0281)',
       s4.status === 'done' && s4.run_id === 'test-exec' && s4.dfs_usd === 0.0281, J([s4.status, s4.run_id, s4.dfs_usd, s4.dfs_source, s4.cost_basis]).slice(0, 500));
+    // RP phase 8 L1: the account moved $0.0144 for 6 reads while the posts reported $0.0216 (the reservation): a 50% gap is never "which agrees"
+    const s5l1 = await frozenAt('2026-12-15T09:30:00.000Z', async () => { reset();
+      const mine = { id: 1, run_id: 'test-exec', key: 'schedule:rank_tracker', mode: 'rank_tracker', status: 'reserved', est_usd: 0, dfs_est_usd: 0.25, created_at: '2026-12-15T09:00:00.000Z', dfs_balance: 30 };
+      put('Run Ledger Row (Tracker)', [mine]); put('Tracker Report', [{ ladder_id: PEP, domain: DOM, cost_usd: 0 }]);
+      put('RP Read Tasks Answers', [{ ...created, __dfs: { cost_usd: 0.0216 } }]); put('RP Balance End (Tracker)', [{ tasks: [{ result: [{ money: { balance: 29.9856 } }] }] }]); put('Load RP Run Ledger (Tracker)', [mine]);
+      return (await run('RP Ledger Settle (Tracker)', [{ json: {} }]))[0].json; });
+    check('RP phase 8 L1: a 50% gap between the tasks ($0.0216) and the account ($0.0144) is reported with its size, never "which agrees"; the account is the figure',
+      s5l1.dfs_usd === 0.0144 && !!s5l1.dfs_run && !/which agrees/.test(s5l1.dfs_run.basis) && /50(\.0)?%/.test(s5l1.dfs_run.basis) && s5l1.dfs_run.within === false, J([s5l1.dfs_usd, s5l1.dfs_source, s5l1.dfs_run]).slice(0, 600));
+    check('RP phase 8 L1: the read price is the measured $0.0024 (phase 8, 2026-12-16)', RPT.CONFIG.price_per_read === 0.0024, RPT.CONFIG.price_per_read);
   });
 
   // ===================================================================================================================================
@@ -819,5 +829,14 @@ module.exports = async (ctx) => {
     const d1 = await scope({ domain: 'https://a-site.ae/' }), d2 = await scope({ site_id: 'site_b' }), d3 = await scope({}), d4 = await scope({ site_id: 'nope' });
     check('one item per website: a start for one domain reads that site\'s own stored domain; by site id; a schedule run reads every site and ladder domain once; nothing known -> one empty read',
       J(d1) === J(['www.a-site.ae']) && J(d2) === J(['b-site.com']) && J(d3) === J(['www.a-site.ae', 'b-site.com', 'c-site.ae']) && J(d4) === J(['']), J([d1, d2, d3, d4]));
+    // RP phase 8 M1: the weekly live reads resolve goto links (RM.GOTO), wait long enough for it, and it is not a new read method
+    const tp = node('Tracker Plan').parameters.jsCode, sc = node('SERP Check').options || node('SERP Check').parameters.options;
+    const STW = wf('SEO_Agent_Site_Tracker.json'); const sn = (n) => STW.nodes.find(x => x.name === n);
+    check('RP phase 8 M1: Tracker Plan and Site SERP Requests send resolve_goto_urls: RM.GOTO (true) beside resolve_poisoned_results',
+      RM.GOTO === true && /resolve_poisoned_results: RM\.RESOLVE, resolve_goto_urls: RM\.GOTO/.test(tp) && /resolve_poisoned_results: RM\.RESOLVE, resolve_goto_urls: RM\.GOTO/.test(sn('Site SERP Requests').parameters.jsCode), '');
+    check('RP phase 8 M1: the four live SERP nodes wait RM.GOTO_TIMEOUT_MS (240 s) and send RM.GOTO_BATCH (4) at once',
+      ['SERP Check', 'SERP Check (Retry)'].map(node).concat(['SERP Check (Site)', 'SERP Check (Site) (Retry)'].map(sn)).every(n => n && n.parameters.options.timeout === RM.GOTO_TIMEOUT_MS && n.parameters.options.batching.batch.batchSize === RM.GOTO_BATCH)
+      && RM.GOTO_TIMEOUT_MS === 240000 && RM.GOTO_BATCH === 4, '');
+    check('RP phase 8 M1: goto resolution is not a read method: a reading keeps its method (pr1 after the switch, "" before)', RM.READ_METHOD === 'pr1' && RM.of({ checked_at: '2026-12-28T08:00:00Z' }) === 'pr1' && RM.of({ checked_at: '2026-12-14T08:00:00Z' }) === '', '');
   });
 };

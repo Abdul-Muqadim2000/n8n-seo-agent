@@ -454,6 +454,10 @@ const RST = (() => {
     let hold = '';
     const nonFall = () => {
       if (inHoney && !ea.earned) return 'new';
+      // RP phase 8 L3 (2026-12-16): a search we never ranked for (not earned, no clean reading found us, no Google figure) is `new`, whether it is a
+      // ladder rung or a watched search; it was `holding` for a watched search (no publish date, so no honeymoon), which a "Holding" chip misreads
+      const gEver = !!g && [g.windows && g.windows.cur, g.windows && g.windows.base, g.windows && g.windows.prev, g.median28].some(w => w && w.position != null);
+      if (!ea.earned && !gEver && !(x.readings || []).some(r => r && Number(r.site_position) > 0) && !(Number(pos) > 0)) return 'new';
       const bands = cl.slice(-3).map(r => bandIdx(band(r.site_position))).filter(i => i >= 0);
       const cleanSplit = thin && bands.length >= 2 && Math.max(...bands) - Math.min(...bands) >= C.volatile.clean_bands;
       let swing = false;
@@ -573,6 +577,10 @@ const RST = (() => {
     return row; };
   /** did anything the client or the app reads change (upsert changed rows only, C6.1)? */
   const changed = (prev, row) => !prev || COLS.some(c => c !== 'updated_at' && S(prev[c]) !== S(row && row[c]));
+  /** RP phase 8 L2 (2026-12-16): did anything the CLIENT sees change? (the callback's rank_protect.changed). A rewritten row whose only change is
+   *  the mode (shadow -> on), a position or a basis is written (changed above) but is not news to the client. A new row counts. */
+  const VISIBLE = ['state', 'hold_reason', 'displaced', 'holder_url', 'earned', 'episode', 'baseline', 'diagnosis', 'diagnosis_sure', 'choices_json', 'incident', 'tier', 'action', 'outcome'];
+  const visibleChanged = (prev, row) => !prev || VISIBLE.some(c => S(prev[c]) !== S(row && row[c]));
 
   // ---- the first bad day (for D3o / D5 / large falls): the start of the trailing run past the line in Google's days and the clean readings ----
   const firstBad = (row, o) => { const x = o || {}; const L = fallLine(row && row.baseline); const g = x.google && x.google.read ? x.google : null;
@@ -746,7 +754,7 @@ const RST = (() => {
       return r; });
     return { rows, incident: inc.incident, incident_keys: inc.keys, changed: rows.filter((r, i) => changed(items[i].prev || null, r)).length }; };
 
-  return { VERSION, MODES, modeOf, siteKey, ladderKey, mode, readCap, lookAfter, KILL_KEY, killed, mayPay, writes, clientVisible, holds,
+  return { VISIBLE, visibleChanged, VERSION, MODES, modeOf, siteKey, ladderKey, mode, readCap, lookAfter, KILL_KEY, killed, mayPay, writes, clientVisible, holds,
     norm, stateKey, readingKey, decisionKey, urlKey, sameUrl, STATES, HELD, FELL, isHeld, fell, ALPHA3, alpha3,
     CONFIG, COLS, band, fallLine, pastLine, overlap, clean, readingsOf, readDue, gscRange, binomCdf, shareTest, google, honeymoonEnd, earned, baseline,
     settle, updateWindows, freeze, displaced, basis, episodeOpen, tier, next, changed, firstBad, diagnose, largeLastingFall, lookAfterReach, lookAfterMay, choices,
@@ -762,6 +770,16 @@ const RST = (() => {
 const RM = (() => {
   const READ_METHOD = 'pr1';
   const RESOLVE = true;
+  // RP phase 8 M1 (2026-12-16): the weekly LIVE reads also send resolve_goto_urls. Since 2026-10-30 every live organic result came back as a
+  // google.com/goto link (480 of 480 in phase 8 run a), so the stored url was '' and our page was never identified (the site only, from the
+  // breadcrumb). The queue resolves goto links by default; live does not. R5 option (d) (live + both flags): 100% exact addresses. It is NOT a
+  // new read method: the position (rank_group) and the results read are the same, only the address of each result is filled in (the overlap
+  // rule already compares approximate rows by host), so readings either side of it stay comparable. Price: R5 measured no extra page for it
+  // (live is billed per page returned); it makes a live task slower (R5: 78-163 s with both flags vs 4-27 s), so the live SERP nodes wait up
+  // to GOTO_TIMEOUT_MS and send GOTO_BATCH requests at once (build_ladder_extras.py / build_site_tracker.py read both from here).
+  const GOTO = true;
+  const GOTO_TIMEOUT_MS = 240000;
+  const GOTO_BATCH = 4;
   const SWITCH_DATE = '2026-12-21';
   const stamp = (r) => String((r && r.read_method) == null ? '' : r.read_method).trim();
   const dayOfRow = (r) => String((r && (r.checked_at != null && r.checked_at !== '' ? r.checked_at : r.at != null && r.at !== '' ? r.at : r.day)) || '').trim().slice(0, 10);
@@ -776,7 +794,7 @@ const RM = (() => {
   const parse = (row) => { let v = row && row.value; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { return null; } } return v && typeof v === 'object' ? v : null; };
   const cacheOk = (row) => { const v = parse(row); return !!v && stamp(v) === READ_METHOD; };
   const markCache = (row) => { const v = parse(row); if (!v) return row; return { ...row, value: JSON.stringify({ ...v, read_method: READ_METHOD }) }; };
-  return { READ_METHOD, RESOLVE, SWITCH_DATE, stamp, of, same, NOTE, noteFor, cacheOk, markCache };
+  return { READ_METHOD, RESOLVE, GOTO, GOTO_TIMEOUT_MS, GOTO_BATCH, SWITCH_DATE, stamp, of, same, NOTE, noteFor, cacheOk, markCache };
 })();
 // ---- RPC: the protected searches of ONE website (rank protection fix F-TRK, 2026-12-16, engine review M1 / M2 / L1 / L5) ----
 // The one rule both planners use, so the paid reader and the state reader can never disagree about which searches exist:
@@ -858,12 +876,12 @@ const RPT = (() => {
   const S = (v) => (v == null ? '' : String(v)).trim();
   const N = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
   // ---- CONFIG (R5 probe 2026-12-15, ~/seo-agent-secrets/rank-protect-2026-12-15/r5/probe: queue normal priority + resolve_poisoned_results
-  // gave exact own addresses on 12 of 12 searches). price_per_read is an ESTIMATE: the probe posted $0.0066 a task at depth 100, read here as
-  // $0.00066 a page of 10, so depth 50 = $0.0033 (phase 8 checks it with one paid task). Depth 50 is enough: fall lines stop at #21, and "lost"
+  // gave exact own addresses on 12 of 12 searches). price_per_read is MEASURED 2026-12-16 (phase 8, run b: the account moved $0.0144 for 6
+  // clean readings = $0.0024 a read; the task_post answer reports the $0.0036 it reserves, the kept cost is lower). It was $0.0033, an estimate. Depth 50 is enough: fall lines stop at #21, and "lost"
   // needs not found here AND Google's own figure gone. The queue answered in 446-1194 s in the probe, so the run looks first after
   // first_wait_s, then every round_wait_s, `rounds` looks in all (about 20 minutes); a task still queued is a `not_ready` row carrying its task
   // id, collected for free at the start of the next run's clean readings while it is younger than carry_days (DataForSEO keeps ~30 days). ----
-  const CONFIG = { depth: 50, resolve_poisoned_results: RM.RESOLVE, priority: 1, price_per_read: 0.0033, gap_days: RST.CONFIG.read_gap_days, rounds: 20, first_wait_s: 120, round_wait_s: 60,
+  const CONFIG = { depth: 50, resolve_poisoned_results: RM.RESOLVE, priority: 1, price_per_read: 0.0024, gap_days: RST.CONFIG.read_gap_days, rounds: 20, first_wait_s: 120, round_wait_s: 60,
     carry_days: 25,
     // L4 (review, 2026-12-16): one run buys at most this many clean readings over every website (an all-sites run of a large platform would
     // otherwise post read_cap x websites tasks, hold that much of the day's budget and run toward the 3600 s limit); the rest waits a run
@@ -1178,7 +1196,7 @@ const RPT = (() => {
     const res = ((task0(a).result || [])[0]) || {};
     const all = fixItems(Array.isArray(res.items) ? res.items : []) || [];
     const items = all.filter(it => it && it.type === 'organic').sort((p, r) => (N(p.rank_group) || 999) - (N(r.rank_group) || 999));
-    const dom = normD(q.domain); const at = S(x.at) || isoOf(res.datetime) || S(x.now);   // x.at: a carried task keeps the day it was posted (its key)
+    const dom = normD(q.domain); const at = isoOf(res.datetime) || S(x.at) || S(x.now);   // RP phase 8 L4: the results page's own time (DataForSEO's datetime), also for a carried task (its key keeps the posted day); x.at only when the answer has none
     const own = items.filter(it => ownHost(hostOf(it.url) || S(it.domain), dom)).map(it => ({ p: N(it.rank_group), u: it.url_exact === false ? '' : S(it.url), exact: it.url_exact !== false })).filter(o2 => o2.p > 0);
     const best = own[0] || null;
     const tgt = q.target_url ? own.find(o2 => o2.u && RST.sameUrl(o2.u, q.target_url)) : null;

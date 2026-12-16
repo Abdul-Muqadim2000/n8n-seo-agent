@@ -326,6 +326,12 @@ _lrr = _lrr.replace(_rp_basis, _rp_basis[:-1] + " + (__rp.usd > 0 ? '; includes 
 _rp_mn = "const MEASURED_NODES = MEASURED.replace(/^!/, '').split('|').map(s => s.trim()).filter(Boolean);"
 assert _lrs.count(_rp_mn) == 1, 'E2: the Rank Tracker settle no longer lists its measured nodes where it did'
 _lrs = _lrs.replace(_rp_mn, _rp_mn[:-1] + ".concat(['RP Read Tasks Answers']);   // rank protection (E2, C3.1): the clean readings' paid answers", 1)
+# RP phase 8 L1 (2026-12-16): the account check said "which agrees" at a 50% gap (the 2-cent floor covers small runs). In the Rank Tracker's
+# two settles a gap over RECONCILE_TOLERANCE (10%) of the account's move is never called agreement; it is reported with its size. (The kit
+# _cost_cal.js is shared with the main workflow, which this change must not touch, so it is applied to this workflow's copy only.)
+_l1_old = "out.within = Math.abs(out.diff_usd) <= Math.max(RECONCILE_FLOOR, out.account_usd * RECONCILE_TOLERANCE);"
+assert _lrs.count(_l1_old) == 1, 'L1: the settle no longer judges the account gap where it did'
+_lrs = _lrs.replace(_l1_old, _l1_old[:-1] + " && !(out.diff_pct != null && Math.abs(out.diff_pct) > RECONCILE_TOLERANCE * 100);   // RP phase 8 L1: never \"agrees\" past 10%", 1)
 N.append(node('Ensure Run Ledger (Tracker)', DT_TYPE, DT_VERSION, dt_create_params(RUN_LEDGER_TABLE, RUN_LEDGER_COLS), [1230, 480], onError='continueRegularOutput', executeOnce=True))
 N.append(node('Run Ledger Row (Tracker)', 'n8n-nodes-base.code', 2, {'jsCode': _lrr}, [1450, 480], executeOnce=True))
 N.append(node('Reserve Run Ledger (Tracker)', DT_TYPE, DT_VERSION, dt_insert_params(RUN_LEDGER_TABLE, RUN_LEDGER_COLS), [1670, 480], onError='continueRegularOutput', alwaysOutputData=True, executeOnce=True))
@@ -432,6 +438,22 @@ _rt_src = open(os.path.join(V5, 'code', '_dfs_retry.js'), encoding='utf-8').read
 _wsc = _lc_sc.serp_cache_wrap(_wf_tracker, 'SERP Check', 'Tracker', "(j) => ((Array.isArray(j.body) ? j.body[0] : j.body) || {})",
                               _sc_src, _rt_src, "the live Google results for the week's tracked keywords", 'keyword check')
 assert _wsc['dsts'] == ['Parse Positions'], _wsc
+
+# RP phase 8 M1 (2026-12-16): the live SERP reads now resolve goto links (RM.GOTO, _read_method.js), which makes a live task slower (R5:
+# 78-163 s). The live SERP nodes wait up to RM.GOTO_TIMEOUT_MS (a client timeout on a task DataForSEO still bills would be money for nothing)
+# and send RM.GOTO_BATCH requests at once so the run's length stays about what it was. Values read from the kit, one source.
+def _rm_goto_http(wfobj, names, src):
+    import re as _re
+    _to = int(_re.search(r'const GOTO_TIMEOUT_MS = (\d+);', src).group(1)); _bs = int(_re.search(r'const GOTO_BATCH = (\d+);', src).group(1))
+    assert 'const GOTO = true;' in src, 'M1: RM.GOTO is off: the live reads would not identify our page'
+    for _n in wfobj['nodes']:
+        if _n['name'] in names:
+            _o = _n['parameters'].setdefault('options', {})
+            assert _o.get('timeout') == 90000 and _o['batching']['batch']['batchSize'] == 1, 'M1: ' + _n['name'] + ' options changed'
+            _o['timeout'] = _to; _o['batching']['batch']['batchSize'] = _bs
+    assert sum(1 for _n in wfobj['nodes'] if _n['name'] in names) == len(names), 'M1: a live SERP node is missing: ' + str(names)
+_rm_goto_http(_wf_tracker, ('SERP Check', 'SERP Check (Retry)'), _rd0('code/_read_method.js'))
+assert 'resolve_goto_urls: RM.GOTO' in next(n for n in _wf_tracker['nodes'] if n['name'] == 'Tracker Plan')['parameters']['jsCode'], 'M1: the tracker live body does not resolve goto links'
 _tr_sc = next(n for n in _wf_tracker['nodes'] if n['name'] == 'Tracker Report')
 _old_sc = "const checkEvidence = (() => { try { return $('SERP Check Answers').first().json.__dfs || null; } catch (e) { return null; } })();"
 assert _tr_sc['parameters']['jsCode'].count(_old_sc) == 1, 'KW-SERP: the Rank Tracker report no longer reads the gate evidence where it did'

@@ -93,7 +93,8 @@ for (const p of plans) { try {
   }
   const r = RST.site({ now, items, ctx: { page_watch: pw, alerts, index_rows: idx, logs, events } });
   const rows = r.rows.filter((row, i) => RST.changed(items[i].prev, row));
-  out.push({ json: { rp: true, site_id: sid, domain: dom, mode, visible: !!p.visible, killed: false, rows, computed: r.rows.length, changed: rows.length,
+  // RP phase 8 L2: `changed` counts the rows whose client-visible fields changed (RST.visibleChanged); `rows` is every row to write
+  out.push({ json: { rp: true, site_id: sid, domain: dom, mode, visible: !!p.visible, killed: false, rows, computed: r.rows.length, changed: r.rows.filter((row, i) => RST.visibleChanged(items[i].prev, row)).length,
     open_decisions: r.rows.filter(x => Number(x.tier) >= 2).length, incident: S(r.incident), held: heldOf(r.rows),
     d0: r.rows.filter(x => S(x.diagnosis) === 'D0' || S(x.hold_reason) === 'our_check_disagrees').map(x => ({ keyword: x.keyword, location_code: x.location_code, g_position: x.g_position, site_position: x.site_position })),
     unmeasured, stale: staleN, skipped: p.skipped || [], freeze: freeze.frozen || freeze.verdicts_held ? S(freeze.reason) : '' } });

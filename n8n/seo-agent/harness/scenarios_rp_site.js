@@ -251,6 +251,10 @@ module.exports = async (ctx) => {
     check('a run on the same evidence as the stored row changes nothing: no row to upsert', s1.changed === 1 && s2.changed === 0 && s2.rows.length === 0 && s2.computed === 1, J([s1.changed, s1b.changed, s2.changed, s2.computed, s2.rows[0] ? RST.COLS.filter(c => c !== 'updated_at' && String(base[c] == null ? '' : base[c]).trim() !== String(s2.rows[0][c] == null ? '' : s2.rows[0][c]).trim()).map(c => [c, base[c], s2.rows[0][c]]) : []]));
     const kr2 = await run('Keyword State Rows', [{ json: s2 }]);
     check('... and Keyword State Rows hands the upsert nothing (skip)', kr2.length === 1 && kr2[0].json.skip, J(kr2[0].json));
+    // RP phase 8 L2: shadow -> on on the same evidence rewrites the row (its mode) but nothing the client sees changed: changed 0, the row written
+    const s3 = await stateRun(now, { ...o, prev: base, mode: 'on' });
+    check('RP phase 8 L2: shadow -> on with no state change: the row is rewritten (its mode) but rank_protect.changed counts 0 client-visible changes',
+      s3.rows.length === 1 && s3.rows[0].mode === 'on' && s3.changed === 0 && s1.changed === 1, J([s3.rows.length, s3.changed, s3.rows[0] && s3.rows[0].mode]));
     // stale: Search Console's own rows for the market stop 10 days before the range end
     const range = RST.gscRange(now);
     const st = await stateRun(now, { ...o, site_answer: { rows: siteRowsTo(add(range.end, -10), range.start) } });

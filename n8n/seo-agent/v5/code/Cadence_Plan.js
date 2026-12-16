@@ -869,7 +869,9 @@ for (const s of list) {
   const heldK = new Set(heldForProfile.map(p => norm(p.keyword)));
   const HELD_WHY = '; ' + READY.REASON + ': it is written once you add ' + readiness.missing_text;
   const pickedU = new Set([...picks, ...heldForProfile].map(p => norm(p.keyword)));   // the AI page (v4.12) is not one of uniq; a held page is not "later" either
-  const upcoming = uniqP.filter(x => !pickedU.has(norm(x.keyword))).slice(0, CONFIG.upcoming).map(x => ({ keyword: x.keyword, source: x.source, why: x.why }));
+  // RP phase 8 M2 (2026-12-16): a candidate rank protection holds (on) is never listed as coming: it is not written without the client's yes
+  // (it waits as a suggestion / in rank_protect.held). Shadow changes nothing here. Mirror: app cadence.ts `candidates`.
+  const upcoming = uniqP.filter(x => !pickedU.has(norm(x.keyword)) && !(rpOn && rpRule(x))).slice(0, CONFIG.upcoming).map(x => ({ keyword: x.keyword, source: x.source, why: x.why }));
   const pending = waiting.filter(w => !w.needs_fix).map(w => ({ keyword: w.keyword, started_at: w.written_at, days: Math.round((at - new Date(w.written_at || atIso)) / 864e5) })).filter(p => p.days >= CONFIG.publish_reminder_days);   // D5: ladder pages are in `waiting` too; R111: a failed draft is never a publish reminder
   const needs_fix = waiting.filter(w => w.needs_fix).map(w => ({ keyword: w.keyword, written_at: w.written_at, reasons: w.reasons || [] }));   // R111
   const awaitOf = (x, why) => { const l = x.eligible.find(r => !isSkipped(r.keyword) && !approvedSeen.has(cycleNorm(r.keyword))); if (!l) return null;

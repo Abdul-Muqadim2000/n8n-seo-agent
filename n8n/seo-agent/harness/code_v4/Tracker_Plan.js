@@ -8,6 +8,16 @@
 const RM = (() => {
   const READ_METHOD = 'pr1';
   const RESOLVE = true;
+  // RP phase 8 M1 (2026-12-16): the weekly LIVE reads also send resolve_goto_urls. Since 2026-10-30 every live organic result came back as a
+  // google.com/goto link (480 of 480 in phase 8 run a), so the stored url was '' and our page was never identified (the site only, from the
+  // breadcrumb). The queue resolves goto links by default; live does not. R5 option (d) (live + both flags): 100% exact addresses. It is NOT a
+  // new read method: the position (rank_group) and the results read are the same, only the address of each result is filled in (the overlap
+  // rule already compares approximate rows by host), so readings either side of it stay comparable. Price: R5 measured no extra page for it
+  // (live is billed per page returned); it makes a live task slower (R5: 78-163 s with both flags vs 4-27 s), so the live SERP nodes wait up
+  // to GOTO_TIMEOUT_MS and send GOTO_BATCH requests at once (build_ladder_extras.py / build_site_tracker.py read both from here).
+  const GOTO = true;
+  const GOTO_TIMEOUT_MS = 240000;
+  const GOTO_BATCH = 4;
   const SWITCH_DATE = '2026-12-21';
   const stamp = (r) => String((r && r.read_method) == null ? '' : r.read_method).trim();
   const dayOfRow = (r) => String((r && (r.checked_at != null && r.checked_at !== '' ? r.checked_at : r.at != null && r.at !== '' ? r.at : r.day)) || '').trim().slice(0, 10);
@@ -22,7 +32,7 @@ const RM = (() => {
   const parse = (row) => { let v = row && row.value; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { return null; } } return v && typeof v === 'object' ? v : null; };
   const cacheOk = (row) => { const v = parse(row); return !!v && stamp(v) === READ_METHOD; };
   const markCache = (row) => { const v = parse(row); if (!v) return row; return { ...row, value: JSON.stringify({ ...v, read_method: READ_METHOD }) }; };
-  return { READ_METHOD, RESOLVE, SWITCH_DATE, stamp, of, same, NOTE, noteFor, cacheOk, markCache };
+  return { READ_METHOD, RESOLVE, GOTO, GOTO_TIMEOUT_MS, GOTO_BATCH, SWITCH_DATE, stamp, of, same, NOTE, noteFor, cacheOk, markCache };
 })();
 // ---- the one site model (G19, 2026-10-12; see SITE_MODEL_SPEC.md; the builders inline this file where a node asks for the SITE_MODEL kit) ----
 // Every workflow reads the same facts about a site through SM: the canonical host, the business name / logo / NAP (seo_profiles ->
@@ -2129,7 +2139,7 @@ const retired = []; const noMarket = [];
 // RP C1.3 (2026-12-16): DataForSEO turns resolve_poisoned_results on by default on 2026-12-21; the tracker sends it explicitly from now on (RM,
 // _read_method.js: one constant) and Parse Positions records read_method on the row, so a reading of the new kind is never compared with an old one
 const serpBody = (p, device) => [{ keyword: p.keyword, location_code: Number(p.location_code), language_code: p.language_code || 'en', depth: 50, load_async_ai_overview: true,
-  device, os: device === 'mobile' ? 'android' : 'windows', resolve_poisoned_results: RM.RESOLVE }];   // the device was never set before G6 (DataForSEO's default is desktop/windows)
+  device, os: device === 'mobile' ? 'android' : 'windows', resolve_poisoned_results: RM.RESOLVE, resolve_goto_urls: RM.GOTO }];   // the device was never set before G6 (DataForSEO's default is desktop/windows)
 for (const [id, pages] of byLadder) {
   const top = pages.find(p => Number(p.rung) === 4) || pages[0];
   const topHist = deskHist.filter(h => h.ladder_id === id && h.keyword === top.keyword && h.position !== '' && h.position != null && Number(h.position) >= 0 && !RS.poisonedRow(h)).sort((a, b) => String(b.checked_at).localeCompare(String(a.checked_at)));   // -1 = failed check: check again

@@ -539,6 +539,22 @@ for _h10, _w10, _u10 in (('Google Trends', 'the 12-month search interest for thi
     _gs10 = dfs_gate.splice(_wf_site, _h10, V5, what=_w10, unit=_u10, code_dir=CODE)
     retry_lint.record_gate('SEO Agent — Site Tracker', _gs10['chain'])
 retry_lint.check_in200(_wf_site)
+
+# RP phase 8 M1 (2026-12-16): the live SERP reads now resolve goto links (RM.GOTO, _read_method.js), which makes a live task slower (R5:
+# 78-163 s). The live SERP nodes wait up to RM.GOTO_TIMEOUT_MS (a client timeout on a task DataForSEO still bills would be money for nothing)
+# and send RM.GOTO_BATCH requests at once so the run's length stays about what it was. Values read from the kit, one source.
+def _rm_goto_http(wfobj, names, src):
+    import re as _re
+    _to = int(_re.search(r'const GOTO_TIMEOUT_MS = (\d+);', src).group(1)); _bs = int(_re.search(r'const GOTO_BATCH = (\d+);', src).group(1))
+    assert 'const GOTO = true;' in src, 'M1: RM.GOTO is off: the live reads would not identify our page'
+    for _n in wfobj['nodes']:
+        if _n['name'] in names:
+            _o = _n['parameters'].setdefault('options', {})
+            assert _o.get('timeout') == 90000 and _o['batching']['batch']['batchSize'] == 1, 'M1: ' + _n['name'] + ' options changed'
+            _o['timeout'] = _to; _o['batching']['batch']['batchSize'] = _bs
+    assert sum(1 for _n in wfobj['nodes'] if _n['name'] in names) == len(names), 'M1: a live SERP node is missing: ' + str(names)
+_rm_goto_http(_wf_site, ('SERP Check (Site)', 'SERP Check (Site) (Retry)'), open(os.path.join(V5, 'code', '_read_method.js'), encoding='utf-8').read())
+assert 'resolve_goto_urls: RM.GOTO' in next(n for n in _wf_site['nodes'] if n['name'] == 'Site SERP Requests')['parameters']['jsCode'], 'M1: the site live body does not resolve goto links'
 # CR17-I (section 199, client report 2026-11-17, F8): the weekly report counts tracked keywords by the app's one definition (ladder keywords + the
 # client's own list, each search once) and the other written pages apart (app/shared/src/tracked-keywords.ts; harness CR17I1)
 _sr199 = next(n_['parameters']['jsCode'] for n_ in _wf_site['nodes'] if n_['name'] == 'Site Report')
