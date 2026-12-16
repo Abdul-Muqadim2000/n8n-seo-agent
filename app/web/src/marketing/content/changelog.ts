@@ -54,7 +54,7 @@ export const changelog: ChangelogEntry[] = [
       'Microsoft 365 mailboxes: a clear message when your organisation blocks password sign-in, and Sign in with Microsoft where it is enabled.',
       'A warning when your credits will not cover the next 7 days of scheduled work, naming the run that would pause.',
       'Weekly report e-mails are on by default for new accounts.',
-      'A monthly summary per website: what we did (pages written and published, technical fixes, links pursued, AI questions tracked, your completed steps) and what it won (Google clicks and impressions against last month, searches that moved into the top 10 or top 3 confirmed by two readings, new linking websites, AI answers naming you, pages indexed). Share it with a link, print it to PDF, or have it delivered on the 1st.',
+      'A monthly summary per website: what we did (pages written and published, technical fixes, links pursued, AI questions tracked, your completed steps) and what it won (Google clicks and impressions against last month, searches that moved into the top 10 or top 3 confirmed by two readings, new linking websites, AI answers naming you, pages indexed). Share it with a link, print it to PDF, or have it delivered early the next month, once the search figures for the whole month are in.',
     ],
     features: ['reports', 'backlinks', 'link-building', 'crawler-analytics', 'site-tracking', 'report-delivery'],
   },

@@ -13,6 +13,7 @@ import {
   upcomingCycles,
   weekShortfall,
   type WeekShortfall,
+  type CycleRow,
   type AutoTopUpView,
   type CreditForecast,
   type CreditUsage,
@@ -57,7 +58,7 @@ import { execRows, tsv } from './admin/sqlRows';
 import { monitorsFromRow } from './data';
 import { chosenLadderPagesLeft, chosenLadderWriting } from './cadence';
 import { kiAutoRefreshOn } from './ki';
-import { cycleIntentOf, siteTimezone } from './cycles';
+import { cycleIntentOf, loadCycleRows, siteTimezone } from './cycles';
 
 // Credits as the customer lives with them (app/docs/CREDITS.md): the balance and what can be spent now, the schedules' forecast and
 // the credits kept for them, the company's own limits, the check every analysis passes before it starts, the Credits page, and the
@@ -408,11 +409,26 @@ export interface CreditCheck {
  * Whether the company may start on-demand work estimated at `estimatedUsd`. The company's own on-demand limit applies whether or not
  * its credits are enforced (it is its own spending control); the balance and the credits kept for the schedules only when enforced.
  */
-export async function creditCheck(q: Q, org: Pick<OrgRow, 'id' | 'creditsEnforced' | 'creditLimits'>, estimatedUsd: number): Promise<CreditCheck> {
+export async function creditCheck(
+  q: Q,
+  org: Pick<OrgRow, 'id' | 'creditsEnforced' | 'creditLimits'>,
+  estimatedUsd: number,
+  opts: { autopilot?: boolean } = {},
+): Promise<CreditCheck> {
   const s = await settingsRow(q);
   const needed = quoteCredits(estimatedUsd, s);
   const st = await creditState(q, org);
   let reason: CreditCheck['reason'] = null;
+  // REVIEW_APP M4 (2026-12-16): work the system starts on the owner's behalf (`startedBy: 'auto'`: the monthly keyword intelligence
+  // refresh, a level-3 ladder or research refresh) is booked as automatic work, so it is what the reserve is kept FOR: it is checked
+  // against the whole available balance and the company's automatic-work limit, never against the reserve or the on-demand limit.
+  if (opts.autopilot) {
+    if (needed > 0) {
+      if (st.limits.autopilotMonthly != null && needed > r2(st.limits.autopilotMonthly - st.autopilotUsed)) reason = 'autopilot_limit';
+      else if (org.creditsEnforced && needed > st.available) reason = 'balance';
+    }
+    return { enforced: org.creditsEnforced, needed, available: Math.max(0, st.available), held: st.held, reserved: st.reserved, enough: reason == null, reason };
+  }
   if (needed > 0) {
     if (st.limits.onDemandMonthly != null && needed > r2(st.limits.onDemandMonthly - st.onDemandUsed - st.held)) reason = 'on_demand_limit';
     else if (org.creditsEnforced && needed > st.available) reason = 'balance';
@@ -427,6 +443,8 @@ export function refusalMessage(c: CreditCheck, what: string, limits: CreditLimit
   const need = formatCredits(c.needed);
   if (c.reason === 'on_demand_limit')
     return `${what} (about ${need}) would go over your company's on-demand limit of ${formatCredits(limits.onDemandMonthly ?? 0)} this month (${formatCredits(used)} used${c.held > 0 ? `, ${formatCredits(c.held)} held by analyses still running` : ''}). An owner can raise the limit in Settings > Credits.`;
+  if (c.reason === 'autopilot_limit')
+    return `${what} (about ${need}) would go over your company's limit for automatic work this month (${formatCredits(limits.autopilotMonthly ?? 0)}). An owner can raise the limit in Settings > Credits.`;
   if (c.reason === 'reserve')
     return `${what} needs about ${need}, but ${formatCredits(c.reserved)} of your balance is kept for your websites' automatic work for the rest of the month. Buy credits in Settings > Credits, or let on-demand analyses use those credits there.`;
   return c.available > 0 || c.held > 0
@@ -435,8 +453,8 @@ export function refusalMessage(c: CreditCheck, what: string, limits: CreditLimit
 }
 
 /** The check inside the transaction that holds the company's lock: throws 402 with the credits it needs. */
-export async function assertCredits(tx: Tx, org: OrgRow, estimatedUsd: number, what: string): Promise<number> {
-  const c = await creditCheck(tx, org, estimatedUsd);
+export async function assertCredits(tx: Tx, org: OrgRow, estimatedUsd: number, what: string, opts: { autopilot?: boolean } = {}): Promise<number> {
+  const c = await creditCheck(tx, org, estimatedUsd, opts);
   if (!c.enough) {
     const st = await usageSince(tx, org.id, monthStartUtc());
     const extra: CreditRefusal = { creditsNeeded: c.needed, creditsAvailable: c.available, reason: c.reason! };
@@ -931,18 +949,31 @@ export async function alignExistingCompanies(log: Log, opts: { auto?: boolean; a
 // cycle dates, the measured forecast's rows) and, once per episode, tells the billing contacts which run is the first not covered. The
 // episode ends when the credits cover the week again (a later shortfall is announced again).
 
-/** The scheduled charges of a company's websites in the next `days` days (only websites whose schedules run). */
-export function companyUpcomingCharges(st: Pick<CreditState, 'forecast'>, sites: Pick<SiteRow, 'domain' | 'trackingStatus' | 'timezone' | 'trackingStartedAt' | 'cycleWeekday'>[], now: Date, days = 7) {
+/**
+ * The scheduled charges of a company's websites in the next `days` days (only websites whose schedules run).
+ * REVIEW_APP M1 (2026-12-16): each website's cycles come from the engine's own cycle row (`cycleRow`: anchor, last cycle, last monthly
+ * key, next due), as the Pipeline reads them. Built without it, the first upcoming cycle compared its month with an empty "last monthly"
+ * and was always the monthly one, so the full audit was charged into every week. When the row could not be read (or the engine has
+ * none yet), the audit is left out rather than charged on a guess.
+ */
+export function companyUpcomingCharges(
+  st: Pick<CreditState, 'forecast'>,
+  sites: (Pick<SiteRow, 'domain' | 'trackingStatus' | 'timezone' | 'trackingStartedAt' | 'cycleWeekday'> & { cycleRow?: Partial<CycleRow> | null })[],
+  now: Date,
+  days = 7,
+) {
   const host = (d: string) => d.trim().toLowerCase().replace(/^www\./, '');
   return upcomingCharges(
     sites
       .filter((x) => x.trackingStatus === 'active')
       .map((x) => {
-        const intent = cycleIntentOf(x, null);
+        const known = !!(x.cycleRow && String(x.cycleRow.anchor_at ?? '').trim());
+        const intent = cycleIntentOf(x, known ? x.cycleRow! : null);
+        const cycles = intent ? upcomingCycles(intent, now.getTime(), 3) : [];
         return {
           domain: x.domain,
           rows: st.forecast.sites.find((f) => host(f.domain) === host(x.domain))?.rows ?? [],
-          cycles: intent ? upcomingCycles(intent, now.getTime(), 3) : [],
+          cycles: known ? cycles : cycles.map((c) => ({ ...c, monthly: false })),
         };
       }),
     now,
@@ -959,11 +990,27 @@ const dayIn = (iso: string, tz: string) => {
   }
 };
 
-/** One company's step: announce a new shortfall once, clear an episode that ended. Returns the shortfall announced (null otherwise). */
-async function shortfallStep(org: OrgRow, st: CreditState, level: CreditStatus, sites: SiteRow[], now: Date, log: Log): Promise<WeekShortfall | null> {
+/**
+ * One company's step: announce a new shortfall once, clear an episode that ended. Returns the shortfall announced (null otherwise).
+ * REVIEW_APP L2 (2026-12-16): when the same pass sends the level notice (low / critical / resumed), `send: false` records the episode
+ * and returns the notice's lines for that one e-mail instead of sending a second one.
+ */
+async function shortfallStep(
+  org: OrgRow,
+  st: CreditState,
+  level: CreditStatus,
+  sites: SiteRow[],
+  now: Date,
+  log: Log,
+  opts: { send?: boolean } = {},
+): Promise<{ s: WeekShortfall; lines: string[] } | null> {
   // only enforced companies are paused at 0; an empty or paused company already heard the stronger notice
   if (!org.creditsEnforced || level === 'empty' || level === 'paused') return null;
-  const s = weekShortfall(companyUpcomingCharges(st, sites, now), st.available);
+  // M1: each active website's own cycle row from the engine (an unreadable one leaves the audit out, see companyUpcomingCharges)
+  const withRows = await Promise.all(
+    sites.filter((x) => x.trackingStatus === 'active').map(async (x) => ({ ...x, cycleRow: await loadCycleRows(x).then((r) => r.row).catch(() => null) })),
+  );
+  const s = weekShortfall(companyUpcomingCharges(st, withRows, now), st.available);
   if (!s.short) {
     if (org.creditShortfall) await db.update(schema.organizations).set({ creditShortfall: null }).where(eq(schema.organizations.id, org.id));
     return null;
@@ -976,10 +1023,14 @@ async function shortfallStep(org: OrgRow, st: CreditState, level: CreditStatus, 
     .update(schema.organizations)
     .set({ creditShortfall: { at: now.toISOString(), domain: f.domain, run: f.row, label: f.label, due: f.at, credits: f.credits, needed: s.needed, available: s.available } })
     .where(eq(schema.organizations.id, org.id));
+  if (opts.send === false) {
+    log.info({ org: org.id, domain: f.domain, run: f.row, due: f.at, needed: s.needed, available: s.available }, 'credits do not cover the next 7 days: told in the level notice');
+    return { s, lines: n.lines };
+  }
   for (const to of await billingContacts(org.id))
     await sendMail({ to, subject: `${n.subject} · ${org.name}`, lines: n.lines, action: { label: 'Open Credits', url: `${config.appUrl}/o/${org.id}/settings/credits` } }, log).catch(() => false);
   log.info({ org: org.id, domain: f.domain, run: f.row, due: f.at, needed: s.needed, available: s.available }, 'credits do not cover the next 7 days: notice sent');
-  return s;
+  return { s, lines: [] };
 }
 
 type GuardResult = { granted: number; expired: number; paused: number; resumed: number; notices: number; requested: number };
@@ -1027,19 +1078,22 @@ async function guardPass(log: Log, now: Date): Promise<GuardResult> {
       const level: CreditStatus = changed ? (await creditState(db, org, { now, sites: await siteForecasts(org.id, { fresh: true }) })).status : st.status;
       // CR17-I: the automatic top-up request, once per low episode (re-armed when the balance is back to ok)
       if (await autoTopUpStep(org, level, st.balance, log).catch((e) => (log.warn({ org: org.id, err: String(e) }, 'automatic top-up failed'), null))) out.requested++;
-      // launch gaps 2026-12-16 (A1): the next 7 days of scheduled work against what is available, once per episode
-      if (await shortfallStep(org, st, level, sites, now, log).catch((e) => (log.warn({ org: org.id, err: String(e) }, 'credit week check failed'), null))) out.notices++;
       const before = (org.creditAlertLevel as CreditStatus) in SEVERITY ? (org.creditAlertLevel as CreditStatus) : 'ok';
+      const worse = SEVERITY[level] > SEVERITY[before];
+      const resumed = before === 'paused' && level !== 'paused';
+      const levelNotice = level !== before && ((worse && level !== 'ok') || resumed);
+      // launch gaps 2026-12-16 (A1): the next 7 days of scheduled work against what is available, once per episode. L2: when the level
+      // notice goes out in this pass, the week's line rides in it (one e-mail, not two)
+      const week = await shortfallStep(org, st, level, sites, now, log, { send: !levelNotice }).catch((e) => (log.warn({ org: org.id, err: String(e) }, 'credit week check failed'), null));
+      if (week && !levelNotice) out.notices++;
       if (level !== before) {
         await db.update(schema.organizations).set({ creditAlertLevel: level, creditAlertAt: now }).where(eq(schema.organizations.id, org.id));
-        const worse = SEVERITY[level] > SEVERITY[before];
-        const resumed = before === 'paused' && level !== 'paused';
-        if ((worse && level !== 'ok') || resumed) {
+        if (levelNotice) {
           const n = level !== 'ok' && worse ? NOTICE[level as Exclude<CreditStatus, 'ok'>] : null;
           const subject = n ? n.subject : 'Automatic work has resumed';
           const line = n ? n.line(st) : 'Credits were added, so your websites\' automatic work runs again from its next scheduled time.';
           for (const to of await billingContacts(org.id)) {
-            await sendMail({ to, subject: `${subject} · ${org.name}`, lines: [line], action: { label: 'Open Credits', url: `${config.appUrl}/o/${org.id}/settings/credits` } }, log).catch(() => false);
+            await sendMail({ to, subject: `${subject} · ${org.name}`, lines: [line, ...(week?.lines ?? [])], action: { label: 'Open Credits', url: `${config.appUrl}/o/${org.id}/settings/credits` } }, log).catch(() => false);
             out.notices++;
           }
         }

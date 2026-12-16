@@ -438,7 +438,8 @@ export async function createRunWithMeta(a: OrgAccess, input: RunInput, opts: Cre
     if (free) await assertPlatformCapacity(tx, estimated);
     else if (!org.creditsEnforced) await assertBudget(tx, org, estimated, 'This run');
     else await assertPlatformCapacity(tx, estimated);
-    const quoted = free ? 0 : await assertCredits(tx, org, estimated, 'This run');
+    // M4: automatic starts are automatic work (the reserve is kept for them), not on-demand analyses
+    const quoted = free ? 0 : await assertCredits(tx, org, estimated, 'This run', { autopilot: auto });
     const [row] = await tx
       .insert(schema.runs)
       .values({

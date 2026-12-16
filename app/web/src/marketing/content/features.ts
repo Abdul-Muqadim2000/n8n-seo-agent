@@ -1132,7 +1132,7 @@ export const features: Feature[] = [
       'Every step shows the figure behind it, how confident Alaventra is and how much work it is; a step nothing has measured yet says so instead of being given a score',
       'Prioritised recommendations you can start with one click',
       'Send a written page to your CMS as a draft straight from Recommendations',
-      'A monthly summary per website: what we did and what it won (clicks and impressions against last month, searches confirmed in the top 10 or top 3, new linking websites, AI answers naming you, pages indexed), with a share link, print to PDF and delivery on the 1st',
+      'A monthly summary per website: what we did and what it won (clicks and impressions against last month, searches confirmed in the top 10 or top 3, new linking websites, AI answers naming you, pages indexed), with a share link, print to PDF and delivery early the next month',
       'A warning when your credits will not cover the next 7 days of scheduled work, naming the run that would pause',
       'Every number says where it came from, over what period and from how big a sample',
       'A share link for one report: it expires on the day you choose, you can turn it off at any time, and the person you send it to needs no account',

@@ -179,8 +179,12 @@ export function profileOfficeFix(p: { address?: { city?: string; region?: string
   else if (phoneIsos.length === 1 && (!cityIsos.length || cityIsos.includes(phoneIsos[0]!))) [iso, basis] = [phoneIsos[0]!, 'phone'];
   const target = countryOf(iso);
   if (!target) return null;
-  const changes: ProfileOfficeChange[] = [];
   const nowCountry = countryOf(a.country);
+  // REVIEW_APP L1 (2026-12-16): a city name can stand for places in several countries while the gazetteer knows one (Dublin, Ohio is not
+  // Ireland). A stored country is only replaced when the phone's calling code points at the new one too; otherwise nothing is proposed
+  // and the save's own message asks a person to decide.
+  if (nowCountry && nowCountry.iso !== target.iso && !phoneIsos.includes(target.iso)) return null;
+  const changes: ProfileOfficeChange[] = [];
   if (nowCountry?.iso !== target.iso) changes.push({ field: 'address.country', label: 'Country', from: nowCountry?.name ?? String(a.country ?? '').trim(), to: target.name });
   const regionIsos = placeCountries(a.region);
   if (regionIsos.length && !regionIsos.includes(target.iso)) changes.push({ field: 'address.region', label: 'Region or state', from: String(a.region ?? '').trim(), to: '' });

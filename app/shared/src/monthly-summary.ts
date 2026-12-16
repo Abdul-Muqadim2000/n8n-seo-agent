@@ -374,7 +374,8 @@ function searchItems(input: MonthlySummaryInput, b: { start: string; end: string
   const curLabel = summaryDayRange(curDays[0]!, curDays[curDays.length - 1]!);
   const prevLabel = summaryDayRange(prevDays[0]!, prevDays[prevDays.length - 1]!);
   if (final && lastDay < dateOf(month, daysIn(month)))
-    notes.push(`Google Search Console reports with a delay of about two days. Its last day with figures was ${shortDay(lastDay)}, so both months are compared over their first ${plural(n, 'day')}.`);
+    // REVIEW_APP M5 (2026-12-16): the real cause is our last weekly reading, not only Google's lag; the note names the days covered
+    notes.push(`The search figures come from our weekly Google Search Console reading. The latest one we have runs to ${shortDay(lastDay)}, so the search figures cover ${curLabel} and are compared with ${prevLabel}.`);
   if (!final) notes.push(`The month is not over yet. Search Console figures run to ${shortDay(lastDay)} and are compared with the same days of ${summaryMonthLabel(prevMonth)}.`);
   if (curMissing) notes.push(`Search Console figures are missing for ${plural(curMissing, 'day')} of ${summaryMonthLabel(month)}, so the search totals cover only the days we have.`);
   const comparable = !curMissing && !prevMissing;
@@ -657,7 +658,7 @@ export function composeMonthlySummary(input: MonthlySummaryInput): MonthlySummar
 
   if (input.search && !input.search.connected && !input.search.daily.length) notes.push('Google Search Console is not connected for this website, so there are no search figures.');
   for (const u of [...new Set(input.unread ?? [])]) notes.push(`${u} could not be read when this summary was made, so that part is not shown.`);
-  if (!input.final) notes.push('This is the month so far. The whole month\'s summary is made on the 1st of next month.');
+  if (!input.final) notes.push('This is the month so far. The whole month\'s summary is made early next month, once the search figures for the whole month are in.');
 
   return {
     kind: 'monthly_summary',

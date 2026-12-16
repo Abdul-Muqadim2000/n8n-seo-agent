@@ -423,7 +423,8 @@ export function mailText(t: unknown): string {
 
 // ---- launch gaps 2026-12-16 (A1, item 2): Microsoft 365 refuses password sign-in ----
 // A tenant with SMTP AUTH switched off answers "535 5.7.139 Authentication unsuccessful, SmtpClientAuthentication is disabled for the
-// Tenant"; security defaults or a conditional-access rule answer 5.7.57 / "535 5.7.3 Authentication unsuccessful"; IMAP with a password is
+// Tenant"; security defaults or a conditional-access rule answer 5.7.57 / "535 5.7.3 Authentication unsuccessful" (which is also a mistyped
+// password, see ms365AuthRefusal, REVIEW_APP M3); IMAP with a password is
 // off for every Microsoft 365 mailbox, so a refused IMAP login on Microsoft's server means the same. The raw text told the customer nothing
 // they could act on; the plain message names the way that works (Sign in with Microsoft) or says that we have to switch it on first.
 
@@ -435,14 +436,45 @@ export const MS365_BLOCKED_NOT_ENABLED =
 export const ms365BlockedText = (microsoftSignIn: boolean): string => (microsoftSignIn ? MS365_BLOCKED : MS365_BLOCKED_NOT_ENABLED);
 
 const MS_HOST = /(^|\.)(office365\.com|outlook\.com|office\.com|microsoft\.com|hotmail\.com|live\.com)$/i;
-const MS_BLOCKED_SMTP = /\b5\.7\.139\b|\b5\.7\.57\b|\b535\b[^\n]*\b5\.7\.3\b|SmtpClientAuthentication is disabled|basic authentication is disabled/i;
+// REVIEW_APP M3 (2026-12-16): only these answers mean the organisation switched password sign-in off. A bare "535 5.7.3 Authentication
+// unsuccessful" (and 5.7.57) is ALSO what Exchange Online and on-premises Exchange answer to a mistyped password, so it is its own case.
+const MS_BLOCKED_SMTP = /\b5\.7\.139\b|SmtpClientAuthentication is disabled|basic authentication is disabled/i;
+const MS_REFUSED_SMTP = /\b5\.7\.57\b|\b535\b[^\n]*\b5\.7\.3\b/i;
+
+type MsLogin = { smtpError?: string | null; imapError?: string | null; imapHost?: string | null; smtpHost?: string | null };
 
 /**
- * Whether a failed mailbox login is Microsoft 365 refusing password sign-in (not a wrong password on any other host). The SMTP codes are
- * Microsoft's own; an IMAP login refused by Microsoft's server counts only when the IMAP host is Microsoft's. Pure.
+ * Whether a failed mailbox login is Microsoft 365 refusing password sign-in for certain (not a wrong password, not another host): its
+ * own "switched off" answers, or an IMAP login refused by Microsoft's server (password IMAP is off for every Microsoft 365 mailbox). Pure.
  */
-export function ms365AuthBlocked(t: { smtpError?: string | null; imapError?: string | null; imapHost?: string | null; smtpHost?: string | null }): boolean {
+export function ms365AuthBlocked(t: MsLogin): boolean {
   if (MS_BLOCKED_SMTP.test(String(t.smtpError ?? ''))) return true;
   const imapHost = String(t.imapHost ?? '').trim().toLowerCase();
   return !!imapHost && MS_HOST.test(imapHost) && /authenticat|login|invalid credentials/i.test(String(t.imapError ?? ''));
+}
+
+/**
+ * M3: what a refused Microsoft login means. `blocked` = the organisation switched password sign-in off (say so); `refused` = Microsoft's
+ * server answered 535 5.7.3 / 5.7.57, which is a wrong password OR the organisation's rule (say both); null = not Microsoft 365, the raw
+ * answer stands. `refused` needs Microsoft's own SMTP host when the host is known (on-premises Exchange has no Microsoft sign-in). Pure.
+ */
+export function ms365AuthRefusal(t: MsLogin): 'blocked' | 'refused' | null {
+  if (ms365AuthBlocked(t)) return 'blocked';
+  const smtpHost = String(t.smtpHost ?? '').trim().toLowerCase();
+  if (smtpHost && !MS_HOST.test(smtpHost)) return null;
+  return MS_REFUSED_SMTP.test(String(t.smtpError ?? '')) ? 'refused' : null;
+}
+
+/** M3: the words for `refused`: check the password first, then the organisation's rule; the server's own answer kept at the end. */
+export function ms365RefusedText(microsoftSignIn: boolean, raw?: string | null): string {
+  const answer = String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  return [
+    'Microsoft did not accept this sign-in. Check the password: if the account uses two-step sign-in, it needs an app password.',
+    microsoftSignIn
+      ? 'If the password is right, your organisation may have switched password sign-in off. Then use Sign in with Microsoft instead.'
+      : 'If the password is right, your organisation may have switched password sign-in off. Then the way that works is Sign in with Microsoft, which we have not switched on for your account yet: write to our support and we switch it on for you.',
+    answer ? `The mail server answered: ${answer}` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }

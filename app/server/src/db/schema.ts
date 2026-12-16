@@ -350,7 +350,7 @@ export const organizations = pgTable(
     autoTopUpPackId: text('auto_top_up_pack_id'),
     autoTopUpBy: uuid('auto_top_up_by').references(() => users.id, { onDelete: 'set null' }),
     autoTopUpArmed: boolean('auto_top_up_armed').notNull().default(true),
-    /** launch gaps 2026-12-16 (A1, 0030): the credits do not cover the next 7 days of scheduled work; the run named in the notice, set when
+    /** launch gaps 2026-12-16 (A1, 0031): the credits do not cover the next 7 days of scheduled work; the run named in the notice, set when
      *  the notice goes out (once per episode) and cleared when the credits cover the week again. Null = no shortfall announced. */
     creditShortfall: jsonb('credit_shortfall').$type<Record<string, unknown>>(),
   },
@@ -516,9 +516,12 @@ export const sites = pgTable(
     /** H3 (0023, 2026-10-28): the business facts the client confirmed, wrote or declined on a written page, keyed by the engine's fact_key
      *  (shared/src/page-review.ts FactAnswer). Every later page run carries them (business_facts_kv / stored_fact_keys) and never asks them again. */
     factAnswers: jsonb('fact_answers').$type<FactAnswers>().notNull().default({}),
-    /** launch gaps 2026-12-16 (A1, 0030): the first cycle's delivery check, 24 h after it (expected reports vs received; shared
+    /** launch gaps 2026-12-16 (A1, 0031): the first cycle's delivery check, 24 h after it (expected reports vs received; shared
      *  first-cycle.ts FirstCycleCheck). Null = not checked yet. */
     firstCycleCheck: jsonb('first_cycle_check').$type<Record<string, unknown>>(),
+    /** REVIEW_APP M4 / L6 (0032, 2026-12-16): keyword intelligence's monthly refresh after a refused start: held until `until` (ISO),
+     *  and the month (YYYY-MM) the owner was told it could not start, so a restart neither retries at once nor tells them twice. */
+    kiRefreshHold: jsonb('ki_refresh_hold').$type<{ until?: string; noticeMonth?: string }>(),
     createdAt: created(),
     updatedAt: ts('updated_at').defaultNow().notNull(),
   },

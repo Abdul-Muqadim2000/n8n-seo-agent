@@ -13,7 +13,7 @@ import { IconTile } from '@/components/insight';
 
 /**
  * R1 (launch gaps 2026-12-16): the "Monthly summary" entry on the Reports page. One row per verified website: the latest whole month
- * (made on the 1st), the latest "so far" summary, and "Make this month's summary so far" for members. The summaries themselves are
+ * (made early in the next month, M5), the latest "so far" summary, and "Make this month's summary so far" for members. The summaries themselves are
  * reports: they open, share and print like any other.
  */
 
@@ -46,7 +46,7 @@ export function MonthlySummaryCard({ siteId }: { siteId?: string }) {
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-[15px] font-semibold tracking-[-0.01em] text-ink">Monthly summary</h2>
           <p className="mt-0.5 text-[13px] text-ink-3">
-            One page per website: what we did in the month and what it won, each figure with its source. Made on the 1st for the month before; share it with a client or save it
+            One page per website: what we did in the month and what it won, each figure with its source. Made early in the month for the month before, once its search figures are in; share it with a client or save it
             as a PDF.
           </p>
         </div>

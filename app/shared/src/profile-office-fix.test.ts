@@ -31,12 +31,17 @@ describe('profileOfficeFix: one office in one click', () => {
     expect(officeChangeText(f!.changes[0]!)).toMatch(/^Region or state: Dubai is cleared/);
   });
 
-  it('the city wins over the phone; a phone of another country is left for a person (never rewritten)', () => {
-    const f = profileOfficeFix({ address: { city: 'Multan', country: 'United Arab Emirates' }, phone: '+971 4 000 0000' });
-    expect(f?.iso).toBe('PK');
-    expect(f?.changes).toEqual([{ field: 'address.country', label: 'Country', from: 'United Arab Emirates', to: 'Pakistan' }]);
-    expect(f?.remaining).toHaveLength(1);
-    expect(f?.remaining[0]).toMatch(/^This is a United Arab Emirates number, and the address is in Pakistan\./);
+  // REVIEW_APP L1 (2026-12-16): the stored country is never replaced unless the phone points at the new one too
+  it('the stored country and the phone agree and the city disagrees: nothing is proposed (the city name may be another place)', () => {
+    expect(profileLocationProblems({ address: { city: 'Multan', country: 'United Arab Emirates' }, phone: '+971 4 000 0000' })).toHaveLength(1);
+    expect(profileOfficeFix({ address: { city: 'Multan', country: 'United Arab Emirates' }, phone: '+971 4 000 0000' })).toBeNull();
+    // Dublin, Ohio with the country United States: never "becomes Ireland", with a +1 phone or a local one
+    expect(profileOfficeFix({ address: { city: 'Dublin', region: '', country: 'United States' }, phone: '+1 614 000 0000' })).toBeNull();
+    expect(profileOfficeFix({ address: { city: 'Dublin', region: '', country: 'United States' }, phone: '614 000 0000' })).toBeNull();
+  });
+
+  it('a stored country with no phone to support the city: nothing is proposed', () => {
+    expect(profileOfficeFix({ address: { city: 'Sharjah', country: 'Pakistan' }, phone: '' })).toBeNull();
   });
 
   it('a service area in another country stays a service area, not the office', () => {

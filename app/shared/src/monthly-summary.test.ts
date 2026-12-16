@@ -192,7 +192,9 @@ describe('monthly summary: a full month of real-looking data', () => {
     expect(it0.period).toBe('1 to 28 November 2026, compared with 1 to 28 October 2026');
     expect(it0.text).toContain('1,008 clicks from Google search, up 20% from 840 on the same days of October 2026.');
     expect(it0.source).toBe('Google Search Console');
-    expect(s.notes.some((n) => n.includes('delay of about two days') && n.includes('28 November') && n.includes('first 28 days'))).toBe(true);
+    // M5: the note names our weekly reading and the days covered in both months, not "Google's delay"
+    expect(s.notes.some((n) => n.includes('our weekly Google Search Console reading') && n.includes('28 November') && n.includes('cover 1 to 28 November') && n.includes('compared with 1 to 28 October'))).toBe(true);
+    expect(s.notes.join(' ')).not.toMatch(/delay/);
   });
 
   it('ranks: confirmed moves only; a single good week and failed checks never count; a confirmed fall is said', () => {

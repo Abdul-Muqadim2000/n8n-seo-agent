@@ -176,7 +176,7 @@ export function MonthlySummaryReport({ report }: { report: ReportDetail }) {
           report={report}
           eyebrow={summary.final ? summary.monthLabel : `so far, ${summary.period.label}`}
           title={summary.headline}
-          description={summary.final ? `${summary.period.label}. Share it with the Share button, or save it as a PDF.` : 'The month is not over yet. The whole month\'s summary is made on the 1st of next month.'}
+          description={summary.final ? `${summary.period.label}. Share it with the Share button, or save it as a PDF.` : 'The month is not over yet. The whole month\'s summary is made early next month, once the search figures for the whole month are in.'}
           stats={
             <>
               <HeroStat label="Pages written" value={<CountUp value={valueOf(summary.did, 'pages_written')} />} />
