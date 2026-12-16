@@ -17,6 +17,11 @@
 // and stamps every reading with read_method ('' before, 'pr1' after). A reading is compared only with earlier readings of the SAME method:
 // the newest reading against an earlier one of another kind is "not compared" (no climb, no drop), said with READ_METHOD_NOTE, the
 // engine's own words (v5/code/_read_method.js RM.NOTE).
+// RP fix-kit (2026-12-16, review REVIEW_SEO H1 / H6 / M6): the baseline is the position held in at least 2 of the up to 3 readings before the
+// latest two (never one reading: "ms 365 erp" 30, 39, -1, 0, 32, 0, 5, 0, 0 is no drop any more); each fallen results page is compared with
+// the baseline's page; Search Console's own figure for the search (when the caller passes it) can contradict a drop; a reading with no
+// stamp taken on or after READ_METHOD_SWITCH_DATE counts as 'pr1'. The engine's RPT.dropOf (v5/code/_rp_tracker.js) gives the same answer
+// on every case of n8n/seo-agent/harness/rank_drop_cases.json (rank-drop.parity.test.ts).
 
 /** One stored reading. `top` / `overlapPrev` come from the stored results page (server rankSeries); absent on older readings. */
 export interface RankReading {
@@ -32,6 +37,8 @@ export interface RankReading {
   /** the share (0..1) of this reading's top 10 that was in the top 10 of the reading at `overlapPrevAt` (server-side, small to ship) */
   overlapPrev?: number;
   overlapPrevAt?: string;
+  /** the overlaps of this reading's top 10 with the 2nd to 4th earlier readings that count (server-side, for the baseline comparison) */
+  overlapEarlier?: { at: string; overlap: number }[];
   /** how the results were read ('' / absent = before 2026-12-16, 'pr1' = after); different methods are never compared */
   readMethod?: string;
 }
@@ -42,9 +49,18 @@ export interface RankReading {
 export const READ_METHOD_NOTE = "We improved how we read Google's results this week, so this week's position is not compared with earlier ones.";
 /** The short form beside a position in a table. */
 export const READ_METHOD_LABEL = "not compared: we improved how we read Google's results";
-const methodOf = (h: { readMethod?: string } | null | undefined) => String(h?.readMethod ?? '').trim();
-/** Two readings taken the same way (the absent method is ''). */
-export const sameReadMethod = (a: { readMethod?: string } | null | undefined, b: { readMethod?: string } | null | undefined): boolean => methodOf(a) === methodOf(b);
+/** RP fix-kit H6: DataForSEO resolves poisoned results by default from this day, whatever an old build sent (RM.SWITCH_DATE). */
+export const READ_METHOD_SWITCH_DATE = '2026-12-21';
+type MethodLike = { readMethod?: string; checkedAt?: string } | null | undefined;
+/** How a reading was taken: its stamp; with none, 'pr1' on or after READ_METHOD_SWITCH_DATE, else '' (the engine's RM.of). */
+export const readMethodOf = (h: MethodLike): string => {
+  const s = String(h?.readMethod ?? '').trim();
+  if (s) return s;
+  const d = String(h?.checkedAt ?? '').trim().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= READ_METHOD_SWITCH_DATE ? 'pr1' : '';
+};
+/** Two readings taken the same way (the absent method is '' before the switch date, 'pr1' from it). */
+export const sameReadMethod = (a: MethodLike, b: MethodLike): boolean => readMethodOf(a) === readMethodOf(b);
 
 // ---------- the fall line ----------
 
@@ -149,24 +165,37 @@ export function readingsOf(history: readonly RankReading[] | null | undefined): 
 
 /**
  * The server's annotation of a stored series (rankSeries): each reading that counts gets the overlap of its top 10 with the previous
- * reading that counts, so the board, the ladder and the recommendations can tell "the whole results page changed" without shipping the
- * pages. Returns one entry per input reading, in the input order.
+ * reading that counts, and (RP fix-kit H1) with the 2nd to 4th earlier ones, so the board, the ladder and the recommendations can tell
+ * "the whole results page changed" against the baseline's page without shipping the pages. Returns one entry per input reading, in the
+ * input order.
  */
-export function overlapAnnotations(rows: readonly { checkedAt: string; position: number; snapshot?: unknown; poisoned?: boolean }[]): { overlapPrev?: number; overlapPrevAt?: string }[] {
+export function overlapAnnotations(rows: readonly { checkedAt: string; position: number; snapshot?: unknown; poisoned?: boolean }[]): { overlapPrev?: number; overlapPrevAt?: string; overlapEarlier?: { at: string; overlap: number }[] }[] {
   const tops = rows.map((r) => (r.poisoned ? null : serpTopOf(r.snapshot)));
   const counted = readingsOf(rows.map((r, i) => ({ checkedAt: r.checkedAt, position: r.position, poisoned: r.poisoned, idx: i }) as RankReading & { idx: number })) as (RankReading & { idx: number })[];
-  const out: { overlapPrev?: number; overlapPrevAt?: string }[] = rows.map(() => ({}));
+  const out: { overlapPrev?: number; overlapPrevAt?: string; overlapEarlier?: { at: string; overlap: number }[] }[] = rows.map(() => ({}));
   for (let j = 1; j < counted.length; j++) {
+    const o: { overlapPrev?: number; overlapPrevAt?: string; overlapEarlier?: { at: string; overlap: number }[] } = {};
     const ov = serpOverlap(tops[counted[j - 1].idx], tops[counted[j].idx]);
-    if (ov != null) out[counted[j].idx] = { overlapPrev: ov, overlapPrevAt: counted[j - 1].checkedAt };
+    if (ov != null) Object.assign(o, { overlapPrev: ov, overlapPrevAt: counted[j - 1].checkedAt });
+    const earlier: { at: string; overlap: number }[] = [];
+    for (let k = 2; k <= EARLIER_N && j - k >= 0; k++) {
+      const e = serpOverlap(tops[counted[j - k].idx], tops[counted[j].idx]);
+      if (e != null) earlier.push({ at: counted[j - k].checkedAt, overlap: e });
+    }
+    if (earlier.length) o.overlapEarlier = earlier;
+    out[counted[j].idx] = o;
   }
   return out;
 }
+/** how many earlier readings the server compares each reading with (the previous one plus the baseline's up to three) */
+const EARLIER_N = 4;
 
-/** The overlap between two readings that count: their own pages when both carry them, else the server's annotation on the newer one. */
+/** The overlap between two readings that count: their own pages when both carry them, else the server's annotations on the newer one. */
 function overlapBetween(older: RankReading, newer: RankReading): number | null {
   if (older.top && newer.top) return serpOverlap(older.top, newer.top);
-  return newer.overlapPrev != null && newer.overlapPrevAt === older.checkedAt ? newer.overlapPrev : null;
+  if (newer.overlapPrev != null && newer.overlapPrevAt === older.checkedAt) return newer.overlapPrev;
+  const e = (newer.overlapEarlier ?? []).find((x) => x && x.at === older.checkedAt);
+  return e ? e.overlap : null;
 }
 
 /**
@@ -190,11 +219,11 @@ export function readMethodChanged(history: readonly RankReading[] | null | undef
 // ---------- the confirmed drop ----------
 
 export type DropReason =
-  /** two readings in a row past the line: a drop */
+  /** two readings in a row past the line of the position held before them: a drop */
   | 'confirmed'
   /** only the newest reading is past the line (or it is a single not-found reading) */
   | 'one_reading'
-  /** both past the line, but the two results pages share fewer than half their pages */
+  /** both past the line, but a fallen results page shares fewer than half its pages with the baseline's page (or with the other) */
   | 'page_changed'
   /** the baseline is beyond #20 or not found: never a drop, only a line */
   | 'deep'
@@ -203,19 +232,35 @@ export type DropReason =
   /** fewer than two readings */
   | 'too_few'
   /** RP C1.3: the newest reading was taken another way than the readings before it: not compared */
-  | 'method_changed';
+  | 'method_changed'
+  /** RP fix-kit H1: both lower than the one earlier reading there is, but no baseline of several readings yet */
+  | 'few_before'
+  /** RP fix-kit H1: Search Console's own figure for the search holds within the line (and is not moving down): not a drop */
+  | 'google_disagrees';
+
+/** Search Console's own figure for the search (the Site Tracker's newest period; all countries is enough), for confirmedDropOf. */
+export interface DropGoogleFigure {
+  position: number | null;
+  impressions: number | null;
+  prevPosition?: number | null;
+  prevImpressions?: number | null;
+  /** 'YYYY-MM-DD', the period's last day; a figure older than 21 days before the newest reading is not used */
+  periodEnd?: string;
+}
 
 export interface ConfirmedDrop {
   drop: boolean;
   reason: DropReason;
-  /** the reading before the latest two (the one the line is drawn from) */
+  /** the position held in the readings before the latest two (the one the line is drawn from) */
   baseline: number | null;
+  /** 'readings' (same method), 'seeded' (the old method's readings, Search Console agreeing) or '' */
+  baselineSrc?: '' | 'readings' | 'seeded';
   line: number | null;
   /** the latest reading and the one before it (0 = not found) */
   latest: number | null;
   previous: number | null;
   latestAt: string | null;
-  /** the two readings' results pages: the share of pages in both (null = could not be told) */
+  /** the results pages: the smallest share of pages in both (fallen vs baseline, and the two fallen ones); null = could not be told */
   overlap: number | null;
   /** plain words ('' when there is nothing to say) */
   label: string;
@@ -224,34 +269,86 @@ export interface ConfirmedDrop {
 /** The single not-found reading, in the words every screen uses. */
 export const ONE_READING_NOT_FOUND = "Not found in this week's check (one reading)";
 
-/** The one rule (see the header). Pure. */
-export function confirmedDropOf(history: readonly RankReading[] | null | undefined): ConfirmedDrop {
+/** the rule's numbers (the engine's RPT.DROP + RST.CONFIG.agree_places / thin.cur_min_impr / climb_places) */
+export const DROP_RULE = { baseN: 3, baseMin: 2, baseDays: 120, googleMinImpressions: 4, agreePlaces: 12, googleToward: 3, googleStaleDays: 21 } as const;
+
+const dayDiff = (a: string, b: string): number | null => {
+  const x = Date.parse(`${dayOf(a)}T00:00:00Z`), y = Date.parse(`${dayOf(b)}T00:00:00Z`);
+  return Number.isFinite(x) && Number.isFinite(y) ? Math.round((y - x) / 864e5) : null;
+};
+/** the position held by at least 2 of the readings (the second best; not found = worse than any position); null when that is not found */
+const heldBy2 = (ps: number[]): number | null => {
+  const a = ps.map((p) => (p > 0 ? p : Infinity)).sort((m, k) => m - k);
+  return a.length >= 2 && Number.isFinite(a[1]) ? a[1] : null;
+};
+const num = (v: unknown): number | null => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+const gUsable = (g: DropGoogleFigure | null | undefined): g is DropGoogleFigure =>
+  !!g && (num(g.position) ?? 0) > 0 && (num(g.impressions) ?? 0) >= DROP_RULE.googleMinImpressions;
+
+/** The one rule (see the header). Pure. `opts.google`: Search Console's figure for the search, when the caller has it. */
+export function confirmedDropOf(history: readonly RankReading[] | null | undefined, opts?: { google?: DropGoogleFigure | null }): ConfirmedDrop {
+  const g = opts?.google ?? null;
   // RP C1.3: only readings of the newest reading's method count; none earlier of its kind but one of another = not compared
+  const all = readingsOf(history);
   const sm = sameMethodReadings(history);
   const r = sm.readings;
   const n = r.length;
   const L1 = r[n - 1] ?? null;
   const L2 = r[n - 2] ?? null;
-  const B = r[n - 3] ?? null;
-  const base = { baseline: B ? B.position : null, latest: L1 ? L1.position : null, previous: L2 ? L2.position : null, latestAt: L1 ? L1.checkedAt : null };
-  if (!L1) return { drop: false, reason: 'too_few', line: null, overlap: null, label: '', ...base };
-  if (sm.changed && n === 1) return { drop: false, reason: 'method_changed', line: null, overlap: null, label: READ_METHOD_NOTE, ...base };
-  const line = B ? fallLineOf(B.position) : null;
+  const out = (drop: boolean, reason: DropReason, x: Partial<ConfirmedDrop> = {}): ConfirmedDrop => ({
+    drop, reason, baseline: null, baselineSrc: '', line: null, latest: L1 ? L1.position : null, previous: L2 ? L2.position : null, latestAt: L1 ? L1.checkedAt : null, overlap: null, label: '', ...x,
+  });
+  if (!L1) return out(false, 'too_few');
+  if (sm.changed && n === 1) return out(false, 'method_changed', { label: READ_METHOD_NOTE });
+  const before = L2 ? r.slice(0, n - 2).filter((h) => { const d = dayDiff(h.checkedAt, L2.checkedAt); return d != null && d <= DROP_RULE.baseDays; }).slice(-DROP_RULE.baseN) : [];
+  let B = before.length >= DROP_RULE.baseMin ? heldBy2(before.map((h) => h.position)) : null;
+  let src: '' | 'readings' | 'seeded' = B != null ? 'readings' : '';
+  let refs = before;
+  // RP fix-kit M6: right after a change of read method, the old method's readings seed the baseline when Search Console agrees with them
+  if (L2 && before.length < DROP_RULE.baseN) {
+    const m = readMethodOf(L1);
+    const old = all.filter((h) => readMethodOf(h) !== m && h.checkedAt < L2.checkedAt).slice(-DROP_RULE.baseN);
+    const sB = old.length >= DROP_RULE.baseMin ? heldBy2(old.map((h) => h.position)) : null;
+    if (sB != null && gUsable(g) && [num(g.prevPosition), num(g.position)].some((p) => p != null && p > 0 && Math.abs(p - sB) <= DROP_RULE.agreePlaces) && (B == null || sB < B)) {
+      B = sB;
+      src = 'seeded';
+      refs = old;
+    }
+  }
+  const line = B != null ? fallLineOf(B) : null;
+  const ext: Partial<ConfirmedDrop> = { baseline: B, baselineSrc: src, line };
   if (L2 && line != null && pastLine(L1.position, line) && pastLine(L2.position, line)) {
-    const overlap = overlapBetween(L2, L1);
+    // the whole results page changed: each fallen reading against the newest baseline reading that can be compared, and the two together
+    const ovs: number[] = [];
+    for (const f of [L2, L1]) {
+      for (let i = refs.length - 1; i >= 0; i--) { const v = overlapBetween(refs[i], f); if (v != null) { ovs.push(v); break; } }
+    }
+    const pair = overlapBetween(L2, L1);
+    if (pair != null) ovs.push(pair);
+    const overlap = ovs.length ? Math.min(...ovs) : null;
     if (overlap != null && overlap < PAGE_CHANGED_BELOW)
-      return { drop: false, reason: 'page_changed', line, overlap, label: 'The whole results page changed between the last two checks: not counted as a drop', ...base };
-    const label = L1.position === 0 ? `Not in the top 50 in the last two checks (was #${B!.position})` : `Down from #${B!.position} to #${L1.position}, seen in two checks in a row`;
-    return { drop: true, reason: 'confirmed', line, overlap, label, ...base };
+      return out(false, 'page_changed', { ...ext, overlap, label: 'The whole results page changed between the checks: not counted as a drop' });
+    const fresh = !g?.periodEnd || (() => { const d = dayDiff(String(g.periodEnd), L1.checkedAt); return d != null && d <= DROP_RULE.googleStaleDays; })();
+    const gp = gUsable(g) && fresh ? num(g.position) : null;
+    const prevOk = g && (num(g.prevPosition) ?? 0) > 0 && (num(g.prevImpressions) == null || (num(g.prevImpressions) ?? 0) >= DROP_RULE.googleMinImpressions);
+    const gDown = gp != null && prevOk && gp - (num(g!.prevPosition) ?? 0) >= DROP_RULE.googleToward;
+    if (gp != null && gp <= line && !gDown)
+      return out(false, 'google_disagrees', { ...ext, overlap, label: `Search Console shows it at about #${Math.round(gp)}: not counted as a drop` });
+    const label = L1.position === 0 ? `Not in the top 50 in the last two checks (was about #${B})` : `Down from about #${B} to #${L1.position}, seen in two checks in a row`;
+    return out(true, 'confirmed', { ...ext, overlap, label });
   }
   // the newest reading alone past the line of the one before it (or a single not-found reading): said as one reading, never a drop
   const prevLine = L2 ? fallLineOf(L2.position) : null;
-  if (L1.position === 0 && (!L2 || L2.position > 0))
-    return { drop: false, reason: 'one_reading', line: prevLine, overlap: null, label: ONE_READING_NOT_FOUND, ...base };
-  if (L2 && pastLine(L1.position, prevLine))
-    return { drop: false, reason: 'one_reading', line: prevLine, overlap: null, label: `#${L1.position} in this week's check (one reading)`, ...base };
-  if (!L2) return { drop: false, reason: 'too_few', line: null, overlap: null, label: '', ...base };
-  return { drop: false, reason: B && line == null ? 'deep' : 'within_line', line, overlap: null, label: '', ...base };
+  if (L1.position === 0 && (!L2 || L2.position > 0)) return out(false, 'one_reading', { ...ext, line: prevLine, label: ONE_READING_NOT_FOUND });
+  if (L2 && pastLine(L1.position, prevLine)) return out(false, 'one_reading', { ...ext, line: prevLine, label: `#${L1.position} in this week's check (one reading)` });
+  if (!L2) return out(false, 'too_few', ext);
+  if (B == null && before.length === 1) {
+    const l1 = fallLineOf(before[0].position);
+    if (l1 != null && pastLine(L1.position, l1) && pastLine(L2.position, l1))
+      return out(false, 'few_before', { ...ext, line: l1, label: 'Lower in the last two checks; not enough earlier checks to confirm a drop yet' });
+  }
+  const deep = (B != null && line == null) || (B == null && before.length >= DROP_RULE.baseMin) || (B == null && before.length === 1 && fallLineOf(before[0].position) == null);
+  return out(false, deep ? 'deep' : 'within_line', ext);
 }
 
 // ---------- the engine's callback ----------

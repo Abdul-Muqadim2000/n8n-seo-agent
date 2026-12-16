@@ -83,7 +83,7 @@ for (const p of plans) {
       site_rows: ans('s|' + c.alpha3), target_url: c.target_url, domain: dom, end }) : { read: false, ...(stale ? { stale } : {}) };
     if (!prev && !queue.length && !google.read) { unmeasured++; continue; }
     const dec = decAll.filter(d => S(d.state_key) === key && S(d.site_id || sid) === sid).sort((a, b) => S(b.at).localeCompare(S(a.at)))[0] || null;
-    const decision = dec ? { ...dec, published_at: S((logs.find(l => S(dec.request_id) && S(l.request_id) === S(dec.request_id) && S(l.published_at)) || {}).published_at) } : null;
+    const decision = dec ? { ...dec, published_at: S((logs.find(l => S(dec.request_id) && S(l.request_id) === S(dec.request_id) && S(l.status).toLowerCase() === 'published' && S(l.published_at)) || {}).published_at) } : null;
     const page = S(c.target_url) || S(prev && prev.site_url);
     items.push({ prev, input: { now, site_id: sid, domain: dom, keyword: c.keyword, location_code: c.location_code, ladder_id: c.ladder_id, rung: c.rung, target_url: c.target_url,
       first_published: firstPublished(c.target_url), readings: queue.concat(live), google, freeze, decision, mode, settle: settleOf(page) },

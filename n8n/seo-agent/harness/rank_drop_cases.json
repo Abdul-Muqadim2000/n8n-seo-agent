@@ -1,0 +1,1192 @@
+{
+ "_note": "RP fix-kit H1 / H6 / M6 (2026-12-16): the confirmed-drop rule, run by the engine (scenarios_rp_tracker.js RPT-12, RPT.dropOf) and the app (app/shared/src/rank-drop.parity.test.ts, confirmedDropOf). Each reading: at, p (position; 0 not found, -1 unread), m (read method; absent = no stamp), poisoned, snap (stored results page). google: Search Console figure (engine field names; the app maps prev_position -> prevPosition).",
+ "cases": [
+  {
+   "name": "techand \"ms 365 erp\" production series 30, 39, -1, 0, 32, 0, 5, 0, 0: no drop (the #5 is one reading among 32 and not found)",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 30
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 39
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": -1
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 0
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 32
+    },
+    {
+     "at": "2026-11-23T08:00:00Z",
+     "p": 0
+    },
+    {
+     "at": "2026-11-30T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-12-07T08:00:00Z",
+     "p": 0
+    },
+    {
+     "at": "2026-12-14T08:00:00Z",
+     "p": 0
+    }
+   ],
+   "expect": {
+    "drop": false,
+    "reason": "deep",
+    "baseline": 32,
+    "line": null
+   }
+  },
+  {
+   "name": "ms 365 erp up to the #5 then one not-found reading: one reading",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 30
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 39
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": -1
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 0
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 32
+    },
+    {
+     "at": "2026-11-23T08:00:00Z",
+     "p": 0
+    },
+    {
+     "at": "2026-11-30T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-12-07T08:00:00Z",
+     "p": 0
+    }
+   ],
+   "expect": {
+    "drop": false,
+    "reason": "one_reading",
+    "baseline": null,
+    "line": 11
+   }
+  },
+  {
+   "name": "steady #5, #6, #5 then #14, #15: a confirmed drop from 5",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 6
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 14
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 15
+    }
+   ],
+   "expect": {
+    "drop": true,
+    "reason": "confirmed",
+    "baseline": 5,
+    "line": 11
+   }
+  },
+  {
+   "name": "one lucky high reading (#14, #13, #8) then #14, #14: within the line of 13",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 14
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 13
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 8
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 14
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 14
+    }
+   ],
+   "expect": {
+    "drop": false,
+    "reason": "within_line",
+    "baseline": 13,
+    "line": 21
+   }
+  },
+  {
+   "name": "only one reading before the pair (#5 then #14, #15): not enough earlier checks",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 14
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 15
+    }
+   ],
+   "expect": {
+    "drop": false,
+    "reason": "few_before",
+    "baseline": null,
+    "line": 11
+   }
+  },
+  {
+   "name": "one not-found among three (#5, 0, #6): the baseline is the position held by two of them (6)",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 0
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 6
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 14
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 15
+    }
+   ],
+   "expect": {
+    "drop": true,
+    "reason": "confirmed",
+    "baseline": 6,
+    "line": 11
+   }
+  },
+  {
+   "name": "a baseline mostly not found (#25, 0, 0) is deep",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 25
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 0
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 0
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 0
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 0
+    }
+   ],
+   "expect": {
+    "drop": false,
+    "reason": "deep",
+    "baseline": null,
+    "line": null
+   }
+  },
+  {
+   "name": "the fallen pages share under half with the baseline page (they resemble each other): the whole results page changed",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5,
+     "snap": {
+      "device": "desktop",
+      "top": [
+       {
+        "p": 1,
+        "u": "https://a.com/page"
+       },
+       {
+        "p": 2,
+        "u": "https://b.com/page"
+       },
+       {
+        "p": 3,
+        "u": "https://c.com/page"
+       },
+       {
+        "p": 4,
+        "u": "https://d.com/page"
+       },
+       {
+        "p": 5,
+        "u": "https://e.com/page"
+       },
+       {
+        "p": 6,
+        "u": "https://f.com/page"
+       },
+       {
+        "p": 7,
+        "u": "https://g.com/page"
+       },
+       {
+        "p": 8,
+        "u": "https://h.com/page"
+       },
+       {
+        "p": 9,
+        "u": "https://i.com/page"
+       },
+       {
+        "p": 10,
+        "u": "https://j.com/page"
+       }
+      ]
+     }
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 6,
+     "snap": {
+      "device": "desktop",
+      "top": [
+       {
+        "p": 1,
+        "u": "https://a.com/page"
+       },
+       {
+        "p": 2,
+        "u": "https://b.com/page"
+       },
+       {
+        "p": 3,
+        "u": "https://c.com/page"
+       },
+       {
+        "p": 4,
+        "u": "https://d.com/page"
+       },
+       {
+        "p": 5,
+        "u": "https://e.com/page"
+       },
+       {
+        "p": 6,
+        "u": "https://f.com/page"
+       },
+       {
+        "p": 7,
+        "u": "https://g.com/page"
+       },
+       {
+        "p": 8,
+        "u": "https://h.com/page"
+       },
+       {
+        "p": 9,
+        "u": "https://i.com/page"
+       },
+       {
+        "p": 10,
+        "u": "https://j.com/page"
+       }
+      ]
+     }
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 5,
+     "snap": {
+      "device": "desktop",
+      "top": [
+       {
+        "p": 1,
+        "u": "https://a.com/page"
+       },
+       {
+        "p": 2,
+        "u": "https://b.com/page"
+       },
+       {
+        "p": 3,
+        "u": "https://c.com/page"
+       },
+       {
+        "p": 4,
+        "u": "https://d.com/page"
+       },
+       {
+        "p": 5,
+        "u": "https://e.com/page"
+       },
+       {
+        "p": 6,
+        "u": "https://f.com/page"
+       },
+       {
+        "p": 7,
+        "u": "https://g.com/page"
+       },
+       {
+        "p": 8,
+        "u": "https://h.com/page"
+       },
+       {
+        "p": 9,
+        "u": "https://i.com/page"
+       },
+       {
+        "p": 10,
+        "u": "https://j.com/page"
+       }
+      ]
+     }
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 15,
+     "snap": {
+      "device": "desktop",
+      "top": [
+       {
+        "p": 1,
+        "u": "https://s.com/"
+       },
+       {
+        "p": 2,
+        "u": "https://u.com/"
+       },
+       {
+        "p": 3,
+        "u": "https://a.com/page"
+       },
+       {
+        "p": 4,
+        "u": "https://w.com/"
+       },
+       {
+        "p": 5,
+        "u": "https://x.com/"
+       },
+       {
+        "p": 6,
+        "u": "https://b.com/page"
+       },
+       {
+        "p": 7,
+        "u": "https://y.com/"
+       },
+       {
+        "p": 8,
+        "u": "https://z.com/"
+       },
+       {
+        "p": 9,
+        "u": "https://c.com/page"
+       },
+       {
+        "p": 10,
+        "u": "https://d.com/page"
+       }
+      ]
+     }
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 16,
+     "snap": {
+      "device": "desktop",
+      "top": [
+       {
+        "p": 1,
+        "u": "https://s.com/"
+       },
+       {
+        "p": 2,
+        "u": "https://u.com/"
+       },
+       {
+        "p": 3,
+        "u": "https://a.com/page"
+       },
+       {
+        "p": 4,
+        "u": "https://w.com/"
+       },
+       {
+        "p": 5,
+        "u": "https://x.com/"
+       },
+       {
+        "p": 6,
+        "u": "https://b.com/page"
+       },
+       {
+        "p": 7,
+        "u": "https://y.com/"
+       },
+       {
+        "p": 8,
+        "u": "https://z.com/"
+       },
+       {
+        "p": 9,
+        "u": "https://c.com/page"
+       },
+       {
+        "p": 10,
+        "u": "https://d.com/page"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "drop": false,
+    "reason": "page_changed",
+    "baseline": 5,
+    "line": 11
+   }
+  },
+  {
+   "name": "the same results page throughout: confirmed",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5,
+     "snap": {
+      "device": "desktop",
+      "top": [
+       {
+        "p": 1,
+        "u": "https://a.com/page"
+       },
+       {
+        "p": 2,
+        "u": "https://b.com/page"
+       },
+       {
+        "p": 3,
+        "u": "https://c.com/page"
+       },
+       {
+        "p": 4,
+        "u": "https://d.com/page"
+       },
+       {
+        "p": 5,
+        "u": "https://e.com/page"
+       },
+       {
+        "p": 6,
+        "u": "https://f.com/page"
+       },
+       {
+        "p": 7,
+        "u": "https://g.com/page"
+       },
+       {
+        "p": 8,
+        "u": "https://h.com/page"
+       },
+       {
+        "p": 9,
+        "u": "https://i.com/page"
+       },
+       {
+        "p": 10,
+        "u": "https://j.com/page"
+       }
+      ]
+     }
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 6,
+     "snap": {
+      "device": "desktop",
+      "top": [
+       {
+        "p": 1,
+        "u": "https://a.com/page"
+       },
+       {
+        "p": 2,
+        "u": "https://b.com/page"
+       },
+       {
+        "p": 3,
+        "u": "https://c.com/page"
+       },
+       {
+        "p": 4,
+        "u": "https://d.com/page"
+       },
+       {
+        "p": 5,
+        "u": "https://e.com/page"
+       },
+       {
+        "p": 6,
+        "u": "https://f.com/page"
+       },
+       {
+        "p": 7,
+        "u": "https://g.com/page"
+       },
+       {
+        "p": 8,
+        "u": "https://h.com/page"
+       },
+       {
+        "p": 9,
+        "u": "https://i.com/page"
+       },
+       {
+        "p": 10,
+        "u": "https://j.com/page"
+       }
+      ]
+     }
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 5,
+     "snap": {
+      "device": "desktop",
+      "top": [
+       {
+        "p": 1,
+        "u": "https://a.com/page"
+       },
+       {
+        "p": 2,
+        "u": "https://b.com/page"
+       },
+       {
+        "p": 3,
+        "u": "https://c.com/page"
+       },
+       {
+        "p": 4,
+        "u": "https://d.com/page"
+       },
+       {
+        "p": 5,
+        "u": "https://e.com/page"
+       },
+       {
+        "p": 6,
+        "u": "https://f.com/page"
+       },
+       {
+        "p": 7,
+        "u": "https://g.com/page"
+       },
+       {
+        "p": 8,
+        "u": "https://h.com/page"
+       },
+       {
+        "p": 9,
+        "u": "https://i.com/page"
+       },
+       {
+        "p": 10,
+        "u": "https://j.com/page"
+       }
+      ]
+     }
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 15,
+     "snap": {
+      "device": "desktop",
+      "top": [
+       {
+        "p": 1,
+        "u": "https://a.com/page"
+       },
+       {
+        "p": 2,
+        "u": "https://b.com/page"
+       },
+       {
+        "p": 3,
+        "u": "https://c.com/page"
+       },
+       {
+        "p": 4,
+        "u": "https://d.com/page"
+       },
+       {
+        "p": 5,
+        "u": "https://e.com/page"
+       },
+       {
+        "p": 6,
+        "u": "https://f.com/page"
+       },
+       {
+        "p": 7,
+        "u": "https://g.com/page"
+       },
+       {
+        "p": 8,
+        "u": "https://h.com/page"
+       },
+       {
+        "p": 9,
+        "u": "https://i.com/page"
+       },
+       {
+        "p": 10,
+        "u": "https://j.com/page"
+       }
+      ]
+     }
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 16,
+     "snap": {
+      "device": "desktop",
+      "top": [
+       {
+        "p": 1,
+        "u": "https://a.com/page"
+       },
+       {
+        "p": 2,
+        "u": "https://b.com/page"
+       },
+       {
+        "p": 3,
+        "u": "https://c.com/page"
+       },
+       {
+        "p": 4,
+        "u": "https://d.com/page"
+       },
+       {
+        "p": 5,
+        "u": "https://e.com/page"
+       },
+       {
+        "p": 6,
+        "u": "https://f.com/page"
+       },
+       {
+        "p": 7,
+        "u": "https://g.com/page"
+       },
+       {
+        "p": 8,
+        "u": "https://h.com/page"
+       },
+       {
+        "p": 9,
+        "u": "https://i.com/page"
+       },
+       {
+        "p": 10,
+        "u": "https://j.com/page"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "drop": true,
+    "reason": "confirmed",
+    "baseline": 5,
+    "line": 11
+   }
+  },
+  {
+   "name": "Search Console shows the search at about #6 with 20 impressions, steady: not a drop",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 6
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 14
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 15
+    }
+   ],
+   "google": {
+    "position": 6.2,
+    "impressions": 20,
+    "prev_position": 5.5,
+    "prev_impressions": 25,
+    "period_end": "2026-11-16"
+   },
+   "expect": {
+    "drop": false,
+    "reason": "google_disagrees",
+    "baseline": 5,
+    "line": 11
+   }
+  },
+  {
+   "name": "Search Console inside the line but moving down 4 places: no contradiction, confirmed",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 6
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 14
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 15
+    }
+   ],
+   "google": {
+    "position": 9,
+    "impressions": 20,
+    "prev_position": 5,
+    "prev_impressions": 25,
+    "period_end": "2026-11-16"
+   },
+   "expect": {
+    "drop": true,
+    "reason": "confirmed",
+    "baseline": 5,
+    "line": 11
+   }
+  },
+  {
+   "name": "Search Console too thin (2 impressions): not used, confirmed",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 6
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 14
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 15
+    }
+   ],
+   "google": {
+    "position": 6,
+    "impressions": 2,
+    "prev_position": 5,
+    "prev_impressions": 3,
+    "period_end": "2026-11-16"
+   },
+   "expect": {
+    "drop": true,
+    "reason": "confirmed",
+    "baseline": 5,
+    "line": 11
+   }
+  },
+  {
+   "name": "Search Console 60 days old: not used, confirmed",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 6
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 14
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 15
+    }
+   ],
+   "google": {
+    "position": 6,
+    "impressions": 40,
+    "prev_position": 5,
+    "prev_impressions": 40,
+    "period_end": "2026-09-15"
+   },
+   "expect": {
+    "drop": true,
+    "reason": "confirmed",
+    "baseline": 5,
+    "line": 11
+   }
+  },
+  {
+   "name": "read method switch during a fall: the old readings (#5, #5, #6) seed the baseline because Search Console agrees (was about #6)",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5,
+     "m": ""
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 5,
+     "m": ""
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 6,
+     "m": ""
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 15,
+     "m": "pr1"
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 16,
+     "m": "pr1"
+    }
+   ],
+   "google": {
+    "position": 14,
+    "impressions": 12,
+    "prev_position": 6,
+    "prev_impressions": 30,
+    "period_end": "2026-11-14"
+   },
+   "expect": {
+    "drop": true,
+    "reason": "confirmed",
+    "baseline": 5,
+    "line": 11
+   }
+  },
+  {
+   "name": "read method switch, no Search Console figure: no baseline of the new method, nothing confirmed",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5,
+     "m": ""
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 5,
+     "m": ""
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 6,
+     "m": ""
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 15,
+     "m": "pr1"
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 16,
+     "m": "pr1"
+    }
+   ],
+   "expect": {
+    "drop": false,
+    "reason": "within_line",
+    "baseline": null,
+    "line": null
+   }
+  },
+  {
+   "name": "the first reading of the new method alone: not compared",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5,
+     "m": ""
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 5,
+     "m": ""
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 6,
+     "m": ""
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 15,
+     "m": "pr1"
+    }
+   ],
+   "expect": {
+    "drop": false,
+    "reason": "method_changed",
+    "baseline": null,
+    "line": null
+   }
+  },
+  {
+   "name": "H6: a reading with no stamp on 2026-12-28 counts as pr1 (DataForSEO default from 2026-12-21): not compared with the old ones",
+   "readings": [
+    {
+     "at": "2026-11-30T08:00:00Z",
+     "p": 5,
+     "m": ""
+    },
+    {
+     "at": "2026-12-07T08:00:00Z",
+     "p": 6,
+     "m": ""
+    },
+    {
+     "at": "2026-12-14T08:00:00Z",
+     "p": 5,
+     "m": ""
+    },
+    {
+     "at": "2026-12-28T08:00:00Z",
+     "p": 15
+    }
+   ],
+   "expect": {
+    "drop": false,
+    "reason": "method_changed",
+    "baseline": null,
+    "line": null
+   }
+  },
+  {
+   "name": "H6: unstamped readings up to 2026-12-20 are one method (a drop from 5)",
+   "readings": [
+    {
+     "at": "2026-11-23T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-11-30T08:00:00Z",
+     "p": 6
+    },
+    {
+     "at": "2026-12-07T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-12-14T08:00:00Z",
+     "p": 15
+    },
+    {
+     "at": "2026-12-20T08:00:00Z",
+     "p": 16
+    }
+   ],
+   "expect": {
+    "drop": true,
+    "reason": "confirmed",
+    "baseline": 5,
+    "line": 11
+   }
+  },
+  {
+   "name": "poisoned and unread readings are not readings",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 6
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 0,
+     "poisoned": true
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 0,
+     "snap": {
+      "device": "desktop",
+      "top": [
+       {
+        "p": 1,
+        "u": "https://www.google.com/goto?url=x"
+       },
+       {
+        "p": 2,
+        "u": "https://b.com/"
+       }
+      ]
+     }
+    },
+    {
+     "at": "2026-11-23T08:00:00Z",
+     "p": -1
+    }
+   ],
+   "expect": {
+    "drop": false,
+    "reason": "within_line",
+    "baseline": null,
+    "line": null
+   }
+  },
+  {
+   "name": "two reads of one day are one reading (the newest): #46 then #12 is one reading of 12",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 6
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 46
+    },
+    {
+     "at": "2026-11-09T08:05:00Z",
+     "p": 12
+    }
+   ],
+   "expect": {
+    "drop": false,
+    "reason": "one_reading",
+    "baseline": 6,
+    "line": 11
+   }
+  },
+  {
+   "name": "a slow slide one place a week is never measured against itself here (C1 has no anchor): 5, 6, 7, 8, 9, 10 within the line",
+   "readings": [
+    {
+     "at": "2026-10-19T08:00:00Z",
+     "p": 5
+    },
+    {
+     "at": "2026-10-26T08:00:00Z",
+     "p": 6
+    },
+    {
+     "at": "2026-11-02T08:00:00Z",
+     "p": 7
+    },
+    {
+     "at": "2026-11-09T08:00:00Z",
+     "p": 8
+    },
+    {
+     "at": "2026-11-16T08:00:00Z",
+     "p": 9
+    },
+    {
+     "at": "2026-11-23T08:00:00Z",
+     "p": 10
+    }
+   ],
+   "expect": {
+    "drop": false,
+    "reason": "within_line",
+    "baseline": 7,
+    "line": 12
+   }
+  }
+ ]
+}

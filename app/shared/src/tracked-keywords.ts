@@ -152,7 +152,9 @@ export function confirmedMoveOf(prev: number | null | undefined, cur: number | n
   const c = confirmedDropOf(history);
   if (c.drop) return m;
   if (cur === 0 && c.reason !== 'page_changed') return { kind: 'unconfirmed', places: m.places, label: ONE_READING_NOT_FOUND };
-  const why = c.reason === 'one_reading' ? 'one reading' : c.reason === 'page_changed' ? 'the whole results page changed' : c.reason === 'deep' || (prev != null && prev > 20) ? 'outside the top 20' : 'within normal movement';
+  // RP fix-kit H1: two more reasons a fall is not a drop (no baseline of several checks yet; Search Console's own figure disagrees)
+  const why = c.reason === 'one_reading' ? 'one reading' : c.reason === 'page_changed' ? 'the whole results page changed' : c.reason === 'few_before' ? 'not confirmed yet'
+    : c.reason === 'google_disagrees' ? 'Search Console shows it holding' : c.reason === 'deep' || (prev != null && prev > 20) ? 'outside the top 20' : 'within normal movement';
   return { kind: 'unconfirmed', places: m.places, label: `${m.kind === 'down' ? m.label : 'left the top 50'} (${why})` };
 }
 
