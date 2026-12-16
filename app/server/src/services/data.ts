@@ -335,7 +335,8 @@ const toMetrics = (r: SiteMetricsRow): MetricsPoint => ({
   alerts: splitList(r.alerts),
 });
 
-const toQuery = (r: QueryRow): QueryPoint => ({
+/** RP fix-app4: exported for the as-of test (the row keeps when it was written: googleFigureOf reads it as the engine reads checked_at) */
+export const toQuery = (r: QueryRow): QueryPoint => ({
   query: s(r.query),
   periodEnd: s(r.period_end),
   clicks: n(r.clicks),
@@ -348,6 +349,7 @@ const toQuery = (r: QueryRow): QueryPoint => ({
   page: s(r.page),
   tracked: b(r.tracked),
   serpPosition: r.serp_position == null ? -1 : n(r.serp_position),
+  ...(s(r.checked_at) ? { checkedAt: s(r.checked_at) } : {}),
 });
 
 const toTrend = (r: TrendRow): TrendPoint => ({

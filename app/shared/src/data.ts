@@ -67,6 +67,9 @@ export interface QueryPoint {
   tracked: boolean;
   /** live Google position (0 = not in the top 50, -1 = check failed / not checked) */
   serpPosition: number;
+  /** RP fix-app4 (C1.3 (b)): when the Site Tracker wrote the row (seo_query_history.checked_at), so googleFigureOf judges Search Console's figure
+   *  as of our latest check exactly as the engine does (a row written after that check is not yet known to it); absent from older servers */
+  checkedAt?: string;
   /** TR28-A (M2 / L7): the one rules (shared search-advice.ts closeToPageOne / newQuery), set by the server; absent from older servers */
   closeToPageOne?: boolean;
   newQuery?: boolean;

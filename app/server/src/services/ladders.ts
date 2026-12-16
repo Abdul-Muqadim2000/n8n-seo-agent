@@ -533,8 +533,15 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
           publishedAt ??= det.at;
         }
       }
-      // prod 2026-11-10 (devaicon.com): a check taken before the page went live stays in its chart, marked, and never counts in its position
-      const history = state === 'published' ? markBeforePublish(series.history, publishedAt) : series.history;
+      // prod 2026-11-10 (devaicon.com): a check taken before the page went live stays in its chart, marked, and never counts in its position.
+      // RP fix-app4 (C1.3 (c)): "before the page went live" is before its FIRST publish (the engine's Tracker_Report reads the earliest
+      // content-log published_at of the search, this ladder's or unassigned rows): a later refresh or re-publish of the same page never turns
+      // the checks taken while it was live into "before it existed"
+      const firstPublishedAt = logs
+        .filter((l) => (!s(l.ladder_id) || s(l.ladder_id) === id) && isoOk(s(l.published_at)))
+        .map((l) => s(l.published_at))
+        .sort()[0];
+      const history = state === 'published' ? markBeforePublish(series.history, firstPublishedAt ?? publishedAt) : series.history;
       const counted = countedPositions(history);
       const run = runs.find((x) => x.status !== 'failed');
       const m = metrics.get(k);
