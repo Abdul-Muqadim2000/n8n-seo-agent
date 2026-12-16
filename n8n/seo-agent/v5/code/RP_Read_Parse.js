@@ -17,7 +17,7 @@ for (let n = 1; n <= ROUNDS; n++) { const r = RPT.collectRound(all('RP Wait (' +
   for (const x of r.ready) if (!ready.has(x.task_id)) ready.set(x.task_id, x.answer);
   for (const x of r.failed) if (!failed.has(x.task_id)) failed.set(x.task_id, x.why); }
 // the last clean reading of each search (C5.4: a reading without our site is clean only if its top 10 overlaps the last clean one)
-const stored = all('Load RP Readings (Tracker)').filter(r => r && r.key && !r.error && (r.clean === true || String(r.clean) === 'true'))
+const stored = [...all('Load RP Readings (Tracker)'), ...all('RP Carry Parse')].filter(r => r && r.key && !r.error && !r.skip && (r.clean === true || String(r.clean) === 'true'))
   .sort((a, b) => String(b.checked_at).localeCompare(String(a.checked_at)));
 const lastCleanOf = (q) => stored.find(r => RST.stateKey(r.site_id, r.keyword, r.location_code) === RST.stateKey(q.site_id, q.keyword, q.location_code)) || null;
 const rows = reqs.map((q, i) => {

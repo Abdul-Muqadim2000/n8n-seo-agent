@@ -1,3 +1,23 @@
+// ---- RM: how the Rank Tracker reads Google's results (rank protection C1.3, 2026-12-16) ----
+// DataForSEO turns resolve_poisoned_results ON by default on 2026-12-21. The tracker sends it explicitly from now on, and every
+// seo_rank_history row it writes says how it was read: read_method '' = before (no resolve sent), 'pr1' = resolve_poisoned_results sent.
+// Two readings with different methods are never compared: no climb, no drop, no confirmed drop, no alert, and the report says so plainly.
+// One constant for every read in the Rank Tracker (the weekly live checks, the tracked keywords, the clean readings). n8n sandbox rules.
+const RM = (() => {
+  const READ_METHOD = 'pr1';
+  const RESOLVE = true;
+  const of = (r) => String((r && r.read_method) == null ? '' : r.read_method).trim();
+  const same = (a, b) => of(a) === of(b);
+  const NOTE = "We improved how we read Google's results this week, so this week's position is not compared with earlier ones.";
+  const noteFor = (kws) => { const k = (kws || []).filter(Boolean); if (!k.length) return '';
+    return k.length === 1 ? 'We improved how we read Google\'s results this week, so this week\'s position for "' + k[0] + '" is not compared with earlier ones.'
+      : 'We improved how we read Google\'s results this week, so this week\'s positions for ' + k.map(x => '"' + x + '"').join(', ') + ' are not compared with earlier ones.'; };
+  // the results-page cache (seo_cache serp:): a reading the tracker stores carries its method; the tracker uses only readings read its way
+  const parse = (row) => { let v = row && row.value; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { return null; } } return v && typeof v === 'object' ? v : null; };
+  const cacheOk = (row) => { const v = parse(row); return !!v && of(v) === READ_METHOD; };
+  const markCache = (row) => { const v = parse(row); if (!v) return row; return { ...row, value: JSON.stringify({ ...v, read_method: READ_METHOD }) }; };
+  return { READ_METHOD, RESOLVE, of, same, NOTE, noteFor, cacheOk, markCache };
+})();
 // ---- results-page observations (2026-10-11, FIX_PLAN D26): an AI Overview (and every other SERP feature) is what ONE Google query showed at
 // ONE moment — live, the ladder plan said "no AI Overview" and the page run minutes later "cites 11 domains". Inlined by the build
 // (the SERP_OBS placeholder) into Analyze Competitor Pages (the digest the verdict reads), Build Keyword Strategy (stored vs live checks) and Build
@@ -745,5 +765,7 @@ return reqs.map((r, i) => {
     competitors_json: RS.pack({ our_position: mine.position > 0 ? mine.position : null, above: land.above.map(x => ({ d: x.domain, p: x.position, t: x.tracked })),
       competitors: land.competitors.map(x => ({ d: x.domain, p: x.position, t: x.tracked })), shares: sov.shares, tracked: land.tracked, method: sov.method }, 1800),
     snapshot_json: RS.pack({ ...RS.snapshot(a, land, feats, device), ...(settled ? { st: 1 } : {}) }, 1800),
-    share_of_voice: a.ok ? (sov.ours == null ? 0 : sov.ours) : -1 } };
+    share_of_voice: a.ok ? (sov.ours == null ? 0 : sov.ours) : -1,
+    // RP C1.3 (2026-12-16): how this reading was asked for (RM.READ_METHOD: resolve_poisoned_results sent); never compared with another method
+    read_method: RM.READ_METHOD } };
 });

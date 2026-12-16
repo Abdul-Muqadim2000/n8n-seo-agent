@@ -2,6 +2,8 @@ import {
   NO_RERUN_NEEDED,
   confirmedDropOf,
   ONE_READING_NOT_FOUND,
+  READ_METHOD_NOTE,
+  readMethodChanged,
   calendarDaysSince,
   estimateRunCost,
   DEFAULT_AUTOPILOT_LEVEL,
@@ -717,9 +719,11 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
     const rawChange = headPosition != null && prev != null && (headPosition > 0 || prev > 0) ? eff(prev) - eff(headPosition) : null;
     // RANK PROTECTION C1.3 (2026-12-15): a fall of the main keyword is shown as a change only when it is a confirmed drop (two readings
     // past the line, rank-move.ts confirmedDropOf); otherwise the change is withheld and the note says what was seen (one reading)
-    const headDrop = rawChange != null && rawChange < 0 ? confirmedDropOf(valid) : null;
-    const headChange = headDrop && !headDrop.drop ? null : rawChange;
-    const headChangeNote = headDrop && !headDrop.drop ? headDrop.label || (headPosition === 0 ? ONE_READING_NOT_FOUND : `#${headPosition} in this week's check, within normal movement`) : '';
+    // RP C1.3 (2026-12-16): the newest reading taken another way than the ones before it (read method) is not compared at all, a gain too
+    const methodChanged = rawChange != null && readMethodChanged(valid);
+    const headDrop = !methodChanged && rawChange != null && rawChange < 0 ? confirmedDropOf(valid) : null;
+    const headChange = methodChanged || (headDrop && !headDrop.drop) ? null : rawChange;
+    const headChangeNote = methodChanged ? READ_METHOD_NOTE : headDrop && !headDrop.drop ? headDrop.label || (headPosition === 0 ? ONE_READING_NOT_FOUND : `#${headPosition} in this week's check, within normal movement`) : '';
     const ranked = pages.map((p) => p.position).filter((p): p is number => p != null && p > 0);
     const hasHeadPage = pages.some((p) => norm(p.keyword) === norm(b.head));
     if (!hasHeadPage && headPosition != null && headPosition > 0) ranked.push(headPosition);

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { ArrowRight, CircleHelp, Footprints, GitFork, Layers, ListOrdered, Shuffle, TrendingDown, TrendingUp } from 'lucide-react';
-import { formatPosition, type ReportDetail } from '@seo/shared';
+import { formatPosition, READ_METHOD_LABEL, type ReportDetail } from '@seo/shared';
 import { useOrgCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
 import { fmtDateTime } from '@/lib/utils';
@@ -80,7 +80,8 @@ export function RankTrackerReport({ report }: { report: ReportDetail }) {
       cell: (r) => {
         const c = obj(r.cannibal);
         const o = obj(r.outranked);
-        const t = [c.found === true ? str(c.text) : '', o.available === true && arr(o.domains).length ? str(o.text) : ''].filter(Boolean);
+        // RP C1.3 (2026-12-16): read another way than the checks before it, so no change is shown for it
+        const t = [r.read_method_changed === true ? `${READ_METHOD_LABEL[0].toUpperCase()}${READ_METHOD_LABEL.slice(1)}.` : '', c.found === true ? str(c.text) : '', o.available === true && arr(o.domains).length ? str(o.text) : ''].filter(Boolean);
         return t.length ? <span className="block max-w-[28rem] text-[13px] leading-snug text-ink-2">{t.join(' ')}</span> : <span className="text-xs text-ink-3">-</span>;
       },
       hideOnMobile: true,
@@ -109,6 +110,7 @@ export function RankTrackerReport({ report }: { report: ReportDetail }) {
           </>
         }
       />
+      {str(p.read_method_note) && <p className="text-[13px] leading-relaxed text-ink-2">{str(p.read_method_note)}</p>}
       {(str(next.text) || run) && (
         <Card className="border-accent/40">
           <div className="flex gap-3.5 p-5">

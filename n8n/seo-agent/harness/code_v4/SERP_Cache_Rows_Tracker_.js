@@ -1,3 +1,23 @@
+// ---- RM: how the Rank Tracker reads Google's results (rank protection C1.3, 2026-12-16) ----
+// DataForSEO turns resolve_poisoned_results ON by default on 2026-12-21. The tracker sends it explicitly from now on, and every
+// seo_rank_history row it writes says how it was read: read_method '' = before (no resolve sent), 'pr1' = resolve_poisoned_results sent.
+// Two readings with different methods are never compared: no climb, no drop, no confirmed drop, no alert, and the report says so plainly.
+// One constant for every read in the Rank Tracker (the weekly live checks, the tracked keywords, the clean readings). n8n sandbox rules.
+const RM = (() => {
+  const READ_METHOD = 'pr1';
+  const RESOLVE = true;
+  const of = (r) => String((r && r.read_method) == null ? '' : r.read_method).trim();
+  const same = (a, b) => of(a) === of(b);
+  const NOTE = "We improved how we read Google's results this week, so this week's position is not compared with earlier ones.";
+  const noteFor = (kws) => { const k = (kws || []).filter(Boolean); if (!k.length) return '';
+    return k.length === 1 ? 'We improved how we read Google\'s results this week, so this week\'s position for "' + k[0] + '" is not compared with earlier ones.'
+      : 'We improved how we read Google\'s results this week, so this week\'s positions for ' + k.map(x => '"' + x + '"').join(', ') + ' are not compared with earlier ones.'; };
+  // the results-page cache (seo_cache serp:): a reading the tracker stores carries its method; the tracker uses only readings read its way
+  const parse = (row) => { let v = row && row.value; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { return null; } } return v && typeof v === 'object' ? v : null; };
+  const cacheOk = (row) => { const v = parse(row); return !!v && of(v) === READ_METHOD; };
+  const markCache = (row) => { const v = parse(row); if (!v) return row; return { ...row, value: JSON.stringify({ ...v, read_method: READ_METHOD }) }; };
+  return { READ_METHOD, RESOLVE, of, same, NOTE, noteFor, cacheOk, markCache };
+})();
 // ---- SERP-GOTO (2026-11-08, R5 L-1): the real site behind a Google results-page redirect (SU) ----
 // Since about 2026-11-05 DataForSEO's LIVE Google organic SERP answers every organic and local-pack item with `domain: "google.com"`,
 // `url: "https://google.com/goto?url=CAES..."` (an opaque token nobody can decode), `main_domain` / `relative_url` null and `links[].url`
@@ -264,5 +284,5 @@ const BODY = (j) => ((Array.isArray(j.body) ? j.body[0] : j.body) || {});
 const all = $('SERP Cache Keys (Tracker)').all().map(i => i.json);
 const got = $('SERP With Cache (Tracker)').all().map(i => i.json);
 const byKey = new Map();
-all.forEach((j, i) => { const r = SC.rowFor(got[i], BODY(j), ''); if (r) byKey.set(r.key, r); });
+all.forEach((j, i) => { const r = SC.rowFor(got[i], BODY(j), ''); if (r) byKey.set(r.key, RM.markCache(r)); /* RP C1.3: stored with its read method */ });
 return byKey.size ? [...byKey.values()].map(r => ({ json: r })) : [{ json: { skip: true } }];

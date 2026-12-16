@@ -45,6 +45,13 @@ HISTORY_COLS = [('ladder_id', 'string'), ('keyword', 'string'), ('checked_at', '
                 # snapshot_json = the top 10 with URLs and trimmed titles, kept as proof of the reading (criterion 2.2).
                 # share_of_voice = our modelled share of the clicks page 1 offers (RS.METHOD), -1 when the check could not be read.
                 ('device', 'string'), ('features_json', 'string'), ('competitors_json', 'string'), ('snapshot_json', 'string'), ('share_of_voice', 'number')]
+# Rank protection C1.3 (2026-12-16): how the Rank Tracker read Google's results. DataForSEO turns resolve_poisoned_results on by default on
+# 2026-12-21, which would print false climbs (techand "not found" -> #6-#28). The tracker sends it explicitly from now on and records it:
+# read_method '' = read before (no resolve sent), 'pr1' = resolve_poisoned_results sent (_read_method.js RM.READ_METHOD). Two readings with
+# different methods are never compared (no climb, no drop, no alert). Only the Rank Tracker writes it (Ensure + Save History); the Site
+# Tracker and the main workflow keep HISTORY_COLS (their rows read ''), and sync_tables.py adds the column to the live table.
+HISTORY_RP_TABLE = HISTORY_TABLE
+HISTORY_RP_COLS = HISTORY_COLS + [('read_method', 'string')]
 DT_TYPE, DT_VERSION = 'n8n-nodes-base.dataTable', 1.1
 
 def dt_schema(cols):

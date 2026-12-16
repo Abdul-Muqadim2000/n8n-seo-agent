@@ -1,3 +1,23 @@
+// ---- RM: how the Rank Tracker reads Google's results (rank protection C1.3, 2026-12-16) ----
+// DataForSEO turns resolve_poisoned_results ON by default on 2026-12-21. The tracker sends it explicitly from now on, and every
+// seo_rank_history row it writes says how it was read: read_method '' = before (no resolve sent), 'pr1' = resolve_poisoned_results sent.
+// Two readings with different methods are never compared: no climb, no drop, no confirmed drop, no alert, and the report says so plainly.
+// One constant for every read in the Rank Tracker (the weekly live checks, the tracked keywords, the clean readings). n8n sandbox rules.
+const RM = (() => {
+  const READ_METHOD = 'pr1';
+  const RESOLVE = true;
+  const of = (r) => String((r && r.read_method) == null ? '' : r.read_method).trim();
+  const same = (a, b) => of(a) === of(b);
+  const NOTE = "We improved how we read Google's results this week, so this week's position is not compared with earlier ones.";
+  const noteFor = (kws) => { const k = (kws || []).filter(Boolean); if (!k.length) return '';
+    return k.length === 1 ? 'We improved how we read Google\'s results this week, so this week\'s position for "' + k[0] + '" is not compared with earlier ones.'
+      : 'We improved how we read Google\'s results this week, so this week\'s positions for ' + k.map(x => '"' + x + '"').join(', ') + ' are not compared with earlier ones.'; };
+  // the results-page cache (seo_cache serp:): a reading the tracker stores carries its method; the tracker uses only readings read its way
+  const parse = (row) => { let v = row && row.value; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { return null; } } return v && typeof v === 'object' ? v : null; };
+  const cacheOk = (row) => { const v = parse(row); return !!v && of(v) === READ_METHOD; };
+  const markCache = (row) => { const v = parse(row); if (!v) return row; return { ...row, value: JSON.stringify({ ...v, read_method: READ_METHOD }) }; };
+  return { READ_METHOD, RESOLVE, of, same, NOTE, noteFor, cacheOk, markCache };
+})();
 // ---- the in-200 retry gate, for every provider that answers "failed" with HTTP 200 (R18 / R19, 2026-10-14, FIX_PLAN §3.12) ----
 // n8n's `retryOnFail` only fires when a node FAILS. DataForSEO answers a dead task with HTTP 200 and `status_code` 40101
 // ("Internal SE Server Error."), Google's URL Inspection answers HTTP 200 with an `error` object ("Internal error
@@ -431,7 +451,7 @@ const BODY = (j) => ((Array.isArray(j.body) ? j.body[0] : j.body) || {});
 // KW-SERP: every request again, in its own order - today's reading (cost 0, task id cache:<paid id>) or the answer the gate
 // merged - so what reads this call downstream is unchanged. The evidence block counts only what was bought.
 const all = $('SERP Cache Keys (Tracker)').all().map(i => i.json);
-const rows = (() => { try { return $('Load SERP Cache (Tracker)').all().map(i => i.json).filter(r => r && r.key); } catch (e) { return []; } })();
+const rows = (() => { try { return $('Load SERP Cache (Tracker)').all().map(i => i.json).filter(r => r && r.key).filter(RM.cacheOk); } catch (e) { return []; } })();   // RP C1.3
 const ans = (() => { try { return $('SERP Check Answers').all().map(i => i.json); } catch (e) { return []; } })();
 let k = 0, hits = 0, at = '';
 const out = all.map(j => { const L = SC.lookup(rows, BODY(j)); if (L.hit) { hits++; at = at || L.text; return { ...L.response, __dfs_cost_usd: 0, serp_read_today: L.text }; } return ans[k++] || {}; });

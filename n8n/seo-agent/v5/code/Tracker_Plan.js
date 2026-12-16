@@ -1,3 +1,4 @@
+/*__READ_METHOD__*/
 /*__SITE_MODEL__*/
 /*__SERP_OBS__*/
 /*__RANK_SERP__*/
@@ -99,8 +100,10 @@ const RETIRED_STATUSES = ['set_aside', 'stopped', 'merged', 'archived'];
 const retired = []; const noMarket = [];
 // KW-SERP (2026-10-21): the AI Overview is loaded too (the one request shape every path uses; it costs no more: depth 30 measured $0.006
 // with and without it), so the tracker's 50-deep desktop reading can serve every shallower path the same day (v5/code/_serp_cache.js)
+// RP C1.3 (2026-12-16): DataForSEO turns resolve_poisoned_results on by default on 2026-12-21; the tracker sends it explicitly from now on (RM,
+// _read_method.js: one constant) and Parse Positions records read_method on the row, so a reading of the new kind is never compared with an old one
 const serpBody = (p, device) => [{ keyword: p.keyword, location_code: Number(p.location_code), language_code: p.language_code || 'en', depth: 50, load_async_ai_overview: true,
-  device, os: device === 'mobile' ? 'android' : 'windows' }];   // the device was never set before G6 (DataForSEO's default is desktop/windows)
+  device, os: device === 'mobile' ? 'android' : 'windows', resolve_poisoned_results: RM.RESOLVE }];   // the device was never set before G6 (DataForSEO's default is desktop/windows)
 for (const [id, pages] of byLadder) {
   const top = pages.find(p => Number(p.rung) === 4) || pages[0];
   const topHist = deskHist.filter(h => h.ladder_id === id && h.keyword === top.keyword && h.position !== '' && h.position != null && Number(h.position) >= 0 && !RS.poisonedRow(h)).sort((a, b) => String(b.checked_at).localeCompare(String(a.checked_at)));   // -1 = failed check: check again

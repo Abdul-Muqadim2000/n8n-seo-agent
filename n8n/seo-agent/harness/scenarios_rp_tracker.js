@@ -47,10 +47,19 @@ module.exports = async (ctx) => {
     { ladder_id: PEP, domain: 'techand.ai', keyword: 'peppol uae', rung: 4, device: 'desktop', checked_at: '2026-10-03T16:00:00.000Z', position: 5, url: PEP_URL },
     { ladder_id: PEP, domain: 'techand.ai', keyword: 'peppol uae', rung: 4, device: 'desktop', checked_at: '2026-10-10T16:00:00.000Z', position: 15, url: PEP_URL },
   ];
-  const VARIANTS = { base: () => FX['Load History'], drop: dropHistory };
+  // C1.3 (2026-12-16): week N read the old way ('' at "not found"), week N+1 with resolve_poisoned_results ('pr1' at #8), week N+2 'pr1' at #15
+  const noPep = () => FX['Load History'].filter(h => !(h.keyword === 'peppol uae'));
+  const pepH = (at, p, m) => ({ ladder_id: PEP, domain: 'techand.ai', keyword: 'peppol uae', rung: 4, device: 'desktop', checked_at: at, position: p, url: p > 0 ? PEP_URL : '', ...(m != null ? { read_method: m } : {}) });
+  const VARIANTS = { base: () => FX['Load History'], drop: dropHistory,
+    methodN1: () => [...noPep(), pepH('2026-10-10T16:00:00.000Z', 0, '')],
+    methodN2: () => [...noPep(), pepH('2026-10-03T16:00:00.000Z', 0, ''), pepH('2026-10-10T16:00:00.000Z', 8, 'pr1')] };
+  const PP = { methodN1: 8, methodN2: 15 };
+  // every current reading is taken the new way ('pr1', as Parse Positions now stamps it); the stored rows with no method are read as 'pr1'
+  // too (harness.js rmSteady), so base / drop are one method throughout and must match the base build byte for byte
+  const ppOf = (variant) => FX['Parse Positions'].map(r => ({ ...r, read_method: 'pr1', ...(PP[variant] && r.keyword === 'peppol uae' ? { position: PP[variant], url: PEP_URL } : {}) }));
   const report = async (variant, rp) => frozen(async () => {
     reset();
-    put('Tracker Plan', FX['Tracker Plan']); put('Parse Positions', FX['Parse Positions']); put('SERP Check Answers', FX['SERP Check Answers'] || []);
+    put('Tracker Plan', FX['Tracker Plan']); put('Parse Positions', ppOf(variant)); put('SERP Check Answers', FX['SERP Check Answers'] || []);
     put('Load Ladders', FX['Load Ladders']); put('Load History', VARIANTS[variant]()); put('Load Content Log (Tracker)', FX['Load Content Log (Tracker)']);
     put('Load Pages (Tracker)', FX['Load Pages (Tracker)']); put('Load Monitors (Tracker)', FX['Load Monitors (Tracker)']); put('Load AI Brands (Tracker)', FX['Load AI Brands (Tracker)']);
     put('Load Query History (Tracker)', FX['Load Query History (Tracker)']); put('Load Ladder Settings (Tracker)', []); put('Load Index Pages (Tracker)', []);
@@ -66,14 +75,15 @@ module.exports = async (ctx) => {
 
   if (GOLDEN) {
     const g = {};
-    for (const v of Object.keys(VARIANTS)) { const outs = await report(v, null); const cbs = callbacks(wf('SEO_Agent_Rank_Tracker.json'), outs);
+    for (const v of ['base', 'drop']) { const outs = await report(v, null); const cbs = callbacks(wf('SEO_Agent_Rank_Tracker.json'), outs);
       g[v] = { items: outs.length, report: sha(J(outs)), callbacks: cbs.map(sha), next: outs.map(o => (o.next_step || {}).action || '') }; }
     console.log('RP_GOLDEN ' + J(g));
     return;
   }
 
-  const KIT = new Function(fs.readFileSync(path.join(ROOT, 'v5/code/_rank_state.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'v5/code/_rp_tracker.js'), 'utf8') + '\nreturn { RST, RPT };')();
-  const { RST, RPT } = KIT;
+  const KIT = new Function(fs.readFileSync(path.join(ROOT, 'v5/code/_rank_state.js'), 'utf8') + '\n' + fs.readFileSync(path.join(ROOT, 'v5/code/_read_method.js'), 'utf8') + '\n'
+    + fs.readFileSync(path.join(ROOT, 'v5/code/_rp_tracker.js'), 'utf8') + '\nreturn { RST, RPT, RM };')();
+  const { RST, RPT, RM } = KIT;
   const READINGS_COLS = ['key', 'site_id', 'domain', 'ladder_id', 'keyword', 'location_code', 'checked_at', 'site_position', 'site_url', 'target_url', 'target_position',
     'own_json', 'n', 'clean', 'top10_json', 'src', 'failed'];
   const GOLD = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'rp_tracker_golden.json'), 'utf8'));
@@ -106,6 +116,7 @@ module.exports = async (ctx) => {
       && ret.find(r => r.status === 'set_aside').status_note === 'off topic', J(ret));
     check('a rung with no location_code buys no check and is listed in no_market_pages (with the ladder and a reason)', !kws.some(k => /cloud erp/.test(k))
       && J(nm.map(r => r.keyword).sort()) === J(['cloud erp', 'cloud erp pricing']) && nm.every(r => r.ladder_id === 'lad_c' && /no market/.test(r.reason)), J(nm));
+    check('C1.3: every live check sends resolve_poisoned_results explicitly (RM.RESOLVE), so the 2026-12-21 default changes nothing', tp.filter(x => !x.nothing_to_do).every(x => x.body[0].resolve_poisoned_results === true), J(tp.map(x => x.body && x.body[0])).slice(0, 300));
     check('every check item carries the same two lists (items pair with Parse Positions, so the lists are never items)', tp.filter(x => !x.nothing_to_do).every(x => J(x.retired_pages) === J(ret) && J(x.no_market_pages) === J(nm)), '');
     const only = await plan(LADS.filter(r => r.ladder_id === 'lad_c' || /old guide/.test(r.keyword)));
     check('nothing left to check: the nothing_to_do item still carries both lists', only.length === 1 && only[0].nothing_to_do === true && only[0].retired_pages.length === 1 && only[0].no_market_pages.length === 2, J(only).slice(0, 400));
@@ -238,7 +249,8 @@ module.exports = async (ctx) => {
   const RP_SITES = [{ site_id: SID, domain: DOM, location_code: 2784, language_code: 'en', keywords: 'e invoicing uae, ms 365 erp' }, { site_id: 'site_other-example', domain: 'other.example', location_code: 2784, language_code: 'en', keywords: 'erp uae' }];
   const NOW = '2026-12-15T09:00:00.000Z';
   const rpPlan = async (o) => frozenAt(NOW, async () => { reset();
-    put('Tracker Plan', [{ keyword: 'x', scope: o.scope || { all_sites: true } }]); put('Load Ladders', o.ladders || RP_LADS); put('Load Sites (Tracker)', RP_SITES);
+    put('Tracker Plan', [{ keyword: 'x', scope: o.scope || { all_sites: true } }]); put('Load Ladders', o.ladders || RP_LADS); put('Load Sites (Tracker)', o.sites || RP_SITES);
+    if (o.carried) put('RP Carry Parse', o.carried); else delete store['RP Carry Parse'];
     put('Load Rank Protect (Tracker)', o.protect); if (o.kill === null) delete store['Load RP Kill (Tracker)']; else put('Load RP Kill (Tracker)', o.kill || []);
     put('Load Keyword State (Tracker)', o.states || []); put('Load RP Readings (Tracker)', o.readings || []); put('Load History', o.history || []);
     return (await run('RP Read Plan', [{ json: {} }])).map(i => i.json); });
@@ -301,7 +313,7 @@ module.exports = async (ctx) => {
       const ch1 = (await run('RP Check (1)', [{ json: {} }], { code: 'RP_Check_1_' })).map(i => i.json);
       put('RP Wait (2)', ch1);
       put('RP Get (2)', ch1.map(c => c.task_id === 't-crms' ? answerOf({ ...crmS, id: 't-crms' }) : { tasks: [{ id: c.task_id, status_code: 40602, status_message: 'Task In Queue.' }] }));
-      for (let n = 3; n <= 5; n++) { put('RP Wait (' + n + ')', [{ task_id: 't-late' }]); put('RP Get (' + n + ')', [{ tasks: [{ id: 't-late', status_code: 40601, status_message: 'Task Handed.' }] }]); }
+      for (let n = 3; n <= RPT.CONFIG.rounds; n++) { put('RP Wait (' + n + ')', [{ task_id: 't-late' }]); put('RP Get (' + n + ')', [{ tasks: [{ id: 't-late', status_code: 40601, status_message: 'Task Handed.' }] }]); }
       put('Load RP Readings (Tracker)', lastClean ? [lastClean] : []);
       return { col, ch1, rows: (await run('RP Read Parse', [{ json: {} }])).map(i => i.json) }; };
     const { col, ch1, rows } = await parse(null);
@@ -319,7 +331,7 @@ module.exports = async (ctx) => {
     check('crm partner: site #22 (best of three own results), clean', p2.site_position === 22 && /dynamics-365-crm-uae$/.test(p2.site_url) && JSON.parse(p2.own_json).length === 3 && p2.clean === true && p2.target_position === 0, J([p2.site_position, p2.site_url, p2.clean]));
     const s3 = R('crm service provider');
     check('crm service provider (ready in round 2): site not found (0) and not clean with no earlier clean reading to compare', s3.site_position === 0 && s3.site_url === '' && s3.clean === false && s3.n === crmS.organic.length, J([s3.site_position, s3.clean]));
-    check('never ready after 5 rounds: a failed row not_ready with the task id, no position, never clean', R('never ready uae').failed === 'not_ready: the queue had not returned task t-late after 5 rounds' && R('never ready uae').site_position === null && R('never ready uae').clean === false, J(R('never ready uae')));
+    check('never ready after 20 rounds (about 21 minutes): a failed row not_ready with the task id, no position, never clean', R('never ready uae').failed === 'not_ready: the queue had not returned task t-late after 20 rounds' && RPT.taskIdOf(R('never ready uae').failed) === 't-late' && R('never ready uae').site_position === null && R('never ready uae').clean === false, J(R('never ready uae')));
     check('not sent: failed not_sent with the provider\'s message', /^not_sent: Invalid Field/.test(R('not sent uae').failed) && R('not sent uae').site_position === null, J(R('not sent uae')));
     check('failed by the queue: failed with the provider\'s message', R('failed uae').failed === 'failed: No Search Results.' && R('failed uae').n === null, J(R('failed uae')));
     const again = await parse({ ...s3, key: 'old', checked_at: '2026-12-07T08:00:00.000Z', clean: true });
@@ -343,11 +355,17 @@ module.exports = async (ctx) => {
     const walk = (from, stop) => { const seen = new Set([from]); const q = [from]; while (q.length) { const n = q.shift(); if (n === stop) continue; for (const m of outs(n)) if (!seen.has(m)) { seen.add(m); q.push(m); } } return seen; };
     const chain = walk('Load No Market Alerts (Tracker)', 'DFS Balance End (Tracker)');
     check('the chain starts after Tracker Report and Nothing To Track', outs('Tracker Report').includes('Load No Market Alerts (Tracker)') && outs('Nothing To Track').includes('Load No Market Alerts (Tracker)'), J([outs('Tracker Report'), outs('Nothing To Track')]));
-    for (let n = 1; n <= 5; n++) {
+    for (let n = 1; n <= 20; n++) {
       const w = node('RP Wait (' + n + ')'), g = node('RP Get (' + n + ')');
-      check('round ' + n + ': Wait 60 s (in memory, under 65 s), free task_get with retry 3, its Check', w && w.parameters.amount === 60 && w.parameters.unit === 'seconds' && g && g.retryOnFail === true
+      check('round ' + n + ': Wait ' + (n === 1 ? 120 : 60) + ' s, free task_get with retry 3, its Check', w && w.parameters.amount === (n === 1 ? 120 : 60) && w.parameters.unit === 'seconds' && g && g.retryOnFail === true
         && /task_get\/advanced\//.test(g.parameters.url) && g.parameters.method === 'GET' && chain.has('RP Check (' + n + ')'), J([w && w.parameters, g && g.parameters.url])); }
-    check('no 6th round', !node('RP Wait (6)'), '');
+    check('no 21st round; the kit says 20 rounds, first look at 120 s, then every 60 s', !node('RP Wait (21)') && RPT.CONFIG.rounds === 20 && RPT.CONFIG.first_wait_s === 120 && RPT.CONFIG.round_wait_s === 60, '');
+    check('the workflow timeout covers the weekly work + about 21 minutes of rounds (3600 s)', TR.settings.executionTimeout === 3600, J(TR.settings));
+    const cg = node('RP Carry Get');
+    check('the carry-over: Load RP Readings -> RP Carry Plan -> Any RP Carry? -> RP Carry Get (free task_get, retry) -> RP Carry Parse -> Save RP Carry Readings -> RP Read Plan, before anything is bought',
+      J(outs('Load RP Readings (Tracker)')) === J(['RP Carry Plan']) && J(outs('Any RP Carry?')) === J(['RP Carry Get', 'RP Carry Parse']) && cg && /task_get\/advanced\//.test(cg.parameters.url) && cg.parameters.method === 'GET' && cg.retryOnFail === true
+      && J(outs('Any RP Carry Rows?')) === J(['Save RP Carry Readings', 'RP Read Plan']) && J(outs('Save RP Carry Readings')) === J(['RP Read Plan'])
+      && J((node('Save RP Carry Readings').parameters.columns.schema || []).map(c => c.id)) === J(READINGS_COLS) && !node('Save RP Carry Readings').executeOnce, J([outs('Any RP Carry?'), outs('Any RP Carry Rows?')]));
     const paid = node('RP Read Tasks');
     check('the paid node: task_post, no node-level retry (the in-200 gate retries once, counted by task id), not executeOnce', paid && /task_post$/.test(paid.parameters.url) && !paid.retryOnFail && !paid.executeOnce
       && chain.has('RP Read Tasks Retry Plan') && chain.has('RP Read Tasks Answers'), J(paid && { r: paid.retryOnFail, e: paid.executeOnce }));
@@ -392,5 +410,89 @@ module.exports = async (ctx) => {
     check('shadow, default cap 40: +$0.132 (40 x $0.0033)', Math.abs(sh.dfs_est_usd - base.dfs_est_usd - 0.132) < 1e-9 && /includes \$0\.1320 for up to 40 clean readings/.test(sh.cost_basis) && /RP Read Tasks Answers/.test(sh.cost_basis), J([base.dfs_est_usd, sh.dfs_est_usd, sh.cost_basis]));
     check('on, cap 10: +$0.033', Math.abs(on10.dfs_est_usd - base.dfs_est_usd - 0.033) < 1e-9, J([base.dfs_est_usd, on10.dfs_est_usd]));
     check('off, killed, or the kill row unread: nothing added, the row is the base one', [off, k, ku].every(r => r.dfs_est_usd === base.dfs_est_usd && r.cost_basis === base.cost_basis && r.estimated_usd === base.estimated_usd), J([off, k, ku].map(r => r.dfs_est_usd)));
+  });
+
+  // ===================================================================================================================================
+  await guard('RPT-10 the carry-over of tasks the queue had not returned', async () => {
+    const SN = 'RPT-10 carry-over: a not_ready task is collected for free at the start of the next run, stored under its original key and posted date; queued stays carried, failed / expired becomes failed; never bought twice';
+    reset(); begin(SN); const check = mkCheck(SN);
+    const NOWC = '2026-12-15T09:00:00.000Z', POSTED = '2026-12-10T09:30:00.000Z';
+    const nr = (kw, at, id, extra) => ({ key: RST.readingKey(SID, kw, 2784, at.slice(0, 10)), site_id: SID, domain: DOM, ladder_id: '', keyword: kw, location_code: 2784, checked_at: at,
+      site_position: null, site_url: '', target_url: '', target_position: null, own_json: '[]', n: null, clean: false, top10_json: '[]', src: 'queue',
+      failed: 'not_ready: the queue had not returned task ' + id + ' after 20 rounds', ...(extra || {}) });
+    const [ms, crmP] = PROBE.searches;
+    const R = [nr('ms 365 erp', POSTED, 'c-ms', { target_url: 'https://techand.ai/ms-365-erp-uae/' }), nr('dynamics crm partner in uae', POSTED, 'c-crm'), nr('still queued uae', POSTED, 'c-q'),
+      nr('queue failed uae', POSTED, 'c-f'), nr('old one uae', '2026-11-10T09:30:00.000Z', 'c-old'),
+      { ...nr('done uae', POSTED, 'x'), failed: '', site_position: 4, n: 50, clean: true }];
+    const cplan = (protect, kill) => frozenAt(NOWC, async () => { reset(); put('Load RP Readings (Tracker)', R); put('Load Rank Protect (Tracker)', protect);
+      if (kill === null) delete store['Load RP Kill (Tracker)']; else put('Load RP Kill (Tracker)', kill || []);
+      return (await run('RP Carry Plan', [{ json: {} }])).map(i => i.json); });
+    const cp = await cplan([protectRow('shadow')], []);
+    check('RP Carry Plan: one free task_get item per not_ready task younger than 25 days, with its task id; the older one is listed to expire',
+      J(cp.map(x => x.task_id)) === J(['c-ms', 'c-crm', 'c-q', 'c-f']) && cp.every(x => x.carried && J(x.expired) === J([R[4].key])), J(cp));
+    for (const [label, pr, kill] of [['a site that is off', [protectRow('off')], []], ['the kill switch on', [protectRow('shadow')], [{ key: 'rp:kill', value: '1' }]], ['the kill row unread', [protectRow('shadow')], null]]) {
+      const x = await cplan(pr, kill); check(label + ': nothing is collected (one skip item)', x.length === 1 && x[0].skip === true, J(x)); }
+    const parse = (planItems, answers) => frozenAt(NOWC, async () => { reset(); put('Load RP Readings (Tracker)', R); put('RP Carry Plan', planItems);
+      if (answers) put('RP Carry Get', answers); else delete store['RP Carry Get'];
+      return (await run('RP Carry Parse', [{ json: {} }])).map(i => i.json); });
+    const ans = [answerOf({ ...ms, id: 'c-ms' }), answerOf({ ...crmP, id: 'c-crm' }), { tasks: [{ id: 'c-q', status_code: 40602, status_message: 'Task In Queue.' }] },
+      { tasks: [{ id: 'c-f', status_code: 40102, status_message: 'No Search Results.' }] }];
+    const rows = await parse(cp, ans);
+    const K = (kw) => rows.find(r => r.keyword === kw) || {};
+    check('every row is exactly READINGS_COLS', rows.length === 4 && rows.every(r => J(Object.keys(r)) === J(READINGS_COLS)), J(rows.map(r => [r.keyword, Object.keys(r).length])));
+    const m = K('ms 365 erp');
+    check('a carried task that came back: the reading under its ORIGINAL key and posted date (not the answer time), src queue, #8, the target found, clean',
+      m.key === R[0].key && m.checked_at === POSTED && m.src === 'queue' && m.site_position === 8 && m.target_position === 8 && m.failed === '' && m.clean === true, J(m).slice(0, 400));
+    check('the second one came back too (#22)', K('dynamics crm partner in uae').site_position === 22 && K('dynamics crm partner in uae').key === R[1].key, '');
+    check('still queued: nothing written, it is carried again next run', !rows.some(r => r.keyword === 'still queued uae'), '');
+    check('failed by the queue: a failed row under the same key with the reason and the task id', K('queue failed uae').key === R[3].key && /^failed: No Search Results\. \(carried task c-f\)$/.test(K('queue failed uae').failed) && K('queue failed uae').site_position === null, J(K('queue failed uae')));
+    check('older than 25 days: expired, a failed row under the same key', K('old one uae').key === R[4].key && /^expired: the queue had not returned task c-old within 25 days$/.test(K('old one uae').failed), J(K('old one uae')));
+    const only = await parse([{ skip: true, expired: [R[4].key] }], null);
+    check('only expired tasks (no task_get run): the expired row is still written', only.length === 1 && only[0].key === R[4].key && /^expired:/.test(only[0].failed), J(only));
+    const none = await parse([{ skip: true, expired: [] }], null);
+    check('nothing carried: one skip item', none.length === 1 && none[0].skip === true, J(none));
+    // the read plan after the carry-over: the carried reading counts as read; a queued one still blocks; a failed one is read again now
+    const sites = [{ site_id: SID, domain: DOM, location_code: 2784, language_code: 'en', keywords: 'ms 365 erp, still queued uae, queue failed uae' }];
+    const before = await rpPlan({ protect: [protectRow('shadow')], ladders: [], sites, readings: R });
+    check('before the carry-over is read: every search with a task still out is blocked (never bought twice)', before.length === 1 && before[0].skip === true, J(before.map(x => x.keyword || x.reason)));
+    const after = await rpPlan({ protect: [protectRow('shadow')], ladders: [], sites, readings: R, carried: rows });
+    check('after it: the search the queue failed is read again in this run, the one that came back is read (5 days ago), the queued one stays blocked',
+      J(after.map(x => x.keyword)) === J(['queue failed uae']), J(after.map(x => x.keyword || x.reason)));
+  });
+
+  // ===================================================================================================================================
+  await guard('RPT-11 C1.3 read method', async () => {
+    const SN = 'RPT-11 C1.3: readings with different read methods are never compared (no climb, no drop, no alert, a plain note); the same method compares as before; the tracker caches only its own kind';
+    reset(); begin(SN); const check = mkCheck(SN);
+    check('one constant: RM.READ_METHOD pr1, RM.RESOLVE true; RPT sends the same on the clean readings', RM.READ_METHOD === 'pr1' && RM.RESOLVE === true && RPT.CONFIG.resolve_poisoned_results === true, '');
+    const n1 = await report('methodN1', null);
+    const p1 = n1.find(o => o.ladder_id === PEP) || {};
+    const pos1 = (p1.positions || []).find(r => r.keyword === 'peppol uae') || {};
+    check('week N "" not found, week N+1 pr1 #8: no climb (delta null, flagged not compared)', pos1.position === 8 && pos1.delta === null && pos1.previous === null && pos1.read_method_changed === true, J(pos1).slice(0, 300));
+    check('...not in gains, drops, moves, own gains or confirmed drops', !J(p1.gains || []).includes('peppol') && !J(p1.drops || []).includes('peppol') && !(p1.moves || []).some(m => m.keyword === 'peppol uae')
+      && !J(p1.own_gains || []).includes('peppol') && !(p1.confirmed_drops || []).length, J({ g: p1.gains, m: p1.moves }));
+    check('...the plain note is on the item, in the mail and in the callback', /^We improved how we read Google's results this week, so this week's position for "peppol uae" is not compared with earlier ones\.$/.test(p1.read_method_note || '')
+      && J(p1.not_compared_reads) === J(['peppol uae']) && String(p1.html).includes('We improved how we read Google&#39;s results this week') || String(p1.html).includes("We improved how we read Google's results this week"), p1.read_method_note);
+    const cb1 = JSON.parse(callbacks(TR, [p1])[0]);
+    check('...callback carries read_method_note and not_compared_reads', cb1.read_method_note === p1.read_method_note && J(cb1.not_compared_reads) === J(['peppol uae']), J(cb1).slice(0, 200));
+    check('the note follows the copy rules (no em dash, curly quotes, ellipsis, cause words)', !/[—“”‘’…]|because|caused|due to/i.test(RM.NOTE + RM.noteFor(['a', 'b'])), RM.noteFor(['a', 'b']));
+    const n2 = await report('methodN2', null);
+    const p2 = n2.find(o => o.ladder_id === PEP) || {};
+    const pos2 = (p2.positions || []).find(r => r.keyword === 'peppol uae') || {};
+    check('week N+2 pr1 #15 after pr1 #8: a normal comparison (delta -7, a drop line), no note for this ladder', pos2.previous === 8 && pos2.delta === -7 && J(p2.drops || []).includes('peppol uae') && !p2.read_method_note && !pos2.read_method_changed, J({ pos2, drops: p2.drops }).slice(0, 400));
+    check('confirmed drops never mix methods: the "" baseline is not a step of a pr1 sequence', RPT.confirmedDrops({ domain: DOM, rows: [{ keyword: 'k', current: 30, at: '2026-12-14T08:00:00Z', read_method: 'pr1' }],
+      hist: [{ domain: DOM, keyword: 'k', device: 'desktop', checked_at: '2026-11-30T08:00:00Z', position: 5 }, { domain: DOM, keyword: 'k', device: 'desktop', checked_at: '2026-12-07T08:00:00Z', position: 20, read_method: 'pr1' }] }).length === 0, '');
+    // the results-page cache: a reading stored today by another path (no method) is not used by the tracker; its own kind is
+    const CK = [{ keyword: 'peppol uae', body: [{ keyword: 'peppol uae', location_code: 2784, language_code: 'en', depth: 50, load_async_ai_overview: true, device: 'desktop', os: 'windows', resolve_poisoned_results: true }] }];
+    const split = (marked) => frozenAt('2026-12-15T09:00:00.000Z', async () => { reset();
+      const keys = (await run('SERP Cache Keys (Tracker)', CK.map(j => ({ json: j })))).map(i => i.json); put('SERP Cache Keys (Tracker)', keys);
+      const v = { v: 1, keyword: 'peppol uae', location_code: 2784, language_code: 'en', device: 'desktop', day: '2026-12-15', at: '2026-12-15T07:00:00.000Z', datetime: '2026-12-15 07:00:00 +00:00', task_id: 't0', cost: 0.015,
+        depth: 50, aio_loaded: true, empty: false, se_results_count: 1000, item_types: ['organic'], ai_overview_seen: false, path: '',
+        items: [{ type: 'organic', rank_group: 1, rank_absolute: 1, domain: 'example.com', url: 'https://example.com/' }], ...(marked ? { read_method: 'pr1' } : {}) };
+      return (await run('SERP Cache Split (Tracker)', [{ json: { key: keys[0].serp_cache_key, kind: 'serp', site_id: '', value: JSON.stringify(v), updated_at: v.at } }])).map(i => i.json); });
+    const un = await split(false), mk = await split(true);
+    check('a results page read today WITHOUT the tracker\'s method is bought again (not used)', un.length === 1 && !un[0].serp_cache_all_read && un[0].keyword === 'peppol uae', J(un));
+    check('one read today the tracker\'s way is used at no cost', mk.length === 1 && mk[0].serp_cache_all_read === true, J(mk));
+    check('what the tracker stores carries its method (RM.markCache)', JSON.parse(RM.markCache({ key: 'k', value: '{"v":1}' }).value).read_method === 'pr1' && RM.cacheOk(RM.markCache({ key: 'k', value: '{"v":1}' })), '');
   });
 };

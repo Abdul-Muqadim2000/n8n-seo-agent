@@ -774,9 +774,10 @@ export function rankSeries(rows: RankHistoryRow[]): { history: RankPoint[]; late
   const desk = desktopRows(rows).slice().sort(byDate((r) => s(r.checked_at)));
   // RANK PROTECTION C1.3: a reading whose stored results page held Google redirect links is no reading of the page (never a drop), and
   // each reading carries how much of its top 10 the previous reading shared, so "the whole results page changed" is never called a drop
-  const raw = desk.map((r) => ({ checkedAt: s(r.checked_at), position: n(r.position), snapshot: r.snapshot_json, poisoned: poisonedSnapshot(r.snapshot_json) || isRedirectUrl(r.url) }));
+  const raw = desk.map((r) => ({ checkedAt: s(r.checked_at), position: n(r.position), snapshot: r.snapshot_json, poisoned: poisonedSnapshot(r.snapshot_json) || isRedirectUrl(r.url), readMethod: s(r.read_method).trim() }));
   const ann = overlapAnnotations(raw);
-  const history: RankPoint[] = desk.map((r, i) => ({ checkedAt: raw[i].checkedAt, position: raw[i].position, shareOfVoice: sov(r), ...(raw[i].poisoned ? { poisoned: true } : {}), ...ann[i] }));
+  // RP C1.3 (2026-12-16): how each reading was taken ('' before the switch is left out), so two kinds are never compared (rank-move.ts)
+  const history: RankPoint[] = desk.map((r, i) => ({ checkedAt: raw[i].checkedAt, position: raw[i].position, shareOfVoice: sov(r), ...(raw[i].poisoned ? { poisoned: true } : {}), ...ann[i], ...(raw[i].readMethod ? { readMethod: raw[i].readMethod } : {}) }));
   const ok = history.filter((h) => h.position >= 0); // -1 = the check failed: check again, not "does not rank"
   const pos = ok.filter((h) => h.position > 0).map((h) => h.position);
   return {

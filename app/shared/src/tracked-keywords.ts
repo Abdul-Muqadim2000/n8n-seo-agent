@@ -1,5 +1,5 @@
 import { LRU } from './ladder-rules';
-import { confirmedDropOf, ONE_READING_NOT_FOUND, type RankReading } from './rank-move';
+import { confirmedDropOf, ONE_READING_NOT_FOUND, READ_METHOD_LABEL, readMethodChanged, type RankReading } from './rank-move';
 
 // CR17-I (client report 2026-11-17, F8): what "tracked keywords" means, once, for every screen and report.
 //
@@ -138,12 +138,16 @@ export function rankMoveOf(prev: number | null | undefined, cur: number | null |
 }
 
 /**
- * RANK PROTECTION C1.3 (2026-12-15): the movement between two readings with the confirmed-drop rule applied (rank-move.ts). A fall that
+ * RANK PROTECTION C1.3 (2026-12-15): the movement between two readings with the confirmed-drop rule applied (rank-move.ts). With a
+ * history whose newest reading was taken another way than the ones before it (read method, 2026-12-16), every move is `unconfirmed`
+ * with READ_METHOD_LABEL, a gain too. A fall that
  * is not a confirmed drop (one reading past the line, the whole results page changed, a move within the normal range or below the top 20)
  * is `unconfirmed`, with its reason in the label; gains and steady readings are rankMoveOf's own. Without a history: rankMoveOf.
  */
 export function confirmedMoveOf(prev: number | null | undefined, cur: number | null | undefined, history: readonly RankReading[] | null | undefined): RankMove {
   const m = rankMoveOf(prev, cur);
+  // RP C1.3: the newest reading was taken another way than the ones before it: not compared (no climb, no drop)
+  if (history && m.kind !== 'unknown' && readMethodChanged(history)) return { kind: 'unconfirmed', places: 0, label: READ_METHOD_LABEL };
   if (!history || (m.kind !== 'down' && m.kind !== 'dropped')) return m;
   const c = confirmedDropOf(history);
   if (c.drop) return m;

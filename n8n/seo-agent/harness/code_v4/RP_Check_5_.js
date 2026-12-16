@@ -66,7 +66,10 @@ const RST = (() => {
     bands: [['top3', 3], ['p1', 10], ['p2', 20], ['p3', 30], ['deep', 50]],
     noise: { top3: 3, p1: 5, p2: 8, p3: 8, deep: 8, beyond: 8 },
     honeymoon_days: 56,                 // V1 F4: the first 8 weeks after a page's first publish count toward neither earned nor baseline
-    thin: { min_impr: 20, min_days: 5 }, // Search Console thin: under 20 impressions over cur + base, or under 5 days with impressions in either
+    // R5 (2026-12-15, prod data: 21 tracked searches, 3 strong, 5 thin, 11 never shown): thin = under 4 impressions in the cur 14 days or under
+    // 3 days with impressions in the last 28; strong = 10+ in 14 days (a 3-place move counts); moderate = 4-9 (needs 2 more places past the line)
+    thin: { cur_min_impr: 4, days28_min: 3, strong_impr: 10, moderate_margin: 2, base_min_impr: 8 },
+    agree_places: 12,                   // R5: our clean reading and Google's figure agree within 12 places (our check is one moment, Google a 14-day mean)
     windows: { cur: 14, base: 28, baseline_n: 4, baseline_len: 14, last: 7, week: 7, lag_days: 3, range_days: 73 },
     alpha: 0.05, binom_min_n: 20, share_fall: 0.5,
     lost: { lambda_k: 4.6, min_days: 14, min_lambda: 1 / 7, clean_n: 3, span_days: 14 },
@@ -212,8 +215,10 @@ const RST = (() => {
     const cur = qWin(q, cw.from, cw.to, target), base = qWin(q, bw.from, bw.to, target), last7 = qWin(q, lw.from, lw.to, target), prev = qWin(q, pw.from, pw.to, target);
     const baseline = bl.map(b => qWin(q, b.from, b.to, target));
     const weeks = []; for (let i = 3; i >= 0; i--) { const ww = w(i * W.week, W.week); weeks.push(qWin(q, ww.from, ww.to, target)); }
-    const thin = cur.impressions + base.impressions < CONFIG.thin.min_impr || cur.days < CONFIG.thin.min_days || base.days < CONFIG.thin.min_days;
-    const thin_why = !thin ? '' : cur.impressions + base.impressions < CONFIG.thin.min_impr ? 'few_impressions' : 'few_days';
+    const m28w = qWin(q, w(0, CONFIG.earned.window).from, E, target);
+    const thin = cur.impressions < CONFIG.thin.cur_min_impr || m28w.days < CONFIG.thin.days28_min;
+    const thin_why = !thin ? '' : cur.impressions < CONFIG.thin.cur_min_impr ? 'few_impressions' : 'few_days';
+    const strength = thin ? 'thin' : cur.impressions >= CONFIG.thin.strong_impr ? 'strong' : 'moderate';
     // the page (the target address, no query filter: keeps anonymised searches); without rp_p rows, the target's rows of the search
     const pageWin = (from, to) => { if (pm) return dWin(pm, from, to); const v = qWin(q, from, to, target); return { from, to, impressions: v.target_impressions, clicks: null, days: null, position: v.target_position, last: '' }; };
     const pc = pageWin(cw.from, cw.to), pb = pageWin(bw.from, bw.to);
@@ -226,11 +231,11 @@ const RST = (() => {
     const sc = sm ? dWin(sm, cw.from, cw.to) : null, sb = sm ? dWin(sm, bw.from, bw.to) : null;
     const st = shareTest(pc.impressions, pb.impressions, sc ? sc.impressions : 0, sb ? sb.impressions : 0);
     const clicks_fall = sc && sb && sb.clicks > 0 ? Math.round((1 - (sc.clicks / W.cur) / (sb.clicks / W.base)) * 1000) / 1000 : null;
-    const demand_fell = cur.impressions + base.impressions >= CONFIG.thin.min_impr && cur.impressions / W.cur < CONFIG.share_fall * (base.impressions / W.base);
-    const m28 = qWin(q, w(0, CONFIG.earned.window).from, E, target);
+    const demand_fell = !thin && base.impressions >= CONFIG.thin.base_min_impr && cur.impressions / W.cur < CONFIG.share_fall * (base.impressions / W.base);
+    const m28 = m28w;
     const daily = []; eachDay(rangeFrom, E, (d) => { const rs = (q.get(d) || []).filter(r => r.impressions > 0 && r.position != null && r.position > 0); if (!rs.length) return;
       const b = rs.reduce((a, v) => (v.position < a.position ? v : a)); daily.push({ date: d, position: b.position, impressions: rs.reduce((s, v) => s + v.impressions, 0), page: b.page }); });
-    return { read: true, end: E, thin, thin_why, windows: { cur, base, last7, prev, baseline, weeks }, median28: { position: m28.median, days: m28.days },
+    return { read: true, end: E, thin, thin_why, strength, windows: { cur, base, last7, prev, baseline, weeks }, median28: { position: m28.median, days: m28.days },
       page: { read: !!pm, cur: pc, base: pb, lambda, last_impression: lastImp, zero_days },
       site: sc ? { cur: sc, base: sb, clicks_fall } : null, share: st.share, share_prev: st.share_prev, share_test: st, demand_fell, daily }; };
 
@@ -254,7 +259,7 @@ const RST = (() => {
     const g = x.google && x.google.read ? x.google : null;
     if (g) { const ws = g.windows.baseline.filter(w => w.days > 0 && w.position != null && (!hm || w.from >= hm));
       const imp = ws.reduce((s, w) => s + w.impressions, 0), days = ws.reduce((s, w) => s + w.days, 0);
-      if (ws.length >= 2 && imp >= CONFIG.thin.min_impr && days >= CONFIG.thin.min_days) return { baseline: r1(median(ws.map(w => w.position))), baseline_src: 'gsc' }; }
+      if (ws.length >= 2 && imp >= CONFIG.thin.base_min_impr && days >= CONFIG.thin.days28_min) return { baseline: r1(median(ws.map(w => w.position))), baseline_src: 'gsc' }; }
     const cl = cleanSince(x.readings, x.now, hm); let best = null;
     for (let i = 0; i + 2 < cl.length; i++) { const t = cl.slice(i, i + 3).map(r => (r.site_position > 0 ? r.site_position : Infinity)).sort((a, b) => a - b);
       if (Number.isFinite(t[1]) && (best == null || t[1] < best)) best = t[1]; }
@@ -361,8 +366,10 @@ const RST = (() => {
     const epFrom = wasOpen ? dayOf(p.episode_at) : '';
     // signals past the line
     const gPast = L.can_slip && gCur != null && gCur > line;
-    const gConf = gPast && g7 != null && g7 > line;
-    const gGone = L.can_slip && !!g && g.windows.base.days >= C.thin.min_days && g.windows.cur.impressions === 0;
+    // R5: a moderate figure (4-9 impressions in 14 days) must be 2 more places past the line than a strong one
+    const gMargin = g && g.strength === 'moderate' ? C.thin.moderate_margin : 0;
+    const gConf = gPast && gCur > line + gMargin && g7 != null && g7 > line;
+    const gGone = L.can_slip && !!g && g.windows.base.days >= C.thin.days28_min && g.windows.cur.impressions === 0;
     const cPastLatest = L.can_slip && !!latest && daysBetween(latest.day, today) <= C.recent_days && past(latest);
     const pastList = recent.filter(past);
     const cPast2 = cPastLatest && pastList.length >= 2 && daysBetween(pastList[0].day, pastList[pastList.length - 1].day) >= C.clean_apart_days;
@@ -407,7 +414,7 @@ const RST = (() => {
     else if (lostOk) raw = 'lost';
     else if (slip) raw = 'slipping';
     else if (gPast || gGone || (thin && cPastLatest) || lostUnsure) { raw = 'watch'; hold = lostUnsure ? 'lost_unsure' : thin ? 'thin' : ''; }
-    else { raw = nonFall(); if (!thin && cPastLatest) hold = 'our_check_disagrees'; }
+    else { raw = nonFall(); if (!thin && cPastLatest && gCur != null && latest.site_position > 0 && Math.abs(latest.site_position - gCur) > C.agree_places) hold = 'our_check_disagrees'; }
     // the client's decision for this episode (C9): stop -> parked; a refresh that went live -> recovering until outcome_at
     const dec = x.decision && typeof x.decision === 'object' && S(x.decision.choice) && (!p || !S(x.decision.episode) || S(x.decision.episode) === S(p.episode)) ? x.decision : null;
     const choice = dec ? S(dec.choice) : '';
@@ -632,9 +639,30 @@ const RST = (() => {
     settle, updateWindows, freeze, displaced, basis, episodeOpen, tier, next, changed, firstBad, diagnose, largeLastingFall, lookAfterMay, choices,
     incident, step, site };
 })();
+// ---- RM: how the Rank Tracker reads Google's results (rank protection C1.3, 2026-12-16) ----
+// DataForSEO turns resolve_poisoned_results ON by default on 2026-12-21. The tracker sends it explicitly from now on, and every
+// seo_rank_history row it writes says how it was read: read_method '' = before (no resolve sent), 'pr1' = resolve_poisoned_results sent.
+// Two readings with different methods are never compared: no climb, no drop, no confirmed drop, no alert, and the report says so plainly.
+// One constant for every read in the Rank Tracker (the weekly live checks, the tracked keywords, the clean readings). n8n sandbox rules.
+const RM = (() => {
+  const READ_METHOD = 'pr1';
+  const RESOLVE = true;
+  const of = (r) => String((r && r.read_method) == null ? '' : r.read_method).trim();
+  const same = (a, b) => of(a) === of(b);
+  const NOTE = "We improved how we read Google's results this week, so this week's position is not compared with earlier ones.";
+  const noteFor = (kws) => { const k = (kws || []).filter(Boolean); if (!k.length) return '';
+    return k.length === 1 ? 'We improved how we read Google\'s results this week, so this week\'s position for "' + k[0] + '" is not compared with earlier ones.'
+      : 'We improved how we read Google\'s results this week, so this week\'s positions for ' + k.map(x => '"' + x + '"').join(', ') + ' are not compared with earlier ones.'; };
+  // the results-page cache (seo_cache serp:): a reading the tracker stores carries its method; the tracker uses only readings read its way
+  const parse = (row) => { let v = row && row.value; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { return null; } } return v && typeof v === 'object' ? v : null; };
+  const cacheOk = (row) => { const v = parse(row); return !!v && of(v) === READ_METHOD; };
+  const markCache = (row) => { const v = parse(row); if (!v) return row; return { ...row, value: JSON.stringify({ ...v, read_method: READ_METHOD }) }; };
+  return { READ_METHOD, RESOLVE, of, same, NOTE, noteFor, cacheOk, markCache };
+})();
 // ---- RPT: the Rank Tracker's part of rank protection (package E2, 2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C1.2 / C3) ----
-// Inlined ONLY in the Rank Tracker through the RP_TRACKER marker, always after the RANK_STATE one (it uses RST's [stable] functions:
-// mode, readCap, killed, mayPay, holds, norm, stateKey, readingKey, urlKey, sameUrl, isHeld). Never in the main workflow (G1).
+// Inlined ONLY in the Rank Tracker through the RP_TRACKER marker (which brings RM, _read_method.js, first), always after the RANK_STATE one
+// (it uses RST's [stable] functions: mode, readCap, killed, mayPay, writes, holds, norm, stateKey, readingKey, urlKey, sameUrl, isHeld).
+// Never in the main workflow (G1).
 // Pure: no node access, no clock unless the caller passes `now`, no network; n8n sandbox rules (no URL constructor, no Object.defineProperty /
 // setPrototypeOf, no structuredClone).
 // One rule: the fall line (C5.5), past the line, clean (C5.4) and the read gap (C3.2) are RST's (E1 kit: RST.fallLine, RST.pastLine,
@@ -643,8 +671,13 @@ const RPT = (() => {
   const S = (v) => (v == null ? '' : String(v)).trim();
   const N = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
   // ---- CONFIG (R5 probe 2026-12-15, ~/seo-agent-secrets/rank-protect-2026-12-15/r5/probe: queue normal priority + resolve_poisoned_results
-  // gave exact own addresses on 12 of 12 searches; posted cost $0.0066 at depth 100, i.e. $0.00066 a page of 10, so depth 50 = $0.0033) ----
-  const CONFIG = { depth: 50, resolve_poisoned_results: true, priority: 1, price_per_read: 0.0033, gap_days: RST.CONFIG.read_gap_days, rounds: 5, round_wait_s: 60,
+  // gave exact own addresses on 12 of 12 searches). price_per_read is an ESTIMATE: the probe posted $0.0066 a task at depth 100, read here as
+  // $0.00066 a page of 10, so depth 50 = $0.0033 (phase 8 checks it with one paid task). Depth 50 is enough: fall lines stop at #21, and "lost"
+  // needs not found here AND Google's own figure gone. The queue answered in 446-1194 s in the probe, so the run looks first after
+  // first_wait_s, then every round_wait_s, `rounds` looks in all (about 20 minutes); a task still queued is a `not_ready` row carrying its task
+  // id, collected for free at the start of the next run's clean readings while it is younger than carry_days (DataForSEO keeps ~30 days). ----
+  const CONFIG = { depth: 50, resolve_poisoned_results: RM.RESOLVE, priority: 1, price_per_read: 0.0033, gap_days: RST.CONFIG.read_gap_days, rounds: 20, first_wait_s: 120, round_wait_s: 60,
+    carry_days: 25,
     post_url: 'https://api.dataforseo.com/v3/serp/google/organic/task_post',
     get_url: 'https://api.dataforseo.com/v3/serp/google/organic/task_get/advanced/',
     // the kinds labelled in top10_json (social / forum / directory); what counts against a clean reading is RST.clean's own list (C5.4)
@@ -679,7 +712,7 @@ const RPT = (() => {
       if (!r || r.unread || r.poisoned || !valid(r.current) || !S(r.at)) continue;
       if (['with_page', 'within_noise'].includes(S(r.move_kind))) continue;
       const kw = S(r.keyword).toLowerCase();
-      const earlier = hist.filter(h => S(h.keyword).toLowerCase() === kw && S(h.checked_at) < S(r.at))
+      const earlier = hist.filter(h => S(h.keyword).toLowerCase() === kw && S(h.checked_at) < S(r.at) && RM.of(h) === RM.of(r))   // C1.3: never across read methods
         .sort((a, b) => S(b.checked_at).localeCompare(S(a.checked_at)));
       const seq = [{ position: Number(r.current), checked_at: S(r.at) }]; const days = new Set([day(r.at)]);
       for (const h of earlier) { const d = day(h.checked_at); if (days.has(d)) continue; days.add(d); seq.push({ position: Number(h.position), checked_at: S(h.checked_at) }); if (seq.length >= 3) break; }
@@ -754,9 +787,10 @@ const RPT = (() => {
       for (const r of (x.ladders || [])) { if (!r || siteIdOf(r.domain) !== sid || RETIRED.includes(S(r.status).toLowerCase()) || !liveRung(r)) continue;
         add({ keyword: S(r.keyword), location_code: Number(r.location_code) || 0, language_code: S(r.language_code) || 'en', ladder_id: S(r.ladder_id), rung: Number(r.rung) || 0, target_url: S(r.target_url), src: 'ladder' }); }
       for (const k of kwList(srow.keywords)) add({ keyword: k, location_code: Number(srow.location_code) || 0, language_code: S(srow.language_code) || 'en', ladder_id: '', rung: 0, target_url: '', src: 'watch' });
-      // one per search per read_gap_days (RST.readDue, C3.2); a task we paid for that the queue had not returned yet (`not_ready`) blocks too
+      // one per search per read_gap_days (RST.readDue, C3.2); a task we paid for that the queue has not returned yet (`not_ready`, still carried:
+      // younger than carry_days) blocks too, so a search is never bought twice while its first task may still come back
       const ofKey = (k) => (x.readings || []).filter(r => r && S(r.site_id) === sid && RST.stateKey(sid, r.keyword, r.location_code) === k);
-      const paidLate = (k) => ofKey(k).some(r => /^not_ready/.test(S(r.failed)) && nowMs - (Date.parse(S(r.checked_at)) || 0) < CONFIG.gap_days * 864e5);
+      const paidLate = (k) => ofKey(k).some(r => /^not_ready/.test(S(r.failed)) && nowMs - (Date.parse(S(r.checked_at)) || 0) < CONFIG.carry_days * 864e5);
       const due = cand.filter(c => RST.readDue(ofKey(c.state_key), S(x.now)) && !paidLate(c.state_key));
       const st = new Map((x.states || []).filter(r => r && S(r.site_id) === sid).map(r => [S(r.key), r]));
       const best = (c) => { const ps = [...(x.readings || []).filter(r => r && S(r.site_id) === sid && !S(r.failed) && RST.stateKey(sid, r.keyword, r.location_code) === c.state_key).map(r => N(r.site_position)),
@@ -802,7 +836,7 @@ const RPT = (() => {
     const x = o || {}; const fixItems = typeof x.fixItems === 'function' ? x.fixItems : ((v) => v); const isRedirect = typeof x.isRedirect === 'function' ? x.isRedirect : (() => false);
     const res = ((task0(a).result || [])[0]) || {};
     const items = (fixItems(Array.isArray(res.items) ? res.items : []) || []).filter(it => it && it.type === 'organic').sort((p, r) => (N(p.rank_group) || 999) - (N(r.rank_group) || 999));
-    const dom = normD(q.domain); const at = isoOf(res.datetime) || S(x.now);
+    const dom = normD(q.domain); const at = S(x.at) || isoOf(res.datetime) || S(x.now);   // x.at: a carried task keeps the day it was posted (its key)
     const own = items.filter(it => ownHost(hostOf(it.url) || S(it.domain), dom)).map(it => ({ p: N(it.rank_group), u: it.url_exact === false ? '' : S(it.url), exact: it.url_exact !== false })).filter(o2 => o2.p > 0);
     const best = own[0] || null;
     const tgt = q.target_url ? own.find(o2 => o2.u && RST.sameUrl(o2.u, q.target_url)) : null;
@@ -818,11 +852,24 @@ const RPT = (() => {
     keyword: S(q.keyword), location_code: Number(q.location_code), checked_at: S(now), site_position: null, site_url: '', target_url: S(q.target_url), target_position: null,
     own_json: '[]', n: null, clean: false, top10_json: '[]', src: 'queue', failed: S(why).slice(0, 200) });
 
-  return { CONFIG, RETIRED, normD, siteIdOf, hostOf, kindOf, fallLine, pastLine, confirmedDrops, heldIndex, heldFor, holdNext, holdNextW, STATE_WORDS,
+  // ---- the carry-over: tasks a run paid for that the queue had not returned (failed `not_ready: ... task <id> ...`) ----
+  const taskIdOf = (failed) => { const m = S(failed).match(/^not_ready\b.*?\btask ([A-Za-z0-9-]+)/); return m ? m[1] : ''; };
+  // rows: seo_rank_readings rows; -> { live: [{ task_id, row }] (posted within carry_days: a free task_get), expired: [rows] (older: failed) }.
+  // Only sites whose rank protection writes (shadow / on) and only when the switch is not killed (fails closed, as every RP write).
+  const carryPlan = (rows, o) => { const x = o || {}; const nowMs = Date.parse(S(x.now)) || 0; const kill = RST.killed(x.kill); const live = [], expired = [];
+    if (kill) return { live, expired, killed: true };
+    for (const r of (rows || [])) { if (!r || r.error || !S(r.key)) continue; const id = taskIdOf(r.failed); if (!id) continue;
+      if (!RST.writes(RST.mode(x.protect, S(r.site_id)))) continue;
+      const age = nowMs - (Date.parse(S(r.checked_at)) || 0);
+      if (age > CONFIG.carry_days * 864e5) expired.push(r); else live.push({ task_id: id, row: r }); }
+    return { live, expired, killed: false }; };
+  const qOfRow = (r) => ({ site_id: S(r.site_id), domain: S(r.domain), ladder_id: S(r.ladder_id), keyword: S(r.keyword), location_code: Number(r.location_code), target_url: S(r.target_url) });
+
+  return { CONFIG, RETIRED, taskIdOf, carryPlan, qOfRow, normD, siteIdOf, hostOf, kindOf, fallLine, pastLine, confirmedDrops, heldIndex, heldFor, holdNext, holdNextW, STATE_WORDS,
     plan, reserve, sitesOf, collectRound, task0, reading, failedRow, cleanOf, clean, isoOf };
 })();
 // RP Check (5) (C3.1, copy of the KI queue rounds): what the free task_get answered this round. The ready pages are read by RP Read
-// Parse from this round's Get node; the ones still queued go round again (a minute later), up to 5 rounds; after the last round a
+// Parse from this round's Get node; the ones still queued go round again (RPT.CONFIG.round_wait_s later), up to 20 rounds; after the last round a
 // task still queued is a failed row `not_ready` (no position, never a reading).
 const all = (n) => { try { return $(n).all().map(i => (i && i.json) || {}); } catch (e) { return []; } };
 const R0 = 5;

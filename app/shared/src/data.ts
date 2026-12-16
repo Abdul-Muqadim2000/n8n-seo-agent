@@ -216,6 +216,9 @@ export interface RankPoint {
    *  whole results page changed, never a drop (rank-move.ts confirmedDropOf). Absent when it could not be told. */
   overlapPrev?: number;
   overlapPrevAt?: string;
+  /** RANK PROTECTION C1.3 (2026-12-16): how the results were read (seo_rank_history.read_method: '' before, 'pr1' after the switch);
+   *  two readings of different methods are never compared (rank-move.ts). Absent = ''. */
+  readMethod?: string;
 }
 
 /**

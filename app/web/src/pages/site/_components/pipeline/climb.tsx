@@ -1,7 +1,7 @@
 // Keyword-ladder page: "the climb" (rungs side by side, the main page last) and the panel of one page with its actions.
 import { Fragment, useMemo, useState } from 'react';
 import { ArrowDown, ArrowRight, ExternalLink as ExternalIcon, FileText, Flag, Inbox, Mountain, PenSquare, Play } from 'lucide-react';
-import { compactNumber, confirmedDropOf, DRAFT_BY_HAND, googleReadingLine, googleResultLines, googleSearchLink, NO_RERUN_NEEDED, noPositionReason, type LadderDetail, type LadderPage } from '@seo/shared';
+import { compactNumber, confirmedDropOf, readMethodChanged, DRAFT_BY_HAND, googleReadingLine, googleResultLines, googleSearchLink, NO_RERUN_NEEDED, noPositionReason, type LadderDetail, type LadderPage } from '@seo/shared';
 import { ButtonLink, Button } from '@/components/ui/button';
 import { ExternalLink, KeyValue, Meter } from '@/components/ui/misc';
 import { IconTile } from '@/components/insight';
@@ -21,6 +21,7 @@ import type { WriteNowItem } from './WriteNowDialog';
  *  confirmedDropOf), so one low reading never shows as a drop on the climb. */
 function pageChange(p: LadderPage): number | null {
   if (p.previousPosition == null || p.position == null || !(p.position > 0) || !(p.previousPosition > 0)) return null;
+  if (readMethodChanged(p.history)) return null;   // RP C1.3: read another way than the check before: not compared
   const d = p.previousPosition - p.position;
   return d < 0 && !confirmedDropOf(p.history).drop ? null : d;
 }

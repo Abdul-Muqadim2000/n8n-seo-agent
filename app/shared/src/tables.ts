@@ -39,6 +39,9 @@ export interface RankHistoryRow extends DtRow {
   snapshot_json?: string;
   /** our modelled share of the clicks page 1 offers; -1 = the check failed */
   share_of_voice?: number;
+  /** RANK PROTECTION C1.3 (2026-12-16): how the Rank Tracker read the results ('' = before 2026-12-16, 'pr1' = resolve_poisoned_results
+   *  sent explicitly); readings of different methods are never compared (rank-move.ts sameReadMethod) */
+  read_method?: string;
 }
 export interface SiteRow extends DtRow {
   site_id: string; domain: string; gsc_property: string; ga4_property_id: string; country: string; location_code: number;
