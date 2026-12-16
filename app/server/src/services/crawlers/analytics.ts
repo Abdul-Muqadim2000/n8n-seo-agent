@@ -9,7 +9,11 @@ import {
   OTHER_BOT,
   pathKey,
   pathKind,
+  siteCitations,
   verifyMethod,
+  type AiAnswerRow,
+  type CrawlerAiCitations,
+  type CrawlerAiPage,
   type BotKind,
   type CrawlerBotRow,
   type CrawlerData,
@@ -25,6 +29,7 @@ import { config } from '../../config';
 import { sqlClient } from '../../db';
 import type { SiteRow } from '../../db/schema';
 import { rows as n8nRows } from '../../n8n/client';
+import { cloudflareSetupOf, type CfSetupRow } from './cloudflare';
 import { pgIso } from './pgTime';
 import { rangeStatus } from './ranges';
 
@@ -83,8 +88,10 @@ export async function ingestsOf(siteId: string, limit = 20): Promise<LogIngestVi
 }
 
 export async function setupOf(site: SiteRow): Promise<CrawlerSetup> {
-  const [src] = await sqlClient<{ retention_days: number; push_key_prefix: string | null; push_key_created_at: Date | null; last_push_at: Date | null }[]>`
-    select retention_days, push_key_prefix, push_key_created_at, last_push_at from log_sources where site_id = ${site.id}`;
+  const [src] = await sqlClient<({ retention_days: number; push_key_prefix: string | null; push_key_created_at: Date | null; last_push_at: Date | null } & CfSetupRow)[]>`
+    select retention_days, push_key_prefix, push_key_created_at, last_push_at, cf_token, cf_zone_id, cf_zone_name, cf_plan, cf_connected_at, cf_last_pull_at,
+           cf_last_ok_at, cf_pulled_through, cf_last_rows, cf_error, cf_missing
+    from log_sources where site_id = ${site.id}`;
   const [p] = await sqlClient<{ n: string }[]>`select count(*) as n from log_ingests where site_id = ${site.id} and source = 'push' and created_at > now() - interval '1 day'`;
   return {
     retentionDays: src?.retention_days ?? CRAWLER_LIMITS.defaultRetentionDays,
@@ -99,7 +106,68 @@ export async function setupOf(site: SiteRow): Promise<CrawlerSetup> {
     header: LOG_PUSH_KEY.header,
     limits: { uploadMaxBytes: CRAWLER_LIMITS.uploadMaxBytes, pushMaxBytes: CRAWLER_LIMITS.pushMaxBytes, rollupDays: CRAWLER_LIMITS.rollupDays },
     ranges: rangeStatus(),
+    cloudflare: cloudflareSetupOf(src),
   };
+}
+
+/** C1: days of AI answers read for the citation join */
+export const CITATION_DAYS = 30;
+const CITATION_ROWS = 100;
+
+/**
+ * C1: per page, the last fetch by each AI crawler (all stored days) next to the AI answers of the last 30 days that cited it. The
+ * fetches come from crawler_page_daily (spoofed requests are never in it); the citations from the engine's stored AI answers of this
+ * domain. Pages are matched on the path key, host-agnostic (www and the bare domain are one site; another host is not ours).
+ */
+export async function aiCitationsOf(site: SiteRow, nowMs: number = Date.now()): Promise<CrawlerAiCitations> {
+  const fetchRows = await sqlClient<{ path: string; bot: string; last: Date | string }[]>`
+    select path, bot, max(day) as last from crawler_page_daily
+    where site_id = ${site.id} and bot = any(string_to_array(${AI_BOTS.join(',')}, ',')) group by path, bot
+    order by max(day) desc limit 20000`;
+  const since = new Date(nowMs - CITATION_DAYS * 86_400_000).toISOString();
+  let answers: AiAnswerRow[] = [];
+  let error: string | null = null;
+  try {
+    // the same read as the AI visibility page (rows of this domain), only the last 30 days
+    answers = await n8nRows<AiAnswerRow>('aiAnswers', { filters: [{ columnName: 'domain', condition: 'eq', value: site.domain }, { columnName: 'checked_at', condition: 'gte', value: since }], sortBy: 'checked_at:desc', max: 6000 });
+  } catch (e) {
+    error = `The AI answers could not be read (${String((e as Error).message || e).slice(0, 120)}): citations are not shown.`;
+  }
+  return joinAiCitations(site.domain, fetchRows, answers, since, error);
+}
+
+/** The pure join (the tests pin it): fetch rows per path and bot + stored answers -> one row per page, cited and fetched first. */
+export function joinAiCitations(domain: string, fetchRows: { path: string; bot: string; last: Date | string }[], answers: AiAnswerRow[], sinceIso: string, error: string | null = null): CrawlerAiCitations {
+  const pages = new Map<string, CrawlerAiPage>();
+  const pageOf = (k: string, path: string, url: string) => {
+    let p = pages.get(k);
+    if (!p) pages.set(k, (p = { path, url, fetches: [], lastAiFetch: null, citations: 0, engines: [], lastCited: null }));
+    return p;
+  };
+  for (const r of fetchRows) {
+    if (pathKind(r.path) !== 'page') continue;
+    const k = pathKey(r.path);
+    const p = pageOf(k, r.path, `https://${domain}${r.path}`);
+    const d = dayStr(r.last)!;
+    const cur = p.fetches.find((f) => f.bot === r.bot);
+    if (cur) {
+      if (d > cur.lastDay) cur.lastDay = d;
+    } else p.fetches.push({ bot: r.bot, label: botLabel(r.bot), kind: botKind(r.bot), lastDay: d });
+    if (!p.lastAiFetch || d > p.lastAiFetch) p.lastAiFetch = d;
+  }
+  const cited = siteCitations(answers, domain, sinceIso);
+  for (const [k, c] of cited) {
+    const p = pageOf(k, k, c.url);
+    p.url = c.url;
+    p.citations = c.n;
+    p.engines = [...c.engines].sort();
+    p.lastCited = c.last.slice(0, 10);
+  }
+  for (const p of pages.values()) p.fetches.sort((a, b) => b.lastDay.localeCompare(a.lastDay) || a.label.localeCompare(b.label));
+  const rows = [...pages.values()]
+    .sort((a, b) => b.citations - a.citations || String(b.lastAiFetch ?? '').localeCompare(String(a.lastAiFetch ?? '')) || a.path.localeCompare(b.path))
+    .slice(0, CITATION_ROWS);
+  return { days: CITATION_DAYS, pages: rows, answers: answers.filter((a) => String(a.checked_at ?? '') >= sinceIso).length, error };
 }
 
 /** the engine's page inventory of the site (written weekly by the Site Tracker); [] when n8n is unreachable or it has none yet */
@@ -248,7 +316,7 @@ export async function crawlerData(site: SiteRow, daysIn: unknown, opts: { withSe
         .filter(([k, r]) => num(r.g_hits) > 0 && !invKeys.has(k) && pathKind(r.path) === 'page' && (r.g_status ?? 200) < 300)
         .sort((a, b) => num(b[1].g_hits) - num(a[1].g_hits))
         .slice(0, 25)
-        .map(([, r]) => ({ path: r.path, hits: num(r.g_hits), status: r.g_status }))
+        .map(([, r]) => ({ path: r.path, hits: num(r.g_hits), status: r.g_status || null }))
     : [];
 
   // ---- waste (Googlebot, not spoofed)
@@ -339,6 +407,8 @@ export async function crawlerData(site: SiteRow, daysIn: unknown, opts: { withSe
       .map((b) => ({ bot: b.bot, label: b.label, hits: b.hits, refused: refusedBy.get(b.bot) ?? 0 }))
       .sort((a, b) => b.refused - a.refused),
     recommendations: [],
+    // C1: only once there is crawler data (before that the page offers the ways in, not the table)
+    aiCitations: dataFrom != null && opts.withSetup !== false ? await aiCitationsOf(site) : undefined,
     setup: opts.withSetup === false ? (null as unknown as CrawlerSetup) : await setupOf(site),
     ingests: opts.withSetup === false ? [] : await ingestsOf(sid),
   };

@@ -3,12 +3,13 @@
 // pages Google or AI never fetched, crawl budget spent on redirects / errors / parameter URLs, and the pages AI assistants fetched
 // because a person asked.
 import { useState } from 'react';
-import { Bot, Clock, Download, FileQuestion, Gauge, MessageSquareText, ScanSearch, ShieldAlert, Sparkles, Timer, Upload } from 'lucide-react';
+import { Bot, Cloud, Clock, Code2, Download, FileQuestion, Gauge, MessageSquareText, Quote, ScanSearch, ShieldAlert, Sparkles, Timer, Upload } from 'lucide-react';
 import {
   BOT_KIND_LABELS,
   CRAWLER_LIMITS,
   ROBOTS_ONLY_TOKENS,
   VERIFY_METHOD_LABELS,
+  type CrawlerAiPage,
   type CrawlerBotRow,
   type CrawlerData,
   type CrawlerPageGap,
@@ -31,7 +32,7 @@ import { fmtDay } from '@/lib/utils';
 import { DataGate, Panel, useSitePage } from './_components/kit';
 import { plural, ratioPct } from './_components/format';
 import { ChartTitle, DashSkeleton, HeroEyebrow } from './_components/visuals';
-import { CrawlerSetup, IngestTable, UploadLogDialog } from './_components/crawlers';
+import { ConnectCloudflareButton, CrawlerSetup, IngestTable, SnippetGuides, UploadLogDialog } from './_components/crawlers';
 
 const n = (v: number) => v.toLocaleString('en-US');
 type Days = '7' | '30' | '90';
@@ -166,6 +167,8 @@ export function Crawlers({ d, orgId, siteId, domain, admin, member, loading, onU
         <PageGaps title="Pages no AI crawler read" description={`In ${d.windowDays} days, most-clicked first`} rows={cov.neverAi} which="ai" source={cov.source} error={cov.error} />
       </div>
 
+      {d.aiCitations && <AiCitations d={d} domain={domain} />}
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Waste d={d} />
         <AiDemand d={d} />
@@ -195,8 +198,18 @@ function NoLogsYet({ d, orgId, siteId, domain, admin, member, onUpload }: { d: C
     <>
       <div className="grid gap-3 md:grid-cols-3">
         <ActionCard icon={<Upload />} title="Upload an access log" description="Apache, Nginx, IIS, CloudFront or JSON lines. Plain or gzip." action={member ? <Button size="sm" onClick={onUpload}>Upload a log</Button> : undefined} meta={<GuideButton id="crawler-logs-upload" vars={{ domain }} label="Where is my log?" />} />
-        <ActionCard icon={<ScanSearch />} title="Cloudflare Logpush" description="Every request, minutes after it happens. Cloudflare Enterprise." meta={<GuideButton id="crawler-logs-cloudflare" vars={vars} />} />
-        <ActionCard icon={<MessageSquareText />} title="Vercel, Fastly or Akamai" description="A log drain posts JSON lines with your push key." meta={<GuideButton id="crawler-logs-drain" vars={vars} />} />
+        <ActionCard
+          icon={<Cloud />}
+          title="Connect Cloudflare"
+          description="A read-only token, read once a day. No upload, no code, works on the Free plan."
+          action={admin && d.setup.cloudflare && !d.setup.cloudflare.connected ? <ConnectCloudflareButton orgId={orgId} siteId={siteId} domain={domain} label="Connect" /> : undefined}
+          meta={<GuideButton id="crawler-logs-cloudflare-token" vars={{ domain }} />}
+        />
+        <ActionCard icon={<Code2 />} title="A few lines on your server" description="A Cloudflare Worker, Next.js middleware or a WordPress file sends crawler visits as they happen." meta={<SnippetGuides vars={vars} label="" />} />
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        <ActionCard icon={<ScanSearch />} title="Cloudflare Logpush" description="Every request, minutes after it happens. On every Cloudflare plan." meta={<GuideButton id="crawler-logs-cloudflare" vars={vars} />} />
+        <ActionCard icon={<MessageSquareText />} title="Vercel, Fastly or Akamai" description="A log drain posts JSON lines with your push key. Vercel drains need a Pro team." meta={<GuideButton id="crawler-logs-drain" vars={vars} />} />
       </div>
       {d.ingests.length > 0 && (
         <Panel icon={<Clock />} title="Files and pushes read" flush>
@@ -364,6 +377,60 @@ function AiDemand({ d }: { d: CrawlerData }) {
   return (
     <Panel icon={<MessageSquareText />} title="Pages AI assistants fetched for a person" description="Each fetch is someone asking ChatGPT, Claude, Perplexity or Gemini something right now" flush>
       <DataTable rows={d.aiDemand} rowKey={(r) => r.path} columns={cols} dense pageSize={8} empty="No AI assistant fetched a page for a person in the period." />
+    </Panel>
+  );
+}
+
+const ENGINE_LABEL: Record<string, string> = { chatgpt: 'ChatGPT', perplexity: 'Perplexity', gemini: 'Gemini', claude: 'Claude', ai_overview: 'AI Overview', ai_mode: 'AI Mode', copilot: 'Copilot' };
+const engineName = (e: string) => ENGINE_LABEL[e] ?? e;
+
+/** C1: per page, when each AI crawler last fetched it, next to how often AI answers cited it in the last 30 days. */
+function AiCitations({ d, domain }: { d: CrawlerData; domain: string }) {
+  const c = d.aiCitations!;
+  const citedNotFetched = c.pages.filter((p) => p.citations > 0 && !p.lastAiFetch).length;
+  const fetchedNotCited = c.pages.filter((p) => p.citations === 0 && p.lastAiFetch).length;
+  const cols: Column<CrawlerAiPage>[] = [
+    {
+      key: 'path',
+      header: 'Page',
+      sortValue: (p) => p.path,
+      cell: (p) => (
+        <a href={p.url} target="_blank" rel="noreferrer noopener" className="break-all text-ink underline-offset-2 hover:text-accent-text hover:underline">
+          {p.path}
+        </a>
+      ),
+    },
+    {
+      key: 'fetch',
+      header: 'Last AI crawler fetch',
+      sortValue: (p) => p.lastAiFetch ?? '',
+      cell: (p) =>
+        p.fetches.length ? (
+          <span className="block text-ink-2">
+            <span className="tabular text-ink">{fmtDay(p.lastAiFetch)}</span>
+            <span className="block text-xs text-ink-3">{p.fetches.slice(0, 4).map((f) => `${f.label} ${fmtDay(f.lastDay)}`).join(' · ')}{p.fetches.length > 4 ? ` · ${p.fetches.length - 4} more` : ''}</span>
+          </span>
+        ) : (
+          <span className="text-ink-3">Not in your logs</span>
+        ),
+    },
+    { key: 'cited', header: `Cited (${c.days} days)`, align: 'right', sortValue: (p) => p.citations, cell: (p) => <span className="tabular">{p.citations ? n(p.citations) : '-'}</span> },
+    { key: 'engines', header: 'Cited by', hideOnMobile: true, cell: (p) => <span className="text-ink-2">{p.engines.map(engineName).join(', ') || '-'}</span> },
+  ];
+  const description = c.error
+    ? c.error
+    : c.answers
+      ? `${plural(c.answers, 'AI answer')} checked in the last ${c.days} days. ${citedNotFetched ? `${plural(citedNotFetched, 'cited page')} never fetched in your logs. ` : ''}${fetchedNotCited ? `${plural(fetchedNotCited, 'page')} AI crawlers read but no answer cited.` : ''}`.trim()
+      : `No AI answers were checked for ${domain} in the last ${c.days} days, so only the crawler side shows.`;
+  return (
+    <Panel
+      icon={<Quote />}
+      title="AI crawler fetches next to AI citations"
+      description={description}
+      info="Fetches come from your logs (every stored day, impostors left out). Citations come from the AI answers we check for your questions: one count per answer that cites the page. www and the bare domain count as one site."
+      flush
+    >
+      <DataTable rows={c.pages} rowKey={(p) => p.path} columns={cols} dense pageSize={10} initialSort={{ key: 'cited', dir: 'desc' }} empty="No AI crawler fetched a page and no AI answer cited one yet." />
     </Panel>
   );
 }
