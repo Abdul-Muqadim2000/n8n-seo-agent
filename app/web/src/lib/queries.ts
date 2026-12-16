@@ -1149,6 +1149,16 @@ export function useReports(orgId: string, filters: { siteId?: string; stage?: st
   return useQuery({ queryKey: qk.reports(orgId, qs), queryFn: () => api<Report[]>(`/api/orgs/${orgId}/reports${qs ? `?${qs}` : ''}`), placeholderData: keepPreviousData });
 }
 
+/** R1 (launch gaps 2026-12-16): "Make this month's summary so far" (or last month's when it is not made yet); the answer names the report */
+export function useMakeMonthlySummary(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (month?: string) =>
+      api<{ reportId: string; reused: boolean; final: boolean; month: string }>(`/api/orgs/${orgId}/sites/${siteId}/monthly-summary`, { method: 'POST', body: month ? { month } : {} }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['org', orgId, 'reports'] }),
+  });
+}
+
 export const useReport = (orgId: string, reportId: string | undefined) =>
   useQuery({ queryKey: qk.report(orgId, reportId ?? ''), queryFn: () => api<ReportDetail>(`/api/orgs/${orgId}/reports/${reportId}`), enabled: !!reportId, staleTime: Infinity, retry: noRetryOn4xx });
 

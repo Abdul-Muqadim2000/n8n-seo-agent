@@ -24,6 +24,7 @@ import {
 } from './simple';
 import { KeywordStrategyReport } from './strategy';
 import { KiReport } from './ki';
+import { MonthlySummaryReport } from './monthly';
 import { ReportDownloads, ReportFilesContext } from './visuals';
 import { SiteTrackerReport } from './tracker';
 
@@ -57,6 +58,8 @@ const RENDERERS: Record<string, (p: { report: ReportDetail }) => ReactNode> = {
   ki_research: KiReport,
   ki_competitors_started: StartedReport,
   ki_research_started: StartedReport,
+  // R1 (launch gaps 2026-12-16): the app's own monthly client summary
+  monthly_summary: MonthlySummaryReport,
 };
 
 /** The documents of a report as download cards (fix-pack files are listed in their own section). */
