@@ -1,4 +1,4 @@
-# Rank protection and recovery (2026-12-15 / 16): built, reviewed, paid-tested, NOT deployed
+# Rank protection and recovery (2026-12-15 / 16): DEPLOYED 2026-12-16 (every site off)
 
 Owner ask (2026-12-15), after the techand.ai "ms 365 erp was #1, now not in top 50" report (`docs/rank-loss-2026-12-14/README.md`):
 the best rank protection in the market. A ladder that ranked and then fell must not run again by itself; tell the client, ask before
@@ -80,3 +80,24 @@ stops readings taken in different ways from being compared (rows without a stamp
 - Found, not part of this work: Page Watch keeps no body fingerprint; the Site Tracker re-buys one live check every run.
 - Client notes for techand "ms 365 erp" (the drop was our measurement); production data defects from R5 (an empty location code,
   an unread rung, a duplicate Search Console row, a Pakistan URL mismatch).
+
+## 6. Deploy record (2026-12-16, owner: "make sure all our things move to prod now")
+
+- Before: production n8n == origin/main b44feb69 (pre-launch audit 42f8bde5 + launch gaps, deployed by the launch-gaps session; node
+  diff 0). feature/rank-protect merged origin/main (82528c3e): rank protection's migrations regenerated as `0033_rank_protect`
+  after main's 0030-0032; changelog 4.31 (rank protection) / 4.30 (confirmed drops) / 4.29 (launch gaps); the off / shadow parity
+  fingerprint regenerated from b44feb69 (the merged build matches it byte for byte).
+- Checks on 46c6dac9: harness 23468 passed / 5 failed, all five already failing on main (S24 x2, S111 R90 x3); RPT 665 / 0; tsc
+  clean; shared 2576 / 2576; server 2838 passed (mailHostGuard failed under load, 4 / 4 alone); web 722 / 722. GitHub CI: app and
+  Postgres suites pass; the engine job has the same 18 failures as main's own CI on b44feb69.
+- Backup `gs://alaventra-prod-backups/pg/2026-12-16/{app,n8n}-2026-12-16T152555Z.dump`.
+- API: VM repo detached at 46c6dac9, `up -d --build app`, health ok, 34 migrations (page_versions, rank_fall_notices,
+  rank_refreshes created). Rollback image `alaventra-app:rollback-b44feb69`.
+- Engine: `deploy_engine.py --no-build --apply`: sync_tables added `seo_rank_history.read_method`; 14 updated (5 changed in content:
+  Rank Tracker, Site Tracker, Content Cadence, Site Admin, Admin API; 9 differ only in n8n-assigned ids), 30 published. After:
+  production == build, node diff 0. The new Data Tables (seo_rank_protect, seo_rank_readings, seo_keyword_state,
+  seo_rank_decisions) are created by their Ensure nodes on first use.
+- Web: PR #91 merged (main ce29476b), Vercel live (changelog 4.31 and Look after this ladder in the served bundle).
+- Every site is OFF: today's behaviour plus the measurement fix (resolve_poisoned_results + read_method), which protects the
+  2026-12-21 weekly run. Next (owner): switch techand.ai and devaicon.com to shadow (admin panel / Site Admin `rank_protect`), watch
+  four weekly cycles, then on. Section 5 still lists the owner decisions.
