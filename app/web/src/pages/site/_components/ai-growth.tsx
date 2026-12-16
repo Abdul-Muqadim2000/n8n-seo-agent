@@ -8,7 +8,7 @@ import { CheckCircle2, ChevronDown, FileCheck2, Globe, Library, MailPlus, Megaph
 import { GuideButton } from '@/components/guide';
 import { SiteTaskRow, useSiteTasks } from '@/components/site/SiteTasks';
 import { fmtAgo, fmtDate } from '@/lib/utils';
-import type { AiEarnedPage, AiGrowth, AiPageStat, AiQuestionInputs, AiTargetStat, IndexNowCheck } from '@seo/shared';
+import type { AiCommunityThread, AiEarnedPage, AiGrowth, AiPageStat, AiQuestionInputs, AiTargetStat, IndexNowCheck } from '@seo/shared';
 import { useOrgCtx } from '@/lib/context';
 import { AiQuestionButton, resolveAiQuestion } from './ai-question';
 import { api, toastError } from '@/lib/api';
@@ -80,6 +80,7 @@ export function AiGrowthSection({ growth, inputs }: { growth: AiGrowth | null; i
       </div>
       {g.submitted.indexnow.key && <IndexNowStep keyUrl={g.submitted.indexnow.keyUrl} k={g.submitted.indexnow.key} weeklyFound={g.submitted.indexnow.verified} />}
       <EarnedPanel earned={g.earned} />
+      {g.community.length > 0 && <CommunityPanel threads={g.community} />}
       <TargetsPanel targets={g.targets} perMonth={g.pagesPerMonth} inputs={inputs ?? { targets: g.targets }} />
       <PagesPanel pages={g.pages} />
       {g.entity && (
@@ -245,6 +246,35 @@ function EarnedPanel({ earned }: { earned: AiEarnedPage[] }) {
       <div className="px-4 pb-4">
         <DataTable rows={rows} rowKey={(e) => e.url} columns={cols} dense pageSize={8} empty="No third-party pages cited without you this week." />
       </div>
+    </Panel>
+  );
+}
+
+/** B45: Reddit and Quora threads that name you, a competitor or ask for a recommendation on your topics. Read from search results pages; nothing is posted for you. */
+function CommunityPanel({ threads }: { threads: AiCommunityThread[] }) {
+  return (
+    <Panel
+      title="Join the conversation"
+      icon={<Library />}
+      description="Threads on Reddit and Quora that name you, a competitor, or ask for a recommendation on your topics. AI answers on Google and Perplexity often cite them."
+    >
+      <ul className="divide-y divide-line">
+        {threads.slice(0, 10).map((t) => (
+          <li key={t.url} className="space-y-1 py-2.5 first:pt-0 last:pb-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <a href={t.url} target="_blank" rel="noopener noreferrer" className="font-medium text-accent-text hover:underline [overflow-wrap:anywhere]">
+                {t.title || urlPath(t.url)}
+              </a>
+              {t.isNew && <Badge tone="accent">New</Badge>}
+              <Badge tone={t.namesUs ? 'good' : 'neutral'}>{t.site === 'quora' ? 'Quora' : 'Reddit'}</Badge>
+            </div>
+            <p className="text-xs text-ink-3">{t.why}</p>
+            {t.snippet && <p className="text-[13px] text-ink-2 [overflow-wrap:anywhere]">{t.snippet}</p>}
+            <p className="text-[13px] text-ink-2">{t.action}</p>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-xs text-ink-3">Answer only where you can really help: as yourself, say you work for the business, add a link only if it truly answers the question. Nothing is posted for you.</p>
     </Panel>
   );
 }

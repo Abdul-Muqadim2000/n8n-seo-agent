@@ -365,7 +365,7 @@ AI_TARGETS_COLS = [('target_id', 'string'), ('site_id', 'string'), ('domain', 's
 # seo_ai_growth: one row per site and weekly run (what was done automatically, the plan, the earned-media list, the entity check)
 AI_GROWTH_TABLE = 'seo_ai_growth'
 AI_GROWTH_COLS = [('site_id', 'string'), ('domain', 'string'), ('run_id', 'string'), ('checked_at', 'string'), ('submitted', 'number'), ('submitted_json', 'string'), ('indexnow', 'string'),
-                  ('pages_checked', 'number'), ('avg_score', 'number'), ('pages_json', 'string'), ('targets_json', 'string'), ('earned_json', 'string'), ('entity_json', 'string'),
+                  ('pages_checked', 'number'), ('avg_score', 'number'), ('pages_json', 'string'), ('targets_json', 'string'), ('earned_json', 'string'), ('community_json', 'string'), ('entity_json', 'string'),
                   ('actions_json', 'string'), ('alerts', 'string'), ('cost_usd', 'number')]
 # ---- AIR, the AI-ranking algorithm (2026-11-06, docs/ai-ranking-2026-11-05/DESIGN.md §6.9, frozen in CONTRACTS.md §2) ----
 # Five tables, written ONLY by the AI Growth workflow's AIR chain (package P4) for sites in mode shadow / on; created by its "Ensure AI Rank …"

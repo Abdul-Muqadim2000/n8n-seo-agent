@@ -954,6 +954,9 @@ G.code('Bing Growth Requests', 'Growth_Bing_Requests.js', at(26, 0)); G.iff('Any
 G.code('Bing Submit Requests', 'Growth_Bing_Submit.js', at(29, 0)); G.iff('Any Bing Submit?', '{{ !$json.skip && !$json.dry_run }}', at(30, 0))   # R94: a dry run (a test) never reaches SubmitUrlBatch
 g_http('Submit to Bing', at(31, -1), method='POST', body='={{ JSON.stringify($json.body) }}', interval=600, cred=BING)
 G.code('IndexNow Key Requests', 'Growth_IndexNow_Keys.js', at(32, 0)); G.iff('Any IndexNow Keys?', '{{ !$json.skip }}', at(33, 0)); g_http('Fetch IndexNow Key', at(34, -1), timeout=15000, text=True, headers={'User-Agent': BOT_UA})
+# B45 (launch gaps 2026-12-16, RESEARCH.md F): Reddit / Quora threads from search results pages (the stack's SearXNG, free, 3 searches a site a week, never the Reddit API)
+G.code('Community Requests', 'Growth_Community_Requests.js', at(22, 1)); G.iff('Any Community?', '{{ !$json.skip }}', at(22, 2))
+g_http('Fetch Community Threads', at(22, 3), batch=1, interval=1500, timeout=30000, headers={'User-Agent': BOT_UA, 'Accept': 'application/json'})
 G.code('IndexNow Requests', 'Growth_IndexNow_Submit.js', at(35, 0)); G.iff('Any IndexNow?', '{{ !$json.skip && !$json.dry_run }}', at(36, 0))   # R94: nor IndexNow
 g_http('Submit IndexNow', at(37, -1), method='POST', body='={{ JSON.stringify($json.body) }}', text=True, headers={'Content-Type': 'application/json; charset=utf-8'})
 G.code('Entity Requests', 'Growth_Entity_Requests.js', at(38, 0)); G.iff('Any Entity?', '{{ !$json.skip }}', at(39, 0)); g_http('Fetch Wikidata', at(40, -1), interval=1100, headers={'User-Agent': WIKI_UA, 'Accept': 'application/json'})
@@ -963,6 +966,7 @@ G.agent('AI Outreach Writer', 'ai_outreach.txt', {'type': 'object', 'properties'
 G.code('Growth Metrics', 'Growth_Metrics.js', at(46, 0))
 def exact_rows(name, comment, key, cols, pos, single=False):
     pick = "i.json." + key + " ? [i.json." + key + "] : []" if single else "i.json." + key + " || []"
+G.code('Community Threads', 'Community_Threads.js', at(41, 1))   # B45
     G.code(name, '// ' + comment + ' (exact columns)\nconst COLS = ' + json.dumps([c for c, _ in cols]) + ';\nconst rows = $(\'Growth Metrics\').all().flatMap(i => ' + pick + ').map(r => Object.fromEntries(COLS.map(c => [c, r[c] === undefined ? null : r[c]])));\nreturn rows.length ? rows.map(r => ({ json: r })) : [{ json: { skip: true } }];', pos)
 # R92 part 6 (2026-10-16, re-rating defect C-16): the upsert key is (site_id, url), so a page written under the bare host and the same
 # page under www are two rows — the 17 bare-host rows of 2026-10-10/11 stayed beside their www twins. The key is normalised here: a URL on
@@ -1001,14 +1005,15 @@ G.link('Robots Verdicts (Growth)', 'Page Requests (Growth)')
 # B9-8: each key page a second time as the AI answer fetchers (a CDN rule can turn them away while robots.txt allows them)
 G.link('Page Requests (Growth)', 'Any Pages (Growth)?'); G.link('Any Pages (Growth)?', 'Fetch Key Pages', 0); G.link('Any Pages (Growth)?', 'Earned Requests', 1); G.link('Fetch Key Pages', 'Fetcher Requests (Growth)')
 gstep('Fetcher Requests (Growth)', 'Any Fetchers (Growth)?', 'Fetch As AI Bots (Growth)', 'Earned Requests')
-gstep('Earned Requests', 'Any Earned?', 'Fetch Cited Pages', 'Bing Sites (Growth)')
+gstep('Earned Requests', 'Any Earned?', 'Fetch Cited Pages', 'Community Requests')
+gstep('Community Requests', 'Any Community?', 'Fetch Community Threads', 'Bing Sites (Growth)')   # B45
 gstep('Bing Sites (Growth)', 'Any Bing (Growth)?', 'Fetch Bing Sites (Growth)', 'Bing Growth Requests')
 gstep('Bing Growth Requests', 'Any Bing Requests (Growth)?', 'Fetch Bing Growth', 'Bing Submit Requests')
 gstep('Bing Submit Requests', 'Any Bing Submit?', 'Submit to Bing', 'IndexNow Key Requests')
 gstep('IndexNow Key Requests', 'Any IndexNow Keys?', 'Fetch IndexNow Key', 'IndexNow Requests')
 gstep('IndexNow Requests', 'Any IndexNow?', 'Submit IndexNow', 'Entity Requests')
 gstep('Entity Requests', 'Any Entity?', 'Fetch Wikidata', 'AI Readiness')
-G.chain('AI Readiness', 'Earned Media', 'AI Outreach Input')
+G.chain('AI Readiness', 'Community Threads', 'Earned Media', 'AI Outreach Input')   # B45: community threads before the earned media list
 gstep('AI Outreach Input', 'Any AI Outreach?', 'AI Outreach Writer', 'Growth Metrics')
 G.link('Growth Metrics', 'AI Page Rows')
 gstep('AI Page Rows', 'Any AI Page Rows?', 'Save AI Pages', 'AI Target Rows')
