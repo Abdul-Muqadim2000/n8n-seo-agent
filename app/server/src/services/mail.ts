@@ -1,4 +1,5 @@
-import { resolve4, resolveMx, resolveTxt } from 'node:dns/promises';
+import { lookup, resolve4, resolveMx, resolveTxt } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import { ImapFlow } from 'imapflow';
 import { simpleParser, type AddressObject } from 'mailparser';
 import nodemailer from 'nodemailer';
@@ -6,6 +7,7 @@ import { emailDomain, footerLines, isAutoReply, isBounce, mailText, realJobTitle
 import { config } from '../config';
 import type { MailboxRow } from '../db/schema';
 import { randomToken } from '../lib/crypto';
+import { isPrivateIp } from '../lib/netGuard';
 import { unseal } from '../lib/secretBox';
 
 // v4.13 Link Builder: the customer's own mailbox (SMTP to send, IMAP to read replies), connection test, DNS check, composing one e-mail of a
@@ -15,12 +17,29 @@ export interface MailboxConn { smtpHost: string; smtpPort: number; smtpSecure: b
 
 export const connOf = (m: MailboxRow): MailboxConn => ({ smtpHost: m.smtpHost, smtpPort: m.smtpPort, smtpSecure: m.smtpSecure, imapHost: m.imapHost, imapPort: m.imapPort, imapSecure: m.imapSecure, username: m.username, password: unseal(m.secret) });
 
-export function smtpTransport(c: MailboxConn) {
-  return nodemailer.createTransport({ host: c.smtpHost, port: c.smtpPort, secure: c.smtpSecure, auth: { user: c.username, pass: c.password }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 45000 });
+/**
+ * AUDIT B-4 (2026-12-12): a mailbox host is typed by the customer, and the API connected to it as given: 127.0.0.1, 169.254.169.254, 10.x
+ * or a Docker service name (postgres, n8n, gotenberg) were all accepted, the error text told the ports apart, and the mailbox password was
+ * sent to whatever answered. The host is resolved here and refused when any of its addresses is private; the connection then goes to the
+ * address that was checked (no second lookup to rebind), with the host name kept for TLS (SNI and the certificate check).
+ */
+export async function mailHostAddress(host: string): Promise<{ address: string; servername?: string }> {
+  const h = String(host ?? '').trim().replace(/^\[|\]$/g, '');
+  if (config.mailboxAllowPrivateHosts) return { address: h };
+  const addrs = isIP(h) ? [{ address: h }] : await lookup(h, { all: true }).catch(() => [] as { address: string }[]);
+  if (!addrs.length) throw Object.assign(new Error(`${h} could not be found (no DNS answer)`), { code: 'ENOTFOUND' });
+  if (addrs.some((a) => isPrivateIp(a.address))) throw Object.assign(new Error(`${h} is not a public mail server address`), { code: 'EPRIVATE' });
+  return { address: addrs[0].address, ...(isIP(h) ? {} : { servername: h }) };
 }
 
-export function imapClient(c: MailboxConn) {
-  return new ImapFlow({ host: c.imapHost, port: c.imapPort, secure: c.imapSecure, auth: { user: c.username, pass: c.password }, logger: false, socketTimeout: 60000, connectionTimeout: 20000 } as ConstructorParameters<typeof ImapFlow>[0]);
+export async function smtpTransport(c: MailboxConn) {
+  const h = await mailHostAddress(c.smtpHost);
+  return nodemailer.createTransport({ host: h.address, ...(h.servername ? { servername: h.servername } : {}), port: c.smtpPort, secure: c.smtpSecure, auth: { user: c.username, pass: c.password }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 45000 });
+}
+
+export async function imapClient(c: MailboxConn) {
+  const h = await mailHostAddress(c.imapHost);
+  return new ImapFlow({ host: h.address, ...(h.servername ? { servername: h.servername } : {}), port: c.imapPort, secure: c.imapSecure, auth: { user: c.username, pass: c.password }, logger: false, socketTimeout: 60000, connectionTimeout: 20000 } as ConstructorParameters<typeof ImapFlow>[0]);
 }
 
 /** Gmail and Google Workspace keep a copy of what SMTP sends; other servers need it appended to the Sent folder. */
@@ -93,15 +112,16 @@ export interface MailboxTest { smtp: { ok: boolean; error: string }; imap: { ok:
 /** Logs in to both servers (nothing is sent), finds the Sent folder and the inbox's position, checks the domain's DNS. */
 export async function testMailbox(c: MailboxConn, fromEmail: string): Promise<MailboxTest> {
   const smtp = { ok: false, error: '' };
-  try { await smtpTransport(c).verify(); smtp.ok = true; } catch (e) { smtp.error = short(e); }
+  try { await (await smtpTransport(c)).verify(); smtp.ok = true; } catch (e) { smtp.error = short(e); }
   const imap = { ok: false, error: '', sentFolder: '', uidNext: 0, uidValidity: '' };
-  const client = imapClient(c);
+  let client: ImapFlow | null = null;
   try {
+    client = await imapClient(c);
     await client.connect();
     imap.sentFolder = await findSentFolder(client);
     const st = await client.status('INBOX', { uidNext: true, uidValidity: true });
     imap.uidNext = Number(st.uidNext ?? 0); imap.uidValidity = String(st.uidValidity ?? ''); imap.ok = true;
-  } catch (e) { imap.error = short(e); } finally { await client.logout().catch(() => client.close()); }
+  } catch (e) { imap.error = short(e); } finally { const cl = client; if (cl) await cl.logout().catch(() => cl.close()); }
   return { smtp, imap, dns: await dnsCheck(emailDomain(fromEmail)) };
 }
 

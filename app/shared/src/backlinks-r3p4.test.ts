@@ -84,8 +84,13 @@ describe('weekly scorecard (contract 12)', () => {
   it('a tile: latest value, change over the measured weeks, null stays not measured', () => {
     const w = scorecardWeeks([row('2026-W48', { links_won: 0, named_rate: 12.5 }), row('2026-W49', { links_won: 2, named_rate: '' }), row('2026-W50', { links_won: 3, named_rate: 20 })]);
     expect(scorecardTile(w, 'linksWon')).toMatchObject({ value: 3, change: 3, measured: 3 });
-    expect(scorecardTile(w, 'namedRate')).toMatchObject({ value: 20, change: 7.5, measured: 2 });
+    // AUDIT F-6: the AI rate of two weeks may come from different panels and has no sample size here: latest value only, no change
+    expect(scorecardTile(w, 'namedRate')).toMatchObject({ value: 20, change: null, measured: 2 });
     expect(scorecardTile(w, 'realDomains')).toMatchObject({ value: null, change: null, measured: 0 });
+  });
+  it('AUDIT F-6: impressions of linked pages show no change when the page set behind them may have grown', () => {
+    const w = scorecardWeeks([row('2026-W49', { linked_pages_impressions: 200 }), row('2026-W50', { linked_pages_impressions: 5200 })]);
+    expect(scorecardTile(w, 'linkedPagesImpressions')).toMatchObject({ value: 5200, change: null, measured: 2 });
   });
 });
 

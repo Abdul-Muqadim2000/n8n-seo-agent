@@ -1,3 +1,4 @@
+import { createInFlight } from './lib/inFlight';
 import { buildApp } from './app';
 import { purgeExpiredFlows } from './auth/flows';
 import { purgeExpiredSessions } from './auth/session';
@@ -5,6 +6,7 @@ import { purgeAudit } from './services/audit';
 import { config } from './config';
 import { runMigrations, sqlClient } from './db';
 import { startProposalJobs } from './services/autoStart';
+import { startKiRefreshJobs } from './services/kiRefresh';
 import { checkEngineFailures } from './services/engineFailures';
 import { checkStuckRungs } from './services/ladderWatch';
 import { startLiveGradeJobs } from './services/liveGrade';
@@ -15,9 +17,11 @@ import { expireStaleRuns } from './services/runs';
 import { startPortalJobs } from './services/portalHosts';
 import { webhookTick } from './services/webhooks';
 import { siteTaskTick } from './services/siteTasks';
+import { monthlySummaryTick } from './services/monthlySummary';
 import { exportTick } from './services/exports';
 import { startCostSync } from './services/admin/costSync';
 import { alignExistingCompanies, startCreditGuard } from './services/billing';
+import { startFirstCycleJobs } from './services/firstCycle';
 
 async function main() {
   await runMigrations();
@@ -77,22 +81,27 @@ async function main() {
   // 10 minutes; AUTO_START_LADDERS is the platform's switch (default: on in production, off elsewhere; app/server/src/config.ts)
   const stopProposals = startProposalJobs(app.log);
   app.log.info({ autoStartLadders: config.autoStartLadders }, config.autoStartLadders ? 'keyword proposals on (every 10 minutes)' : 'keyword proposals off (AUTO_START_LADDERS)');
+  // A3 (launch gaps 2026-12-16): keyword intelligence's monthly refresh for websites switched On, every hour; KI_AUTO_REFRESH (default off)
+  const stopKiRefresh = startKiRefreshJobs(app.log);
+  app.log.info({ kiAutoRefresh: config.kiAutoRefresh }, config.kiAutoRefresh ? 'keyword intelligence monthly refresh on (checked every hour)' : 'keyword intelligence monthly refresh off (KI_AUTO_REFRESH)');
   // B-R1: the scheduled report delivery. Every five minutes it asks which companies are due a daily / weekly / monthly summary and
   // retries the deliveries that failed; companies on "as each report arrives" are served by the callback itself, not by this timer.
+  // AUDIT D-2: the ticks that send to the outside world are tracked, so shutdown can wait for them (lib/inFlight.ts)
+  const jobs = createInFlight();
   const delivery = () =>
     deliveryTick(app.log)
       .then((n) => n && app.log.info({ companies: n }, 'scheduled report summaries delivered'))
       .catch((err) => app.log.warn({ err: String(err) }, 'scheduled report delivery failed'))
       .then(() => retryTick(app.log).catch((err) => app.log.warn({ err: String(err) }, 'report delivery retry failed')));
-  const deliveryTimer = setInterval(() => void delivery(), 5 * 60 * 1000);
+  const deliveryTimer = setInterval(() => void jobs.track(delivery()), 5 * 60 * 1000);
   // G4: event webhooks, every minute the deliveries whose next attempt is due (1 / 5 / 30 / 120 / 720 minutes, then given up)
-  const webhookTimer = setInterval(() => void webhookTick(app.log).catch((err) => app.log.warn({ err: String(err) }, 'webhook retry failed')), 60 * 1000);
+  const webhookTimer = setInterval(() => void jobs.track(webhookTick(app.log).catch((err) => app.log.warn({ err: String(err) }, 'webhook retry failed'))), 60 * 1000);
   // G4: scheduled warehouse exports (S3-compatible storage, BigQuery), checked every five minutes
-  const exportTimer = setInterval(() => void exportTick(app.log).catch((err) => app.log.warn({ err: String(err) }, 'export tick failed')), 5 * 60 * 1000);
+  const exportTimer = setInterval(() => void jobs.track(exportTick(app.log).catch((err) => app.log.warn({ err: String(err) }, 'export tick failed'))), 5 * 60 * 1000);
 
   // v4.13 Link Builder: the sender (every minute), the inbox (every 3 minutes) and automatic approval (every 10 minutes); LINK_BUILDER_JOBS=false stops them
   const lbTimers = config.linkBuilderJobs
-    ? [setInterval(() => void senderTick(app.log), 60 * 1000), setInterval(() => void pollTick(app.log), 3 * 60 * 1000), setInterval(() => void autoApproveTick(app.log), 10 * 60 * 1000)]
+    ? [setInterval(() => void jobs.track(senderTick(app.log)), 60 * 1000), setInterval(() => void jobs.track(pollTick(app.log)), 3 * 60 * 1000), setInterval(() => void jobs.track(autoApproveTick(app.log)), 10 * 60 * 1000)]
     : [];
   app.log.info({ linkBuilderJobs: config.linkBuilderJobs }, config.linkBuilderJobs ? 'link-building sender and inbox jobs on' : 'link-building jobs off (LINK_BUILDER_JOBS)');
   // gap #6: the crawler-log worker, retention and the daily IP-list refresh; CRAWLER_JOBS=false stops them
@@ -100,21 +109,34 @@ async function main() {
   // G5: verified portal hosts re-checked (lapse after repeated failures); PORTAL_JOBS=false stops it
   const stopPortalJobs = startPortalJobs(app.log);
   // site tasks (app/docs/SITE_TASKS.md): every 30 minutes the steps on clients' websites whose last check is a day old; SITE_TASK_JOBS=false stops it
-  const siteTaskTimer = config.siteTaskJobs ? setInterval(() => void siteTaskTick(app.log).catch((err) => app.log.warn({ err: String(err) }, 'site task check failed')), 30 * 60 * 1000) : null;
+  const siteTaskTimer = config.siteTaskJobs ? setInterval(() => void jobs.track(siteTaskTick(app.log).catch((err) => app.log.warn({ err: String(err) }, 'site task check failed'))), 30 * 60 * 1000) : null;
+  // R1 (launch gaps 2026-12-16): last month's client summary for every verified website, from the 1st (hourly, catch-up in the first week);
+  // MONTHLY_SUMMARY_JOBS=false stops it
+  const monthlySummaryTimer = config.monthlySummaryJobs
+    ? setInterval(() => void jobs.track(monthlySummaryTick(app.log).catch((err) => app.log.warn({ err: String(err) }, 'monthly summaries failed'))), 60 * 60 * 1000)
+    : null;
   // admin panel: what every run cost (engine ledger -> cost_events) and the credits it used, every 10 minutes; ADMIN_COST_SYNC=false stops it
   const stopCostSync = config.admin.costSync ? startCostSync(app.log) : () => undefined;
   // credits (app/docs/CREDITS.md): plan credits, expiry, pausing / resuming schedules, low-balance notices
   // credits (app/docs/CREDITS.md): the companies from before credits get what a new company gets, once, before the guard's first pass
   await alignExistingCompanies(app.log, { auto: true }).catch((err) => app.log.error({ err: String(err) }, 'bringing existing companies onto credits failed'));
   const stopCreditGuard = config.admin.creditGuard ? startCreditGuard(app.log) : () => undefined;
+  // launch gaps 2026-12-16 (A1): a day after a new website's first cycle, its expected reports vs received (admin page + ops alert)
+  const stopFirstCycle = startFirstCycleJobs(app.log);
+  let stopping = false;
   const stop = async () => {
+    if (stopping) return;
+    stopping = true;
     stopCostSync();
     stopCreditGuard();
+    stopFirstCycle();
     for (const t of crawlerTimers) clearInterval(t);
     stopPortalJobs();
     if (siteTaskTimer) clearInterval(siteTaskTimer);
+    if (monthlySummaryTimer) clearInterval(monthlySummaryTimer);
     for (const t of lbTimers) clearInterval(t);
     stopProposals();
+    stopKiRefresh();
     clearInterval(deliveryTimer);
     clearInterval(webhookTimer);
     clearInterval(exportTimer);
@@ -128,6 +150,9 @@ async function main() {
     clearTimeout(auditFirst);
     clearInterval(staleTimer);
     await app.close();
+    // AUDIT D-2: a tick that already sent an e-mail / webhook records it before the pool closes (8 s, inside Docker's 10 s stop grace)
+    const left = await jobs.drain(8_000);
+    if (left) app.log.warn({ jobs: left }, 'shutting down with background jobs still running');
     await sqlClient.end({ timeout: 5 });
     process.exit(0);
   };

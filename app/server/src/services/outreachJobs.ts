@@ -1,11 +1,11 @@
 import { and, eq, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
-import { addWorkingDays, autoSendHold, consentGate, editedByPerson, hasSenderSlot, onlySenderHeld, templateTokens, digestOpen, digestProspect, emailDomain, inSendWindow, isDigestEmail, n8nSiteId, parseDigest, parseReturnDate, realJobTitle, sendGap, warmupCap, type DnsCheck, type LinkOutreachRow, type ProfileRow, type ProspectRow } from '@seo/shared';
+import { addWorkingDays, autoSendHold, consentGate, editedByPerson, hasSenderSlot, onlySenderHeld, templateTokens, digestOpen, digestProspect, emailDomain, inSendWindow, isDigestEmail, ms365AuthRefusal, ms365BlockedText, ms365RefusedText, n8nSiteId, parseDigest, parseReturnDate, realJobTitle, sendGap, warmupCap, type DnsCheck, type LinkOutreachRow, type ProfileRow, type ProspectRow } from '@seo/shared';
 import { db, schema } from '../db';
 import type { MailboxRow, OutreachSequenceRow, SiteRow } from '../db/schema';
 import { replyRead, siteRows, upsertRow } from '../n8n/client';
-import { approve, isSuppressed, linkSettingsOf, pitchedKeys, sentCounts, setProspectStatus, suppress } from './linkBuilder';
+import { approve, isSuppressed, linkSettingsOf, pitchedKeys, sentCounts, setProspectStatus, suppress, unconfirmedRecently } from './linkBuilder';
 import { compose, connOf, imapClient, mailAuthGate, mxCheck, parseIncoming, rawMessage, savesSentCopy, smtpTransport, stripQuoted, type Incoming } from './mail';
-import { inboxViaApi, isOauthMailbox, sendRawViaApi } from './mailOauth';
+import { inboxViaApi, isOauthMailbox, mailOauthEnabled, sendRawViaApi } from './mailOauth';
 import { replyReadBody } from './replyFacts';
 
 // v4.13 Link Builder jobs (index.ts runs them on timers; LINK_BUILDER_JOBS=false switches them off):
@@ -51,15 +51,24 @@ async function sendStep(mb: MailboxRow, q: OutreachSequenceRow, site: SiteRow, l
   try {
     const mid = oauth
       ? await sendRawViaApi(mb, await rawMessage(mail), mail.messageId)
-      : String((await smtpTransport(conn!).sendMail({ from: mail.from, to: mail.to, subject: mail.subject, text: mail.text, messageId: mail.messageId, ...(mail.inReplyTo ? { inReplyTo: mail.inReplyTo, references: mail.references } : {}), headers: mail.headers })).messageId || mail.messageId);
+      : String((await (await smtpTransport(conn!)).sendMail({ from: mail.from, to: mail.to, subject: mail.subject, text: mail.text, messageId: mail.messageId, ...(mail.inReplyTo ? { inReplyTo: mail.inReplyTo, references: mail.references } : {}), headers: mail.headers })).messageId || mail.messageId);
     await db.insert(schema.outreachMessages).values({ sequenceId: q.id, orgId: q.orgId, mailboxId: mb.id, direction: 'out', step: q.step, kind: 'step', subject: mail.subject, body: mail.text, messageId: mid, inReplyTo: mail.inReplyTo ?? '', fromEmail: mb.fromEmail, toEmail: q.toEmail, at: now });
     const next = q.step + 1; const more = next < q.steps.length;
-    await db.update(schema.outreachSequences).set({ status: 'active', step: next, startedAt: q.startedAt ?? now, lastSentAt: now, nextAt: more ? addWorkingDays(now, q.steps[next]!.waitDays) : addWorkingDays(now, 7), error: '', updatedAt: now }).where(eq(schema.outreachSequences.id, q.id));
+    // AUDIT C-2 (2026-12-12): a reply, a win, Stop or Pause can be recorded while this e-mail is going out (inbox poll, the person, the
+    // Link Builder). The sequence goes on only if it is still where we found it; otherwise the e-mail is recorded as sent and the new
+    // status (and its own next date) is kept, so a person who answered never gets the next follow-up.
+    const moved = await db
+      .update(schema.outreachSequences)
+      .set({ status: 'active', step: next, startedAt: q.startedAt ?? now, lastSentAt: now, nextAt: more ? addWorkingDays(now, q.steps[next]!.waitDays) : addWorkingDays(now, 7), error: '', updatedAt: now })
+      .where(and(eq(schema.outreachSequences.id, q.id), inArray(schema.outreachSequences.status, ACTIVE), eq(schema.outreachSequences.step, q.step)))
+      .returning({ id: schema.outreachSequences.id });
+    if (!moved.length)
+      await db.update(schema.outreachSequences).set({ step: next, startedAt: q.startedAt ?? now, lastSentAt: now, updatedAt: now }).where(and(eq(schema.outreachSequences.id, q.id), eq(schema.outreachSequences.step, q.step)));
     await db.update(schema.mailboxes).set({ lastSendAt: now, lastError: '', updatedAt: now }).where(eq(schema.mailboxes.id, mb.id));
     if (q.step === 0) await setProspectStatus(site.domain, q.prospectDomain, q.prospectType, 'contacted', undefined, log);
     if (!oauth && !savesSentCopy(mb.smtpHost) && mb.sentFolder) {   // a copy in the person's own Sent folder, as if they had sent it themselves (Gmail and Graph keep their own)
-      const c = imapClient(conn!);
-      try { await c.connect(); await c.append(mb.sentFolder, await rawMessage(mail), ['\\Seen']); } catch (e) { log.warn({ err: short(e), mailbox: mb.id }, 'sent copy not saved'); } finally { await c.logout().catch(() => c.close()); }
+      let c: Awaited<ReturnType<typeof imapClient>> | null = null;
+      try { c = await imapClient(conn!); await c.connect(); await c.append(mb.sentFolder, await rawMessage(mail), ['\\Seen']); } catch (e) { log.warn({ err: short(e), mailbox: mb.id }, 'sent copy not saved'); } finally { const cl = c; if (cl) await cl.logout().catch(() => cl.close()); }
     }
     log.info({ sequence: q.id, step: q.step, to: emailDomain(q.toEmail) }, 'outreach e-mail sent');
   } catch (e) {
@@ -69,7 +78,11 @@ async function sendStep(mb: MailboxRow, q: OutreachSequenceRow, site: SiteRow, l
       if (/refused the request|no stored permission|withdrew our access/i.test(err)) await db.update(schema.mailboxes).set({ status: 'error', statusReason: err, lastError: err, updatedAt: now }).where(eq(schema.mailboxes.id, mb.id));
       else await db.update(schema.outreachSequences).set({ nextAt: new Date(now.getTime() + 30 * 60_000), error: err, updatedAt: now }).where(eq(schema.outreachSequences.id, q.id));
     } else if (code === 535 || /auth|credentials|password|username and password/i.test(err)) {   // the mailbox stops; nothing else is tried until a person fixes it
-      await db.update(schema.mailboxes).set({ status: 'error', statusReason: 'The mail server refused the login: ' + err, lastError: err, updatedAt: now }).where(eq(schema.mailboxes.id, mb.id));
+      // launch gaps 2026-12-16 (A1): Microsoft 365 refusing password sign-in (535 5.7.139) is said in plain words, the raw answer kept
+      // REVIEW_APP M3: a bare 535 5.7.3 on Microsoft's server may be the password too: both causes are said
+      const ms = ms365AuthRefusal({ smtpError: err, smtpHost: mb.smtpHost });
+      const reason = ms === 'blocked' ? ms365BlockedText(mailOauthEnabled('ms_graph')) : ms === 'refused' ? ms365RefusedText(mailOauthEnabled('ms_graph'), err) : 'The mail server refused the login: ' + err;
+      await db.update(schema.mailboxes).set({ status: 'error', statusReason: reason, lastError: err, updatedAt: now }).where(eq(schema.mailboxes.id, mb.id));
     } else if (/\b5\.7\.\d/.test(err) || code === 550 && /policy|spam|blocked|reputation/i.test(err)) {
       await db.update(schema.mailboxes).set({ status: 'paused', statusReason: 'The mail server blocked a message as a policy issue: ' + err, lastError: err, updatedAt: now }).where(eq(schema.mailboxes.id, mb.id));
     } else if (code >= 500) {
@@ -249,7 +262,11 @@ export async function pollTick(log: Log): Promise<number> {
       if (isOauthMailbox(mb)) { read += await pollApiMailbox(mb, log); continue; }
       // L5: the inbox is read even before anything has been sent, the journalist digests arrive there.
       let conn; try { conn = connOf(mb); } catch { continue; }
-      const c = imapClient(conn);
+      let c: Awaited<ReturnType<typeof imapClient>>;
+      try { c = await imapClient(conn); } catch (e) {   // AUDIT B-4: a host that is not (or no longer) a public address is not connected to
+        await db.update(schema.mailboxes).set({ lastError: 'IMAP: ' + short(e), lastPollAt: new Date() }).where(eq(schema.mailboxes.id, mb.id));
+        continue;
+      }
       try {
         await c.connect();
         const lock = await c.getMailboxLock('INBOX');
@@ -295,6 +312,7 @@ export async function autoApproveTick(log: Log): Promise<number> {
         // review of round 3 (R3-1): only the allow-listed types go out by themselves (never a journalist answer, a links-to-competitors site,
         // a mention, a lost link, a data report or free tool pitch), and never a pitch a person asked for with "Make a pitch"
         if (autoSendHold(r, pitched)) continue;
+        if (unconfirmedRecently(r)) continue;   // launch-gaps review M3: its dead link could not be confirmed in the last 24 hours: not re-read every 10 minutes
         if (String(r.status) !== 'drafted' && !onlySenderHeld(String(r.fit_reason ?? ''))) continue;
         if (editedByPerson(String(r.fit_reason ?? ''))) continue;   // FX-A (review R-6): a pitch a person edited goes out when that person presses Approve, never by itself   // L2: a draft the gate held ("needs_edit") waits for a person, never for the automatic mode (the missing name alone aside: BL-A)
         const to = String(r.contact_email || ''); if (!to || consentGate(String(r.country), to).needed || (await isSuppressed(site.orgId, to))) continue;
@@ -320,9 +338,12 @@ export async function sendManual(q: OutreachSequenceRow, body: string, log: Log)
   const conn = oauth ? null : connOf(mb);
   const mid = oauth
     ? await sendRawViaApi(mb, await rawMessage(mail), mail.messageId)
-    : String((await smtpTransport(conn!).sendMail({ from: mail.from, to: mail.to, subject: mail.subject, text: mail.text, messageId: mail.messageId, ...(mail.inReplyTo ? { inReplyTo: mail.inReplyTo, references: mail.references } : {}) })).messageId || mail.messageId);
+    : String((await (await smtpTransport(conn!)).sendMail({ from: mail.from, to: mail.to, subject: mail.subject, text: mail.text, messageId: mail.messageId, ...(mail.inReplyTo ? { inReplyTo: mail.inReplyTo, references: mail.references } : {}) })).messageId || mail.messageId);
   const now = new Date();
   await db.insert(schema.outreachMessages).values({ sequenceId: q.id, orgId: q.orgId, mailboxId: mb.id, direction: 'out', step: q.step, kind: 'manual', subject: mail.subject, body: mail.text, messageId: mid, inReplyTo: mail.inReplyTo ?? '', fromEmail: mb.fromEmail, toEmail: to, at: now });
   await db.update(schema.mailboxes).set({ lastSendAt: now, updatedAt: now }).where(eq(schema.mailboxes.id, mb.id));
-  if (!oauth && !savesSentCopy(mb.smtpHost) && mb.sentFolder) { const cl = imapClient(conn!); try { await cl.connect(); await cl.append(mb.sentFolder, await rawMessage(mail), ['\\Seen']); } catch (e) { log.warn({ err: short(e) }, 'sent copy not saved'); } finally { await cl.logout().catch(() => cl.close()); } }
+  if (!oauth && !savesSentCopy(mb.smtpHost) && mb.sentFolder) {
+    let cl: Awaited<ReturnType<typeof imapClient>> | null = null;
+    try { cl = await imapClient(conn!); await cl.connect(); await cl.append(mb.sentFolder, await rawMessage(mail), ['\\Seen']); } catch (e) { log.warn({ err: short(e) }, 'sent copy not saved'); } finally { const c2 = cl; if (c2) await c2.logout().catch(() => c2.close()); }
+  }
 }

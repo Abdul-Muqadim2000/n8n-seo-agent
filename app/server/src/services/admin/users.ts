@@ -12,6 +12,7 @@ import { audit } from '../audit';
 import { deleteAccount, planAccountDeletion } from '../accountDelete';
 import { dropAssignments } from '../agency';
 import { applyNewCompanyCredits } from './credits';
+import { newCompanyDeliveryFields } from '../reportDelivery';
 
 // People, as the platform administrator manages them. Every refusal says what to do instead.
 
@@ -91,6 +92,7 @@ export async function createUser(req: FastifyRequest, body: CreateUserInput): Pr
           monthlyBudgetUsd: config.defaultBudgetUsd,
           onboardingStep: 'website',
           createdBy: user.id,
+          ...newCompanyDeliveryFields(user.email),   // launch gaps 2026-12-16 (A1): a weekly summary by e-mail to the owner
         })
         .returning();
       await tx.insert(schema.memberships).values({ orgId: o.id, userId: user.id, role: 'owner', provisionedBy: 'owner' });

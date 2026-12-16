@@ -31,6 +31,8 @@ vi.mock('../src/db', async () => {
 vi.mock('../src/services/admin/settings', () => ({ settingsRow: vi.fn(async () => ({ creditValueUsd: 0.05, markup: 3 })) }));
 vi.mock('../src/services/billing', () => ({ quoteCredits: () => 54 }));
 vi.mock('../src/services/runs', () => ({ estimateCost: vi.fn(async () => 0.94) }));
+// A3: the refresh line and the "what changed" card read their own rows (services/kiRefresh.ts); this test counts the plan's read only
+vi.mock('../src/services/kiRefresh', () => ({ kiRefreshView: vi.fn(async () => ({ auto: false, nextAt: null })), kiChangesFor: vi.fn(async () => ({ research: null, competitors: null })) }));
 
 const { kiOverview } = await import('../src/services/kiData');
 const { kiCache } = await import('../src/services/ki');

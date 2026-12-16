@@ -3,14 +3,14 @@
 import { SiteTaskCheckButton } from '@/components/site/SiteTasks';
 import { useId, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { Activity, ArrowRight, Bot, CheckCircle2, ExternalLink as ExternalIcon, Gauge, Link2, PenSquare, RotateCcw, Settings, TrendingUp, XCircle } from 'lucide-react';
-import { DISMISS_REASONS, MODES, queueOrder, recFamilyNames, scoreNote, type Priority, type RecFamilyRow, type Recommendation, type RecommendationAction, type RecommendationCategory, type RecommendationState } from '@seo/shared';
+import { Activity, ArrowRight, Bot, CheckCircle2, ExternalLink as ExternalIcon, Gauge, Link2, PenSquare, RotateCcw, Send, Settings, TrendingUp, XCircle } from 'lucide-react';
+import { DISMISS_REASONS, MODES, queueOrder, recFamilyNames, scoreNote, type Priority, type RecFamilyRow, type Recommendation, type RecommendationAction, type RecommendationCategory, type RecommendationCmsSend, type RecommendationState } from '@seo/shared';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field, Select, Textarea } from '@/components/ui/field';
 import { Dialog, DialogClose } from '@/components/ui/overlay';
 import { toastError } from '@/lib/api';
-import { useRecommendationAction } from '@/lib/queries';
+import { useCmsPublish, useRecommendationAction } from '@/lib/queries';
 import { fmtDate } from '@/lib/utils';
 import { guideForRecommendation } from '@seo/shared/guides';
 import { autopilotGuideVars } from '@/lib/guide-vars';
@@ -113,6 +113,31 @@ export function RecommendationButton({ action, size = 'sm', variant = 'secondary
   return null;
 }
 
+/**
+ * Launch gaps 2026-12-16 (A2): "Send to <CMS> as a draft" on a "Publish the page" card. The same route as the report's "Publish to your
+ * CMS" panel, always as a draft (publishing live stays on the report, behind its confirmation). The server keeps every rule: a page that
+ * failed its quality check or still has placeholders is refused with the reason, and a live page is never replaced.
+ */
+export function CmsSendButton({ send }: { send: RecommendationCmsSend }) {
+  const { org, site, can } = useSitePage();
+  const publish = useCmsPublish(org.id, send.reportId, site.id);
+  if (!can('member')) return null;
+  const go = async () => {
+    try {
+      const res = await publish.mutateAsync({ connectionId: send.connectionId, mode: 'draft' });
+      if (res.ok) toast.success(`Draft saved in ${send.connectionLabel}`, { description: [...res.record.notes].slice(-2).join(' ') || 'Publish it there when you are ready, then tell us its address.' });
+      else toast.error(res.record.error || 'Nothing was sent.');
+    } catch (e) {
+      toastError(e);
+    }
+  };
+  return (
+    <Button size="sm" variant="primary" icon={<Send className="size-4" />} loading={publish.isPending} onClick={() => void go()} title={send.draftHeld ? `Updates the draft already in ${send.connectionLabel}` : undefined}>
+      {send.draftHeld ? `Update the draft in ${send.connectionLabel}` : send.label}
+    </Button>
+  );
+}
+
 function CategoryIcon({ category, className }: { category: RecommendationCategory; className?: string }) {
   const meta = CATEGORY_META[category] ?? CATEGORY_META.setup;
   return (
@@ -160,6 +185,8 @@ export function RecommendationItem({ rec, siteId }: { rec: Recommendation; siteI
         <div className="flex flex-col items-stretch gap-1.5">
           {/* site tasks: a step on the website is checked here as on the Pipeline */}
           {open && rec.taskKey && <SiteTaskCheckButton taskKey={rec.taskKey} />}
+          {/* A2 (launch gaps 2026-12-16): a written page goes to the website's CMS as a draft, as on the Pipeline */}
+          {open && rec.cmsSend && <CmsSendButton send={rec.cmsSend} />}
           {open && rec.action && <RecommendationButton action={rec.action} />}
           {open && !rec.taskKey && rec.rule?.canCheckNow && rec.state && <RecCheckButton rec={rec} />}
           {open && guide && <GuideHelp id={guide} extra={rec.guideVars} />}

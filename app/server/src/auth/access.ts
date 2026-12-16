@@ -125,6 +125,25 @@ export async function requireRecentAuth(req: FastifyRequest): Promise<void> {
   throw new HttpError(403, 'Confirm it is you to make this change.', IDENTITY_ERRORS.reauth, undefined, { methods });
 }
 
+/**
+ * AUDIT A-3 (2026-12-12): adding, replacing or removing a second factor (and new recovery codes) of a person who already has one needs a
+ * proof of one of those factors in this session within the step-up window. A fresh sign-in that skipped the person's own factor (an
+ * identity provider the company trusts as the second step, a portal hand-off) passed `requireRecentAuth`, so whoever controlled that sign-in
+ * could replace the person's authenticator with their own and the session then met the two-step rule of every company the person is in.
+ * Only a factor proof sets `mfaAt` (the second step at sign-in, or a step-up with a factor); a person with no factor yet needs only the
+ * usual step-up. The answer is the same 403 `reauth_required`, with the factor methods, so the web app's step-up dialog handles it.
+ */
+export async function requireFactorProof(req: FastifyRequest): Promise<void> {
+  const user = requireUser(req);
+  const methods = await stepUpMethods(user);
+  if (!methods.includes('totp') && !methods.includes('webauthn')) return requireRecentAuth(req);
+  const win = MFA.stepUpMinutes * 60_000;
+  const mfa = req.session?.mfaAt?.getTime() ?? 0;
+  const re = req.session?.reauthAt?.getTime() ?? 0;
+  if (Date.now() - mfa <= win && Date.now() - re <= win) return;
+  throw new HttpError(403, 'Confirm it is you with your authenticator app, a passkey or a recovery code to change your sign-in factors.', IDENTITY_ERRORS.reauth, undefined, { methods });
+}
+
 export interface SiteAccess extends OrgAccess {
   site: SiteRow;
 }

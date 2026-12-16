@@ -71,7 +71,7 @@ async function sendViaMailbox(mb: MailboxRow, m: MailPayload): Promise<void> {
     await sendRawViaApi(mb, info.message as Buffer, messageId);
     return;
   }
-  await smtpTransport(connOf(mb)).sendMail(m);
+  await (await smtpTransport(connOf(mb))).sendMail(m);
 }
 
 /** who e-mails to this company's people come from, and under which name */

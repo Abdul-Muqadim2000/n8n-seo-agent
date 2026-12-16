@@ -188,6 +188,39 @@ const LK = (() => {
   // (live finding 2026-10-08: whois.com came back as an "unlinked mention" of techand.ai)
   const SCRAPER = /(^|[.-])(whois|who\.is|worth|siteprice|sitestats?|site-?info|hypestat|similarsites?|sitelike|sitesimilar|websiteoutlook|statshow|domaintools|robtex|builtwith|urlscan|siteindices|dnslytics|ipaddress|host\.io|domainbigdata|webstatsdomain|siteliner|rank2traffic|websiteinformer|informer|valuation|traffic-?estimate|seo-?analy[sz]er|seositecheckup|sitechecker|webrank|domainstats)/i;
   const isScraper = (d) => SCRAPER.test(String(d || '').toLowerCase().replace(/^www\./, ''));
+  // LG-FX M1 (launch gaps review 2026-12-16): LINK-DUMP pages, one named rule for every gate (CPL.junk for competitors' links, LK.junkLink for
+  // the ledger and won links, OK.badHost for the Link Builder, which knows the host only). A page anyone (or a spammer) can put a link on is
+  // no lesson, no prospect and no win, whatever its spam score. Live 2026-12-16 (DataForSEO, the exact B3 requests, complyance.io and
+  // cleartax.com / carmatec.com): social-bookmark sites (socialbookmarkssite.com spam 20, video-bookmark.com spam 25); about 15 hacked sites
+  // each carrying an injected "telegram-seo-linkk-mass-backlinking-black-seo-4-N" page (spam 0 to 25); a link seller's post
+  // ("...-our-link-building-services-..."); a spam download page on a hacked test host (certtest.bart.gov/download/...). Every spam cap missed
+  // them. The signals:
+  // - the host: a social-bookmarking / link-submission name. Bare "bookmark" is NOT enough (bookmark.com is a website builder,
+  //   bookmarkcontent.com a content agency): the word must come with a link-dump companion, or be "bookmarking" itself;
+  // - the page address: Pligg / bookmark-script story pages (/story12345/..., /story.php?title=...), per-user bookmark lists, and link-selling
+  //   or black-hat slugs (mass-backlinking, black-seo, seo-linkk, buy-backlinks, link-building-services, backlink-package ...);
+  // - the anchor or title (when the caller has them): the same link-selling words;
+  // - a test / staging copy of a site (certtest., staging., uat. ...): nobody reads it, a link there is an injection or a leak.
+  // (the code is kept short on purpose: the link kit is inlined into 17 nodes of the main workflow, which has a size guard)
+  const DUMP_LABEL = /bookmarking|social-?bookmark|(?:^|-)(?:video|free|top|best|seo|dofollow|web|links?|news|story|social)-?bookmarks?|bookmarks?-?(?:sites?|lists?|zones?|hubs?|dir|feeds?|seo|links?|spot|4[a-z]+|wiki|planet|tube|maps?|submit)(?:-|$|\d)|linkdir(?:-|$|\d|s)|link-?director|submit-?(?:urls?|links?|sites?|your-?site|articles?)|addurl|add-url|pligg/;
+  const DUMP_PATH = /^\/(?:story\d+(?:\/|$)|story\.php\?(?:title|id)=|bookmarks?\/\d|user\/[^\/?#]+\/bookmarks?\/?(?:$|\?))/i;
+  const DUMP_SLUG = /\b(?:mass ?backlink|black ?(?:hat ?)?seo|seo ?linkk|buy ?(?:cheap ?)?backlinks?|link ?building ?services?|backlinks? ?(?:service|package)s?)/i;
+  const TEST_HOST = /^(?:cert)?test\d*$|^staging|^uat\d*$|^preprod$/;
+  // d: a host or registrable domain, url: the linking page (optional), text: its anchor / title (optional) -> '' or the reason in plain words
+  const linkDump = (d, url, text) => { const h = String(d || hostOf(url)).toLowerCase().replace(/^www\./, ''), u = hostOf(url) || h, p = /:\/\//.test(url || '') ? pathOf(url) + (String(url).match(/\?[^#]*/) || [''])[0] : '';
+    if (h.split('.').slice(0, -1).some(l => DUMP_LABEL.test(l))) return 'a social-bookmarking or link-submission site (anyone can post a link there)';
+    if (u.split('.').length > 2 && u !== regDomain(u) && TEST_HOST.test(u.split('.')[0])) return 'a test copy of a website (nobody reads it)';
+    if (DUMP_PATH.test(p)) return 'a social-bookmarking story page (anyone can post a link there)';
+    return DUMP_SLUG.test((p.replace(/\?.*/, '') + ' ' + (text || '')).replace(/[-_\/.]+/g, ' ')) ? 'a page planted by a link spammer or selling links' : ''; };
+  // LG-FX (coordinator, live 2026-12-16): a JOB page in a competitor's or our link data (bossjob.my, jobspipe.dev/hiring/..., prupro.com/internships/...,
+  // remoteok.com/@user): an employer page or a listing names the company, nobody there adds a link. isJobBoard (the app's equal copy) plus job
+  // words in the host name, or a job path with a job title. Not spam: it is just not a site to pitch or learn from.
+  // a job word in the host name ("career" alone is not one: fastlanecareer.com is a blog about prices) counts with a job / employer path, or
+  // on its own when only the host is known (OK.badHost); jobber.com (field-service software) is not a job site
+  const JOB_LABEL = /jobs|^job(?!ber)|job$|hiring|recruit|remoteok|remotive/;
+  const jobPage = (u, title) => { const h = hostOf(u) || String(u || '').toLowerCase().replace(/^www\./, '').replace(/\/.*/, ''), p = /:\/\//.test(u || '') ? pathOf(u) : '';
+    return isJobBoard(u, title) || (h.split('.').slice(0, -1).some(l => JOB_LABEL.test(l)) ? !p || p === '/' || /\/(?:@|employers?\/|compan(?:y|ies)\/|hiring\/|jobs?\/|careers?\/|internships?\/)/i.test(p + '/')
+      : /\/(?:hiring|internships?)\//i.test(p) && /\b(?:intern|hiring|jobs?)\b/i.test(title || '')); };
   // G18-1 (2026-10-12, the accuracy set): a SEARCH-RESULTS page of someone else's site. Its content is whatever was typed into a search box,
   // it is noindex or canonicalised away on most sites, and Google passes nothing from it — yet robuta.com/?q=business+impact came back as
   // techand.ai's best link (SEO value 57, above OpenPeppol's members list at 35) because only whois / stats / valuation hosts counted as
@@ -350,8 +383,9 @@ const LK = (() => {
     if (isGambling(d)) return 'a gambling site';
     if (isWire(d)) return 'a press-release wire';
     if (isInfra(d)) return 'a hosting or link-shortener page';
+    const dump = linkDump(d, url, [r.anchor, r.page_title || r.title].filter(Boolean).join(' ')); if (dump) return dump;   // LG-FX M1: the one link-dump rule
     const kind = domainKind(d); if (['search', 'ai', 'mail', 'tool'].includes(kind)) return 'not a website page';
-    if (isJobBoard(url || d, r.page_title || r.title)) return 'a job listing';
+    if (jobPage(url || d, r.page_title || r.title)) return 'a job listing';   // LG-FX: + job words in the host, job paths with a job title
     const prof = profilePage(url); if (prof) return prof;
     if (isSearchPage(url)) return "a search-results page of someone else's site";
     if (r.noindex === true || r.noindex === 'true') return 'a page search engines are told not to index';
@@ -421,7 +455,7 @@ const LK = (() => {
     if (!a) return own.slice(0, Math.max(max, own.length));
     return own.length + NOTE_MARK.length + a.length <= max ? own + NOTE_MARK + a : own.length + NOTE_MARK.length + 20 <= max ? own + NOTE_MARK + a.slice(0, max - own.length - NOTE_MARK.length) : own;   // the person's text is never cut
   };
-  return { hopOf, absUrl, soldAnchor, isJobBoard, profilePage, junkLink, wonCheck, noteWith, personNote, text, ent, attr, hostOf, regDomain, isSuffix, refKey, sameSite, isInfra, isScraper, isAutoReport, isSearchPage, isWire, normUrl, cleanUrl, placementAt, anchorPlacements, linksTo, pageFacts, contextAt, challenge, emailsIn, verify, mention, domainKind, quality, values, anchorKind, SPAM_RE, isGambling, footPath, footprints };
+  return { hopOf, absUrl, soldAnchor, isJobBoard, profilePage, junkLink, linkDump, jobPage, wonCheck, noteWith, personNote, text, ent, attr, hostOf, regDomain, isSuffix, refKey, sameSite, isInfra, isScraper, isAutoReport, isSearchPage, isWire, normUrl, cleanUrl, placementAt, anchorPlacements, linksTo, pageFacts, contextAt, challenge, emailsIn, verify, mention, domainKind, quality, values, anchorKind, SPAM_RE, isGambling, footPath, footprints };
 })();
 
 const plans = $('BL Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
@@ -511,7 +545,10 @@ for (const p of plans) {
   for (const x of myImp) if (!latestAt[x.source] || String(x.imported_at) > latestAt[x.source]) latestAt[x.source] = String(x.imported_at);
   const gsc = { rows: 0, domains: new Set(), uploaded_at: Object.values(latestAt).sort().pop() || '' };
   for (const x of myImp) { if (String(x.imported_at) !== latestAt[x.source]) continue; const host = x.ref_domain || LK.hostOf(x.from_url); const e = get(host); if (!e) continue;
-    const src = String(x.source || '').startsWith('gsc') ? 'gsc' : 'import'; seen(e, src, x.last_crawled || x.imported_at); if (x.from_url) page(e, x.from_url, src); if (x.to_url && !e.to_url) e.to_url = x.to_url; e.links = Math.max(e.links, Number(x.links) || 0); gsc.rows++; if (src === 'gsc') gsc.domains.add(e.ref_domain); }
+    const src = String(x.source || '').startsWith('gsc') ? 'gsc' : 'import'; seen(e, src, x.last_crawled || x.imported_at); if (x.from_url) page(e, x.from_url, src); if (x.to_url && !e.to_url) e.to_url = x.to_url; e.links = Math.max(e.links, Number(x.links) || 0); gsc.rows++; if (src === 'gsc') gsc.domains.add(e.ref_domain);
+    // launch gaps B1 (2026-12-16): the export's link type and Ahrefs Domain rating (an index's rel stays first; our own reading of the page
+    // wins over both in Parse Backlinks), the DR only where the free DR check did not read the site
+    if (!e.rel && /^(follow|nofollow|ugc|sponsored)$/.test(String(x.rel || ''))) e.rel = String(x.rel); const idr = Number(x.dr) || 0; if (idr > 0 && idr <= 100) e.import_dr = Math.max(Number(e.import_dr) || 0, idr); }
   // ---- GA4 referrals
   const ga4 = { connected: false, error: '', sources: 0, visits: 0, key_events: 0, excluded: [] };
   for (const [r, resp] of mine(gresps, greqs)) {
@@ -567,7 +604,17 @@ for (const p of plans) {
   for (const e of entries) if (fp.has(e.ref_domain) || (e.prev && e.prev.link_type === 'spam')) e.footprint = fp.get(e.ref_domain) || 'labelled spam';
   const counts = {}; for (const e of entries) for (const s of e.sources) counts[s] = (counts[s] || 0) + 1;
   const won_domains = [...new Set(prospects.filter(x => x.site_id === p.site_id && x.status === 'won').map(x => LK.refKey(String(x.prospect_domain || ''))).filter(Boolean))];   // BL-C: watched every week
-  out.push({ json: { site_id: p.site_id, domain: p.domain, mode: p.mode, entries, won_domains, mention_pages: dedupe(mentionPages).filter(m => !linkedDomains.has(m.domain) || m.source === 'news').slice(0, 120), list_pages: dedupe(listPages).slice(0, 20),
+  // B45 (launch gaps 2026-12-16, weekly mentions): a light (weekly) run reads only the mention pages it has not seen before - not a stored
+  // prospect's page and not a page an earlier snapshot already listed as a mention - so a week's finds are new ones and the page reads stay few
+  const knownMention = new Set();
+  if (p.mode !== 'full') {
+    for (const x of prospects) if (x.site_id === p.site_id && x.source_url) knownMention.add(String(x.source_url).replace(/#.*$/, '').replace(/\/$/, ''));
+    for (const sn of all('Load Backlink Snapshots').filter(x => x && x.site_id === p.site_id).sort((a, b) => String(b.checked_at).localeCompare(String(a.checked_at))).slice(0, 6)) {
+      let cj = {}; try { cj = JSON.parse(sn.coverage_json || '{}') || {}; } catch (e) { cj = {}; }
+      for (const x of (cj.mentions_found || [])) if (x && x.url) knownMention.add(String(x.url).replace(/#.*$/, '').replace(/\/$/, '')); }
+  }
+  const isNewMention = (m) => p.mode === 'full' || !knownMention.has(String(m.url).replace(/#.*$/, '').replace(/\/$/, ''));
+  out.push({ json: { site_id: p.site_id, domain: p.domain, mode: p.mode, entries, won_domains, mention_pages: dedupe(mentionPages).filter(m => !linkedDomains.has(m.domain) || m.source === 'news').filter(isNewMention).slice(0, 120), list_pages: dedupe(listPages).slice(0, 20),
     cc_gap: ccGap.filter(g => !linkedDomains.has(g.domain)).sort((a, b) => (b.links_to.length - a.links_to.length) || (a.cc_rank - b.cc_rank)).slice(0, 60), cc_rank: Object.fromEntries([...ccRank].slice(0, 3000)),
     sources: { news, cc: { release, links: myGraph.filter(r => r.kind === 'link' && r.release === release).length, checked_at: myGraph.map(r => String(r.checked_at || '')).sort().pop() || '' }, counts, bing: { ...bing, enabled: !!p.bing }, gsc: { rows: gsc.rows, domains: gsc.domains.size, uploaded_at: gsc.uploaded_at }, ga4: { ...ga4, property: p.ga4_property_id || '', excluded: [...new Set(ga4.excluded)].slice(0, 10) }, wiki, hn } } });
 }

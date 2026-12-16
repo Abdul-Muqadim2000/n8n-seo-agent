@@ -88,7 +88,8 @@ export default function RunDetailPage() {
         <Skeleton className="h-96 w-full" />
       </div>
     );
-  if (q.isError || !run) return <ErrorState error={q.error} onRetry={() => q.refetch()} title="Could not load this run" titleAs="h1" />;
+  // AUDIT E-4: a failed refresh while the run is polled keeps the run already shown; the error screen is for a run never loaded
+  if (!run) return <ErrorState error={q.error} onRetry={() => q.refetch()} title="Could not load this run" titleAs="h1" />;
 
   const info = MODES[run.mode];
   const active = isActive(run.status);

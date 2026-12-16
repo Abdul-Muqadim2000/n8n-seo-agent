@@ -34,10 +34,21 @@ export default defineConfig(({ isSsrBuild }) => ({
         chunkSizeWarningLimit: 900,
         rollupOptions: {
           output: {
-            manualChunks: {
-              react: ['react', 'react-dom', 'react-router'],
-              charts: ['recharts'],
-              forms: ['react-hook-form', '@hookform/resolvers', 'zod'],
+            // AUDIT D-8: a function, not a list. With `charts: ['recharts']` Rollup also put the small helpers recharts shares with the
+            // rest of the app (clsx, the CommonJS interop) into the charts chunk, so every page, the public home included, loaded and
+            // preloaded 405 KB of charts. Only the charting packages themselves go to `charts` now, and the helpers they share with the UI are
+            // assigned elsewhere (Rollup would otherwise pull them into `charts` again).
+            manualChunks: (id: string) => {
+              const m = /[\\/]node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)/.exec(id);
+              if (!m) return undefined;
+              const pkg = m[1]!.replace(/\\/g, '/');
+              if (['react', 'react-dom', 'react-router', 'scheduler'].includes(pkg)) return 'react';
+              if (['recharts', 'victory-vendor', 'decimal.js-light', '@reduxjs/toolkit', 'react-redux', 'reselect', 'immer', 'redux', 'redux-thunk'].includes(pkg) || pkg.startsWith('d3-'))
+                return 'charts';
+              if (['react-hook-form', '@hookform/resolvers', 'zod'].includes(pkg)) return 'forms';
+              // Rollup pulls an unassigned dependency of a manual chunk into it: the class-name helpers the whole UI uses get their own small chunk
+              if (['clsx', 'tailwind-merge'].includes(pkg)) return 'ui';
+              return undefined;
             },
           },
         },

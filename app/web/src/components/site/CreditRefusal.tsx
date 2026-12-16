@@ -14,6 +14,7 @@ export function creditRefusalTitle(e: ApiRequestError): string {
   const reason = typeof e.data?.reason === 'string' ? e.data.reason : null;
   if (reason === 'reserve') return 'These credits are kept for autopilot';
   if (reason === 'on_demand_limit') return 'Over your on-demand limit';
+  if (reason === 'autopilot_limit') return 'Over your limit for automatic work';
   return 'Not enough credits';
 }
 

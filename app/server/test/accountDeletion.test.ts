@@ -187,6 +187,59 @@ describe('Delete my account', () => {
     expect(eng.adminCalls).toEqual([]);
   });
 
+  it('AUDIT C-12: two owners leaving at once: the second, whose plan still counted the first, is refused under the lock, and nothing is written for it', async () => {
+    const { deleteAccount } = await import('../src/services/accountDelete');
+    const a = await company('owner-a@race.test', 'Race Co');
+    const invB = await a.c.post(`/api/orgs/${a.org.id}/invitations`, { email: 'owner-b@race.test', role: 'member' });
+    const invM = await a.c.post(`/api/orgs/${a.org.id}/invitations`, { email: 'member-m@race.test', role: 'member' });
+    const b = new Client(app);
+    expect((await b.post('/api/auth/signup', { acceptTerms: true, name: 'B', email: 'owner-b@race.test', password: PW, inviteToken: invB.body.inviteUrl.split('/invite/')[1] })).status).toBe(200);
+    expect((await new Client(app).post('/api/auth/signup', { acceptTerms: true, name: 'M', email: 'member-m@race.test', password: PW, inviteToken: invM.body.inviteUrl.split('/invite/')[1] })).status).toBe(200);
+    const userB = (await userOf('owner-b@race.test'))!;
+    await db.update(schema.memberships).set({ role: 'owner' }).where(eq(schema.memberships.userId, userB.id));
+    // both read their plans while the other is still an owner: both may leave
+    expect((await a.c.get('/api/me/deletion')).body.canDelete).toBe(true);
+    expect((await b.get('/api/me/deletion')).body.canDelete).toBe(true);
+    // B goes first
+    expect((await b.del('/api/me', { confirm: 'owner-b@race.test' })).status).toBe(200);
+    // A's request, decided on the plan read before B left, reaches the delete
+    const userA = (await userOf('owner-a@race.test'))!;
+    const before = (await db.query.auditEvents.findMany({ where: eq(schema.auditEvents.orgId, a.org.id) })).length;
+    const err = await deleteAccount({} as never, userA, [], { soleCompanies: 'delete', actor: { type: 'user', userId: userA.id, label: userA.email }, by: 'self' }).then(
+      () => null,
+      (e: { statusCode?: number; code?: string; message?: string }) => e,
+    );
+    expect(err).toMatchObject({ statusCode: 409, code: 'sole_owner' });
+    expect(err?.message).toMatch(/only owner of Race Co/);
+    expect(await userOf('owner-a@race.test')).toBeTruthy();
+    expect((await db.query.auditEvents.findMany({ where: eq(schema.auditEvents.orgId, a.org.id) })).length).toBe(before);
+  });
+
+  it('AUDIT C-12 review: a refused race deletes none of the companies the person owns alone first', async () => {
+    const { deleteAccount } = await import('../src/services/accountDelete');
+    const a = await company('owner-a2@race.test', 'Race Two Co');
+    const solo = (await a.c.post('/api/orgs', { name: 'Solo Two Co' })).body as { id?: string; org?: { id: string } };
+    const soloId = solo.org?.id ?? solo.id!;
+    expect(soloId).toBeTruthy();
+    const invB = await a.c.post(`/api/orgs/${a.org.id}/invitations`, { email: 'owner-b2@race.test', role: 'member' });
+    const invM = await a.c.post(`/api/orgs/${a.org.id}/invitations`, { email: 'member-m2@race.test', role: 'member' });
+    const b = new Client(app);
+    expect((await b.post('/api/auth/signup', { acceptTerms: true, name: 'B', email: 'owner-b2@race.test', password: PW, inviteToken: invB.body.inviteUrl.split('/invite/')[1] })).status).toBe(200);
+    expect((await new Client(app).post('/api/auth/signup', { acceptTerms: true, name: 'M', email: 'member-m2@race.test', password: PW, inviteToken: invM.body.inviteUrl.split('/invite/')[1] })).status).toBe(200);
+    const userB = (await userOf('owner-b2@race.test'))!;
+    await db.update(schema.memberships).set({ role: 'owner' }).where(eq(schema.memberships.userId, userB.id));
+    expect((await b.del('/api/me', { confirm: 'owner-b2@race.test' })).status).toBe(200);
+    const userA = (await userOf('owner-a2@race.test'))!;
+    const soloRow = (await db.query.organizations.findFirst({ where: eq(schema.organizations.id, soloId) }))!;
+    const err = await deleteAccount({ log: { info() {}, warn() {}, error() {} } } as never, userA, [soloRow], { soleCompanies: 'delete', actor: { type: 'user', userId: userA.id, label: userA.email }, by: 'self' }).then(
+      () => null,
+      (e: { statusCode?: number; code?: string }) => e,
+    );
+    expect(err).toMatchObject({ statusCode: 409, code: 'sole_owner' });
+    expect(await userOf('owner-a2@race.test')).toBeTruthy();
+    expect(await db.query.organizations.findFirst({ where: eq(schema.organizations.id, soloId) })).toBeTruthy();
+  });
+
   it('needs a recent proof of presence (step-up), then goes through', async () => {
     const { c } = await company('stale@acme.test', 'Stale Co');
     await makeStale('stale@acme.test');

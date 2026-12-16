@@ -320,7 +320,7 @@ export interface CreditRefusal {
   creditsNeeded: number;
   creditsAvailable: number;
   /** which rule refused it */
-  reason: 'balance' | 'reserve' | 'on_demand_limit';
+  reason: 'balance' | 'reserve' | 'on_demand_limit' | 'autopilot_limit';
 }
 
 // ---------- CR17-I (client report 2026-11-17, F7 + M2): one usage figure, a forecast from the ledger, two runways, cost per outcome ----------

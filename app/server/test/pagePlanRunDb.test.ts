@@ -16,7 +16,7 @@ const st = vi.hoisted(() => {
   process.env.LOG_LEVEL = 'silent';
   process.env.N8N_BASE_URL = 'http://127.0.0.1:9';
   process.env.SEO_API_KEY = 'test-only';
-  return { starts: [] as Record<string, unknown>[], laddersDown: false, broken: false, ladders: [] as unknown[], logs: [] as unknown[], pages: [] as unknown[] };
+  return { starts: [] as Record<string, unknown>[], logDown: false, laddersDown: false, broken: false, ladders: [] as unknown[], logs: [] as unknown[], pages: [] as unknown[] };
 });
 vi.mock('../src/db', async () => (await import('./helpers/pg')).pgDbModule());
 vi.mock('../src/n8n/client', async (orig) => {
@@ -26,11 +26,13 @@ vi.mock('../src/n8n/client', async (orig) => {
     ...real,
     startRun: vi.fn(async (b: Record<string, unknown>) => (st.starts.push(b), { ok: true, status: 202, requestId: `pp-${++n}`, etaMinutes: 15, error: null, duplicate: false, firstSeenAt: null })),
     rows: vi.fn(async (table: string) => (table === 'pages' ? st.pages : [])),
-    siteRows: vi.fn(async (table: string) => {
+    siteRows: vi.fn(async (table: string, _domain?: string, opts?: { fresh?: boolean }) => {
       if (table === 'ladders') {
         if (st.laddersDown) throw new Error('n8n down');
         return st.ladders;
       }
+      // AUDIT C-10: only the bookkeeping read after a start asks for a fresh copy
+      if (table === 'contentLog' && st.logDown && opts?.fresh) throw new Error('n8n down');
       if (table === 'contentLog') return st.logs;
       return [];
     }),
@@ -57,6 +59,7 @@ const { buildApp } = await import('../src/app');
 const { db, schema } = await import('../src/db');
 const { signUp } = await import('./helpers/client');
 const runs = await import('../src/services/runs');
+const engine = await import('../src/n8n/client');
 const fx = await import('../../shared/src/__fixtures__/cr23-techand-crm');
 const { addCreditEntry } = await import('../src/services/admin/credits');
 vi.setConfig({ testTimeout: 60_000 });
@@ -104,6 +107,7 @@ afterAll(async () => {
 beforeEach(() => {
   st.starts.length = 0;
   st.laddersDown = false;
+  st.logDown = false;
   st.broken = false;
   st.ladders = fx.ladders1116();
   st.logs = fx.logs1116();
@@ -115,9 +119,16 @@ describe('createRunWithMeta carries the page plan (run 14918 replayed)', () => {
     // CR26 final round (REVIEW_VERIFY N6): the settle rule now reads the consolidation on every path, as the Rank Tracker does: the guide merged
     // into this page (published 2026-11-12) is a change of it, so until 2026-12-10 the start also asks the settle acknowledgement; this case is
     // about the page plan, so every warning is answered
-    const others = await warningIds(input(WRITE_NOW), [PROFILE_ACK]);
-    st.starts.length = 0;   // a start with nothing left to acknowledge (after the settle date) already ran: count this case's own start only
-    const { run } = await runs.createRunWithMeta(await access(), input(WRITE_NOW), { acknowledge: [PROFILE_ACK, ...others] });
+    // AUDIT 2026-12-12: after the settle date nothing is left to acknowledge, so the first start already runs. Probing first and then
+    // starting again made the second start a duplicate of the first (409 from 2026-12-11 on); start once, answer the warnings only if asked.
+    const first = await runs.createRunWithMeta(await access(), input(WRITE_NOW), { acknowledge: [PROFILE_ACK] }).then(
+      (r) => ({ r, e: null }),
+      (e: { statusCode?: number; extra?: { warnings?: { id: string }[] } }) => ({ r: null, e }),
+    );
+    if (first.e && first.e.statusCode !== 409) throw first.e;
+    const others = first.e ? (first.e.extra?.warnings ?? []).map((w) => w.id) : [];
+    if (first.e) st.starts.length = 0;
+    const { run } = first.r ?? (await runs.createRunWithMeta(await access(), input(WRITE_NOW), { acknowledge: [PROFILE_ACK, ...others] }));
     expect(st.starts).toHaveLength(1);
     expect(st.starts[0].existing_page_url).toBe(`${T}/dynamics-365-crm-uae`);
     expect(st.starts[0].ladder_target_url).toBe(`${T}/dynamics-365-crm-uae`);
@@ -157,5 +168,26 @@ describe('createRunWithMeta carries the page plan (run 14918 replayed)', () => {
     expect((run.input as Record<string, unknown>).acknowledged).toEqual(expect.arrayContaining([ack]));
     const audits = (await db.select().from(schema.auditEvents).where(eq(schema.auditEvents.orgId, orgId))).filter((a) => a.action === 'warning.overridden' && (a.details as { ids?: string[] }).ids?.includes(ack));
     expect(audits).toHaveLength(1);
+  });
+
+  // AUDIT C-10: an unreadable content log was taken as "no row yet" and a second row for the same keyword was inserted
+  it('a content log that cannot be read after the start: the run starts, no content-log row is written, the failure is logged', async () => {
+    st.logDown = true;
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.mocked(engine.insertRows).mockClear();
+    vi.mocked(engine.updateRows).mockClear();
+    const page = input({ keyword: 'audit c10 page', existingPageUrl: '' });
+    // start once; answer the other warnings only if asked (a probe that passes would itself start the run)
+    const first = await runs.createRunWithMeta(await access(), page, { acknowledge: [PROFILE_ACK] }).then(
+      () => null,
+      (e: { statusCode?: number; extra?: { warnings?: { id: string }[] } }) => e,
+    );
+    if (first && first.statusCode !== 409) throw first;
+    if (first) await runs.createRunWithMeta(await access(), page, { acknowledge: [PROFILE_ACK, ...(first.extra?.warnings ?? []).map((w) => w.id)] });
+    expect(st.starts).toHaveLength(1);
+    const wrote = [...vi.mocked(engine.insertRows).mock.calls, ...vi.mocked(engine.updateRows).mock.calls].filter((c) => c[0] === 'contentLog');
+    expect(wrote).toHaveLength(0);
+    expect(err.mock.calls.map((c) => String(c[0])).some((m) => m.includes('content log not read'))).toBe(true);
+    err.mockRestore();
   });
 });

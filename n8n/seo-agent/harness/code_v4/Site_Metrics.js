@@ -1933,9 +1933,16 @@ const ST = (() => {
     const imps = change(num(x.impressions), num(x.prev_impressions), { min_events: minEvents * 10, min_pct: minPct });
     const yc = yoy == null ? null : change(cur, yoy, { min_events: minEvents, min_pct: minPct });
     const lost = Math.max(0, prev - cur);
-    const kind = ch.direction === 'down' ? ((imps.direction === 'down' && imps.significant) ? 'visibility' : 'clickthrough') : null;
+    // AUDIT F-5 (2026-12-12): the kind is read from what the impressions DID. Before, an impressions fall under the 400-impression volume
+    // bar could not be "significant", so 200 -> 120 (z -4.5, range excluding 0) was printed "Impressions held" and the advice was the
+    // title. Now: a fall outside 95% noise and at least min_pct is lost visibility (the volume bar is for claiming a page fell at all,
+    // which the CLICKS test already did); flat, up or within min_pct is held; a large fall inside the noise is said to be unclear.
+    const impZ = Math.abs(imps.z) >= 1.96;
+    const impHeld = imps.direction !== 'down' || imps.pct == null || Math.abs(imps.pct) < minPct;
+    const kind = ch.direction !== 'down' ? null : impHeld ? 'clickthrough' : impZ ? 'visibility' : 'unclear';
     const kindNote = kind === 'visibility' ? ' Impressions fell with the clicks (' + imps.text + '), so the page is being shown less often: this is lost visibility, not a snippet problem.'
-      : kind === 'clickthrough' ? ' Impressions held (' + imps.text + '), so the page is still being shown and fewer people click it: look at the title and the description before rewriting the page.' : '';
+      : kind === 'clickthrough' ? ' Impressions held (' + imps.text + '), so the page is still being shown and fewer people click it: look at the title and the description before rewriting the page.'
+      : kind === 'unclear' ? ' Impressions also fell (' + imps.text + '), but by less than sampling noise can rule out, so it cannot yet be told whether the page is shown less or clicked less.' : '';
     const base = (state, note) => ({ state, lost, pct: ch.pct, kind: (state === 'decaying' || state === 'watch') ? kind : null,
       clicks: cur, prev_clicks: prev, yoy_clicks: yoy, change: ch, yoy_change: yc, impressions: imps,
       basis: 'Search Console clicks for this page, ' + per + ' (' + prev + ' → ' + cur + ')'
@@ -1944,6 +1951,12 @@ const ST = (() => {
     if (!ch.measurable) return base('too_small', ' Not enough clicks to test: ' + (cur + prev) + ' over both periods together, against the ' + minEvents + ' this test needs. No fall is claimed.');
     if (ch.direction !== 'down') return base('steady', ' No fall to explain (' + ch.text + ').');
     if (ch.real) {
+      // AUDIT F-1 (2026-12-12): a page with NO clicks in the same weeks a year earlier (direction 'new': most pages we wrote this year)
+      // has no seasonal pattern to compare with, so its fall is a fall. Before, 'new' passed `!== 'down'` and every real fall of a
+      // young page was called seasonal, which also kept the Content Cadence from ever refreshing it.
+      if (yc && yc.direction === 'new')
+        return base('decaying', kindNote + tested(ch, { source: 'Search Console', period: per })
+          + ' The page had no clicks in ' + yper + ', so there is no seasonal pattern to compare this fall with.');
       if (yc && yc.measurable && yc.direction !== 'down')
         return base('seasonal', ' But against ' + yper + ' the page is ' + yc.text + ', so these weeks are simply quieter than the ones before them every year. Not decay.'
           + tested(yc, { source: 'Search Console', period: 'the last 28 days against ' + yper }));

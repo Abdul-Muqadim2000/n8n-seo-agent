@@ -3,7 +3,7 @@
 import { isRouteErrorResponse, Navigate, useRouteError, type LoaderFunctionArgs, type RouteObject } from 'react-router';
 import { pageTitle } from '@/components/layout/Brand';
 import { useDocumentTitle } from '@/components/layout/useDocumentTitle';
-import { RouteError } from '@/components/layout/RouteError';
+import { PageError, RouteError } from '@/components/layout/RouteError';
 import { PageLoader } from '@/components/ui/feedback';
 import { AuthLayout, PublicOnly, RequireAuth } from '@/components/layout/AuthGate';
 import { RootRoute } from '@/marketing/RootRoute';
@@ -137,9 +137,13 @@ export const routes: RouteObject[] = [
             path: '/o/:orgId',
             element: <OrgLayout />,
             children: [
+              // AUDIT E-6: a page that fails to render is replaced inside the shell (PageError), never the whole app
+              {
+                errorElement: <PageError />,
+                children: [
               { index: true, element: <OrgIndex /> },
               { path: 'sites/new', lazy: page(() => import('@/pages/settings/AddSitePage')) },
-              { path: 'sites/:siteId', element: <SiteLayout />, children: siteDataPages },
+              { path: 'sites/:siteId', element: <SiteLayout />, children: [{ errorElement: <PageError />, children: siteDataPages }] },
               { path: 'tools', lazy: page(() => import('@/pages/tools/ToolsPage')) },
               { path: 'tools/:mode', lazy: page(() => import('@/pages/tools/ToolFormPage')) },
               { path: 'runs', lazy: page(() => import('@/pages/runs/RunsPage')) },
@@ -150,6 +154,8 @@ export const routes: RouteObject[] = [
               { path: 'approvals', lazy: page(() => import('@/pages/portal/ApprovalsPage')) },
               { path: 'settings', element: <Navigate to="company" replace /> },
               { path: 'settings/:tab', lazy: page(() => import('@/pages/settings/OrgSettingsPage')) },
+                ],
+              },
             ],
           },
         ],

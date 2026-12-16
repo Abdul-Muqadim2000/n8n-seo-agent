@@ -3,6 +3,7 @@ import type { IncomingHttpHeaders } from 'node:http';
 import { request } from 'node:https';
 import { isIP } from 'node:net';
 import { cleanDomain, plural, publicUrlHost, VERIFICATION_META_NAME, VERIFICATION_TXT_PREFIX, type VerificationMethod } from '@seo/shared';
+import { metaContent } from '../lib/htmlScan';
 import { publicLookup } from '../lib/netGuard';
 
 // Proof that a company owns a domain before it sees the domain's data: a DNS TXT record or a meta tag on the homepage (this
@@ -122,8 +123,6 @@ export async function verifyDns(domain: string, token: string): Promise<VerifyOu
 
 export async function verifyMeta(domain: string, token: string, fetchPage: typeof fetchPublicText = fetchPublicText): Promise<VerifyOutcome> {
   const d = cleanDomain(domain);
-  const re1 = new RegExp(`<meta[^>]+name=["']${VERIFICATION_META_NAME}["'][^>]*content=["']([^"']+)["']`, 'i');
-  const re2 = new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]*name=["']${VERIFICATION_META_NAME}["']`, 'i');
   // what happened on each URL tried: the message says which case it was (R108)
   let opened = false; // a page on the domain itself answered, with no tag in it
   let redirectedTo = '';
@@ -141,9 +140,10 @@ export async function verifyMeta(domain: string, token: string, fetchPage: typeo
         redirectedTo ||= finalHost;
         continue;
       }
-      const m = page.text.match(re1) ?? page.text.match(re2);
-      if (m && m[1].trim() === token) return { verified: true, message: `Meta tag found on ${page.finalUrl}` };
-      if (m) return { verified: false, message: `A ${VERIFICATION_META_NAME} tag is on ${page.finalUrl}, but with a different code.` };
+      // AUDIT B-1: the tag is read with a linear scan (lib/htmlScan.ts), never a backtracking regex over the customer's page
+      const found = metaContent(page.text, VERIFICATION_META_NAME);
+      if (found != null && found.trim() === token) return { verified: true, message: `Meta tag found on ${page.finalUrl}` };
+      if (found != null) return { verified: false, message: `A ${VERIFICATION_META_NAME} tag is on ${page.finalUrl}, but with a different code.` };
       opened = true;
     } catch (err) {
       // the error code only (messages can carry addresses)

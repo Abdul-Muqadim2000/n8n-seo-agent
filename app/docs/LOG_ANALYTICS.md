@@ -42,7 +42,9 @@ header (like the n8n callback route; a cross-site form cannot set the header). B
 for an accepted or already-received batch (a sender retrying after a timeout must stop retrying), 401 for any refusal, 413 above the
 limit.
 
-- **Cloudflare Logpush** (HTTP destination, Enterprise plan, https://developers.cloudflare.com/logs/logpush/logpush-job/enable-destinations/http/):
+- **Cloudflare Logpush** (HTTP destination, https://developers.cloudflare.com/logs/logpush/logpush-job/enable-destinations/http/; on every
+  plan since 2026-10, Free included, 25 GB a month included then $0.10 per GB to an outside destination,
+  https://developers.cloudflare.com/logs/logpush/ and https://developers.cloudflare.com/logs/logpush/pricing/, read 2026-12-16):
   `destination_conf = <endpoint>?header_X-Alaventra-Log-Key=<key>` — Cloudflare turns every `header_*` URL parameter into a request
   header. Dataset `http_requests`; fields `ClientIP, ClientRequestHost, ClientRequestMethod, ClientRequestURI, ClientRequestUserAgent,
   EdgeStartTimestamp, EdgeResponseStatus, EdgeResponseBytes, OriginResponseDurationMs, RayID`; timestamps RFC3339 (Unix and UnixNano
@@ -149,10 +151,77 @@ Recommendations (most urgent first) link to Technical health (audit: redirects, 
 
 API: `app/API.md` → "Crawlers". Read API: `GET /api/v1/websites/:websiteId/crawlers?days=` and the MCP tool `get_crawler_activity`.
 
+## 6b. Without a log upload (C1, launch gaps 2026-12-16)
+
+**Cloudflare pull** (`services/crawlers/cloudflare.ts`, migration `0030_c1_cloudflare_crawlers`: `log_sources.cf_*`). An admin pastes a
+Cloudflare API token with **Zone > Analytics > Read** and **Zone > Zone > Read** on the site's zone
+(https://developers.cloudflare.com/fundamentals/api/reference/permissions/). `POST …/crawlers/cloudflare` lists the zones the token sees
+(`GET /zones?name=` for the domain and each parent, so a token that sees hundreds of zones still finds it; C1-4), keeps the zone named like the domain or a parent of it, reads the dataset's limits from the GraphQL Settings node and only
+then stores the token, sealed with `MAILBOX_KEY` (`lib/secretBox.ts`, like mailbox passwords and CMS secrets). The first pull reads 7
+days back; then the server pulls every connected, verified site once a day (an hourly sweep, claimed in the database). Each pull reads
+`httpRequestsAdaptiveGroups` from where the last one stopped to the last whole hour at least 15 minutes old, grouped by `datetimeHour`,
+`userAgent`, `clientRequestPath`, `clientRequestHTTPHost`, filtered on `requestSource: "eyeball"` and a broad `userAgent_like` list, and
+writes one JSON line per request (spread over its hour, with a request id built from the group, so an hour pulled twice counts once) to a
+spool file that goes through the ordinary queue, parser, verification and rollups (`source = 'cloudflare'`).
+
+Cloudflare facts relied on (read 2026-12-16):
+- `httpRequestsAdaptiveGroups` is available on Free, Pro, Business and Enterprise zones and keeps at least 31 days on every plan; query
+  windows differ per plan and are read from the Settings node (`enabled`, `availableFields`, `maxDuration`, `notOlderThan`,
+  `maxPageSize`, `maxNumberOfFields`). https://developers.cloudflare.com/analytics/graphql-api/limits/ ,
+  https://developers.cloudflare.com/analytics/graphql-api/features/discovery/settings/
+- Filters on all plans: `requestSource`, `userAgent_like`, `edgeResponseStatus_geq/_lt`, `clientRequestPath_like`; the referrer filter
+  is paid plans only; `botDetectionIds` needs Bot Management. Documented dimensions: `datetimeHour`, `userAgent`, `clientRequestPath`,
+  `clientRequestHTTPHost`, metric `count`, `sum { edgeResponseBytes }`. https://developers.cloudflare.com/ai-crawl-control/reference/graphql-api/
+- Adaptive datasets return estimates on busy hours (sampling). https://developers.cloudflare.com/analytics/graphql-api/sampling/
+- 300 GraphQL queries per 5 minutes per user. https://developers.cloudflare.com/analytics/graphql-api/limits/#user-limits
+- Not documented for this dataset, so only asked for when the zone's `availableFields` lists them: `edgeResponseStatus` (as a dimension),
+  `clientIP`, `verifiedBotCategory` (a documented Logpush field, https://developers.cloudflare.com/logs/logpush/logpush-job/datasets/zone/http_requests/)
+  and `clientRequestHTTPMethodName`. When the list is empty only the documented dimensions are asked; a field the query refuses drops the
+  optional ones once. What the zone does not give is stored in `cf_missing` and shown in plain words ("status codes", "the visitor's
+  address"): without an address and without Cloudflare's verified-bot label every pulled crawler is **unchecked**, never verified on the
+  user agent alone.
+- A chunk that fills a whole page is split in two down to one hour; a one-hour chunk that is still full is noted ("the smallest groups of
+  those hours are left out"). At most 1,000,000 requests a pull.
+
+Review fixes of 2026-12-16 (`docs/launch-gaps-2026-12-16/REVIEW_C1_B45.md`):
+- **C1-1, one source per hour (never counted twice).** A pull leaves out every hour that already holds crawler rows from another source
+  (a push from Logpush / the Worker / a snippet, or an upload); a push or upload that arrives for an hour a pull already filled drops its
+  crawler lines of that hour as duplicates (`ingest.ts` `cloudflareHourCheck`). Chosen over refusing the connection: nothing is counted
+  twice and nothing is lost when one source stops. When a push arrived in the last 7 days the panel says so (`setup.cloudflare.overlap`)
+  and connecting returns a plain `warning`.
+- **C1-5, a refused token.** An authentication error (HTTP 401 / 403, or a GraphQL "authentication" / invalid-token error) is `auth`, not
+  a missing permission. `log_sources.cf_auth_failures` counts them in a row; at 2 the daily sweep skips the site, the setup says
+  `broken: true` with one plain "Replace the token" message, and one log line is written. Connecting again resets the count.
+- **C1-6, pacing.** "Pull now" answers 202 at once and runs in the background (`setup.cloudflare.pulling`; the page polls). Every GraphQL
+  query takes a slot of its token's window (240 per 5 minutes, below Cloudflare's 300), a "slow down" answer is retried after 20 s and
+  60 s, a pull spends at most 120 queries and a longer backfill carries on at the next hourly sweep; the sweep pulls 2 sites at a time.
+
+**Server-side snippets** (`shared/src/crawler-snippets.ts`, guides `crawler-logs-worker`, `crawler-logs-nextjs`, `crawler-logs-wordpress`):
+a Cloudflare Worker (`ctx.waitUntil`, `CF-Connecting-IP`, `request.cf.verifiedBotCategory`; Workers Free = 100,000 requests a day, the
+route must be **fail open**, https://developers.cloudflare.com/workers/platform/limits/#daily-requests), Next.js middleware
+(`event.waitUntil`; it runs before the page answers, so it sends `status_unknown: true` and those requests are stored with status 0:
+counted, never as a success, redirect or error) and a WordPress must-use plugin (`shutdown`, `fastcgi_finish_request`,
+`wp_remote_post` with `blocking => false`; `REMOTE_ADDR` is the address sent, `CF-Connecting-IP` goes in its own `cf_connecting_ip` field
+and is believed only when `REMOTE_ADDR` is in Cloudflare's published ranges (`parse.ts` `edgeClientAddress`), `X-Forwarded-For` only
+behind a Cloudflare or private address, rightmost non-proxy entry). The Next.js middleware sends an address only on Vercel
+(`x-vercel-forwarded-for` / `x-real-ip`, set by the platform); on any other host it sends none and the rows show as unchecked (C1-2). Each sends only user agents matching `KNOWN_BOT_UA_SOURCE`, one JSON line to the push endpoint with the site's key.
+Server side on purpose: AI crawlers do not run JavaScript (https://vercel.com/blog/the-rise-of-the-ai-crawler).
+
+**Cloudflare's own verified-bot label**: a line carrying `VerifiedBotCategory` (Logpush), `verifiedBotCategory` (the pull) or the Worker's
+`request.cf.verifiedBotCategory` marks the request verified unless our own address check proved it spoofed (`LogRecord.edgeVerified`). A
+visitor cannot set it: only Cloudflare's edge writes it.
+
+**AI fetches next to AI citations** (`CrawlerData.aiCitations`, `aiCitationsOf` / `joinAiCitations` in `analytics.ts`, `siteCitations` in
+`shared/src/crawlers.ts`): per page the last day each AI crawler fetched it (all stored days of `crawler_page_daily`) and the AI answers of
+the last 30 days that cited it (the engine's `seo_ai_answers` of this domain: `cited` when it is a URL, `our_urls`, and the site's own
+entries of `cited_urls`; one count per answer). Pages are matched on `pathKey`, www and the bare domain as one site, other hosts ignored.
+Cited first, then the most recently fetched; 100 rows.
+
 ## 7. Settings (`app/.env`)
 `CRAWLER_JOBS` (default true), `LOG_SPOOL_DIR` (default `<tmp>/alaventra-logs`; must be local disk of the server that receives the
 upload — the worker claims only jobs of its own host), `BOT_RANGES_REFRESH` (default true; outbound HTTPS to the vendors above).
-No secret is added: push keys are stored as hashes.
+No secret is added: push keys are stored as hashes; Cloudflare tokens are sealed with the existing `MAILBOX_KEY` (connecting is refused
+while it is unset).
 
 ## 8. Deliberately not built
 - **Pulling logs** (S3 / GCS buckets, Cloudflare Logpull, Akamai / Fastly pull APIs): every one needs the customer's cloud credentials

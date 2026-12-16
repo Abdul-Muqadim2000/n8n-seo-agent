@@ -17,24 +17,40 @@ export interface StartRunResult {
   firstSeenAt: string | null;
 }
 
+/** AUDIT C-1: a run start that gets no answer is asked once more (the engine's front door answers a repeat with the first run's id) */
+export const START_ATTEMPTS = 2;
+/** how long one run-start call may take (two of them stay under the web host's 120 s request limit) */
+export const START_TIMEOUT_MS = 30000;
+
 export async function startRun(body: Record<string, unknown>, orgId: string): Promise<StartRunResult> {
   if (!config.n8n.webhookKey)
     return { ok: false, status: 0, requestId: null, etaMinutes: null, error: 'The SEO engine is not configured (SEO_API_KEY missing)', duplicate: false, firstSeenAt: null };
-  let res: Response;
-  try {
-    res = await fetch(config.n8n.baseUrl + config.n8n.runPath, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': config.n8n.webhookKey,
-        // Quick Validate turns this into client_ip; the Rate Limit keys app requests per company (build_v4.py section 21)
-        'x-forwarded-for': `app:${orgId}`,
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(30000),
-    });
-  } catch (err) {
-    return { ok: false, status: 0, requestId: null, etaMinutes: null, error: 'The SEO engine is not reachable right now (' + String((err as Error).message || err) + ')', duplicate: false, firstSeenAt: null };
+  let res: Response | null = null;
+  let lastErr: unknown = null;
+  // AUDIT C-1 (2026-12-12): no answer is not "not started". A start that timed out may still have been accepted by the engine, which
+  // then runs (and spends) while our row says failed with no request id, so its callbacks match no run and its cost lands on the
+  // company outside any quote. The front door deduplicates an identical request from the same caller for 5 minutes and answers a
+  // repeat with the FIRST request id (build_api.py B-A6, "an app that timed out and retried"), so asking once more is safe: it either
+  // starts the run the engine never received or hands back the id of the one it did. An HTTP answer (any status) is never repeated.
+  for (let attempt = 1; attempt <= START_ATTEMPTS && !res; attempt++) {
+    try {
+      res = await fetch(config.n8n.baseUrl + config.n8n.runPath, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': config.n8n.webhookKey,
+          // Quick Validate turns this into client_ip; the Rate Limit keys app requests per company (build_v4.py section 21)
+          'x-forwarded-for': `app:${orgId}`,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(START_TIMEOUT_MS),
+      });
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  if (!res) {
+    return { ok: false, status: 0, requestId: null, etaMinutes: null, error: 'The SEO engine is not reachable right now (' + String((lastErr as Error)?.message || lastErr) + ')', duplicate: false, firstSeenAt: null };
   }
   const json = (await res.json().catch(() => ({}))) as { status?: string; request_id?: unknown; estimated_minutes?: unknown; error?: string; message?: string; duplicate?: unknown; first_seen_at?: unknown };
   if (res.status === 202 && json.status === 'accepted') {
@@ -300,8 +316,10 @@ async function tableId(name: string): Promise<string | null> {
 // Short cache: dashboards read several tables per page; the data changes weekly, a page refresh should not hammer n8n. Identical
 // reads that run at the same time (one page loads several dashboards in parallel) share one request.
 const CACHE_MS = 60_000;
-// R-A8: 96 MB in all, no single read over 24 MB (READ_CACHE_MB overrides the total)
-const CACHE_MAX_BYTES = Math.max(8, Number(process.env.READ_CACHE_MB) || 96) * 1024 * 1024;
+// R-A8: a total, and no single read over a quarter of it (READ_CACHE_MB overrides the total). AUDIT D-4 (2026-12-12): the cache counts the
+// JSON TEXT of a read, and the parsed rows it keeps take several times that in V8; 96 MB of text could fill most of production's 300 MB
+// heap before one large execution read or callback was parsed. 40 MB of text (about 120 MB parsed) leaves the rest for the work.
+const CACHE_MAX_BYTES = Math.max(8, Number(process.env.READ_CACHE_MB) || 40) * 1024 * 1024;
 const cache = new ReadCache(CACHE_MS, CACHE_MAX_BYTES, CACHE_MAX_BYTES / 4);
 const inflight = new Map<string, Promise<unknown[]>>();
 /** For the platform admin and tests: what the read cache holds. */
@@ -507,6 +525,35 @@ export async function ensureTable(table: TableKey, columns: readonly { name: str
   const id = await tableId(name);
   if (!id) throw new HttpError(502, `The SEO engine could not create the ${name} table`);
   return id;
+}
+
+/**
+ * Launch gaps B1 (2026-12-16): adds the columns an older Data Table lacks, as sync_tables.py does on an engine deploy, so an app release
+ * that writes a new column never waits for the engine's. Returns the column names the table has now; null when n8n could not be read (the
+ * caller then leaves the new fields out of its rows).
+ */
+export async function ensureColumns(table: TableKey, columns: readonly { name: string; type: string }[]): Promise<Set<string> | null> {
+  if (!config.n8n.apiKey) return null;
+  try {
+    const id = await tableId(TABLES[table]);
+    if (!id) return null;
+    const got = await api<unknown>(`/data-tables/${id}/columns`);
+    const list = (Array.isArray(got) ? got : ((got as { data?: unknown[] })?.data ?? [])) as { name?: unknown }[];
+    const have = new Set(list.map((c) => String(c?.name ?? '')));
+    for (const c of columns) {
+      if (have.has(c.name)) continue;
+      const res = await fetch(`${config.n8n.baseUrl}/api/v1/data-tables/${id}/columns`, {
+        method: 'POST',
+        headers: { 'x-n8n-api-key': config.n8n.apiKey, 'content-type': 'application/json' },
+        body: JSON.stringify({ name: c.name, type: c.type }),
+        signal: AbortSignal.timeout(20000),
+      });
+      if (res.ok || res.status === 409) have.add(c.name);
+    }
+    return have;
+  } catch {
+    return null;
+  }
 }
 
 /** Rows of one site: every table carries `domain` (rank history too). */

@@ -97,6 +97,24 @@ export const DEFAULT_DELIVERY_SETTINGS: DeliverySettings = {
   shareLinks: true,
 };
 
+/**
+ * Launch gaps 2026-12-16 (A1, item 4): what a NEW company starts with. Delivery was off for everyone, so a client who never opened Settings >
+ * Report delivery never received a report outside the app. A new company gets a weekly summary on Monday (08:00 UTC) by e-mail to the
+ * owner who created it; it changes or switches it off in Settings > Report delivery. Companies that exist already keep what they have.
+ * The stored shape (no `hasSecret`, which the server computes).
+ */
+export function newCompanyDelivery(ownerEmail: string): Omit<DeliverySettings, 'webhook'> & { webhook: { enabled: boolean; url: string } } {
+  const email = String(ownerEmail ?? '').trim().toLowerCase();
+  return {
+    ...DEFAULT_DELIVERY_SETTINGS,
+    frequency: email ? 'weekly' : 'off',
+    weekday: 0,
+    hour: 8,
+    email: { enabled: !!email, recipients: email ? [email] : [], attachFiles: true },
+    webhook: { enabled: false, url: '' },
+  };
+}
+
 const emailList = z
   .array(z.string().trim().toLowerCase().email('Enter a valid e-mail address'))
   .max(DELIVERY.maxRecipients, `At most ${DELIVERY.maxRecipients} recipients`)
@@ -171,7 +189,9 @@ export type HoldCode =
   | 'no_channel'
   | 'already_delivered'
   /** KI (2026-11-08): a run in Trial is our team's own check, for platform admins only */
-  | 'trial';
+  | 'trial'
+  /** R1 (launch gaps 2026-12-16): a monthly summary of the month so far; the whole month's summary is the one that is sent */
+  | 'month_so_far';
 
 export interface DeliveryDecision {
   deliver: boolean;
@@ -261,6 +281,10 @@ export function deliveryDecision(c: DeliveryCandidate): DeliveryDecision {
   if ((stage === 'ki_competitors' || stage === 'ki_research') && text(p.mode).toLowerCase() === 'trial')
     return hold('trial', 'This analysis ran in trial for our team only, so it is not sent.');
   if (!finishedStatus(stage, status)) return hold('rejected', `This run finished as "${status}", not as a completed report.`);
+  // R1 (launch gaps 2026-12-16): a summary of the month so far is made on demand and shared by hand; the summary of the whole month,
+  // made on the 1st, is the one the delivery sends (so the digest never carries two summaries of one month)
+  if (stage === 'monthly_summary' && p.final !== true)
+    return hold('month_so_far', 'This is a summary of the month so far. The whole month\'s summary is made early next month and sent then.');
   if (text(p.validation_error)) return hold('refused', `The engine refused this run: ${text(p.validation_error).slice(0, 200)}`);
   // C-11 (re-rating 2026-10-17): a dry run is a test the owner started - AI Growth's `dry_run: true` submitted nothing, so a report titled
   // "done for you this week" must never be pushed to anyone. It stays in the app, marked as a test.
@@ -298,6 +322,12 @@ export function deliveryDecision(c: DeliveryCandidate): DeliveryDecision {
 
   return DELIVER;
 }
+
+/**
+ * REVIEW_APP H1 (2026-12-16): whether a finished report is pushed the moment it arrives. Only `each` does; `daily` / `weekly` /
+ * `monthly` collect reports into their summary (the digest job), and `off` sends nothing. A person's own "Send it now" is separate.
+ */
+export const deliversOnArrival = (s: Pick<DeliverySettings, 'frequency'>): boolean => s.frequency === 'each';
 
 /** The same decision, plus the customer's own settings: which stages they asked for and whether a channel exists at all. */
 export function deliveryDecisionFor(c: DeliveryCandidate, s: DeliverySettings): DeliveryDecision {
@@ -429,6 +459,15 @@ const FIGURE_LABELS: Record<string, string> = {
   drafted: 'Outreach drafted',
   listingsMissing: 'Listings missing',
   submitted: 'Pages submitted',
+  // R1: the monthly summary's figures (monthly-summary.ts monthlySummaryFigures)
+  month: 'Month',
+  soFar: 'Month so far',
+  pagesWritten: 'Pages written',
+  pagesLive: 'Pages live',
+  searchClicks: 'Clicks from Google search',
+  searchesIntoTop10: 'Searches into the top 10',
+  newLinkingWebsites: 'New linking websites',
+  pagesIndexed: 'Pages Google indexed',
 };
 
 export const figureLabel = (key: string): string => FIGURE_LABELS[key] ?? key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());

@@ -87,6 +87,22 @@ describe('enrolment', () => {
     expect((await s.c.post('/api/auth/step-up', { method: 'password', password: s.password })).status).toBe(200);
     expect((await s.c.post('/api/me/mfa/totp/start')).status).toBe(200);
   });
+
+  it('AUDIT A-3: a fresh sign-in that skipped the person\'s own factor cannot add, replace or remove factors until one is proven', async () => {
+    const t = await withTotp('skipped@northwind.test');
+    const u = await userByEmail('skipped@northwind.test');
+    // what a sign-in through an identity provider the company trusts as the second step leaves: fresh, no factor proven
+    await db.update(schema.sessions).set({ reauthAt: new Date(), mfaAt: null }).where(eq(schema.sessions.userId, u.id));
+    for (const [method, url] of [['POST', '/api/me/mfa/totp/start'], ['POST', '/api/me/mfa/passkeys/options'], ['POST', '/api/me/mfa/recovery-codes'], ['DELETE', '/api/me/mfa/totp']] as const) {
+      const r = method === 'POST' ? await t.c.post(url) : await t.c.del(url);
+      expect([url, r.status, r.body.code]).toEqual([url, 403, 'reauth_required']);
+      expect(r.body.methods).toContain('totp');
+    }
+    expect((await db.query.users.findFirst({ where: eq(schema.users.id, u.id) }))!.mfaTotpPending).toBeNull();
+    // a step-up with the authenticator app proves the factor; then the change goes through
+    expect((await t.c.post('/api/auth/step-up', { method: 'totp', code: code(t.secret, t.step + 1) })).status).toBe(200);
+    expect((await t.c.post('/api/me/mfa/totp/start')).status).toBe(200);
+  });
 });
 
 describe('sign-in with two-step verification', () => {

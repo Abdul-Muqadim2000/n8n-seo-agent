@@ -466,7 +466,7 @@ function ChangeReadings({ ladder: l }: { ladder: LadderDetail }) {
               </a>
               <span className="text-[11px] leading-snug text-ink-3">
                 {t.change === 'rewritten' ? 'Rewritten' : 'Published'} {validDate(t.t0) ? fmtDate(t.t0) : t.t0}
-                {t.weeks ? ` · ${t.weeks} weeks ago` : ''}
+                {t.weeks ? ` · ${plural(t.weeks, 'week')} ago` : ''}
                 {t.note ? ` · ${t.note}` : ''}
               </span>
             </span>

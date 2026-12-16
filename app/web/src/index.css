@@ -476,3 +476,18 @@ body {
     box-shadow: none !important;
   }
 }
+
+/* R1 (launch gaps 2026-12-16): the monthly client summary prints on A4 (a page that holds one; every other print keeps the browser's
+   paper). The whole document takes the named page, so no page break is forced before the summary. */
+@media print {
+  body:has(.alv-print-a4) {
+    page: alv-a4;
+  }
+  .alv-print-a4 section {
+    break-inside: auto;
+  }
+}
+@page alv-a4 {
+  size: A4;
+  margin: 14mm 12mm;
+}

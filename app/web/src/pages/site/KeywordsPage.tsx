@@ -52,7 +52,7 @@ import { COPY } from '@/lib/copy';
 import { InfoTip } from '@/components/insight';
 import { Panel, useSitePage } from './_components/kit';
 import { DashSkeleton, HeroEyebrow } from './_components/visuals';
-import { KI_TIP, KiActionButton, KiFigure, KiIndex, KiNotAvailable, KiOtherPage, KiRunButton, KiRunNotes, KiScore, KiTrialBanner, KiUpdated, TAP, useIsPhone, useShowAll } from './_components/ki/common';
+import { KI_TIP, KiActionButton, KiFigure, KiIndex, KiNotAvailable, KiOtherPage, KiRunButton, KiRunNotes, KiScore, KiTrialBanner, KiUpdated, KiRefreshNote, KiResearchChangesCard, TAP, useIsPhone, useShowAll } from './_components/ki/common';
 
 // A1_ROUTES: the topic heads, the searches just off page one and the questions are each one filtered read (page_size at most 200)
 const HEADS = { heads: '1', sort: '-score', page: '1', page_size: '200' };
@@ -200,6 +200,9 @@ export function Keywords({ o, summary, striking: strikingRows, questionRows, pla
         }
         aside={firstPlan ? <HeroNextStep title={`First step: ${firstPlan.title}`} actions={<KiActionButton kind={firstPlan.kind} keyword={firstKeyword} target={firstPlan.target} />} /> : undefined}
       />
+
+      <KiRefreshNote o={o} kind="keyword_research" />
+      <KiResearchChangesCard o={o} />
 
       <KiIndex items={[{ id: 'ki-plan', label: 'Your plan' }, { id: 'ki-topics', label: 'Topics' }, { id: 'ki-striking', label: 'Just off page one' }, { id: 'every-search', label: 'Every search and filters' }]} />
 

@@ -2,6 +2,8 @@ import { kiReportVisible } from './ki';
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import {
   deliveryDecision,
+  MONTHLY_SUMMARY_STAGE,
+  readMonthlySummary,
   SHARE,
   shareCaveat,
   sharedBrand,
@@ -216,6 +218,8 @@ export async function sharedReport(share: ReportShareRow): Promise<SharedReport 
     // B-R2: the same readiness rule the delivery applies, said to the reader instead of used to refuse. The payload itself never leaves.
     caveat: shareCaveat(deliveryDecision({ stage: row.r.stage, status: row.r.status, payload: (row.r.payload ?? {}) as Record<string, unknown> })),
     expiresAt: share.expiresAt.toISOString(),
+    // R1: a monthly summary is a page of its own (its payload is the composed summary, read back field by field; nothing else of the row)
+    ...(row.r.stage === MONTHLY_SUMMARY_STAGE ? { monthly: readMonthlySummary(row.r.payload) } : {}),
   };
 }
 

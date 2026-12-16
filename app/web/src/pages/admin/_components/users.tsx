@@ -267,7 +267,7 @@ function MembershipDialog({ user, onClose }: { user: AdminUserRow; onClose: () =
               }}
               disabled={companies.isPending}
             >
-              <option value="">{companies.isPending ? 'Loading...' : 'Choose a company'}</option>
+              <option value="">{companies.isPending ? 'Loading' : 'Choose a company'}</option>
               {list.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}

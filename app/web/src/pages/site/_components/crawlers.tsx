@@ -1,9 +1,9 @@
 // Gap #6 (app/docs/LOG_ANALYTICS.md): the Crawlers page's setup side, upload a log, the push key for Cloudflare Logpush and log
 // drains, retention, deleting the data, the vendors' IP lists, and the history of every file and push read.
 import { useRef, useState } from 'react';
-import { CloudUpload, Database, FileClock, KeyRound, ListChecks, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { Cloud, CloudUpload, Code2, Database, FileClock, KeyRound, ListChecks, RefreshCw, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
-import { CRAWLER_LIMITS, type CrawlerData, type LogIngestView, type LogPushKeyCreated } from '@seo/shared';
+import { CRAWLER_LIMITS, type CloudflareSetup, type CrawlerData, type LogIngestView, type LogPushKeyCreated } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { Collapsible } from '@/components/insight';
 import { StatusBadge, type Tone } from '@/components/ui/badge';
@@ -14,7 +14,7 @@ import { CopyButton, Meter } from '@/components/ui/misc';
 import { Dialog } from '@/components/ui/overlay';
 import { DataTable, type Column } from '@/components/ui/table';
 import { errorMessage, toastError } from '@/lib/api';
-import { useCrawlerSettings, useCreatePushKey, useDeleteCrawlerData, useRevokePushKey, useUploadLog } from '@/lib/queries';
+import { useConnectCloudflare, useCrawlerSettings, useCreatePushKey, useDeleteCrawlerData, useDisconnectCloudflare, usePullCloudflare, useRevokePushKey, useUploadLog } from '@/lib/queries';
 import { fmtAgo, fmtBytes, fmtDateTime } from '@/lib/utils';
 import { Panel } from './kit';
 
@@ -94,6 +94,7 @@ function PushKey({ d, orgId, siteId, domain, admin }: { d: CrawlerData; orgId: s
         <GuideButton id="crawler-logs-cloudflare" label="Cloudflare Logpush" vars={vars} />
         <GuideButton id="crawler-logs-drain" label="Vercel, Fastly, Akamai" vars={vars} />
       </div>
+      <SnippetGuides vars={vars} />
       <dl className="grid gap-2 text-[13px] sm:grid-cols-[10rem_1fr]">
         <dt className="text-ink-3">Endpoint</dt>
         <dd className="flex min-w-0 items-center gap-2">
@@ -130,6 +131,7 @@ function PushKey({ d, orgId, siteId, domain, admin }: { d: CrawlerData; orgId: s
             <p className="text-[13px] text-ink-2">
               For Cloudflare Logpush the destination is <code className="break-all font-mono">{`${shown.endpoint}?header_${shown.header}=${shown.token}`}</code> <CopyButton text={`${shown.endpoint}?header_${shown.header}=${shown.token}`} label="Copy" />
             </p>
+            <SnippetGuides vars={{ ...vars, logKey: shown.token }} label="Code with this key filled in:" />
             <Callout tone="warning">Anyone with this key can send log lines for {domain}. Keep it in your CDN settings only; replace it here if it leaks.</Callout>
           </div>
         )}
@@ -201,7 +203,7 @@ function DeleteData({ orgId, siteId, domain }: { orgId: string; siteId: string; 
 export function IngestTable({ items }: { items: LogIngestView[] }) {
   const cols: Column<LogIngestView>[] = [
     { key: 'when', header: 'Received', sortValue: (r) => r.createdAt, cell: (r) => <span className="tabular text-ink-2">{fmtDateTime(r.createdAt)}</span> },
-    { key: 'source', header: 'From', cell: (r) => <span className="text-ink">{r.source === 'push' ? 'Push' : r.fileName || 'Upload'}</span> },
+    { key: 'source', header: 'From', cell: (r) => <span className="text-ink">{r.source === 'push' ? 'Push' : r.source === 'cloudflare' ? 'Cloudflare pull' : r.fileName || 'Upload'}</span> },
     { key: 'status', header: 'Status', cell: (r) => <StatusBadge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</StatusBadge> },
     { key: 'format', header: 'Format', hideOnMobile: true, cell: (r) => <span className="text-ink-2">{FORMAT_LABEL[r.format]}</span> },
     { key: 'lines', header: 'Lines', align: 'right', sortValue: (r) => r.stats?.lines ?? 0, cell: (r) => <span className="tabular">{r.stats ? n(r.stats.lines) : '-'}</span> },
@@ -229,6 +231,7 @@ export function IngestTable({ items }: { items: LogIngestView[] }) {
 export function CrawlerSetup({ d, orgId, siteId, domain, admin, member, onUpload }: { d: CrawlerData; orgId: string; siteId: string; domain: string; admin: boolean; member: boolean; onUpload: () => void }) {
   return (
     <section id="crawler-setup" className="scroll-mt-20 space-y-4">
+      {d.setup.cloudflare && <CloudflarePanel cf={d.setup.cloudflare} orgId={orgId} siteId={siteId} domain={domain} admin={admin} member={member} />}
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel icon={<CloudUpload />} title="Upload a log" description="One file at a time: the quickest way to start." actions={<GuideButton id="crawler-logs-upload" vars={{ domain }} />}>
           <p className="text-[13px] leading-relaxed text-ink-2">Apache or Nginx (combined or common), IIS / W3C extended, CloudFront standard logs, or JSON lines. gzip is read as it is.</p>
@@ -242,7 +245,7 @@ export function CrawlerSetup({ d, orgId, siteId, domain, admin, member, onUpload
             )}
           </div>
         </Panel>
-        <Panel icon={<KeyRound />} title="Send logs automatically" description="Cloudflare Logpush or a log drain posts here within minutes.">
+        <Panel icon={<KeyRound />} title="Send logs automatically" description="Cloudflare Logpush, a log drain or a few lines of code on your server post here as crawlers come by.">
           <PushKey d={d} orgId={orgId} siteId={siteId} domain={domain} admin={admin} />
         </Panel>
       </div>
@@ -285,5 +288,193 @@ export function CrawlerSetup({ d, orgId, siteId, domain, admin, member, onUpload
         </Panel>
       </div>
     </section>
+  );
+}
+
+/** C1: the three server-side snippets (bots only, sent after the page is answered), each a guide with the site's endpoint filled in. */
+export function SnippetGuides({ vars, label = 'Or add a few lines of code:' }: { vars: Record<string, string>; label?: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-3">
+      {label && <Code2 className="size-3.5 shrink-0" aria-hidden />}
+      {label && <span>{label}</span>}
+      <GuideButton id="crawler-logs-worker" label="Cloudflare Worker" vars={vars} />
+      <GuideButton id="crawler-logs-nextjs" label="Next.js" vars={vars} />
+      <GuideButton id="crawler-logs-wordpress" label="WordPress" vars={vars} />
+    </div>
+  );
+}
+
+/** C1: "Connect Cloudflare": paste a read-only token, choose the zone when the token sees several for this website. */
+export function ConnectCloudflareButton({ orgId, siteId, domain, label = 'Connect Cloudflare', size = 'sm', variant = 'primary' }: { orgId: string; siteId: string; domain: string; label?: string; size?: 'sm' | 'md'; variant?: 'primary' | 'secondary' }) {
+  const connect = useConnectCloudflare(orgId, siteId);
+  const [open, setOpen] = useState(false);
+  const [token, setToken] = useState('');
+  const [zones, setZones] = useState<{ id: string; name: string; plan: string }[] | null>(null);
+  const [zoneId, setZoneId] = useState('');
+  const close = () => {
+    setOpen(false);
+    setToken('');
+    setZones(null);
+    setZoneId('');
+    connect.reset();
+  };
+  const send = () =>
+    connect.mutate(
+      { token: token.trim(), ...(zoneId ? { zoneId } : {}) },
+      {
+        onSuccess: (r) => {
+          if (r.connected) {
+            toast.success(`Connected to ${r.setup.zoneName ?? domain}. The first pull reads the last 7 days.`);
+            if (r.warning) toast.info(r.warning);
+            close();
+          } else {
+            setZones(r.zones);
+            setZoneId(r.zones[0]?.id ?? '');
+          }
+        },
+      },
+    );
+  return (
+    <>
+      <Button size={size} variant={variant} icon={<Cloud className="size-3.5" />} onClick={() => setOpen(true)}>
+        {label}
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={(o) => (o ? setOpen(true) : !connect.isPending && close())}
+        title="Connect Cloudflare"
+        description={`A read-only API token for the zone of ${domain}: Zone, Analytics, Read and Zone, Zone, Read. Nothing else.`}
+        footer={
+          <>
+            <Button variant="secondary" onClick={close} disabled={connect.isPending}>
+              Cancel
+            </Button>
+            <Button icon={<Cloud className="size-4" />} onClick={send} loading={connect.isPending} disabled={token.trim().length < 20 || (!!zones && !zoneId)}>
+              Connect
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Field label="API token" hint="Stored encrypted and only ever sent to Cloudflare." labelAction={<GuideButton id="crawler-logs-cloudflare-token" variant="link" label="How do I make one?" vars={{ domain }} />}>
+            {(p) => <Input {...p} type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} disabled={connect.isPending} />}
+          </Field>
+          {zones && (
+            <Field label="Zone" hint={`This token sees more than one zone for ${domain}. Choose the one the website runs on.`}>
+              {(p) => (
+                <Select {...p} value={zoneId} onChange={(e) => setZoneId(e.target.value)}>
+                  {zones.map((z) => (
+                    <option key={z.id} value={z.id}>
+                      {z.name}
+                      {z.plan ? ` (${z.plan})` : ''}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+          {connect.isError && <Callout tone="critical">{errorMessage(connect.error)}</Callout>}
+        </div>
+      </Dialog>
+    </>
+  );
+}
+
+const cfTone = (cf: CloudflareSetup): { tone: Tone; label: string } =>
+  !cf.connected
+    ? { tone: 'neutral', label: 'Not connected' }
+    : cf.broken
+      ? { tone: 'critical', label: 'Connect again' }
+      : cf.pulling
+        ? { tone: 'accent', label: 'Pulling now' }
+        : cf.error ? { tone: 'warning', label: 'Last pull failed' } : cf.lastOkAt ? { tone: 'good', label: 'Connected' } : { tone: 'accent', label: 'Connected, first pull waiting' };
+
+/** C1: the Cloudflare connection: state, last pull, what the plan does not give us, and the actions. */
+export function CloudflarePanel({ cf, orgId, siteId, domain, admin, member }: { cf: CloudflareSetup; orgId: string; siteId: string; domain: string; admin: boolean; member: boolean }) {
+  const pull = usePullCloudflare(orgId, siteId);
+  const off = useDisconnectCloudflare(orgId, siteId);
+  const t = cfTone(cf);
+  return (
+    <Panel
+      icon={<Cloud />}
+      title="Cloudflare, no upload needed"
+      description="If your website runs through Cloudflare, we read which crawlers fetched which pages from Cloudflare's own analytics once a day. Works on the Free plan."
+      actions={<GuideButton id="crawler-logs-cloudflare-token" vars={{ domain }} />}
+    >
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge tone={t.tone}>{t.label}</StatusBadge>
+          {cf.connected && (
+            <span className="text-[13px] text-ink-3">
+              {cf.zoneName}
+              {cf.plan ? ` · ${cf.plan}` : ''}
+            </span>
+          )}
+        </div>
+        {cf.connected && (
+          <dl className="grid gap-2 text-[13px] sm:grid-cols-[12rem_1fr]">
+            <dt className="text-ink-3">Last pull</dt>
+            <dd className="text-ink">{cf.lastPullAt ? fmtAgo(cf.lastPullAt) : 'Not yet'}</dd>
+            <dt className="text-ink-3">Complete up to</dt>
+            <dd className="tabular text-ink">{cf.pulledThrough ? `${fmtDateTime(cf.pulledThrough)} (UTC hour)` : 'Not yet'}</dd>
+            {cf.lastRows != null && (
+              <>
+                <dt className="text-ink-3">Crawler requests in the last pull</dt>
+                <dd className="tabular text-ink">{n(cf.lastRows)}</dd>
+              </>
+            )}
+          </dl>
+        )}
+        {cf.error && (
+          <Callout tone={cf.broken ? 'critical' : 'warning'} title={cf.broken ? 'Cloudflare needs a new token' : 'The last pull did not work'}>
+            {cf.error}
+          </Callout>
+        )}
+        {cf.connected && cf.missing.length > 0 && (
+          <Callout tone="info" title="What this Cloudflare plan does not give us">
+            <ul className="list-disc space-y-0.5 pl-4">
+              {cf.missing.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+            <p className="mt-1">The Worker or Logpush send every request with its address, if you want each crawler proved.</p>
+          </Callout>
+        )}
+        {cf.connected && cf.overlap && (
+          <p className="text-[13px] text-ink-2">Your Worker or Logpush also sends this website's crawler requests. Hours they already cover are skipped in the Cloudflare pull, so no request is counted twice.</p>
+        )}
+        {cf.connected && <p className="text-[13px] text-ink-3">Cloudflare counts a sample of very busy hours and scales it up, so large numbers can be slightly rounded.</p>}
+        <div className="flex flex-wrap gap-2">
+          {admin && <ConnectCloudflareButton orgId={orgId} siteId={siteId} domain={domain} label={cf.connected ? 'Replace the token' : 'Connect Cloudflare'} variant={cf.connected ? 'secondary' : 'primary'} />}
+          {cf.connected && member && (
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<RefreshCw className="size-3.5" />}
+              loading={pull.isPending || !!cf.pulling}
+              onClick={() =>
+                pull.mutate(undefined, {
+                  onSuccess: (r) =>
+                    r.result.started
+                      ? toast.success('Pull started. The figures show here when it is done.')
+                      : r.result.ok
+                        ? toast.success(r.result.requests ? `${n(r.result.requests)} crawler requests read; they show in a minute` : 'Pulled: nothing new since the last pull')
+                        : toast.error(r.result.error ?? 'The pull did not work'),
+                  onError: (e) => toastError(e),
+                })
+              }
+            >
+              Pull now
+            </Button>
+          )}
+          {cf.connected && admin && (
+            <Button size="sm" variant="ghost" loading={off.isPending} onClick={() => off.mutate(undefined, { onSuccess: () => toast.success('Cloudflare is disconnected. The data already read stays.'), onError: (e) => toastError(e) })}>
+              Disconnect
+            </Button>
+          )}
+          {!admin && !cf.connected && <p className="text-[13px] text-ink-3">An admin connects Cloudflare.</p>}
+        </div>
+      </div>
+    </Panel>
   );
 }

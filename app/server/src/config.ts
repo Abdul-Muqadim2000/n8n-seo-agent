@@ -53,12 +53,16 @@ const Env = z.object({
   LINK_BUILDER_JOBS: bool(true),
   /** site tasks (app/docs/SITE_TASKS.md): the daily check of the steps on clients' websites */
   SITE_TASK_JOBS: bool(true),
+  /** R1 (launch gaps 2026-12-16): the 1st-of-the-month client summaries (free: reads of stored data) */
+  MONTHLY_SUMMARY_JOBS: bool(true),
   /** client reports 2026-11-11: the engine grades live pages after each publish check (services/liveGrade.ts); free, no report, no e-mail */
   LIVE_GRADE_JOBS: bool(true),
   /** L1: check the recipient's domain for a mail server before the first e-mail; false only for a local mail test with made-up domains */
   OUTREACH_MX_CHECK: bool(true),
   /** G2: a CMS on localhost / a private address (a local WordPress in development). Ignored in production. */
   CMS_ALLOW_PRIVATE_HOSTS: bool(false),
+  // AUDIT B-4: the local mail test (scripts/outreach_e2e.py, GreenMail on the dev network) connects a mailbox to a private address; never in production
+  MAILBOX_ALLOW_PRIVATE_HOSTS: bool(false),
   /** the n8n project of the SEO Agent's Data Tables (the app creates seo_ladder_settings there when it is missing) */
   N8N_PROJECT_ID: str('wo1WpMiHjdduGvfl'),
   /** this server as seen from n8n (callbacks), e.g. http://host.docker.internal:4000; https in production */
@@ -126,6 +130,10 @@ const Env = z.object({
    * client chose). Default: ON in production (proposals are how a new client gets its first keyword, and level 3 is the client's own
    * consent), OFF anywhere else (a development server must never start paid ladders on its own). Off = nothing is proposed or started. */
   AUTO_START_LADDERS: z.string().optional(),
+  /** A3 (launch gaps 2026-12-16): keyword intelligence's monthly refresh (services/kiRefresh.ts). On: every website switched On with its
+   * monthly refresh on gets one Competitors and one Keyword research run a month, charged as automatic work. Default OFF until the owner
+   * has priced it; off = nothing starts on its own and the pages say "Refresh is manual". */
+  KI_AUTO_REFRESH: bool(false),
   /** gap #6 (app/docs/LOG_ANALYTICS.md): the crawler-log worker, retention and IP-list refresh (off on a second server or in tests) */
   CRAWLER_JOBS: bool(true),
   /** where uploaded / pushed logs wait until the worker has read them (deleted right after); local disk of this server */
@@ -252,13 +260,15 @@ export const config = {
   ownerBudgetMaxUsd: e.OWNER_BUDGET_MAX_USD,
   platformDailySpendUsd: e.PLATFORM_DAILY_SPEND_USD,
   autoStartLadders: e.AUTO_START_LADDERS == null || e.AUTO_START_LADDERS === '' ? e.NODE_ENV === 'production' : /^(1|true|yes|on)$/i.test(e.AUTO_START_LADDERS),
+  kiAutoRefresh: e.KI_AUTO_REFRESH,
   platformAdmins: e.PLATFORM_ADMIN_EMAILS.split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean),
   defaultBudgetUsd: e.DEFAULT_MONTHLY_BUDGET_USD,
   allowSignup: e.ALLOW_SIGNUP,
   mailboxKey: e.MAILBOX_KEY,
   identityKey: e.IDENTITY_KEY || e.MAILBOX_KEY,
   mfaIssuer: e.MFA_ISSUER || e.SEO_BRAND,
-  ssoAllowPrivateHosts: e.SSO_ALLOW_PRIVATE_HOSTS,
+  // AUDIT D-11: for a test IdP in the same Docker network only; never honoured in production (as CMS_ALLOW_PRIVATE_HOSTS / MAILBOX_ALLOW_PRIVATE_HOSTS)
+  ssoAllowPrivateHosts: e.SSO_ALLOW_PRIVATE_HOSTS && e.NODE_ENV !== 'production',
   // L4: OAuth mailboxes. The redirect URI must be registered in the owner's Google / Azure app exactly as it is built here.
   mailOauth: {
     gmail: { clientId: e.GMAIL_OAUTH_CLIENT_ID, clientSecret: e.GMAIL_OAUTH_CLIENT_SECRET, enabled: !!(e.GMAIL_OAUTH_CLIENT_ID && e.GMAIL_OAUTH_CLIENT_SECRET) },
@@ -267,6 +277,7 @@ export const config = {
   },
   linkBuilderJobs: e.LINK_BUILDER_JOBS,
   siteTaskJobs: e.SITE_TASK_JOBS,
+  monthlySummaryJobs: e.MONTHLY_SUMMARY_JOBS,
   // the test runner never grades in the background (a callback test would otherwise start the job against its own database)
   liveGradeJobs: e.LIVE_GRADE_JOBS && e.NODE_ENV !== 'test',
   crawlers: {
@@ -277,6 +288,7 @@ export const config = {
   outreachMxCheck: e.OUTREACH_MX_CHECK,
   // G2: never in production, whatever the variable says
   cmsAllowPrivateHosts: e.CMS_ALLOW_PRIVATE_HOSTS && e.NODE_ENV !== 'production',
+  mailboxAllowPrivateHosts: e.MAILBOX_ALLOW_PRIVATE_HOSTS && e.NODE_ENV !== 'production',
   /** the engine's report brand (SEO_BRAND): printed into the documents it produces, replaced in what a white-label client gets */
   engineBrand: e.SEO_BRAND,
   admin: {

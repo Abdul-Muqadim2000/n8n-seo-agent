@@ -293,7 +293,8 @@ module.exports = async (ctx) => {
       }
     }
     // client reports 2026-11-11 (section 185): + the Page Finalize's live-page read (14)
-    check('14 reader nodes across the main workflow, the AI Visibility Tracker, the Backlink Monitor and the Page Finalize (live grade), every one wrapped', readers === 14 && !bad.length, J({ readers, bad }));
+    // LG-E1 (2026-12-16): + the Keyword Intelligence's competitor homepages the plain request could not read (15)
+    check('15 reader nodes across the main workflow, the AI Visibility Tracker, the Backlink Monitor, the Page Finalize (live grade) and the Keyword Intelligence (competitor homepages), every one wrapped', readers === 15 && !bad.length, J({ readers, bad }));
     const wiring = JSON.parse(fs.readFileSync(path.join(__dirname, 'reader_wiring.json'), 'utf8'));
     check('the build recorded the 11 readers of the main workflow', Object.keys(wiring.readers).length === 11, J(Object.keys(wiring.readers)));
   });

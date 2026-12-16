@@ -62,7 +62,8 @@ export default function PipelinePage() {
         <Skeleton className="h-72 rounded-xl" />
       </div>
     );
-  if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  // AUDIT E-4: a failed background refresh keeps the page it already shows (as DataGate does); the error screen is for a first load only
+  if (q.data === undefined) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   const d = q.data;
   const status = d.tracking.status;
   const cards = d.ladderCards ?? [];

@@ -231,7 +231,21 @@ free_get('Read Comp Homes (Hop)', at(47, 4))
 code('Comp Home Hop Text', TEXT('Comp Home Hop Text'), at(47, 5))
 code('Comp Profile Requests', src('KI_Comp_Profile_Requests.js'), at(46, 3), executeOnce=True)
 chain('Comp Candidates', 'Comp Home Requests', 'Any Comp Homes?'); link('Any Comp Homes?', 'Read Comp Homes', 0); link('Any Comp Homes?', 'Comp Profile Requests', 1); chain('Read Comp Homes', 'Comp Home Text', 'Comp Home Hops')
-chain('Comp Home Hops', 'Any Comp Home Hops?'); link('Any Comp Home Hops?', 'Read Comp Homes (Hop)', 0); link('Any Comp Home Hops?', 'Comp Profile Requests', 1); chain('Read Comp Homes (Hop)', 'Comp Home Hop Text', 'Comp Profile Requests')
+chain('Comp Home Hops', 'Any Comp Home Hops?'); link('Any Comp Home Hops?', 'Read Comp Homes (Hop)', 0); link('Any Comp Home Hops?', 'Comp Home Reader Plan', 1); chain('Read Comp Homes (Hop)', 'Comp Home Hop Text', 'Comp Home Reader Plan')
+# LG-E1 (2026-12-16, docs/launch-gaps-2026-12-16/PLAN.md E1): a homepage the plain GET could not read (bot check, 403, JavaScript-only, no
+# answer) is read once more through the engine's page reader (Jina Reader), at most KIW.CAPS.reader_reads a run, before the profiles; its
+# answer is DATA (only words are counted, Comp Result). The reader follows redirects on its own side; only addresses this run asked are sent.
+code('Comp Home Reader Plan', src('KI_Comp_Home_Reader_Plan.js'), at(48, 4), executeOnce=True)
+iff('Any Comp Home Reader?', '{{ !$json.skip }}', at(49, 4))
+node('Read Comp Homes Again', 'n8n-nodes-base.httpRequest', 4.5, {'method': 'GET', 'url': '=https://r.jina.ai/{{ $json.url }}', 'authentication': 'genericCredentialType',
+    'genericAuthType': 'httpHeaderAuth', 'sendHeaders': True, 'headerParameters': {'parameters': [{'name': 'X-Retain-Images', 'value': 'none'}, {'name': 'X-Timeout', 'value': '15'},
+    {'name': 'X-Remove-Selector', 'value': 'script, style, form, [class*="cookie"], [id*="cookie"], [class*="consent"], [id*="consent"]'}]},
+    # two at a time, the reader waits at most 15 s for a page and the node 25 s: 8 reads take seconds normally and stay well inside the run's
+    # 30-minute limit even when every try of every read times out
+    'options': {'batching': {'batch': {'batchSize': 2, 'batchInterval': 500}}, 'timeout': 25000,
+                'response': {'response': {'fullResponse': True, 'neverError': True, 'responseFormat': 'text'}}}},
+    at(50, 4), credentials={'httpHeaderAuth': {'id': 'SEOcredJinaReade', 'name': 'Jina Reader'}}, onError='continueRegularOutput', alwaysOutputData=True, **retry_lint.RETRY)
+chain('Comp Home Reader Plan', 'Any Comp Home Reader?'); link('Any Comp Home Reader?', 'Read Comp Homes Again', 0); link('Any Comp Home Reader?', 'Comp Profile Requests', 1); link('Read Comp Homes Again', 'Comp Profile Requests')
 code('Comp Sitemap Requests', src('KI_Comp_Sitemap_Requests.js'), at(50, 3), executeOnce=True)
 gated_step('Comp Profile Requests', 'Any Comp Profiles?', 'Run Comp Profiles', 'Comp Sitemap Requests', 3, 46); GATED.append(('Run Comp Profiles', 'chosen competitors\' ranked keywords', 'request'))
 iff('Any Comp Sitemaps?', '{{ !$json.skip }}', at(51, 3))
@@ -377,6 +391,15 @@ Its only model call is the keyword judge (Claude Opus 5.5 reads each kept search
 wfobj = {'id': WID, 'name': NAME, 'active': False,
          'settings': {'executionOrder': 'v1', 'errorWorkflow': 'SEOagentErrHandl', 'executionTimeout': 1800, 'saveDataErrorExecution': 'all', 'saveDataSuccessExecution': 'all'},
          'tags': [], 'nodes': N, 'connections': C}
+# LG-E1 (W07-A, reader_fallback.py): the page reader's own refusal (its key, balance or rate: 401 / 402 / 429) is read again without the key,
+# then directly, and raises one ops alert, as every other reader of the engine (harness W07A7: no reader node without its fallback)
+import reader_fallback as _rf_lg
+_rf_lg.apply(wfobj, {'Read Comp Homes Again': {'label': 'competitor homepages the plain request could not read', 'target': 'String(q.url || \'\')', 'domain': "String(q.domain || '')"}}, lean_kits=True)
+by_ = {n['name']: n for n in N}
+# n8n's v1 order runs the higher branch first: the alert chain (which ends in the settle chain, R31) goes BELOW the competitors path, so a
+# refusal's alert never settles the run before its main path has finished (a second settle is harmless: Settle Run Ledger matches `reserved`)
+for _an in _rf_lg.ALERT_NODES: by_[_an]['position'] = [by_[_an]['position'][0], 15 * 220]
+assert (by_['Read Comp Homes Again' + _rf_lg.SUFFIX].get('credentials') or {}).get('httpHeaderAuth', {}).get('id') == 'SEOcredJinaReade', 'LG-E1: the homepage reader lost its credential'
 GATES = {}
 for http, what, unit in GATED:
     g = dfs_gate.splice(wfobj, http, V5, what, unit=unit)
@@ -385,7 +408,9 @@ ANSWERS = [http + ' Answers' for http, _w, _u in GATED]
 
 # ---- the run ledger (R9 / R17 / B-A9 / R115) ----
 ROW, SETTLE = 'Run Ledger Row (' + TAG + ')', 'Settle Run Ledger (' + TAG + ')'
-_res_js, _set_js = monitor_ledger_js(V5, MODE, 'KI Plan', ROW, '!' + '|'.join(ANSWERS))
+# LG-E1: the reader plan states the page reader's reads as an ESTIMATED extra (extra_est_usd), never as measured search-data money
+READER_EST = 'Comp Home Reader Plan'
+_res_js, _set_js = monitor_ledger_js(V5, MODE, 'KI Plan', ROW, '!' + '|'.join(ANSWERS + [READER_EST]))
 # KI-JUDGE: the run's Claude figure is the judge's, measured from each answer's own token counts (no agent node to read)
 _old_fig = "const aiFig = __costCalls.length ? CC.runCost(__costCalls, __factors) : null;"
 assert _set_js.count(_old_fig) == 1, 'Ledger Settle (KI): its Claude figure line moved'
@@ -408,7 +433,7 @@ node(SETTLE, DT_TYPE, DT_VERSION, dt_update_params(RUN_LEDGER_TABLE, RUN_LEDGER_
 link('KI Plan', 'Ensure Run Ledger (' + TAG + ')'); chain('Ensure Run Ledger (' + TAG + ')', ROW, 'Reserve Run Ledger (' + TAG + ')')
 link('Ledger Settle (' + TAG + ')', SETTLE); link('KI Report', 'Ledger Settle (' + TAG + ')')
 assert 'competitors' in LEDGER_EST and MODE in LEDGER_EST, 'KI: the ledger estimates of both kinds are in ladder_common.LEDGER_EST'
-WIRING = {'mode': MODE, 'plan': 'KI Plan', 'reserve': ROW, 'settle': SETTLE, 'settle_from': ['KI Report', 'Refuse KI Limit (KI)'], 'measured': '!' + '|'.join(ANSWERS),
+WIRING = {'mode': MODE, 'plan': 'KI Plan', 'reserve': ROW, 'settle': SETTLE, 'settle_from': ['KI Report', 'Refuse KI Limit (KI)'], 'measured': '!' + '|'.join(ANSWERS + [READER_EST]),
           'est': LEDGER_EST[MODE], 'resume': 'After Run Ledger (' + TAG + ')'}
 _declared = ['KI Report']
 ledger_mainline(wfobj, WIRING)
@@ -510,10 +535,12 @@ for fn in os.listdir(OUT):
     if fn.endswith('.json') and fn != FILE:
         for w in json.load(open(os.path.join(OUT, fn), encoding='utf-8')):
             _others |= {n['name'] for n in w.get('nodes', []) if n.get('type') == 'n8n-nodes-base.code'}
-_clash = sorted(n['name'] for n in wfobj['nodes'] if n['type'] == 'n8n-nodes-base.code' and n['name'] in _others)
+# LG-E1: the reader's alert chain repeats the main workflow's node names: its harness files carry the KI__ prefix (as Pulse__ / Finalize__)
+_pref = lambda nm: ('KI__' if nm in _rf_lg.ALERT_NODES else '') + re.sub(r'[^A-Za-z0-9_.-]+', '_', nm)
+_clash = sorted(n['name'] for n in wfobj['nodes'] if n['type'] == 'n8n-nodes-base.code' and n['name'] in _others and n['name'] not in _rf_lg.ALERT_NODES)
 assert not _clash, 'code node names shared with another workflow (harness/code_v4 would be overwritten): ' + str(_clash)
 for n in wfobj['nodes']:
-    if n['type'] == 'n8n-nodes-base.code': open(os.path.join(CODE, re.sub(r'[^A-Za-z0-9_.-]+', '_', n['name']) + '.js'), 'w').write(n['parameters']['jsCode'])
+    if n['type'] == 'n8n-nodes-base.code': open(os.path.join(CODE, _pref(n['name']) + '.js'), 'w').write(n['parameters']['jsCode'])
 # what the harness checks (scenarios_ki_w0.js / scenarios_ki_e2.js): the wiring, the gates, the tables, the callbacks, the baked figures
 json.dump({'workflow': WID, 'name': NAME, 'file': FILE, 'rule_version': RULE_VERSION, 'kill_key': KILL_KEY, 'stages': STAGES, 'kit': KI_KIT,
            'nodes': sorted(n['name'] for n in N if n['type'] != 'n8n-nodes-base.stickyNote'),

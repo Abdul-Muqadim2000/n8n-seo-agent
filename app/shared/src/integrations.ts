@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { STAGE_LABELS } from './constants';
 import { callbackDropsOf, inDropList } from './rank-move';
+import { alertFix, type AlertFixInput } from './alert-fix';
 import { deliveryDecision, webhookUrlOk } from './report-delivery';
 
 /**
@@ -149,11 +150,23 @@ export interface CallbackFacts {
 }
 
 const ALERT_SKIP_LEVELS = new Set(['info', 'ok', 'good', 'success']);
-const alertOf = (a: unknown, fallbackLevel = 'medium'): { level: string; text: string } | null => {
-  if (typeof a === 'string') return a.trim() ? { level: fallbackLevel, text: a.trim().slice(0, 500) } : null;
+/** One alert of an alert.raised event. `fix` / `guide` (launch gaps 2026-12-16, A2): what to do, only when the kind of alert is known. */
+export interface EventAlert {
+  level: string;
+  text: string;
+  fix?: string;
+  guide?: string;
+}
+const alertOf = (a: unknown, fallbackLevel = 'medium', ctx: AlertFixInput = {}): EventAlert | null => {
+  if (typeof a === 'string') return a.trim() ? withFix({ level: fallbackLevel, text: a.trim().slice(0, 500) }, ctx) : null;
   const o = obj(a);
   const t = text(o.text) || text(o.message) || text(o.subject);
-  return t ? { level: (text(o.level) || text(o.severity) || fallbackLevel).toLowerCase(), text: t.slice(0, 500) } : null;
+  return t ? withFix({ level: (text(o.level) || text(o.severity) || fallbackLevel).toLowerCase(), text: t.slice(0, 500) }, { ...ctx, code: text(o.code) || ctx.code }) : null;
+};
+/** The step for an alert whose kind we know (a page watch change's code, a Search Console e-mail's kind); an unknown one gets none. */
+const withFix = (a: EventAlert, ctx: AlertFixInput): EventAlert => {
+  const f = ctx.code || ctx.kind || ctx.source ? alertFix(ctx) : null;
+  return f && f.known && f.closes !== 'none' ? { ...a, fix: f.text, ...(f.guide ? { guide: f.guide } : {}) } : a;
 };
 
 export function eventsFor(f: CallbackFacts): { type: WebhookEvent; data: P }[] {
@@ -174,12 +187,12 @@ export function eventsFor(f: CallbackFacts): { type: WebhookEvent; data: P }[] {
 
   // ---- alerts ----
   if (f.stage === 'console_alert') {
-    const a = alertOf({ level: text(p.severity) || 'high', text: text(p.subject) || text(p.summary) || 'Search Console sent an alert' });
+    const a = alertOf({ level: text(p.severity) || 'high', text: text(p.subject) || text(p.summary) || 'Search Console sent an alert' }, 'medium', { kind: text(p.kind), source: text(p.source), subject: text(p.subject), id: text(p.message_id) });
     if (a) out.push({ type: 'alert.raised', data: { source: text(p.source) === 'page_watch' ? 'page_watch' : 'search_console', alerts: [a], report } });
   } else {
     const alerts = arr(p.alerts)
-      .map((a) => alertOf(a))
-      .filter((a): a is { level: string; text: string } => !!a && !ALERT_SKIP_LEVELS.has(a.level))
+      .map((a) => alertOf(a, 'medium', f.stage === 'page_watch' ? { source: 'page_watch' } : {}))
+      .filter((a): a is EventAlert => !!a && !ALERT_SKIP_LEVELS.has(a.level))
       .slice(0, 20);
     if (alerts.length && d.code !== 'interim') out.push({ type: 'alert.raised', data: { source: f.stage, alerts, report } });
   }
@@ -190,7 +203,7 @@ export function eventsFor(f: CallbackFacts): { type: WebhookEvent; data: P }[] {
     if (dropped.length)
       out.push({
         type: 'alert.raised',
-        data: { source: 'index_coverage', alerts: [{ level: 'high', text: `${dropped.length} page${dropped.length === 1 ? '' : 's'} dropped out of Google search: ${dropped.slice(0, 3).map((x) => text(x.url).replace(/^https?:\/\/[^/]+/i, '') || '/').join(', ')}${dropped.length > 3 ? ` and ${dropped.length - 3} more` : ''}` }], report },
+        data: { source: 'index_coverage', alerts: [withFix({ level: 'high', text: `${dropped.length} page${dropped.length === 1 ? '' : 's'} dropped out of Google search: ${dropped.slice(0, 3).map((x) => text(x.url).replace(/^https?:\/\/[^/]+/i, '') || '/').join(', ')}${dropped.length > 3 ? ` and ${dropped.length - 3} more` : ''}` }, { code: 'index_dropped' })], report },
       });
   }
 
@@ -248,7 +261,8 @@ export function eventLines(e: EventEnvelope): { headline: string; lines: string[
         headline: `Alert${site}`,
         lines: arr(d.alerts)
           .map(obj)
-          .map((a) => `${EMOJI_FREE_LEVEL[text(a.level)] ?? (text(a.level) || 'Alert')}: ${text(a.text)}`)
+          // launch gaps 2026-12-16 (A2): the step rides on the alert's own line, so ten alerts are still ten lines
+          .map((a) => `${EMOJI_FREE_LEVEL[text(a.level)] ?? (text(a.level) || 'Alert')}: ${text(a.text)}${text(a.fix) ? `${/[.!?]$/.test(text(a.text)) ? '' : '.'} What to do: ${text(a.fix)}` : ''}`)
           .slice(0, 10),
         link,
       };
@@ -288,7 +302,7 @@ export function teamsMessage(e: EventEnvelope): P {
   const { headline, lines, link } = eventLines(e);
   const body: P[] = [
     { type: 'TextBlock', text: headline.slice(0, 300), weight: 'Bolder', size: 'Medium', wrap: true },
-    ...lines.map((l) => ({ type: 'TextBlock', text: l.slice(0, 500), wrap: true, spacing: 'Small' })),
+    ...lines.map((l) => ({ type: 'TextBlock', text: l.slice(0, 900), wrap: true, spacing: 'Small' })),
     { type: 'TextBlock', text: `${e.company.name} · ${WEBHOOK_EVENT_LABELS[e.type].label}`, isSubtle: true, size: 'Small', wrap: true },
   ];
   return {

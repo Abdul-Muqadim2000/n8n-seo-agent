@@ -372,7 +372,7 @@ AI_TARGETS_COLS = [('target_id', 'string'), ('site_id', 'string'), ('domain', 's
 # seo_ai_growth: one row per site and weekly run (what was done automatically, the plan, the earned-media list, the entity check)
 AI_GROWTH_TABLE = 'seo_ai_growth'
 AI_GROWTH_COLS = [('site_id', 'string'), ('domain', 'string'), ('run_id', 'string'), ('checked_at', 'string'), ('submitted', 'number'), ('submitted_json', 'string'), ('indexnow', 'string'),
-                  ('pages_checked', 'number'), ('avg_score', 'number'), ('pages_json', 'string'), ('targets_json', 'string'), ('earned_json', 'string'), ('entity_json', 'string'),
+                  ('pages_checked', 'number'), ('avg_score', 'number'), ('pages_json', 'string'), ('targets_json', 'string'), ('earned_json', 'string'), ('community_json', 'string'), ('entity_json', 'string'),
                   ('actions_json', 'string'), ('alerts', 'string'), ('cost_usd', 'number')]
 # ---- AIR, the AI-ranking algorithm (2026-11-06, docs/ai-ranking-2026-11-05/DESIGN.md §6.9, frozen in CONTRACTS.md §2) ----
 # Five tables, written ONLY by the AI Growth workflow's AIR chain (package P4) for sites in mode shadow / on; created by its "Ensure AI Rank …"
@@ -531,6 +531,19 @@ LINK_IMPACT_COLS = [('site_id', 'string'), ('domain', 'string'), ('ref_domain', 
 BL_SCORECARD_TABLE = 'seo_backlink_scorecard'
 BL_SCORECARD_COLS = [('site_id', 'string'), ('domain', 'string'), ('week', 'string'), ('real_domains', 'number'), ('linked_pages_impressions', 'number'),
                      ('links_won', 'number'), ('named_rate', 'number'), ('created_at', 'string')]
+# B3 (launch gaps 2026-12-16, competitor link intelligence, kit v5/code/_comp_links.js): the sites that link to the website's chosen competitors
+# (up to 5), as DataForSEO's index sees them (never Ahrefs: its free DR licence does not cover competitors' links). One row per site x competitor x
+# linking site (upsert by site_id + competitor + ref_domain), written by the Backlink Monitor: the monthly full run reads each competitor's
+# strongest linking sites (one link per site), the weekly watch the new ones since the last check. rank / page_rank / spam_score are DataForSEO's
+# 0-1000 and 0-100 scales; method is the way the link was likely won (guest_post | resource | directory | editorial | forum | other, method_why
+# says why); links_to_us / shared_n / competitors are this run's reading (the app counts again from every row it reads); source monthly | weekly;
+# seen_at our first sighting, read_at our last, new_at when a run first saw it as new (the weekly alert). sync_tables.py creates the table.
+COMP_LINKS_TABLE = 'seo_competitor_links'
+COMP_LINKS_COLS = [('site_id', 'string'), ('domain', 'string'), ('competitor', 'string'), ('ref_domain', 'string'), ('source_url', 'string'),
+                   ('source_title', 'string'), ('target_url', 'string'), ('anchor', 'string'), ('rank', 'number'), ('page_rank', 'number'),
+                   ('spam_score', 'number'), ('dofollow', 'boolean'), ('rel', 'string'), ('first_seen', 'string'), ('method', 'string'),
+                   ('method_why', 'string'), ('links_to_us', 'boolean'), ('shared_n', 'number'), ('competitors', 'string'), ('source', 'string'),
+                   ('seen_at', 'string'), ('read_at', 'string'), ('new_at', 'string')]
 # R3-P6 (backlinks round 3, 2026-12-11, items 6 and 8): the month's link assets per website, written by SEO Agent - Link Assets (SEOagentLinkAst1).
 # One row per website x kind x month (key `<site_id>:<kind>:<YYYY-MM>`): kind `data_report` (datasets with samples and method, the figures the
 # writer may use, the page draft and press summary with the real numbers filled in, pitch lines that each quote one number and the known sites
@@ -550,7 +563,9 @@ LINK_GRAPH_COLS = [('site_id', 'string'), ('domain', 'string'), ('release', 'str
                    ('n_hosts', 'number'), ('links_to', 'string'), ('checked_at', 'string')]
 LINK_IMPORTS_TABLE = 'seo_link_imports'
 LINK_IMPORTS_COLS = [('site_id', 'string'), ('domain', 'string'), ('import_id', 'string'), ('source', 'string'), ('ref_domain', 'string'), ('from_url', 'string'), ('to_url', 'string'),
-                     ('anchor', 'string'), ('links', 'number'), ('last_crawled', 'string'), ('imported_at', 'string')]
+                     ('anchor', 'string'), ('links', 'number'), ('last_crawled', 'string'), ('imported_at', 'string'),
+                     # launch gaps B1 (2026-12-16): the export's Domain rating (Ahrefs) and link type; Link Merge uses them until our own check reads the page
+                     ('dr', 'number'), ('rel', 'string')]
 AUDITS_COLS = [('site_id', 'string'), ('domain', 'string'), ('audit_id', 'string'), ('audited_at', 'string'), ('report_type', 'string'), ('health_score', 'number'), ('grade', 'string'), ('pages_crawled', 'number'),
                ('findings', 'number'), ('critical', 'number'), ('high', 'number'), ('medium', 'number'), ('low', 'number'), ('scheduled', 'boolean'), ('request_id', 'string'),
                # B-5 + INVARIANTS rule 1 (F-B, 2026-10-17): whether the crawl ran JavaScript (a JavaScript crawl is never compared like for like
@@ -823,7 +838,7 @@ LEDGER_EST = {
     'ai_visibility':   {'ai': 0.27, 'dfs': 0.60},    # ~$0.87 / site / week measured (AI_VISIBILITY_SPEC)
     'ai_pulse':        {'ai': 0.004, 'dfs': 0.08},   # $0.084 / site / day measured 2026-10-08 and again on 2026-10-13
     'ai_growth':       {'ai': 0.55, 'dfs': 0.05},    # AI pages + outreach drafts (AI_GROWTH_SPEC: ~$2.53 / site / month)
-    'backlinks':       {'ai': 0.05, 'dfs': 0.05, 'dfs_full': 0.45},   # Monday light watch vs the monthly full report (~$0.50)
+    'backlinks':       {'ai': 0.05, 'dfs': 0.12, 'dfs_full': 0.59},   # Monday light watch vs the monthly full report (~$0.50); B3 (2026-12-16): + the competitors' links (full: 5 x $0.0276, light: the watch 3 x $0.0244)
     # R28 (2026-10-14): the Audit Scheduler *spawns* audits into the main workflow and crawls nothing itself, so its own $0.09 was the
     # same crawl the spawned run reserves and settles for itself - counted twice. It reserves nothing now, exactly as the Content
     # Cadence does, and the guard still sees every audit through the row each spawned run makes before its own crawl.
@@ -1548,7 +1563,7 @@ SITE_PURGE = [
     (MONITORS_TABLE, _PD), (AI_PROMPTS_TABLE, _PD), (AI_ANSWERS_TABLE, _PD), (AI_VIS_TABLE, _PD), (AI_DAILY_TABLE, _PD), (AI_IMPORTS_TABLE, _PD),
     (AI_PAGES_TABLE, _PD), (AI_TARGETS_TABLE, _PD), (AI_GROWTH_TABLE, _PD),
     (AI_RANK_RUNS_TABLE, _PD), (AI_RANK_QUESTIONS_TABLE, _PD), (AI_RANK_ACTIONS_TABLE, _PD), (AI_RANK_SOURCES_TABLE, _PD),
-    (BL_SNAP_TABLE, _PD), (PROSPECT_TABLE, _PD), (LINKS_TABLE, _PD), (LINK_OUTREACH_TABLE, _PD), (LISTINGS_TABLE, _PD), (LINK_IMPACT_TABLE, _PD), (BL_SCORECARD_TABLE, _PD),
+    (BL_SNAP_TABLE, _PD), (PROSPECT_TABLE, _PD), (LINKS_TABLE, _PD), (LINK_OUTREACH_TABLE, _PD), (LISTINGS_TABLE, _PD), (LINK_IMPACT_TABLE, _PD), (BL_SCORECARD_TABLE, _PD), (COMP_LINKS_TABLE, _PD),
     (LINK_GRAPH_TABLE, _PD), (LINK_IMPORTS_TABLE, _PD), (DATA_REPORTS_TABLE, _PD),
     (AUDITS_TABLE, _PD), (AUDIT_FINDINGS_TABLE, _PD), (PAGE_WATCH_TABLE, _PD),
     (INDEX_PAGES_TABLE, _PD), (INDEX_HISTORY_TABLE, [('site_id', 'id')]), (INDEX_RUNS_TABLE, _PD), (UPDATE_IMPACT_TABLE, _PD),

@@ -39,7 +39,20 @@ FORM_URL, API_URL = BASE_URL + '/form/' + FORM_PATH, BASE_URL + '/webhook/seo-ke
 _NI = next(n for n in MAIN_WF['nodes'] if n['name'] == 'Normalize Input')['parameters']['jsCode']
 _COUNTRIES = re.search(r"\nconst COUNTRIES = \{.*?\n\};", _NI, re.S); assert _COUNTRIES, 'Normalize Input: COUNTRIES not found'
 import seo_events   # 2026-10-13 (G12 / G29): the dated event registry and the lineage / annotation / change-test kits
+from ladder_common import COMP_LINKS_TABLE, COMP_LINKS_COLS   # B3 (launch gaps 2026-12-16): competitor link intelligence
 from ladder_common import KI_COMP_TABLE   # CR17-F (section 196): every monitor reads the Competitors page's choices (CMP.oneList in _monitor_sites.js)
+# B45 (launch gaps 2026-12-16): v5/data/listings.json -> the directory data the listings picker (_listings.js) reads; only the fields the picker uses, compact
+_LD = json.load(open(os.path.join(V5, 'data', 'listings.json'), encoding='utf-8'))
+for _e in _LD['entries']: assert _e['countries'] and _e['categories'] and _e['url'].startswith('https://') and _e['free'] in ('free', 'freemium', 'membership', 'fee', 'unconfirmed') and 1 <= _e['quality'] <= 5 and _e['steps'] and _e['why'], _e['id']
+for _e in _LD['entries']:   # B45 review (B-1, B-2, B-7): no row for every country AND every category; a city chamber names its cities; patterns compile
+    assert not ('*' in _e['countries'] and '*' in _e['categories']), _e['id'] + ': a row for every country and every category reaches every business (B-1)'
+    assert not (_e['free'] == 'membership' and _e.get('cities') is not None and not _e['cities']), _e['id']
+    assert all(isinstance(_e.get(k, ''), str) for k in ('needs', 'profile')), _e['id']
+    for _k in ('needs', 'profile'):
+        if _e.get(_k): re.compile(_e[_k], re.I)
+    assert _e['host'] in _e['url'], _e['id'] + ': host and url on one site (the ledger match uses host, the check link url)'
+_LD_KEYS = ('id', 'name', 'host', 'url', 'countries', 'categories', 'free', 'link', 'quality', 'why', 'steps')
+LISTINGS_DATA_SRC = json.dumps({'reviewed': _LD['reviewed'], 'entries': [{**{k: e[k] for k in _LD_KEYS}, **{k: e[k] for k in ('cities', 'needs', 'local', 'profile') if e.get(k)}} for e in _LD['entries']]}, ensure_ascii=False, separators=(',', ':'))
 def src(p):   # a Code node source with the shared snippets inlined
     s = seo_events.inline(rd('code/' + p))
     s = s.replace('/*__MONITOR_SITES__*/', rd('code/_monitor_sites.js')).replace('/*__REPORT_KIT__*/', rd('code/_report_kit.js')).replace('/*__AI_STATS__*/', rd('code/_ai_stats.js'))
@@ -50,6 +63,8 @@ def src(p):   # a Code node source with the shared snippets inlined
     s = s.replace('/*__LB_IMPACT__*/', rd('code/_lb_impact.js').rstrip('\n')).replace('/*__BL_ANCHOR__*/', rd('code/_bl_anchor.js').rstrip('\n'))   # R3-P4 (2026-12-11): link -> impressions + weekly scorecard (LBI, Link Builder only); anchor mix (BLA, Backlink Monitor only); never in main
     s = s.replace('/*__LB_DIR__*/', rd('code/_lb_directory.js').rstrip('\n')).replace('/*__LB_LOST__*/', rd('code/_lb_lost.js').rstrip('\n'))   # R3-P1 (2026-12-11): lost links + dead-link pitches (LBL), Link Builder only   # R2-E1 (2026-12-11): Link Builder-only rules (junk keys R-15, directory evidence contract 7, unproven asset ideas contract 6); never in main (contract 5)
     s = s.replace('/*__LB_BRAND__*/', rd('code/_lb_brand.js').rstrip('\n'))   # R3-P5 (2026-12-11, items 7 + 11): brand links, the business-profile gate, journalist request deadlines and topics (LBB); Link Builder only, never in main
+    s = s.replace('__COMP_LINKS_COLS__', json.dumps([c for c, _ in COMP_LINKS_COLS]))   # B3: Comp Link Rows writes exactly the table's columns
+    s = s.replace('/*__COMP_LINKS__*/', rd('code/_comp_links.js').rstrip('\n'))   # B3 (launch gaps 2026-12-16): competitor link intelligence (CPL); Backlink Monitor only (BL Requests, Comp Links), never main
     s = s.replace('/*__LB_PITCH__*/', rd('code/_lb_pitch.js').rstrip('\n'))   # R3-P2 (2026-12-11): pitch on demand (contract 9), owner-name mentions + mention targets (item 3), the 2+ competitor gap + its pages (item 5); Link Builder / Backlink Monitor only, never main (contract 5)
     s = s.replace('/*__GONE__*/', rd('code/_gone.js').rstrip('\n'))   # RV-1 (2026-10-21): the pages that no longer answer, one message in every report
     s = s.replace('/*__SITE_MODEL__*/', rd('code/_site_model.js').rstrip('\n'))   # G19 (SITE_MODEL_SPEC.md): the one site model, one copy per node that asks for it
@@ -64,6 +79,7 @@ def src(p):   # a Code node source with the shared snippets inlined
     s = s.replace('/*__DFS_RETRY__*/', rd('code/_dfs_retry.js').rstrip('\n'))   # R18 / R19 / B-L4 / B-L5: the in-200 retry rule and the two like-for-like guards (RT.comparable, RT.likeForLike)
     s = s.replace('/*__BL_INTERNAL__*/', rd('code/_link_pick.js').rstrip('\n') + '\n' + rd('code/_bl_internal.js').rstrip('\n'))   # R3-P3 (round 3, item 1): the one link rule (LP) + the backlinked pages' internal links (BLI); Backlink Monitor only
     s = s.replace('/*__LINK_KIT__*/', rd('code/_link_kit.js')).replace('/*__OUTREACH_KIT__*/', rd('code/_outreach_kit.js')).replace('/*__LISTINGS__*/', rd('code/_listings.js')).replace('/*__CLAIMS__*/', rd('code/_claims.js')).replace('/*__DRAFT_QA__*/', rd('code/_draft_qa.js')).replace('__BING_ENABLED__', 'true' if BING_ON else 'false').replace('__AHREFS_ENABLED__', 'true' if AHREFS_ON else 'false')
+    s = s.replace('/*__LISTINGS_DATA__*/ { entries: [] }', LISTINGS_DATA_SRC)   # B45 (launch gaps 2026-12-16): the curated directories per country and category (v5/data/listings.json)
     s = s.replace('/*__AI_ENTITIES__*/', rd('code/_ai_entities.js').rstrip('\n'))   # F1a (2026-10-23): who an AI answer names - one entity per business, its role, the client's position (ENGINE_AUDIT E3 E4 E5 E8 E10 E16)
     s = s.replace('/*__AI_ANSWER_DATA__*/', rd('code/_ai_answer_data.js').rstrip('\n'))   # W2-E1 (2026-10-23): the answer-level data (full text, cited / read pages, fan-out, product / ad / local cards, source types)
     s = s.replace('__AI_ANSWERS_COLS__', json.dumps([c for c, _ in AI_ANSWERS_COLS]))   # F2 (2026-10-23): AI Answer Rows / AI Analysed Rows write exactly the table's columns
@@ -726,11 +742,13 @@ B.node('Manual Run', 'n8n-nodes-base.executeWorkflowTrigger', 1.2, {'inputSource
 ens = [('Ensure Monitors Table', MONITORS_TABLE, MONITORS_COLS), ('Ensure Snapshots Table', BL_SNAP_TABLE, BL_SNAP_COLS), ('Ensure Prospects Table', PROSPECT_TABLE, PROSPECT_COLS), ('Ensure Sites Table', SITES_TABLE, SITES_COLS),
        ('Ensure Profiles Table', PROFILE_TABLE, PROFILE_COLS), ('Ensure Case Table', CASE_TABLE, CASE_COLS), ('Ensure Log Table', LOG_TABLE, LOG_COLS),
        ('Ensure Backlinks Table', LINKS_TABLE, LINKS_COLS), ('Ensure Link Imports Table', LINK_IMPORTS_TABLE, LINK_IMPORTS_COLS), ('Ensure Link Graph Table', LINK_GRAPH_TABLE, LINK_GRAPH_COLS),
-       ('Ensure Ops Alerts Table (BL)', OPS_ALERTS_TABLE, OPS_ALERTS_COLS)]   # BL-C (P2-6): a refused free source records an ops alert
+       ('Ensure Ops Alerts Table (BL)', OPS_ALERTS_TABLE, OPS_ALERTS_COLS),   # BL-C (P2-6): a refused free source records an ops alert
+       ('Ensure Competitor Links Table', COMP_LINKS_TABLE, COMP_LINKS_COLS)]   # B3 (launch gaps 2026-12-16): the competitors' linking sites
 for i, (nm, t, c) in enumerate(ens): B.ensure(nm, t, c, at(1 + i, 0))
 loads = [('Load Sites', SITES_TABLE), ('Load Ladders', LADDER_TABLE), ('Load Monitors', MONITORS_TABLE), ('Load Profiles', PROFILE_TABLE), ('Load Backlink Snapshots', BL_SNAP_TABLE), ('Load Link Prospects', PROSPECT_TABLE), ('Load Content Log', LOG_TABLE), ('Load Case Studies', CASE_TABLE),
          ('Load Backlinks', LINKS_TABLE), ('Load Link Imports', LINK_IMPORTS_TABLE), ('Load Link Graph', LINK_GRAPH_TABLE), ('Load AI Visibility (BL)', AI_VIS_TABLE), ('Load KI Competitors (Mon)', KI_COMP_TABLE),   # C-2 (2026-10-17): the AI-named rivals
-         ('Load Pages (BL)', __import__('ladder_common').PAGES_TABLE)]   # R3-P4 (item 10): our pages' titles, so a link text that is a page title is its own anchor group; R3-P3 (item 1): the inventory (titles, statuses) for the internal links from backlinked pages
+         ('Load Pages (BL)', __import__('ladder_common').PAGES_TABLE),
+         ('Load Competitor Links', COMP_LINKS_TABLE)]   # B3: the rows stored by earlier runs (what is new, which sites link to 2+ competitors)   # R3-P4 (item 10): our pages' titles, so a link text that is a page title is its own anchor group; R3-P3 (item 1): the inventory (titles, statuses) for the internal links from backlinked pages
 for i, (nm, t) in enumerate(loads): vis_scoped(B, nm, at(1 + i, 1), 60) if nm == 'Load AI Visibility (BL)' else B.load(nm, t, at(1 + i, 1))   # W2-E3: scoped (F2 'Not fixed')
 B.node('Load Cache (BL Rivals)', DT_TYPE, DT_VERSION, dt_get_where_params(CACHE_TABLE, 'kind', 'eq', 'ai'), at(12, 2), **LOAD)   # C-2: the Answer Analyst's learned names (ai_brands:)
 B.code('BL Plan', 'BL_Plan.js', at(12, 1)); B.iff('Any Sites (BL)?', '{{ !$json.nothing_to_do }}', at(13, 1)); B.node('Nothing To Do (BL)', 'n8n-nodes-base.noOp', 1, {}, at(14, 2))
@@ -790,6 +808,16 @@ B.node('Save Backlinks', DT_TYPE, DT_VERSION, dt_upsert_params_keys(LINKS_TABLE,
 # BL-C (P2-6): one ops alert per refused free source (Bing, Ahrefs), recorded before the settle so this run's own alert sweep delivers it
 B.code('Source Alert Rows', 'Source_Alert_Rows.js', at(71, 0)); B.iff('Any Source Alerts?', '{{ !$json.skip }}', at(72, 0))
 B.node('Save Source Alert', DT_TYPE, DT_VERSION, dt_upsert_params(OPS_ALERTS_TABLE, OPS_ALERTS_COLS, 'alert_key'), at(73, -1), onError='continueRegularOutput', alwaysOutputData=True)
+# B3 (launch gaps 2026-12-16, competitor link intelligence, kit _comp_links.js): the competitors' linking sites this run read (BL Requests
+# comp_links on the monthly full run, comp_watch on light weeks), with the method, the 2+ competitor mark and the weekly alert lines -> one
+# seo_competitor_links row per site x competitor x linking site (upsert); the summary rides the snapshot, the report and the callback
+B.code('Comp Links', 'Comp_Links.js', at(73, -2)); B.code('Comp Link Rows', 'Comp_Link_Rows.js', at(74, -2)); B.iff('Any Comp Links?', '{{ !$json.skip }}', at(75, -2))
+B.node('Save Competitor Links', DT_TYPE, DT_VERSION, dt_upsert_params_keys(COMP_LINKS_TABLE, COMP_LINKS_COLS, ['site_id', 'competitor', 'ref_domain']), at(76, -3), onError='continueRegularOutput', alwaysOutputData=True)
+# launch-gaps review L5: a bounded history. Nothing else removed a row (only the site purge), so after about a year a site passed the app's
+# 3,000-row read; a row not read for COMP_LINKS_KEEP_DAYS (the monthly list re-reads the strongest sites every month) is deleted in the run
+# that saves, for every site at once (one delete, never fails the run)
+COMP_LINKS_KEEP_DAYS = 90
+B.node('Prune Competitor Links', DT_TYPE, DT_VERSION, dt_delete_where_params(COMP_LINKS_TABLE, [('read_at', 'lt', '={{ new Date(Date.now() - ' + str(COMP_LINKS_KEEP_DAYS) + ' * 864e5).toISOString() }}')]), at(77, -3), onError='continueRegularOutput', alwaysOutputData=True, executeOnce=True)
 # R3-P3 (backlinks round 3, 2026-12-11, item 1): the pages other websites link to (real, live, verified) and 3-5 internal links on each to the
 # pages that sell (BLI + LP, free); one seo_cache row per website (`bl_pages:<site_id>`) for the main workflow's publish check, the snapshot's
 # values_json `internal` for the app's card (bl:internal:<path>) and Backlinks panel
@@ -829,7 +857,8 @@ step('Contact Requests', 'Any Contacts?', 'Fetch Contacts', 'Outreach Input')
 step('Outreach Input', 'Any Outreach?', 'Outreach Writer', 'Prospect Rows')
 step('Prospect Rows', 'Any Prospect Rows?', 'Save Prospects', 'Ledger Rows')
 step('Ledger Rows', 'Any Ledger Rows?', 'Save Backlinks', 'Source Alert Rows')
-step('Source Alert Rows', 'Any Source Alerts?', 'Save Source Alert', 'Home Requests (BL)')
+step('Source Alert Rows', 'Any Source Alerts?', 'Save Source Alert', 'Comp Links')
+B.link('Comp Links', 'Comp Link Rows'); B.link('Comp Link Rows', 'Any Comp Links?'); B.link('Any Comp Links?', 'Save Competitor Links', 0); B.link('Any Comp Links?', 'Home Requests (BL)', 1); B.link('Save Competitor Links', 'Prune Competitor Links'); B.link('Prune Competitor Links', 'Home Requests (BL)')   # B3; L5: the prune after the save
 step('Home Requests (BL)', 'Any Home (BL)?', 'Fetch Home (BL)', 'BL Internal Links')   # R3-P3: home page as a source
 step('BL Internal Links', 'Any BL Pages?', 'Save BL Pages (Cache)', 'BL Snapshot Rows')   # R3-P3 (item 1)
 B.chain('BL Snapshot Rows', 'Save BL Snapshot', 'BL Report', 'Prepare PDF BL', 'Render PDF BL', 'Attach PDF BL', 'Has Email (BL)?'); B.link('Attach PDF BL', 'Build BL Callback'); B.link('Build BL Callback', 'Has Callback (BL)?')
@@ -849,6 +878,7 @@ B.sticky(f"""## SEO Agent — Backlink Monitor (v4.5; v4.10 every source merged 
 **Once a week in each website's own cycle** (job 2; *Manual Run* {CYCLE_ENTRY} plus `light`): a light watch (links lost / new since the last check, spam, the valuable links re-checked on their pages) that e-mails only when an **important link was lost** (two misses in a row) or spam arrived; the website's **monthly cycle** (`monthly: true`) is the full report. On demand: *Manual Run* `{{ domain | site_id, light?, email?, callback_url? }}`; form option "Check my backlinks" / API `mode: backlinks`.
 **Sources**: DataForSEO Backlinks (summary, lost, new; full runs: referring domains, one link per domain with details, anchors, most-linked pages, broken, history, Content Analysis mentions, competitors' new links, the quarterly gap); **free**: Bing Webmaster Tools (GetUrlLinks; when SEO_BING_WEBMASTER_API_KEY is set: {'on' if BING_ON else 'off'}), the Search Console Links exports uploaded in the app (`{LINK_IMPORTS_TABLE}`), GA4 referrals (links that send visits), the Common Crawl web graph (`{LINK_GRAPH_TABLE}`, monthly linkgraph job), Wikipedia, Hacker News, GDELT news, web search (SearXNG: mentions, "best X" lists, `site:` lookups); Ahrefs Domain Rating (free key; {'on' if AHREFS_ON else 'off'}).
 **Link check**: the linking pages are fetched (browser user agent; Jina renders bot-blocked / JavaScript pages): found / missing / gone / blocked, rel, placement, noindex, canonical. **Lost = two misses in a row**, with the reason. *Link Analyst* (Claude) labels the link type and relevance. Values per link: SEO / referral / brand. Ledger → `{LINKS_TABLE}` (changed rows only).
+**Competitors' links** (B3, `{COMP_LINKS_TABLE}`): the full run reads up to 5 competitors' strongest 100 linking sites (DataForSEO, one per site, spam under 30), light weeks the first 3 competitors' new ones since the last check; each with how it was likely won and whether it links to 2+ competitors and not to you; new ones are alert lines in the report, the snapshot and the callback (≈ $0.45 a site a month at most; the full run's week is watched too). Rows not read for 90 days are deleted.
 Prospects (`{PROSPECT_TABLE}`): lost / mention (checked on the page) / list / comp_new / gap (DataForSEO + Common Crawl) / reclaim / ai_source, scored value × likelihood; contacts from the prospects' own pages; first drafts (8 a month) + follow-ups after 7 and 14 days; **won** only when the link is found. Snapshot → `{BL_SNAP_TABLE}`. Report: e-mail + PDF + `prospects.csv` + `disavow-candidates.txt` (review only) + callback `stage: backlinks`.""", [-40, -760], 1500, 440)
 # W07-A (2026-10-31): the render of a linking page the plain fetch could not read; a refused render is retried through the reader without the
 # key and otherwise stays unread ("not checked", never "missing"): a render has no plain-HTML stand-in (the plain fetch already failed)
@@ -949,6 +979,9 @@ G.code('Fetcher Requests (Growth)', 'Growth_Fetcher_Requests.js', at(19, 1)); G.
 g_http('Fetch As AI Bots (Growth)', at(19, 3), batch=4, interval=300, timeout=20000, text=True, headers={'User-Agent': '={{ $json.ua }}', 'Accept': 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8'})
 G.code('Earned Requests', 'Growth_Earned_Requests.js', at(20, 0)); G.iff('Any Earned?', '{{ !$json.skip }}', at(21, 0))
 g_http('Fetch Cited Pages', at(22, -1), batch=4, interval=300, timeout=20000, text=True, headers={'User-Agent': BROWSER_UA, 'Accept': 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.8'})
+# B45 (launch gaps 2026-12-16, RESEARCH.md F): Reddit / Quora threads from search results pages (the stack's SearXNG, free, 3 searches a site a week, never the Reddit API)
+G.code('Community Requests', 'Growth_Community_Requests.js', at(22, 1)); G.iff('Any Community?', '{{ !$json.skip }}', at(22, 2))
+g_http('Fetch Community Threads', at(22, 3), batch=1, interval=1500, timeout=30000, headers={'User-Agent': BOT_UA, 'Accept': 'application/json'})
 G.code('Bing Sites (Growth)', 'Growth_Bing_Sites.js', at(23, 0)); G.iff('Any Bing (Growth)?', '{{ !$json.skip }}', at(24, 0)); g_http('Fetch Bing Sites (Growth)', at(25, -1), cred=BING)
 G.code('Bing Growth Requests', 'Growth_Bing_Requests.js', at(26, 0)); G.iff('Any Bing Requests (Growth)?', '{{ !$json.skip }}', at(27, 0)); g_http('Fetch Bing Growth', at(28, -1), interval=400, cred=BING)
 G.code('Bing Submit Requests', 'Growth_Bing_Submit.js', at(29, 0)); G.iff('Any Bing Submit?', '{{ !$json.skip && !$json.dry_run }}', at(30, 0))   # R94: a dry run (a test) never reaches SubmitUrlBatch
@@ -958,6 +991,7 @@ G.code('IndexNow Requests', 'Growth_IndexNow_Submit.js', at(35, 0)); G.iff('Any 
 g_http('Submit IndexNow', at(37, -1), method='POST', body='={{ JSON.stringify($json.body) }}', text=True, headers={'Content-Type': 'application/json; charset=utf-8'})
 G.code('Entity Requests', 'Growth_Entity_Requests.js', at(38, 0)); G.iff('Any Entity?', '{{ !$json.skip }}', at(39, 0)); g_http('Fetch Wikidata', at(40, -1), interval=1100, headers={'User-Agent': WIKI_UA, 'Accept': 'application/json'})
 G.code('AI Readiness', 'AI_Readiness.js', at(41, 0)); G.code('Earned Media', 'Earned_Media.js', at(42, 0))
+G.code('Community Threads', 'Community_Threads.js', at(41, 1))   # B45
 G.code('AI Outreach Input', 'AI_Outreach_Input.js', at(43, 0)); G.iff('Any AI Outreach?', '{{ !$json.skip }}', at(44, 0))
 G.agent('AI Outreach Writer', 'ai_outreach.txt', {'type': 'object', 'properties': {'drafts': {'type': 'array', 'items': {'type': 'object', 'properties': {'n': {'type': 'number'}, 'subject': {'type': 'string'}, 'body': {'type': 'string'}}, 'required': ['n', 'body']}}}, 'required': ['drafts']}, at(45, -1), max_tokens=6000)
 G.code('Growth Metrics', 'Growth_Metrics.js', at(46, 0))
@@ -1001,14 +1035,15 @@ G.link('Robots Verdicts (Growth)', 'Page Requests (Growth)')
 # B9-8: each key page a second time as the AI answer fetchers (a CDN rule can turn them away while robots.txt allows them)
 G.link('Page Requests (Growth)', 'Any Pages (Growth)?'); G.link('Any Pages (Growth)?', 'Fetch Key Pages', 0); G.link('Any Pages (Growth)?', 'Earned Requests', 1); G.link('Fetch Key Pages', 'Fetcher Requests (Growth)')
 gstep('Fetcher Requests (Growth)', 'Any Fetchers (Growth)?', 'Fetch As AI Bots (Growth)', 'Earned Requests')
-gstep('Earned Requests', 'Any Earned?', 'Fetch Cited Pages', 'Bing Sites (Growth)')
+gstep('Earned Requests', 'Any Earned?', 'Fetch Cited Pages', 'Community Requests')
+gstep('Community Requests', 'Any Community?', 'Fetch Community Threads', 'Bing Sites (Growth)')   # B45
 gstep('Bing Sites (Growth)', 'Any Bing (Growth)?', 'Fetch Bing Sites (Growth)', 'Bing Growth Requests')
 gstep('Bing Growth Requests', 'Any Bing Requests (Growth)?', 'Fetch Bing Growth', 'Bing Submit Requests')
 gstep('Bing Submit Requests', 'Any Bing Submit?', 'Submit to Bing', 'IndexNow Key Requests')
 gstep('IndexNow Key Requests', 'Any IndexNow Keys?', 'Fetch IndexNow Key', 'IndexNow Requests')
 gstep('IndexNow Requests', 'Any IndexNow?', 'Submit IndexNow', 'Entity Requests')
 gstep('Entity Requests', 'Any Entity?', 'Fetch Wikidata', 'AI Readiness')
-G.chain('AI Readiness', 'Earned Media', 'AI Outreach Input')
+G.chain('AI Readiness', 'Community Threads', 'Earned Media', 'AI Outreach Input')   # B45: community threads before the earned media list
 gstep('AI Outreach Input', 'Any AI Outreach?', 'AI Outreach Writer', 'Growth Metrics')
 G.link('Growth Metrics', 'AI Page Rows')
 gstep('AI Page Rows', 'Any AI Page Rows?', 'Save AI Pages', 'AI Target Rows')

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type BaseSyntheticEvent, type FormEvent, t
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import type { FieldValues, Path, UseFormRegisterReturn, UseFormReturn } from 'react-hook-form';
-import { format, isValid, parseISO } from 'date-fns';
+import { isValid, parseISO } from 'date-fns';
 import { AlertTriangle, CheckCircle2, ClipboardList, Clock, Coins, Globe, Mail, PackageCheck, Play, Repeat } from 'lucide-react';
 import {
   cleanDomain,
@@ -25,10 +25,11 @@ import {
   type Warning,
 } from '@seo/shared';
 import { openWarnings, Warnings } from '@/components/warnings/Warnings';
-import { api, ApiRequestError, errorMessage, isConfirmCancelled, toastError } from '@/lib/api';
+import { api, ApiRequestError, DONE_INSTEAD, errorMessage, isConfirmCancelled, toastError } from '@/lib/api';
 import { useOrgCtx } from '@/lib/context';
 import { useBilling, useProviders, useSiteData } from '@/lib/queries';
 import { paths } from '@/lib/paths';
+import { siteTimezone } from '@/lib/cycle-day';
 import { quoteCredits, quoteLabel } from '@/lib/credits';
 import { CreditRefusal, isCreditRefusal } from '@/components/site/CreditRefusal';
 import { useStartRun } from '@/lib/queries';
@@ -129,6 +130,8 @@ export function useRunSubmit<TIn extends FieldValues, TOut>(form: UseFormReturn<
       onError: (e) => {
         // Cancel in "Check this first" (409 confirm_needed): nothing changed, the form keeps what was typed, no error
         if (isConfirmCancelled(e)) return;
+        // AUDIT E-2: an Accept that did something else instead (e.g. "Add it to <ladder> instead") succeeded: say what was done, no error box
+        if (e instanceof ApiRequestError && e.code === DONE_INSTEAD) return void toastError(e);
         if (e instanceof ApiRequestError && Object.keys(e.fields).length) {
           const known = Object.keys(form.getValues());
           let unmatched = false;
@@ -287,11 +290,21 @@ export interface ShellProps {
   children: ReactNode;
 }
 
-const NOTICE_FORMAT: NoticeFormat = {
-  when: (iso) => (isValid(parseISO(iso)) ? format(parseISO(iso), 'EEE d MMM, HH:mm') : iso),
-  day: (iso) => (isValid(parseISO(iso)) ? format(parseISO(iso), 'EEE d MMM') : iso),
+// AUDIT E-5 (2026-12-12): the schedule's times ("next on Mon 15 Dec, 10:00") in the website's zone, named, as the Pipeline states them;
+// they were the viewer's browser zone with no label
+// A date-only value ("until 2027-01-15", a settle date) is a calendar day, not a moment: it is shown as that day in every zone. Only
+// a timestamp is converted to the website's zone (parseISO reads a bare date as the viewer's midnight, which the website's zone moved
+// to the day before for any viewer east of it).
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const inZone = (iso: string, tz: string, o: Intl.DateTimeFormatOptions) =>
+  DATE_ONLY.test(iso)
+    ? new Intl.DateTimeFormat(undefined, { ...o, timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`))
+    : new Intl.DateTimeFormat(undefined, { ...o, timeZone: tz }).format(parseISO(iso));
+export const noticeFormat = (tz: string): NoticeFormat => ({
+  when: (iso) => (isValid(parseISO(iso)) ? `${inZone(iso, tz, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} (${tz})` : iso),
+  day: (iso) => (isValid(parseISO(iso)) ? inZone(iso, tz, { weekday: 'short', day: 'numeric', month: 'short' }) : iso),
   ago: (iso) => fmtAgo(iso),
-};
+});
 
 /**
  * What this run means, before it starts (shared/src/consistency.ts, the list the server enforces): what it means for the website's
@@ -308,7 +321,7 @@ export function usePipelineNotices(mode: ModeId, site: Site | null, values: Noti
     site: site ? { domain: site.domain, country: site.country, business: site.business, customers: site.customers, businessFacts: site.businessFacts, services: site.services, cta: site.cta, timezone: site.timezone } : null,
     siteApi: site ? `/api/orgs/${org.id}/sites/${site.id}` : undefined,
     pipeline: data,
-    pipelineOpts: { fmt: NOTICE_FORMAT, costLabel: cost > 0 ? quoteLabel(cost) : undefined },
+    pipelineOpts: { fmt: noticeFormat(siteTimezone(site)), costLabel: cost > 0 ? quoteLabel(cost) : undefined },
   });
   const [acked, setAcked] = useState<string[]>([]);
   const unconfirmed = openWarnings(notices, acked);

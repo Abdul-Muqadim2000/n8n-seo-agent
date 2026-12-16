@@ -12,6 +12,7 @@ import { config } from '../../config';
 import { sqlClient } from '../../db';
 import type { LogIngestRow } from '../../db/schema';
 import { HttpError } from '../../lib/errors';
+import { initCloudflareJobs, pullDue } from './cloudflare';
 import { processIngestFile } from './ingest';
 import { refreshRanges } from './ranges';
 import type { Dns } from './verify';
@@ -135,15 +136,15 @@ export async function drain(): Promise<number> {
   return done;
 }
 
-async function claim(): Promise<{ id: string; siteId: string; spoolPath: string } | null> {
-  const rows = await sqlClient<{ id: string; site_id: string; spool_path: string }[]>`
+async function claim(): Promise<{ id: string; siteId: string; spoolPath: string; source: string } | null> {
+  const rows = await sqlClient<{ id: string; site_id: string; spool_path: string; source: string }[]>`
     update log_ingests set status = 'processing', started_at = now()
     where id = (select id from log_ingests where status = 'queued' and host = ${HOST} order by created_at for update skip locked limit 1)
-    returning id, site_id, spool_path`;
-  return rows[0] ? { id: rows[0].id, siteId: rows[0].site_id, spoolPath: rows[0].spool_path } : null;
+    returning id, site_id, spool_path, source`;
+  return rows[0] ? { id: rows[0].id, siteId: rows[0].site_id, spoolPath: rows[0].spool_path, source: rows[0].source } : null;
 }
 
-async function runJob(job: { id: string; siteId: string; spoolPath: string }): Promise<void> {
+async function runJob(job: { id: string; siteId: string; spoolPath: string; source?: string }): Promise<void> {
   const t0 = Date.now();
   try {
     const site = await sqlClient<{ domain: string }[]>`select domain from sites where id = ${job.siteId}`;
@@ -153,12 +154,18 @@ async function runJob(job: { id: string; siteId: string; spoolPath: string }): P
       siteId: job.siteId,
       domain: site[0].domain,
       path: job.spoolPath,
+      source: job.source,
       dns: dnsForJobs,
       onProgress: async (s: IngestStats) => {
         await sqlClient`update log_ingests set stats = ${JSON.stringify(s)}::jsonb where id = ${job.id}`;
       },
     });
-    const error = r.truncated ? `Only the first ${CRAWLER_LIMITS.maxLines.toLocaleString('en-US')} lines were read. Split the file to load the rest.` : '';
+    const error =
+      r.truncated === 'lines'
+        ? `Only the first ${CRAWLER_LIMITS.maxLines.toLocaleString('en-US')} lines were read. Split the file to load the rest.`
+        : r.truncated === 'bytes'
+          ? `Only the first ${CRAWLER_LIMITS.maxReadBytes / 1024 ** 3} GB of the file (uncompressed) were read. Split the file to load the rest.`
+          : '';
     await sqlClient`update log_ingests set status = 'done', format = ${r.format}, stats = ${JSON.stringify(r.stats)}::jsonb, error = ${error}, finished_at = now(), spool_path = '' where id = ${job.id}`;
     log?.info({ ingest: job.id, lines: r.stats.lines, bots: r.stats.bots, ms: Date.now() - t0 }, 'crawler log ingested');
   } catch (e) {
@@ -171,13 +178,22 @@ async function runJob(job: { id: string; siteId: string; spoolPath: string }): P
   }
 }
 
-/** After a restart: a job this server was processing is queued again if its file survived, failed otherwise. */
+/** The note a job carries after one restart re-queued it; a second restart while it is read fails it (AUDIT B-2). */
+export const REQUEUED_NOTE = 'Read again after a server restart.';
+
+/**
+ * After a restart: a job this server was processing is queued again once if its file survived, failed otherwise. A job that was
+ * already re-queued once fails: if the file itself stopped the server, re-queueing it again would stop the server on every start.
+ */
 export async function recover(): Promise<void> {
-  const rows = await sqlClient<{ id: string; spool_path: string }[]>`select id, spool_path from log_ingests where status = 'processing' and host = ${HOST}`;
+  const rows = await sqlClient<{ id: string; spool_path: string; error: string | null }[]>`select id, spool_path, error from log_ingests where status = 'processing' and host = ${HOST}`;
   for (const r of rows) {
     const exists = r.spool_path ? await stat(r.spool_path).then(() => true).catch(() => false) : false;
-    if (exists) await sqlClient`update log_ingests set status = 'queued', started_at = null where id = ${r.id}`;
-    else await sqlClient`update log_ingests set status = 'failed', error = 'The server restarted while this file was being read. Upload it again.', finished_at = now() where id = ${r.id}`;
+    if (exists && r.error !== REQUEUED_NOTE) await sqlClient`update log_ingests set status = 'queued', started_at = null, error = ${REQUEUED_NOTE} where id = ${r.id}`;
+    else if (exists) {
+      await sqlClient`update log_ingests set status = 'failed', error = 'The server stopped twice while reading this file, so it was set aside. Split it into smaller files and upload them.', finished_at = now(), spool_path = '' where id = ${r.id}`;
+      await rm(r.spool_path, { force: true }).catch(() => undefined);
+    } else await sqlClient`update log_ingests set status = 'failed', error = 'The server restarted while this file was being read. Upload it again.', finished_at = now() where id = ${r.id}`;
   }
 }
 
@@ -211,6 +227,7 @@ export async function cleanup(): Promise<{ hits: number; rollups: number; ingest
 /** Starts the worker, retention and the IP-list refresh; returns the timers to clear on shutdown. */
 export function startCrawlerJobs(logger: FastifyBaseLogger): NodeJS.Timeout[] {
   log = logger;
+  initCloudflareJobs(logger, config.crawlers.jobs);
   if (!config.crawlers.jobs) {
     logger.info('crawler log jobs off (CRAWLER_JOBS)');
     return [];
@@ -229,8 +246,16 @@ export function startCrawlerJobs(logger: FastifyBaseLogger): NodeJS.Timeout[] {
       .then((r) => (r.hits || r.rollups || r.ingests) && logger.info(r, 'crawler log retention applied'))
       .catch((err) => logger.warn({ err: String(err) }, 'crawler log retention failed'));
   const first = setTimeout(() => void refresh().then(tidy), 60_000);
+  // C1: the daily Cloudflare pull (each connected site once a day; the hourly sweep picks up the ones that are due)
+  const pull = () =>
+    pullDue()
+      .then((n) => n && logger.info({ sites: n }, 'cloudflare crawler pulls done'))
+      .catch((err) => logger.warn({ err: String(err) }, 'cloudflare crawler pulls failed'));
+  const firstPull = setTimeout(() => void pull(), 120_000);
   return [
     first,
+    firstPull,
+    setInterval(() => void pull(), 3600_000),
     // the queue is also kicked on every upload / push; this sweep picks up anything a kick missed
     setInterval(() => kick(), 30_000),
     setInterval(() => void refresh(), 24 * 3600_000),

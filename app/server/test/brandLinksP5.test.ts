@@ -120,6 +120,15 @@ describe('journalist requests (item 7)', () => {
     const u = st.upserts.find((x) => x.table === 'cache')!;
     expect(u.data).toMatchObject({ key: `lbtopics:${SITE_ID}`, kind: 'linkbld', value: '["ai","software","uae"]' });
   });
+  it('AUDIT A-4: another company with an UNVERIFIED row of the same domain cannot overwrite the topics in the engine', async () => {
+    const other = await signUp(app, 'admin@other-p5.test');
+    await db.update(schema.users).set({ emailVerifiedAt: new Date() }).where(eq(schema.users.email, 'admin@other-p5.test'));
+    const otherOrg = (await other.c.post('/api/orgs', { name: 'Other Co' })).body.id;
+    const [dup] = await db.insert(schema.sites).values({ orgId: otherOrg, domain: DOMAIN, country: 'Pakistan', verificationToken: 'u' }).returning();
+    const r = await other.c.patch(`/api/orgs/${otherOrg}/sites/${dup!.id}/link-building/settings`, { pressTopics: ['casino'] });
+    expect(r.status).toBe(403);
+    expect(st.upserts.filter((x) => x.table === 'cache')).toEqual([]);
+  });
   it('raises one alert per new matching request, keyed by the request', async () => {
     const payload = { expert_requests_new: [{ prospect_domain: 'bsky.app', type: 'press', request: 'Looking for AI experts in the UAE', deadline: '2026-12-12', reply_by: 'bluesky' }, { nonsense: true }] };
     expect(newExpertRequests(payload)).toHaveLength(1);

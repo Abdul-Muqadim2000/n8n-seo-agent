@@ -8,9 +8,15 @@ import { config } from '../config';
 // anything downstream of it carry a mail configuration it does not need.
 type Transport = ReturnType<typeof nodemailer.createTransport> | null;
 let accountTransport: Transport | undefined;
+/**
+ * AUDIT D-3 (2026-12-12): nodemailer's defaults wait 2 minutes to connect and 10 minutes on a silent socket, so a stalled mail server held
+ * "Send this report now" and the admin's invoice e-mail past the proxy's 120 s (the person retried, both went out later) and let the
+ * five-minute digest timer overlap itself. The same limits as the outreach sender (services/mail.ts).
+ */
+export const ACCOUNT_SMTP_TIMEOUTS = { connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 45_000 } as const;
 const transportFor = (): Transport =>
   config.mail?.enabled
-    ? nodemailer.createTransport({ host: config.mail.host, port: config.mail.port, secure: config.mail.port === 465, auth: { user: config.mail.user, pass: config.mail.password } })
+    ? nodemailer.createTransport({ host: config.mail.host, port: config.mail.port, secure: config.mail.port === 465, auth: { user: config.mail.user, pass: config.mail.password }, ...ACCOUNT_SMTP_TIMEOUTS })
     : null;
 const transport = (): Transport => {
   if (accountTransport === undefined) accountTransport = config.mail?.enabled && config.accountEmails ? transportFor() : null;

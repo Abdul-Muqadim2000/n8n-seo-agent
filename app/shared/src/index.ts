@@ -31,6 +31,7 @@ export * from './backlink-pitch';   // R3-P2 (contract 9): what the Link Builder
 export * from './rel-label';   // R3-P4 (backlinks round 3, contract 11): dofollow / nofollow on every link row
 export * from './anchor-mix';   // R3-P4 (item 10): the anchor mix of the live links, the per-keyword warning
 export * from './backlink-scorecard';   // R3-P4 (contract 12): the weekly backlink scorecard
+export * from './competitor-links';   // B3 (launch gaps 2026-12-16): competitors' links (seo_competitor_links), groups, filters, CSV
 export * from './brand-links';   // R3-P5 (backlinks round 3, items 7 + 11): brand links, the dofollow label, the profile gate, expert requests
 export * from './link-status';   // CR17-E (client report 2026-11-17, F9 + C4): one link-building status model (linkStates / linkStatusCounts), the won rule, the link text
 export * from './draft-qa';
@@ -43,6 +44,7 @@ export * from './share';
 export * from './brand';
 export * from './queue';
 export * from './report-delivery';
+export * from './first-cycle';   // launch gaps 2026-12-16 (A1): a new website's first cycle, expected reports vs received
 export * from './ai-visibility';
 export * from './ai-claims';   // CR1201-CLAIM (2026-12-01): what AI says about the client that differs from its facts (the engine's kit _ai_claims.js, generated) + its lifecycle
 export * from './ai-focus';   // AI-FOCUS (2026-10-27): the AI panel follows the client's focus (the engine's kit _ai_focus.js, generated) + its two warnings
@@ -90,6 +92,8 @@ export * from './run-watch';   // 2026-11-05: when a run with no result is overd
 export * from './plan-dropped';   // CR23-F (2026-11-23): a plan item the run did not write keeps a line with its reason
 export * from './ki-api';   // KI A1 (2026-11-08): the KI routes' response shapes and readers (fixes/A1_ROUTES.md)
 export * from './ki';   // KI (2026-11-08, docs/keyword-intel-2026-11-08/CONTRACTS.md): keyword intelligence rows, callbacks, words, the per-site switch
+export * from './ki-refresh';   // A3 (launch gaps 2026-12-16): the monthly KI refresh (who, when, which kind) and "what changed since the last research"
+export * from './alert-fix';   // launch gaps 2026-12-16 (A2): what to do about each alert, its guide, how it closes, how long it is open
 export * from './alerts';   // CR17-D (2026-11-17, build section 194): alert states (open / seen / resolved), the open count, check-in numbers that were not recorded
 export * from './draft-fix';   // 2026-10-21: a not-ready draft is finished by hand (the engine's qa_next_step / qa_owner_edits), never re-run
 export * from './legal';   // CR17-B (2026-11-17): the Terms / Privacy version agreed at sign-up, their links, what deleting one's account does
@@ -108,3 +112,4 @@ export * from './link-assets';   // R3-P6 (backlinks round 3, items 6 and 8): th
 export * from './rank-protect';
 export * from './rank-state';   // rank protection (2026-12-15): the engine's states of a protected search (v5/code/_rank_state.js), generated
 export * from './rank-decisions';   // RANK PROTECTION A2 (2026-12-15): decisions, cards, suppression, Look after, page snapshots (CONTRACTS C7, C9-C11)
+export * from './monthly-summary';   // R1 (launch gaps 2026-12-16): the monthly client summary, what we did and what it won (composer, pure)

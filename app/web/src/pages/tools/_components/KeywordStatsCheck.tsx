@@ -39,7 +39,7 @@ export function KeywordStatsCheck({ siteId, keyword, country }: { siteId: string
             disabled={k.length < 2 || k.length > 100 || assess.isPending}
             onClick={() => assess.mutate({ keyword: k, ...(country ? { country } : {}) }, { onSuccess: setResult })}
           >
-            {assess.isPending ? 'Checking...' : 'See searches and difficulty'}
+            {assess.isPending ? 'Checking' : 'See searches and difficulty'}
           </Button>
           <span className="text-xs text-ink-3">How many people search it and how hard it is for your website. About {PRICES.check()}, usually 5-20 seconds.</span>
         </div>

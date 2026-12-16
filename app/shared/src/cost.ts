@@ -85,7 +85,7 @@ export const COST_TABLE: Record<CostKey, CostRow> = {
   crawl: { ai: 0, dfs: 0.09, measured: 0.032, basis: 'the crawl of a technical audit; $0.09 is the provider\'s quote, $0.032 the pages really crawled (exec 588)' },
   describe: { ai: 0.03, dfs: 0, measured: 0.012, basis: 'reading a homepage, exec 485' },
   ai_visibility: { ai: 0.14, dfs: 0.95, measured: 0.89, basis: 'an AI visibility check, exec 526' },
-  backlinks: { ai: 0.06, dfs: 0.5, measured: 0.373, basis: 'a full backlink check, execs 528 / 529' },
+  backlinks: { ai: 0.06, dfs: 0.64, measured: 0.373, basis: 'a full backlink check, execs 528 / 529; + $0.14 ceiling for competitors\' links (B3, 2026-12-16, not measured yet)' },
   // these start the work that costs; what they spawn reserves its own run, so the run itself reserves nothing
   track: { ai: 0, dfs: 0, measured: 0, basis: 'setting tracking up; the site report it starts is the first weekly report, autopilot spend like the others' },
   published: { ai: 0, dfs: 0, measured: 0, basis: 'a publish check reads your own page' },

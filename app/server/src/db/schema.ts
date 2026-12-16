@@ -350,6 +350,9 @@ export const organizations = pgTable(
     autoTopUpPackId: text('auto_top_up_pack_id'),
     autoTopUpBy: uuid('auto_top_up_by').references(() => users.id, { onDelete: 'set null' }),
     autoTopUpArmed: boolean('auto_top_up_armed').notNull().default(true),
+    /** launch gaps 2026-12-16 (A1, 0031): the credits do not cover the next 7 days of scheduled work; the run named in the notice, set when
+     *  the notice goes out (once per episode) and cleared when the credits cover the week again. Null = no shortfall announced. */
+    creditShortfall: jsonb('credit_shortfall').$type<Record<string, unknown>>(),
   },
   (t) => [uniqueIndex('organizations_slug_idx').on(t.slug), uniqueIndex('organizations_hook_idx').on(t.hookToken), index('organizations_parent_idx').on(t.parentOrgId)],
 );
@@ -513,6 +516,12 @@ export const sites = pgTable(
     /** H3 (0023, 2026-10-28): the business facts the client confirmed, wrote or declined on a written page, keyed by the engine's fact_key
      *  (shared/src/page-review.ts FactAnswer). Every later page run carries them (business_facts_kv / stored_fact_keys) and never asks them again. */
     factAnswers: jsonb('fact_answers').$type<FactAnswers>().notNull().default({}),
+    /** launch gaps 2026-12-16 (A1, 0031): the first cycle's delivery check, 24 h after it (expected reports vs received; shared
+     *  first-cycle.ts FirstCycleCheck). Null = not checked yet. */
+    firstCycleCheck: jsonb('first_cycle_check').$type<Record<string, unknown>>(),
+    /** REVIEW_APP M4 / L6 (0032, 2026-12-16): keyword intelligence's monthly refresh after a refused start: held until `until` (ISO),
+     *  and the month (YYYY-MM) the owner was told it could not start, so a restart neither retries at once nor tells them twice. */
+    kiRefreshHold: jsonb('ki_refresh_hold').$type<{ until?: string; noticeMonth?: string }>(),
     createdAt: created(),
     updatedAt: ts('updated_at').defaultNow().notNull(),
   },
@@ -1189,6 +1198,26 @@ export const logSources = pgTable('log_sources', {
   pushKeyCreatedAt: ts('push_key_created_at'),
   pushKeyCreatedBy: uuid('push_key_created_by').references(() => users.id, { onDelete: 'set null' }),
   lastPushAt: ts('last_push_at'),
+  /**
+   * C1 (launch gaps 2026-12-16): the Cloudflare connection. A read-only API token (sealed with MAILBOX_KEY, lib/secretBox), the zone it
+   * reads, and the state of the daily pull from the GraphQL Analytics API (services/crawlers/cloudflare.ts). `cf_pulled_through` is
+   * the hour the data is complete up to; the next pull starts there.
+   */
+  cfToken: text('cf_token'),
+  cfZoneId: text('cf_zone_id'),
+  cfZoneName: text('cf_zone_name'),
+  cfPlan: text('cf_plan'),
+  cfConnectedAt: ts('cf_connected_at'),
+  cfConnectedBy: uuid('cf_connected_by').references(() => users.id, { onDelete: 'set null' }),
+  cfLastPullAt: ts('cf_last_pull_at'),
+  cfLastOkAt: ts('cf_last_ok_at'),
+  cfPulledThrough: ts('cf_pulled_through'),
+  cfLastRows: integer('cf_last_rows'),
+  /** C1-5: pulls in a row Cloudflare refused for the token itself; at 2 the daily pull stops until the token is replaced */
+  cfAuthFailures: integer('cf_auth_failures').notNull().default(0),
+  cfError: text('cf_error').notNull().default(''),
+  /** what the zone's plan does not give us, in plain words (JSON array of strings) */
+  cfMissing: jsonb('cf_missing').$type<string[]>(),
   updatedAt: ts('updated_at').defaultNow().notNull(),
 });
 

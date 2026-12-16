@@ -1,6 +1,8 @@
 import { linkSummary } from './linkBuilder';
 import {
   formatPercent,
+  freshExportText,
+  staleImports,
   wilsonRange,
   AI_MIN_RATE_SAMPLES,
   DRAFT_BY_HAND,
@@ -823,6 +825,11 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
     add({ id: 'bl:followup', category: 'backlinks', priority: 'medium', title: `${plural(followups.length, 'follow-up e-mail')} ${followups.length === 1 ? 'is' : 'are'} due`, detail: 'No reply and no link yet. One short follow-up roughly doubles the replies; the second is the last.', evidence: followups.slice(0, 3).map((p) => p.prospectDomain).join(', '), action: { label: 'Open the pipeline', page: 'backlinks' } });
   if (lastBl && lastBl.unionDomains != null && !bl.imports.some((i) => i.source.startsWith('gsc')))
     add({ id: 'bl:gsc-import', category: 'backlinks', priority: 'low', title: "Add Google's own list of your links", detail: 'Search Console shows a sample of the links Google knows; its API cannot read them. Export "Latest links" (Links, then Export external links) and upload the CSV: the monitor checks every page and shows how much of Google\'s view each source covers.', action: { label: 'Open backlinks', page: 'backlinks' } });
+  // launch gaps B1 (2026-12-16): a company that uploaded before is reminded when its newest upload of a tool is over IMPORT_FRESH_DAYS old
+  // (the tools keep finding links, the file does not); nothing for a site that never uploaded
+  const freshExport = freshExportText(staleImports(bl.imports));
+  if (freshExport)
+    add({ id: 'bl:fresh-export', category: 'backlinks', priority: 'low', title: freshExport.title, detail: freshExport.detail, action: { label: 'Open backlinks', page: 'backlinks' } });
 
   // ---------- content ----------
   const now = Date.now();

@@ -38,7 +38,7 @@ import { Segmented, Tab, TabList, TabPanel, Tabs } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { DifficultyBadge, PlanBadge } from '@/components/site/keyword';
 import { isCountry } from '@/components/reports/meta';
-import { ApiRequestError, errorMessage, isConfirmCancelled } from '@/lib/api';
+import { ApiRequestError, DONE_INSTEAD, errorMessage, isConfirmCancelled, toastError } from '@/lib/api';
 import { useOrgCtx, useSiteCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
 import { useAssessKeyword, useBilling, useRecommendedKeywords, useSiteData, useStartResearch, useStartRun } from '@/lib/queries';
@@ -871,7 +871,16 @@ function StartStep({ chosen, data, choices, onBack }: { chosen: ChosenKeyword; d
           toast.success(`Planning your ladder "${chosen.keyword}"`, { description: 'It shows on the Pipeline in about 5-8 minutes; the first pages follow as reports.' });
           navigate(paths.site(org.id, site.id, 'pipeline'));
         },
-        onError: (e) => setError(isConfirmCancelled(e) ? null : e),
+        onError: (e) => {
+          // AUDIT E-2: an Accept that did something else instead succeeded: say what was done (toastError shows it as a success), no error box
+          if (e instanceof ApiRequestError && e.code === DONE_INSTEAD) {
+            setError(null);
+            toastError(e);
+            navigate(paths.site(org.id, site.id, 'pipeline'));
+            return;
+          }
+          setError(isConfirmCancelled(e) ? null : e);
+        },
       },
     );
   };

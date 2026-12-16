@@ -364,6 +364,8 @@ export const adminCreditSchema = z
     requestId: z.string().uuid().optional(),
     /** e-mail the company's owners and admins about the credits (a paid grant: with its invoice). An invoice is issued either way. */
     notify: z.boolean().default(true),
+    /** AUDIT C-7: one id per dialog: the same id sent again (a double submit, a retried request) records nothing a second time */
+    opId: z.string().uuid().optional(),
   })
   .refine((b) => b.credits !== 0, { message: 'Enter a number of credits', path: ['credits'] })
   .refine((b) => b.kind === 'adjust' || b.credits > 0, { message: 'Must be more than 0', path: ['credits'] })

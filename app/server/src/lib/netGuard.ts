@@ -20,11 +20,49 @@ import { config } from '../config';
 
 export function isPrivateIp(ip: string): boolean {
   if (isIP(ip) === 4) {
-    const [a, b] = ip.split('.').map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+    const [a, b, c] = ip.split('.').map(Number);
+    return (
+      a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224 ||
+      // AUDIT B-6: IETF protocol assignments (192.0.0.0/24) and the benchmarking range (198.18.0.0/15)
+      (a === 192 && b === 0 && c === 0) || (a === 198 && (b === 18 || b === 19))
+    );
   }
-  const l = ip.toLowerCase();
-  return l === '::1' || l === '::' || l.startsWith('fc') || l.startsWith('fd') || l.startsWith('fe80') || l.startsWith('::ffff:') || l.startsWith('64:ff9b');
+  // AUDIT B-6 (2026-12-12): the IPv6 check compared text prefixes, so `::7f00:1` (IPv4-compatible, what the URL parser makes of
+  // `[::127.0.0.1]`), fe90::-febf:: (the rest of fe80::/10), fec0::/10 and 6to4 / Teredo wrappers passed. The address is expanded to its
+  // eight groups and classified by range; anything unparsable is refused.
+  const g = ipv6Groups(ip);
+  if (!g) return true;
+  return (
+    g.slice(0, 5).every((x) => x === 0) || // ::, ::1, IPv4-compatible ::a.b.c.d and IPv4-mapped ::ffff:a.b.c.d
+    (g[0] & 0xfe00) === 0xfc00 || // fc00::/7 unique local
+    (g[0] & 0xff80) === 0xfe80 || // fe80::/10 link-local and fec0::/10 site-local
+    (g[0] & 0xff00) === 0xff00 || // ff00::/8 multicast
+    (g[0] === 0x64 && g[1] === 0xff9b) || // 64:ff9b::/96 NAT64
+    g[0] === 0x2002 || // 2002::/16 6to4 (wraps any IPv4 address)
+    (g[0] === 0x2001 && g[1] === 0) || // 2001::/32 Teredo
+    (g[0] === 0x2001 && g[1] === 0xdb8) // 2001:db8::/32 documentation
+  );
+}
+
+/** The eight 16-bit groups of an IPv6 address (`::` and a dotted IPv4 tail expanded), or null when it does not parse. */
+function ipv6Groups(ip: string): number[] | null {
+  let l = ip.toLowerCase().replace(/^\[|\]$/g, '').replace(/%.*$/, '');
+  const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(l);
+  if (v4) {
+    const n = v4.slice(1).map(Number);
+    if (n.some((x) => x > 255)) return null;
+    l = l.slice(0, v4.index) + `${((n[0] << 8) | n[1]).toString(16)}:${((n[2] << 8) | n[3]).toString(16)}`;
+  }
+  const halves = l.split('::');
+  if (halves.length > 2) return null;
+  const part = (h: string) => (h ? h.split(':') : []);
+  const head = part(halves[0]);
+  const tail = halves.length === 2 ? part(halves[1]) : [];
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (fill < 0 || (halves.length === 1 && head.length !== 8)) return null;
+  const all = [...head, ...Array(fill).fill('0'), ...tail];
+  if (all.length !== 8 || all.some((x) => !/^[0-9a-f]{1,4}$/.test(x))) return null;
+  return all.map((x) => parseInt(x, 16));
 }
 
 /** DNS lookup for an outbound connection: only public addresses (the address checked is the address connected to). */

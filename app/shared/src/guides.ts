@@ -7,6 +7,7 @@
 // [label](https://url) for links, and {{placeholders}} for the real values of the site (its domain, the record to add, the key
 // file). Rendering is in web/src/components/guide/rich.tsx; the plain-text form is `guideText` below.
 
+import { NEXTJS_SNIPPET, WORDPRESS_SNIPPET, WORKER_SNIPPET } from './crawler-snippets';
 import { CYCLE_SPACING_DAYS } from './cycle-clock';
 import { KI_VERDICTS } from './ki';
 import { AUTOPILOT_LEVELS, CHANCE_WORDS, CYCLE_LOCAL_TIME, NUDGE_AFTER_PAGES, PREVIEW_HOURS_BEFORE, PROPOSAL_WAIT_HOURS, QUEUED_RECHECK_DAYS, REJECT_LIMIT, REJECT_WINDOW } from './cycles';
@@ -360,15 +361,15 @@ export const GUIDES = [
       {
         title: 'Export the external links',
         body: 'Click **Export external links** at the top right and choose **Latest links** (the most recent links Google found, with the date it crawled each one).',
-        note: '**More sample links** works too, and so does a backlink CSV from any other tool. Ahrefs Webmaster Tools is free for a site you have verified.',
+        note: '**More sample links** works too, and so does a backlink export from Ahrefs (free for a site you have verified there), Semrush, Moz or Majestic, as CSV or tab separated text, in UTF-8 or UTF-16.',
       },
       { title: 'Download the CSV', body: 'Choose **Download CSV**. If you pick Google Sheets instead, open the sheet and use **File > Download > Comma-separated values**.' },
-      { title: 'Upload it here', body: 'Press **Add Search Console links** and choose the file. A new upload of the same kind replaces the old one, so you can refresh it whenever you like.' },
-      { title: 'Repeat every few months', body: 'Links come and go. An upload every quarter keeps Google\'s view of your links fresh in the ledger.' },
+      { title: 'Upload it here', body: 'Press **Upload links from a file** and choose the file. A new upload from the same tool replaces the old one, so you can refresh it whenever you like; uploads from other tools are kept.' },
+      { title: 'Repeat every month', body: 'Links come and go. The Backlinks page reminds you when your newest upload from a tool is more than 30 days old.' },
     ],
     done: 'The source list shows the row count and the date of your upload, and the next full backlink check includes those links.',
     trouble: [
-      { q: 'The file is bigger than 15 MB', a: 'Export **Latest links** on its own rather than the whole links report: the top-linking-sites table is far smaller than every page.' },
+      { q: 'The file is too large', a: 'Export **Latest links** on its own rather than the whole links report: the top-linking-sites table is far smaller than every page.' },
       { q: 'I only see "Top linking sites"', a: 'That table works as well. It gives domains rather than pages, which is enough for the ledger to find links no other source had.' },
     ],
     related: ['search-console-access', 'bing-webmaster'],
@@ -394,6 +395,68 @@ export const GUIDES = [
     done: 'The check-in is recorded for the month and the reminder stops until the next one.',
     related: ['search-console-access'],
     keywords: ['manual action', 'penalty', 'security', 'indexing', 'coverage'],
+  },
+  {
+    // launch gaps 2026-12-16 (A2): the step behind a manual action alert (Search Console e-mail or check-in)
+    id: 'search-console-manual-action',
+    area: 'google',
+    title: 'Deal with a manual action from Google',
+    why: 'A manual action means a person at Google found something against its spam rules on your website. The pages it names rank lower or not at all until you fix them and Google accepts a review.',
+    where: 'Google Search Console',
+    who: 'Whoever owns the website, with whoever edits it',
+    minutes: 60,
+    vars: [V.domain],
+    steps: [
+      {
+        title: 'Read the reason',
+        body: 'In **Search Console**, with {{domain}} selected, open **Security & Manual Actions > Manual actions**. It says what Google found (for example unnatural links, thin content or hidden text) and which pages it affects.',
+        link: { label: 'Google on manual actions', href: 'https://support.google.com/webmasters/answer/9044175' },
+      },
+      {
+        title: 'Fix it everywhere, not only on the examples',
+        body: 'Google lists sample pages. Fix the same problem on every page of the website that has it: remove the spam, the bought links or the copied content, or ask the sites that link to you to remove the links.',
+        warn: 'A review that fixes only the sample pages is usually refused, and the next one takes longer.',
+      },
+      {
+        title: 'Request a review',
+        body: 'Press **Request review** on the same screen and say in plain words what you found, what you changed and where. Google answers by e-mail, usually within days to a few weeks.',
+      },
+      { title: 'Mark the alert as fixed', body: 'Once Google lifts the action, press **Mark as fixed** on the alert here and record it in the next monthly check-in.' },
+    ],
+    done: 'Manual actions in Search Console says "No issues detected".',
+    related: ['search-console-checkin', 'search-console-security-issue'],
+    keywords: ['manual action', 'penalty', 'spam', 'reconsideration', 'request review'],
+  },
+  {
+    // launch gaps 2026-12-16 (A2): the step behind a security issue alert (Search Console e-mail or check-in)
+    id: 'search-console-security-issue',
+    area: 'google',
+    title: 'Clean up a security issue Google found',
+    why: 'Google found hacked content, malware or deceptive pages on your website. Visitors can see a warning before they reach it, and the affected pages drop out of search until it is clean.',
+    where: 'Google Search Console and your website\'s hosting',
+    who: 'Whoever runs your website and its hosting',
+    minutes: 120,
+    vars: [V.domain],
+    steps: [
+      {
+        title: 'Read what Google found',
+        body: 'In **Search Console**, with {{domain}} selected, open **Security & Manual Actions > Security issues**. It names the kind of problem and sample addresses.',
+        link: { label: 'Google on security issues', href: 'https://support.google.com/webmasters/answer/9044101' },
+      },
+      {
+        title: 'Clean the website',
+        body: 'Remove the harmful pages and code, update the CMS, its theme and every plugin, and change every password (hosting, CMS, database, FTP). Your hosting company can often scan the files for you.',
+        warn: 'Removing only the sample pages leaves the way in open. Close it first, or the problem comes back.',
+      },
+      {
+        title: 'Request a review',
+        body: 'Back in **Security issues**, tick **I have fixed these issues** and press **Request review**. Say what you removed and how you closed the way in.',
+      },
+      { title: 'Mark the alert as fixed', body: 'Once Google clears the warning, press **Mark as fixed** on the alert here and record it in the next monthly check-in.' },
+    ],
+    done: 'Security issues in Search Console says "No issues detected" and browsers no longer warn visitors.',
+    related: ['search-console-checkin', 'search-console-manual-action'],
+    keywords: ['hacked', 'malware', 'security issue', 'deceptive', 'warning'],
   },
 
   // ---------------------------------------------------------------- Proving ownership
@@ -1545,9 +1608,9 @@ export const GUIDES = [
       },
       {
         title: 'Choose how to connect it',
-        body: 'Microsoft 365 and Gmail connect on their own sign-in screen with no password to store. Any other host connects with an app password.',
+        body: 'Where Company settings > Mailboxes shows a **Connect Microsoft 365** or **Connect Gmail** button, that mailbox connects on the provider\'s own sign-in screen with no password to store. If the button is not shown, it is not switched on for your account yet: write to our support and we switch it on. Any other host connects with an app password.',
         choices: [
-          { label: 'Microsoft 365', body: 'One click. You grant sending and reading the replies to your own pitches; nothing but a renewable permission is stored, and disconnecting withdraws it.' },
+          { label: 'Microsoft 365', body: 'One click, once the Connect Microsoft 365 button is shown. You grant sending and reading the replies to your own pitches; nothing but a renewable permission is stored, and disconnecting withdraws it.' },
           { label: 'Gmail / Workspace', body: 'One click for sending. Google treats inbox access as a restricted scope, so replies are read by you in Gmail rather than shown here; the app says so before you connect.' },
           { label: 'Anything else', body: 'An app password plus your host\'s SMTP and IMAP servers. There is a guide for finding those.' },
         ],
@@ -1625,13 +1688,13 @@ export const GUIDES = [
         title: 'Let the mailbox send with a password',
         body: 'An administrator opens the **Microsoft 365 admin center > Users > Active users**, picks the person, then **Mail > Manage email apps**, and ticks **Authenticated SMTP**.',
         link: { label: 'Open the Microsoft 365 admin center', href: 'https://admin.microsoft.com' },
-        warn: 'Microsoft is retiring password-based SMTP. The dates have moved before and may move again. The one-click Microsoft 365 connection does not depend on it.',
+        warn: 'Microsoft is retiring password-based SMTP, and many organisations have already switched it off. Sign in with Microsoft does not depend on it: Company settings > Mailboxes shows its button when it is switched on for your account.',
       },
       {
         title: 'Create an app password',
         body: 'With multi-factor sign-in on the account, open **Security info** and add an **App password**. Copy it: it is shown once.',
         link: { label: 'Open Microsoft security info', href: 'https://mysignins.microsoft.com/security-info' },
-        note: 'No **App password** option means the administrator has disabled them. Connect with one click instead.',
+        note: 'No **App password** option means the administrator has disabled them. Use Sign in with Microsoft instead (if its button is not shown, write to our support).',
       },
       {
         title: 'Use Microsoft\'s servers',
@@ -1647,7 +1710,8 @@ export const GUIDES = [
     done: 'The mailbox saves with a green test, and the sender starts at five pitches a day.',
     trouble: [
       { q: 'The test says authentication is unsuccessful', a: 'Authenticated SMTP is still off for that mailbox, or the change has not reached the server yet (it can take up to an hour). Ask your administrator to confirm the tick.' },
-      { q: 'Our policy forbids app passwords', a: 'Then use the one-click Microsoft 365 connection: it stores a permission instead of a password and can be withdrawn at any time.' },
+      { q: 'The test says SmtpClientAuthentication is disabled (535 5.7.139)', a: 'Your organisation has switched password sign-in off for every mailbox. Ticking the box for one person does not help. Use Sign in with Microsoft instead; if its button is not shown, write to our support and we switch it on.' },
+      { q: 'Our policy forbids app passwords', a: 'Then use Sign in with Microsoft: it stores a permission instead of a password and can be withdrawn at any time. If its button is not shown on the Mailboxes page, write to our support and we switch it on.' },
     ],
     related: ['mailbox-connect', 'email-authentication'],
     keywords: ['microsoft', 'office 365', 'outlook', 'smtp auth', 'app password'],
@@ -2967,7 +3031,8 @@ export const GUIDES = [
       {
         title: 'Create a push key here',
         body: 'On the Crawlers page press **Create push key** and copy it. It is shown once; a new key replaces the old one at once.',
-        warn: 'Logpush of HTTP requests is a Cloudflare Enterprise feature. On other plans, upload your server\'s access log instead.',
+        note: 'Logpush is on every Cloudflare plan, Free included. The first 25 GB a month are included, then Cloudflare bills about $0.10 per GB sent to an outside address like this one. Most small sites stay far below that. If you would rather not set up a job, connect Cloudflare with a read-only token instead (the daily pull), or add the Worker.',
+        link: { label: 'Cloudflare: Logpush pricing', href: 'https://developers.cloudflare.com/logs/logpush/pricing/' },
       },
       {
         title: 'Start a Logpush job in Cloudflare',
@@ -2991,7 +3056,7 @@ export const GUIDES = [
       { q: 'Cloudflare says "error validating destination"', a: 'The key in the address is wrong or was replaced. Create a new key here and paste it again.' },
       { q: 'Requests stopped arriving', a: 'Check the job is enabled in Cloudflare and that nobody created a new key here since.' },
     ],
-    related: ['crawler-logs-upload', 'crawler-logs-drain'],
+    related: ['crawler-logs-cloudflare-token', 'crawler-logs-worker', 'crawler-logs-upload', 'crawler-logs-drain'],
     keywords: ['cloudflare', 'logpush', 'cdn logs', 'http requests', 'server log', 'bots'],
   },
   {
@@ -3013,7 +3078,7 @@ export const GUIDES = [
           { label: 'Header name', value: '{{logHeader}}' },
         ],
         choices: [
-          { label: 'Vercel', body: '**Team Settings > Drains > Add Drain**, data type **Logs**, sources static, lambda and edge, destination **Custom endpoint**. Format NDJSON or JSON, and under **Custom headers** add `{{logHeader}}: your key`.', link: { label: 'Vercel: drains', href: 'https://vercel.com/docs/drains/using-drains' } },
+          { label: 'Vercel', body: '**Team Settings > Drains > Add Drain**, data type **Logs**, sources static, lambda and edge, destination **Custom endpoint**. Format NDJSON or JSON, and under **Custom headers** add `{{logHeader}}: your key`.', link: { label: 'Vercel: drains', href: 'https://vercel.com/docs/drains/using-drains' }, note: 'Drains need a Vercel Pro or Enterprise team. On Hobby, add the Next.js middleware instead.' },
           { label: 'Fastly', body: 'Add an **HTTPS** logging endpoint with the URL above, a custom header named `{{logHeader}}` with your key, JSON log line format and content type `application/x-ndjson`. Use the log format below.', link: { label: 'Fastly: HTTPS logging', href: 'https://www.fastly.com/documentation/guides/integrations/logging-endpoints/log-streaming-https/' } },
           { label: 'Akamai DataStream 2', body: 'Create a stream with a **Custom HTTPS** destination, JSON format, and a custom header `{{logHeader}}` with your key. Include client IP, request time, host, method, path, query string, status code, total bytes, user agent and turnaround time.', link: { label: 'Akamai: custom HTTPS endpoint', href: 'https://techdocs.akamai.com/datastream2/docs/stream-custom-https' } },
           { label: 'Anything else', body: 'Any service that can POST JSON lines with a custom header works. Each line needs a time, the client address, the path, the status and the user agent; we recognise the usual names (`timestamp`, `client_ip`, `path`, `status`, `user_agent` and many others).' },
@@ -3028,8 +3093,141 @@ export const GUIDES = [
     ],
     done: 'The Crawlers page shows "Last push" a few minutes old.',
     trouble: [{ q: 'The test fails with 401', a: 'The header name or the key is wrong. The header must be exactly `{{logHeader}}`, the value the key and nothing else.' }],
-    related: ['crawler-logs-upload', 'crawler-logs-cloudflare'],
+    related: ['crawler-logs-upload', 'crawler-logs-cloudflare', 'crawler-logs-nextjs'],
     keywords: ['vercel', 'fastly', 'akamai', 'log drain', 'datastream', 'server log', 'bots'],
+  },
+  // ---------------------------------------------------------------- C1 (launch gaps 2026-12-16): crawler data without uploads
+  {
+    id: 'crawler-logs-cloudflare-token',
+    area: 'website',
+    title: 'Connect Cloudflare with a read-only token',
+    why: 'If {{domain}} runs through Cloudflare, one read-only token is enough: every day we read which crawlers fetched which pages from Cloudflare\'s own analytics. No log file, no code, and it works on the Free plan.',
+    where: 'Cloudflare dashboard, then the Crawlers page here',
+    who: 'Someone who can create API tokens in the Cloudflare account of {{domain}}',
+    minutes: 5,
+    vars: [V.domain],
+    steps: [
+      {
+        title: 'Open the API tokens page',
+        body: 'In Cloudflare, open **My Profile > API Tokens** (or **Manage Account > Account API Tokens**) and press **Create Token**, then **Create Custom Token**.',
+        link: { label: 'Cloudflare: create an API token', href: 'https://developers.cloudflare.com/fundamentals/api/get-started/create-token/' },
+      },
+      {
+        title: 'Give it two read permissions, nothing more',
+        body: 'Name it `Alaventra crawler analytics`. Under **Permissions** add two rows: **Zone**, **Analytics**, **Read**, and **Zone**, **Zone**, **Read**. Under **Zone Resources** choose **Include**, **Specific zone**, `{{domain}}`.',
+        note: 'Analytics Read lets us read request counts; Zone Read lets us find the zone of {{domain}}. Neither can change a setting, purge the cache or see anything outside this zone.',
+        link: { label: 'Cloudflare: token permissions', href: 'https://developers.cloudflare.com/fundamentals/api/reference/permissions/' },
+      },
+      { title: 'Create it and copy it', body: 'Press **Continue to summary**, then **Create Token**. Cloudflare shows the token once; copy it.' },
+      {
+        title: 'Paste it on the Crawlers page',
+        body: 'On the Crawlers page press **Connect Cloudflare**, paste the token and press **Connect**. We check it at once, find the zone and read the last 7 days. After that the pull runs once a day by itself.',
+        note: 'The token is stored encrypted and is only ever sent to Cloudflare. Disconnect here and delete the token in Cloudflare whenever you like.',
+      },
+    ],
+    done: 'The Cloudflare panel on the Crawlers page says Connected, with the time of the last pull, and the crawler figures fill in.',
+    trouble: [
+      { q: '"The token cannot see a zone for this website"', a: 'Zone Resources does not include {{domain}}, or the Zone Read permission is missing. Edit the token in Cloudflare and connect again.' },
+      { q: '"Cloudflare refused the analytics query"', a: 'The Analytics Read permission is missing. Edit the token in Cloudflare, add it, and press Pull now.' },
+      { q: 'Every crawler shows as "unchecked"', a: 'On the Free plan Cloudflare does not hand out the visitor\'s address in its analytics, so a crawler cannot be proved from its address. The counts are right; the proof needs Logpush, the Worker or your server log. The panel lists what your plan does not give us.' },
+      { q: 'The numbers are rounded', a: 'Cloudflare\'s analytics count a sample of very busy hours and scale it up. For exact counts use Logpush or the Worker.' },
+    ],
+    related: ['crawler-logs-cloudflare', 'crawler-logs-worker', 'crawler-logs-upload'],
+    keywords: ['cloudflare', 'api token', 'analytics', 'graphql', 'free plan', 'bots', 'ai crawlers', 'no upload'],
+  },
+  {
+    id: 'crawler-logs-worker',
+    area: 'website',
+    title: 'Send crawler visits with a Cloudflare Worker',
+    why: 'A few lines of code on Cloudflare\'s edge send every crawler request for {{domain}} to Alaventra as it happens, with the visitor\'s real address, so each crawler can be proved. Works on the Free plan.',
+    where: 'Cloudflare dashboard, Workers',
+    who: 'Someone who can create Workers and routes in the Cloudflare account of {{domain}}',
+    minutes: 10,
+    vars: [V.domain, { key: 'logEndpoint', label: 'Where the logs go', example: 'https://app.alaventra.com/api/ingest/logs/your-website-id' }, { key: 'logHeader', label: 'The header that carries the key', example: 'X-Alaventra-Log-Key' }, { key: 'logKey', label: 'Your push key', example: 'PASTE-YOUR-PUSH-KEY' }],
+    steps: [
+      { title: 'Create a push key here', body: 'On the Crawlers page press **Create push key** and copy it. It is shown once. Open this guide from the key window and the code below has it filled in.' },
+      {
+        title: 'Create the Worker',
+        body: 'In Cloudflare open **Workers & Pages > Create > Create Worker**, name it `alaventra-crawler-log` and press **Deploy**. Then press **Edit code**, replace everything with the code below and press **Deploy** again.',
+        copy: [{ label: 'Worker code', value: WORKER_SNIPPET, hint: 'If PASTE-YOUR-PUSH-KEY is still in it, put your key there' }],
+        note: 'Only requests whose user agent names a known search or AI crawler are sent; people are never sent. The page is answered first and the send happens afterwards, so it never slows a page down.',
+      },
+      {
+        title: 'Put it in front of your website',
+        body: 'Open the Worker\'s **Settings > Domains & Routes > Add > Route**, zone `{{domain}}`, route `{{domain}}/*`. Add a second route `www.{{domain}}/*` if the site answers on www.',
+        warn: 'Set the route to **Fail open**. The Workers Free plan runs 100,000 requests a day; past that, a fail-open route simply skips the Worker and your site keeps working. Fail closed would show an error page.',
+        link: { label: 'Cloudflare: Workers limits', href: 'https://developers.cloudflare.com/workers/platform/limits/#daily-requests' },
+      },
+      { title: 'Check it', body: 'Requests arrive as crawlers come by, so it can take a few hours on a quiet site. The Crawlers page shows the time of the last push.' },
+    ],
+    done: 'The Crawlers page shows "Last push" and the crawler counts grow, with most requests proved.',
+    trouble: [
+      { q: 'Nothing arrives', a: 'Check the route covers the address crawlers use (with and without www), and that the key in the code is the current one. A new key here replaces the old one at once.' },
+      { q: 'The site has more than 100,000 requests a day', a: 'Use the read-only token instead (no request limit), Logpush, or move the Worker to the Workers Paid plan.' },
+    ],
+    related: ['crawler-logs-cloudflare-token', 'crawler-logs-cloudflare', 'ai-crawler-access'],
+    keywords: ['cloudflare', 'worker', 'edge', 'free plan', 'bots', 'ai crawlers', 'gptbot', 'claudebot'],
+  },
+  {
+    id: 'crawler-logs-nextjs',
+    area: 'website',
+    title: 'Send crawler visits from a Next.js site',
+    why: 'A small middleware file sends every crawler request for {{domain}} to Alaventra from your own server, on any host including Vercel Hobby. AI crawlers do not run scripts in the page, so this has to happen on the server.',
+    where: 'Your Next.js project',
+    who: 'Your developer',
+    minutes: 15,
+    vars: [V.domain, { key: 'logEndpoint', label: 'Where the logs go', example: 'https://app.alaventra.com/api/ingest/logs/your-website-id' }, { key: 'logHeader', label: 'The header that carries the key', example: 'X-Alaventra-Log-Key' }, { key: 'logKey', label: 'Your push key', example: 'PASTE-YOUR-PUSH-KEY' }],
+    steps: [
+      { title: 'Create a push key here', body: 'On the Crawlers page press **Create push key** and copy it. It is shown once. Open this guide from the key window and the code below has it filled in.' },
+      {
+        title: 'Keep the key out of your code',
+        body: 'Add an environment variable `ALAVENTRA_LOG_KEY` with the key (on Vercel: **Project > Settings > Environment Variables**). The code reads it first.',
+      },
+      {
+        title: 'Add the middleware',
+        body: 'Save this as `middleware.ts` at the root of the project (next to `app` or `pages`). On Next.js 16 the file is `proxy.ts` and the function is called `proxy`. If you already have one, add the block inside the `if` to it.',
+        copy: [{ label: 'middleware.ts', value: NEXTJS_SNIPPET }],
+        note: 'Middleware runs before the page is built, so it cannot see the status code your page answers with. Requests from it are counted, but redirects and errors are not: for those, upload a log or use a log drain.',
+      },
+      { title: 'Deploy and check', body: 'Deploy as usual. The Crawlers page shows the time of the last push once a crawler has come by.' },
+    ],
+    done: 'The Crawlers page shows "Last push" and the crawler counts grow.',
+    trouble: [
+      { q: 'Every request shows as "unchecked"', a: 'Outside Vercel the code sends no visitor address, because on other hosts a visitor can fake the headers that carry it. Requests are still counted; to have each crawler proved, upload your server or proxy log, use a log drain, or put the site behind Cloudflare and use the Worker or the read-only token.' },
+      { q: 'Nothing arrives', a: 'Check the variable is set for Production and that the key is the current one.' },
+    ],
+    related: ['crawler-logs-drain', 'crawler-logs-upload', 'ai-crawler-access'],
+    keywords: ['next.js', 'nextjs', 'vercel', 'middleware', 'proxy', 'react', 'bots', 'ai crawlers'],
+  },
+  {
+    id: 'crawler-logs-wordpress',
+    area: 'website',
+    title: 'Send crawler visits from WordPress',
+    why: 'One small file in WordPress sends every crawler request for {{domain}} to Alaventra after the page is sent, with no plugin to install from a store and nothing for visitors to wait for.',
+    where: 'Your WordPress files (hosting file manager, SFTP)',
+    who: 'Whoever can upload files to the WordPress installation',
+    minutes: 10,
+    vars: [V.domain, { key: 'logEndpoint', label: 'Where the logs go', example: 'https://app.alaventra.com/api/ingest/logs/your-website-id' }, { key: 'logHeader', label: 'The header that carries the key', example: 'X-Alaventra-Log-Key' }, { key: 'logKey', label: 'Your push key', example: 'PASTE-YOUR-PUSH-KEY' }],
+    steps: [
+      { title: 'Create a push key here', body: 'On the Crawlers page press **Create push key** and copy it. It is shown once. Open this guide from the key window and the code below has it filled in.' },
+      {
+        title: 'Create the file',
+        body: 'In the folder `wp-content/mu-plugins/` (create it if it is missing) add a file `alaventra-crawler-log.php` with the code below. Files in that folder run by themselves: there is nothing to activate.',
+        copy: [{ label: 'alaventra-crawler-log.php', value: WORDPRESS_SNIPPET, hint: 'If PASTE-YOUR-PUSH-KEY is still in it, put your key there' }],
+      },
+      {
+        title: 'Know what it cannot see',
+        body: 'A page served from a full-page cache (WP Rocket, LiteSpeed Cache, your host\'s cache, Cloudflare APO) never reaches WordPress, so those crawler visits are not sent. If most of your pages are cached, the Cloudflare token or Logpush gives the full picture.',
+      },
+      { title: 'Check it', body: 'The Crawlers page shows the time of the last push once a crawler has come by.' },
+    ],
+    done: 'The Crawlers page shows "Last push" and the crawler counts grow.',
+    trouble: [
+      { q: 'Nothing arrives', a: 'Check the file is in `wp-content/mu-plugins/` itself, not in a subfolder, and that the key is the current one. Some hosts block outgoing requests: ask them to allow the address above.' },
+      { q: 'Every request shows as "unchecked"', a: 'Your server sees a proxy\'s address that is not Cloudflare\'s. Ask your host to pass the visitor\'s address (the realip module) to PHP.' },
+    ],
+    related: ['crawler-logs-cloudflare-token', 'crawler-logs-upload', 'ai-crawler-access'],
+    keywords: ['wordpress', 'php', 'mu-plugin', 'plugin', 'bots', 'ai crawlers', 'gptbot'],
   },
   // ---------------------------------------------------------------- G5: the agency's client portal
   {

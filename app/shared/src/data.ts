@@ -15,6 +15,7 @@ import type { AiRankPlanData, AiRankSettings } from './ai-rank';
 import type { LinkState, LinkStatusCounts } from './link-status';
 import type { AnchorMix } from './anchor-mix';
 import type { ScorecardWeek } from './backlink-scorecard';
+import type { CompLinkAlert, CompetitorLinksView } from './competitor-links';
 import type { AiAnswerDetail, AiEngineRate, AiLatestExtras, AiSovPoint } from './ai-detail';
 import type { AiFilter, AiFilterDim } from './ai-trends';
 import type { FindingLive } from './technical-live';
@@ -765,6 +766,22 @@ export interface AiEarnedPage {
   /** the outreach draft / forum reply (from seo_link_prospects) */
   draft: { subject: string; body: string } | null;
 }
+/** B45 (launch gaps 2026-12-16): a Reddit or Quora thread (read from search results pages, never posted to) that names the business, a competitor or asks for a recommendation */
+export interface AiCommunityThread {
+  url: string;
+  title: string;
+  snippet: string;
+  site: string;
+  topic: string;
+  namesUs: boolean;
+  competitorsNamed: string[];
+  why: string;
+  firstSeen: string;
+  lastSeen: string;
+  action: string;
+  /** first seen on the latest weekly run */
+  isNew: boolean;
+}
 /** v4.12: is the IndexNow key file on the site? (POST .../ai/indexnow/check) */
 export interface IndexNowCheck {
   verified: boolean;
@@ -780,6 +797,8 @@ export interface AiGrowth {
   pages: AiPageStat[];
   targets: AiTargetStat[];
   earned: AiEarnedPage[];
+  /** B45: community threads to join (Reddit / Quora), advice and disclosure included; nothing is posted for anyone. Optional: absent from an API older than B45 */
+  community?: AiCommunityThread[];
   entity: { checkedAt: string; found: boolean; qid: string; byName: { id: string; label: string; description: string }[] } | null;
   actions: { priority: number; type: string; action: string; why: string }[];
   alerts: { level: string; text: string }[];
@@ -1149,10 +1168,13 @@ export interface BacklinksData {
   refs: BacklinkRef[];
   /** R3-P4 (contract 12): the last 8 weekly scorecard rows, oldest first */
   scorecard?: ScorecardWeek[];
+  /** B3 (launch gaps 2026-12-16): the competitors' linking sites from DataForSEO's link index, with the latest check's new-link alerts
+   *  (undefined: the table could not be read; links [] and latest null: no check has read a competitor yet) */
+  competitorLinks?: CompetitorLinksView;
   /** R3-P4 (item 10): the site's exact-keyword limit (percent of linking sites, link settings) */
   anchorLimit?: number;
   /** v4.10: the uploads (latest per kind) */
-  imports: { source: string; rows: number; importedAt: string }[];
+  imports: { source: string; rows: number; importedAt: string; /** launch gaps B1: the tool by name ("Ahrefs", "Search Console") */ tool?: string }[];
   /** N45 (2026-11-11): the e-mail address of the Bing account the engine reads, to add as a Read only user ('' = not set) */
   bingShareWith?: string;
   /** v4.10: the Common Crawl graph rows written for this site (monthly job) */
@@ -1240,6 +1262,8 @@ export interface AlertsData {
   alerts: ConsoleAlert[];
   checkins: Checkin[];
   checkinDue: boolean;
+  /** B3 (launch gaps 2026-12-16): this week's new links of the competitors (DataForSEO's link index); null: none this week */
+  competitorLinks?: { checkedAt: string; alerts: CompLinkAlert[]; newCount: number } | null;
 }
 
 /** CR26 fix round (review M6): the switches the sidebar's "Off" marks read (GET .../data/switches -> { monitors }); indexWatch is absent
@@ -1321,6 +1345,20 @@ export interface Recommendation {
   firstSeenAt?: string;
   /** dismissed by the client: the reason and who */
   dismissed?: { reason: string; note: string; at: string };
+  /** Launch gaps 2026-12-16 (A2): a written page the website's CMS can take, as on the Pipeline (`annotatePublishNeeds`). The card's
+   *  button sends it as a draft through that connection; only staff (member and up) get it. Absent without a CMS connection. */
+  cmsSend?: RecommendationCmsSend;
+}
+
+export interface RecommendationCmsSend {
+  /** the page's newest report, the one the CMS publish route sends */
+  reportId: string;
+  connectionId: string;
+  connectionLabel: string;
+  /** "Send to WordPress as a draft" */
+  label: string;
+  /** the CMS already holds a draft of this page (sending again updates that draft) */
+  draftHeld: boolean;
 }
 
 /** CR17-H: the parts of a family rule a card shows (the full registry is `REC_RULES` in recommendation-rules.ts). */

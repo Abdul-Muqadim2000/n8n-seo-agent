@@ -17,6 +17,9 @@ import {
   mailboxOauthStartSchema,
   mailboxPatchSchema,
   mailboxSchema,
+  ms365AuthRefusal,
+  ms365BlockedText,
+  ms365RefusedText,
   n8nSiteId,
   cleanPressTopics,
   profileUrlProblem,
@@ -41,7 +44,7 @@ import { approve, pitchRequest, pitchNotStarted, linkBuildingData, linkSettingsO
 import type { FastifyRequest } from 'fastify';
 import type { OrgRow, SiteRow } from '../db/schema';
 import { testMailbox } from '../services/mail';
-import { exchangeMailCode, isOauthMailbox, MAIL_PROVIDERS, mailAuthUrl, mailProviderInfo, oauthProviderOf, revokeMailTokens, testOauthMailbox } from '../services/mailOauth';
+import { exchangeMailCode, isOauthMailbox, MAIL_PROVIDERS, mailAuthUrl, mailOauthEnabled, mailProviderInfo, oauthProviderOf, revokeMailTokens, testOauthMailbox } from '../services/mailOauth';
 import { sendManual } from '../services/outreachJobs';
 import { savePressTopics } from '../services/brandLinks';
 import { requireClientApproval } from '../services/approvals';
@@ -71,6 +74,16 @@ export async function refusalLogged<T>(req: FastifyRequest, org: OrgRow, site: S
 /** L4: the short-lived cookies of the OAuth round trip (sent to the callback path only) */
 const MB_COOKIE = { path: '/api/mailbox-oauth', httpOnly: true, sameSite: 'lax' as const, secure: config.cookieSecure, maxAge: 900 };
 const mailboxErr = (t: Awaited<ReturnType<typeof testMailbox>>) => [!t.smtp.ok ? `Sending (SMTP) failed: ${t.smtp.error}` : '', !t.imap.ok ? `Reading replies (IMAP) failed: ${t.imap.error}` : ''].filter(Boolean).join(' · ');
+// launch gaps 2026-12-16 (A1, item 2): Microsoft 365 refusing password sign-in (535 5.7.139 and its kin) is said in plain words, with the
+// Microsoft button when this server has it (`microsoftSignIn`), and never a promise of a button that is not there
+// REVIEW_APP M3: a bare 535 5.7.3 is a wrong password as often as the organisation's rule: both are said, the raw answer kept
+const mailboxFailed = (t: Awaited<ReturnType<typeof testMailbox>>, imapHost: string, smtpHost: string) => {
+  const kind = ms365AuthRefusal({ smtpError: t.smtp.ok ? '' : t.smtp.error, imapError: t.imap.ok ? '' : t.imap.error, imapHost, smtpHost });
+  if (!kind) return badRequest(mailboxErr(t), undefined, 'mailbox_test_failed');
+  const microsoftSignIn = mailOauthEnabled('ms_graph');
+  const text = kind === 'blocked' ? ms365BlockedText(microsoftSignIn) : ms365RefusedText(microsoftSignIn, t.smtp.ok ? '' : t.smtp.error);
+  return new HttpError(400, text, 'mailbox_m365_blocked', undefined, { microsoftSignIn, refusal: kind });
+};
 
 export async function linkBuilderRoutes(app: FastifyInstance) {
   // ---- mailboxes (company settings; admins) ----
@@ -86,7 +99,7 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
     const m = parse(mailboxSchema, req.body);
     if (m.windowStart >= m.windowEnd) throw badRequest('The sending window must end after it starts.');
     const t = await testMailbox({ ...m }, m.fromEmail);   // nothing is stored unless both logins work
-    if (!t.smtp.ok || !t.imap.ok) throw badRequest(mailboxErr(t), undefined, 'mailbox_test_failed');
+    if (!t.smtp.ok || !t.imap.ok) throw mailboxFailed(t, m.imapHost, m.smtpHost);
     const { password, ...rest } = m;
     const [row] = await db.insert(schema.mailboxes).values({ ...rest, orgId: org.id, secret: seal(password), sentFolder: t.imap.sentFolder, lastUid: Math.max(0, t.imap.uidNext - 1), uidValidity: t.imap.uidValidity, dns: t.dns as unknown as Record<string, unknown>, createdBy: user.id })
       .onConflictDoNothing().returning();
@@ -109,7 +122,7 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
     if (connChanged) {
       const conn = { smtpHost: m.smtpHost ?? mb.smtpHost, smtpPort: m.smtpPort ?? mb.smtpPort, smtpSecure: m.smtpSecure ?? mb.smtpSecure, imapHost: m.imapHost ?? mb.imapHost, imapPort: m.imapPort ?? mb.imapPort, imapSecure: m.imapSecure ?? mb.imapSecure, username: m.username ?? mb.username, password: m.password ?? unseal(mb.secret) };
       const t = await testMailbox(conn, mb.fromEmail);
-      if (!t.smtp.ok || !t.imap.ok) throw badRequest(mailboxErr(t), undefined, 'mailbox_test_failed');
+      if (!t.smtp.ok || !t.imap.ok) throw mailboxFailed(t, conn.imapHost, conn.smtpHost);
       if (m.password) patch.secret = seal(m.password);
       Object.assign(patch, { sentFolder: t.imap.sentFolder, dns: t.dns, status: mb.status === 'error' ? 'active' : mb.status, statusReason: mb.status === 'error' ? '' : mb.statusReason, lastError: '' });
     }
@@ -125,8 +138,12 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
       ? await testOauthMailbox(mb)
       : await testMailbox({ smtpHost: mb.smtpHost, smtpPort: mb.smtpPort, smtpSecure: mb.smtpSecure, imapHost: mb.imapHost, imapPort: mb.imapPort, imapSecure: mb.imapSecure, username: mb.username, password: unseal(mb.secret) }, mb.fromEmail);
     const ok = t.smtp.ok && (t.imap.ok || !mb.readsReplies);
-    await db.update(schema.mailboxes).set({ dns: t.dns as unknown as Record<string, unknown>, ...(t.imap.sentFolder ? { sentFolder: t.imap.sentFolder } : {}), ...(ok && mb.status === 'error' ? { status: 'active', statusReason: '' } : {}), lastError: ok ? '' : mailboxErr(t), updatedAt: new Date() }).where(eq(schema.mailboxes.id, mb.id));
-    return { ok, smtp: t.smtp, imap: { ok: t.imap.ok, error: t.imap.error }, dns: t.dns };
+    const refusal = ok || isOauthMailbox(mb) ? null : ms365AuthRefusal({ smtpError: t.smtp.ok ? '' : t.smtp.error, imapError: t.imap.ok ? '' : t.imap.error, imapHost: mb.imapHost, smtpHost: mb.smtpHost });
+    const microsoftSignIn = mailOauthEnabled('ms_graph');
+    // M3: `refused` (a bare 535 5.7.3) names the password first and keeps the server's answer in its own text
+    const blockedText = refusal === 'blocked' ? ms365BlockedText(microsoftSignIn) : refusal === 'refused' ? ms365RefusedText(microsoftSignIn, t.smtp.ok ? '' : t.smtp.error) : '';
+    await db.update(schema.mailboxes).set({ dns: t.dns as unknown as Record<string, unknown>, ...(t.imap.sentFolder ? { sentFolder: t.imap.sentFolder } : {}), ...(ok && mb.status === 'error' ? { status: 'active', statusReason: '' } : {}), lastError: ok ? '' : refusal === 'blocked' ? `${blockedText} (${mailboxErr(t)})` : refusal === 'refused' ? blockedText : mailboxErr(t), updatedAt: new Date() }).where(eq(schema.mailboxes.id, mb.id));
+    return { ok, smtp: t.smtp, imap: { ok: t.imap.ok, error: t.imap.error }, dns: t.dns, ...(refusal ? { blocked: 'microsoft' as const, blockedText, microsoftSignIn } : {}) };
   });
 
   for (const action of ['pause', 'resume'] as const) app.post(`/api/orgs/:orgId/mailboxes/:id/${action}`, async (req) => {
@@ -241,6 +258,10 @@ export async function linkBuilderRoutes(app: FastifyInstance) {
 
   app.patch('/api/orgs/:orgId/sites/:siteId/link-building/settings', async (req) => {
     const p = req.params as P; const { org, site, role } = await siteAccess(req, p.orgId, p.siteId, 'admin');
+    // AUDIT A-4 (2026-12-12): the press topics are written to the engine row of the DOMAIN, which only its verified owner may write (an
+    // unverified duplicate of another company's domain could overwrite that company's journalist-request topics); the page itself already
+    // needs a verified website (GET above)
+    requireVerified(site);
     const b = parse(linkSettingsSchema, req.body);
     if (b.mode === 'auto' && role !== 'owner') throw forbidden('Only the owner can let pitches go out without approval.');
     if (b.mailboxId) {

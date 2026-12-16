@@ -35,7 +35,7 @@ import { audit } from '../services/audit';
 import { acceptInvitation } from '../services/invitations';
 import { canDeleteClient, dropAssignments, orgView, toOrg } from '../services/agency';
 import { baseUrlFor, senderFor } from '../services/portalMail';
-import { deliveryOverview, listDeliveries, saveSettings, sendTest } from '../services/reportDelivery';
+import { deliveryOverview, listDeliveries, newCompanyDeliveryFields, saveSettings, sendTest } from '../services/reportDelivery';
 import { applyNewCompanyCredits } from '../services/admin/credits';
 import { settingsRow } from '../services/admin/settings';
 import { deleteCompany } from '../services/companyDelete';
@@ -44,6 +44,15 @@ import { HOOK_TOKEN_GRACE_MS, rotateHookToken } from '../services/runs';
 // G5: the company answer (with its kind, agency and brand) lives in services/agency.ts
 export { toOrg };
 
+
+/** AUDIT A-6: `https://hooks.example.com` for `https://hooks.example.com/T0/B1/secret`; '' for anything that does not parse */
+export const webhookOrigin = (url: string): string => {
+  try {
+    return url ? new URL(url).origin : '';
+  } catch {
+    return '';
+  }
+};
 
 export async function orgRoutes(app: FastifyInstance) {
   app.post('/api/orgs', { config: { rateLimit: { max: 10, timeWindow: '1 hour' } } }, async (req) => {
@@ -71,6 +80,7 @@ export async function orgRoutes(app: FastifyInstance) {
           monthlyBudgetUsd: config.defaultBudgetUsd,
           onboardingStep: 'website',
           createdBy: user.id,
+          ...newCompanyDeliveryFields(user.email),   // launch gaps 2026-12-16 (A1): a weekly summary by e-mail to the owner
         })
         .returning();
       await tx.insert(schema.memberships).values({ orgId: o.id, userId: user.id, role: 'owner', provisionedBy: 'owner' });
@@ -173,7 +183,10 @@ export async function orgRoutes(app: FastifyInstance) {
 
   app.get('/api/orgs/:orgId/delivery', async (req) => {
     const a = await orgAccess(req, (req.params as { orgId: string }).orgId);
-    return deliveryOverview(a.org);
+    const o = await deliveryOverview(a.org);
+    // AUDIT A-6 (2026-12-12): a delivery webhook address often carries its own secret (Zapier, Make, Slack-style hooks): only the owner,
+    // who alone can change it, reads it whole; everyone else sees where it points (its origin)
+    return a.role === 'owner' ? o : { ...o, settings: { ...o.settings, webhook: { ...o.settings.webhook, url: webhookOrigin(o.settings.webhook.url) } } };
   });
 
   app.put('/api/orgs/:orgId/delivery', async (req) => {

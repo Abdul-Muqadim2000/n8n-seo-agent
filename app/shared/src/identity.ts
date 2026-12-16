@@ -649,11 +649,14 @@ export const AUDIT_ACTIONS = {
   'indexing.asked_google': { label: 'Said Google was asked to read a page again', category: 'websites' },
   'indexing.page_type': { label: 'Marked a page as important or as fine to leave out of Google', category: 'websites' },
   'alerts.seen': { label: 'Marked an alert as seen', category: 'websites' },   // CR17-D (2026-11-17): the alert stays listed, it leaves the open count
+  'alerts.fixed': { label: 'Marked an alert as fixed', category: 'websites' },   // launch gaps 2026-12-16 (A2): alerts nothing re-checks (Search Console e-mails, check-ins) are closed by a person
   'crawler.push_key_created': { label: 'Made a crawler log push key', category: 'integrations' },
   'crawler.push_key_revoked': { label: 'Switched crawler log pushes off', category: 'integrations' },
   'crawler.log_uploaded': { label: 'Uploaded a server log', category: 'integrations' },
   'crawler.retention_changed': { label: 'Changed how long crawler logs are kept', category: 'integrations' },
   'crawler.data_deleted': { label: 'Deleted a website\'s crawler log data', category: 'integrations' },
+  'crawler.cloudflare_connected': { label: 'Connected Cloudflare for crawler data', category: 'integrations' },
+  'crawler.cloudflare_disconnected': { label: 'Disconnected Cloudflare from crawler data', category: 'integrations' },
   'run.started_via_api': { label: 'Started an analysis through the API', category: 'integrations' },
 } as const satisfies Record<string, { label: string; category: AuditCategory }>;
 export type AuditAction = keyof typeof AUDIT_ACTIONS;

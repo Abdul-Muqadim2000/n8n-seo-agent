@@ -400,9 +400,12 @@ export function CreditDialog({
   const pageCredits = settings.data ? creditsFor(runCost('keyword'), settings.data) : null;
   const pages = after != null && pageCredits ? Math.floor(after / pageCredits) : null;
   const packMonths = settings.data?.packExpiryMonths ?? 12;
+  // AUDIT C-7: one operation id per opening of the dialog, so a second submit of the same grant records nothing twice; Enter while the
+  // first one is on its way does nothing (the button is outside the form, so `loading` alone does not stop it)
+  const [opId] = useState(() => crypto.randomUUID());
   const submit = form.handleSubmit((v) =>
-    save.mutate(
-      { id: company.id, ...v },
+    save.isPending ? undefined : save.mutate(
+      { id: company.id, ...v, opId },
       {
         onSuccess: (entry) => {
           const inv = entry?.ref?.invoice;

@@ -431,6 +431,11 @@ async function readEngineLedger(since: string | null): Promise<LedgerRow[]> {
 let running: Promise<SyncResult> | null = null;
 
 /** One sync; a second call while one is going waits for it (and the advisory lock makes concurrent servers safe too). */
+/** AUDIT D-5: how far back the sync keeps trying to tie a stored event to an app run. Callbacks arrive within hours; scheduled
+ *  executions never get an app run, so without a limit every one of them was looked up again on every pass, for ever (the id list
+ *  and the reports scan grew with the platform's whole history). An event still untied after two weeks will not be tied. */
+export const BACKFILL_WINDOW_MS = 14 * 86_400_000;
+
 export function syncCosts(opts: SyncOptions = {}): Promise<SyncResult> {
   if (running) return running;
   running = doSync(opts).finally(() => {
@@ -500,7 +505,7 @@ async function doSync(opts: SyncOptions): Promise<SyncResult> {
       ...new Set(
         [
           ...ledger.flatMap((r) => [str(r.run_id), str(r.key).startsWith('parent:') ? str(r.key).slice(7) : '']),
-          ...storedRows.filter((r) => !r.run_id && r.detached_from == null).map((r) => r.engine_run_id),
+          ...storedRows.filter((r) => !r.run_id && r.detached_from == null && Date.now() - new Date(r.occurred_at).getTime() < BACKFILL_WINDOW_MS).map((r) => r.engine_run_id),
         ].filter(Boolean),
       ),
     ];

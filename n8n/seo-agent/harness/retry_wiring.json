@@ -478,6 +478,17 @@
    },
    {
     "allowed": false,
+    "maxTries": 3,
+    "name": "Read Comp Homes Again (reader)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 25000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
     "maxTries": null,
     "name": "Run Comp Profiles",
     "onError": "continueRegularOutput",
@@ -651,6 +662,17 @@
     "retryOnFail": false,
     "timeout": 30000,
     "waitBetweenTries": null
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "Post Reader Alert",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 15000,
+    "waitBetweenTries": 5000
    },
    {
     "allowed": false,
@@ -2260,6 +2282,17 @@
     "per_item": false,
     "retryOnFail": true,
     "timeout": 20000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "Fetch Community Threads",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 30000,
     "waitBetweenTries": 5000
    },
    {

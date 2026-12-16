@@ -9,7 +9,7 @@ import { useKi, useProviders } from '@/lib/queries';
 import { verifyMethods } from '@/lib/verify-copy';
 import { decodePrefill } from '@/lib/utils';
 import { ButtonLink } from '@/components/ui/button';
-import { Callout, EmptyState, PageLoader } from '@/components/ui/feedback';
+import { Callout, EmptyState, ErrorState, PageLoader } from '@/components/ui/feedback';
 import { PageHeader } from '@/components/ui/misc';
 import { isModeId, ModeIcon } from '@/components/reports/meta';
 import type { ToolFormProps } from './_components/form-utils';
@@ -50,6 +50,8 @@ export default function ToolFormPage() {
   const kiSiteId = isKiRunMode(mode) ? ((sites.find((s) => s.id === params.get('site') && s.verifiedAt) ?? sites.find((s) => s.id === lastSite(org.id) && s.verifiedAt) ?? sites.find((s) => s.verifiedAt))?.id ?? null) : null;
   const kiGate = useKi(org.id, kiSiteId);
   if (kiSiteId && kiGate.isPending) return <PageLoader />;
+  // AUDIT E-7: a gate that could not be read is a failed load (with a retry), not "This tool does not exist"
+  if (kiSiteId && kiGate.data === undefined && kiGate.isError) return <ErrorState error={kiGate.error} onRetry={() => void kiGate.refetch()} titleAs="h1" />;
 
   if (!isModeId(mode) || (MODES[mode].hidden && !(isKiRunMode(mode) && kiGate.data?.visible)))   // a hidden mode has no form; a KI form only where KI is visible
     return (
