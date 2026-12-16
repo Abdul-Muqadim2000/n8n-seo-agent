@@ -24,8 +24,10 @@ const RPT = new Function(`${kit('_rank_state.js')}\n${kit('_read_method.js')}\n$
 const week = (i: number) => new Date(Date.parse('2026-10-19T08:00:00Z') + i * 7 * 864e5).toISOString();
 const FELL = [5, 6, 5, 14, 15];   // a place held in 3 checks, then two checks past its line (#11): a drop by our checks alone
 const LAST = week(FELL.length - 1);   // 2026-11-16
+// RP fix-kit2 M-1: the figure counts as known only when its row was written before the latest reading (engine asOf = app googleAsOf; the
+// Rank Tracker runs Monday 08:00, the Site Tracker 09:00), so this row is written the day before the last reading (2026-11-16 08:00)
 const gscRow = (keyword: string, o: Partial<QueryRow> = {}) =>
-  ({ site_id: 'site_techand-ai', domain: 'techand.ai', period_end: '2026-11-14', checked_at: '2026-11-16T09:00:00Z', query: keyword, clicks: 1, impressions: 20, ctr: 0.05, position: 6.2, prev_clicks: 1, prev_impressions: 25, prev_position: 5.5, page: 'https://techand.ai/ms-365-erp', tracked: true, serp_position: 6, ...o }) as QueryRow;
+  ({ site_id: 'site_techand-ai', domain: 'techand.ai', period_end: '2026-11-14', checked_at: '2026-11-15T09:00:00Z', query: keyword, clicks: 1, impressions: 20, ctr: 0.05, position: 6.2, prev_clicks: 1, prev_impressions: 25, prev_position: 5.5, page: 'https://techand.ai/ms-365-erp', tracked: true, serp_position: 6, ...o }) as QueryRow;
 const engineSays = (ps: number[], rows: QueryRow[], keyword: string) =>
   RPT.dropOf(ps.map((position, i) => ({ position, checked_at: week(i), read_method: '' })), { google: RPT.gscOf(rows, 'techand.ai', keyword) });
 
@@ -53,7 +55,7 @@ describe('ladder: the main keyword and its timeline take Search Console\'s figur
     expect(d.timeline.filter((e) => e.kind === 'drop')).toEqual([]);
     // the climb reads the page's own figure (served with the page)
     const page = d.pages.find((p) => p.rung === 4)!;
-    expect(page.google).toEqual({ position: 6.2, impressions: 20, prevPosition: 5.5, prevImpressions: 25, periodEnd: '2026-11-14' });
+    expect(page.google).toMatchObject({ position: 6.2, impressions: 20, prevPosition: 5.5, prevImpressions: 25, periodEnd: '2026-11-14' });   // fix-kit2 M-1: it carries its rows too
     expect(confirmedDropOf(page.history, { google: page.google }).drop).toBe(false);
   });
   it('Search Console moving down with it (5.5 -> 9): the drop stands, as the engine says', () => {
