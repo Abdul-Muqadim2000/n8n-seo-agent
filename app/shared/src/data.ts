@@ -747,6 +747,22 @@ export interface AiEarnedPage {
   /** the outreach draft / forum reply (from seo_link_prospects) */
   draft: { subject: string; body: string } | null;
 }
+/** B45 (launch gaps 2026-12-16): a Reddit or Quora thread (read from search results pages, never posted to) that names the business, a competitor or asks for a recommendation */
+export interface AiCommunityThread {
+  url: string;
+  title: string;
+  snippet: string;
+  site: string;
+  topic: string;
+  namesUs: boolean;
+  competitorsNamed: string[];
+  why: string;
+  firstSeen: string;
+  lastSeen: string;
+  action: string;
+  /** first seen on the latest weekly run */
+  isNew: boolean;
+}
 /** v4.12: is the IndexNow key file on the site? (POST .../ai/indexnow/check) */
 export interface IndexNowCheck {
   verified: boolean;
@@ -762,6 +778,8 @@ export interface AiGrowth {
   pages: AiPageStat[];
   targets: AiTargetStat[];
   earned: AiEarnedPage[];
+  /** B45: community threads to join (Reddit / Quora), advice and disclosure included; nothing is posted for anyone */
+  community: AiCommunityThread[];
   entity: { checkedAt: string; found: boolean; qid: string; byName: { id: string; label: string; description: string }[] } | null;
   actions: { priority: number; type: string; action: string; why: string }[];
   alerts: { level: string; text: string }[];

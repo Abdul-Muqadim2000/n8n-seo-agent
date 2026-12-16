@@ -438,7 +438,7 @@ for (const p of plans) {
   if (p.due.listings) {
     const selfHtml = pagesRead.filter(o => o.r.site_id === sid && o.r.kind === 'self').map(o => htmlOf(o.x)).join(' ');
     const kind = siteKind(p.profile.business_type, p.topics.join(' '), airOn ? { air: true } : undefined);   // AIR P6: the service-firm directories on `on` websites only
-    for (const l of listingsFor(kind, p.country_iso, topicText, LK.text(selfHtml), airOn ? { air: true } : undefined)) {
+    for (const l of listingsFor(kind, p.country_iso, topicText, LK.text(selfHtml), { air: airOn, markets: p.markets_iso || [] })) {   // B45: + the curated directories of the site's country, markets and category
       const old = listingRows.find(y => y.site_id === sid && y.listing_id === l.id) || {};
       let status = 'unknown', profile_url = '', rel = l.link, evidence = '', blocked_now = false;
       const led = myLedger.find(y => y.status !== 'lost' && (y.ref_domain === l.host || LK.sameSite(y.ref_domain, l.host) || LK.sameSite(l.host, y.ref_domain)) && (l.list ? LK.normUrl(y.from_url) === LK.normUrl(l.list) : l.re ? l.re.test(y.from_url || '') : true));   // the list page itself, the profile pattern, else the host
@@ -491,7 +491,7 @@ for (const p of plans) {
       // FX-E (review R-9): `note` is the person's own note: never written here (it keeps what they wrote, or stays empty). The step to take
       // goes in `why`. An accreditation list, an industry body or a chamber is applied to (or checked), never "create a free profile".
       const accredited = ['government', 'industry', 'chamber'].includes(String(l.cat || ''));
-      const stepNow = status !== 'unknown' ? '' : accredited
+      const stepNow = status !== 'unknown' ? '' : l.steps ? 'Check and claim: open ' + check_url + ' and search for ' + (brandText || p.domain) + '. ' + l.steps + (l.submit && l.submit !== check_url ? ' (' + l.submit + ')' : '') + ' Then mark it as submitted. Nothing is submitted for you.' : accredited
         ? 'To check: open ' + check_url + ' and look for ' + (brandText || p.domain) + '. If you are not listed, check whether you qualify and apply through their own process' + (l.submit && l.submit !== check_url ? ' (' + l.submit + ')' : '') + '. Then mark it as submitted.'
         : 'Check and claim: open ' + check_url + ' and search for ' + (brandText || p.domain) + '. If a profile is there, claim it and add your website. If not, create a free profile' + (l.submit && l.submit !== check_url ? ' at ' + l.submit : '') + '. Then mark it as submitted. Free listing only.';
       // R3-P5: a listing that is only for some businesses (the Chrome Web Store: a browser extension) starts as "not relevant" when the site's

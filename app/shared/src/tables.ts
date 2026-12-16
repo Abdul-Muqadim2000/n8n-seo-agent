@@ -237,7 +237,7 @@ export interface AiTargetRow extends DtRow {
 /** v4.12: one row per site and weekly AI growth run */
 export interface AiGrowthRow extends DtRow {
   site_id: string; domain: string; run_id: string; checked_at: string; submitted: number; submitted_json: string; indexnow: string; pages_checked: number; avg_score: number | null;
-  pages_json: string; targets_json: string; earned_json: string; entity_json: string; actions_json: string; alerts: string; cost_usd: number;
+  pages_json: string; targets_json: string; earned_json: string; community_json?: string; entity_json: string; actions_json: string; alerts: string; cost_usd: number;
 }
 /** v4.9: one row per site and day from the AI Pulse (counts only, no answer text) */
 export interface AiDailyRow extends DtRow {

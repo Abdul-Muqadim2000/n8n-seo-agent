@@ -563,6 +563,7 @@ const GONE = (() => {
 const plans = $('Growth Plan').all().map(i => i.json).filter(p => !p.nothing_to_do);
 const all = (n) => { try { return $(n).all().map(i => i.json); } catch (e) { return []; } };
 const ready = all('AI Readiness').filter(x => !x.skip), earnedAll = all('Earned Media').filter(x => !x.skip);
+const communityAll = all('Community Threads').filter(x => !x.skip);   // B45: Reddit / Quora threads, from search results pages
 const oIn = all('AI Outreach Input').filter(x => !x.skip), oOut = all('AI Outreach Writer');
 const bSub = all('Bing Submit Requests').filter(x => !x.skip), bRes = all('Submit to Bing'), bReq = all('Bing Growth Requests').filter(x => !x.skip);
 // B9-2 / B9-3 (2026-10-15, benchmark area 9): the answers Bing gave about the pages we submitted in earlier runs, the pages a
@@ -693,6 +694,10 @@ for (const p of plans) {
     action: 'Give Google time with ' + kp.url + (kp.settle.until ? ' until ' + kp.settle.until : '') + ': it changed recently, so it is not refreshed again yet.', why: kp.settle.why });
   for (const kp of (p.key_pages || []).filter(k => k.decay && !k.settle).slice(0, 2)) actions.push({ priority: 2, type: 'decay', action: 'Refresh ' + kp.url + ': AI has stopped citing it',
     why: 'It was cited in ' + kp.decay.cited_in + ' of the last ' + kp.decay.runs + ' weekly AI checks and in neither of the last two (last cited ' + (kp.decay.last_cited || 'earlier') + '). Update it with new facts and show the new date.', url: kp.url });
+  const cm = communityAll.find(x => x.site_id === p.site_id) || { community: [], community_new: 0, community_basis: null };
+  const community = cm.community || [];
+  if (community.length) actions.push({ priority: 2, type: 'community', action: 'Join the conversation: ' + community.length + ' Reddit / Quora thread(s) name you, a competitor or ask for a recommendation' + (cm.community_new ? ' (' + cm.community_new + ' new this week)' : ''),
+    why: 'AI answers on Google surfaces and Perplexity often cite these threads. Answer only where you can really help, as yourself, saying you work for the business; nothing is posted for you.', url: community[0].url });
   for (const e of earned.filter(e => e.draft || e.action_type === 'reply').slice(0, 3)) actions.push({ priority: 1, type: 'earned', action: e.action, why: 'AI cited "' + (e.title || e.url) + '" ' + e.citations + 'x (' + e.engines.join(', ') + ') for "' + (e.questions[0] || '') + '"' + (e.competitors_named.length ? '; it names ' + e.competitors_named.join(', ') + ' and not you' : '') + (e.draft ? '. A draft is ready.' : ''), url: e.url, draft: e.draft });
   if (!verified) actions.push({ priority: 2, type: 'indexnow', action: 'Put one file on the website: ' + indexnow.key_url, why: 'The file contains just ' + p.indexnow_key + '. Then every new or updated page is notified the same day to the IndexNow engines — Bing (which Microsoft Copilot answers from), Yandex, Naver, Seznam, Yep and Amazon; Google does not take part, and a notification is not an indexing.', key: p.indexnow_key, key_url: indexnow.key_url });
   if (BING && !inAccount) actions.push({ priority: 2, type: 'bing', action: 'Add ' + p.site_host + ' to Bing Webmaster Tools', why: 'Import it from Google Search Console (one click) in the account the agent reads: new pages are then submitted to Bing every week and Bing\'s crawl of each key page is checked.' });
@@ -716,6 +721,7 @@ for (const p of plans) {
     targets_json: J({ queued: queued.length, writing: targets.filter(t => t.status === 'writing').length, written: targets.filter(t => t.status === 'written').length, won: targets.filter(t => t.status === 'won').length,
       set_aside: targets.filter(t => t.status === 'set_aside').length, top: queued.slice(0, 5).map(t => ({ target_id: t.target_id, question: t.question, kind: t.kind, page_url: t.page_url, value: t.value })) }),
     earned_json: J(earned.slice(0, 12).map(e => ({ url: e.url, title: e.title, host: e.host, kind: e.kind, citations: e.citations, engines: e.engines, questions: e.questions, mentions_us: e.mentions_us, competitors_named: e.competitors_named, action: e.action, status: e.status, drafted: !!e.draft }))),
+    community_json: J(community.slice(0, 20).map(c => ({ url: c.url, title: c.title, snippet: c.snippet, site: c.site, host: c.host, topic: c.topic, names_us: !!c.names_us, competitors_named: c.competitors_named, why: c.why, first_seen: c.first_seen, last_seen: c.last_seen, action: c.action }))),
     entity_json: entity ? J(entity) : '', actions_json: J(actions.map(({ api_body, draft, ...a }) => a).slice(0, 12)), alerts: alerts.map(a => a.level + ': ' + a.text).join(' | ').slice(0, 2000), cost_usd: oi >= 0 ? 0.03 : 0 };
   const cache_rows = (p.indexnow_new || (verified && !p.indexnow_verified_at)) ? [{ key: 'indexnow:' + p.site_id, kind: 'ai', site_id: p.site_id, value: J({ key: p.indexnow_key, verified_at: verified ? now : '', created_at: now }), updated_at: now }] : [];
   out.push({ json: { site_id: p.site_id, domain: p.domain, site_host: p.site_host, business_name: p.business_name, email: p.email, callback_url: p.callback_url, request_id: p.request_id, on_demand: p.on_demand, run_id: p.run_id, checked_at: now, ai_pages_month: p.ai_pages_month,
@@ -724,6 +730,7 @@ for (const p of plans) {
     targets: targets.map(t => ({ target_id: t.target_id, question: t.question, kind: t.kind, page_url: t.page_url, status: t.status, value: t.value, reason: t.reason, engines: t.engines, competitors: t.competitors })),
     // B-G2 (2026-10-15): the rungs the read-path fit gate set aside, with the reason, so the report says why the list is shorter
     set_aside: p.set_aside || [], set_aside_note: p.set_aside_note || '',
+    community, community_new: cm.community_new || 0, community_basis: cm.community_basis,
     earned, earned_basis: p.earned_basis || null, corrections, entity, actions: actions.slice(0, 12), alerts, drafts_written, handed_over, page_rows, target_rows: targets, prospect_rows, growth_row, cache_rows,
     gone_pages } });   // RV-1: the key pages that no longer answer, with the redirect each needs
 }

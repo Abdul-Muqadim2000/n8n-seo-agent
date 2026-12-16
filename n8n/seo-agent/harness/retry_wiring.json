@@ -2259,6 +2259,17 @@
    {
     "allowed": false,
     "maxTries": 3,
+    "name": "Fetch Community Threads",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 30000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
     "name": "Fetch Bing Sites (Growth)",
     "onError": "continueRegularOutput",
     "paid": false,

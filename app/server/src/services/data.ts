@@ -2324,6 +2324,11 @@ function toGrowth(g: AiGrowthRow | undefined, pages: AiPageRow[], targets: AiTar
       mentionsUs: e.mentions_us == null ? null : b(e.mentions_us), competitorsNamed: arr<string>(e.competitors_named).map(String), action: s(e.action), status: earnedStatus(pr, s(e.status)),
       drafted: !!prospectDraft(pr), contactEmail: s(pr?.contact_email), draft: prospectDraft(pr) };   // P34-1: the stale pre-gate drafts are not this week's work and are not offered
   });
+  const lastRun = s(g.checked_at);
+  const community = arr(safeJson(g.community_json, [])).map((c) => ({
+    url: s(c.url), title: s(c.title), snippet: s(c.snippet), site: s(c.site), topic: s(c.topic), namesUs: b(c.names_us), competitorsNamed: arr<string>(c.competitors_named).map(String), why: s(c.why),
+    firstSeen: s(c.first_seen), lastSeen: s(c.last_seen), action: s(c.action), isNew: !!lastRun && s(c.first_seen) === lastRun,
+  }));
   const ent = safeJson<P | null>(g.entity_json, null);
   const month = new Date().toISOString().slice(0, 7);
   return {
@@ -2338,6 +2343,7 @@ function toGrowth(g: AiGrowthRow | undefined, pages: AiPageRow[], targets: AiTar
     })),
     targets: targets.sort((a, z) => n(z.value) - n(a.value)).map((t) => targetStat(t, logs, admin, decision)),
     earned,
+    community,
     entity: ent ? { checkedAt: s(ent.checked_at), found: b(ent.found), qid: s(ent.qid), byName: arr(ent.by_name).map((x) => ({ id: s(x.id), label: s(x.label), description: s(x.description) })) } : null,
     // CR17-H (F1): an AI-ranking action's why was the engine's scoring line; a customer reads the client-copy guard's words (admins the raw)
     actions: arr(safeJson(g.actions_json, [])).map((a) => ({ priority: n(a.priority), type: s(a.type), action: admin ? s(a.action) : clientText(s(a.action)), why: admin ? s(a.why) : clientText(s(a.why)) })),

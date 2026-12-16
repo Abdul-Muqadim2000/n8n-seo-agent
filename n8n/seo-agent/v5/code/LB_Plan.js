@@ -168,7 +168,7 @@ return list.slice(0, CONFIG.max_sites_per_run).map(s => {
     addPage(u, '', '', SERVICE_PATH.test('/' + k.split('/').slice(1).join('/') + '/') ? 'money' : 'page', '', true); }
   const mineP = prospects.filter(p => p.site_id === s.site_id);
   const mineO = outreach.filter(o => o.site_id === s.site_id);
-  return { json: { site_id: s.site_id, domain: s.domain, country: s.country || c.name || '', country_iso: c.iso, location_code: Number(s.location_code) || 2840, language_code: s.language_code || 'en',
+  return { json: { site_id: s.site_id, domain: s.domain, country: s.country || c.name || '', country_iso: c.iso, markets_iso: [...new Set((s.settings.markets || []).map(m => { const e = Object.entries(typeof COUNTRIES === 'object' ? COUNTRIES : {}).find(([n, v]) => n.toLowerCase() === String(m).trim().toLowerCase() || String(v.iso || '').toLowerCase() === String(m).trim().toLowerCase()); return e ? String(e[1].iso || '').toUpperCase() : ''; }).filter(Boolean))], location_code: Number(s.location_code) || 2840, language_code: s.language_code || 'en',
     email: s.email || '', callback_url: s.callback_url || '', request_id: s.request_id || '', on_demand, free_only, competitors, serp_rivals, ai_rivals, topics, brand, brand_known, services, accreditation,
     brand_names: [...new Set([brand, named, ...s.settings.brand_names, s.domain.split('.')[0].length >= 5 ? s.domain.split('.')[0] : ''].filter(Boolean))],
     profile: { business_name: bn, business_type: pr.business_type || '', author_name: pr.author_name || '', author_job_title: pr.author_job_title || '', street_address: pr.street_address || '', city: pr.city || '', region: pr.region || '',
