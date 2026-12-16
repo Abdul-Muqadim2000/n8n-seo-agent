@@ -9,8 +9,8 @@
    "subject": 3
   },
   "delivery": {
-   "pass": 32,
-   "subject": 32
+   "pass": 34,
+   "subject": 34
   },
   "promise": {
    "pass": 6,
@@ -384,6 +384,34 @@
     "ok": true,
     "opener": false,
     "why": "B-F2: *Post Alert Webhook* was neverError with no fullResponse, so a 404 from a revoked Slack hook arrived as an item with no error and was written down as a delivery. R6 / R30: an alert recorded as sent that was never sent.",
+    "workflow": "SEO Agent - Keyword Intelligence"
+   },
+   {
+    "blind_sources": [],
+    "fail": "",
+    "how": "judge the POST on its status code (AR.posted reads `statusCode`), and give the HTTP node `fullResponse: true` whenever it is `neverError`",
+    "judges": [
+     "AR.posted("
+    ],
+    "node": "Reader Alert Delivery",
+    "ok": true,
+    "opener": false,
+    "why": "B-F2: *Post Alert Webhook* was neverError with no fullResponse, so a 404 from a revoked Slack hook arrived as an item with no error and was written down as a delivery. R6 / R30: an alert recorded as sent that was never sent.",
+    "workflow": "SEO Agent - Keyword Intelligence"
+   },
+   {
+    "fail": "",
+    "how": "follow the POST with a node that calls AR.posted( and writes the result back to seo_ops_alerts",
+    "node": "(workflow)",
+    "ok": true,
+    "opener": true,
+    "opens": [
+     "Reader Alert Plan"
+    ],
+    "settles": [
+     "Reader Alert Delivery"
+    ],
+    "why": "B-F3: Page Watch posted its digest and wrote nothing back, so every row it opened sat at `delivered: \"pending\"` for ever and the delivery rate could never be measured",
     "workflow": "SEO Agent - Keyword Intelligence"
    },
    {
