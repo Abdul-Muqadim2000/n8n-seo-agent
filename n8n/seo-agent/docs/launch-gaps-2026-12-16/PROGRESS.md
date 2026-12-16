@@ -43,3 +43,8 @@ review and test (paid runs allowed), for launch.
   reports no pending change). Harness on the merged branch: 22601 passed, 5 failed = the baseline's S12 x2 + R90 x3 (passed on
   2026-12-12 at the same cadence code; R90's fixture is a results page stored 2026-10-14, 60 days = 2026-12-13: fixture ageing, not a
   product defect). AD10 speed passed this time.
+
+## 10:35 PKT 2026-12-16
+- Engine review: 0 High, 3 Medium, 5 Low (REVIEW_ENGINE.md). App review: 1 High (report delivery e-mails every report even on the weekly digest; A1's new default would expose every new company), 6 Medium, 7 Low (REVIEW_APP.md). Both committed (f64bb3ce).
+- Two fixers running: lg/fx-eng (worktree ../lg-fx-eng) and lg/fx-app (worktree ../lg-fx-app). Next: merge both, rebuild, harness, full app tests, README sections 3-5.
+- Full app test run on the merged branch still running (load ~50).
