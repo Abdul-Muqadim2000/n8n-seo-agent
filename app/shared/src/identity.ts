@@ -535,6 +535,11 @@ export const AUDIT_ACTIONS = {
   'site.ki_gap': { label: 'Changed a keyword gap', category: 'websites' },
   'site.ki_questions_approved': { label: 'Added buyer questions from keyword research to the AI question panel', category: 'websites' },
   'site.ki_mode': { label: 'Switched keyword intelligence for a website', category: 'websites' },
+  // rank protection (2026-12-15, CONTRACTS C2 / C7 / C9)
+  'site.rank_mode': { label: 'Switched rank protection for a website', category: 'websites' },
+  'site.rank_look_after': { label: 'Switched "Look after this ladder" on or off', category: 'websites' },
+  'site.rank_look_after_skip': { label: 'Skipped a page refresh that "Look after this ladder" had planned', category: 'websites' },
+  'site.rank_decision': { label: 'Chose what to do about a search that fell', category: 'websites' },
   // MKT (2026-10-27, AUDIT.md §2): a warning the person (or an API caller) went past with Continue anyway, and the market fixes
   'warning.overridden': { label: 'Continued past a warning', category: 'websites' },
   'site.market_synced': { label: 'Moved the weekly checks to the website\'s main country', category: 'websites' },

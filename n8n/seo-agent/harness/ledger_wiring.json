@@ -1475,6 +1475,9 @@
    },
    "ledger_load": "Load Run Ledger (Tracker)",
    "measured": "Tracker Report",
+   "measured_extra": [
+    "RP Read Tasks Answers"
+   ],
    "mode": "rank_tracker",
    "open_runs": "Load Open Runs (Tracker)",
    "plan": "Tracker Plan",
@@ -1482,13 +1485,10 @@
    "resume": "After Run Ledger (Tracker)",
    "settle": "Settle Run Ledger (Tracker)",
    "settle_from": [
-    "Nothing To Track",
     "Refuse Run Ledger (Tracker)",
     "Tracker Report"
    ],
-   "settle_from_ends": [
-    "Nothing To Track"
-   ]
+   "settle_from_ends": []
   },
   "SEO Agent \u2014 Reply Reader": {
    "ai_calls": [
@@ -1597,7 +1597,8 @@
      "count_set": "Prompt For Count (Site Brief)",
      "effort": "low",
      "fields": [
-      "facts"
+      "facts",
+      "rp_rule"
      ],
      "from": [],
      "input": "Brief Input",
@@ -1607,7 +1608,7 @@
      "node": "Site Brief",
      "ref": "$('Brief Input').item.json",
      "streaming": true,
-     "template_chars": 3590,
+     "template_chars": 3615,
      "think_model": "seen"
     }
    ],

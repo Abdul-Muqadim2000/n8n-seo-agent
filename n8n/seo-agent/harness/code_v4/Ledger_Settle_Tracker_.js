@@ -850,7 +850,7 @@ const CC = (() => {
     out.usd = out.account_usd;
     out.diff_usd = r4(engine - out.account_usd);
     out.diff_pct = out.account_usd > 0 ? +((out.diff_usd / out.account_usd) * 100).toFixed(1) : null;
-    out.within = Math.abs(out.diff_usd) <= Math.max(RECONCILE_FLOOR, out.account_usd * RECONCILE_TOLERANCE);
+    out.within = Math.abs(out.diff_usd) <= Math.max(RECONCILE_FLOOR, out.account_usd * RECONCILE_TOLERANCE) && !(out.diff_pct != null && Math.abs(out.diff_pct) > RECONCILE_TOLERANCE * 100);   // RP phase 8 L1: never "agrees" past 10%
     out.basis = 'measured against the account: this run was the only one in flight between ' + from.slice(11, 19) + ' and '
       + to.slice(11, 19) + ', and the balance fell $' + out.account_usd.toFixed(4) + ' — its own tasks report $' + engine.toFixed(4)
       + (out.within ? ', which agrees' : ' ($' + out.diff_usd.toFixed(4) + (out.diff_pct == null ? '' : ', ' + out.diff_pct + '%')
@@ -875,7 +875,7 @@ let row = {}; try { row = $(ROW).first().json || {}; } catch (e) { row = {}; }
 // carries the call's whole cost on every item's `__dfs` (`cost_usd`: both attempts, each task once by its own id), so that figure is read
 // ONCE per node — never added up per item, and never read as one item's cost.
 const MEASURED_ALL = MEASURED.charAt(0) === '!';
-const MEASURED_NODES = MEASURED.replace(/^!/, '').split('|').map(s => s.trim()).filter(Boolean);
+const MEASURED_NODES = MEASURED.replace(/^!/, '').split('|').map(s => s.trim()).filter(Boolean).concat(['RP Read Tasks Answers']);   // rank protection (E2, C3.1): the clean readings' paid answers
 const costOf = (x) => {
   if (!x || typeof x !== 'object') return null;
   const direct = n0(x.cost_usd); if (direct != null) return direct;

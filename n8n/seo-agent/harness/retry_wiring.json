@@ -325,7 +325,13 @@
    "Any SERP Check Retries?",
    "Wait Before SERP Check Retry",
    "SERP Check (Retry)",
-   "SERP Check Answers"
+   "SERP Check Answers",
+   "RP Read Tasks",
+   "RP Read Tasks Retry Plan",
+   "Any RP Read Tasks Retries?",
+   "Wait Before RP Read Tasks Retry",
+   "RP Read Tasks (Retry)",
+   "RP Read Tasks Answers"
   ],
   "SEO Agent \u2014 Site Tracker": [
    "Google Trends",
@@ -4307,7 +4313,7 @@
     "paid": true,
     "per_item": true,
     "retryOnFail": false,
-    "timeout": 90000,
+    "timeout": 240000,
     "waitBetweenTries": null
    },
    {
@@ -4325,6 +4331,259 @@
     "allowed": false,
     "maxTries": null,
     "name": "SERP Check (Retry)",
+    "onError": "continueRegularOutput",
+    "paid": true,
+    "per_item": true,
+    "retryOnFail": false,
+    "timeout": 240000,
+    "waitBetweenTries": null
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Carry Get",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": null,
+    "name": "RP Read Tasks",
+    "onError": "continueRegularOutput",
+    "paid": true,
+    "per_item": true,
+    "retryOnFail": false,
+    "timeout": 90000,
+    "waitBetweenTries": null
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (1)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (2)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (3)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (4)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (5)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (6)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (7)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (8)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (9)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (10)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (11)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (12)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (13)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (14)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (15)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (16)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (17)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (18)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (19)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Get (20)",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": null,
+    "name": "RP Read Tasks (Retry)",
     "onError": "continueRegularOutput",
     "paid": true,
     "per_item": true,
@@ -4371,6 +4630,17 @@
     "name": "Post Alert Retry (Tracker)",
     "onError": "continueRegularOutput",
     "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 15000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "RP Balance End (Tracker)",
+    "onError": "continueRegularOutput",
+    "paid": true,
     "per_item": false,
     "retryOnFail": true,
     "timeout": 15000,
@@ -4634,7 +4904,7 @@
     "paid": true,
     "per_item": true,
     "retryOnFail": false,
-    "timeout": 90000,
+    "timeout": 240000,
     "waitBetweenTries": null
    },
    {
@@ -4645,7 +4915,7 @@
     "paid": true,
     "per_item": true,
     "retryOnFail": false,
-    "timeout": 90000,
+    "timeout": 240000,
     "waitBetweenTries": null
    },
    {
@@ -4683,6 +4953,28 @@
    },
    {
     "allowed": false,
+    "maxTries": 3,
+    "name": "RP GSC Query",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 60000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
+    "maxTries": 3,
+    "name": "Post RP Alert",
+    "onError": "continueRegularOutput",
+    "paid": false,
+    "per_item": false,
+    "retryOnFail": true,
+    "timeout": 15000,
+    "waitBetweenTries": 5000
+   },
+   {
+    "allowed": false,
     "maxTries": null,
     "name": "Google Trends (Retry)",
     "onError": "continueRegularOutput",
@@ -4700,7 +4992,7 @@
     "paid": true,
     "per_item": true,
     "retryOnFail": false,
-    "timeout": 90000,
+    "timeout": 240000,
     "waitBetweenTries": null
    },
    {

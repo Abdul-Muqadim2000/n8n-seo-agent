@@ -1,0 +1,2199 @@
+{
+"_about": "R5 probe b1 (2026-12-15, ~/seo-agent-secrets/rank-protect-2026-12-15/r5/probe/b1.jsonl): DataForSEO serp/google/organic task_post, normal priority, depth 100, resolve_poisoned_results; three searches, compact organic rows {g rank_group, a rank_absolute, d domain, u url, bc breadcrumb, t title}. Public Google results.",
+"posted_cost": 0.0066,
+"searches": [
+{
+"id": "12142329-2365-0066-0000-8aa3ecfb8346",
+"status": 20000,
+"cost": 0.0048,
+"kw": "ms 365 erp",
+"loc": 2784,
+"datetime": "2026-12-14 23:41:30 +00:00",
+"items_count": 74,
+"organic": [
+{
+"g": 1,
+"a": 4,
+"d": "www.microsoft.com",
+"u": "https://www.microsoft.com/en/dynamics-365",
+"bc": "https://www.microsoft.com \u203a dynamics-365",
+"t": "Agentic CRM and ERP Solutions | Microsoft Dynamics 365"
+},
+{
+"g": 2,
+"a": 5,
+"d": "www.microsoft.com",
+"u": "https://www.microsoft.com/en/dynamics-365/solutions/erp",
+"bc": "https://www.microsoft.com \u203a dynamics-365 \u203a erp",
+"t": "Agentic ERP Software Solutions | Microsoft Dynamics 365"
+},
+{
+"g": 3,
+"a": 6,
+"d": "en.wikipedia.org",
+"u": "https://en.wikipedia.org/wiki/Microsoft_Dynamics_365",
+"bc": "https://en.wikipedia.org \u203a wiki \u203a Microsoft_Dynamics_...",
+"t": "Microsoft Dynamics 365"
+},
+{
+"g": 4,
+"a": 7,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=bObZ5LbW1S4",
+"bc": "32.2K+ views  \u00b7  2 years ago",
+"t": "A Detailed Introduction to D365 ERP Software and ..."
+},
+{
+"g": 5,
+"a": 8,
+"d": "tipalti.com",
+"u": "https://tipalti.com/resources/learn/microsoft-dynamics-365-erp/",
+"bc": "https://tipalti.com \u203a Learn",
+"t": "What is Microsoft Dynamics 365 ERP Software?"
+},
+{
+"g": 6,
+"a": 9,
+"d": "cargas.com",
+"u": "https://cargas.com/blog/what-is-microsoft-dynamics-365-erp/",
+"bc": "https://cargas.com \u203a blog \u203a what-is-microsoft-dynamics...",
+"t": "What Is Microsoft Dynamics 365 ERP? - Cargas"
+},
+{
+"g": 7,
+"a": 10,
+"d": "www.microsoft.com",
+"u": "https://www.microsoft.com/en/dynamics-365/resources/what-is-erp",
+"bc": "https://www.microsoft.com \u203a dynamics-365 \u203a resources",
+"t": "What Is ERP? Enterprise Resource Planning Systems and ..."
+},
+{
+"g": 8,
+"a": 11,
+"d": "www.techand.ai",
+"u": "https://www.techand.ai/ms-365-erp-uae",
+"bc": "https://www.techand.ai \u203a ms-365-erp-uae",
+"t": "MS 365 ERP in the UAE: Which Dynamics 365 to Choose - Tech"
+},
+{
+"g": 9,
+"a": 12,
+"d": "www.visionet.com",
+"u": "https://www.visionet.com/article/what-is-a-microsoft-dynamics-365-erp-system-a-decision-makers-guide",
+"bc": "https://www.visionet.com \u203a article \u203a what-is-a-microsoft...",
+"t": "A guide to what a Microsoft Dynamics 365 ERP system is."
+},
+{
+"g": 10,
+"a": 13,
+"d": "erpsoftwareblog.com",
+"u": "https://erpsoftwareblog.com/software/",
+"bc": "https://erpsoftwareblog.com \u203a software",
+"t": "Microsoft Dynamics ERP Software"
+},
+{
+"g": 11,
+"a": 15,
+"d": "www.erpadvisorsgroup.com",
+"u": "https://www.erpadvisorsgroup.com/microsoft",
+"bc": "https://www.erpadvisorsgroup.com \u203a microsoft",
+"t": "An Unbiased Review of Microsoft Dynamics 365"
+},
+{
+"g": 12,
+"a": 16,
+"d": "www.gartner.com",
+"u": "https://www.gartner.com/peer-community/post/microsoft-dynamics-primarily-crm-erp",
+"bc": "https://www.gartner.com \u203a peer-community \u203a post \u203a mi...",
+"t": "Is Microsoft Dynamics primarily a CRM or an ERP?"
+},
+{
+"g": 13,
+"a": 17,
+"d": "dynamicssolution.com",
+"u": "http://dynamicssolution.com/microsoft-erp-crm/microsoft-dynamics-365/",
+"bc": "http://dynamicssolution.com \u203a Microsoft ERP & CRM",
+"t": "Microsoft Dynamics 365 ERP Applications"
+},
+{
+"g": 14,
+"a": 18,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=xB0X3PyOP4E",
+"bc": "15K+ views  \u00b7  2 years ago",
+"t": "Dynamics 365 Business Central: Comprehensive Overview ..."
+},
+{
+"g": 15,
+"a": 19,
+"d": "www.dynamicssquare.com",
+"u": "https://www.dynamicssquare.com/products/microsoft-dynamics-erp/",
+"bc": "https://www.dynamicssquare.com \u203a products \u203a microsoft...",
+"t": "Microsoft Dynamics ERP Software"
+},
+{
+"g": 16,
+"a": 20,
+"d": "www.digmatix.com",
+"u": "https://www.digmatix.com/blog/erp-and-crm-software-microsoft",
+"bc": "https://www.digmatix.com \u203a blog \u203a erp-and-crm-softwa...",
+"t": "ERP and CRM software from Microsoft"
+},
+{
+"g": 17,
+"a": 21,
+"d": "gem365.ca",
+"u": "https://gem365.ca/dynamics-erp-microsoft-365-sharepoint",
+"bc": "https://gem365.ca \u203a dynamics-erp-microsoft-365-share...",
+"t": "Dynamics ERP Combined With Microsoft 365 And SharePoint"
+},
+{
+"g": 18,
+"a": 22,
+"d": "www.erpresearch.com",
+"u": "https://www.erpresearch.com/en-us/microsoft-dynamics-365-erp",
+"bc": "https://www.erpresearch.com \u203a en-us \u203a microsoft-dynami...",
+"t": "Microsoft Dynamics ERP: Modules & Review"
+},
+{
+"g": 19,
+"a": 23,
+"d": "www.facebook.com",
+"u": "https://www.facebook.com/fb-answers/is-microsoft-365-an-erp/",
+"bc": "https://www.facebook.com \u203a fb-answers \u203a is-microsoft-...",
+"t": "Is Microsoft 365 an ERP?"
+},
+{
+"g": 20,
+"a": 24,
+"d": "www.techand.ai",
+"u": "https://www.techand.ai/insights/is-microsoft-dynamics-365-an-erp-system",
+"bc": "https://www.techand.ai \u203a Insights",
+"t": "Dynamics 365 ERP System: Right App for UAE Firms - Tech"
+},
+{
+"g": 21,
+"a": 25,
+"d": "zeronehitech.com",
+"u": "https://zeronehitech.com/microsoft-dynamics-365-erp-system/",
+"bc": "https://zeronehitech.com \u203a microsoft-dynamics-365-erp...",
+"t": "Microsoft Dynamics 365 Erp System"
+},
+{
+"g": 22,
+"a": 26,
+"d": "www.mlit.com.my",
+"u": "https://www.mlit.com.my/articles/what-is-microsoft-dynamics-365-erp-for-malaysian-businesses/",
+"bc": "https://www.mlit.com.my \u203a Articles",
+"t": "Microsoft Dynamics 365 ERP: A Complete Guide to ..."
+},
+{
+"g": 23,
+"a": 27,
+"d": "www.spinnakersupport.com",
+"u": "https://www.spinnakersupport.com/blog/2023/12/12/erp-microsoft/",
+"bc": "https://www.spinnakersupport.com \u203a blog \u203a 2023/12/12",
+"t": "Microsoft Dynamics 365 Review: How Does the ERP Stack ..."
+},
+{
+"g": 24,
+"a": 28,
+"d": "www.intwo.cloud",
+"u": "https://www.intwo.cloud/microsoft-dynamics-erp/",
+"bc": "https://www.intwo.cloud \u203a microsoft-dynamics-erp",
+"t": "Microsoft Dynamics 365 ERP Implementation Services - Intwo"
+},
+{
+"g": 25,
+"a": 29,
+"d": "www.infiflex.com",
+"u": "https://www.infiflex.com/microsoft-dynamics-365-as-a-crm-and-erp",
+"bc": "https://www.infiflex.com \u203a Blog",
+"t": "Microsoft Dynamics 365 as a CRM and ERP"
+},
+{
+"g": 26,
+"a": 30,
+"d": "addendanalytics.com",
+"u": "https://addendanalytics.com/blog/microsoft-dynamics-365-erp-software",
+"bc": "https://addendanalytics.com \u203a blog \u203a microsoft-dynami...",
+"t": "Microsoft Dynamics 365 ERP Software"
+},
+{
+"g": 27,
+"a": 31,
+"d": "www.bemea.com",
+"u": "https://www.bemea.com/microsoft-dynamics-erp/",
+"bc": "https://www.bemea.com \u203a microsoft-dynamics-erp",
+"t": "What is Microsoft Dynamics ERP Software?"
+},
+{
+"g": 28,
+"a": 32,
+"d": "www.microsoft.com",
+"u": "https://www.microsoft.com/en/dynamics-365/resources/cloud-erp",
+"bc": "https://www.microsoft.com \u203a dynamics-365 \u203a resources",
+"t": "Cloud ERP | Microsoft Dynamics 365"
+},
+{
+"g": 29,
+"a": 33,
+"d": "www.zdnet.com",
+"u": "https://www.zdnet.com/article/microsoft-readies-combined-crm-erp-dynamics-365-cloud-bundle/",
+"bc": "https://www.zdnet.com \u203a Innovation \u203a Cloud",
+"t": "Microsoft readies combined CRM, ERP Dynamics 365 ..."
+},
+{
+"g": 30,
+"a": 34,
+"d": "lstconsultancy.com",
+"u": "https://lstconsultancy.com/blog/microsoft-dynamics-erp/",
+"bc": "https://lstconsultancy.com \u203a Blog",
+"t": "Microsoft Dynamics 365 ERP: Modules, Costs & Use Cases"
+},
+{
+"g": 31,
+"a": 35,
+"d": "evolvous.com",
+"u": "https://evolvous.com/microsoft-dynamics-365-erp/",
+"bc": "https://evolvous.com \u203a microsoft-dynamics-365-erp",
+"t": "Microsoft Dynamics 365 ERP: Features, Benefits & Guide"
+},
+{
+"g": 32,
+"a": 36,
+"d": "www.lits.services",
+"u": "https://www.lits.services/microsoft-dynamics-365-erp-solutions/",
+"bc": "https://www.lits.services \u203a microsoft-dynamics-365-erp-s...",
+"t": "Microsoft Dynamics 365 ERP Solutions for Your Business"
+},
+{
+"g": 33,
+"a": 37,
+"d": "zyphexsolutions.com",
+"u": "https://zyphexsolutions.com/services/d365-erp",
+"bc": "https://zyphexsolutions.com \u203a services \u203a d365-erp",
+"t": "MS Dynamics 365 ERP - Zyphex Solutions"
+},
+{
+"g": 34,
+"a": 38,
+"d": "maisonconsulting.com",
+"u": "https://maisonconsulting.com/why-microsoft-dynamics-365-erp-is-a-game-changer-for-modern-businesses/",
+"bc": "https://maisonconsulting.com \u203a Blog",
+"t": "Microsoft Dynamics 365 ERP: Transforming Modern ..."
+},
+{
+"g": 35,
+"a": 39,
+"d": "www.isystems-group.com",
+"u": "https://www.isystems-group.com/solutions/microsoft-dynamics-365/",
+"bc": "https://www.isystems-group.com \u203a solutions \u203a microsoft-...",
+"t": "Microsoft Dynamics 365 ERP system"
+},
+{
+"g": 36,
+"a": 40,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=OAGN-n7wSJ8",
+"bc": "6.1K+ views  \u00b7  2 years ago",
+"t": "ERP modernization with Dynamics 365"
+},
+{
+"g": 37,
+"a": 41,
+"d": "dynamics.ae",
+"u": "https://dynamics.ae/en/solutions/microsoft-dynamics-365",
+"bc": "https://dynamics.ae \u203a Home \u203a Solutions",
+"t": "Microsoft Dynamics 365 Solutions in the UAE | DBS"
+},
+{
+"g": 38,
+"a": 42,
+"d": "www.simplydynamics.com",
+"u": "https://www.simplydynamics.com/blog/d365-bc-erp-blog/what-is-microsoft-dynamics-365-erp-crm/",
+"bc": "https://www.simplydynamics.com \u203a d365-bc-erp-blog",
+"t": "What is Microsoft Dynamics 365 ERP & CRM?"
+},
+{
+"g": 39,
+"a": 43,
+"d": "technologyadvice.com",
+"u": "https://technologyadvice.com/blog/human-resources/microsoft-dynamics-erp-solutions-simplified-breakdown/",
+"bc": "https://technologyadvice.com \u203a Blog \u203a Human Resources",
+"t": "Microsoft Dynamics ERP Solutions: A Simplified Breakdown"
+},
+{
+"g": 40,
+"a": 44,
+"d": "softwarefinder.com",
+"u": "https://softwarefinder.com/enterprise-resource-planning-software/microsoft-dynamics-365-erp",
+"bc": "https://softwarefinder.com \u203a microsoft-dynamics-365-erp",
+"t": "Microsoft Dynamics 365 ERP: Pricing, Free Demo & Features"
+},
+{
+"g": 41,
+"a": 45,
+"d": "lightbridgeerp.com",
+"u": "https://lightbridgeerp.com/guides/what-is-dynamics-365",
+"bc": "https://lightbridgeerp.com \u203a Guides",
+"t": "What is Microsoft Dynamics 365? - Lightbridge ERP"
+},
+{
+"g": 42,
+"a": 46,
+"d": "linksteadglobal.com",
+"u": "https://linksteadglobal.com/solutions/microsoft-dynamics-365-erp",
+"bc": "https://linksteadglobal.com \u203a solutions \u203a microsoft-dyna...",
+"t": "Microsoft Dynamics 365 Business Central & ERP Services"
+},
+{
+"g": 43,
+"a": 47,
+"d": "esmartservices.com",
+"u": "https://esmartservices.com/software_md365.html",
+"bc": "https://esmartservices.com \u203a software_md365",
+"t": "Software - Microsoft Dynamics 365 ERP - e Smart Services"
+},
+{
+"g": 44,
+"a": 48,
+"d": "www.wmdyn365.com",
+"u": "https://www.wmdyn365.com/major-microsoft-erp-products/",
+"bc": "https://www.wmdyn365.com \u203a Blog \u203a Microsoft ERP",
+"t": "What are the Major Microsoft ERP Products of Microsoft ..."
+},
+{
+"g": 45,
+"a": 49,
+"d": "microsoft.firstdistribution.com",
+"u": "https://microsoft.firstdistribution.com/dynamics-365-erp/",
+"bc": "https://microsoft.firstdistribution.com \u203a dynamics-365-erp",
+"t": "Dynamics 365: ERP"
+},
+{
+"g": 46,
+"a": 50,
+"d": "www.velosio.com",
+"u": "https://www.velosio.com/blog/microsoft-dynamics-365-erp/",
+"bc": "https://www.velosio.com \u203a blog \u203a microsoft-dynamics-...",
+"t": "Microsoft Dynamics 365 ERP: A Complete Overview"
+},
+{
+"g": 47,
+"a": 51,
+"d": "adroetech.com",
+"u": "https://adroetech.com/microsoft-dynamics-365-erp-2/",
+"bc": "https://adroetech.com \u203a microsoft-dynamics-365-erp-2",
+"t": "What Is Microsoft Dynamics 365 ERP?"
+},
+{
+"g": 48,
+"a": 52,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=67ZJ1zb2gE0",
+"bc": "28.3K+ views  \u00b7  5 years ago",
+"t": "Microsoft Dynamics 365 Review: ERP, CRM, Pros And ..."
+},
+{
+"g": 49,
+"a": 53,
+"d": "www.dynamicssquare.com",
+"u": "https://www.dynamicssquare.com/products/microsoft-dynamics-365/",
+"bc": "https://www.dynamicssquare.com \u203a products \u203a microsoft...",
+"t": "Microsoft Dynamics 365 Suite For CRM & Cloud ERP ..."
+},
+{
+"g": 50,
+"a": 54,
+"d": "www.adyatantech.com",
+"u": "https://www.adyatantech.com/dynamics-365-erp-for-enterprise/",
+"bc": "https://www.adyatantech.com \u203a dynamics-365-erp-for-e...",
+"t": "Dynamics 365 ERP for Enterprise"
+},
+{
+"g": 51,
+"a": 55,
+"d": "www.microsoft.com",
+"u": "https://www.microsoft.com/en/dynamics-365/products/business-central",
+"bc": "https://www.microsoft.com \u203a dynamics-365 \u203a products",
+"t": "Dynamics 365 Business Central"
+},
+{
+"g": 52,
+"a": 56,
+"d": "evinciblesolutions.com",
+"u": "https://evinciblesolutions.com/what-is-microsoft-dynamics-365-erp/",
+"bc": "https://evinciblesolutions.com \u203a Blog",
+"t": "Microsoft Dynamics 365 ERP Explained"
+},
+{
+"g": 53,
+"a": 57,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=6kjiTwNjypA",
+"bc": "800+ views  \u00b7  2 years ago",
+"t": "What is Microsoft's enterprise ERP solution?"
+},
+{
+"g": 54,
+"a": 58,
+"d": "jmstech.co",
+"u": "https://jmstech.co/microsoft-d365-erp/",
+"bc": "https://jmstech.co \u203a microsoft-d365-erp",
+"t": "Microsoft D365 ERP"
+},
+{
+"g": 55,
+"a": 59,
+"d": "d365.global",
+"u": "https://d365.global/f/3-erp-solutions-by-microsoft-dynamics-365-for-your-business",
+"bc": "https://d365.global \u203a 3-erp-solutions-by-microsoft-dyna...",
+"t": "3 ERP software solutions by Microsoft Dynamics 365 for ..."
+},
+{
+"g": 56,
+"a": 60,
+"d": "www.simplydynamics.com",
+"u": "https://www.simplydynamics.com/dynamics-365-erp/",
+"bc": "https://www.simplydynamics.com \u203a dynamics-365-erp",
+"t": "Microsoft Dynamics 365 ERP | D365 ERP System"
+},
+{
+"g": 57,
+"a": 61,
+"d": "d365utilities.com",
+"u": "https://d365utilities.com/f/3-erp-solutions-by-microsoft-dynamics-365-for-your-business",
+"bc": "https://d365utilities.com \u203a 3-erp-solutions-by-microsoft...",
+"t": "3 ERP solutions by Microsoft Dynamics 365 for your business"
+},
+{
+"g": 58,
+"a": 62,
+"d": "cvik.com",
+"u": "https://cvik.com/software/microsoft-dynamics-365-erp",
+"bc": "https://cvik.com \u203a Software",
+"t": "Microsoft Dynamics 365 ERP Pricing, Features & Reviews - Cvik"
+},
+{
+"g": 59,
+"a": 63,
+"d": "www.microsoft.com",
+"u": "https://www.microsoft.com/en-us/dynamics-365/what-is-dynamics-365",
+"bc": "https://www.microsoft.com \u203a en-us \u203a what-is-dynamics-3...",
+"t": "What Is Dynamics 365 and What Does It Do"
+},
+{
+"g": 60,
+"a": 64,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=hiWNWFupnh8",
+"bc": "15.8K+ views  \u00b7  4 years ago",
+"t": "The Best Strengths of Microsoft Dynamics365 ERP Software"
+},
+{
+"g": 61,
+"a": 65,
+"d": "www.dynamicssquare.co.uk",
+"u": "https://www.dynamicssquare.co.uk/products/microsoft-dynamics-erp/",
+"bc": "https://www.dynamicssquare.co.uk \u203a Products",
+"t": "Microsoft Dynamics ERP: A Complete ERP Solution"
+},
+{
+"g": 62,
+"a": 66,
+"d": "erpsoftwareblog.com",
+"u": "https://erpsoftwareblog.com/2024/08/what-is-microsoft-erp-advantages-of-dynamics-365/",
+"bc": "https://erpsoftwareblog.com \u203a 2024/08 \u203a what-is-micros...",
+"t": "What is Microsoft ERP? Advantages of Dynamics 365"
+},
+{
+"g": 63,
+"a": 67,
+"d": "www.facebook.com",
+"u": "https://www.facebook.com/fb-answers/is-microsoft-dynamics-365-an-erp/",
+"bc": "https://www.facebook.com \u203a fb-answers \u203a is-microsoft-...",
+"t": "Is Microsoft Dynamics 365 an ERP?"
+},
+{
+"g": 64,
+"a": 68,
+"d": "www.microsoft.com",
+"u": "https://www.microsoft.com/en-us/dynamics-365/topics/erp/enterprise-resource-planning-system",
+"bc": "https://www.microsoft.com \u203a dynamics-365 \u203a topics \u203a erp",
+"t": "Why you need an ERP system | Microsoft Dynamics 365"
+},
+{
+"g": 65,
+"a": 69,
+"d": "www.microsoft.com",
+"u": "https://www.microsoft.com/en/dynamics-365/products/finance",
+"bc": "https://www.microsoft.com \u203a dynamics-365 \u203a products",
+"t": "Dynamics 365 Finance Software"
+},
+{
+"g": 66,
+"a": 70,
+"d": "www.microsoft.com",
+"u": "https://www.microsoft.com/en/dynamics-365/pricing-overview",
+"bc": "https://www.microsoft.com \u203a pricing-overview",
+"t": "Pricing | Microsoft Dynamics 365"
+},
+{
+"g": 67,
+"a": 71,
+"d": "learn.microsoft.com",
+"u": "https://learn.microsoft.com/en-us/copilot/finance/collections/sign-in-to-erp",
+"bc": "https://learn.microsoft.com \u203a copilot \u203a finance \u203a collections",
+"t": "Sign in to your ERP system (preview)"
+},
+{
+"g": 68,
+"a": 72,
+"d": "www.microsoft.com",
+"u": "https://www.microsoft.com/en-us/microsoft-365/microsoft-365-enterprise",
+"bc": "https://www.microsoft.com \u203a en-us \u203a microsoft-365-ente...",
+"t": "Microsoft 365 Enterprise | Official Site"
+},
+{
+"g": 69,
+"a": 73,
+"d": "www.microsoft.com",
+"u": "https://www.microsoft.com/en-us/microsoft-365/microsoft-365-business",
+"bc": "https://www.microsoft.com \u203a en-us \u203a microsoft-365-busi...",
+"t": "Microsoft 365 for Business | Official Site"
+},
+{
+"g": 70,
+"a": 74,
+"d": "www.microsoft.com",
+"u": "https://www.microsoft.com/en-us/microsoft-365/business/microsoft-365-apps-for-business",
+"bc": "https://www.microsoft.com \u203a en-us \u203a microsoft-365-apps...",
+"t": "Microsoft 365 Apps for business"
+}
+]
+},
+{
+"id": "12142329-2365-0066-0000-1f2f43954ff1",
+"status": 20000,
+"cost": 0.0066,
+"kw": "dynamics crm partner in uae",
+"loc": 2784,
+"datetime": "2026-12-14 23:45:48 +00:00",
+"items_count": 101,
+"organic": [
+{
+"g": 1,
+"a": 2,
+"d": "www.microsoft.com",
+"u": "https://www.microsoft.com/en-us/dynamics-365/partners/find-a-partner",
+"bc": "https://www.microsoft.com \u203a partners \u203a find-a-partner",
+"t": "Dynamics 365 Partners"
+},
+{
+"g": 2,
+"a": 3,
+"d": "www.terracez.com",
+"u": "https://www.terracez.com/blog/finding-the-best-microsoft-dynamics-partner-in-uae",
+"bc": "https://www.terracez.com \u203a blog \u203a finding-the-best-mic...",
+"t": "Microsoft Dynamics 365 Partner in UAE | 7 Selection Criteria"
+},
+{
+"g": 3,
+"a": 4,
+"d": "dynamicssolution.com",
+"u": "https://dynamicssolution.com/united-arab-emirates/",
+"bc": "https://dynamicssolution.com \u203a united-arab-emirates",
+"t": "Microsoft Dynamics 365 Partner in Dubai (UAE)"
+},
+{
+"g": 4,
+"a": 5,
+"d": "www.azdan.com",
+"u": "https://www.azdan.com/blog/20-microsoft-dynamics-partners-gcc",
+"bc": "https://www.azdan.com \u203a Blog",
+"t": "20 Microsoft Dynamics Partners in the GCC"
+},
+{
+"g": 5,
+"a": 6,
+"d": "www.techventuresglobal.com",
+"u": "https://www.techventuresglobal.com/microsoft-dynamics-crm/",
+"bc": "https://www.techventuresglobal.com \u203a microsoft-dynami...",
+"t": "Microsoft Dynamics CRM 365 Partners in Dubai UAE"
+},
+{
+"g": 6,
+"a": 7,
+"d": "www.cynoteck.com",
+"u": "https://www.cynoteck.com/blog-post/top-dynamics-365-consultants-uae",
+"bc": "https://www.cynoteck.com \u203a blog-post \u203a top-dynamics-...",
+"t": "Top 10 Dynamics 365 Partners in UAE (2026)"
+},
+{
+"g": 7,
+"a": 8,
+"d": "www.bemea.com",
+"u": "https://www.bemea.com/",
+"bc": "https://www.bemea.com",
+"t": "Microsoft Dynamics Partner in UAE | e-Invoicing Business ..."
+},
+{
+"g": 8,
+"a": 9,
+"d": "dynamics.ae",
+"u": "https://dynamics.ae/en",
+"bc": "https://dynamics.ae \u203a ...",
+"t": "Microsoft Dynamics 365 Partner in the UAE | DBS"
+},
+{
+"g": 9,
+"a": 10,
+"d": "metadatacorp.com",
+"u": "https://metadatacorp.com/how-to-choose-the-best-microsoft-dynamics-365-partner-in-uae-a-step-by-step-guide/",
+"bc": "https://metadatacorp.com \u203a how-to-choose-the-best-micr...",
+"t": "How to Choose the Best Microsoft Dynamics 365 Partner in ..."
+},
+{
+"g": 10,
+"a": 11,
+"d": "brightpointinfotech.com",
+"u": "https://brightpointinfotech.com/me/",
+"bc": "https://brightpointinfotech.com \u203a ...",
+"t": "Microsoft Dynamics 365 Partner in UAE for ERP & CRM ..."
+},
+{
+"g": 11,
+"a": 12,
+"d": "www.dynamicssmartz.com",
+"u": "https://www.dynamicssmartz.com/uae/",
+"bc": "https://www.dynamicssmartz.com \u203a uae",
+"t": "UAE's Trusted Microsoft Solutions Partner"
+},
+{
+"g": 12,
+"a": 13,
+"d": "www.lits.services",
+"u": "https://www.lits.services/",
+"bc": "https://www.lits.services",
+"t": "Top Microsoft Dynamics 365 Partner Provids ERP & CRM ..."
+},
+{
+"g": 13,
+"a": 14,
+"d": "dynatechconsultancy.com",
+"u": "https://dynatechconsultancy.com/microsoft-dynamics-365-partner-in-dubai-uae",
+"bc": "https://dynatechconsultancy.com \u203a microsoft-dynamics-3...",
+"t": "Microsoft Dynamics 365 Partner in Dubai, UAE"
+},
+{
+"g": 14,
+"a": 15,
+"d": "cetastech.com",
+"u": "https://cetastech.com/microsoft-dynamics-365-implementation-partner-dubai-uae/",
+"bc": "https://cetastech.com \u203a microsoft-dynamics-365-impleme...",
+"t": "Microsoft Dynamics 365 Implementation Partner in Dubai"
+},
+{
+"g": 15,
+"a": 16,
+"d": "maisonconsulting.com",
+"u": "https://maisonconsulting.com/microsoft-dynamics-365-partner-in-uae/",
+"bc": "https://maisonconsulting.com \u203a microsoft-dynamics-365-...",
+"t": "Dynamics 365 Partner in UAE | Microsoft Gold ..."
+},
+{
+"g": 16,
+"a": 17,
+"d": "novasoft.global",
+"u": "https://novasoft.global/microsoft/dynamics-365/",
+"bc": "https://novasoft.global \u203a Microsoft",
+"t": "Microsoft Dynamics 365 Partner UAE, KSA, Qatar | Novasoft"
+},
+{
+"g": 17,
+"a": 18,
+"d": "www.intwo.cloud",
+"u": "https://www.intwo.cloud/uae/microsoft-dynamics-365-implementation-partner/",
+"bc": "https://www.intwo.cloud \u203a UAE",
+"t": "Microsoft Dynamics 365 Implementation Partner in UAE - Intwo"
+},
+{
+"g": 18,
+"a": 19,
+"d": "www.voxtronme.com",
+"u": "https://www.voxtronme.com/microsoft-dynamic-365-partner/",
+"bc": "https://www.voxtronme.com \u203a microsoft-dynamic-365-p...",
+"t": "Microsoft Dynamics 365 Partner | CRM | ERP | UAE | GCC"
+},
+{
+"g": 19,
+"a": 20,
+"d": "zenzero.co.uk",
+"u": "https://zenzero.co.uk/uae/microsoft-dynamics-365-partner-in-dubai",
+"bc": "https://zenzero.co.uk \u203a uae \u203a microsoft-dynamics-365-p...",
+"t": "Microsoft Dynamics 365 Partner in Dubai - Zenzero"
+},
+{
+"g": 20,
+"a": 21,
+"d": "www.alletec.com",
+"u": "https://www.alletec.com/uae/",
+"bc": "https://www.alletec.com \u203a uae",
+"t": "AI-Driven Dynamics 365 Consultant in Dubai, UAE"
+},
+{
+"g": 21,
+"a": 22,
+"d": "www.erpresearch.com",
+"u": "https://www.erpresearch.com/dynamics-partners/united-arab-emirates",
+"bc": "https://www.erpresearch.com \u203a Dynamics 365 Partners",
+"t": "Dynamics 365 Partners in United Arab Emirates"
+},
+{
+"g": 22,
+"a": 23,
+"d": "www.techand.ai",
+"u": "https://www.techand.ai/insights/dynamics-365-crm-uae",
+"bc": "https://www.techand.ai \u203a Insights",
+"t": "CRM Service Provider in UAE: How to Choose - Tech"
+},
+{
+"g": 23,
+"a": 24,
+"d": "dynamicssolution.com",
+"u": "http://dynamicssolution.com/",
+"bc": "http://dynamicssolution.com",
+"t": "Microsoft Dynamics 365 Gold Partner - UK, KSA, UAE"
+},
+{
+"g": 24,
+"a": 25,
+"d": "tridentinfo.com",
+"u": "https://tridentinfo.com/best-dynamics-365-business-central-partner-in-the-uae/",
+"bc": "https://tridentinfo.com \u203a best-dynamics-365-business-cen...",
+"t": "Best Dynamics 365 Business Central Partner in the UAE"
+},
+{
+"g": 25,
+"a": 26,
+"d": "kasadara.com",
+"u": "https://kasadara.com/uae/microsoft-dynamics-365-partner-in-dubai-uae/",
+"bc": "https://kasadara.com \u203a UAE",
+"t": "Microsoft Dynamics 365 Partner in Dubai, UAE"
+},
+{
+"g": 26,
+"a": 27,
+"d": "qzinfomatics.com",
+"u": "https://qzinfomatics.com/solutions/microsoft-dynamics/",
+"bc": "https://qzinfomatics.com \u203a Solutions",
+"t": "Microsoft Dynamics 365 Partner in Dubai, UAE"
+},
+{
+"g": 27,
+"a": 28,
+"d": "mohilaconsult.com",
+"u": "https://mohilaconsult.com/microsoft-dynamics-crm/",
+"bc": "https://mohilaconsult.com \u203a microsoft-dynamics-crm",
+"t": "Microsoft Dynamics 365 CRM Partner Dubai"
+},
+{
+"g": 28,
+"a": 29,
+"d": "trasoltech.com",
+"u": "https://trasoltech.com/dynamics-365",
+"bc": "https://trasoltech.com \u203a dynamics-365",
+"t": "Microsoft Dynamics 365 Service in Dubai, UAE"
+},
+{
+"g": 29,
+"a": 30,
+"d": "dynamicsstream.com",
+"u": "https://dynamicsstream.com/microsoft-dynamics-365-implementation-services",
+"bc": "https://dynamicsstream.com \u203a microsoft-dynamics-365-i...",
+"t": "Microsoft Dynamics 365 ERP Implementation Services"
+},
+{
+"g": 30,
+"a": 31,
+"d": "www.maxcient.com",
+"u": "https://www.maxcient.com/microsoft-dynamics-365",
+"bc": "https://www.maxcient.com \u203a microsoft-dynamics-365",
+"t": "Microsoft Dynamics 365 Partner in UAE"
+},
+{
+"g": 31,
+"a": 32,
+"d": "www.nurturespark.com",
+"u": "https://www.nurturespark.com/dynamics-365-business-central-partner-uae/",
+"bc": "https://www.nurturespark.com \u203a dynamics-365-business...",
+"t": "Dynamics 365 Business Central Partner in UAE | NSD"
+},
+{
+"g": 32,
+"a": 33,
+"d": "burhani.co",
+"u": "https://burhani.co/ae/microsoft-dynamics-365/dynamics-partner/",
+"bc": "https://burhani.co \u203a Microsoft Dynamics 365",
+"t": "Microsoft Dynamics 365 Partner in Dubai, UAE"
+},
+{
+"g": 33,
+"a": 34,
+"d": "softartsolutionsinc.com",
+"u": "https://softartsolutionsinc.com/dynamics-365/top-10-dynamics-365-consulting-firms-in-uae-in-2026/",
+"bc": "https://softartsolutionsinc.com \u203a dynamics-365 \u203a top-10-...",
+"t": "Top 10 Dynamics 365 Consulting Firms in UAE in 2026 - SoftArt"
+},
+{
+"g": 34,
+"a": 35,
+"d": "evinciblesolutions.com",
+"u": "https://evinciblesolutions.com/uae/microsoft-dynamics-365-partner/",
+"bc": "https://evinciblesolutions.com \u203a uae \u203a microsoft-dynami...",
+"t": "Leading Microsoft Dynamics 365 Partner in Dubai, UAE"
+},
+{
+"g": 35,
+"a": 36,
+"d": "www.iaxservices.ae",
+"u": "https://www.iaxservices.ae/microsoft-dynamics-crm",
+"bc": "https://www.iaxservices.ae \u203a microsoft-dynamics-crm",
+"t": "Microsoft Dynamics 365 Customer Engagement"
+},
+{
+"g": 36,
+"a": 37,
+"d": "innoware.ae",
+"u": "https://innoware.ae/about/",
+"bc": "https://innoware.ae \u203a about",
+"t": "Microsoft Dynamics Partner in United Arab Emirates - Innoware"
+},
+{
+"g": 37,
+"a": 38,
+"d": "www.intwo.cloud",
+"u": "https://www.intwo.cloud/dubai/microsoft-dynamics-365-partner/",
+"bc": "https://www.intwo.cloud \u203a Dubai",
+"t": "Microsoft Dynamics 365 Implementation Partner in Dubai - Intwo"
+},
+{
+"g": 38,
+"a": 39,
+"d": "erbrains.ae",
+"u": "https://erbrains.ae/dynamics-365-crm-consulting/",
+"bc": "https://erbrains.ae \u203a dynamics-365-crm-consulting",
+"t": "Microsoft Dynamics 365 CRM Consulting in Dubai, UAE"
+},
+{
+"g": 39,
+"a": 40,
+"d": "www.consulttik.com",
+"u": "https://www.consulttik.com/en/locations/uae/",
+"bc": "https://www.consulttik.com \u203a Home \u203a Offices & markets",
+"t": "Microsoft Dynamics 365 Partner in the UAE: Dubai & Abu ..."
+},
+{
+"g": 40,
+"a": 41,
+"d": "prolabsit.com",
+"u": "https://prolabsit.com/blog/microsoft-certified-dynamics-365-erp-crm-partner-in-dubai-uae/",
+"bc": "https://prolabsit.com \u203a blog \u203a microsoft-certified-dynami...",
+"t": "Microsoft Dynamics 365 ERP, CRM Partner in Dubai, UAE"
+},
+{
+"g": 41,
+"a": 42,
+"d": "burhani.co",
+"u": "https://burhani.co/ae/microsoft-dynamics-365/",
+"bc": "https://burhani.co \u203a microsoft-dynamics-365",
+"t": "Microsoft Dynamics 365 ERP & CRM Dubai, UAE"
+},
+{
+"g": 42,
+"a": 43,
+"d": "www.omnia.ae",
+"u": "https://www.omnia.ae/en/technology-and-digital-innovation/microsoft",
+"bc": "https://www.omnia.ae \u203a microsoft",
+"t": "Microsoft Dynamics Partner | Dubai | UAE"
+},
+{
+"g": 43,
+"a": 44,
+"d": "vadenconsultancy.com",
+"u": "https://vadenconsultancy.com/microsoft-dynamics-365-partner-in-dubai-uae/",
+"bc": "https://vadenconsultancy.com \u203a microsoft-dynamics-36...",
+"t": "Microsoft Dynamics 365 Partner in Dubai, UAE"
+},
+{
+"g": 44,
+"a": 45,
+"d": "clutch.co",
+"u": "https://clutch.co/ae/it-services/microsoft-dynamics-crm/dubai",
+"bc": "https://clutch.co \u203a it-services \u203a microsoft-dynamics-crm",
+"t": "Top Best Microsoft Implementers & Consultants in Dubai"
+},
+{
+"g": 45,
+"a": 46,
+"d": "seerdynamics.com",
+"u": "https://seerdynamics.com/solutions/microsoft-solution/microsoft-dynamics-crm/",
+"bc": "https://seerdynamics.com \u203a ... \u203a Microsoft Solution",
+"t": "Microsoft Dynamics CRM Implementation in Dubai, UAE"
+},
+{
+"g": 46,
+"a": 47,
+"d": "metadatacorp.com",
+"u": "https://metadatacorp.com/microsoft-dynamics-365-partner-uae/",
+"bc": "https://metadatacorp.com \u203a microsoft-dynamics-365-part...",
+"t": "Microsoft Dynamics 365 Partner UAE That Speaks Real ..."
+},
+{
+"g": 47,
+"a": 48,
+"d": "partner.fiftyfiveandfive.com",
+"u": "https://partner.fiftyfiveandfive.com/leaderboards/microsoft/dynamics-365-business-central/united-arab-emirates",
+"bc": "https://partner.fiftyfiveandfive.com \u203a united-arab-emirates",
+"t": "Dynamics 365 Business Central partners in the UAE and Dubai"
+},
+{
+"g": 48,
+"a": 49,
+"d": "praviminds.com",
+"u": "https://praviminds.com/dynamics-365-partner-uae/",
+"bc": "https://praviminds.com \u203a dynamics-365-partner-uae",
+"t": "Dynamics 365 Partner in the UAE"
+},
+{
+"g": 49,
+"a": 50,
+"d": "www.qualitypoint.me",
+"u": "https://www.qualitypoint.me/solutions/microsoft-dynamics-365-crm-implementation-in-uae/",
+"bc": "https://www.qualitypoint.me \u203a Solutions",
+"t": "Microsoft Dynamics Business Central Partner in Dubai"
+},
+{
+"g": 50,
+"a": 51,
+"d": "tridentinfo.com",
+"u": "https://tridentinfo.com/crm-implementation-partner-uae/",
+"bc": "https://tridentinfo.com \u203a crm-implementation-partner-uae",
+"t": "How to Choose a Microsoft Gold Partner in Dubai"
+},
+{
+"g": 51,
+"a": 52,
+"d": "dynamicscenter.com",
+"u": "https://dynamicscenter.com/dynamics-365-implementation-services/",
+"bc": "https://dynamicscenter.com \u203a dynamics-365-implement...",
+"t": "Dynamics 365 Implementation Services"
+},
+{
+"g": 52,
+"a": 53,
+"d": "www.crm365.ae",
+"u": "https://www.crm365.ae/",
+"bc": "https://www.crm365.ae",
+"t": "Al-Futtaim Technologies \u00b7 Microsoft Dynamics 365 Gold Partner"
+},
+{
+"g": 53,
+"a": 54,
+"d": "elioplus.com",
+"u": "https://elioplus.com/middle-east/united-arab-emirates/channel-partners/microsoft_dynamics",
+"bc": "https://elioplus.com \u203a middle-east \u203a channel-partners \u203a m...",
+"t": "Best Microsoft Dynamics partners & resellers in United ..."
+},
+{
+"g": 54,
+"a": 55,
+"d": "think-tribe.com",
+"u": "https://think-tribe.com/enterprise-resource-solutions/",
+"bc": "https://think-tribe.com \u203a enterprise-resource-solutions",
+"t": "Microsoft Dynamics 365 Business Central Partner in Dubai"
+},
+{
+"g": 55,
+"a": 56,
+"d": "schwettmanntech.com",
+"u": "https://schwettmanntech.com/d365-sales/",
+"bc": "https://schwettmanntech.com \u203a D365 Sales \u203a Services",
+"t": "Dynamics 365 CRM Implementation UAE | CRM Partner Dubai"
+},
+{
+"g": 56,
+"a": 57,
+"d": "maisonconsulting.com",
+"u": "https://maisonconsulting.com/microsoft-dynamics365/",
+"bc": "https://maisonconsulting.com \u203a microsoft-dynamics365",
+"t": "Microsoft Dynamics 365 Solutions in UAE, KSA"
+},
+{
+"g": 57,
+"a": 58,
+"d": "swastidatamatrix.com",
+"u": "https://swastidatamatrix.com/services/dynamics-365-implementation-partner-in-dubai.html",
+"bc": "https://swastidatamatrix.com \u203a services \u203a dynamics-365-i...",
+"t": "Dynamics 365 Implementation Partner in Dubai & UAE"
+},
+{
+"g": 58,
+"a": 59,
+"d": "cetastech.com",
+"u": "https://cetastech.com/blogs/microsoft-dynamics-365-crm-implementation-partner-in-dubai/",
+"bc": "https://cetastech.com \u203a Microsoft Dynamics 365 CRM",
+"t": "Microsoft Dynamics 365 CRM Implementation Partner in ..."
+},
+{
+"g": 59,
+"a": 60,
+"d": "flowbe.ae",
+"u": "https://flowbe.ae/microsoft-dynamics-365-partner/",
+"bc": "https://flowbe.ae \u203a microsoft-dynamics-365-partner",
+"t": "Microsoft Dynamics 365 Partner UAE | FlowBe"
+},
+{
+"g": 60,
+"a": 61,
+"d": "www.bemea.com",
+"u": "https://www.bemea.com/crm-software/",
+"bc": "https://www.bemea.com \u203a crm-software",
+"t": "Microsoft Dynamics CRM Software and Solutions in Dubai ..."
+},
+{
+"g": 61,
+"a": 62,
+"d": "dynamicsstream.com",
+"u": "https://dynamicsstream.com/microsoft-dynamics-crm",
+"bc": "https://dynamicsstream.com \u203a microsoft-dynamics-crm",
+"t": "Microsoft Dynamics CRM Partner Dubai, UAE"
+},
+{
+"g": 62,
+"a": 63,
+"d": "winzidynamics.com",
+"u": "https://winzidynamics.com/dynamics-365-partner-uae",
+"bc": "https://winzidynamics.com \u203a dynamics-365-partner-uae",
+"t": "Dynamics 365 & Business Central Partner in the UAE | Winzi"
+},
+{
+"g": 63,
+"a": 64,
+"d": "iaxcess.net",
+"u": "https://iaxcess.net/microsoft-dynamics-365/",
+"bc": "https://iaxcess.net \u203a microsoft-dynamics-365",
+"t": "Microsoft Dynamics 365 Partner in UAE, KSA"
+},
+{
+"g": 64,
+"a": 65,
+"d": "www.lits.services",
+"u": "https://www.lits.services/uae/",
+"bc": "https://www.lits.services \u203a uae",
+"t": "Microsoft Dynamics 365 Partner in UAE, ERP & CRM ..."
+},
+{
+"g": 65,
+"a": 66,
+"d": "gritservices.ae",
+"u": "https://gritservices.ae/microsoft-dynamics-365-dubai/",
+"bc": "https://gritservices.ae \u203a Microsoft",
+"t": "Microsoft Dynamics 365 in Dubai: implementation and ..."
+},
+{
+"g": 66,
+"a": 67,
+"d": "www.startbiz.ae",
+"u": "https://www.startbiz.ae/blog/top-10-microsoft-dynamics-partners-in-uae",
+"bc": "https://www.startbiz.ae \u203a blog \u203a top-10-microsoft-dynam...",
+"t": "Top 10 Microsoft Dynamics Partners in UAE - StartBiz"
+},
+{
+"g": 67,
+"a": 68,
+"d": "www.concettolabs.com",
+"u": "https://www.concettolabs.com/services/microsoft-dynamics-365-crm-in-uae/",
+"bc": "https://www.concettolabs.com \u203a services \u203a microsoft-dy...",
+"t": "Microsoft Dynamics 365 CRM Consulting Services in UAE"
+},
+{
+"g": 68,
+"a": 69,
+"d": "365dynamics.ae",
+"u": "https://365dynamics.ae/",
+"bc": "https://365dynamics.ae",
+"t": "Microsoft Dynamics 365 Partner UAE | ERP & CRM Solutions"
+},
+{
+"g": 69,
+"a": 70,
+"d": "mohilaconsult.com",
+"u": "https://mohilaconsult.com/microsoft-dynamics-implementation-partner/",
+"bc": "https://mohilaconsult.com \u203a microsoft-dynamics-implem...",
+"t": "Microsoft Dynamics Implementation Partner UAE"
+},
+{
+"g": 70,
+"a": 71,
+"d": "www.iaxservices.ae",
+"u": "https://www.iaxservices.ae/microsoft-dynamics-365",
+"bc": "https://www.iaxservices.ae \u203a microsoft-dynamics-365",
+"t": "Microsoft Dynamics 365"
+},
+{
+"g": 71,
+"a": 72,
+"d": "themanifest.com",
+"u": "https://themanifest.com/ae/it-services/microsoft-dynamics-crm/companies/dubai",
+"bc": "https://themanifest.com \u203a ... \u203a United Arab Emirates",
+"t": "Looking for a top Dynamics CRM consultant in Dubai? - Manifest"
+},
+{
+"g": 72,
+"a": 73,
+"d": "www.intwo.cloud",
+"u": "https://www.intwo.cloud/uae/microsoft-dynamics-crm-partner/",
+"bc": "https://www.intwo.cloud \u203a UAE",
+"t": "Microsoft Dynamics CRM Implementation Partner in UAE - Intwo"
+},
+{
+"g": 73,
+"a": 74,
+"d": "innoware.ae",
+"u": "https://innoware.ae/support/",
+"bc": "https://innoware.ae \u203a support",
+"t": "Microsoft Dynamics 365 support ERP and CRM - Innoware"
+},
+{
+"g": 74,
+"a": 75,
+"d": "dynamics.ae",
+"u": "https://dynamics.ae/en/solutions/customer-engagement",
+"bc": "https://dynamics.ae \u203a Home \u203a Solutions",
+"t": "Dynamics 365 CRM in the UAE | DBS"
+},
+{
+"g": 75,
+"a": 76,
+"d": "d365.ae",
+"u": "https://d365.ae/dynamics-365-implementation-services",
+"bc": "https://d365.ae \u203a dynamics-365-implementation-services",
+"t": "Dynamics 365 Implementation Partner in UAE"
+},
+{
+"g": 76,
+"a": 77,
+"d": "www.techand.ai",
+"u": "https://www.techand.ai/dynamics-365-crm-uae-2",
+"bc": "https://www.techand.ai \u203a dynamics-365-crm-uae-2",
+"t": "Dynamics 365 CRM Services UAE - Tech"
+},
+{
+"g": 77,
+"a": 78,
+"d": "www.digitalagencies.ae",
+"u": "https://www.digitalagencies.ae/microsoft-dynamics-partners",
+"bc": "https://www.digitalagencies.ae \u203a microsoft-dynamics-part...",
+"t": "Microsoft Dynamics Partners in UAE"
+},
+{
+"g": 78,
+"a": 79,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=9oMikZ1tYQ8",
+"bc": "220+ views  \u00b7  11 months ago",
+"t": "S6 Ep1: Choosing a Dynamics 365 CRM & Power Platform ..."
+},
+{
+"g": 79,
+"a": 80,
+"d": "yestechsol.com",
+"u": "https://yestechsol.com/microsoft-dynamics-365-dubai-uae-sharjah-abudhabi-ksa-oman/",
+"bc": "https://yestechsol.com \u203a microsoft-dynamics-365-dubai...",
+"t": "Microsoft Dynamics 365 Dubai | Cloud ERP partners in UAE"
+},
+{
+"g": 80,
+"a": 81,
+"d": "adept-sol.com",
+"u": "https://adept-sol.com/microsoft-dynamics-365-crm-dubai-sharjah-abudhabi-fujairah-uae/",
+"bc": "https://adept-sol.com \u203a microsoft-dynamics-365-crm-du...",
+"t": "Dynamics 365 CRM Dubai & UAE"
+},
+{
+"g": 81,
+"a": 82,
+"d": "queinfotech.com",
+"u": "https://queinfotech.com/services/microsoft-solutions/dynamics-365",
+"bc": "https://queinfotech.com \u203a services \u203a microsoft-solutions",
+"t": "Dynamics 365 and Business Central Implementation Partner"
+},
+{
+"g": 82,
+"a": 83,
+"d": "evinciblesolutions.com",
+"u": "https://evinciblesolutions.com/uae/",
+"bc": "https://evinciblesolutions.com \u203a uae",
+"t": "Microsoft Dynamics 365 in the UAE"
+},
+{
+"g": 83,
+"a": 84,
+"d": "www.bemea.com",
+"u": "https://www.bemea.com/microsoft-dynamics-implementation/",
+"bc": "https://www.bemea.com \u203a microsoft-dynamics-impleme...",
+"t": "Microsoft Dynamics Implementation in UAE"
+},
+{
+"g": 84,
+"a": 85,
+"d": "topdynamicspartners.com",
+"u": "https://topdynamicspartners.com/united-arab-emirates?certifications=Solutions%20Partner%20for%20Business%20Applications",
+"bc": "https://topdynamicspartners.com \u203a united-arab-emirates",
+"t": "Microsoft Dynamics 365 Partners in United Arab Emirates"
+},
+{
+"g": 85,
+"a": 86,
+"d": "tridentinfo.com",
+"u": "https://tridentinfo.com/how-to-find-the-right-dynamics-365-partner-in-uae-dubai-a-complete-buyers-guide/",
+"bc": "https://tridentinfo.com \u203a how-to-find-the-right-dynamics...",
+"t": "How to Find the Right Dynamics 365 Partner in UAE & Dubai"
+},
+{
+"g": 86,
+"a": 87,
+"d": "www.lits.services",
+"u": "https://www.lits.services/microsoft-dynamics-365-customer-relationship-management/",
+"bc": "https://www.lits.services \u203a microsoft-dynamics-365-custo...",
+"t": "Microsoft Dynamics 365 CRM Partner in UAE ..."
+},
+{
+"g": 87,
+"a": 88,
+"d": "www.linkedin.com",
+"u": "https://www.linkedin.com/pulse/top-microsoft-dynamics-365-consulting-companies-8ln2f",
+"bc": "10+ reactions  \u00b7  8 months ago",
+"t": "Top Microsoft Dynamics 365 Consulting Companies in 2026"
+},
+{
+"g": 88,
+"a": 89,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=Gb01gt43iHY",
+"bc": "680+ views  \u00b7  7 months ago",
+"t": "UAE E-Invoicing with Microsoft Dynamics 365 Business ..."
+},
+{
+"g": 89,
+"a": 90,
+"d": "dynamicscenter.com",
+"u": "https://dynamicscenter.com/service/dynamics-365-crm/",
+"bc": "https://dynamicscenter.com \u203a Service",
+"t": "Dynamics 365 CRM"
+},
+{
+"g": 90,
+"a": 91,
+"d": "dynamicsstream.com",
+"u": "https://dynamicsstream.com/dynamics-365",
+"bc": "https://dynamicsstream.com \u203a dynamics-365",
+"t": "Microsoft Dynamics Solutions Partner Dubai, UAE"
+},
+{
+"g": 91,
+"a": 92,
+"d": "www.techand.ai",
+"u": "https://www.techand.ai/dynamics-365-crm-uae",
+"bc": "https://www.techand.ai \u203a dynamics-365-crm-uae",
+"t": "Dynamics 365 CRM in Dubai & UAE: Sales and Service - Tech"
+},
+{
+"g": 92,
+"a": 93,
+"d": "burhani.co",
+"u": "https://burhani.co/ae/microsoft-dynamics-365/dynamics-business-central/",
+"bc": "https://burhani.co \u203a Microsoft Dynamics 365",
+"t": "Dynamics 365 Business Central Partner UAE - Dubai"
+},
+{
+"g": 93,
+"a": 94,
+"d": "mohilaconsult.com",
+"u": "https://mohilaconsult.com/microsoft-dynamics-support-partner/",
+"bc": "https://mohilaconsult.com \u203a microsoft-dynamics-support-...",
+"t": "Dynamics 365 Support Services UAE"
+},
+{
+"g": 94,
+"a": 95,
+"d": "d365.ae",
+"u": "http://d365.ae/",
+"bc": "http://d365.ae",
+"t": "Dynamics Stream Customer Support Portal"
+},
+{
+"g": 95,
+"a": 96,
+"d": "adept-sol.com",
+"u": "https://adept-sol.com/microsoft-dynamics-365-partners-dubai-uae/",
+"bc": "https://adept-sol.com \u203a Blog",
+"t": "Top 15+ Microsoft Dynamics 365 Partners Dubai Providers ..."
+},
+{
+"g": 96,
+"a": 97,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=08Cfp-nXtN8",
+"bc": "200+ views  \u00b7  2 months ago",
+"t": "Webinar: What Good CRM Really Looks Like A Practical ..."
+},
+{
+"g": 97,
+"a": 98,
+"d": "www.nurturespark.com",
+"u": "https://www.nurturespark.com/technologies/microsoft/",
+"bc": "https://www.nurturespark.com \u203a Technologies",
+"t": "Microsoft Partner UAE | Dynamics 365 & Business Central"
+},
+{
+"g": 98,
+"a": 99,
+"d": "flowbe.ae",
+"u": "https://flowbe.ae/best-dynamics-365-implementation-partners-uae/",
+"bc": "https://flowbe.ae \u203a best-dynamics-365-implementation-...",
+"t": "Best Dynamics 365 Implementation Partners UAE: Guide"
+},
+{
+"g": 99,
+"a": 100,
+"d": "www.intwo.cloud",
+"u": "https://www.intwo.cloud/uae/dynamics-365-customer-engagement/",
+"bc": "https://www.intwo.cloud \u203a UAE",
+"t": "microsoft dynamics 365 ce implementation solution in uae"
+},
+{
+"g": 100,
+"a": 101,
+"d": "www.lits.services",
+"u": "https://www.lits.services/uae/microsoft-dynamics-365-crm-partner-uae/",
+"bc": "https://www.lits.services \u203a UAE",
+"t": "Microsoft Dynamics 365 CRM In UAE"
+}
+]
+},
+{
+"id": "12142329-2365-0066-0000-009d3bc8accd",
+"status": 20000,
+"cost": 0.0066,
+"kw": "crm service provider",
+"loc": 2784,
+"datetime": "2026-12-14 23:46:47 +00:00",
+"items_count": 102,
+"organic": [
+{
+"g": 1,
+"a": 2,
+"d": "www.hubspot.com",
+"u": "https://www.hubspot.com/products/crm",
+"bc": "https://www.hubspot.com \u203a products \u203a crm",
+"t": "Free CRM Software for Startups & Small Businesses"
+},
+{
+"g": 2,
+"a": 4,
+"d": "www.capterra.ae",
+"u": "https://www.capterra.ae/directory/2/customer-relationship-management/software",
+"bc": "https://www.capterra.ae \u203a directory \u203a software",
+"t": "CRM Software - Prices & Reviews - Capterra"
+},
+{
+"g": 3,
+"a": 5,
+"d": "www.salesforce.com",
+"u": "https://www.salesforce.com/crm/what-is-crm/",
+"bc": "https://www.salesforce.com \u203a crm \u203a what-is-crm",
+"t": "What Is CRM (Customer Relationship Management)?"
+},
+{
+"g": 4,
+"a": 6,
+"d": "www.sage.com",
+"u": "https://www.sage.com/en-ae/crm-software/",
+"bc": "https://www.sage.com \u203a en-ae \u203a crm-software",
+"t": "Company CRM Software Systems | Sage Middle East"
+},
+{
+"g": 5,
+"a": 7,
+"d": "zapier.com",
+"u": "https://zapier.com/blog/best-crm-app/",
+"bc": "https://zapier.com \u203a App picks \u203a Best apps",
+"t": "The 11 best CRM software in 2026"
+},
+{
+"g": 6,
+"a": 8,
+"d": "www.squareonemea.com",
+"u": "https://www.squareonemea.com/solutions/crm/",
+"bc": "https://www.squareonemea.com \u203a Solutions",
+"t": "Best CRM Software Solution Providers In UAE"
+},
+{
+"g": 7,
+"a": 9,
+"d": "www.voxtronme.com",
+"u": "https://www.voxtronme.com/crm-solutions/",
+"bc": "https://www.voxtronme.com \u203a crm-solutions",
+"t": "CRM Solutions in Dubai for Growing Businesses"
+},
+{
+"g": 8,
+"a": 10,
+"d": "www.pcmag.com",
+"u": "https://www.pcmag.com/picks/the-best-crm-software",
+"bc": "https://www.pcmag.com \u203a ... \u203a CRM Software",
+"t": "The Best CRM Software We've Tested for 2026"
+},
+{
+"g": 9,
+"a": 11,
+"d": "www.gartner.com",
+"u": "https://www.gartner.com/reviews/market/crm-customer-engagement-center",
+"bc": "https://www.gartner.com \u203a reviews \u203a market \u203a crm-cust...",
+"t": "Best CRM Customer Engagement Center Reviews 2026"
+},
+{
+"g": 10,
+"a": 12,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=GypbYIpjiC0&vl=en",
+"bc": "4.2K+ views  \u00b7  8 months ago",
+"t": "Top 5 CRM and Client Portal Software (Best Hybrid ..."
+},
+{
+"g": 11,
+"a": 13,
+"d": "www.oracle.com",
+"u": "https://www.oracle.com/ae/cx/what-is-crm/",
+"bc": "https://www.oracle.com \u203a ... \u203a Customer Experience",
+"t": "What is CRM?"
+},
+{
+"g": 12,
+"a": 14,
+"d": "sleekflow.io",
+"u": "https://sleekflow.io/blog/crm",
+"bc": "https://sleekflow.io \u203a blog \u203a crm",
+"t": "CRM software: The top 5 platforms"
+},
+{
+"g": 13,
+"a": 15,
+"d": "www.getapp.ae",
+"u": "https://www.getapp.ae/directory/230/crm/software",
+"bc": "https://www.getapp.ae \u203a directory \u203a crm \u203a software",
+"t": "CRM Software - Top Tools & Providers"
+},
+{
+"g": 14,
+"a": 16,
+"d": "suitecrm.com",
+"u": "https://suitecrm.com/",
+"bc": "https://suitecrm.com",
+"t": "SuiteCRM - Open Source CRM Software for Businesses"
+},
+{
+"g": 15,
+"a": 17,
+"d": "www.iserve.ae",
+"u": "https://www.iserve.ae/erp-crm-solution-services-in-dubai",
+"bc": "https://www.iserve.ae \u203a erp-crm-solution-services-in-du...",
+"t": "ERP & CRM Solution - Dubai"
+},
+{
+"g": 16,
+"a": 18,
+"d": "fixnhour.com",
+"u": "https://fixnhour.com/blog/crm-development-providers-dubai",
+"bc": "https://fixnhour.com \u203a blog \u203a crm-development-provider...",
+"t": "Top 10 CRM Development Services Providers in Dubai 2026"
+},
+{
+"g": 17,
+"a": 19,
+"d": "www.focussoftnet.com",
+"u": "https://www.focussoftnet.com/ae/focus-crm-software?srsltid=AY6E963XX4lKuHAWYZA3kwL0kKk8a_KQJVKWi5tZncCvFPcOdGyDuJHI",
+"bc": "https://www.focussoftnet.com \u203a focus-crm-software",
+"t": "Focus CRM Software - Best CRM for Sales & Marketing in ..."
+},
+{
+"g": 18,
+"a": 20,
+"d": "www.servicenow.com",
+"u": "https://www.servicenow.com/solutions/crm.html",
+"bc": "https://www.servicenow.com \u203a solutions \u203a crm",
+"t": "Customer Relationship Management (CRM)"
+},
+{
+"g": 19,
+"a": 21,
+"d": "eccrm.in",
+"u": "https://eccrm.in/uae/index",
+"bc": "https://eccrm.in \u203a uae",
+"t": "CRM Software in UAE"
+},
+{
+"g": 20,
+"a": 22,
+"d": "hexagonitsolutions.com",
+"u": "https://hexagonitsolutions.com/crm-services.php",
+"bc": "https://hexagonitsolutions.com \u203a crm-services",
+"t": "CRM Development Company | Custom CRM Services"
+},
+{
+"g": 21,
+"a": 23,
+"d": "hamtinfotech.com",
+"u": "https://hamtinfotech.com/solutions/crm/",
+"bc": "https://hamtinfotech.com \u203a solutions \u203a crm",
+"t": "CRM Solutions Provider in Dubai & UAE"
+},
+{
+"g": 22,
+"a": 24,
+"d": "www.shopify.com",
+"u": "https://www.shopify.com/ae/blog/best-crm-software-for-small-business",
+"bc": "https://www.shopify.com \u203a blog \u203a best-crm-software-fo...",
+"t": "Best CRM Software for Small Business: 5 CRMs (2026)"
+},
+{
+"g": 23,
+"a": 25,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=tyFd5mvcDY4&vl=en",
+"bc": "1.9K+ views  \u00b7  8 months ago",
+"t": "Best CRM for Service Businesses | Top Picks for Field & ..."
+},
+{
+"g": 24,
+"a": 26,
+"d": "agnitservices.com",
+"u": "https://agnitservices.com/crm-software-in-dubai/",
+"bc": "https://agnitservices.com \u203a crm-software-in-dubai",
+"t": "Best CRM Software in UAE | Streamline Sales & Customer ..."
+},
+{
+"g": 25,
+"a": 27,
+"d": "www.g2.com",
+"u": "https://www.g2.com/categories/crm",
+"bc": "https://www.g2.com \u203a Sales Tools",
+"t": "Best CRM Software: User Reviews from December 2026"
+},
+{
+"g": 26,
+"a": 28,
+"d": "www.doforttech.com",
+"u": "https://www.doforttech.com/crm-solutions",
+"bc": "https://www.doforttech.com \u203a crm-solutions",
+"t": "Best CRM Software in UAE, Dubai for Sales & Marketing"
+},
+{
+"g": 27,
+"a": 29,
+"d": "itprofiles.com",
+"u": "https://itprofiles.com/services/salesforce",
+"bc": "https://itprofiles.com \u203a Services \u203a IT Services",
+"t": "100+ Top-Rated CRM Companies - Nov 2026 Rankings"
+},
+{
+"g": 28,
+"a": 30,
+"d": "axolon.com",
+"u": "https://axolon.com/crm-software-uae/",
+"bc": "https://axolon.com \u203a crm-software-uae",
+"t": "Best CRM Software in UAE & Dubai for Sales Teams"
+},
+{
+"g": 29,
+"a": 31,
+"d": "www.zarinacrm.ae",
+"u": "https://www.zarinacrm.ae/",
+"bc": "https://www.zarinacrm.ae",
+"t": "CRM Software & CRM System in Dubai, UAE \u2014 Lifetime ..."
+},
+{
+"g": 30,
+"a": 32,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=HXIlYpx7L7A",
+"bc": "460+ views  \u00b7  7 months ago",
+"t": "10 Best CRM Software for Customer Service"
+},
+{
+"g": 31,
+"a": 33,
+"d": "www.digitalz.ae",
+"u": "https://www.digitalz.ae/blog/best-crm-integration-companies-in-dubai/",
+"bc": "https://www.digitalz.ae \u203a Blog",
+"t": "Best CRM Integration Companies in Dubai: 5 to Compare"
+},
+{
+"g": 32,
+"a": 34,
+"d": "www.salesforce.com",
+"u": "https://www.salesforce.com/crm/",
+"bc": "https://www.salesforce.com \u203a crm",
+"t": "The world's #1 AI CRM powers the Agentic Enterprise"
+},
+{
+"g": 33,
+"a": 35,
+"d": "www.penieltech.com",
+"u": "https://www.penieltech.com/crm-software.php",
+"bc": "https://www.penieltech.com \u203a crm-software",
+"t": "Sales CRM Software Specially Designed for UAE Businesses"
+},
+{
+"g": 34,
+"a": 36,
+"d": "wistech.biz",
+"u": "https://wistech.biz/web-development/crm-integration/",
+"bc": "https://wistech.biz \u203a Web Development",
+"t": "Best CRM Integration Services Dubai"
+},
+{
+"g": 35,
+"a": 37,
+"d": "www.vds.ae",
+"u": "https://www.vds.ae/crm-solutions-abudhabi-2/",
+"bc": "https://www.vds.ae \u203a crm-solutions-abudhabi-2",
+"t": "CRM Solutions -ERP / Business Management Software"
+},
+{
+"g": 36,
+"a": 38,
+"d": "www.method.me",
+"u": "https://www.method.me/blog/crm-for-it-service-providers/",
+"bc": "https://www.method.me \u203a blog \u203a crm-for-it-service-pro...",
+"t": "7 best CRMs for IT service providers in 2026"
+},
+{
+"g": 37,
+"a": 39,
+"d": "www.sameegroup.com",
+"u": "https://www.sameegroup.com/crm-solutions/",
+"bc": "https://www.sameegroup.com \u203a crm-solutions",
+"t": "The Best and Powerful CRM Solutions in Dubai"
+},
+{
+"g": 38,
+"a": 40,
+"d": "aws.amazon.com",
+"u": "https://aws.amazon.com/marketplace/solutions/business-applications/what-is/crm-software",
+"bc": "https://aws.amazon.com \u203a ... \u203a CRM Software",
+"t": "CRM Software in AWS Marketplace - Amazon.com"
+},
+{
+"g": 39,
+"a": 41,
+"d": "www.tvisha.com",
+"u": "https://www.tvisha.com/blog/top-10-crm-services",
+"bc": "https://www.tvisha.com \u203a Blogs",
+"t": "Top 12 CRM Services for Streamlining Your Business"
+},
+{
+"g": 40,
+"a": 42,
+"d": "www.pipedrive.com",
+"u": "https://www.pipedrive.com/en/crm/solutions/crm-tool",
+"bc": "https://www.pipedrive.com \u203a CRM Hub \u203a CRM Solutions",
+"t": "Best CRM Tools for 2026: top 15 compared"
+},
+{
+"g": 41,
+"a": 43,
+"d": "xedos.ae",
+"u": "https://xedos.ae/best-sales-crm-software-dubai-uae/",
+"bc": "https://xedos.ae \u203a best-sales-crm-software-dubai-uae",
+"t": "Best Sales CRM Software Dubai UAE"
+},
+{
+"g": 42,
+"a": 44,
+"d": "www.kit.ae",
+"u": "https://www.kit.ae/solutions/business-software/crm",
+"bc": "https://www.kit.ae \u203a solutions \u203a business-software \u203a crm",
+"t": "CRM - Business Software"
+},
+{
+"g": 43,
+"a": 45,
+"d": "www.digitalagencies.ae",
+"u": "https://www.digitalagencies.ae/crm-agencies/dubai",
+"bc": "https://www.digitalagencies.ae \u203a crm-agencies \u203a dubai",
+"t": "CRM Agencies in Dubai"
+},
+{
+"g": 44,
+"a": 46,
+"d": "prismcrmsolutions.com",
+"u": "https://prismcrmsolutions.com/",
+"bc": "https://prismcrmsolutions.com",
+"t": "Best CRM Software Provider in Dubai, UAE | Prism CRM"
+},
+{
+"g": 45,
+"a": 47,
+"d": "www.brainsphereit.com",
+"u": "https://www.brainsphereit.com/crm-software-dubai-abudhabi-sharjah-uae-middle-east/",
+"bc": "https://www.brainsphereit.com \u203a crm-software-dubai-ab...",
+"t": "Online CRM Software Dubai, UAE"
+},
+{
+"g": 46,
+"a": 48,
+"d": "www.forbes.com",
+"u": "https://www.forbes.com/advisor/business/software/best-crm-software/",
+"bc": "https://www.forbes.com \u203a Advisor \u203a Business \u203a Software",
+"t": "10 Best CRM Software Of 2026"
+},
+{
+"g": 47,
+"a": 49,
+"d": "www.nice.com",
+"u": "https://www.nice.com/info/crm-solutions-for-small-business",
+"bc": "https://www.nice.com \u203a info \u203a crm-solutions-for-small-b...",
+"t": "CRM Solutions for Small Business - NiCE"
+},
+{
+"g": 48,
+"a": 50,
+"d": "www.oracle.com",
+"u": "https://www.oracle.com/ae/cx/what-is-crm/best-crm/",
+"bc": "https://www.oracle.com \u203a ... \u203a What is CRM?",
+"t": "Best CRM software for your company"
+},
+{
+"g": 49,
+"a": 51,
+"d": "www.valuecoders.com",
+"u": "https://www.valuecoders.com/crm",
+"bc": "https://www.valuecoders.com \u203a crm",
+"t": "CRM Development Services & Solutions"
+},
+{
+"g": 50,
+"a": 52,
+"d": "acquisit.io",
+"u": "https://acquisit.io/customer-relationship-management/",
+"bc": "https://acquisit.io \u203a customer-relationship-management",
+"t": "Customer Relationship Management Services in Dubai"
+},
+{
+"g": 51,
+"a": 53,
+"d": "www.ovyrion.com",
+"u": "https://www.ovyrion.com/blog/best-crm-uae/",
+"bc": "https://www.ovyrion.com \u203a Resources \u203a CRM software",
+"t": "Best CRM in UAE & Dubai for Small Business (2027 Pricing)"
+},
+{
+"g": 52,
+"a": 54,
+"d": "clutch.co",
+"u": "https://clutch.co/ae/it-services/crm",
+"bc": "https://clutch.co \u203a it-services \u203a crm",
+"t": "Top CRM Consultants in the United Arab Emirates - Dubai"
+},
+{
+"g": 53,
+"a": 55,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=dvnNvey_siE",
+"bc": "6.7K+ views  \u00b7  2 years ago",
+"t": "7 Best CRM for Service Businesses (Ranked by Categories ..."
+},
+{
+"g": 54,
+"a": 56,
+"d": "supportbee.com",
+"u": "https://supportbee.com/blog/best-crm-tools-for-customer-service",
+"bc": "https://supportbee.com \u203a blog \u203a best-crm-tools-for-cust...",
+"t": "Best CRM for Customer Service: 15 Tools Compared (2026)"
+},
+{
+"g": 55,
+"a": 57,
+"d": "entasher.com",
+"u": "https://entasher.com/ae/s/-crm-systems/dubai",
+"bc": "https://entasher.com \u203a -crm-systems \u203a dubai",
+"t": "CRM providers companies in Dubai, United Arab Emirates"
+},
+{
+"g": 56,
+"a": 58,
+"d": "www.3li.global",
+"u": "https://www.3li.global/ae",
+"bc": "https://www.3li.global \u203a ...",
+"t": "CRM, AI & Cloud Partner for UAE Business"
+},
+{
+"g": 57,
+"a": 59,
+"d": "www.zendesk.com",
+"u": "https://www.zendesk.com/sell/crm/",
+"bc": "https://www.zendesk.com \u203a sell \u203a crm",
+"t": "What is CRM software? 9 best CRM tools of 2026"
+},
+{
+"g": 58,
+"a": 60,
+"d": "yellow.ai",
+"u": "https://yellow.ai/crm-software/",
+"bc": "https://yellow.ai \u203a crm-software",
+"t": "Top 13 CRM software platforms in 2024"
+},
+{
+"g": 59,
+"a": 61,
+"d": "gear-up.ae",
+"u": "https://gear-up.ae/customer-relationship-management-software",
+"bc": "https://gear-up.ae \u203a customer-relationship-management-s...",
+"t": "Best CRM Software For Enterprises In Abu Dhabi, Dubai & ..."
+},
+{
+"g": 60,
+"a": 62,
+"d": "corporatestack.com",
+"u": "https://corporatestack.com/top-crm-software-in-uae/",
+"bc": "https://corporatestack.com \u203a Blog",
+"t": "Best CRM Software in Dubai & the UAE (2026 Comparison)"
+},
+{
+"g": 61,
+"a": 63,
+"d": "www.goodfirms.co",
+"u": "https://www.goodfirms.co/implementation-services/crm-consulting/dubai",
+"bc": "https://www.goodfirms.co \u203a ... \u203a Crm Consulting",
+"t": "Top CRM Companies in Dubai - 2026 Reviews"
+},
+{
+"g": 62,
+"a": 64,
+"d": "www.upwork.com",
+"u": "https://www.upwork.com/agencies/crm-agencies/",
+"bc": "https://www.upwork.com \u203a agencies \u203a crm-agencies",
+"t": "Top 50+ CRM Agencies December 2026"
+},
+{
+"g": 63,
+"a": 65,
+"d": "euclidz.com",
+"u": "https://euclidz.com/products/crm-software-uae/",
+"bc": "https://euclidz.com \u203a Products",
+"t": "CRM Software in UAE | CRM System"
+},
+{
+"g": 64,
+"a": 66,
+"d": "www.bayzat.com",
+"u": "https://www.bayzat.com/blog/crm-softwares-dubai/",
+"bc": "https://www.bayzat.com \u203a Home \u203a Top Companies",
+"t": "10 Best CRM Softwares in Dubai, UAE (December, 2026)"
+},
+{
+"g": 65,
+"a": 67,
+"d": "quadlayers.com",
+"u": "https://quadlayers.com/best-crm-providers/",
+"bc": "https://quadlayers.com \u203a Blog",
+"t": "9 Best CRM Providers You Should Use"
+},
+{
+"g": 66,
+"a": 68,
+"d": "cloudmesoft.com",
+"u": "https://cloudmesoft.com/sales-crm/",
+"bc": "https://cloudmesoft.com \u203a Products",
+"t": "CRM Software in UAE: Sales Pipeline Software Dubai"
+},
+{
+"g": 67,
+"a": 69,
+"d": "www.cezcon.com",
+"u": "https://www.cezcon.com/best-crm-software-dubai-uae/",
+"bc": "https://www.cezcon.com \u203a best-crm-software-dubai-uae",
+"t": "CRM Software Dubai"
+},
+{
+"g": 68,
+"a": 70,
+"d": "www.techradar.com",
+"u": "https://www.techradar.com/best/the-best-crm-software",
+"bc": "https://www.techradar.com \u203a Pro \u203a Software & Services",
+"t": "The 13 best CRM platforms in 2026"
+},
+{
+"g": 69,
+"a": 71,
+"d": "www.capterra.ae",
+"u": "https://www.capterra.ae/directory/30072/online-crm/software",
+"bc": "https://www.capterra.ae \u203a directory \u203a software",
+"t": "Online CRM Software - Prices & Reviews - Capterra"
+},
+{
+"g": 70,
+"a": 72,
+"d": "www.trustradius.com",
+"u": "https://www.trustradius.com/categories/crm",
+"bc": "https://www.trustradius.com \u203a Categories",
+"t": "Best Customer Relationship Management (CRM) Software ..."
+},
+{
+"g": 71,
+"a": 73,
+"d": "www.crm.com",
+"u": "https://www.crm.com/",
+"bc": "https://www.crm.com",
+"t": "CRM.COM"
+},
+{
+"g": 72,
+"a": 74,
+"d": "www.xale.in",
+"u": "https://www.xale.in/best-crm-software-uae",
+"bc": "https://www.xale.in \u203a best-crm-software-uae",
+"t": "Best CRM Software in UAE (2026): Dubai & Abu Dhabi"
+},
+{
+"g": 73,
+"a": 75,
+"d": "startinfinity.com",
+"u": "https://startinfinity.com/blog/crm-software",
+"bc": "https://startinfinity.com \u203a Blog \u203a Software Reviews",
+"t": "21 CRM Software for Better Sales and Customer Service | Infinity"
+},
+{
+"g": 74,
+"a": 76,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=GCMdLB82FXg&vl=en",
+"bc": "138.5K+ views  \u00b7  1 year ago",
+"t": "My TOP 5 CRM Software | Free vs Paid CRMs for Small ..."
+},
+{
+"g": 75,
+"a": 77,
+"d": "www.krowdbase.com",
+"u": "https://www.krowdbase.com/best-paid-contact-management-crm-software-uae",
+"bc": "https://www.krowdbase.com \u203a best-paid-contact-manag...",
+"t": "Best Paid Contact Management CRM Software in UAE for ..."
+},
+{
+"g": 76,
+"a": 78,
+"d": "themanifest.com",
+"u": "https://themanifest.com/ae/crm/consultants",
+"bc": "https://themanifest.com \u203a IT Services \u203a CRM",
+"t": "The Best CRM Companies in United Arab Emirates - Dec 2026"
+},
+{
+"g": 77,
+"a": 79,
+"d": "www.bluesky.ae",
+"u": "https://www.bluesky.ae/index.php?r=site/crm_software",
+"bc": "https://www.bluesky.ae \u203a crm_software",
+"t": "CRM Software - Bluesky Technologies"
+},
+{
+"g": 78,
+"a": 80,
+"d": "www.xoventis.com",
+"u": "https://www.xoventis.com/locations/dubai",
+"bc": "https://www.xoventis.com \u203a locations \u203a dubai",
+"t": "CRM Software Development Company Dubai | Xoventis"
+},
+{
+"g": 79,
+"a": 81,
+"d": "hice.ai",
+"u": "https://hice.ai/en/blog/best-crm-software-for-client-databases-and-contact-management-for-digital-and-marketing-agencies-in-the-united-arab-emirates",
+"bc": "https://hice.ai \u203a Home \u203a Blog \u203a United Arab Emirates",
+"t": "United Arab Emirates: 10 best CRM \u00b7 Digital agencies"
+},
+{
+"g": 80,
+"a": 82,
+"d": "birdwink.com",
+"u": "https://birdwink.com/best-crm-for-professional-services-uae/",
+"bc": "https://birdwink.com \u203a best-crm-for-professional-servic...",
+"t": "Best CRM for Professional Services UAE"
+},
+{
+"g": 81,
+"a": 83,
+"d": "www.alaan.com",
+"u": "https://www.alaan.com/ar-ae/vendor-directory/best-crm-software-in-uae",
+"bc": "https://www.alaan.com \u203a ar-ae \u203a b...",
+"t": "Best CRM Software in UAE 2026 | Market Report & Rankings"
+},
+{
+"g": 82,
+"a": 84,
+"d": "www.appvizer.com",
+"u": "https://www.appvizer.com/magazine/customer/client-relationship-mgt/service-crm",
+"bc": "https://www.appvizer.com \u203a client-relationship-mgt \u203a ser...",
+"t": "Why You Need A Service CRM: Top 7 Best Software - Appvizer"
+},
+{
+"g": 83,
+"a": 85,
+"d": "www.softwaresuggest.com",
+"u": "https://www.softwaresuggest.com/crm-software/uae",
+"bc": "https://www.softwaresuggest.com \u203a CRM Software",
+"t": "20 Best CRM Software in UAE (Dec 2026)"
+},
+{
+"g": 84,
+"a": 86,
+"d": "www.softwareworld.co",
+"u": "https://www.softwareworld.co/crm-consulting-services/",
+"bc": "https://www.softwareworld.co \u203a Services",
+"t": "List of Top CRM Consulting Services"
+},
+{
+"g": 85,
+"a": 87,
+"d": "www.techimply.com",
+"u": "https://www.techimply.com/software/sales-crm-software/united-arab-emirates",
+"bc": "https://www.techimply.com \u203a software \u203a united-arab-emi...",
+"t": "20 Best Sales CRM Software in United Arab Emirates 2026"
+},
+{
+"g": 86,
+"a": 88,
+"d": "loditech.ai",
+"u": "https://loditech.ai/crm/",
+"bc": "https://loditech.ai \u203a crm",
+"t": "Best CRM Software In Dubai, UAE"
+},
+{
+"g": 87,
+"a": 89,
+"d": "www.goodfirms.co",
+"u": "https://www.goodfirms.co/crm-software/",
+"bc": "https://www.goodfirms.co \u203a crm-software",
+"t": "Best CRM Software 2026 - Reviews & Pricing"
+},
+{
+"g": 88,
+"a": 90,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=J-n5DK9u-50",
+"bc": "10.1K+ views  \u00b7  2 years ago",
+"t": "7 Best CRM Software for Customer Service"
+},
+{
+"g": 89,
+"a": 91,
+"d": "www.softwareadvice.com",
+"u": "https://www.softwareadvice.com/crm/",
+"bc": "https://www.softwareadvice.com \u203a crm",
+"t": "25 Best CRM Software - 2026 Reviews & Pricing"
+},
+{
+"g": 90,
+"a": 92,
+"d": "www.elatesoft.com",
+"u": "https://www.elatesoft.com/ae/blog/top-10-customer-relationship-management-crm-software-dubai-uae-middle-east/",
+"bc": "https://www.elatesoft.com \u203a blog \u203a top-10-customer-rel...",
+"t": "Top 10 CRM Software in Middle East"
+},
+{
+"g": 91,
+"a": 93,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=7Lqe62U-Tfc",
+"bc": "3.5K+ views  \u00b7  1 year ago",
+"t": "TOP 10 Best CRM Software (2026) | Free vs Paid CRMs"
+},
+{
+"g": 92,
+"a": 94,
+"d": "www.techjockey.com",
+"u": "https://www.techjockey.com/ae/category/crm-software?srsltid=AY6E961N0lNEjg03j5fe7egx_kirG6DvMu3rKwv3SqoTvpXAjdbLkMaE",
+"bc": "https://www.techjockey.com \u203a category \u203a crm-software",
+"t": "Best CRM Software in UAE \u2013 Compare Pricing & Features ..."
+},
+{
+"g": 93,
+"a": 95,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=_Bgfry4l2z8",
+"bc": "740+ views  \u00b7  2 years ago",
+"t": "Best CRM Software for Customer Service | Which One to ..."
+},
+{
+"g": 94,
+"a": 96,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=333Ybuy6AFo",
+"bc": "1.3K+ views  \u00b7  1 year ago",
+"t": "Best CRM Software 2025 (Top 5 FREE & Paid CRMs ..."
+},
+{
+"g": 95,
+"a": 97,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=kUQOCxPJiBQ",
+"bc": "400+ views  \u00b7  2 years ago",
+"t": "5 Best CRM for IT Companies (Full Software Demo & ..."
+},
+{
+"g": 96,
+"a": 98,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=BJCespuN2qs",
+"bc": "6.3K+ views  \u00b7  2 years ago",
+"t": "I Ranked The Top 5 CRM Software For Business!"
+},
+{
+"g": 97,
+"a": 99,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=99sgG-pGdUo",
+"bc": "1.8K+ views  \u00b7  6 months ago",
+"t": "Top 5 CRM Software for Managing Leads"
+},
+{
+"g": 98,
+"a": 100,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=uz8x3uRxpr0",
+"bc": "3.8K+ views  \u00b7  1 year ago",
+"t": "Best CRM Software for Call Center in 2025"
+},
+{
+"g": 99,
+"a": 101,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=AIv4yMscsx8&vl=en",
+"bc": "86.1K+ views  \u00b7  2 years ago",
+"t": "Best CRM Software 2025? (Top 6 CRMs Tested & ..."
+},
+{
+"g": 100,
+"a": 102,
+"d": "www.youtube.com",
+"u": "https://www.youtube.com/watch?v=7IgF1PI6EXA",
+"bc": "3.2K+ views  \u00b7  5 years ago",
+"t": "Choosing the Perfect CRM for your Business Part 2"
+}
+]
+}
+]
+}

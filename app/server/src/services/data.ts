@@ -177,6 +177,10 @@ import {
   trackedKeywordsOf,
   rankBoardOf,
   rankSourcesOf,
+  overlapAnnotations,
+  googleFigureOf,
+  poisonedSnapshot,
+  isRedirectUrl,
   trackedSearchTest,
   searchAdviceGate,
   closeToPageOne,
@@ -332,7 +336,8 @@ const toMetrics = (r: SiteMetricsRow): MetricsPoint => ({
   alerts: splitList(r.alerts),
 });
 
-const toQuery = (r: QueryRow): QueryPoint => ({
+/** RP fix-app4: exported for the as-of test (the row keeps when it was written: googleFigureOf reads it as the engine reads checked_at) */
+export const toQuery = (r: QueryRow): QueryPoint => ({
   query: s(r.query),
   periodEnd: s(r.period_end),
   clicks: n(r.clicks),
@@ -345,6 +350,7 @@ const toQuery = (r: QueryRow): QueryPoint => ({
   page: s(r.page),
   tracked: b(r.tracked),
   serpPosition: r.serp_position == null ? -1 : n(r.serp_position),
+  ...(s(r.checked_at) ? { checkedAt: s(r.checked_at) } : {}),
 });
 
 const toTrend = (r: TrendRow): TrendPoint => ({
@@ -769,10 +775,13 @@ export function unreadNote(row: RankHistoryRow | undefined): string | null {
   return Number(x.st) > 0 ? 'not found among the results we could read' : Number(x.mo) > 0 ? 'could not be told: a result Google hid may be yours' : null;
 }
 export function rankSeries(rows: RankHistoryRow[]): { history: RankPoint[]; latest: number | null; previous: number | null; best: number | null; lastChecked: string | null; latestNote: string | null } {
-  const history = desktopRows(rows)
-    .slice()
-    .sort(byDate((r) => s(r.checked_at)))
-    .map((r) => ({ checkedAt: s(r.checked_at), position: n(r.position), shareOfVoice: sov(r) }));
+  const desk = desktopRows(rows).slice().sort(byDate((r) => s(r.checked_at)));
+  // RANK PROTECTION C1.3: a reading whose stored results page held Google redirect links is no reading of the page (never a drop), and
+  // each reading carries how much of its top 10 the previous reading shared, so "the whole results page changed" is never called a drop
+  const raw = desk.map((r) => ({ checkedAt: s(r.checked_at), position: n(r.position), snapshot: r.snapshot_json, poisoned: poisonedSnapshot(r.snapshot_json) || isRedirectUrl(r.url), readMethod: s(r.read_method).trim() }));
+  const ann = overlapAnnotations(raw);
+  // RP C1.3 (2026-12-16): how each reading was taken ('' before the switch is left out), so two kinds are never compared (rank-move.ts)
+  const history: RankPoint[] = desk.map((r, i) => ({ checkedAt: raw[i].checkedAt, position: raw[i].position, shareOfVoice: sov(r), ...(raw[i].poisoned ? { poisoned: true } : {}), ...ann[i], ...(raw[i].readMethod ? { readMethod: raw[i].readMethod } : {}) }));
   const ok = history.filter((h) => h.position >= 0); // -1 = the check failed: check again, not "does not rank"
   const pos = ok.filter((h) => h.position > 0).map((h) => h.position);
   return {
@@ -787,7 +796,7 @@ export function rankSeries(rows: RankHistoryRow[]): { history: RankPoint[]; late
 
 export async function rankingsData(site: SiteRow, org?: OrgRow): Promise<RankingsData> {
   const d = site.domain;
-  const [ladderRows, history, profiles, rkMons, kiComps, planLogs, planPages] = await Promise.all([
+  const [ladderRows, history, profiles, rkMons, kiComps, planLogs, planPages, gscRows] = await Promise.all([
     siteRows<LadderRow>('ladders', d, { max: 1000 }),
     // AUDIT D-6 (2026-12-12): the NEWEST 5,000 rows, oldest first (ascending with a cap froze a large site's positions at row 5,000; the
     // cached array is shared, so it is copied before it is reversed)
@@ -800,7 +809,14 @@ export async function rankingsData(site: SiteRow, org?: OrgRow): Promise<Ranking
     // CR23 (PLAN.md D1): a rung's page plan (improve which page, or a new page), the run's own rule
     siteRows<ContentLogRow>('contentLog', d, { sortBy: 'started_at:desc', max: 1000 }).catch(() => [] as ContentLogRow[]),
     tableRows<SitePageRow>('pages', { filters: [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(d) }], max: 3000 }).catch(() => [] as SitePageRow[]),
+    // RP fix-app2 (REVIEW_SEO H1): Search Console's own figure per search, which the confirmed-drop rule takes as the engine's tracker does
+    // (shared googleFigureOf = RPT.gscOf); a failed read passes none (the rule then reads our checks alone, as before)
+    siteRows<QueryRow>('queryHistory', d, { sortBy: 'period_end:desc', max: 4000 }).catch(() => [] as QueryRow[]),
   ]);
+  const googleOf = (keyword: string) => {
+    const g = googleFigureOf(gscRows, keyword, d);
+    return g ? { google: g } : {};
+  };
   const rkCtx = competitorSiteOf(site, Array.isArray(rkMons) ? rkMons[0] : undefined, kiComps);
   const planSrc = { ladders: ladderRows, logs: planLogs, pages: planPages, market: String(site.country ?? ''), domain: d };
   // TR28-B (tester report 2026-11-28, H6 / M16): each rung's state and counted positions by the Pipeline's own rule (buildLadders); a failure
@@ -857,6 +873,7 @@ export async function rankingsData(site: SiteRow, org?: OrgRow): Promise<Ranking
           // TR28-B: the Pipeline's reading of this page: its state, and its position counted as the ladder card counts it (a check taken
           // before the page went live stays in the chart, marked, and is never its position)
           ...(v ? { state: v.state, ...(v.needsFix ? { needsFix: true } : {}), latestPosition: v.position, previousPosition: v.previousPosition, bestPosition: v.bestPosition, history: v.history } : {}),
+          ...googleOf(s(r.keyword)),
         };
       });
     const first = rs[0];
@@ -901,6 +918,7 @@ export async function rankingsData(site: SiteRow, org?: OrgRow): Promise<Ranking
       bestPosition: series.best,
       lastChecked: series.lastChecked,
       history: series.history,
+      ...googleOf(kw),
     };
   });
   keywords.sort((a, c) => (a.latestPosition || 999) - (c.latestPosition || 999));

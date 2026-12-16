@@ -3744,6 +3744,52 @@ export const GUIDES = [
     keywords: ['ladder', 'no pages left', 'nothing left', 'ways forward', 'set aside', 'stopped', 'add pages', 'plan again', 'archive', 'stuck'],
   },
   {
+    // RANK PROTECTION A3 (2026-12-16): the Needs-you item `rank_fall` and the decision card on a ladder's page and on Rankings
+    id: 'ranking-fell',
+    area: 'autopilot',
+    title: 'A search that ranked has fallen: choose what we do',
+    why: 'Rankings move every week, and most moves are noise. When a search of yours that really ranked falls and stays down, we tell you once, show how we know, and wait for your choice. Nothing on a page that ranked is rewritten until you choose, unless you switched on Look after for its keyword ladder.',
+    where: 'Pipeline > Needs you, the keyword ladder\'s page, and Rankings',
+    minutes: 3,
+    steps: [
+      {
+        title: 'Why we wait before calling it a fall',
+        body: 'One check can catch Google on a bad day: results pages change during the day, and some checks find pages full of social posts or forum threads. So a single low reading is shown as one reading. We call it a fall only when two of our checks on different days agree that it is clearly lower than where it held in earlier checks, or when Google\'s own figures for your market (from Search Console) show your page lower for 2 weeks. When Google\'s own figures still show it holding its place, a lower check of ours is not a fall. A search that was only ever shown a few times cannot be confirmed either way, and we say so.',
+      },
+      {
+        title: 'Read the card',
+        body: 'The card names the search, where it ranked before and where it is now. **How we know** shows the figures behind it: Google\'s own position and impressions for the last 2 weeks and the 2 weeks before, where it ranked before, and our latest check. **What we see** tells you what our checks show, for example other websites\' pages moving above yours, or another page of yours now showing for the same search.',
+      },
+      {
+        title: 'Fix first when the page has a problem',
+        body: 'When the page does not load, moved, asks Google not to show it, or is not in Google\'s index, fixing that comes first: rewriting the page would not help. The card then opens the step on your website instead of offering a rewrite.',
+      },
+      {
+        title: 'Choose what to do',
+        body: '**Leave it for now**: nothing changes, we keep checking every week and ask again if it falls further. **Refresh the page**: we rewrite the whole page at its own address against the pages now above it (we keep every true fact on it; the wording, headings and sections can change), as its own run straight away (it uses one of your writing slots), priced in credits before you confirm, and we keep a copy of the page as it is now first. You can download that copy from the card afterwards. **Plan it again**: a new plan for the search, nothing changes until it is saved. **Stop working on this search**: we stop asking and write nothing for it. **Remind me**: we ask again in 2 weeks, after a Google update ends, or on a date you choose. Until you choose one of the other options, a ladder whose main keyword fell keeps waiting and writes no new page.',
+        note: 'When we are sure what the checks show, one choice is marked as our suggestion. It is only a suggestion.',
+      },
+      {
+        title: 'When a refresh has to wait',
+        body: 'A refresh is not offered for a few weeks after the page last changed, because Google needs time to read it again, and not while Google rolls out an update, because the result could not be judged. The card gives the date from which you can choose it.',
+      },
+      {
+        title: 'Look after this ladder',
+        body: 'On a keyword ladder whose main keyword held a place in the top 10, an owner or admin can switch on **Look after this ladder**. Then, when its main keyword falls and our checks show other pages moved above yours, we may plan a refresh of the page that ranked, at most the number of times a month you set (once by default). A planned refresh shows on the ladder, on Rankings and in Coming up on the Pipeline 2 days before it starts, with the time it starts, and anyone in your team who can make choices can skip it until then. It is never planned during a Google update or while the page settles, and never when someone changed the page on your website since we last wrote it: then we ask you instead. We keep a copy of the page first, which you can download. It never writes a new page, plans again or stops a search. After 2 refreshes that did not bring the page back it pauses and asks you. Look after only acts on a main keyword that Google shows often enough in your market to judge a fall from its own figures; when Google shows it too rarely, the ladder\'s page says so, and a fall of that search is always brought to you as a choice.',
+      },
+    ],
+    done: 'The card shows what you chose and when, and leaves Needs you. A refresh shows its run, and the search reads "Being watched after a change" once the new version is live; about 8 weeks later it reads "Back up" (back within the range it held, with our latest check beside where it ranked before) or "Not back yet".',
+    trouble: [
+      { q: 'Our own check says it fell, but there is no card', a: 'One reading is never a fall. We wait for a second check on another day, or for Google\'s own figures, and a search that ranked only briefly does not get a card. When Google\'s own figures show the page still in its place (for example, Google shows an AI Overview above the results now), it is not a fall either. The chip reads "Unsettled" meanwhile.' },
+      { q: 'I searched on Google myself and my page is #1', a: 'Google shows each person different results: by place, device, language, your earlier searches and visits, and whether you are signed in. So your own search is not a reading of where the page stands for your buyers. We read Google\'s results from your market without a signed-in person, and **How we know** shows Google\'s own figures for your market from Search Console: the average position and impressions over 2 weeks.' },
+      { q: 'Refresh the page is not offered', a: 'It is offered when other pages moved above yours or the reason is not clear. When another page of yours shows for the search, or the page has a problem, other choices come first. While the page settles or Google rolls out an update, the card says from which date you can choose it.' },
+      { q: 'The card says the search changed since the page was opened', a: 'The search moved again after you opened the page: reload it and choose on the card as it is now.' },
+      { q: 'The chip says the refresh did not finish', a: 'The refresh run stopped before a new version was written, so your page did not change. The card is open again: choose what to do, including another refresh.' },
+    ],
+    related: ['ladder-ways-forward', 'coming-up-plan', 'page-held'],
+    keywords: ['rank', 'ranking', 'fell', 'fall', 'drop', 'dropped', 'lost', 'position', 'refresh', 'look after', 'maintain', 'slipping', 'no longer found', 'recover', 'my own search', 'number one', 'personalised'],
+  },
+  {
     id: 'page-not-ready',
     area: 'autopilot',
     title: 'Finish a page that is not ready to publish',

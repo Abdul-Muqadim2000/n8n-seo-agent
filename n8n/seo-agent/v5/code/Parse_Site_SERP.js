@@ -19,7 +19,7 @@ return reqs.filter(q => !q.skip).map((r, i) => {
   const land = RS.landscape(a, r.domain, r.competitors || [], mine.position);
   const sov = RS.voice(land, feats, r.domain, mine.position);
   return { json: {
-    ladder_id: String(r.site_id), keyword: String(r.keyword), checked_at: now, position: mine.position, url: mine.url,
+    ladder_id: String(r.site_id), keyword: String(r.keyword), checked_at: now, position: mine.position, url: mine.url, read_method: RM.READ_METHOD,
     serp_features: RS.typeList(a), domain: String(r.domain || ''), rung: 0, device: 'desktop',
     features_json: RS.pack(feats, 1600),
     competitors_json: RS.pack({ our_position: mine.position > 0 ? mine.position : null, above: land.above.map(x => ({ d: x.domain, p: x.position, t: x.tracked })),

@@ -1,3 +1,5 @@
+import type { RankChoice, RankProtectMode } from '@seo/shared';
+import type { RankDecisionAnswer, RankStatesResponse } from './rank-protect';
 import type { KiCompStatus, KiGapStatus, KiMode, PitchRequestBody } from '@seo/shared';
 import { kiCompetitorsOf, kiGapsOf, kiKeywordsOf, kiOverviewOf, kiWithStatus, type KiCompetitors } from './ki';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
@@ -686,7 +688,9 @@ export function useArchiveLadder(orgId: string, siteId: string, ladderId: string
 export function useReplanLadder(orgId: string, siteId: string, ladderId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api<{ runId: string; replayed?: true }>(`/api/orgs/${orgId}/sites/${siteId}/ladders/${encodeURIComponent(ladderId)}/replan`, { method: 'POST', body: {} }),
+    /** `rankDecision`: the fallen search this re-plan answers ("Plan it again" on a decision card), stored once the run has started */
+    mutationFn: (body?: { rankDecision?: { state_key: string; episode: string } }) =>
+      api<{ runId: string; replayed?: true }>(`/api/orgs/${orgId}/sites/${siteId}/ladders/${encodeURIComponent(ladderId)}/replan`, { method: 'POST', body: body ?? {} }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['org', orgId, 'runs'] });
       qc.invalidateQueries({ queryKey: [...qk.org(orgId), 'usage'] });
@@ -1970,3 +1974,74 @@ export function useKiMode(orgId: string, siteId: string) {
     onSettled: () => void qc.invalidateQueries({ queryKey: kiKey(siteId) }),
   });
 }
+
+// ---------- rank protection (RANK PROTECTION A3, 2026-12-16; app/API.md "Rank protection") ----------
+/** under the site's data key, so a decision, a run or a weekly report refreshes it with everything else */
+const rankStatesKey = (siteId: string) => qk.siteData(siteId, 'rank-states');
+
+/**
+ * The website's searches under rank protection, Look after per ladder and the quote of a refresh. Off (and a trial, for anyone who is not a
+ * platform admin) answers `{ mode: 'off', states: [] }`: every screen then looks exactly as before.
+ */
+export const useRankStates = (orgId: string, siteId: string, enabled = true) =>
+  useQuery({
+    queryKey: rankStatesKey(siteId),
+    queryFn: () => api<RankStatesResponse>(`/api/orgs/${orgId}/sites/${siteId}/data/rank-states`),
+    enabled,
+    retry: noRetryOn4xx,
+    staleTime: 60_000,
+  });
+
+/** The client's choice on a fallen search (member). A refresh starts the page run (credits; "Check this first" answered in the dialog). */
+export function useRankDecision(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { state_key: string; episode: string; choice: RankChoice; until?: string }) =>
+      api<RankDecisionAnswer>(`/api/orgs/${orgId}/sites/${siteId}/rank/decision`, { method: 'POST', body }),
+    onSuccess: (r) => {
+      if (r.run) {
+        qc.invalidateQueries({ queryKey: ['org', orgId, 'runs'] });
+        qc.invalidateQueries({ queryKey: [...qk.org(orgId), 'usage'] });
+      }
+      return qc.invalidateQueries({ queryKey: [...qk.site(siteId), 'data'] });
+    },
+  });
+}
+
+/** "Skip it": a refresh Look after planned, skipped before it starts (member); the fall's decision card opens instead. */
+export function useSkipPlanned(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<{ ok: true }>(`/api/orgs/${orgId}/sites/${siteId}/rank/planned/${encodeURIComponent(id)}/skip`, { method: 'POST', body: {} }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: [...qk.site(siteId), 'data'] }),
+  });
+}
+
+/** "Look after this ladder" on / off and its refreshes a month (admin / owner; rank protection on). */
+export function useLookAfter(orgId: string, siteId: string, ladderId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { on: boolean; cap?: number }) =>
+      api<{ ladderId: string; on: boolean; cap: number | null; since: string }>(`/api/orgs/${orgId}/sites/${siteId}/ladders/${encodeURIComponent(ladderId)}/look-after`, { method: 'PATCH', body }),
+    onSuccess: () => refreshLadder(qc, siteId, ladderId),
+  });
+}
+
+/** Rank protection off / trial / on for a website, and how many searches a week it reads (platform admins only). */
+export function useRankMode(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { mode: RankProtectMode; readCap?: number }) => api<{ ok: true; mode: RankProtectMode }>(`/api/orgs/${orgId}/sites/${siteId}/rank/mode`, { method: 'PATCH', body }),
+    onSettled: () => qc.invalidateQueries({ queryKey: [...qk.site(siteId), 'data'] }),
+  });
+}
+
+/** The run a decision started, found by its reference (the decision row keeps the run's request id, not its id). */
+export const useRunByRequest = (orgId: string, requestId: string) =>
+  useQuery({
+    queryKey: qk.runs(orgId, `request:${requestId}`),
+    queryFn: async () => (await api<Page<Run>>(`/api/orgs/${orgId}/runs?requestId=${encodeURIComponent(requestId)}&limit=1`)).items[0] ?? null,
+    enabled: !!requestId,
+    retry: noRetryOn4xx,
+    staleTime: 5 * 60_000,
+  });

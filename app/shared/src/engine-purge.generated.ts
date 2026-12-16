@@ -62,6 +62,10 @@ export const ENGINE_SITE_PURGE: readonly EnginePurgeTable[] = [
   { table: "seo_ki_competitors", keys: [{ column: "domain", kind: "domain" }] },
   { table: "seo_ki_keywords", keys: [{ column: "domain", kind: "domain" }] },
   { table: "seo_ki_gaps", keys: [{ column: "domain", kind: "domain" }] },
+  { table: "seo_rank_protect", keys: [{ column: "domain", kind: "domain" }] },
+  { table: "seo_rank_readings", keys: [{ column: "domain", kind: "domain" }] },
+  { table: "seo_keyword_state", keys: [{ column: "domain", kind: "domain" }] },
+  { table: "seo_rank_decisions", keys: [{ column: "domain", kind: "domain" }] },
 ];
 
 /** kept when a website is deleted, with the reason (nothing in them is one website's history) */

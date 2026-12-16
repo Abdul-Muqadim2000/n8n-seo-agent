@@ -1,5 +1,7 @@
 import type { LadderLeftOutPage, LadderOverlap, LadderPageState, LadderStatus, PageSearchConsole, RankPoint } from './data';
 import { LRU } from './ladder-rules';
+import { readingsOf } from './rank-move';
+import { isRankFell } from './rank-decisions';
 
 // Keyword ladders on the Pipeline page (PIPELINE_FEATURE_SPEC.md): when two keywords are the same search (rule R1, one search one
 // page, §5.4) and which state a ladder is in (§6.2-6.4). Pure functions: the server builds the ladder cards with them, the tool
@@ -166,9 +168,21 @@ export interface LadderStatusInput {
   headLast?: HeadCheck | null;
   /** LT-TR-B1: the main keyword's checks, oldest first, each marked when taken before its page went live (noPositionReason reads them) */
   headChecks?: RankPoint[] | null;
+  /** rank protection (2026-12-15, CONTRACTS C10.2): the main keyword's state row (seo_keyword_state), passed only when rank protection is on */
+  headRank?: { state?: unknown; baseline?: unknown; site_position?: unknown } | null;
+  /** the client decided this fall (seo_rank_decisions, current episode, the cadence's rule rankHoldDecidedOf: "ask me later" is no decision):
+   *  the status stays `fell`, the line says so */
+  headRankDecided?: boolean;
+  /** "ask me later" (snooze / remind) runs until this date: the ladder keeps waiting and the line says until when (review M1) */
+  headRankWaitUntil?: string | null;
+  /** Look after is on for this ladder (it may plan a refresh of the main page; SEO review M9) */
+  headLookAfter?: boolean;
 }
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
+/** RANK PROTECTION C1.4: a won ladder whose main keyword is not in the top 3 in its last two readings (display only). */
+export const WON_SLIPPED_NOTE = 'Not in the top 3 in the last two checks';
 
 /** The ladder's status and one plain line about it (rules in the LadderStatus doc comment, shared/src/data.ts). */
 export function ladderStatus(i: LadderStatusInput): { status: LadderStatus; statusText: string } {
@@ -183,8 +197,30 @@ export function ladderStatus(i: LadderStatusInput): { status: LadderStatus; stat
 
   if (st === 'paused' || st === 'archived')
     return { status: 'paused', statusText: st === 'archived' ? 'Archived: no new pages are written and it cannot be resumed here; positions are still checked every week. Start a new keyword ladder for this search, or contact us if it should come back.' : 'Paused: no new pages are written; positions are still checked every week.' };
-  if (st === 'won' || isWon(i.headHistory))
-    return { status: 'won', statusText: 'Won: the main keyword has been in the top 3 for 4 checks in a row. No more pages; positions are still checked every week.' };
+  // RANK PROTECTION C10.2 (2026-12-15): the main keyword's confirmed fall (the engine's state slipping / lost) is shown as `fell`, before won:
+  // display only (never stored in seo_ladder_settings); a won ladder that fell can be planned again (routes/ladders.ts replan)
+  if (i.headRank && isRankFell(i.headRank.state)) {
+    const b = Number(i.headRank.baseline);
+    const p = Number(i.headRank.site_position);
+    const was = Number.isFinite(b) && b > 0 ? ` It was about #${Math.round(b)}` : '';
+    const now = String(i.headRank.state).toLowerCase() === 'lost' || !(p > 0) ? (was ? `${was} and is no longer found.` : ' It is no longer found.') : was ? `${was} and is now about #${Math.round(p)}.` : ` It is now about #${Math.round(p)}.`;
+    const waitAt = !i.headRankDecided && i.headRankWaitUntil && Number.isFinite(Date.parse(i.headRankWaitUntil)) ? dayText(i.headRankWaitUntil) : '';
+    const tail = i.headRankDecided
+      ? ' You have chosen what to do; positions are still checked every week.'
+      : waitAt
+        ? ` You asked us to ask again on ${waitAt}. Until you choose what to do, no page of this ladder is written.`
+        : i.headLookAfter
+          ? ' Look after is on: it may plan a refresh of the main page, shown on this ladder\'s page 2 days before it starts so you can skip it.'
+          : ' Nothing is rewritten until you choose what to do on this ladder\'s page.';
+    return { status: 'fell', statusText: `Fell: the main keyword dropped in Google.${now}${tail}` };
+  }
+  // RANK PROTECTION C1.4 (2026-12-15): the engine checks a won ladder every 28 days (Tracker_Plan LIMITS.won_every_days), not every week; a
+  // won ladder whose main keyword is out of the top 3 in its last two readings says so (display only: the status stays won)
+  if (st === 'won' || isWon(i.headHistory)) {
+    const lastTwo = readingsOf(i.headHistory).slice(-2);
+    const slipped = lastTwo.length === 2 && lastTwo.every((p) => !(p.position >= 1 && p.position <= 3));
+    return { status: 'won', statusText: `Won: the main keyword has been in the top 3 for 4 checks in a row. No more pages; positions are checked every 4 weeks.${slipped ? ` ${WON_SLIPPED_NOTE}.` : ''}` };
+  }
   if (st === 'queued' || i.queued) return { status: 'queued', statusText: 'Queued: it starts when a ladder ahead of it is won, fully written or paused.' };
 
   const oldest = Math.max(0, ...waiting.map((p) => daysSince(p.writtenAt, now)));

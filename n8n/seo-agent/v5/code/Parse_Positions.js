@@ -1,3 +1,4 @@
+/*__READ_METHOD__*/
 /*__SERP_OBS__*/
 /*__RANK_SERP__*/
 // Reads everything one rank check's results page showed (G6, 2026-10-12 system review): our position and ranking URL in the top 50, the
@@ -31,5 +32,7 @@ return reqs.map((r, i) => {
     competitors_json: RS.pack({ our_position: mine.position > 0 ? mine.position : null, above: land.above.map(x => ({ d: x.domain, p: x.position, t: x.tracked })),
       competitors: land.competitors.map(x => ({ d: x.domain, p: x.position, t: x.tracked })), shares: sov.shares, tracked: land.tracked, method: sov.method }, 1800),
     snapshot_json: RS.pack({ ...RS.snapshot(a, land, feats, device), ...(settled ? { st: 1 } : {}) }, 1800),
-    share_of_voice: a.ok ? (sov.ours == null ? 0 : sov.ours) : -1 } };
+    share_of_voice: a.ok ? (sov.ours == null ? 0 : sov.ours) : -1,
+    // RP C1.3 (2026-12-16): how this reading was asked for (RM.READ_METHOD: resolve_poisoned_results sent); never compared with another method
+    read_method: RM.READ_METHOD } };
 });

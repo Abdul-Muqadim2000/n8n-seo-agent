@@ -7,22 +7,23 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
-import { Ban, CalendarClock, Check, CheckCircle2, ChevronDown, Hand, Info, PenSquare, SkipForward, Undo2, Zap } from 'lucide-react';
+import { Ban, CalendarClock, Check, CheckCircle2, ChevronDown, Hand, Info, PenSquare, RefreshCw, SkipForward, Undo2, Zap } from 'lucide-react';
 import { WEEKDAY_NAMES, aiPagePath, weekdayOfDate, type ComingUpItem, type ComingUpView, type PipelineData, type SiteCycleView } from '@seo/shared';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Button, ButtonLink } from '@/components/ui/button';
 import { Callout, ErrorState, Skeleton } from '@/components/ui/feedback';
 import { Menu, MenuItem, MenuLabel } from '@/components/ui/overlay';
 import { ActionCard, IconTile } from '@/components/insight';
-import { ApiRequestError, errorMessage, isConfirmCancelled } from '@/lib/api';
+import { ApiRequestError, errorMessage, isConfirmCancelled, toastError } from '@/lib/api';
 import { useOrgCtx, useSiteCtx } from '@/lib/context';
 import { siteTimezone } from '@/lib/cycle-day';
 import { formatCredits } from '@/lib/credits';
 import { paths } from '@/lib/paths';
-import { useComingUp, useComingUpDecision } from '@/lib/queries';
+import { useComingUp, useComingUpDecision, useRankStates, useSkipPlanned } from '@/lib/queries';
+import { pathOf, plannedRefreshesOf, plannedStartText, type PlannedRefreshItem } from '@/lib/rank-protect';
 import { cn } from '@/lib/utils';
 import { Panel } from '../kit';
-import { asPageType, fmtDayHead, validDate } from './common';
+import { asPageType, fmtDayHead, fmtWhen, validDate } from './common';
 import { SOURCE_ICON, SOURCE_LABEL, SOURCE_TONE } from './always-on';
 import { AUTOPILOT_SCREEN_GUIDES } from '@seo/shared/guide-links';
 import { GuideButton } from '@/components/guide';
@@ -135,7 +136,7 @@ export function slotLine(it: Pick<ComingUpItem, 'slot' | 'approveMoves' | 'appro
   return '';
 }
 
-export function ComingUp({ cycle, onWrite, queue }: { cycle?: SiteCycleView; onWrite?: (it: ComingUpItem) => void; queue?: LiveQueue | null }) {
+export function ComingUp({ cycle, onWrite, queue, rankProtectOn }: { cycle?: SiteCycleView; onWrite?: (it: ComingUpItem) => void; queue?: LiveQueue | null; rankProtectOn?: boolean }) {
   const { org } = useOrgCtx();
   const { site } = useSiteCtx();
   const q = useComingUp(org.id, site.id, !!site.verifiedAt);
@@ -149,7 +150,7 @@ export function ComingUp({ cycle, onWrite, queue }: { cycle?: SiteCycleView; onW
           <ErrorState error={q.error} onRetry={() => q.refetch()} title="Could not load the plan of your next weekly run" />
         </Panel>
       ) : (
-        <ComingUpPanel view={q.data} cycle={cycle} onWrite={onWrite} live={queue} />
+        <ComingUpPanel view={q.data} cycle={cycle} onWrite={onWrite} live={queue} rankProtectOn={rankProtectOn} />
       )}
     </section>
   );
@@ -180,7 +181,7 @@ export function ComingUpSummary() {
   );
 }
 
-function ComingUpPanel({ view, cycle, onWrite, live }: { view: ComingUpView; cycle?: SiteCycleView; onWrite?: (it: ComingUpItem) => void; live?: LiveQueue | null }) {
+function ComingUpPanel({ view, cycle, onWrite, live, rankProtectOn }: { view: ComingUpView; cycle?: SiteCycleView; onWrite?: (it: ComingUpItem) => void; live?: LiveQueue | null; rankProtectOn?: boolean }) {
   const { org, can } = useOrgCtx();
   const { site } = useSiteCtx();
   const tz = siteTimezone(site);
@@ -198,6 +199,7 @@ function ComingUpPanel({ view, cycle, onWrite, live }: { view: ComingUpView; cyc
             Nothing is written that you could not see here first.
           </p>
         </div>
+        <LookAfterPlanned className="mt-4" rankProtectOn={rankProtectOn} />
       </Panel>
     );
   }
@@ -318,12 +320,72 @@ function ComingUpPanel({ view, cycle, onWrite, live }: { view: ComingUpView; cyc
             )}
           </>
         )}
+        {/* RANK PROTECTION C7.3 (review M8): a refresh Look after planned shows here too, with its start time and Skip it */}
+        <LookAfterPlanned rankProtectOn={rankProtectOn} />
         {(view.approvedNotWritten ?? []).length > 0 && <NotWritten list={view.approvedNotWritten} past={done} />}
         {/* CR23-F: a page the plan said would be written on its own and the run did not write keeps a line with its reason */}
         {done && (view.dropped ?? []).length > 0 && <PlanDropped list={view.dropped ?? []} />}
         {!done && view.refused.length > 0 && <Refused list={view.refused} />}
       </div>
     </Panel>
+  );
+}
+
+/**
+ * RANK PROTECTION C7.3 (review M8): the refreshes "Look after this ladder" planned and has not started, each with its start time in the
+ * website's time zone and "Skip it" (member), as on the ladder's page and Rankings. Nothing unless rank protection is on and one is planned.
+ * RP fix-app3 (REVIEW_VERIFY L-4): `rankProtectOn` is the Pipeline's own reading of the switch; a website that is off (false) reads no rank
+ * states at all (no extra read per Pipeline view). Absent (an older server): read as before.
+ */
+export function LookAfterPlanned({ className, rankProtectOn }: { className?: string; rankProtectOn?: boolean }) {
+  const { org } = useOrgCtx();
+  const { site } = useSiteCtx();
+  const q = useRankStates(org.id, site.id, !!site.verifiedAt && rankProtectOn !== false);
+  const list = rankProtectOn === false ? [] : plannedRefreshesOf(q.data);
+  if (!list.length) return null;
+  return (
+    <div className={className}>
+      <Group icon={<RefreshCw />} title="Refreshes Look after planned">
+        {list.map((p) => (
+          <PlannedRefreshRow key={p.id} item={p} />
+        ))}
+      </Group>
+    </div>
+  );
+}
+
+function PlannedRefreshRow({ item }: { item: PlannedRefreshItem }) {
+  const { org, can } = useOrgCtx();
+  const { site } = useSiteCtx();
+  const tz = siteTimezone(site);
+  const skip = useSkipPlanned(org.id, site.id);
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2.5">
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-ink">{`Refresh ${item.url ? pathOf(item.url) : 'the page'} for "${item.keyword}"`}</p>
+        <p className="text-[13px] leading-snug text-ink-2">{plannedStartText(item, (iso) => `on ${fmtWhen(iso, tz)}`)}</p>
+        {item.ladderId && (
+          <Link to={`${paths.ladder(org.id, site.id, item.ladderId)}#rank-protection`} className="text-[13px] font-medium text-accent-text transition-colors duration-150 ease-brand hover:underline">
+            Open the ladder
+          </Link>
+        )}
+      </div>
+      {can('member') && (
+        <Button
+          size="sm"
+          variant="secondary"
+          loading={skip.isPending}
+          onClick={() =>
+            skip.mutate(item.id, {
+              onSuccess: () => toast.success('Skipped. Nothing on your page changes; choose what to do about the fall instead.'),
+              onError: (e) => toastError(e),
+            })
+          }
+        >
+          Skip it
+        </Button>
+      )}
+    </li>
   );
 }
 

@@ -415,6 +415,8 @@ export interface DeliveryPayload {
   reports: DeliveryItem[];
   /** reports that were deliberately **not** sent, with the reason, stated, never hidden */
   held: { reportId: string; title: string; reason: string; code: HoldCode | null }[];
+  /** rank protection (2026-12-15, CONTRACTS C9.6): the open "a search that ranked fell" cards, one block; absent when there are none */
+  decisions?: { site: string; title: string; detail: string; url: string }[];
 }
 
 /** Figure names the engine uses, in the words a customer reads. Anything not named here is shown as it comes. */
@@ -521,6 +523,7 @@ export function deliveryLines(p: DeliveryPayload): string[] {
     );
   }
   for (const h of p.held) lines.push(`Not sent, ${h.title}: ${h.reason}`);
+  if (p.decisions?.length) lines.push(['Needs your decision', ...p.decisions.map((d) => `${d.title} (${d.site}): ${d.detail}\nChoose what to do: ${d.url}`)].join('\n'));
   return lines;
 }
 
@@ -537,6 +540,7 @@ export function deliveryWebhookBody(p: DeliveryPayload): Record<string, unknown>
       return `• ${r.title}${r.siteDomain ? ` (${r.siteDomain})` : ''}${figures ? `, ${figures}` : ''}\n  ${r.shareUrl ?? r.url}`;
     }),
     ...p.held.map((h) => `• Not sent, ${h.title}: ${h.reason}`),
+    ...(p.decisions?.length ? ['Needs your decision', ...p.decisions.map((d) => `• ${d.title} (${d.site})\n  ${d.url}`)] : []),
   ].join('\n');
   return {
     text,
@@ -558,6 +562,7 @@ export function deliveryWebhookBody(p: DeliveryPayload): Record<string, unknown>
       files: r.files.map((f) => ({ id: f.id, kind: f.kind, file_name: f.fileName, size: f.size })),
     })),
     held: p.held.map((h) => ({ id: h.reportId, title: h.title, reason: h.reason, code: h.code })),
+    ...(p.decisions?.length ? { decisions: p.decisions.map((d) => ({ site: d.site, title: d.title, detail: d.detail, url: d.url })) } : {}),
   };
 }
 

@@ -1858,3 +1858,113 @@ export type ReportShareRow = typeof reportShares.$inferSelect;
 export type KeywordCheckRow = typeof keywordChecks.$inferSelect;
 export type ReportDeliveryRow = typeof reportDeliveries.$inferSelect;
 export type SiteTaskRow = typeof siteTasks.$inferSelect;
+
+// ---------- rank protection (2026-12-15, n8n/seo-agent/docs/rank-protect-2026-12-15/CONTRACTS.md C11 / C9.4) ----------
+
+/**
+ * C11: the live page as it was just before a refresh we started (the client's "Refresh the page", or Look after). Step 1 only stores it;
+ * step 2 offers "Put back the earlier version" from it. Kept 12 months (services/rankProtect.ts purgeOldPageVersions, the daily job);
+ * a website's or a company's delete takes its rows with it (cascade), so an account delete through its companies does too.
+ */
+export const pageVersions = pgTable(
+  'page_versions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id')
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    url: text('url').notNull(),
+    fetchedAt: ts('fetched_at').defaultNow().notNull(),
+    /** the page's HTTP status (0: it could not be read) */
+    status: integer('status').notNull().default(0),
+    title: text('title').notNull().default(''),
+    h1: text('h1').notNull().default(''),
+    metaDescription: text('meta_description').notNull().default(''),
+    mainText: text('main_text').notNull().default(''),
+    /** the page's HTML, at most 1 MB */
+    html: text('html').notNull().default(''),
+    /** the keyword state's Google figures at that moment (C4: position, impressions, days, both windows) */
+    gscJson: jsonb('gsc_json').$type<Record<string, unknown>>().notNull().default({}),
+    /** why it was taken: the decision key ('<state key>|<episode>') */
+    reason: text('reason').notNull().default(''),
+    /** the refresh run it was taken for ('' until the run started) */
+    requestId: text('request_id').notNull().default(''),
+    /** why the page could not be read ('' when it was) */
+    error: text('error').notNull().default(''),
+    createdAt: created(),
+  },
+  (t) => [index('page_versions_site_idx').on(t.siteId, t.fetchedAt), index('page_versions_fetched_idx').on(t.fetchedAt)],
+);
+
+/**
+ * C9.4 / C9.6: one row per decision card the app opened (a search's fall episode, or a site-wide incident): the weekly cap counts them, the
+ * Needs-you list shows only opened cards, and `rank.decision_needed` is sent once per row. Cascades with the website and the company.
+ */
+export const rankFallNotices = pgTable(
+  'rank_fall_notices',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id')
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    /** the keyword state key, or 'incident:<incident>' */
+    stateKey: text('state_key').notNull(),
+    episode: text('episode').notNull(),
+    keyword: text('keyword').notNull().default(''),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex('rank_fall_notices_once_idx').on(t.siteId, t.stateKey, t.episode), index('rank_fall_notices_site_idx').on(t.siteId, t.createdAt)],
+);
+
+/**
+ * RANK PROTECTION fix round (review M2 / M8 / M9 / L5 / L7, 2026-12-16): one row per refresh of a fallen search that the app plans or starts,
+ * by the client or by Look after. At most one LIVE row (planned / starting / started) per website, search and fall episode (the partial unique
+ * index): two people deciding at once cannot both start, nor overwrite a started refresh. A run that failed marks its row `failed` (the fall
+ * is open again); a Look-after refresh is `planned` with `due_at` (visible and skippable before it starts), then `started`, or `skipped` /
+ * `dropped` / `not_started` with its `reason` code. Cascades with the website and the company.
+ */
+export const rankRefreshes = pgTable(
+  'rank_refreshes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id')
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    stateKey: text('state_key').notNull(),
+    episode: text('episode').notNull(),
+    keyword: text('keyword').notNull().default(''),
+    ladderId: text('ladder_id').notNull().default(''),
+    url: text('url').notNull().default(''),
+    /** the user id of the client, or 'look_after' */
+    by: text('by').notNull(),
+    /** planned | starting | started | failed | skipped | dropped | not_started | cancelled (Look after or rank protection switched off before it started) */
+    status: text('status').notNull(),
+    /** why it was skipped, dropped or not started (a code), '' otherwise */
+    reason: text('reason').notNull().default(''),
+    /** a planned Look-after refresh starts at this time unless it is skipped */
+    dueAt: ts('due_at'),
+    runId: uuid('run_id'),
+    requestId: text('request_id').notNull().default(''),
+    credits: doublePrecision('credits'),
+    createdAt: created(),
+    updatedAt: ts('updated_at').defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('rank_refreshes_live_idx').on(t.siteId, t.stateKey, t.episode).where(sql`status in ('planned', 'starting', 'started')`),
+    index('rank_refreshes_site_idx').on(t.siteId, t.createdAt),
+    index('rank_refreshes_due_idx').on(t.status, t.dueAt),
+  ],
+);
+
+export type PageVersionRow = typeof pageVersions.$inferSelect;
+export type RankRefreshRow = typeof rankRefreshes.$inferSelect;
+export type RankFallNoticeRow = typeof rankFallNotices.$inferSelect;

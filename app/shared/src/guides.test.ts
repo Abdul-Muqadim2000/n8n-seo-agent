@@ -246,7 +246,7 @@ describe('the weekly autopilot guides', () => {
 
 describe('every keyword-first ask has a guide', () => {
   // every kind the server builds (services/pipeline.ts, ladders.ts, autopilot.ts)
-  const KINDS: NeedsYouItem['kind'][] = ['publish', 'approve', 'overlap', 'duplicate', 'failed', 'connection', 'pileup', 'keyword', 'proposal', 'recheck', 'level', 'profile', 'ai_panel', 'questions', 'site_task', 'hold', 'ki', 'ladder_pages'];
+  const KINDS: NeedsYouItem['kind'][] = ['publish', 'approve', 'overlap', 'duplicate', 'failed', 'connection', 'pileup', 'keyword', 'proposal', 'recheck', 'level', 'profile', 'ai_panel', 'questions', 'site_task', 'hold', 'ki', 'ladder_pages', 'rank_fall'];   // rank_fall: rank protection (2026-12-15)
   it('each Needs-you kind maps to a guide that exists', () => {
     expect(Object.keys(GUIDE_FOR_NEEDS_YOU_KIND).sort()).toEqual([...KINDS].sort());
     for (const k of KINDS) expect(guideById(GUIDE_FOR_NEEDS_YOU_KIND[k]), k).toBeDefined();
@@ -254,6 +254,8 @@ describe('every keyword-first ask has a guide', () => {
   it('refines the item by its id: a refused plan, a draft to fix, an announcement, Search Console', () => {
     const at = (id: string, kind: NeedsYouItem['kind'], severity: 'warning' | 'info' = 'info') => guideForNeedsYou({ id, kind, severity });
     expect(at('keyword:first', 'keyword', 'warning')).toBe('choose-first-keyword');
+    // RANK PROTECTION A3 (2026-12-16): a fall of a search that ranked, and a paused Look after, open their own guide
+    expect([at('rank:fall:k|ep1', 'rank_fall', 'warning'), at('rank:look-after-paused:lad_1', 'rank_fall', 'warning')]).toEqual(['ranking-fell', 'ranking-fell']);
     // P1: the profile the first page waits for, only the facts, and the first page once both are on file
     expect([at('profile:author', 'profile', 'warning'), at('profile:facts', 'profile', 'warning'), at('profile:write-first', 'profile')]).toEqual(['business-profile', 'business-facts', 'coming-up-plan']);
     expect(at('keyword:next', 'keyword')).toBe('choose-first-keyword');

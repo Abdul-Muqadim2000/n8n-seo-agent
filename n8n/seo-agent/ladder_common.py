@@ -45,6 +45,13 @@ HISTORY_COLS = [('ladder_id', 'string'), ('keyword', 'string'), ('checked_at', '
                 # snapshot_json = the top 10 with URLs and trimmed titles, kept as proof of the reading (criterion 2.2).
                 # share_of_voice = our modelled share of the clicks page 1 offers (RS.METHOD), -1 when the check could not be read.
                 ('device', 'string'), ('features_json', 'string'), ('competitors_json', 'string'), ('snapshot_json', 'string'), ('share_of_voice', 'number')]
+# Rank protection C1.3 (2026-12-16): how the Rank Tracker read Google's results. DataForSEO turns resolve_poisoned_results on by default on
+# 2026-12-21, which would print false climbs (techand "not found" -> #6-#28). The tracker sends it explicitly from now on and records it:
+# read_method '' = read before (no resolve sent), 'pr1' = resolve_poisoned_results sent (_read_method.js RM.READ_METHOD). Two readings with
+# different methods are never compared (no climb, no drop, no alert). The Rank Tracker (Ensure + Save History) and the Site Tracker's live
+# checks (Save Site Rank History) write it; the main workflow only ensures the table (HISTORY_COLS, byte-identical); sync_tables.py adds the column.
+HISTORY_RP_TABLE = HISTORY_TABLE
+HISTORY_RP_COLS = HISTORY_COLS + [('read_method', 'string')]
 DT_TYPE, DT_VERSION = 'n8n-nodes-base.dataTable', 1.1
 
 def dt_schema(cols):
@@ -723,6 +730,41 @@ SKIPS_COLS = [('key', 'string'), ('site_id', 'string'), ('cycle_key', 'string'),
               # F-KW (2026-10-20): the item an approval is for (the CyclePreviewItem's source and ladder_id), so it never approves another page
               # that shares the keyword; empty = an older keyword-only row (approved only when one item alone has that keyword)
               ('source', 'string'), ('ladder_id', 'string')]
+
+# ---- rank protection (2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md) ----
+# New tables only: the main workflow reads none of them (ground rule G1). One writer per table (G3).
+# seo_rank_protect: the per-site switch (key '<site_id>|_site': mode '' | off | shadow | on, read_cap) and the per-ladder "Look after this
+# ladder" setting (key '<site_id>|<ladder_id>'). Written only by the Site Admin action `rank_protect` (the app calls it).
+RANK_PROTECT_TABLE = 'seo_rank_protect'
+RANK_PROTECT_COLS = [('key', 'string'), ('site_id', 'string'), ('domain', 'string'), ('ladder_id', 'string'), ('mode', 'string'), ('read_cap', 'number'),
+                     ('look_after', 'boolean'), ('look_after_cap', 'number'), ('look_after_since', 'string'), ('look_after_by', 'string'),
+                     ('updated_at', 'string'), ('updated_by', 'string')]
+# seo_rank_readings: the clean weekly readings of protected searches (normal-priority queue, exact addresses), written only by the Rank Tracker's
+# RP chain; upsert on key '<site_id>|<keyword>|<location_code>|<YYYY-MM-DD>'. seo_rank_history is never touched by rank protection.
+READINGS_TABLE = 'seo_rank_readings'
+READINGS_COLS = [('key', 'string'), ('site_id', 'string'), ('domain', 'string'), ('ladder_id', 'string'), ('keyword', 'string'), ('location_code', 'number'),
+                 ('checked_at', 'string'), ('site_position', 'number'), ('site_url', 'string'), ('target_url', 'string'), ('target_position', 'number'),
+                 ('own_json', 'string'), ('n', 'number'), ('clean', 'boolean'), ('top10_json', 'string'), ('src', 'string'), ('failed', 'string'),
+                 # fix-kit2 (2026-12-16, REVIEW_VERIFY M-3 / H5): the top 20 of the reading (D7 tells a page new to the results from one that sat at
+                 # #11-#20) and the AI Overview the answer carried ('cited' | 'present' | ''); added to the live table by sync_tables.py
+                 ('top20_json', 'string'), ('aio', 'string')]
+# seo_keyword_state: one row per site x keyword x market, written only by the Site Tracker's RP State node (upsert on key
+# '<site_id>|<keyword>|<location_code>'). Shadow and on write the same row; off writes nothing.
+KEYWORD_STATE_TABLE = 'seo_keyword_state'
+KEYWORD_STATE_COLS = [('key', 'string'), ('site_id', 'string'), ('domain', 'string'), ('keyword', 'string'), ('location_code', 'number'), ('ladder_id', 'string'),
+                      ('rung', 'number'), ('target_url', 'string'), ('holder_url', 'string'), ('site_url', 'string'), ('displaced', 'boolean'), ('earned', 'boolean'),
+                      ('state', 'string'), ('state_since', 'string'), ('prev_state', 'string'), ('hold_reason', 'string'), ('episode', 'string'), ('episode_at', 'string'),
+                      ('band', 'string'), ('baseline', 'number'), ('baseline_src', 'string'), ('site_position', 'number'), ('target_position', 'number'),
+                      ('g_position', 'number'), ('g_impressions', 'number'), ('g_days', 'number'), ('g_prev_position', 'number'), ('g_prev_impressions', 'number'),
+                      ('share', 'number'), ('share_prev', 'number'), ('diagnosis', 'string'), ('diagnosis_sure', 'string'), ('diagnosis_json', 'string'),
+                      ('choices_json', 'string'), ('incident', 'string'), ('tier', 'number'), ('action', 'string'), ('action_at', 'string'), ('action_ref', 'string'),
+                      ('outcome', 'string'), ('outcome_at', 'string'), ('attempts', 'number'), ('events_json', 'string'), ('basis_json', 'string'),
+                      ('mode', 'string'), ('updated_at', 'string')]
+# seo_rank_decisions: the client's choice on a fall (and Look after's own actions), written only by the app through the n8n public API;
+# key '<state key>|<episode>'. choice leave | refresh | replan | stop | snooze | remind; by = user id or 'look_after'.
+RANK_DECISIONS_TABLE = 'seo_rank_decisions'
+RANK_DECISIONS_COLS = [('key', 'string'), ('site_id', 'string'), ('domain', 'string'), ('state_key', 'string'), ('episode', 'string'), ('choice', 'string'),
+                       ('until', 'string'), ('by', 'string'), ('at', 'string'), ('request_id', 'string'), ('credits', 'number'), ('note', 'string')]
 
 def dt_get_recent_params(table, key, condition, value, limit, order_col='createdAt', direction='DESC'):
     """Get at most `limit` rows matching one condition, newest first (bounded load for tables that only grow, e.g. the rank history)."""
@@ -1528,6 +1570,7 @@ SITE_PURGE = [
     (CACHE_TABLE, [('site_id', 'id'), ('site_id', 'domain')]),              # the website's own keys (site id) and its publish / keyword idempotency keys (domain)
     (CYCLES_TABLE, _PD), (CYCLE_JOBS_TABLE, [('site_id', 'id')]), (SKIPS_TABLE, [('site_id', 'id')]),
     (KI_RUNS_TABLE, _PD), (KI_COMP_TABLE, _PD), (KI_KW_TABLE, _PD), (KI_GAPS_TABLE, _PD),
+    (RANK_PROTECT_TABLE, _PD), (READINGS_TABLE, _PD), (KEYWORD_STATE_TABLE, _PD), (RANK_DECISIONS_TABLE, _PD),
 ]
 # kept on purpose (the retention facts say so): nothing in them is one website's history
 SITE_KEEP = {

@@ -292,6 +292,7 @@ export const pricingMatrix: { group: string; rows: { label: string; hint?: strin
       { label: 'Competitors found in Google, with the evidence', hint: 'Rolling out to selected websites: up to five to follow, directories and lists kept apart, and the gaps against them', values: [true, true, true] },
       { label: 'Keyword research page', hint: 'Rolling out to selected websites: topics with one verdict and a score range, buyer questions, a plan of up to 10 steps and a CSV', values: [true, true, true] },
       { label: 'Topic radius and re-plan proposals', hint: 'A ladder that has stalled gets a proposal; it is never applied for you', values: [true, true, true] },
+      { label: 'Rank protection', hint: 'A fall confirmed before it is called; nothing that ranked is rewritten without your choice. Switched on per website by our team', values: [true, true, true] }, // PLACEHOLDER, confirm per plan
     ],
   },
   {

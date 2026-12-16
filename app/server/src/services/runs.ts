@@ -1256,6 +1256,9 @@ export async function ingestCallback(
   if (site?.verifiedAt) void import('./siteTasks').then((m) => (m.SITE_TASK_STAGES.has(stage) ? m.afterSiteTaskCallback(org, site, { warn: deliveryLog.error }) : undefined)).catch((err) => deliveryLog.error({ err: String(err), stage }, 'site tasks could not be stored'));
   // R3-P5 (item 7): a new journalist request on the website's topics raises one alert per request (never twice for the same request)
   if (site?.verifiedAt && stage === 'link_builder' && !trial) void import('./brandLinks').then((m) => m.afterLinkBuilderCallback(site, payload)).catch((err) => deliveryLog.error({ err: String(err), stage }, 'journalist request alerts could not be stored'));
+  // RANK PROTECTION A2 (C7, C9.4, C9.6): after the weekly site report (which writes the keyword states), Look after acts within its limits,
+  // then the new decision cards open and `rank.decision_needed` is sent once per card. Off / shadow / killed: nothing.
+  if (site?.verifiedAt && stage === 'site_tracker' && !trial) void import('./rankProtect').then((m) => m.afterSiteTracker(org, site, { warn: deliveryLog.error })).catch((err) => deliveryLog.error({ err: String(err), stage }, 'rank protection follow-up failed'));
   return { reportId, runId: run?.id ?? null, stage, ...(ladderWon !== undefined ? { ladderWon } : {}), ...(prefsApplied !== undefined ? { prefsApplied } : {}) };
 }
 

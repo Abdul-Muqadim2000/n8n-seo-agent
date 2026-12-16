@@ -1,5 +1,10 @@
 import {
   NO_RERUN_NEEDED,
+  confirmedDropOf,
+  googleFigureOf,
+  ONE_READING_NOT_FOUND,
+  READ_METHOD_NOTE,
+  readMethodChanged,
   calendarDaysSince,
   estimateRunCost,
   DEFAULT_AUTOPILOT_LEVEL,
@@ -48,6 +53,9 @@ import {
   type RankPoint,
   type Report,
   type SiteAutomation,
+  rankHoldDecidedOf,
+  rankHeadRowOf,
+  rankWaitOf,
 } from '@seo/shared';
 import { and, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
@@ -182,6 +190,12 @@ export interface LadderSources {
   /** CR23 (PLAN.md D1): the page inventory (seo_pages), so a rung's page plan (improve which page, or a new page) is the server's guarantee's
    *  own (shared/src/page-plan.ts); absent = the plan reads the ladder rows and the content log only */
   inventory?: SitePageRow[];
+  /** RANK PROTECTION A2 (C10.2): the website's keyword states, only when rank protection is on (a fallen main keyword shows `fell`) */
+  rankStates?: Record<string, unknown>[] | null;
+  /** the ladders whose Look after is on (rank protection on only) */
+  rankLookAfter?: ReadonlySet<string> | null;
+  /** the client's decisions on those states (seo_rank_decisions): an answered fall no longer holds the ladder's pages */
+  rankDecisions?: Record<string, unknown>[] | null;
 }
 
 /** What the schedules do next (the Pipeline's automations and the Content Cadence mirror, cadence.ts). */
@@ -519,8 +533,15 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
           publishedAt ??= det.at;
         }
       }
-      // prod 2026-11-10 (devaicon.com): a check taken before the page went live stays in its chart, marked, and never counts in its position
-      const history = state === 'published' ? markBeforePublish(series.history, publishedAt) : series.history;
+      // prod 2026-11-10 (devaicon.com): a check taken before the page went live stays in its chart, marked, and never counts in its position.
+      // RP fix-app4 (C1.3 (c)): "before the page went live" is before its FIRST publish (the engine's Tracker_Report reads the earliest
+      // content-log published_at of the search, this ladder's or unassigned rows): a later refresh or re-publish of the same page never turns
+      // the checks taken while it was live into "before it existed"
+      const firstPublishedAt = logs
+        .filter((l) => (!s(l.ladder_id) || s(l.ladder_id) === id) && isoOk(s(l.published_at)))
+        .map((l) => s(l.published_at))
+        .sort()[0];
+      const history = state === 'published' ? markBeforePublish(series.history, firstPublishedAt ?? publishedAt) : series.history;
       const counted = countedPositions(history);
       const run = runs.find((x) => x.status !== 'failed');
       const m = metrics.get(k);
@@ -651,6 +672,13 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
     }
     return [...out];
   };
+  // RP fix-app2 (REVIEW_SEO H1): each page's Search Console figure for its own search (the engine's RPT.gscOf), which the drop rule takes on
+  // the card, the timeline and the climb
+  for (const b of built)
+    for (const p of b.pages) {
+      const g = googleFigureOf(src.queries, p.keyword);
+      if (g) p.google = g;
+    }
   const pageRows = src.sitePages ?? [];
   // a live page Google reports no single search for (rare searches are left out of the per-search rows): its own figures, every search and place
   for (const b of built)
@@ -688,6 +716,19 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
 
   const cards: LadderCard[] = [];
   const details = new Map<string, LadderDetail>();
+  // RANK PROTECTION A2 (C10.2): a ladder whose main keyword fell shows `fell`; while the client has not answered that fall, nothing of it is
+  // written (the cadence mirror holds it too, rankHold.ts)
+  const headRankOf = (b: { id: string; head: string }) => (src.rankStates?.length ? rankHeadRowOf(src.rankStates, b.id, b.head) : null);
+  // review M1: the cadence's rule (Cadence_Plan.js rpDecided): "ask me later" (snooze / remind) is no decision, the ladder keeps waiting
+  const rankDecided = (b: { id: string; head: string }) => {
+    const r = headRankOf(b);
+    return !!r && rankHoldDecidedOf(r, src.rankDecisions ?? []);
+  };
+  const rankWaitUntil = (b: { id: string; head: string }) => {
+    const r = headRankOf(b);
+    return r ? (rankWaitOf(r, src.rankDecisions ?? [], now)?.until ?? null) : null;
+  };
+  const fellHeld = new Set<string>();
   built.forEach((b, i) => {
     const { pages } = b;
     const { status, statusText } = ladderStatus({
@@ -702,7 +743,12 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
       headLast: lastCheck((pages.find((p) => norm(p.keyword) === norm(b.head)) ?? pages.find((p) => p.rung === 4))?.history ?? b.headChart),
       // LT-TR-B1: the whole history decides why there is no position (noPositionReason), the same rule Rankings and the ladder page read
       headChecks: (pages.find((p) => norm(p.keyword) === norm(b.head)) ?? pages.find((p) => p.rung === 4))?.history ?? null,
+      headRank: headRankOf(b),
+      headRankDecided: rankDecided(b),
+      headRankWaitUntil: rankWaitUntil(b),
+      headLookAfter: !!src.rankLookAfter?.has(b.id),
     });
+    if (status === 'fell' && !rankDecided(b)) fellHeld.add(b.id);
     const count = (st: LadderPageState) => pages.filter((p) => p.state === st).length;
     const counts = { total: pages.length, published: count('published'), waiting: count('waiting'), writing: count('writing'), planned: count('planned') + count('gated'), ...((k) => (k ? { leftOut: k } : {}))(count('stopped') + count('set_aside') + count('failed')) };
     const valid = b.headHistory;
@@ -712,13 +758,24 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
     const prev = valid.length > 1 ? valid[valid.length - 2].position : null;
     // 0 = not in the top 50: counts as 51 when the keyword enters or leaves the top 50
     const eff = (p: number) => (p === 0 ? 51 : p);
-    const headChange = headPosition != null && prev != null && (headPosition > 0 || prev > 0) ? eff(prev) - eff(headPosition) : null;
+    const rawChange = headPosition != null && prev != null && (headPosition > 0 || prev > 0) ? eff(prev) - eff(headPosition) : null;
+    // RANK PROTECTION C1.3 (2026-12-15): a fall of the main keyword is shown as a change only when it is a confirmed drop (two readings
+    // past the line, rank-move.ts confirmedDropOf); otherwise the change is withheld and the note says what was seen (one reading)
+    // RP C1.3 (2026-12-16): the newest reading taken another way than the ones before it (read method) is not compared at all, a gain too
+    const methodChanged = rawChange != null && readMethodChanged(valid);
+    // RP fix-app2 (REVIEW_SEO H1): with Search Console's own figure for the main keyword, as the engine's tracker passes it
+    const headDrop = !methodChanged && rawChange != null && rawChange < 0 ? confirmedDropOf(valid, { google: googleFigureOf(src.queries, b.head) }) : null;
+    const headChange = methodChanged || (headDrop && !headDrop.drop) ? null : rawChange;
+    const headChangeNote = methodChanged ? READ_METHOD_NOTE : headDrop && !headDrop.drop ? headDrop.label || (headPosition === 0 ? ONE_READING_NOT_FOUND : `#${headPosition} in this week's check, within normal movement`) : '';
     const ranked = pages.map((p) => p.position).filter((p): p is number => p != null && p > 0);
     const hasHeadPage = pages.some((p) => norm(p.keyword) === norm(b.head));
     if (!hasHeadPage && headPosition != null && headPosition > 0) ranked.push(headPosition);
 
     // the Mondays that write one of its pages (the cadence mirror: only Auto ladders that are active, not won, and not while pages pile up)
-    const writes = b.mode === 'auto' && !['paused', 'queued', 'won'].includes(status) && !pileup?.now;
+    // L6: a won ladder whose main keyword fell and was answered stays won for what is written (the engine keeps a won ladder non-writable, C8.3)
+    const wonUnder = status === 'fell' && (s(b.settings?.status).toLowerCase() === 'won' || isWon(b.headHistory));
+    const shown = status === 'fell' && !fellHeld.has(b.id) ? (wonUnder ? 'won' : 'climbing') : status;
+    const writes = b.mode === 'auto' && !['paused', 'queued', 'won'].includes(shown) && !fellHeld.has(b.id) && !pileup?.now;
     const mine = writes
       ? sched.dated.filter((d) => d.item.ladder?.id === b.id && d.at && pages.some((p) => norm(p.keyword) === norm(d.item.keyword) && (p.state === 'planned' || p.state === 'gated')))
       : [];
@@ -727,7 +784,7 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
     // R111: a draft that failed its quality check waits too, but the next step for it is a fix, never "publish"
     const fixes = pages.filter((p) => p.state === 'waiting' && draftQa(logsBy.get(norm(p.keyword)) ?? []).needsFix).length;
     // TR28-H (L9): an archived ladder is shown as paused, but it can never be resumed: its next step says so, never "until you resume it"
-    const next = s(b.settings?.status).toLowerCase() === 'archived' ? ARCHIVED_NEXT : nextStep(status, b.mode, pages, mine, sched, counts.waiting, { approve, nextPage: plan?.nextOf.get(b.id), planned: !!plan, fixes });
+    const next = s(b.settings?.status).toLowerCase() === 'archived' ? ARCHIVED_NEXT : nextStep(shown, b.mode, pages, mine, sched, counts.waiting, { approve, nextPage: plan?.nextOf.get(b.id), planned: !!plan, fixes });
     const kwCount = new Set([b.head, ...pages.map((p) => p.keyword)].map(norm)).size;
     const monthWrites = mine.filter((m) => Date.parse(m.at!) <= now + 28 * 864e5).length;
     // credits (app/docs/CREDITS.md): the month's rank checks and pages at the platform's credit rate
@@ -750,6 +807,7 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
       counts,
       headPosition,
       headChange,
+      ...(headChangeNote ? { headChangeNote } : {}),
       // the chart keeps the checks from before the page went live (marked); the position and its change count only the others
       headSeries: b.headChart,
       top10: ranked.filter((p) => p <= 10).length,
@@ -786,10 +844,19 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
       const top3 = h.find((x) => x.position > 0 && x.position <= 3);
       if (top10) ev.push({ at: top10.checkedAt, kind: 'top10', text: `${q(p.keyword)} reached the top 10 (#${top10.position})`, future: false, keyword: p.keyword });
       if (top3) ev.push({ at: top3.checkedAt, kind: 'top3', text: `${q(p.keyword)} reached the top 3 (#${top3.position})`, future: false, keyword: p.keyword });
-      for (let j = 1; j < h.length; j++) {
-        const [a, c] = [h[j - 1].position, h[j].position];
-        if (a > 0 && eff(c) - a >= 5)
-          ev.push({ at: h[j].checkedAt, kind: 'drop', text: c === 0 ? `${q(p.keyword)} dropped out of the top 50 (was #${a})` : `${q(p.keyword)} dropped from #${a} to #${c}`, future: false, keyword: p.keyword });
+      // RANK PROTECTION C1.3 (2026-12-15): a drop event only where a drop was confirmed (two readings in a row past the line of the reading
+      // before them, rank-move.ts confirmedDropOf), dated at the confirming reading; one reading past the line is no event
+      // RP fix-app2: Search Console's newest figure for the search (p.google, set below), for the newest check as on the card, and for an
+      // earlier check only when its period ended by then (a later figure never rewrites an old event); the rule itself leaves out a figure
+      // more than 3 weeks older than the check
+      const pg = p.google ?? null;
+      const pgFor = (at: string) => (pg && (h[h.length - 1]?.checkedAt === at || String(pg.periodEnd ?? '').slice(0, 10) <= at.slice(0, 10)) ? pg : null);
+      let wasDrop = false;
+      for (let j = 2; j < h.length; j++) {
+        const c = confirmedDropOf(h.slice(0, j + 1), { google: pgFor(h[j].checkedAt) });
+        if (c.drop && !wasDrop && c.latestAt === h[j].checkedAt)
+          ev.push({ at: h[j].checkedAt, kind: 'drop', text: c.latest === 0 ? `${q(p.keyword)} dropped out of the top 50 (was #${c.baseline}; seen in two checks in a row)` : `${q(p.keyword)} dropped from #${c.baseline} to #${c.latest} (seen in two checks in a row)`, future: false, keyword: p.keyword });
+        wasDrop = c.drop;
       }
     }
     for (const m of mine) ev.push({ at: m.at!, kind: 'next', text: `Writes page ${pageNoOf(m.item.keyword)}: ${q(m.item.keyword)}`, future: true, keyword: m.item.keyword });
@@ -831,11 +898,11 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
   const awaiting: QueueItem[] = plan
     ? plan.awaitingApproval.filter((a) => {
         const c = cards.find((x) => x.id === a.ladder?.id);
-        return c && !['paused', 'queued', 'won'].includes(c.status);
+        return c && !['paused', 'queued', 'won'].includes(c.status) && !fellHeld.has(c.id);
       })
     : built.flatMap((b) => {
         const c = cards.find((x) => x.id === b.id)!;
-        if (b.mode !== 'manual' || ['paused', 'queued', 'won'].includes(c.status)) return [];
+        if (b.mode !== 'manual' || ['paused', 'queued', 'won'].includes(c.status) || fellHeld.has(c.id)) return [];
         const p = b.pages.find((x) => x.state === 'planned');
         const row = p && b.rows.find((r) => norm(r.keyword) === norm(p.keyword));
         if (!p || !row) return [];
@@ -877,6 +944,8 @@ function nextStep(
   if (status === 'paused') return { kind: 'wait', text: 'Paused: no new pages until you resume it', at: null };
   if (status === 'queued') return { kind: 'wait', text: 'Queued: it starts when a ladder ahead of it is won, fully written or paused', at: null };
   if (status === 'won') return { kind: 'check', text: 'Won: the rank check keeps an eye on it', at: sched.rankNextAt };
+  // RANK PROTECTION A2 (C10.2): the main keyword fell; nothing on this ladder is written until the client chooses on its page
+  if (status === 'fell') return { kind: 'wait', text: 'The main keyword fell: choose what to do on this ladder\'s page', at: null };
   if (status === 'needs_you') return { kind: 'publish', text: waiting ? waitingText : 'Waiting for you: publish the waiting pages', at: null };
   // CR23-L (client report 2026-11-23): nothing left to write while pages were left out is never "Every page is written"
   if (status === 'no_pages_left') return { kind: 'add_pages', text: 'Nothing left to write: choose a way forward on this ladder\'s page', at: null };
@@ -919,7 +988,7 @@ export const leftOutReason = (why: string): string => String(why || '').replace(
 /** the same words: "e invoicing in uae" and "UAE e-invoicing" */
 const sameSearch = (a: string, b: string) => keywordTokens(a).sort().join(' ') === keywordTokens(b).sort().join(' ');
 
-const KIND_RANK: Record<NeedsYouItem['kind'], number> = { connection: 0, keyword: 1, profile: 1.5, proposal: 2, level: 3, recheck: 4, pileup: 5, publish: 6, failed: 7, duplicate: 8, overlap: 9, approve: 10, ladder_pages: 10.5, ai_panel: 11, questions: 6.5, site_task: 6.8, hold: 5.5, ki: 11.5 };   // W0-D: a page that waits for the client's OK comes before the pages to publish   // site tasks: a step on the website comes after the pages and their questions   // H3: questions on a written page come after the pages to publish   // AI-FOCUS: the AI panel's decisions come after the pages
+const KIND_RANK: Record<NeedsYouItem['kind'], number> = { connection: 0, keyword: 1, profile: 1.5, proposal: 2, level: 3, recheck: 4, pileup: 5, publish: 6, failed: 7, duplicate: 8, overlap: 9, approve: 10, ladder_pages: 10.5, ai_panel: 11, questions: 6.5, site_task: 6.8, hold: 5.5, ki: 11.5, rank_fall: 4.5 };   // W0-D: a page that waits for the client's OK comes before the pages to publish   // site tasks: a step on the website comes after the pages and their questions   // H3: questions on a written page come after the pages to publish   // AI-FOCUS: the AI panel's decisions come after the pages
 
 /** Most urgent first: warnings, then by kind. */
 export function sortNeedsYou(items: NeedsYouItem[]): NeedsYouItem[] {

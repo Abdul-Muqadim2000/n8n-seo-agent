@@ -69,7 +69,7 @@ export async function runRoutes(app: FastifyInstance) {
 
   app.get('/api/orgs/:orgId/runs', async (req): Promise<Page<Run>> => {
     const a = await orgAccess(req, (req.params as P).orgId);
-    const q = req.query as { siteId?: string; mode?: string; status?: string; cursor?: string; limit?: string };
+    const q = req.query as { siteId?: string; mode?: string; status?: string; cursor?: string; limit?: string; requestId?: string };
     const limit = Math.min(Math.max(Number(q.limit) || 25, 1), 100);
     // FX-A: our team's Trial runs only for a platform admin (before the limit, so a page is never short)
     const conds: SQL[] = [eq(schema.runs.orgId, a.org.id), ...kiRunConds(a.user)];
@@ -78,6 +78,8 @@ export async function runRoutes(app: FastifyInstance) {
     if (q.status === 'active') conds.push(inArray(schema.runs.status, ['submitting', 'accepted', 'running']));
     else if (q.status && (RUN_STATUSES as readonly string[]).includes(q.status)) conds.push(eq(schema.runs.status, q.status));
     if (q.cursor && !Number.isNaN(Date.parse(q.cursor))) conds.push(lt(schema.runs.createdAt, new Date(q.cursor)));
+    // RANK PROTECTION A3 (2026-12-16): the run a decision started, by its reference (the decision row keeps the request id, not the run id)
+    if (q.requestId && /^[\w:.|-]{1,200}$/.test(q.requestId)) conds.push(eq(schema.runs.requestId, q.requestId));
     const rows = await db
       .select({ r: schema.runs, domain: schema.sites.domain, userName: schema.users.name, keyName: schema.apiKeys.name })
       .from(schema.runs)

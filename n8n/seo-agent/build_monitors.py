@@ -1502,7 +1502,7 @@ json.dump(_lwj, open(_lw9, 'w'), indent=1, sort_keys=True)
 print('ledger wiring: ' + str(len(LEDGER_WIRING)) + ' scheduled workflows reserve and settle a run-ledger row')
 
 # the harness compares rows with the table columns defined here (v4.12): harness/table_cols.json
-from ladder_common import RUN_LEDGER_COLS, SITES_COLS, PAGES_COLS, LADDER_COLS, HISTORY_COLS   # v4.14 (D1); v4.15 (G19) site model + page inventory; P2-7 ladder word target; v4.16 (G6) rank history
+from ladder_common import RUN_LEDGER_COLS, SITES_COLS, PAGES_COLS, LADDER_COLS, HISTORY_COLS, HISTORY_RP_COLS   # RP C1.3: table_cols HISTORY = the table's columns incl. read_method; v4.14 (D1); v4.15 (G19) site model + page inventory; P2-7 ladder word target; v4.16 (G6) rank history
 from ladder_common import CHECKIN_COLS, OPS_ALERTS_COLS, AUDIT_FINDINGS_COLS   # D25c / D25b / G26 (2026-10-12)
 from ladder_common import PAGE_WATCH_COLS, ALERTS_COLS   # G11 + G25 (2026-10-13): the daily key-page watch rows and the alert rows it writes
 from ladder_common import (AI_RANK_RUNS_COLS, AI_RANK_QUESTIONS_COLS, AI_RANK_ACTIONS_COLS, AI_RANK_SOURCES_COLS, AI_RANK_PRIORS_COLS,   # AIR (2026-11-06)
@@ -1512,7 +1512,7 @@ from ladder_common import KI_RUNS_COLS, KI_COMP_COLS, KI_KW_COLS, KI_GAPS_COLS, 
 from ladder_common import PROFILE_COLS   # G31 (2026-10-13): the business profile row, now with the stored style guide
 json.dump({'RUN_LEDGER': [c for c, _ in RUN_LEDGER_COLS], 'AI_PAGES': [c for c, _ in AI_PAGES_COLS], 'AI_TARGETS': [c for c, _ in AI_TARGETS_COLS], 'AI_GROWTH': [c for c, _ in AI_GROWTH_COLS], 'PROSPECT': [c for c, _ in PROSPECT_COLS],
            'CACHE': [c for c, _ in CACHE_COLS], 'AI_ANSWERS': [c for c, _ in AI_ANSWERS_COLS], 'AI_PROMPTS': [c for c, _ in AI_PROMPTS_COLS], 'MONITORS': [c for c, _ in MONITORS_COLS], 'AI_VIS': [c for c, _ in AI_VIS_COLS], 'AI_IMPORTS': [c for c, _ in AI_IMPORTS_COLS], 'AI_PROMPTS_STATE': ['last_asked_run', 'last_asked_at', 'asked_n_28d', 'refused_at_run'], 'LINK_OUTREACH': [c for c, _ in LINK_OUTREACH_COLS], 'LISTINGS': [c for c, _ in LISTINGS_COLS], 'LINK_IMPACT': [c for c, _ in LINK_IMPACT_COLS], 'LINKS': [c for c, _ in LINKS_COLS], 'SITES': [c for c, _ in SITES_COLS], 'PAGES': [c for c, _ in PAGES_COLS],
-           'LOG': [c for c, _ in LOG_COLS], 'LADDER': [c for c, _ in LADDER_COLS], 'HISTORY': [c for c, _ in HISTORY_COLS], 'AUDIT_FINDINGS': [c for c, _ in AUDIT_FINDINGS_COLS], 'CHECKIN': [c for c, _ in CHECKIN_COLS], 'OPS_ALERTS': [c for c, _ in OPS_ALERTS_COLS], 'PAGE_WATCH': [c for c, _ in PAGE_WATCH_COLS], 'CONSOLE_ALERTS': [c for c, _ in ALERTS_COLS], 'PROFILE': [c for c, _ in PROFILE_COLS],
+           'LOG': [c for c, _ in LOG_COLS], 'LADDER': [c for c, _ in LADDER_COLS], 'HISTORY': [c for c, _ in HISTORY_RP_COLS], 'AUDIT_FINDINGS': [c for c, _ in AUDIT_FINDINGS_COLS], 'CHECKIN': [c for c, _ in CHECKIN_COLS], 'OPS_ALERTS': [c for c, _ in OPS_ALERTS_COLS], 'PAGE_WATCH': [c for c, _ in PAGE_WATCH_COLS], 'CONSOLE_ALERTS': [c for c, _ in ALERTS_COLS], 'PROFILE': [c for c, _ in PROFILE_COLS],
            # AIR (2026-11-06, CONTRACTS.md §2): the five AIR tables, the AIR monitor flags, and the new columns of seo_ai_prompts / seo_ai_targets that the
            # AI visibility / AI Growth plan objects do not carry (core_until has one writer, AIR; the targets' three are set null by Growth's exact-column writer)
            'AI_RANK_RUNS': [c for c, _ in AI_RANK_RUNS_COLS], 'AI_RANK_QUESTIONS': [c for c, _ in AI_RANK_QUESTIONS_COLS], 'AI_RANK_ACTIONS': [c for c, _ in AI_RANK_ACTIONS_COLS],

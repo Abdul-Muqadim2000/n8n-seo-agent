@@ -85,6 +85,9 @@ import {
   daysAgo,
   plural,
   rankBoardOf,
+  confirmedDropOf,
+  dropBaselineWords,
+  googleFigureOf,
   rankSourcesOf,
   closeToPageOne,
   aiAccuracyCard,
@@ -100,6 +103,8 @@ import { indexPageVerdicts, indexPagesLink, indexStillOut, type IndexPageRow } f
 import { settleConsolidation, settleInputsFor, settlePages } from './settleInputs';
 import { siteRows } from '../n8n/client';
 import { kiForRecs, kiRecommendations, type KiForRecs } from './kiData';
+import { rankHeldFor } from './rankProtect';
+import { rankSuppressed, type RankHeldKeys } from '@seo/shared';
 
 // Next steps for a website, from everything stored about it: setup gaps, Search Console opportunities, open audit issues, AI
 // answers lost to competitors, links to reclaim, pages to publish, ladder rungs to write, plus the actions the SEO engine itself
@@ -135,6 +140,9 @@ export interface SiteBundle {
   /** CR26 final round (REVIEW_VERIFY N6): SP.consolidation of the website's pages (where a merged or copied address ends up), passed to every
    *  settle reading as the engine's paths do; absent / null = each address as itself */
   settleCons?: ReturnType<typeof SP.consolidation> | null;
+  /** RANK PROTECTION A2 (C9.5): the searches, pages and ladders whose parallel advice is held (a decision card speaks for them); null unless
+   *  the website is on, so off and shadow recommend exactly as before */
+  rankHeld?: RankHeldKeys | null;
 }
 
 export async function loadBundle(org: OrgRow, site: SiteRow): Promise<SiteBundle> {
@@ -163,11 +171,13 @@ export async function loadBundle(org: OrgRow, site: SiteRow): Promise<SiteBundle
     // CR26 final round (N6): the page inventory (the rankings' own read, shared in flight), for the one consolidation the settle rule reads
     settlePages(site.domain),
   ]);
+  // RANK PROTECTION A2: its own reads; null unless on, and a failure is "nothing held", never a broken page
+  const rankHeld = site.verifiedAt ? await rankHeldFor(site).catch(() => null) : null;
   const reportsElsewhere = settings.tracking.tracked && settings.tracking.status === 'active' && !settings.tracking.reportsToThisApp;
   const rankNexts = rankNextsOf(rank, stoppedLaddersOf(ladderSettings, rankings.ladders.map((l) => l.ladderId)));
   // CR26 final round (REVIEW_VERIFY N6): the consolidation the engine's paths pass to SP.settle (Rank Tracker, Site Tracker, Content Cadence)
   const settleCons = settleConsolidation({ domain: site.domain, market: String(site.country ?? ''), pages: sitePages, logs: settleIn.logs, ladders: settleIn.ladders, settings: ladderSettings, indexRows: settleIn.indexRows ?? indexing?.settle ?? [] });
-  return { search, rankings, content, technical, ai, backlinks, alerts, settings, rankNext: rankNexts[0] ?? null, rankNexts, reportsElsewhere, links, researchAt: research?.report.receivedAt ?? null, indexing, ki, settleSrc: settleIn, settleCons };
+  return { search, rankings, content, technical, ai, backlinks, alerts, settings, rankNext: rankNexts[0] ?? null, rankNexts, reportsElsewhere, links, researchAt: research?.report.receivedAt ?? null, indexing, ki, settleSrc: settleIn, settleCons, rankHeld };
 }
 
 /**
@@ -541,7 +551,9 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
 
   // ---------- engine actions (weekly reports) ----------
   // TR28-B (M12): a "nothing is left to write" step from a report written before the ladder got a page to write is dropped (ladderNowOpen)
-  const rankSteps = (x.rankNexts ?? (x.rankNext ? [x.rankNext] : [])).filter((a) => !(a.type === 'refill' && ladderNowOpen(x.rankings.ladders, a.ladderId)));
+  const rankSteps = (x.rankNexts ?? (x.rankNext ? [x.rankNext] : []))
+    .filter((a) => !(a.type === 'refill' && ladderNowOpen(x.rankings.ladders, a.ladderId)))
+    .filter((a) => !rankSuppressed(x.rankHeld, { keyword: a.keyword, url: a.url, ladderId: a.ladderId }));   // RANK PROTECTION A2 (C9.5)
   const engine = [...(snap?.actions ?? []), ...(x.ai.report?.actions ?? []), ...rankSteps];
   // client report 2026-11-16 (issue 1): an AI question's page goes through the shared resolver, as on the AI visibility page (the question's
   // own search, never the panel topic; the AI target; "Improve <page>" when a page owns the search; nothing when its page exists)
@@ -859,17 +871,38 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
     if (next && lastDone)
       add({ id: `rank:next:${l.ladderId}`, category: 'rankings', priority: 'medium', title: `Next ${next.rung >= 4 ? 'page' : 'rung'} of "${l.headKeyword}": ${next.keyword}`, detail: `${ladderStepName(next.rung)} of the ladder (${next.pageType || 'page'}). Each published page adds internal links and topical authority for the head term. The pipeline writes it with the ladder's links and marks it, so the weekly pages move on.`, evidence: `${l.live ?? l.published} of ${l.pages} pages published`, action: { label: 'Open the ladder', page: `pipeline/ladders/${l.ladderId}` } });
   }
-  for (const k of x.rankings.keywords.filter((k) => k.previousPosition && k.latestPosition != null && (k.latestPosition === 0 || k.latestPosition - k.previousPosition >= 5)).slice(0, 3)) {
+  // RANK PROTECTION C1.3 (2026-12-15): a drop is a card only when it is CONFIRMED (two readings in a row past the line of the reading before
+  // them, the whole results page not rewritten in between: rank-move.ts confirmedDropOf). Before, one reading of 0 or 5+ places down was a
+  // "dropped" card with "Refresh the page" (techand.ai "ms 365 erp", a measurement artefact, 2026-12-14).
+  // RP fix-app2 (REVIEW_SEO H1): with Search Console's own figure for the search, as the engine's tracker passes it (the rankings' own, else
+  // the website's Search Console rows): when Google holds the page inside the line, it is no drop here either
+  const googleOfKw = (k: (typeof x.rankings.keywords)[number]) => (k.google !== undefined ? k.google : googleFigureOf(x.search.queries, k.keyword));
+  const dropsConfirmed = x.rankings.keywords.map((k) => ({ k, c: confirmedDropOf(k.history, { google: googleOfKw(k) }) })).filter(({ c }) => c.drop);
+  for (const { k, c } of dropsConfirmed.slice(0, 3)) {
     if (settleGate(k.url, `refresh the page for "${k.keyword}"`, k.latestPosition) !== 'go') continue;   // CR26: a fall right after a change waits
-    add({ id: `rank:drop:${k.keyword}`, category: 'rankings', priority: 'medium', title: `"${k.keyword}" dropped`, detail: 'Check the ranking page and what moved above it.', evidence: `position ${k.previousPosition} to ${k.latestPosition === 0 ? 'out of the top 50' : k.latestPosition}`, action: { label: 'Refresh the page', mode: 'keyword', prefill: { keyword: k.keyword, ...(k.url && urlOnHost(k.url, site.domain) ? { existingPageUrl: k.url } : {}) } } });
+    const seen = c.latest === 0 ? 'not in the top 50 in the last two checks' : `#${c.previous} and #${c.latest} in the last two checks`;
+    add({ id: `rank:drop:${k.keyword}`, category: 'rankings', priority: 'medium', title: `"${k.keyword}" dropped`, detail: `Two checks in a row found it lower than where it held: ${dropBaselineWords(c)}. Check the ranking page and what moved above it.`, evidence: `#${c.baseline} before, then ${seen}`, action: { label: 'Refresh the page', mode: 'keyword', prefill: { keyword: k.keyword, ...(k.url && urlOnHost(k.url, site.domain) ? { existingPageUrl: k.url } : {}) } } });
   }
 
   // ---------- keyword intelligence (On websites only: kiForRecs is null for Off and Trial) ----------
   // LT-A4: its quick-wins card states the Overview's "close to page one" count (shared closeToPageOneCount), not the research table's
   for (const { rec, score } of kiRecommendations(x.ki, closeToPageOneCount(x.search))) add(rec, score);
 
+  // RANK PROTECTION A2 (C9.5): a held search or page gets no parallel advice (its decision card on the Pipeline is the one place to act);
+  // off and shadow: rankHeld is null and nothing is removed
+  const HELD_PREFIX = ['rank:drop:', 'search:drop:', 'search:striking:'];
+  const shown = x.rankHeld
+    ? out.filter((r) => {
+        // L10: the ladder's "Next page" waits while its main keyword's fall is undecided (the cadence holds every pick of that ladder, C8.3)
+        if (r.id.startsWith('rank:next:')) return !x.rankHeld!.ladders.has(r.id.slice('rank:next:'.length));
+        const p = HELD_PREFIX.find((h) => r.id.startsWith(h));
+        if (!p) return true;
+        const pre = r.action?.prefill;
+        return !rankSuppressed(x.rankHeld, { keyword: r.id.slice(p.length), url: pre?.existingPageUrl });
+      })
+    : out;
   // One queue: blocking setup first, then by impact x confidence / effort, then the items nothing measured yet (`queue.ts`).
-  return rankQueue(out, x);
+  return rankQueue(shown, x);
 }
 
 /**

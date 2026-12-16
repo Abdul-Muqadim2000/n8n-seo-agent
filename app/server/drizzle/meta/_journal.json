@@ -232,6 +232,13 @@
       "when": 1797399506983,
       "tag": "0032_launch_gaps_review",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797433623639,
+      "tag": "0033_rank_protect",
+      "breakpoints": true
     }
   ]
 }

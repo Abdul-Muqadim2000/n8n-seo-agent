@@ -1,4 +1,4 @@
-import { changePct, indexingReportFailed, indexReportFigures, monthlySummaryFigures, readMonthlySummary, STAGE_LABELS } from '@seo/shared';
+import { callbackDropsOf, changePct, indexingReportFailed, indexReportFigures, monthlySummaryFigures, readMonthlySummary, STAGE_LABELS } from '@seo/shared';
 
 // Headline values per callback stage for lists and run cards (field names from the live callbacks of 2026-10-01/02).
 
@@ -84,7 +84,9 @@ export function summarize(stage: string, p: P): Summary {
       put('head', str(p.head_keyword));
       put('positions', len(p.positions));
       put('gains', len(p.gains));
-      put('drops', len(p.drops));
+      // RANK PROTECTION C1.3: the engine's confirmed drops (two readings) when it sends them, else its own drops (larger than the results
+      // page's churn), else every five-place fall
+      put('drops', len(callbackDropsOf(p)?.list));
       put('next', str(obj(p.next_step).text));
       // G6: the results pages read in the same check
       put('shareOfVoice', num(obj(p.serp_summary).share_of_voice));

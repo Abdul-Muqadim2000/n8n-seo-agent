@@ -19,6 +19,8 @@ from ladder_common import ledger_mainline, ALERT_WEBHOOK_PLACEHOLDER   # R17 / R
 from ladder_common import site_time_src, CYCLES_TABLE, CYCLE_JOBS_TABLE   # 2026-10-19: the website's calendar (ST) and its cycle row (seo_cycles)
 from ladder_common import KI_RUNS_TABLE, KI_COMP_TABLE, KI_COMP_COLS, KI_KW_TABLE, KI_GAPS_TABLE, KI_GAPS_COLS   # KI E2 (2026-11-08, CONTRACTS.md §5): Site Admin's KI actions
 from ladder_common import INDEX_PAGES_TABLE, dt_delete_where_params   # build section 194 (client report 2026-11-17, F5 / F10): moves Steps on your website asked for; rows that follow a move
+from ladder_common import RANK_PROTECT_TABLE, RANK_PROTECT_COLS, KEYWORD_STATE_TABLE, KEYWORD_STATE_COLS, RANK_DECISIONS_TABLE, READINGS_TABLE, GOOGLE_EVENTS_TABLE, dt_get_all_where_params   # rank protection (2026-12-15, CONTRACTS.md C2 / C8): Site Admin `rank_protect`, the Content Cadence's hold
+from ladder_common import HISTORY_RP_COLS   # RP C1.3 (2026-12-16): the Site Tracker's live checks record their read method too
 from ladder_common import SKIPS_TABLE, SKIPS_COLS   # keyword-first (2026-10-19, SCHEDULING_KEYWORDS_PLAN.md §5.7): the client's skips / approvals on the "Coming up" plan
 
 # R9 (2026-10-13, re-rating): the reserve / settle side branch, the same one build_monitors.py's WF.run_ledger builds. It hangs BESIDE the plan
@@ -83,6 +85,8 @@ rd = lambda p: (seo_events.inline(_rdt(p)).replace('/*__SITE_MODEL__*/', SITE_MO
                 .replace('/*__DUP_TARGETS__*/', __import__('kit_src').dup_src(_rdt))   # client reports 2026-11-16 (INV1 F2): the page that owns an AI question's search, by market
                 .replace('/*__LADDER_RULES__*/', _rdt('code/_ladder_rules.js').rstrip('\n')).replace('/*__SITE_PAGES__*/', _rdt('code/_site_pages.js').rstrip('\n'))   # CR23 (sections 202 / 203): SP after LRU   # LADDER PACKAGE (2026-11-09, build_v4.py section 183): one search, one address at write and publish time
                 .replace('/*__AI_MEASURE__*/', _rdt('code/_ai_measure.js').rstrip('\n'))
+                .replace('/*__RP_CAND__*/', _rdt('code/_rp_cand.js').rstrip('\n'))   # rank protection fix F-TRK (2026-12-16, review M2): one list of protected searches with the Rank Tracker
+                .replace('/*__RANK_STATE__*/', _rdt('code/_rank_state.js').rstrip('\n'))   # rank protection (2026-12-15, CONTRACTS.md C5): RST, inlined only where a marker asks (Content Cadence here)
                 .replace('/*__AI_RANK_FLAGS__*/', _rdt('code/_ai_rank_flags.js').rstrip('\n'))   # AIR (2026-11-06, CONTRACTS.md §2, P4): Site Admin validates the AI-ranking settings with the one rule (AIRF)
                 .replace('/*__FACT_ANSWERS__*/', _rdt('code/_fact_answers.js').rstrip('\n'))   # H3 (2026-10-28): the client's stored answers (Site Admin facts, the cadence's page runs)
                 .replace('/*__COUNTRIES__*/', "// ---- countries: copied from the main workflow's Normalize Input by build_site_tracker.py (MKT 2026-10-27: Site Admin `market`) ----" + _ST_COUNTRIES.group(0)))   # W2-E2 (2026-10-23): Site Admin validates the owner's AI alert rules with the engine's own rule (AVX.validateRules)   # RV-1 (2026-10-21): the pages that no longer answer, one message   # 2026-10-19 (SCHEDULING_KEYWORDS_PLAN.md §4.8): the website's calendar and the cycle run (ST)
@@ -287,11 +291,11 @@ N.append(iff('Any Trends?', '{{ !$json.skip }}', at(17, 3)))
 N.append(node('Google Trends', 'n8n-nodes-base.httpRequest', 4.5, DFS_HTTP, at(18, 3), credentials=DFS, **HTTP_X))
 N.append(code('Parse Trends', rd('code/Parse_Trends.js'), at(19, 3)))
 # ---- row 4: live SERP checks, metrics, storage ----
-N.append(code('Site SERP Requests', rd('code/Site_SERP_Requests.js'), at(12, 4)))
+N.append(code('Site SERP Requests', rd('code/_read_method.js').rstrip('\n') + '\n' + rd('code/Site_SERP_Requests.js'), at(12, 4)))   # RP C1.3: RM, one read method with the Rank Tracker
 N.append(iff('Any SERP?', '{{ !$json.skip }}', at(13, 4)))
 N.append(node('SERP Check (Site)', 'n8n-nodes-base.httpRequest', 4.5, DFS_HTTP, at(14, 4), credentials=DFS, **HTTP_X))
-N.append(code('Parse Site SERP', rd('code/Parse_Site_SERP.js'), at(15, 4)))
-N.append(node('Save Site Rank History', DT_TYPE, DT_VERSION, dt_insert_params(HISTORY_TABLE, HISTORY_COLS), at(16, 4), onError='continueRegularOutput'))
+N.append(code('Parse Site SERP', rd('code/_read_method.js').rstrip('\n') + '\n' + rd('code/Parse_Site_SERP.js'), at(15, 4)))   # RP C1.3
+N.append(node('Save Site Rank History', DT_TYPE, DT_VERSION, dt_insert_params(HISTORY_TABLE, HISTORY_RP_COLS), at(16, 4), onError='continueRegularOutput'))
 # D11: the week's page inventory (sitemap + Search Console pages and their queries + AI Growth's key pages + the pages found live) ->
 # the site model (SM.withPages) and seo_pages (only the rows that changed)
 # RV-1 (2026-10-21): the pages Google shows that the sitemap does not list are read (redirects followed) before the inventory is built, so a
@@ -441,6 +445,89 @@ N.append(node('Load Index Pages (Site)', DT_TYPE, DT_VERSION, dt_get_all_params(
 assert [t['node'] for t in C['Load Watch Cache (Site)']['main'][0]] == ['Load Cycles'], 'section 210: the Site Tracker load chain moved'
 C['Load Watch Cache (Site)']['main'][0] = [{'node': 'Load Index Pages (Site)', 'type': 'main', 'index': 0}]
 link(C, 'Load Index Pages (Site)', 'Load Cycles')
+# ---- rank protection (2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C4 / C6 / C9.5, package E3) ----
+# Head (load chain, before Site Plan): the switch rows (seo_rank_protect), the kill switch (seo_cache rp:kill; unread = killed), and the stored states
+# (seo_keyword_state, ensured first: RP Plan orders the searches it earned first, Site Metrics leaves out the position alerts of the held searches of an
+# RP-on site). The fenced chain (between the query rows and Trend Rows: runs on every path, before Brief Input) computes each protected search's state
+# with RST.site and upserts the CHANGED rows only; the free Search Console requests by market are separate nodes (RP GSC Requests / RP GSC Query), so
+# GSC Requests, Parse GSC, Site Metrics' figures and seo_query_history are exactly as before. Off: nothing is requested or written; shadow writes
+# seo_keyword_state only (no alert row, no callback field, no report line); on adds the callback field, the brief line, the alert suppression and
+# the D0 ops alert (one per website per week).
+N.append(node('Load Rank Protect (Site)', DT_TYPE, DT_VERSION, dt_get_all_params(RANK_PROTECT_TABLE), at(11, 8), **LOAD))
+N.append(node('Load RP Kill (Site)', DT_TYPE, DT_VERSION, dt_get_where_params(CACHE_TABLE, 'key', 'eq', 'rp:kill'), at(12, 8), **LOAD))
+N.append(node('Ensure Keyword State Table (Site)', DT_TYPE, DT_VERSION, dt_create_params(KEYWORD_STATE_TABLE, KEYWORD_STATE_COLS), at(13, 8), executeOnce=True, onError='continueRegularOutput'))
+N.append(node('Load Keyword State (Site)', DT_TYPE, DT_VERSION, dt_get_all_params(KEYWORD_STATE_TABLE), at(14, 8), **LOAD))
+# F-TRK (2026-12-16, review M1 / L5): RP Plan reads the client's ladder switches (seo_ladder_settings: paused / archived / stopped ladders have no
+# protected searches, the same rule as the Rank Tracker's RP Read Plan, RPC.site)
+N.append(node('Load Ladder Settings (Site)', DT_TYPE, DT_VERSION, dt_get_all_params(LADDER_SETTINGS_TABLE), at(15, 8), **LOAD))
+assert [t['node'] for t in C['Load Cycles']['main'][0]] == ['Site Plan'], 'rank protection: the Site Tracker load chain moved'
+C['Load Cycles']['main'][0] = [{'node': 'Load Rank Protect (Site)', 'type': 'main', 'index': 0}]   # (section 210 keeps Load Watch Cache -> Load Index Pages -> Load Cycles)
+for _a, _b in (('Load Rank Protect (Site)', 'Load RP Kill (Site)'), ('Load RP Kill (Site)', 'Ensure Keyword State Table (Site)'),
+               ('Ensure Keyword State Table (Site)', 'Load Keyword State (Site)'), ('Load Keyword State (Site)', 'Load Ladder Settings (Site)'), ('Load Ladder Settings (Site)', 'Site Plan')): link(C, _a, _b)
+N.append(code('RP Plan', rd('code/RP_Plan.js'), at(20, 11), executeOnce=True))
+N.append(iff('Any RP Sites?', '{{ !$json.skip }}', at(21, 11)))
+N.append(node('Load RP Readings', DT_TYPE, DT_VERSION, dt_get_all_where_params(READINGS_TABLE, [('site_id', 'eq', '={{ $json.site_id }}'),
+    ('checked_at', 'gte', '={{ new Date(Date.now() - 120 * 864e5).toISOString() }}')]), at(22, 11), alwaysOutputData=True, onError='continueRegularOutput'))   # once per RP site (no executeOnce)
+N.append(node('Load Rank Decisions (RP)', DT_TYPE, DT_VERSION, dt_get_all_params(RANK_DECISIONS_TABLE), at(23, 11), **LOAD))
+N.append(node('Load Google Events (RP)', DT_TYPE, DT_VERSION, dt_get_all_params(GOOGLE_EVENTS_TABLE), at(24, 11), **LOAD))
+N.append(code('RP GSC Requests', rd('code/RP_GSC_Requests.js'), at(25, 11), executeOnce=True))
+N.append(iff('Any RP GSC?', '{{ !$json.skip }}', at(26, 11)))
+N.append(node('RP GSC Query', 'n8n-nodes-base.httpRequest', 4.5, GOOGLE_POST('={{ $json.url }}'), at(27, 11), credentials=GOOGLE, **HTTP_X))
+N.append(code('RP State', rd('code/RP_State.js'), at(28, 11), executeOnce=True))
+N.append(code('Keyword State Rows', rd('code/Keyword_State_Rows.js').replace('__KEYWORD_STATE_TYPES__', json.dumps([[c_, t_] for c_, t_ in KEYWORD_STATE_COLS])), at(29, 11), executeOnce=True))
+N.append(iff('Any Keyword State Rows?', '{{ !$json.skip }}', at(30, 11)))
+N.append(node('Save Keyword State', DT_TYPE, DT_VERSION, dt_upsert_params(KEYWORD_STATE_TABLE, KEYWORD_STATE_COLS, 'key'), at(31, 11), alwaysOutputData=True, onError='continueRegularOutput'))
+N.append(node('Load Ops Alerts (RP)', DT_TYPE, DT_VERSION, dt_get_all_where_params(OPS_ALERTS_TABLE, [('last_seen_at', 'gte', '={{ new Date(Date.now() - 8 * 864e5).toISOString() }}')]), at(32, 11), **LOAD))
+_rpo = lambda p_: rd(p_).replace('/*__OPS_ALERT__*/', _rdt('code/_ops_alert.js').rstrip('\n')).replace('/*__ALERT_RETRY__*/', _rdt('code/_alert_retry.js').rstrip('\n')).replace('__ALERT_WEBHOOK_URL__', ALERT_WEBHOOK_PLACEHOLDER)
+N.append(code('RP Ops Alert', _rpo('code/RP_Ops_Alert.js'), at(33, 11), executeOnce=True))
+N.append(iff('Any RP Ops Alert?', '{{ !$json.skip }}', at(34, 11)))
+N.append(node('Save RP Ops Alert', DT_TYPE, DT_VERSION, dt_upsert_params(OPS_ALERTS_TABLE, OPS_ALERTS_COLS, 'alert_key'), at(35, 11), alwaysOutputData=True, onError='continueRegularOutput'))
+# record first, then send (D25b / B-A7, the Page Watch's shape): the POST carries its status code (fullResponse) and RP Ops Delivery writes the result back
+N.append(code('RP Ops Channels', _rpo('code/RP_Ops_Channels.js'), at(36, 11), executeOnce=True))
+N.append(iff('Send RP Webhook?', '{{ $json.send_webhook }}', at(37, 11)))
+N.append(node('Post RP Alert', 'n8n-nodes-base.httpRequest', 4.5, {'method': 'POST', 'url': '={{ $json.webhook_url }}', 'sendBody': True, 'specifyBody': 'json',
+    'jsonBody': '={{ JSON.stringify($json.webhook_body) }}', 'options': {'timeout': 15000, 'response': {'response': {'fullResponse': True, 'neverError': True}}}},
+    at(38, 11), onError='continueRegularOutput', **retry_lint.RETRY))
+N.append(code('RP Ops Delivery', _rpo('code/RP_Ops_Delivery.js'), at(39, 11), executeOnce=True))
+N.append(node('Save RP Ops Delivery', DT_TYPE, DT_VERSION, dt_update_params(OPS_ALERTS_TABLE, OPS_ALERTS_COLS, [('alert_key', '={{ $json.alert_key }}')],
+    {'delivered': '={{ $json.delivered }}', 'channels': '={{ $json.channels }}', 'severity': '={{ $json.severity }}', 'attempts': '={{ $json.attempts }}',
+     'last_attempt_at': '={{ $json.last_attempt_at }}', 'next_attempt_at': '={{ $json.next_attempt_at }}', 'attempt_log': '={{ $json.attempt_log }}',
+     'notes': '={{ $json.notes }}'}), at(40, 11), onError='continueRegularOutput', alwaysOutputData=True))
+# splice: {Save Query Rows, Any Query Rows? output 1} -> RP Plan (was -> Trend Rows); the chain ends in Trend Rows on every path
+assert C['Save Query Rows']['main'] == [[{'node': 'Trend Rows', 'type': 'main', 'index': 0}]] and C['Any Query Rows?']['main'][1] == [{'node': 'Trend Rows', 'type': 'main', 'index': 0}], 'rank protection: the query rows no longer lead to Trend Rows'
+C['Save Query Rows']['main'] = [[{'node': 'RP Plan', 'type': 'main', 'index': 0}]]
+C['Any Query Rows?']['main'][1] = [{'node': 'RP Plan', 'type': 'main', 'index': 0}]
+link(C, 'RP Plan', 'Any RP Sites?'); link(C, 'Any RP Sites?', 'Load RP Readings', 0); link(C, 'Any RP Sites?', 'RP State', 1)
+link(C, 'Load RP Readings', 'Load Rank Decisions (RP)'); link(C, 'Load Rank Decisions (RP)', 'Load Google Events (RP)'); link(C, 'Load Google Events (RP)', 'RP GSC Requests')
+link(C, 'RP GSC Requests', 'Any RP GSC?'); link(C, 'Any RP GSC?', 'RP GSC Query', 0); link(C, 'Any RP GSC?', 'RP State', 1); link(C, 'RP GSC Query', 'RP State')
+link(C, 'RP State', 'Keyword State Rows'); link(C, 'Keyword State Rows', 'Any Keyword State Rows?')
+link(C, 'Any Keyword State Rows?', 'Save Keyword State', 0); link(C, 'Any Keyword State Rows?', 'Load Ops Alerts (RP)', 1); link(C, 'Save Keyword State', 'Load Ops Alerts (RP)')
+link(C, 'Load Ops Alerts (RP)', 'RP Ops Alert'); link(C, 'RP Ops Alert', 'Any RP Ops Alert?')
+link(C, 'Any RP Ops Alert?', 'Save RP Ops Alert', 0); link(C, 'Any RP Ops Alert?', 'Trend Rows', 1); link(C, 'Save RP Ops Alert', 'RP Ops Channels')
+link(C, 'RP Ops Channels', 'Send RP Webhook?'); link(C, 'Send RP Webhook?', 'Post RP Alert', 0); link(C, 'Send RP Webhook?', 'Trend Rows', 1)
+link(C, 'Post RP Alert', 'RP Ops Delivery'); link(C, 'RP Ops Delivery', 'Save RP Ops Delivery'); link(C, 'Save RP Ops Delivery', 'Trend Rows')
+# F-TRK (2026-12-16, review M3, CONTRACTS G2): no RP failure can fail the site report. Every RP Code node is isolated (one explicit "not read
+# this week" item, onError as the second net: rp_guard.py), every RP IF sends such an item down its "nothing to do" branch, RP State isolates
+# each website, and RP Ops Alert turns any failure into one ops alert row; the chain still ends in Trend Rows on every path.
+import rp_guard
+RP_CODE_S = ['RP Plan', 'RP GSC Requests', 'RP State', 'Keyword State Rows', 'RP Ops Alert', 'RP Ops Channels', 'RP Ops Delivery']
+_nS = {n_['name']: n_ for n_ in N}
+# fix-kit2 L-5 (REVIEW_VERIFY): RP Ops Alert turns every RP failure into an alert row; when it fails itself, its catch writes that row anyway
+for _nm in RP_CODE_S: rp_guard.isolate(_nS[_nm], fail_js=rp_guard.alert_row_js('SEO Agent — Site Tracker', 'site-tracker', 'RP Ops Alert', delivered='pending') if _nm == 'RP Ops Alert' else None)
+for _nm in ('Any RP Sites?', 'Any RP GSC?', 'Any Keyword State Rows?', 'Any RP Ops Alert?'): rp_guard.if_expr(_nS[_nm])
+_crp = {n_['name']: n_['parameters'].get('jsCode', '') for n_ in N if n_['type'] == 'n8n-nodes-base.code'}
+for _n in ('RP Plan', 'RP State', 'Site Metrics'): assert _crp[_n].count('const RST = (() => {') == 1, 'rank protection: RST not inlined in ' + _n
+assert 'FITR.rungs(' in _crp['RP Plan'] and 'RST.gscRange(' in _crp['RP Plan'] and 'RST.alpha3(' in _crp['RP Plan'], 'C4: RP Plan does not gate the rungs or build the requests by market'
+assert 'RST.site(' in _crp['RP State'] and 'RST.changed(' in _crp['RP State'] and _crp['RP State'].index('const LRU = (() =>') < _crp['RP State'].index('const SP = (() =>'), 'C6: RP State lacks RST.site / RST.changed / SP after LRU'
+assert '/*__GOOGLE_UPDATES__*/' not in _crp['RP State'] and 'const GOOGLE_UPDATES = [' in _crp['RP State'], 'C5: the dated Google updates are not inlined in RP State'
+_rst_cols = re.search(r"const COLS = (\[[^\]]*\])", _rdt('code/_rank_state.js'))
+assert _rst_cols and json.loads(_rst_cols.group(1).replace("'", '"')) == [c_ for c_, _t in KEYWORD_STATE_COLS], 'C6: RST.COLS differs from KEYWORD_STATE_COLS'
+assert '__KEYWORD_STATE_TYPES__' not in _crp['Keyword State Rows'], 'C6: the column types are not baked into Keyword State Rows'
+assert 'const OA = (() =>' in _crp['RP Ops Alert'] and 'OA.plan(' in _crp['RP Ops Alert'] and 'OA.keyOf(' in _crp['RP Ops Alert'], 'C5.9: the D0 ops alert row is not planned by the one alert-row rule (OA)'
+assert 'RST.isHeld(' in _crp['Site Metrics'] and 'RST.clientVisible(' in _crp['Site Metrics'] and "$('RP State')" in _crp['Brief Input'] and "$('RP State')" in _crp['Build Site Callback'], 'C9.5 / C6.5: suppression, brief or callback field missing'
+assert not any('/*__RANK_STATE__*/' in c_ or '/*__FIT_GATE__*/' in c_ or '/*__OPS_ALERT__*/' in c_ or '/*__ALERT_RETRY__*/' in c_ or '__ALERT_WEBHOOK_URL__' in c_ for c_ in _crp.values()), 'rank protection: a kit placeholder left in the Site Tracker'
+assert 'AR.posted(' in _crp['RP Ops Delivery'], 'C5.9: the D0 alert POST is not judged on its status code'
+print('rank protection (E3): Search Console by market + RP State chain spliced before Trend Rows; Site Metrics / Brief Input / callback read the states')
 LEDGER_WIRING['SEO Agent — Site Tracker'] = ledger_nodes(N, C, 'site_tracker', 'Site', 'Site Plan', ['Site Report'], at(11, 9),
                                                          measured='!SERP Check (Site) Answers|Google Trends Answers')
 # ---- B-A10 (2026-10-15, INVARIANTS rule 3): the two paid DataForSEO calls of the week go through the in-200 retry gate ----
@@ -453,6 +540,22 @@ for _h10, _w10, _u10 in (('Google Trends', 'the 12-month search interest for thi
     _gs10 = dfs_gate.splice(_wf_site, _h10, V5, what=_w10, unit=_u10, code_dir=CODE)
     retry_lint.record_gate('SEO Agent — Site Tracker', _gs10['chain'])
 retry_lint.check_in200(_wf_site)
+
+# RP phase 8 M1 (2026-12-16): the live SERP reads now resolve goto links (RM.GOTO, _read_method.js), which makes a live task slower (R5:
+# 78-163 s). The live SERP nodes wait up to RM.GOTO_TIMEOUT_MS (a client timeout on a task DataForSEO still bills would be money for nothing)
+# and send RM.GOTO_BATCH requests at once so the run's length stays about what it was. Values read from the kit, one source.
+def _rm_goto_http(wfobj, names, src):
+    import re as _re
+    _to = int(_re.search(r'const GOTO_TIMEOUT_MS = (\d+);', src).group(1)); _bs = int(_re.search(r'const GOTO_BATCH = (\d+);', src).group(1))
+    assert 'const GOTO = true;' in src, 'M1: RM.GOTO is off: the live reads would not identify our page'
+    for _n in wfobj['nodes']:
+        if _n['name'] in names:
+            _o = _n['parameters'].setdefault('options', {})
+            assert _o.get('timeout') == 90000 and _o['batching']['batch']['batchSize'] == 1, 'M1: ' + _n['name'] + ' options changed'
+            _o['timeout'] = _to; _o['batching']['batch']['batchSize'] = _bs
+    assert sum(1 for _n in wfobj['nodes'] if _n['name'] in names) == len(names), 'M1: a live SERP node is missing: ' + str(names)
+_rm_goto_http(_wf_site, ('SERP Check (Site)', 'SERP Check (Site) (Retry)'), open(os.path.join(V5, 'code', '_read_method.js'), encoding='utf-8').read())
+assert 'resolve_goto_urls: RM.GOTO' in next(n for n in _wf_site['nodes'] if n['name'] == 'Site SERP Requests')['parameters']['jsCode'], 'M1: the site live body does not resolve goto links'
 # CR17-I (section 199, client report 2026-11-17, F8): the weekly report counts tracked keywords by the app's one definition (ladder keywords + the
 # client's own list, each search once) and the other written pages apart (app/shared/src/tracked-keywords.ts; harness CR17I1)
 _sr199 = next(n_['parameters']['jsCode'] for n_ in _wf_site['nodes'] if n_['name'] == 'Site Report')
@@ -487,7 +590,14 @@ N.append(node('Load AI Prompts (Admin)', DT_TYPE, DT_VERSION, dt_get_where_param
 N.append(code('AI Prompt Rows (Admin)', rd('code/AI_Prompt_Rows_Admin.js'), [1000, 720]))
 N.append(node('Set AI Prompts', DT_TYPE, DT_VERSION, dt_upsert_params_keys(AI_PROMPTS_TABLE, AI_PROMPTS_COLS, ['site_id', 'prompt_id']),   # F2 (E15): a question id is unique per site, never across sites
  [1240, 720], alwaysOutputData=True, onError='continueRegularOutput'))
-N.append(switch('Admin Route', [('delete', "{{ $json.action === 'delete' }}"), ('status', "{{ $json.action === 'pause' || $json.action === 'resume' }}"), ('cadence', "{{ $json.action === 'cadence' }}"), ('unpublish', "{{ $json.action === 'unpublish' }}"), ('monitors', "{{ $json.action === 'monitors' }}"), ('prospect', "{{ $json.action === 'prospect' }}"), ('ai_prompts', "{{ $json.action === 'ai_prompts' }}"), ('content_groups', "{{ $json.action === 'content_groups' }}"), ('facts', "{{ $json.action === 'facts' }}"), ('market', "{{ $json.action === 'market' }}"), ('ki_competitor', "{{ $json.action === 'ki_competitor' }}"), ('ki_gap', "{{ $json.action === 'ki_gap' }}")], [480, 0]))
+N.append(switch('Admin Route', [('delete', "{{ $json.action === 'delete' }}"), ('status', "{{ $json.action === 'pause' || $json.action === 'resume' }}"), ('cadence', "{{ $json.action === 'cadence' }}"), ('unpublish', "{{ $json.action === 'unpublish' }}"), ('monitors', "{{ $json.action === 'monitors' }}"), ('prospect', "{{ $json.action === 'prospect' }}"), ('ai_prompts', "{{ $json.action === 'ai_prompts' }}"), ('content_groups', "{{ $json.action === 'content_groups' }}"), ('facts', "{{ $json.action === 'facts' }}"), ('market', "{{ $json.action === 'market' }}"), ('ki_competitor', "{{ $json.action === 'ki_competitor' }}"), ('ki_gap', "{{ $json.action === 'ki_gap' }}"), ('rank_protect', "{{ $json.action === 'rank_protect' }}")], [480, 0]))
+# rank protection (2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C2, package E5): the website's switch (`_site` row: mode, read_cap) or a
+# ladder's "Look after this ladder" row (look_after, look_after_cap, since, by) in seo_rank_protect, the table's only writer. Admin Action validates;
+# the stored row is read by its key, merged (given = set, '' = cleared, not given = kept), upserted on key, and Admin Result answers with it.
+N.append(node('Ensure Rank Protect Table (Admin)', DT_TYPE, DT_VERSION, dt_create_params(RANK_PROTECT_TABLE, RANK_PROTECT_COLS), [760, 1680], onError='continueRegularOutput'))
+N.append(node('Load Rank Protect (Admin)', DT_TYPE, DT_VERSION, dt_get_where_params(RANK_PROTECT_TABLE, 'key', 'eq', "={{ $('Admin Action').first().json.rp.key }}"), [880, 1680], **ALOAD))
+N.append(code('Rank Protect Row (Admin)', rd('code/Rank_Protect_Row_Admin.js'), [1000, 1680]))
+N.append(node('Set Rank Protect', DT_TYPE, DT_VERSION, dt_upsert_params(RANK_PROTECT_TABLE, RANK_PROTECT_COLS, 'key'), [1240, 1680], alwaysOutputData=True, onError='continueRegularOutput'))
 # 2026-10-19 (SCHEDULING_KEYWORDS_PLAN.md §7): a deleted website takes its cycle with it (seo_cycles + seo_cycle_jobs), deleted BEFORE the
 # site row so Admin Result still counts the site rows; every delete reads the site id from Admin Action and runs once. A domain that still
 # has ladders is adopted again by the dispatcher as a rank-tracking-only cycle, as the Monday Rank Tracker used to check every ladder.
@@ -540,7 +650,7 @@ N.append(node('Set Market', DT_TYPE, DT_VERSION, dt_update_params(SITES_TABLE, S
 N.append(code('Admin Result', rd('code/Admin_Result.js'), [1240, 0]))
 N.append(sticky('Note', """## SEO Agent — Site Admin
 Manages a tracked site without the n8n UI. Body: `{ action, site_id | domain, ... }` through the Test Runner (`workflow: SEOagentSiteAdm1`) or an Execute Workflow node:
-`pause` / `resume` set `status` in `seo_sites` (the weekly runs skip paused sites; on-demand runs still work) · `delete` removes the site row and, with the `domain`, the website's whole engine history (CR17-B: every table of `ladder_common.SITE_PURGE`) · `cadence` + `pages_per_week` (0-3) sets the Content Cadence for the site (`seo_cadence`) · `unpublish` + `keyword` reverts a published page to "started" (content log + ladder row) · `monitors` (v4.5) sets the growth monitors (`ai_visibility`, `ai_engines`, `ai_prompts_max` (3-50), `ai_pulse` (daily AI Pulse), `backlinks`, `audit_monthly`, `audit_pages`, `audit_js`, `competitors`, `brand_names`; given fields replace, others kept) · `prospect` + `prospect_domain` + `status` (new / contacted / won / rejected / ignored) and/or `note` updates the link-prospect pipeline · `ai_prompts` + `add` (questions) / `remove` (prompt ids or texts) manages the tracked AI questions · `market` + `country` (name or ISO-2) moves the weekly checks to that market (`seo_sites` country / location_code / language_code; history stays).
+`pause` / `resume` set `status` in `seo_sites` (the weekly runs skip paused sites; on-demand runs still work) · `delete` removes the site row and, with the `domain`, the website's whole engine history (CR17-B: every table of `ladder_common.SITE_PURGE`) · `cadence` + `pages_per_week` (0-3) sets the Content Cadence for the site (`seo_cadence`) · `unpublish` + `keyword` reverts a published page to "started" (content log + ladder row) · `monitors` (v4.5) sets the growth monitors (`ai_visibility`, `ai_engines`, `ai_prompts_max` (3-50), `ai_pulse` (daily AI Pulse), `backlinks`, `audit_monthly`, `audit_pages`, `audit_js`, `competitors`, `brand_names`; given fields replace, others kept) · `prospect` + `prospect_domain` + `status` (new / contacted / won / rejected / ignored) and/or `note` updates the link-prospect pipeline · `ai_prompts` + `add` (questions) / `remove` (prompt ids or texts) manages the tracked AI questions · `market` + `country` (name or ISO-2) moves the weekly checks to that market (`seo_sites` country / location_code / language_code; history stays) · `rank_protect` (2026-12-15) sets rank protection in `seo_rank_protect`: the website's `mode` (off / shadow / on) and `read_cap` (0-100), or with a `ladder_id` its `look_after` (yes / no) and `look_after_cap` (0-4 a month); `by` names who changed it; the answer carries the stored row.
 **Must be published** (n8n 2.x refuses to execute an unpublished sub-workflow: live finding 2026-10-02).""", [-40, -520], 900, 240, 7))
 for a, b in [('Admin Run', 'Ensure Cadence Table (Admin)'), ('Ensure Cadence Table (Admin)', 'Ensure Log Table (Admin)'), ('Ensure Log Table (Admin)', 'Ensure Sites Table (Admin)'), ('Ensure Sites Table (Admin)', 'Ensure Monitors Table (Admin)'), ('Ensure Monitors Table (Admin)', 'Ensure Prospects Table (Admin)'), ('Ensure Prospects Table (Admin)', 'Ensure AI Prompts Table (Admin)'), ('Ensure AI Prompts Table (Admin)', 'Admin Action'), ('Admin Action', 'Admin Route'), ('Delete Site', 'Admin Result'), ('Set Site Status', 'Admin Result'), ('Cadence Row (Admin)', 'Set Cadence'), ('Set Cadence', 'Admin Result'), ('Unpublish Log', 'Unpublish Ladder'), ('Unpublish Ladder', 'Admin Result')]: link(C, a, b)
 link(C, 'Admin Route', 'Delete Cycle (Admin)', 0); link(C, 'Delete Cycle (Admin)', 'Delete Cycle Jobs (Admin)'); link(C, 'Delete Cycle Jobs (Admin)', _ADM_KI[0][0]);
@@ -563,6 +673,7 @@ for _i, (_t, _keys) in enumerate([x for x in _SP200 if x[0] != SITES_TABLE]):   
 link(C, 'Purge History? (Admin)', _PURGE200[0], 0); link(C, 'Purge History? (Admin)', 'Delete Site', 1)
 for _a, _b in zip(_PURGE200, _PURGE200[1:] + ['Delete Site']): link(C, _a, _b)
 link(C, 'Admin Route', 'Load KI Competitors (Admin)', 10); link(C, 'Load KI Competitors (Admin)', 'Load KI Monitors (Admin)'); link(C, 'Load KI Monitors (Admin)', 'KI Competitor (Admin)'); link(C, 'KI Competitor (Admin)', 'KI Competitor OK? (Admin)'); link(C, 'KI Competitor OK? (Admin)', 'Set KI Competitor', 0); link(C, 'KI Competitor OK? (Admin)', 'Admin Result', 1); link(C, 'Set KI Competitor', 'Admin Result'); link(C, 'Admin Route', 'Set KI Gap', 11); link(C, 'Set KI Gap', 'Admin Result')
+link(C, 'Admin Route', 'Ensure Rank Protect Table (Admin)', 12); link(C, 'Ensure Rank Protect Table (Admin)', 'Load Rank Protect (Admin)'); link(C, 'Load Rank Protect (Admin)', 'Rank Protect Row (Admin)'); link(C, 'Rank Protect Row (Admin)', 'Set Rank Protect'); link(C, 'Set Rank Protect', 'Admin Result')
 link(C, 'Admin Route', 'Set Site Status', 1); link(C, 'Admin Route', 'Cadence Row (Admin)', 2); link(C, 'Admin Route', 'Unpublish Log', 3); link(C, 'Admin Route', 'Load Monitors (Admin)', 4); link(C, 'Admin Route', 'Load Link Prospects (Admin)', 5); link(C, 'Admin Route', 'Load AI Prompts (Admin)', 6); link(C, 'Admin Route', 'Set Content Groups', 7); link(C, 'Set Content Groups', 'Admin Result'); link(C, 'Admin Route', 'Set Business Facts', 8); link(C, 'Set Business Facts', 'Fact Answers Sent?'); link(C, 'Fact Answers Sent?', 'Set Fact Answers', 0); link(C, 'Fact Answers Sent?', 'Admin Result', 1); link(C, 'Set Fact Answers', 'Admin Result'); link(C, 'Admin Route', 'Set Market', 9); link(C, 'Set Market', 'Admin Result')
 _adm_chain = [t['node'] for t in C['Admin Route']['main'][0]] + [t['node'] for t in C['Delete Cycle (Admin)']['main'][0]] + [t['node'] for t in C['Delete Cycle Jobs (Admin)']['main'][0]] + [t['node'] for _k in _ADM_KI for t in C[_k[0]]['main'][0]] + [t['node'] for t in C['Purge History? (Admin)']['main'][0]] + [t['node'] for _k in _PURGE200 for t in C[_k]['main'][0]] + [t['node'] for t in C['Delete Site']['main'][0]]
 assert _adm_chain == ['Delete Cycle (Admin)', 'Delete Cycle Jobs (Admin)', 'Delete KI Runs (Admin)', 'Delete KI Competitors (Admin)', 'Delete KI Keywords (Admin)', 'Delete KI Gaps (Admin)', 'Delete KI Cache (Admin)', 'Purge History? (Admin)'] + _PURGE200 + ['Delete Site', 'Admin Result'], 'Site Admin delete: the cycle, KI and history rows must go before the site row, then Admin Result: ' + str(_adm_chain)
@@ -636,6 +747,15 @@ N.append(node('Load AI Brands (Cadence)', DT_TYPE, DT_VERSION, dt_get_where_para
 # AIR (2026-11-06, docs/ai-ranking-2026-11-05 DESIGN 2.F / 6.7, package P6): the AI-ranking rows of seo_cache (kind 'air': the kill switch air:kill
 # and the protect lists air:protect:<site>). Cadence Plan reads them only for a website whose ai_rank_mode is `on`; off and shadow run as before.
 N.append(node('Load AIR Cache (Cadence)', DT_TYPE, DT_VERSION, dt_get_where_params(CACHE_TABLE, 'kind', 'eq', 'air'), at(16, 2), **LOAD))
+# rank protection (2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C8): the switch rows (seo_rank_protect), the EARNED searches' states (seo_keyword_state,
+# earned only: the hold reads nothing else; the table is ensured so a website switched on before its first state row reads "none", as the app does),
+# the client's decisions on a fall (seo_rank_decisions; missing = none, so a fallen ladder keeps waiting) and the kill switch (seo_cache rp:kill;
+# unread = killed, which never lifts a hold). Cadence Plan reads them only for a website whose mode is shadow or on; off plans exactly as before.
+N.append(node('Load Rank Protect (Cadence)', DT_TYPE, DT_VERSION, dt_get_all_params(RANK_PROTECT_TABLE), at(17, 2), **LOAD))
+N.append(node('Ensure Keyword State Table (Cadence)', DT_TYPE, DT_VERSION, dt_create_params(KEYWORD_STATE_TABLE, KEYWORD_STATE_COLS), at(18, 2), executeOnce=True, onError='continueRegularOutput'))   # F-TRK (review L3): once, not once per switch row
+N.append(node('Load Keyword State (Cadence)', DT_TYPE, DT_VERSION, dt_get_where_params(KEYWORD_STATE_TABLE, 'earned', 'isTrue'), at(19, 2), **LOAD))
+N.append(node('Load Rank Decisions (Cadence)', DT_TYPE, DT_VERSION, dt_get_all_params(RANK_DECISIONS_TABLE), at(20, 2), **LOAD))
+N.append(node('Load RP Kill (Cadence)', DT_TYPE, DT_VERSION, dt_get_where_params(CACHE_TABLE, 'key', 'eq', 'rp:kill'), at(21, 2), **LOAD))
 # keyword-first (2026-10-19, SCHEDULING_KEYWORDS_PLAN.md §5.5-§5.7 / §14): the client's decisions on the "Coming up" plan (seo_skips, written by
 # the app: skip this cycle / always, approve for this cycle) and the engine's own cost calibration (seo_cache kind 'cost'), so every item and
 # suggestion carries the price the run guard itself would reserve for that page (CC.pick, v5/code/_cost_cal.js)
@@ -699,7 +819,7 @@ Each pick starts a content run in SEO Agent v4 (`mode: keyword`, `force_content`
 **Keyword-first (2026-10-19, SCHEDULING_KEYWORDS_PLAN.md §5):** the website's `autopilot_level` (`_site` row, 1-3, default 2) decides what runs on its own: 1 = the ladder pages of ladders the client chose (`chosen_by` client_*; `system_announced` only at 3); 2 = also refreshes of the client's existing pages in topic (decay, striking distance with a page, AI refresh); 3 = also new topics (rising trends, AI answer pages on top by `ai_pages_month`). Levels 1-2 write **nothing** before the first chosen ladder ("Waiting for your first keyword"). The fit gate runs on every non-ladder candidate; everything not automatic is a priced **suggestion**. `pages_per_week` bounds everything (0 = nothing), and pages a ladder start or an earlier run of the same cycle wrote count against it (R-K7). The client's skips / approvals come from `{SKIPS_TABLE}`. `preview: true` (48 h before a cycle) writes nothing and sends one `cycle_preview` callback (*Cadence Preview*).
 The owner publishes in any CMS and reports the URL ("I published a page" in the form, or API `mode: published`): the page is checked live, logged as published, the ladder row gets the real URL, and the Site Tracker inspects indexing and positions from the next Monday. `dry_run: true` only plans. Cost: about $1.20 of AI per page.
 Form: {FORM_URL} · API: {API_URL}""", [-40, -700], 1180, 560))
-for a, b in [('Manual Run', 'Ensure Log Table'), ('Ensure Log Table', 'Ensure Cadence Table'), ('Ensure Cadence Table', 'Ensure Trends Table (Cadence)'), ('Ensure Trends Table (Cadence)', 'Ensure Ladder Settings Table'), ('Ensure Ladder Settings Table', 'Ensure AI Targets Table (Cadence)'), ('Ensure AI Targets Table (Cadence)', 'Load Sites'), ('Load Sites', 'Load Cadence'), ('Load Cadence', 'Load Ladders'), ('Load Ladders', 'Load Query History'), ('Load Query History', 'Load Trends'), ('Load Trends', 'Load Content Log'), ('Load Content Log', 'Load Ladder Settings'), ('Load Ladder Settings', 'Load Main Keyword Ranks'), ('Load Main Keyword Ranks', 'Load AI Targets (Cadence)'), ('Load AI Targets (Cadence)', 'Load AI Targets Writing (Cadence)'), ('Load AI Targets Writing (Cadence)', 'Load Monitors (Cadence)'), ('Load Monitors (Cadence)', 'Ensure Skips Table (Cadence)'), ('Ensure Skips Table (Cadence)', 'Load Skips (Cadence)'), ('Load Skips (Cadence)', 'Load Cost (Cadence)'), ('Load Cost (Cadence)', 'Load AIR Cache (Cadence)'), ('Load AIR Cache (Cadence)', 'Load Cycle Jobs (Cadence)'), ('Load Cycle Jobs (Cadence)', 'Ensure Profile Table (Cadence)'), ('Ensure Profile Table (Cadence)', 'Load Profiles (Cadence)'), ('Load Profiles (Cadence)', 'Load Index Pages (Cadence)'), ('Load Index Pages (Cadence)', 'Ensure Pages Table (Cadence)'), ('Ensure Pages Table (Cadence)', 'Load Pages (Cadence)'), ('Load Pages (Cadence)', 'Load AI Brands (Cadence)'), ('Load AI Brands (Cadence)', 'Cadence Plan'), ('Cadence Plan', 'Preview?'),
+for a, b in [('Manual Run', 'Ensure Log Table'), ('Ensure Log Table', 'Ensure Cadence Table'), ('Ensure Cadence Table', 'Ensure Trends Table (Cadence)'), ('Ensure Trends Table (Cadence)', 'Ensure Ladder Settings Table'), ('Ensure Ladder Settings Table', 'Ensure AI Targets Table (Cadence)'), ('Ensure AI Targets Table (Cadence)', 'Load Sites'), ('Load Sites', 'Load Cadence'), ('Load Cadence', 'Load Ladders'), ('Load Ladders', 'Load Query History'), ('Load Query History', 'Load Trends'), ('Load Trends', 'Load Content Log'), ('Load Content Log', 'Load Ladder Settings'), ('Load Ladder Settings', 'Load Main Keyword Ranks'), ('Load Main Keyword Ranks', 'Load AI Targets (Cadence)'), ('Load AI Targets (Cadence)', 'Load AI Targets Writing (Cadence)'), ('Load AI Targets Writing (Cadence)', 'Load Monitors (Cadence)'), ('Load Monitors (Cadence)', 'Ensure Skips Table (Cadence)'), ('Ensure Skips Table (Cadence)', 'Load Skips (Cadence)'), ('Load Skips (Cadence)', 'Load Cost (Cadence)'), ('Load Cost (Cadence)', 'Load AIR Cache (Cadence)'), ('Load AIR Cache (Cadence)', 'Load Rank Protect (Cadence)'), ('Load Rank Protect (Cadence)', 'Ensure Keyword State Table (Cadence)'), ('Ensure Keyword State Table (Cadence)', 'Load Keyword State (Cadence)'), ('Load Keyword State (Cadence)', 'Load Rank Decisions (Cadence)'), ('Load Rank Decisions (Cadence)', 'Load RP Kill (Cadence)'), ('Load RP Kill (Cadence)', 'Load Cycle Jobs (Cadence)'), ('Load Cycle Jobs (Cadence)', 'Ensure Profile Table (Cadence)'), ('Ensure Profile Table (Cadence)', 'Load Profiles (Cadence)'), ('Load Profiles (Cadence)', 'Load Index Pages (Cadence)'), ('Load Index Pages (Cadence)', 'Ensure Pages Table (Cadence)'), ('Ensure Pages Table (Cadence)', 'Load Pages (Cadence)'), ('Load Pages (Cadence)', 'Load AI Brands (Cadence)'), ('Load AI Brands (Cadence)', 'Cadence Plan'), ('Cadence Plan', 'Preview?'),
              ('Start Content Runs', 'Log Rows'), ('Log Rows', 'Save Content Log'), ('Save Content Log', 'Ladder Marks'), ('Ladder Marks', 'Any Ladder Marks?'), ('Mark Ladder Writing', 'AI Target Marks'), ('AI Target Marks', 'Any AI Marks?'), ('Mark AI Target Writing', 'AI Target Settle'), ('AI Target Settle', 'Any AI Settles?'), ('Settle AI Targets', 'Cadence Note'), ('Cadence Note', 'Has Email (Cadence)?'), ('Cadence Note', 'Has Callback (Cadence)?')]: link(C, a, b)
 link(C, 'Preview?', 'Cadence Preview', 0); link(C, 'Preview?', 'Any Pages?', 1)
 link(C, 'Cadence Preview', 'Has Email (Cadence)?'); link(C, 'Cadence Preview', 'Has Callback (Cadence)?')
@@ -720,6 +840,10 @@ LEDGER_WIRING['SEO Agent — Content Cadence'] = ledger_nodes(N, C, 'content_cad
 _cadcode = {n['name']: n['parameters']['jsCode'] for n in N if n['type'] == 'n8n-nodes-base.code'}
 assert 'const fitStored = ' in _cadcode['Cadence Plan'] and 'fitStored(l, { ...fitCtx' in _cadcode['Cadence Plan'] and 'const serpFor = ' in _cadcode['Cadence Plan'], 'R16: the Content Cadence does not run the fit gate over the stored rungs'
 assert not any('/*__FIT_GATE__*/' in c_ for c_ in _cadcode.values()), 'R16: fit-gate placeholder left in the Content Cadence'
+# rank protection (2026-12-15, CONTRACTS.md C8): RST inlined, the four loads read, the one choke point holds picks, the level-3 AI page and the AIR slot
+assert 'const RST = (() => {' in _cadcode['Cadence Plan'] and '\n/*__RANK_STATE__*/\n' not in _cadcode['Cadence Plan'], 'C8: RST not inlined in Cadence Plan'   # the kit's own header names its marker
+assert all(("'%s'" % _n) in _cadcode['Cadence Plan'] for _n in ('Load Rank Protect (Cadence)', 'Load Keyword State (Cadence)', 'Load Rank Decisions (Cadence)', 'Load RP Kill (Cadence)')), 'C8: Cadence Plan does not read the rank protection loads'
+assert 'const pageHeld = (p) => { const rk = rankHeld(p); if (rk) return rk;' in _cadcode['Cadence Plan'] and "const rk = rankHeld(o); if (rk) { air_held.push(" in _cadcode['Cadence Plan'], 'C8: the rank hold is not at the one choke point (pageHeld + the AIR slot)'
 # R87 / R90 / R111 (2026-10-16): one stored reading per position, the ladder's own results pages and the AI brand names reach the gate; a
 # set-aside head pauses its ladder; a draft that failed its quality check is counted by the pile-up guard as needing a fix
 assert 'const RS = (() => {' in _cadcode['Cadence Plan'] and 'RS.serpHosts(h, 10)' in _cadcode['Cadence Plan'] and 'ladderDoms.get(l.ladder_id)' in _cadcode['Cadence Plan'] \

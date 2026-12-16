@@ -1,0 +1,31 @@
+{
+ "base": {
+  "items": 3,
+  "report": "c73915fe99442c324cd4d0fcf5724edf4790b3d76aab3063f60ed3d6da21ccda",
+  "callbacks": [
+   "26e44d28df827d671d4da81771509119d2333ab5e6de5e6782747bcda32b8543",
+   "df25fc4212ea0547b7a079d156f085e2d95e7d06ca6a273363d6339432ca5831",
+   "80f23bcfaa59bd9ed60c732246bc5a5aab5394be1205605f908893a71642b5f1"
+  ],
+  "next": [
+   "improve_top",
+   "publish_top",
+   "hold"
+  ]
+ },
+ "drop": {
+  "items": 3,
+  "report": "bc5c3118c98a806a9ae07b14023f76632529bdbed6d4dd8a335bc6104385e826",
+  "callbacks": [
+   "94f027b943de93d3d40053f3ffcf774c792c1a3330bfe67da5baec8a26373ec9",
+   "df25fc4212ea0547b7a079d156f085e2d95e7d06ca6a273363d6339432ca5831",
+   "05ab298b9fda395698db80afe42b51822d8caa59bec18c145fc3f3a12b2b7d1c"
+  ],
+  "next": [
+   "improve_top",
+   "publish_top",
+   "hold"
+  ]
+ },
+ "_about": "Base build = origin/main b44feb69 (pre-launch audit + launch gaps, before rank protection was merged on it): sha256 of the Tracker Report output and of each POST Progress body on fixtures_fl_785 with the clock frozen at 2026-10-17T16:45:21.110Z. Written by RP_GOLDEN=1 on a worktree of b44feb69 (its code_v4 and workflows, this harness). First written 2026-12-16 on a68a5a9a; regenerated 2026-12-16 after merging main, whose audit F-4 changed the share-of-voice text. Regenerate only from the base, never from the rank-protection build."
+}

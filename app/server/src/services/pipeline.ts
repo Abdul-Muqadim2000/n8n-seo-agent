@@ -83,6 +83,8 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import { scheduleState } from './delivery';
 import { annotatePublishNeeds } from './cms/service';
 import { CADENCE, simulateCadence, type CadenceWeek } from './cadence';
+import { rankHoldRowsFor } from './rankHold';
+import { ladderRankStates, lookAfterLadders, rankFallNeedsYou, rankProtectState } from './rankProtect';
 import { profileNeedsYou } from './readiness';
 import { aiPanelNeedsYou } from '@seo/shared';
 import { backlinkFigures, openProspectCount } from '@seo/shared';   // TR28-G M29
@@ -613,6 +615,20 @@ export function detectedFeed(detected: DetectedPage[], cards: Pick<LadderCard, '
     .slice(0, 20);
 }
 
+/**
+ * One item of the Pipeline's queue (Coming up's next / later / suggestions) as a client receives it: its credits instead of the dollar
+ * estimate, and none of the cadence mirror's working marks. RANK PROTECTION shadow (G2): `rpWouldBlock` (what the trial would have held)
+ * is the engine's and the platform team's, never the client's (pinned by rankProtectFixApp2.test.ts).
+ */
+export function clientQueueItem<T extends QueueItem & { estUsd?: number; itemKey?: string; auto?: boolean }>(q: T): QueueItem {
+  const { estUsd, ...rest } = q as T & { estUsd?: number; inTopic?: unknown; chosenBy?: unknown; approved?: unknown };
+  delete (rest as Record<string, unknown>).inTopic;
+  delete (rest as Record<string, unknown>).chosenBy;
+  delete (rest as Record<string, unknown>).approved;
+  delete (rest as Record<string, unknown>).rpWouldBlock;
+  return { ...rest, credits: wholeCreditsOfUsd(estUsd ?? 0) };
+}
+
 export async function pipelineData(org: OrgRow, site: SiteRow): Promise<PipelineData> {
   const data = (await pipelineState(org, site)).data;
   // G2: a page waiting to be published says what the CMS already holds, and offers to send it from its report
@@ -672,7 +688,10 @@ export async function ladderDetailData(org: OrgRow, site: SiteRow, ladderId: str
   const wf = d.status === 'no_pages_left' || d.status === 'stuck'
     ? await import('./ladderWays').then(async (m) => m.ladderWaysForward(org, site, d, (await ladderAppSources(org, site).catch(() => null))?.plans ?? [])).catch(() => null)
     : null;
-  return { ...d, reports: await ladderReports(org, site, ladderId, pageReports), annotations, changeTests, lineage: lineageList, ...(wf ? { waysForward: wf } : {}) };
+  // RANK PROTECTION A2 (C10.1): the keyword states of this ladder's searches, only on a website where rank protection is on
+  const rp = site.verifiedAt ? await rankProtectState(site).catch(() => null) : null;
+  const rankStates = rp ? await ladderRankStates(site, rp, ladderId).catch(() => []) : [];
+  return { ...d, reports: await ladderReports(org, site, ladderId, pageReports), annotations, changeTests, lineage: lineageList, ...(wf ? { waysForward: wf } : {}), ...(rankStates.length ? { rank_states: rankStates } : {}) };
 }
 
 /**
@@ -771,6 +790,14 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
   // any other website reads nothing more and plans exactly as before
   // FX-C RC-10: read by key (this website's protect list and the kill switch), never the first 50 kind-'air' rows of every website
   const airCache = await airCacheRowsFor(monRows[0]?.ai_rank_mode, sid, (key) => n8nRows<AirCacheRow>('cache', { filters: [{ columnName: 'key', condition: 'eq', value: key }], max: 3 }));
+  // RANK PROTECTION (2026-12-15, C8): the website's switch row; only a website that is `on` reads its keyword states and the client's decisions
+  // (rankHold.ts), so the Pipeline's plan holds what the engine's will. Off and shadow plan exactly as before.
+  const rankProtect = await rankHoldRowsFor(sid, {
+    switchRows: () => n8nRows<Record<string, unknown>>('rankProtect', { filters: [{ columnName: 'key', condition: 'eq', value: `${sid}|_site` }], max: 3 }),
+    states: () => siteRows<Record<string, unknown>>('keywordState', d, { max: 2000 }),
+    decisions: () => siteRows<Record<string, unknown>>('rankDecisions', d, { max: 2000 }),
+    kill: () => n8nRows<Record<string, unknown>>('cache', { filters: [{ columnName: 'key', condition: 'eq', value: 'rp:kill' }], max: 3 }),
+  });
   // CR17-I (F7): the month's credits used from the one usage computation (services/billing.ts creditUsage), the figure the Credits page shows
   const used = await creditUsage(db, org.id, { from: monthStartUtc() }).catch(() => null);
   const creditsUsed = used ? used.total : 0;
@@ -993,6 +1020,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       aiRankMode: monRows[0]?.ai_rank_mode,
       aiRankReserve: monRows[0]?.ai_rank_reserve,
       aiRankCache: airCache,
+      ...(rankProtect ? { rankProtect } : {}),
       estPageUsd: estimateRunCost('keyword', { receiveContent: true, receiveReport: true }, costTable?.calibration ?? null),
       readiness,
     },
@@ -1001,13 +1029,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
     cadenceCycles.map((c) => cycleKey(sid, c.date)),
   );
   const week0 = weeks[0];
-  const priced = <T extends QueueItem & { estUsd?: number; itemKey?: string; auto?: boolean }>(q: T): QueueItem => {
-    const { estUsd, ...rest } = q as T & { estUsd?: number; inTopic?: unknown; chosenBy?: unknown; approved?: unknown };
-    delete (rest as Record<string, unknown>).inTopic;
-    delete (rest as Record<string, unknown>).chosenBy;
-    delete (rest as Record<string, unknown>).approved;
-    return { ...rest, credits: wholeCreditsOfUsd(estUsd ?? 0) };
-  };
+  const priced = clientQueueItem;
   const nextPicks = cadenceOn ? week0.picks.map(priced) : [];
   const queue = {
     next: nextPicks,
@@ -1094,7 +1116,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       ? { at: lastAt, waiting: Number(cp.waiting_publish) || 0, max: Number(cp.max_waiting) || week0.config.maxWaiting }
       : null;
   const build = buildLadders(
-    { ladders, history, logs, queries, settings: settingsRows, ...app, siteCountry: String(site.country ?? ''), inventory: sitePages },   // LADDER PACKAGE: the market line; CR23: the page plan reads the inventory
+    { ladders, history, logs, queries, settings: settingsRows, ...app, siteCountry: String(site.country ?? ''), inventory: sitePages, rankStates: rankProtect?.states ?? null, rankDecisions: rankProtect?.decisions ?? null, rankLookAfter: rankProtect ? lookAfterLadders(rankProtect) : null },   // RANK PROTECTION A2: `fell` (on only); LADDER PACKAGE: the market line; CR23: the page plan reads the inventory
     { ...cadenceSchedule(weeks, cadenceOn), cadenceRuns: cadenceCycles.map((c) => c.at), rankNextAt: on('rank_tracker')?.nextRunAt ?? null, lastRunPileup, held: readiness.ready ? null : READINESS_REASON },
     { pageCredits: measured?.pageCredits ?? null, timeZone: String(site.timezone ?? '') },   // TR28-C (M11); LT TR-H2: draft ages in the website's calendar days
   );
@@ -1121,7 +1143,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
   // AI-FOCUS (2026-10-27): the AI question panel's own decisions for the owner (most questions off the keywords they work on; a ladder the panel
   // has no room for, with the price of a bigger panel) - the same warnings as the website's banner, where Accept and "Keep these questions" are
   const aiPanelItems = await import('./consistency').then((m) => m.standingWarnings(org, site)).then((r) => aiPanelNeedsYou(r.warnings)).catch(() => [] as NeedsYouItem[]);
-  const needsYou = sortNeedsYou([...connectionNeeds(site, x, status), ...profileItems, ...autopilotItems, ...failedRuns(app.runs), ...refusedPlans(recentReports), ...heldPages(recentReports, app.runs), ...ladderNeedsYou(build, await settingsRow()), ...aiPanelItems, ...siteTaskNeedsYou(siteTasks ?? []), ...(verified ? kiNeedsYou(await kiForRecs(site).catch(() => null), closeToPageOneCount(x.search)) : [])]);
+  const needsYou = sortNeedsYou([...connectionNeeds(site, x, status), ...profileItems, ...autopilotItems, ...failedRuns(app.runs), ...refusedPlans(recentReports), ...heldPages(recentReports, app.runs), ...ladderNeedsYou(build, await settingsRow()), ...aiPanelItems, ...siteTaskNeedsYou(siteTasks ?? []), ...(verified ? kiNeedsYou(await kiForRecs(site).catch(() => null), closeToPageOneCount(x.search)) : []), ...(verified && rankProtect ? await rankFallNeedsYou(site).catch(() => [] as NeedsYouItem[]) : [])]);
   const thisWeek = thisWeekItems({ automations, calendar, running: runningHere, queue, plan: week0, x, build, tz, cycles });
   const autopilot: PipelineAutopilot = {
     level: week0.level,
@@ -1190,6 +1212,8 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
     // P1: is the website ready for a written page (the author profile and the business facts), and what is missing
     readiness,
     siteTasks: siteTasks ?? [],
+    // RP fix-app3 (REVIEW_VERIFY L-4): Coming up reads the rank states only for a website that is on (rankHoldRowsFor answers only then)
+    rankProtectOn: !!rankProtect,
   };
   // G12 / G29: the rows the ladder detail marks its charts and states its lineage from (already read for the pipeline)
   return { data, ladders: build, rows: { logs, queries, audits: x.technical.audits } };

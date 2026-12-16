@@ -68,6 +68,9 @@ export interface QueryPoint {
   tracked: boolean;
   /** live Google position (0 = not in the top 50, -1 = check failed / not checked) */
   serpPosition: number;
+  /** RP fix-app4 (C1.3 (b)): when the Site Tracker wrote the row (seo_query_history.checked_at), so googleFigureOf judges Search Console's figure
+   *  as of our latest check exactly as the engine does (a row written after that check is not yet known to it); absent from older servers */
+  checkedAt?: string;
   /** TR28-A (M2 / L7): the one rules (shared search-advice.ts closeToPageOne / newQuery), set by the server; absent from older servers */
   closeToPageOne?: boolean;
   newQuery?: boolean;
@@ -211,6 +214,15 @@ export interface RankPoint {
   shareOfVoice?: number | null;
   /** prod 2026-11-10: taken before the page went live (kept in the chart, never counted in its position or change) */
   beforePublish?: boolean;
+  /** RANK PROTECTION C1.3: the stored results page held Google redirect links (SERP-GOTO): kept in the chart, never a drop (rank-move.ts) */
+  poisoned?: boolean;
+  /** RANK PROTECTION C1.3: share (0..1) of this reading's top 10 also in the top 10 of the reading at `overlapPrevAt`; under 0.5 = the
+   *  whole results page changed, never a drop (rank-move.ts confirmedDropOf). Absent when it could not be told. */
+  overlapPrev?: number;
+  overlapPrevAt?: string;
+  /** RANK PROTECTION C1.3 (2026-12-16): how the results were read (seo_rank_history.read_method: '' before, 'pr1' after the switch);
+   *  two readings of different methods are never compared (rank-move.ts). Absent = ''. */
+  readMethod?: string;
 }
 
 /**
@@ -278,6 +290,9 @@ export interface LadderRung {
   history: RankPoint[];
   /** G6: the results page of the latest check (features, competitors, share of voice, the mobile reading); absent before G6 */
   serp?: SerpReading | null;
+  /** RP fix-app2 (REVIEW_SEO H1): Search Console's own figure for this search (rank-move.ts googleFigureOf, the engine's RPT.gscOf), which
+   *  the confirmed-drop rule takes on every screen; absent when Search Console has no row for it (or from an older server) */
+  google?: import('./rank-move').DropGoogleFigure | null;
   /** TR28-B (H6): the page's state as the Pipeline reads it (buildLadders: the content log, the reports, the runs, pages found live), so
    *  Rankings and the Pipeline say the same; absent when it could not be read (then `status`, the ladder row's own word, is shown) */
   state?: LadderPageState;
@@ -310,6 +325,9 @@ export interface TrackedKeyword {
   history: RankPoint[];
   /** G6: the results page of the latest check (features, competitors, share of voice, the mobile reading); absent before G6 */
   serp?: SerpReading | null;
+  /** RP fix-app2 (REVIEW_SEO H1): Search Console's own figure for this search (rank-move.ts googleFigureOf, the engine's RPT.gscOf), which
+   *  the confirmed-drop rule takes on every screen; absent when Search Console has no row for it (or from an older server) */
+  google?: import('./rank-move').DropGoogleFigure | null;
 }
 
 export interface RankingsData {
@@ -1554,6 +1572,9 @@ export interface PipelineData {
   readiness?: import('./readiness').ContentReadiness | null;
   /** site tasks (2026-10-28, app/docs/SITE_TASKS.md): the steps on the client's own website, to do, done or skipped (older servers: absent) */
   siteTasks?: import('./site-tasks').SiteTask[];
+  /** RP fix-app3 (REVIEW_VERIFY L-4): rank protection is on for this website (the switch row the Pipeline already read). Coming up reads the
+   *  rank states (a refresh Look after planned) only when true; absent from an older server (then it reads them as before) */
+  rankProtectOn?: boolean;
 }
 
 /** What the autopilot does for the website this cycle (keyword-first, plan §5.5). */
@@ -1595,7 +1616,8 @@ export interface DetectedPage {
  *  Needs you: pages waiting to be published for 7+ days (or the pile-up guard stopped the writing) */
 // CR23-L (client report 2026-11-23, techand.ai): `no_pages_left` = not won, nothing planned / gated / writing / waiting, and at least one page
 // left out (stopped by our check, set aside, failed): the ladder cannot climb further on its own plan; its page shows the ways forward
-export type LadderStatus = 'planning' | 'writing' | 'climbing' | 'won' | 'paused' | 'queued' | 'stuck' | 'needs_you' | 'no_pages_left';
+/** `fell` (rank protection, CONTRACTS C10.2): display only, derived from the head's state row; never stored in seo_ladder_settings */
+export type LadderStatus = 'planning' | 'writing' | 'climbing' | 'won' | 'paused' | 'queued' | 'stuck' | 'needs_you' | 'no_pages_left' | 'fell';
 export type LadderMode = 'auto' | 'manual';
 export type PlanType = 'direct' | 'short' | 'full';
 /** planned · writing (run in progress) · waiting (written, not published) · published · gated (main page waiting for support) ·
@@ -1648,6 +1670,9 @@ export interface LadderPage {
   gsc?: PageSearchConsole | null;
   /** prod 2026-11-11: the results page of the latest check of this keyword (its top 10 kept as proof, the phone reading); null when never read */
   serp?: SerpReading | null;
+  /** RP fix-app2 (REVIEW_SEO H1): Search Console's own figure for this search (rank-move.ts googleFigureOf, the engine's RPT.gscOf), which
+   *  the confirmed-drop rule takes on every screen; absent when Search Console has no row for it (or from an older server) */
+  google?: import('./rank-move').DropGoogleFigure | null;
 }
 
 /** prod 2026-11-10: one page's Search Console figures over 28 days, every search and place together (its own address and the address it
@@ -1697,8 +1722,10 @@ export interface LadderCard {
   /** CR23-L: `leftOut` = pages stopped by our check, set aside or failed (never written; absent on cards from before) */
   counts: { total: number; published: number; waiting: number; writing: number; planned: number; leftOut?: number };
   headPosition: number | null;
-  /** positive = moved up since the previous check */
+  /** positive = moved up since the previous check; RANK PROTECTION C1.3: null for a fall that is not a confirmed drop (see headChangeNote) */
   headChange: number | null;
+  /** RANK PROTECTION C1.3: a fall seen in one reading only (or within normal movement), in plain words; absent otherwise */
+  headChangeNote?: string;
   headSeries: RankPoint[];
   top10: number;
   top3: number;
@@ -1751,6 +1778,8 @@ export interface LadderDetail extends LadderCard {
   market?: LadderMarketInfo | null;
   /** CR23-L: what the client can do when the ladder has no pages left (or is stuck); absent otherwise */
   waysForward?: LadderWaysForward | null;
+  /** rank protection (2026-12-15, CONTRACTS C10.1): the keyword states of this ladder's searches; only on a website where rank protection is on */
+  rank_states?: import('./rank-decisions').RankStateView[];
 }
 
 /** CR23-L (client report 2026-11-23): one page of a ladder that was left out, and why, in plain words */
@@ -1812,7 +1841,9 @@ export interface NeedsYouItem {
     /** KI (2026-11-08, A1): keyword intelligence on an On website: choose your competitors, quick wins found (ids `ki:competitors`, `ki:quick-wins`) */
     | 'ki'
     /** CR23-L (2026-11-23): a keyword ladder has no pages left to write while pages were left out: its ways forward */
-    | 'ladder_pages';
+    | 'ladder_pages'
+    /** rank protection (2026-12-15, CONTRACTS C9.4): a search that had ranked fell (confirmed); the client chooses what we do */
+    | 'rank_fall';
   severity: 'warning' | 'info';
   title: string;
   detail: string;

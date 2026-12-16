@@ -39,6 +39,9 @@ export interface RankHistoryRow extends DtRow {
   snapshot_json?: string;
   /** our modelled share of the clicks page 1 offers; -1 = the check failed */
   share_of_voice?: number;
+  /** RANK PROTECTION C1.3 (2026-12-16): how the Rank Tracker read the results ('' = before 2026-12-16, 'pr1' = resolve_poisoned_results
+   *  sent explicitly); readings of different methods are never compared (rank-move.ts sameReadMethod) */
+  read_method?: string;
 }
 export interface SiteRow extends DtRow {
   site_id: string; domain: string; gsc_property: string; ga4_property_id: string; country: string; location_code: number;
@@ -561,6 +564,12 @@ export const TABLES = {
   kiCompetitors: 'seo_ki_competitors',
   kiKeywords: 'seo_ki_keywords',
   kiGaps: 'seo_ki_gaps',
+  /** rank protection (2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md; row types in shared/src/rank-protect.ts): the switch and
+   *  Look after rows (written by Site Admin), clean readings and states (written only by the engine), the client's decisions (written only by the app) */
+  rankProtect: 'seo_rank_protect',
+  rankReadings: 'seo_rank_readings',
+  keywordState: 'seo_keyword_state',
+  rankDecisions: 'seo_rank_decisions',
 } as const;
 export type TableKey = keyof typeof TABLES;
 

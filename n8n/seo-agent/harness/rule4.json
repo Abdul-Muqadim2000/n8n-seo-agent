@@ -9,8 +9,8 @@
    "subject": 3
   },
   "delivery": {
-   "pass": 34,
-   "subject": 34
+   "pass": 37,
+   "subject": 37
   },
   "promise": {
    "pass": 6,
@@ -565,6 +565,45 @@
     "blind_sources": [],
     "fail": "",
     "how": "judge the POST on its status code (AR.posted reads `statusCode`), and give the HTTP node `fullResponse: true` whenever it is `neverError`",
+    "judges": [],
+    "node": "RP Ops Alert",
+    "ok": true,
+    "opener": true,
+    "why": "B-F2: *Post Alert Webhook* was neverError with no fullResponse, so a 404 from a revoked Slack hook arrived as an item with no error and was written down as a delivery. R6 / R30: an alert recorded as sent that was never sent.",
+    "workflow": "SEO Agent \u2014 Site Tracker"
+   },
+   {
+    "blind_sources": [],
+    "fail": "",
+    "how": "judge the POST on its status code (AR.posted reads `statusCode`), and give the HTTP node `fullResponse: true` whenever it is `neverError`",
+    "judges": [
+     "AR.posted("
+    ],
+    "node": "RP Ops Delivery",
+    "ok": true,
+    "opener": false,
+    "why": "B-F2: *Post Alert Webhook* was neverError with no fullResponse, so a 404 from a revoked Slack hook arrived as an item with no error and was written down as a delivery. R6 / R30: an alert recorded as sent that was never sent.",
+    "workflow": "SEO Agent \u2014 Site Tracker"
+   },
+   {
+    "fail": "",
+    "how": "follow the POST with a node that calls AR.posted( and writes the result back to seo_ops_alerts",
+    "node": "(workflow)",
+    "ok": true,
+    "opener": true,
+    "opens": [
+     "RP Ops Alert"
+    ],
+    "settles": [
+     "RP Ops Delivery"
+    ],
+    "why": "B-F3: Page Watch posted its digest and wrote nothing back, so every row it opened sat at `delivered: \"pending\"` for ever and the delivery rate could never be measured",
+    "workflow": "SEO Agent \u2014 Site Tracker"
+   },
+   {
+    "blind_sources": [],
+    "fail": "",
+    "how": "judge the POST on its status code (AR.posted reads `statusCode`), and give the HTTP node `fullResponse: true` whenever it is `neverError`",
     "judges": [
      "AR.posted("
     ],
@@ -658,6 +697,7 @@
     "ok": true,
     "state": "published",
     "tables": [
+     "seo_keyword_state",
      "seo_ops_alerts",
      "seo_page_watch",
      "seo_pages",
@@ -682,6 +722,7 @@
     "ok": true,
     "state": "published",
     "tables": [
+     "seo_keyword_state",
      "seo_ops_alerts",
      "seo_query_history",
      "seo_run_ledger",
@@ -705,6 +746,7 @@
      "seo_ai_targets",
      "seo_case_studies",
      "seo_content_log",
+     "seo_keyword_state",
      "seo_ladders",
      "seo_ops_alerts",
      "seo_page_watch",

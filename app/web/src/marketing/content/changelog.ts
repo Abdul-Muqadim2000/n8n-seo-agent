@@ -35,6 +35,43 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 export const changelog: ChangelogEntry[] = [
   {
     date: '2026-12-16',
+    version: '4.31',
+    title: 'Rank protection: a fall is confirmed, explained and yours to decide',
+    summary:
+      'Every search that ranked shows how it holds. When one falls, you get one card with how we know and your choices, and nothing on that page is rewritten until you choose, unless you switched on Look after for its ladder. Our team switches it on per website.',
+    highlights: [
+      'Each search that ranked shows how it holds on its keyword ladder and on Rankings: New page, Climbing, Holding, Top 3, Unsettled, Slipping or No longer found, with How we know beside it (Google\'s own position and impressions for your market, where it ranked before, our latest check).',
+      'A fall is called only when two of our checks on different days agree, or when Google\'s own figures show it; a search Google shows too rarely to confirm is said to be so.',
+      'Checks are compared only with checks taken the same way: when we improve how we read Google\'s results, the first new check is not compared with the older ones, and a fall waits for enough new checks. A check taken before your page went live never counts.',
+      'While Google rolls out an update, nothing is done to the page and no card asks you to choose; once the update has ended, the search says so and when we look again.',
+      'When a search that ranked falls, you get one card in Needs you with your choices: leave it, refresh the page (priced in credits before you confirm, with a copy of the page kept first), plan it again, stop working on it, or be reminded in 2 weeks or on a date. A ladder whose main keyword fell writes nothing until you choose.',
+      'When the page has a problem Google can see, or another page of yours shows for the search, the card says so and offers the fix first instead of a rewrite.',
+      'Look after this ladder, off until an owner or admin switches it on: when the main keyword falls and other pages moved above yours, we may plan a refresh of its page, at most as often a month as you set. A planned refresh shows 2 days before it starts, on the ladder, on Rankings and in Coming up on the Pipeline, and can be skipped; it is never planned during a Google update, while the page settles, or over changes you made on the page yourself, and it pauses after two refreshes that did not bring the page back. Switching it off cancels a planned refresh at once. On a main keyword Google shows too rarely in your market, the ladder says Look after does not act by itself and a fall always comes to you as a choice.',
+      'A refresh rewrites the whole page, keeping every true fact on it, and the card says so before you choose.',
+      'The guide answers "I searched and my page is #1": why your own search differs from what your buyers see, and where Google\'s own figures for your market are shown.',
+      'Before any refresh we keep a copy of the page as it was, and you can download it from the search\'s card.',
+      'Rank protection ships switched off and is switched on per website by our team.',
+    ],
+    features: ['keyword-ladders', 'site-tracking'],
+  },
+  {
+    date: '2026-12-16',
+    version: '4.30',
+    title: 'A drop is a drop only when a second check confirms it',
+    summary:
+      'A single weekly reading no longer shows as a drop: we wait for a second reading. A fall counts once two checks in a row find your page lower.',
+    highlights: [
+      'A single weekly reading no longer shows as a drop: we wait for a second reading. A search that was not found once reads "Not found in this week\'s check (one reading)".',
+      'A fall counts as a drop when two checks on different days both find the page clearly lower than where it held in earlier checks (one lucky or unlucky check is never the measure): the line depends on where the page stood, so a top 3 page is watched more closely than a page on page two.',
+      'When Google\'s own Search Console figures still show the page holding its place, a lower check is not counted as a drop.',
+      'When the whole results page changed between two checks, the fall is not counted as a drop of your page.',
+      'Rankings, recommendations, the keyword ladder card and its timeline, and the "Ranking moved" notification all use this one rule. Gains are shown as before.',
+      'Won ladders are checked every 4 weeks, and a won ladder whose main keyword is out of the top 3 in the last two checks says so.',
+    ],
+    features: ['keyword-ladders', 'site-tracking', 'integrations'],
+  },
+  {
+    date: '2026-12-16',
     version: '4.29',
     title: 'Competitor links, community threads, AI crawler data without logs, a monthly summary, and a step on every alert',
     summary:

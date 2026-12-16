@@ -86,6 +86,35 @@ describe('eventsFor: what one stored callback means', () => {
     expect(e.data.drops).toEqual([{ keyword: 'e invoice format', position: 30, previous: 22, delta: -8, url: null }]);
     expect(types(facts({ stage: 'rank_tracker', status: 'progress', payload: { positions: [{ keyword: 'x', position: 9, previous: 11, delta: 2 }] } }))).not.toContain('rank.changed');
   });
+
+  // RANK PROTECTION C1.3 (2026-12-15): rank.changed fires on CONFIRMED drops. The callback above carries no drop list (an older engine),
+  // so every five-place fall is still a drop there; these carry the lists the engine sends.
+  describe('rank.changed drops: confirmed_drops, else own_drops, else drops', () => {
+    const positions = [
+      { keyword: 'peppol uae', position: 4, previous: 12, delta: 8 },
+      { keyword: 'ms 365 erp', position: 0, previous: 5, delta: -100 },
+      { keyword: 'e invoice format', position: 30, previous: 22, delta: -8 },
+      { keyword: 'erp uae', position: 15, previous: 14, delta: -1 },
+    ];
+    const ev = (extra: Record<string, unknown>) => eventsFor(facts({ stage: 'rank_tracker', status: 'progress', payload: { ladder_id: 'lad_1', head_keyword: 'erp', positions, ...extra } })).find((x) => x.type === 'rank.changed');
+    const kws = (list: unknown) => (list as { keyword: string }[]).map((m) => m.keyword);
+
+    it('confirmed_drops (engine, two readings): a one-reading fall is not sent; a confirmed one is, even under five places this week', () => {
+      const e = ev({ confirmed_drops: [{ keyword: 'erp uae', previous: 14, current: 15 }], own_drops: ['ms 365 erp (5 → not in top 50)'], drops: ['ms 365 erp (5 → not in top 50)', 'e invoice format (22 → 30)'] })!;
+      expect(kws(e.data.drops)).toEqual(['erp uae']);
+      expect(kws(e.data.gains)).toEqual(['peppol uae']);
+    });
+    it('no confirmed list yet: the page\'s own drops (moves larger than the results page\'s churn)', () => {
+      expect(kws(ev({ own_drops: ['e invoice format (22 → 30; your page moved more than the results page)'], drops: ['ms 365 erp (5 → not in top 50)', 'e invoice format (22 → 30)'] })!.data.drops)).toEqual(['e invoice format']);
+    });
+    it('only drops: every five-place fall, as before', () => {
+      expect(kws(ev({ drops: ['ms 365 erp (5 → not in top 50)', 'e invoice format (22 → 30)'] })!.data.drops)).toEqual(['ms 365 erp', 'e invoice format']);
+    });
+    it('no gain and no confirmed drop: no event', () => {
+      const p = { positions: [{ keyword: 'ms 365 erp', position: 0, previous: 5, delta: -100 }], confirmed_drops: [] };
+      expect(types(facts({ stage: 'rank_tracker', status: 'progress', payload: p }))).not.toContain('rank.changed');
+    });
+  });
 });
 
 const env = (type: EventEnvelope['type'], data: Record<string, unknown>): EventEnvelope => ({

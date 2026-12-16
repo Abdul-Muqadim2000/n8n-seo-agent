@@ -548,7 +548,7 @@ the engine (an empty list clears it; the engine body names the emptied lists in 
 title keeps the stored one (the engine's rule: an empty field keeps what is stored), except with `clearEmptyTitles: true` (sent by the
 app's profile form, which shows the stored profile): then an empty title next to a name clears the stored title. API v1 and MCP callers
 that leave the flag out never clear a title by omitting it.
-| GET | /api/orgs/:orgId/runs?siteId=&mode=&status=&cursor=&limit= | | `Page<Run>` |
+| GET | /api/orgs/:orgId/runs?siteId=&mode=&status=&cursor=&limit=&requestId= | | `Page<Run>` (`requestId`: the run with that reference, e.g. the refresh a rank decision started) |
 | GET | /api/orgs/:orgId/runs/:runId | | `{ run: Run, reports: Report[] }` |
 | GET | /api/orgs/:orgId/reports?siteId=&stage=&limit=&before= | | `Report[]` |
 | GET | /api/orgs/:orgId/reports/:reportId | | `ReportDetail` |
@@ -902,6 +902,20 @@ the customer's error sentence (see "Credits"). Signed-JSON body (Slack and Teams
             "report": { "id": "…", "title": "…", "stage": "rank_tracker", "url": "https://app…/o/…/reports/…" } } }
 ```
 
+`rank.changed` fires on **confirmed** moves (rank protection C1.3, 2026-12-15; this changes what every customer's endpoint receives): `gains`
+are every move up of five places or more, as before; `drops` are only the keywords the engine lists in the callback's `confirmed_drops`
+(two readings in a row, on different days, both past the fall line of the reading before them; a reading that could not be read, one
+whose results page held Google redirect links, and a fall while the whole results page changed are not drops). Until the engine sends
+`confirmed_drops`, the callback's `own_drops` (falls larger than the results page's own churn) are used, and only a callback with neither
+list falls back to every fall of five places or more. A confirmed drop is sent even when this week's step is under five places (its
+`delta` is this week's). The app's screens use the same rule on the stored readings (`shared/src/rank-move.ts` `confirmedDropOf`), with
+Search Console's own figure for the search exactly as the engine's tracker passes it (RP fix-app2, 2026-12-16): `GET …/data/rankings` gives
+each own keyword and each ladder rung (and the ladder detail each page) a `google` field `{ position, impressions, prevPosition,
+prevImpressions, periodEnd }` built by `googleFigureOf` from `seo_query_history` (the engine's `RPT.gscOf`: the newest period of that
+search, the row with most impressions; absent when Search Console has no row for it). A usable, fresh figure that holds inside the fall
+line and is not itself moving down makes a fall `google_disagrees`, never a drop, on the Rankings board, the ladder card and timeline, the
+climb and the "dropped" recommendation alike (the drop reasons `few_before` and `google_disagrees` are new; the label says which).
+
 Headers: `X-Alaventra-Event`, `X-Alaventra-Delivery` (stable across retries — de-duplicate on it), `X-Alaventra-Timestamp` (ms) and, for
 signed JSON, `X-Alaventra-Signature: sha256=<hex HMAC-SHA256 of "<timestamp>.<raw body>" with the endpoint's secret>` — the scheme
 report delivery uses. Verify it, and refuse a timestamp older than 5 minutes:
@@ -1170,6 +1184,57 @@ switch); filters, sort and paging run on the server. Shapes: `shared/src/ki-api.
   (`cost_dfs_usd`, `cost_claude_usd`) and no `config_json` on `ki_runs`; `volume_source` in customer words. `ki_keywords` and `ki_gaps`
   return current rows only (the pages' rule, `KI_ROW_CURRENT`: the newest keyword-research run with status ok / partial).
 - **Website delete** removes the website's KI rows (the engine's Site Admin delete, and `clearKiInEngine` table by table).
+
+## Rank protection: decisions, keyword states, Look after, page snapshots (A2, 2026-12-15; `shared/src/rank-decisions.ts`, `shared/src/rank-state.ts`, `server/src/services/rankProtect.ts`, `server/src/routes/rankProtect.ts`, `n8n/seo-agent/docs/rank-protect-2026-12-15/CONTRACTS.md` C7, C9, C10, C11)
+
+Per website, switched by its `seo_rank_protect` `_site` row (`off` / `shadow` / `on`; only platform admins switch it, through Site Admin
+`rank_protect`). The engine's Site Tracker writes `seo_keyword_state`; the app writes only `seo_rank_decisions` (key `<state key>|<episode>`)
+and, through Site Admin, the switch rows. Off and shadow change nothing a client sees: no cards, no suppression, no `fell`, no webhook.
+
+| Method | Path (under `/api/orgs/:orgId/sites/:siteId`) | Who | Answer |
+|---|---|---|---|
+| PATCH | `/rank/mode` `{ mode: 'off'\|'shadow'\|'on', readCap?: 0-100 }` | platform admin (any company) | `{ ok, mode, cancelled? }` read back from the engine (502 `admin_failed` when it did not keep it); any mode but `on` cancels every planned Look-after refresh of the website at once (`cancelled`: how many, absent when none; claim `cancelled`, reason `rank_protect_off`). Audited `site.rank_mode`. 20 / 10 min |
+| PATCH | `/ladders/:ladderId/look-after` `{ on, cap?: 0-4 }` | admin / owner | `{ ladderId, on, cap, since, cancelled? }`; switching it off, or to cap 0, cancels the ladder's planned refresh at once (claim `cancelled`, reason `look_after_off` / `look_after_cap`) and opens the fall's card. 409 `rank_protect_off` (not on), 409 `not_earned` (switching on before the main keyword held a top-10 place: engine `earned` and baseline 10 or better), 404 unknown ladder, 503 `ladders_unread`. Audited `site.rank_look_after` |
+| POST | `/rank/decision` `{ state_key, episode, choice: leave\|refresh\|replan\|stop\|snooze\|remind, until?, acknowledge? }` | member | `{ decision: { key, choice, until, at, requestId, credits } \| null, run?: { id, status, quotedCredits, replayed, snapshotStored, decisionSaved }, replan?: { ladderId, page, keyword } \| null }`. 409 `rank_protect_off`, 503 `states_unread`, 503 `decisions_unread` (the decisions could not be read: nothing is decided on a guess), 404 unknown search or a row that cannot be decided (not earned, not a confirmed fall, D0; a `watch` row only with a page problem D1 / D1b / D2), 409 `episode_changed` (the row's current episode is another), 409 `choice_not_offered` (not in the row's stored `choices_json`; a stored empty list or null means nothing is offered; only a row with no such column at all asks the kit's RST.choices; `fix` is a site task, never a decision here), 409 `already_refreshed` (a refresh of this fall is starting, started or already stored; a refresh whose run FAILED does not count: the choices are open again), 409 `refresh_planned` (Look after planned a refresh of this fall: skip it first), 409 `refresh_waits` (the engine's refresh choice carries `blocked: settle\|update` and `until`), 400 `bad_until` (remind beyond 60 days). `refresh`: credits checked first (402 `credits`, nothing stored), a claim row in `rank_refreshes` taken under a per-fall lock (one live refresh per fall: two people choosing at once get one run and one 409), the run's warnings answered (`acknowledge`, like any run) BEFORE the live page is snapshotted (`page_versions`), then the existing page run (`mode: keyword` with `existingPageUrl`, idempotency key per claim, so a retry after a failed run starts a new run); a refused start removes the snapshot and frees the claim. `snapshotStored` is false when the page could not be read (no copy kept; the screens then claim none). `decisionSaved` false: the run started but the decision row was not written yet; the claim repairs it on the next read. `snooze` = 14 days; `remind` = `until` (a bare `yyyy-mm-dd` is 09:00 UTC that day; a time is kept), else the end of the running update (the engine's remind choice `until` first), else 14 days. `snooze` / `remind` are no answer for the hold: the ladder keeps waiting until another choice. `replan` stores NOTHING: it answers the ladder to plan again (null for no ladder or a ladder that cannot be planned again, won or archived: start a new ladder for the search); the decision is stored by the re-plan route once its run started (below). Other choices set aside a planned Look-after refresh of the fall (reason `client_decided`). Audited `site.rank_decision` |
+| POST | `/ladders/:ladderId/replan` `{ rankDecision?: { state_key, episode }, acknowledge? }` | admin / owner | The ladder re-plan (unchanged; 409 `ladder_won` / `ladder_archived`). With `rankDecision` the decision `replan` of that fall is stored (`request_id` = the re-plan run's) once the run was accepted, also when an open re-plan run is answered again; a stale episode stores nothing |
+| POST | `/rank/planned/:id/skip` | member | Skips a refresh Look after planned before it starts: `{ ok: true }`; the fall's card can open again. 404 unknown, 409 `not_planned` (already started or no longer planned). Audited `site.rank_look_after_skip` |
+| GET | `/rank/page-versions?url=` | member | `{ versions: [{ id, url, fetchedAt, title, stored, requestId }] }`: the website's stored page copies taken before each refresh, newest first (at most 100), optionally of one page |
+| GET | `/rank/page-versions/:id` | member | The stored HTML of that copy as a download (`text/html`, `content-disposition: attachment; filename="<domain>-<path>-<date>.html"`, `nosniff`, `content-security-policy: sandbox; default-src 'none'`); 404 `no_copy` when the page could not be read then |
+| GET | `/data/rank-states` | viewer (on); platform admin (shadow) | `{ mode, killed, unread, states: RankStateView[], refreshCredits, lookAfter: [{ ladderId, on, cap, since, paused, now, planned: { id, dueAt, keyword, url } \| null, last: { status: skipped\|dropped\|not_started\|cancelled, reason, at } \| null }] }`. A non-admin reads shadow as `{ mode: 'off', states: [] }` and `killed` as false. `RankStateView` (camelCase): key, keyword, ladderId, rung, state, stateSince, holdReason, episode, earned, baseline, sitePosition, targetUrl / holderUrl / siteUrl, google { position, impressions, days, prevPosition, prevImpressions }, diagnosis, diagnosisSure, cause { publishedAt, updateStart, updateEnd, firstBadAt, updateRolling, updateEnded } (the last two the engine's own word on a D5 update, `reason_args.rolling` / `ended`, null on older rows), baselineSrc (`tracker` / `gsc` / ''), choices, suggested, refreshWait, lookAfterWhy, incident, tier, outcome, events, basis, howWeKnow, decision { choice, until, by: client\|look_after, at, requestId, credits } \| null, needsDecision (a card the job opened, unanswered, no planned refresh), waitUntil (snooze / remind running), refreshFailed { at, requestId } \| null, planned { id, dueAt } \| null, snapshot { id, at } \| null (the stored copy of the fall's refresh), googleThin (fix-app3, REVIEW_SEO M8: Google shows the search too rarely in its market for Look after to act on it by itself: the engine's `google_thin`, else `basis_json.g_thin`, else under 4 impressions or 3 days; the ladder's Look-after panel and the card then say Look after does not act). On a slipping / lost row `howWeKnow` says the fall is confirmed by our checks when Google's figure is thin, never that it is not confirmed. For a reader who is not a platform admin: `tier` null, `basis` {}, `incident` only its date, `events` only at / kind / from / to / why / choice / outcome and `by` as client / look_after |
+
+Elsewhere: the ladder detail (`GET .../data/ladders/:ladderId`) carries `rank_states` (on only, the same views and the same card gate); a
+ladder whose main keyword is in a confirmed fall (slipping / lost) shows status `fell` before `won` (display only; its pages wait while the
+fall is unanswered, also while a snooze / remind runs, and its status then says until when; a `fell` ladder can be re-planned; a won ladder
+does not list rung writes or next steps while its head fell). One card gate for every screen (Needs you, Rankings, the ladder page): only cards
+the job opened (`rank_fall_notices`), at most 3 opened in a rolling 6-day window per website (so the weekly job always has room), most
+impressions lost first, one per search per episode, one per site-wide incident, none while the kill switch is on or the decisions cannot be
+read, plus "Look after is paused" for a ladder that paused itself. A Needs-you card of a ladder with Look after on says what Look after may do
+instead of "nothing is rewritten". Cards open in the job after the weekly site report callback (`site_tracker`), which first runs Look after,
+then opens the cards and sends the webhook `rank.decision_needed` once per card. The weekly delivery adds a "Needs your decision" block.
+Look after (C7.2 / C7.3): within the kit's RST.lookAfterMay (D7 sure, Google not thin, large lasting fall, `look_after_cap` a month (default
+1), 2 a page in 6 months, pause after 2 refreshes that did not bring the page back) and the app's own checks (kill switch, decisions readable,
+the engine's refresh `blocked: settle\|update` and its Look-after flag, no incident or other hold, our own publish of the page in the last 60
+days = settle, a change by someone else seen by Page Watch since our last publish = `client_edit`, content log or Page Watch unreadable =
+`unread`), it PLANS a refresh: a `rank_refreshes` row `planned` due 48 hours later, shown on the ladder, on Rankings and in the Pipeline's Coming up (with its start time in the website's time zone, read from
+`/data/rank-states` `lookAfter[].planned`; rank protection on only) with "Skip it". A job
+every 15 minutes starts each due plan if the verdict still says act (then autopilot billing, decision `by: look_after`), else marks it
+`dropped` with the reason, or `not_started` with why the start failed (`credits`, `confirm_needed`, ...); nothing is ever started without the
+48-hour notice. Switching Look after off (or to 0 a month), its pause, or rank protection off marks a planned claim `cancelled` at once
+(fix-app3, REVIEW_VERIFY L-3), so it leaves every screen. The decision lock (an advisory transaction lock) runs its claim check and claim
+update on its own connection (L-6). The Pipeline payload carries `rankProtectOn` (the switch it already read); Coming up reads
+`/data/rank-states` only when it is true (L-4). A refresh run that fails marks its claim `failed`, removes its decision row and opens the choices again ("The refresh did not
+finish"). Table `rank_refreshes` (migration 0031: one live claim per website, search and episode by a partial unique index; deleted with the
+website). Recommendations hold `rank:drop`, `search:drop`, `search:striking` and the rank tracker's next steps (`rank:next:<ladder>`) for a held
+search, page or undecided fallen ladder. Kill switch `seo_cache rp:kill` (unreadable = killed): no new card, no Look after. Snapshots
+(`page_versions`: title, h1, meta description, main text, html up to 1 MB, the state row's Google figures) are deleted with the company or
+website and after 12 months (daily job).
+Update holds (fix-app4): each view carries `update` (Google's announcements read when the view is built: `{ title, start, end, status:
+rolling|ended|announced, untilActions, untilVerdicts }`, null when no update holds, absent when it could not be read); a hold or a refresh that
+waits for an update says "rolling out" only while it runs, and after its end date that rankings are settling, with the day we look again
+(`rankUpdateHoldWords` / `rankUpdateWaitWords`; the 409 `refresh_waits` says the same). `cause.depth` is D7's reading depth (20 = `sure`, 10 =
+`likely`, the card says which). The Site Tracker callback's `rank_protect: { changed, open_decisions, incident }` (on only) counts changes a
+client can see; the app does not read it (its cards, notices, webhook and delivery read the keyword states themselves, on only), so a shadow
+week, which changes nothing visible, changes nothing here either.
 
 ## Page review: questions, business details, the editor, the final version, approval (H3, 2026-10-28; `shared/src/page-review.ts`, `server/src/services/pageReview.ts`)
 For a written page (a `content` report that carries the page; anything else is 404, as is another company's report). Every write answers the

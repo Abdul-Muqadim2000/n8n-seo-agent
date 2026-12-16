@@ -719,6 +719,11 @@ const GONE = (() => {
   return { isGone, keyOf, pathOf, plan, finding, action, files, drop, totals, latest, TITLE, TITLE_UNSEEN, FIX };
 })();
 const r1 = (v) => Math.round((Number(v) || 0) * 10) / 10;
+// rank protection (2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C9.5, package E3): for a site whose rank protection is `on` (RP State's
+// `visible`), the searches it holds this week (watch / slipping / lost / recovering / parked) and one line in the prompt: never advise rewriting their
+// pages (the client decides on the rank protection card). Off, shadow, killed with nothing held: no fact and no line, so the prompt is as before.
+const rpOf = (() => { let rows = []; try { rows = $('RP State').all().map(x => x.json).filter(r => r && r.rp && r.visible && Array.isArray(r.held) && r.held.length); } catch (e) { rows = []; }
+  return (sid) => rows.find(r => String(r.site_id) === String(sid)) || null; })();
 return $('Site Metrics').all().map(i => { const m0 = i.json;
   // RV-1 (2026-10-21): the pages that no longer answer never reach the brief as pages to work on (the brief made "make this 404 page the
   // single page for the search" its priority 1); they reach it once, as the redirects to make
@@ -767,4 +772,8 @@ return $('Site Metrics').all().map(i => { const m0 = i.json;
     traffic_significance: m.significance ? Object.entries(m.significance).filter(([, v]) => v).map(([k, v]) => ({ metric: k, current: v.cur, previous: v.prev, change_pct: v.pct, confidence_range_pct: v.ci, statistically_real: !!v.real, only_watch: !!v.watch })) : [],
     google_updates_in_period: ST.updatesIn(m.period.current).map(u => u.name + ' (' + u.start + ' to ' + u.end + ')'),
     alerts: m.alerts.map(a => a.level + ': ' + a.text), computed_actions: m.actions.map(a => ({ priority: a.priority, type: a.type || "", action: a.action, why: a.why })) };
-  return { json: { site_id: m.site_id, domain: m.domain, facts: JSON.stringify(facts) } }; });
+  const rp = rpOf(m.site_id);
+  if (!rp) return { json: { site_id: m.site_id, domain: m.domain, facts: JSON.stringify(facts) } };
+  facts.rank_protected_searches = rp.held.slice(0, 20).map(h => ({ search: h.keyword, state: h.state, page: h.page, since: String(h.since || '').slice(0, 10) }));
+  return { json: { site_id: m.site_id, domain: m.domain, facts: JSON.stringify(facts),
+    rp_rule: '\n- rank_protected_searches lists searches whose fall the owner is deciding on: never advise rewriting, replacing, merging or redirecting those pages, and do not name them as actions; you may mention them once under "watch".' } }; });

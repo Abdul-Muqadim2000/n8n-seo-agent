@@ -177,6 +177,7 @@ export default function PipelinePage() {
           <ComingUp
             cycle={d.cycle}
             queue={d.queue}
+            rankProtectOn={d.rankProtectOn}
             onWrite={(it) =>
               setWriting({
                 keyword: it.keyword,

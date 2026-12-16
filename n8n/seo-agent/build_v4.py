@@ -10817,14 +10817,16 @@ def _b116_checks():
                    ("share_of_voice_weight: voiceW.weight", 'B6-14: the summary does not say which weight was used')):
         assert _a in _r, _m
     _ld = _nodes.get('Load Query History (Tracker)')
-    assert _ld and _ld['parameters'].get('dataTableId', {}).get('value') == QUERY_TABLE and _ld['parameters'].get('limit') == 5000 \
-        and _ld['parameters'].get('orderByColumn') == 'period_end', 'B6-14: the Rank Tracker does not load seo_query_history, newest first and bounded'
+    # RP fix-kit2 M-1 (2026-12-16): bounded PER WEBSITE (the app's own read: its domain, 4000 rows, newest period first), once per Query Scope item
+    assert _ld and _ld['parameters'].get('dataTableId', {}).get('value') == QUERY_TABLE and _ld['parameters'].get('limit') == 4000 \
+        and _ld['parameters'].get('orderByColumn') == 'period_end' and not _ld.get('executeOnce') \
+        and [c.get('keyName') for c in ((_ld['parameters'].get('filters') or {}).get('conditions') or [])] == ['domain'], 'B6-14: the Rank Tracker does not load seo_query_history per website, newest first and bounded'
     _down = {}
     for _s, _o in (_wf.get('connections') or {}).items():
         for _l in (_o.get('main') or []):
             for _t in (_l or []):
                 _down.setdefault(_s, []).append(_t['node'])
-    for _a, _b in (('Load Sites (Tracker)', 'Ensure Query Table (Tracker)'), ('Ensure Query Table (Tracker)', 'Load Query History (Tracker)'),
+    for _a, _b in (('Load Sites (Tracker)', 'Ensure Query Table (Tracker)'), ('Ensure Query Table (Tracker)', 'Query Scope (Tracker)'), ('Query Scope (Tracker)', 'Load Query History (Tracker)'),
                    ('Load Query History (Tracker)', 'Ensure Monitors Table (Tracker)')):
         assert _b in (_down.get(_a) or []), 'B6-14: %s does not feed %s in the Rank Tracker' % (_a, _b)
     assert _nodes['Ensure Monitors Table (Tracker)'].get('executeOnce') is True, 'B6-14: the node after 5,000 query rows would run once per row'
@@ -14295,6 +14297,15 @@ import site_pages_app
 site_pages_app.write_app_files(_rd0('code/_site_pages.js'))
 log('One search, one page (CR23, section 202): the engine decides which page a page run writes (SP.pageAction in Own Coverage (Run): the named page, the ladder\'s live address, our own live page of the same search, else a new page; a copy is never written onto) whatever the caller sent; our own published pages are pages of the site in every page-path node (SP.siteModel, site_pages_lint.py); the content log and the ladder row record the decision; LRU.sameSearch is market-aware; a page a ladder row or our publish holds is never rewritten for another search (SP.mayRefresh); the app copy is generated (site-pages.generated.js)')
 
+# --- RANK PROTECTION E1 (2026-12-15, docs/rank-protect-2026-12-15/CONTRACTS.md C5): the rank state kit v5/code/_rank_state.js (RST) is ----
+#     written for the app here (app/shared/src/rank-state.generated.js + .d.ts, rank_state_app.py); no workflow inlines it yet (E2 wires the
+#     Rank Tracker), so the main workflow must not carry it.
+import rank_state_app
+rank_state_app.write_app_files(_rd0('code/_rank_state.js'))
+assert not any('const RST = (' in (n.get('parameters', {}).get('jsCode') or '') for n in nodes.values()), 'RP E1: the main workflow carries the rank state kit (E1 changes no workflow)'
+log('Rank protection E1: the rank state kit (RST, _rank_state.js) is generated for the app (rank-state.generated.js); no workflow changed')
+# --- end RANK PROTECTION E1 ---
+
 # =============================================================================
 # 203. ONE SEARCH, ONE PAGE ON THE PUBLISH PATH (CR23, client report 2026-11-23, techand.ai "the CRM ladder is stuck"; package E2; private:
 #      ~/seo-agent-secrets/client-reports-2026-11-23/PLAN.md D4 / D5 / D6 / D9 / D12, INV_3_engine.md C). Production exec 15695: the ladder's main
@@ -14914,6 +14925,9 @@ json.dump(dict(_ll150.harness_table(), seen=[list(x) for x in _seen150], self_te
 # cadence.ts / data.ts mirror the rule by hand; app/server/test/serpGoto.test.ts pins them).
 _STATUS_ONLY181 = {   # node -> why it may read a SERP answer without SU
     'Ladder Cluster Retry': 'reads only the status of each answer to decide what to send again',
+    # rank protection E2 (2026-12-15): the queue's bookkeeping reads a task id and a status code, never a result; RP Read Parse reads the results with SU
+    'RP Read Collect': 'reads only the task id and status code of each task_post answer',
+    **{'RP Check (%d)' % _n: 'reads only the status code of each task_get answer (ready / still queued / failed)' for _n in range(1, 21)},   # RP E2 follow-up (2026-12-16): twenty rounds
 }
 _STORED_OK181 = {   # node -> why it may read a stored snapshot without SU
     'Unread Alert Row (Tracker)': 'reads only the `mo` count Parse Positions wrote in this same run, never an address',
