@@ -1995,7 +1995,7 @@ const toSnapshot = (r: BacklinkSnapshotRow, cs: CreditSettings): BacklinkSnapsho
 /** BL-C (2026-12-10): one link alert of the weekly check of the won and best links (engine Parse Backlinks `link_alerts`). */
 const toLinkAlert = (a: P): BacklinkLinkAlert => ({ domain: s(a.domain), url: s(a.url), change: s(a.change), level: s(a.level) || 'medium', won: b(a.won), text: s(a.text) });
 
-const toRef = (r: BacklinkRow): BacklinkRef => ({
+export const toRef = (r: BacklinkRow): BacklinkRef => ({
   refDomain: s(r.ref_domain),
   kind: s(r.kind) || 'web',
   fromUrl: s(r.from_url),

@@ -16,6 +16,7 @@ import { PageHeader } from '@/components/ui/misc';
 import { FileChips } from '@/components/reports/files';
 import { StageGlyph, stageLabel } from '@/components/reports/meta';
 import { ReportSummaryLine } from '@/components/reports/ReportSummaryLine';
+import { MonthlySummaryCard } from '@/components/reports/MonthlySummaryCard';
 
 const LIMITS = [50, 100, 200];
 
@@ -67,6 +68,8 @@ export default function ReportsPage() {
   return (
     <div>
       <PageHeader icon={<FileText />} title="Reports" description="Everything the SEO engine delivered: results of your runs and the scheduled weekly and monthly reports (rank tracking, site reports, AI visibility, backlinks, audits)." />
+      {/* R1 (launch gaps 2026-12-16): the monthly client summary of each website (what we did, what it won), above the list */}
+      <MonthlySummaryCard siteId={siteId || undefined} />
       <div className="mb-5 flex flex-wrap items-end gap-3 rounded-xl border border-line bg-surface p-4 shadow-card">
         <span className="hidden size-9 shrink-0 items-center justify-center self-end rounded-lg bg-accent-soft text-accent-text sm:inline-flex" aria-hidden>
           <Filter className="size-4" />
