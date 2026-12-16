@@ -44,7 +44,7 @@ export const changelog: ChangelogEntry[] = [
       'A fall is called only when two of our checks on different days agree, or when Google\'s own figures show it; a search Google shows too rarely to confirm is said to be so.',
       'When a search that ranked falls, you get one card in Needs you with your choices: leave it, refresh the page (priced in credits before you confirm, with a copy of the page kept first), plan it again, stop working on it, or be reminded in 2 weeks or on a date. A ladder whose main keyword fell writes nothing until you choose.',
       'When the page has a problem Google can see, or another page of yours shows for the search, the card says so and offers the fix first instead of a rewrite.',
-      'Look after this ladder, off until an owner or admin switches it on: when the main keyword falls and other pages moved above yours, we may plan a refresh of its page, at most as often a month as you set. A planned refresh shows 2 days before it starts and can be skipped; it is never planned during a Google update, while the page settles, or over changes you made on the page yourself, and it pauses after two refreshes that did not bring the page back.',
+      'Look after this ladder, off until an owner or admin switches it on: when the main keyword falls and other pages moved above yours, we may plan a refresh of its page, at most as often a month as you set. A planned refresh shows 2 days before it starts, on the ladder, on Rankings and in Coming up on the Pipeline, and can be skipped; it is never planned during a Google update, while the page settles, or over changes you made on the page yourself, and it pauses after two refreshes that did not bring the page back.',
       'Before any refresh we keep a copy of the page as it was, and you can download it from the search\'s card.',
       'Rank protection ships switched off and is switched on per website by our team.',
     ],
@@ -58,7 +58,8 @@ export const changelog: ChangelogEntry[] = [
       'A single weekly reading no longer shows as a drop: we wait for a second reading. A fall counts once two checks in a row find your page lower.',
     highlights: [
       'A single weekly reading no longer shows as a drop: we wait for a second reading. A search that was not found once reads "Not found in this week\'s check (one reading)".',
-      'A fall counts as a drop when two checks on different days both find the page clearly lower than before: the line depends on where the page stood, so a top 3 page is watched more closely than a page on page two.',
+      'A fall counts as a drop when two checks on different days both find the page clearly lower than where it held in earlier checks (one lucky or unlucky check is never the measure): the line depends on where the page stood, so a top 3 page is watched more closely than a page on page two.',
+      'When Google\'s own Search Console figures still show the page holding its place, a lower check is not counted as a drop.',
       'When the whole results page changed between two checks, the fall is not counted as a drop of your page.',
       'Rankings, recommendations, the keyword ladder card and its timeline, and the "Ranking moved" notification all use this one rule. Gains are shown as before.',
       'Won ladders are checked every 4 weeks, and a won ladder whose main keyword is out of the top 3 in the last two checks says so.',

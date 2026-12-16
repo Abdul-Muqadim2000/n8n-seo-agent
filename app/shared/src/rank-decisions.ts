@@ -593,8 +593,10 @@ export interface RankStateView {
   google: { position: number | null; impressions: number | null; days: number | null; prevPosition: number | null; prevImpressions: number | null };
   diagnosis: string;
   diagnosisSure: string;
-  /** the dates behind the diagnosis (diagnosis_json.reason_args): our own publish (D3o), the Google update's start and end (D5), the first bad day */
-  cause: { publishedAt: string; updateStart: string; updateEnd: string; firstBadAt: string };
+  /** the dates behind the diagnosis (diagnosis_json.reason_args): our own publish (D3o), the Google update's start and end (D5), the first bad day;
+   *  RP fix-app2 (REVIEW_SEO M7): the engine's own word on the update on the day it judged (rolling: no end yet; ended: its end is past), null
+   *  when the engine did not say (rows from before the fix) */
+  cause: { publishedAt: string; updateStart: string; updateEnd: string; firstBadAt: string; updateRolling?: boolean | null; updateEnded?: boolean | null };
   /** the choices the client may make now (the engine's, or the fixed set) and the one suggested (only when the diagnosis is sure) */
   choices: RankChoice[];
   suggested: RankChoice | null;
@@ -665,7 +667,8 @@ const causeOf = (row: Row): RankStateView['cause'] => {
   const ra = (parseJson<Row>(row.diagnosis_json, {}) as Row | null)?.reason_args;
   const a = ra && typeof ra === 'object' ? (ra as Row) : {};
   const day = (v: unknown) => (Number.isFinite(ms(v)) ? S(v) : '');
-  return { publishedAt: day(a.published_at), updateStart: day(a.start), updateEnd: day(a.end), firstBadAt: day(a.first_bad_at) };
+  const flag = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : v === 'true' ? true : v === 'false' ? false : null);
+  return { publishedAt: day(a.published_at), updateStart: day(a.start), updateEnd: day(a.end), firstBadAt: day(a.first_bad_at), updateRolling: flag(a.rolling), updateEnded: flag(a.ended) };
 };
 
 export function rankStateView(row: Row, decisions: readonly Row[], now = Date.now(), ctx: RankViewContext = {}): RankStateView {

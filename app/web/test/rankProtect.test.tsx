@@ -11,8 +11,13 @@ import { ApiRequestError, CONFIRM_CANCELLED_TEXT } from '@/lib/api';
 import { makeCan, OrgContext, SiteContext } from '@/lib/context';
 import { qk } from '@/lib/queries';
 import {
+  baselineSourceText,
   cardPromiseText,
   fallTitleOf,
+  holdReasonText,
+  howWeKnowLines,
+  plannedRefreshesOf,
+  plannedStartText,
   lookAfterLastText,
   lookAfterWhyText,
   plannedRefreshText,
@@ -32,6 +37,7 @@ import {
   type RankStatesResponse,
 } from '@/lib/rank-protect';
 import { ThemeProvider } from '@/lib/theme';
+import { LookAfterPlanned } from '@/pages/site/_components/pipeline/coming-up';
 import { groupRankViews, LadderRankProtection, LookAfterControl, RankDecisionCard, RankingsProtection, RankingsProtectionList, RankSearchRow, RankStateOfKeyword, WhatWeDid } from '@/pages/site/_components/rank-protect';
 import { text } from './renderReport';
 
@@ -356,5 +362,81 @@ describe('fix round (REVIEW_APP / REVIEW_SEO 2026-12-15)', { timeout: 60_000 }, 
       expect(t).not.toBe('x');
       expect(t).not.toMatch(BANNED);
     }
+  });
+});
+
+describe('fix-app2: the engine\'s newer reasons and words (REVIEW_SEO H5 / M1 / M7, contract C7.3)', { timeout: 60_000 }, () => {
+  const fmt = (s: string) => s.slice(0, 10);
+  const NOW = Date.parse('2026-12-16T00:00:00Z');
+  it('the three newer hold reasons read as plain sentences and never call it a fall', () => {
+    for (const r of ['organic_held', 'ai_answer', 'drifting']) {
+      const t = holdReasonText(r);
+      expect(t).not.toBe('');
+      expect(t).not.toMatch(BANNED);
+      expect(t).toContain('We keep watching.');
+    }
+    expect(holdReasonText('organic_held')).toContain('our checks still find your page where it ranked');
+    expect(holdReasonText('ai_answer')).toContain('AI Overview');
+    expect(holdReasonText('drifting')).toContain('not far enough to call a fall');
+    // shown in "How we know" of a search that is watched for that reason
+    const t = wrap(<ul><RankSearchRow view={view({ state: 'watch', needsDecision: false, holdReason: 'ai_answer', choices: [], suggested: null })} refreshCredits={42} /></ul>);
+    expect(t).toContain('Google also shows an AI Overview for this search now');
+  });
+  it('D5 follows the engine\'s own word: never "rolling out" once the update ended, also without an end date', () => {
+    const d5 = (cause: Partial<RankStateView['cause']>) => rankSeenText(view({ diagnosis: 'D5', cause: { publishedAt: '', updateStart: '2026-12-01', updateEnd: '', firstBadAt: '', ...cause } }), fmt, NOW);
+    expect(d5({ updateRolling: true, updateEnded: false })).toContain('is rolling out since 2026-12-01');
+    expect(d5({ updateEnd: '2026-12-12', updateRolling: false, updateEnded: true })).toBe('A Google update ran from 2026-12-01 to 2026-12-12, around the time of the fall. Rankings move for many websites during an update.');
+    expect(d5({ updateRolling: false, updateEnded: true })).toBe('A Google update ran from 2026-12-01 and has ended, around the time of the fall. Rankings move for many websites during an update.');
+    // the engine judged it ended although the stored end date is later than our clock: ended wins
+    expect(d5({ updateEnd: '2026-12-20', updateEnded: true })).not.toContain('rolling out');
+    // an end date still to come: it runs to that date, never "is rolling out"
+    expect(d5({ updateEnd: '2026-12-20', updateRolling: false, updateEnded: false })).toBe('A Google update runs from 2026-12-01 to 2026-12-20, around the time of the fall. Rankings move for many websites during an update.');
+    // rows from before the fix (no word from the engine) keep the date rule
+    expect(d5({})).toContain('is rolling out since 2026-12-01');
+    for (const c of [{ updateRolling: true }, { updateEnded: true }, { updateEnd: '2026-12-20' }]) expect(d5(c)).not.toMatch(BANNED);
+  });
+  it('"How we know" says where the place it held comes from', () => {
+    const line = (baselineSrc: string) => howWeKnowLines(view({ baselineSrc }), fmt).find((l) => l.label === 'Where it ranked before')?.value;
+    expect(line('gsc')).toBe("about #4, from Google's own figures");
+    expect(line('tracker')).toBe('about #4, from our checks');
+    expect(line('seeded')).toBe("about #4, from our earlier checks, which Google's own figures agree with");
+    expect(line('')).toBe('about #4');
+    expect(baselineSourceText('readings')).toBe('our checks');
+    const t = wrap(<ul><RankSearchRow view={view({ needsDecision: false, baselineSrc: 'gsc', choices: [], suggested: null })} refreshCredits={42} /></ul>);
+    expect(t).toContain("from Google's own figures");
+  });
+});
+
+describe('fix-app2: a refresh Look after planned shows in the Pipeline\'s Coming up (C7.3, review M8)', { timeout: 60_000 }, () => {
+  const entry = (ladderId: string, dueAt: string, keyword: string) => ({ ladderId, on: true, cap: 1, since: '', paused: false, now: 'act', planned: { id: `p-${ladderId}`, dueAt, keyword, url: `https://novaand-demo.com/${keyword.replace(/ /g, '-')}` }, last: null });
+  const data = on([view({ needsDecision: false })], { lookAfter: [entry('lad_b', '2026-12-19T10:00:00Z', 'crm uae'), entry('lad_a', '2026-12-18T10:00:00Z', 'ms 365 erp'), { ladderId: 'lad_c', on: true, cap: 1, since: '', paused: false, planned: null, last: null }] });
+  it('the planned refreshes, soonest first, only while rank protection is on', () => {
+    expect(plannedRefreshesOf(data).map((p) => [p.keyword, p.dueAt])).toEqual([['ms 365 erp', '2026-12-18T10:00:00Z'], ['crm uae', '2026-12-19T10:00:00Z']]);
+    expect(plannedRefreshesOf({ ...data, mode: 'shadow' })).toEqual([]);
+    expect(plannedRefreshesOf({ ...data, mode: 'off' })).toEqual([]);
+    expect(plannedRefreshesOf(null)).toEqual([]);
+  });
+  it('its start time, or "shortly" once due', () => {
+    const now = Date.parse('2026-12-17T00:00:00Z');
+    expect(plannedStartText({ dueAt: '2026-12-18T10:00:00Z' }, (iso) => `on ${iso.slice(0, 10)}`, now)).toBe('Starts on 2026-12-18 unless you skip it. We keep a copy of the page first.');
+    expect(plannedStartText({ dueAt: '2026-12-16T10:00:00Z' }, (iso) => iso, now)).toBe('Starts shortly. We keep a copy of the page first.');
+  });
+  it('Coming up lists them with the page, the start time, a link to the ladder and Skip it (member only)', () => {
+    const t = wrap(<LookAfterPlanned />, { role: 'member', rank: data });
+    expect(t).toContain('Refreshes Look after planned');
+    expect(t).toContain('Refresh /ms-365-erp for "ms 365 erp"');
+    expect(t).toContain('Refresh /crm-uae for "crm uae"');
+    expect(t).toMatch(/Starts on .*unless you skip it/);
+    expect(t).toContain('Open the ladder');
+    expect(t).toContain('Skip it');
+    expect(t).not.toMatch(BANNED);
+    expect(t.indexOf('ms 365 erp')).toBeLessThan(t.indexOf('crm uae'));
+    expect(html(<LookAfterPlanned />, { role: 'member', rank: data })).toContain('/pipeline/ladders/lad_a#rank-protection');
+    expect(wrap(<LookAfterPlanned />, { role: 'viewer', rank: data })).not.toContain('Skip it');
+  });
+  it('nothing when none is planned, or rank protection is off or a trial', () => {
+    expect(wrap(<LookAfterPlanned />, { rank: on([view()]) })).toBe('');
+    expect(wrap(<LookAfterPlanned />, { rank: { ...data, mode: 'off' } })).toBe('');
+    expect(wrap(<LookAfterPlanned />, { rank: { ...data, mode: 'shadow' } })).toBe('');
   });
 });

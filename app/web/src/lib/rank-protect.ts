@@ -128,9 +128,13 @@ export function rankSeenText(v: Pick<RankStateView, 'diagnosis' | 'holderUrl'> &
         ? `We published a new version of this page on ${fmt(c.publishedAt)}, a few weeks before the fall started${ok(c.firstBadAt) ? ` on ${fmt(c.firstBadAt)}` : ''}.`
         : 'We published a new version of this page a few weeks before the fall started.';
     case 'D5': {
-      // never "is rolling out" once it has ended (SEO review M10): the update's own dates
-      const ended = ok(c.updateEnd) && Date.parse(c.updateEnd) <= now;
-      if (ended) return `A Google update ran${ok(c.updateStart) ? ` from ${fmt(c.updateStart)}` : ''} to ${fmt(c.updateEnd)}, around the time of the fall. Rankings move for many websites during an update.`;
+      // never "is rolling out" once it has ended (SEO review M7 / M10): the engine's own word on the update (reason_args rolling / ended), and
+      // its end date, whichever says it is over; "rolling out" only while it has no end date
+      const from = ok(c.updateStart) ? ` from ${fmt(c.updateStart)}` : '';
+      const hasEnd = ok(c.updateEnd);
+      const ended = c.updateEnded === true || (hasEnd && Date.parse(c.updateEnd) <= now);
+      if (ended) return `A Google update ran${from}${hasEnd ? ` to ${fmt(c.updateEnd)}` : ' and has ended'}, around the time of the fall. Rankings move for many websites during an update.`;
+      if (hasEnd || c.updateRolling === false) return `A Google update runs${from}${hasEnd ? ` to ${fmt(c.updateEnd)}` : ''}, around the time of the fall. Rankings move for many websites during an update.`;
       return `A Google update is rolling out${ok(c.updateStart) ? ` since ${fmt(c.updateStart)}` : ''}. Rankings move for many websites while it runs, so we wait for it to end.`;
     }
     case 'D7':
@@ -336,6 +340,31 @@ export function plannedRefreshText(p: { dueAt: string; url?: string }, fmt: (iso
   return `Look after plans to refresh ${p.url ? pathOf(p.url) : 'this page'}${when}. We keep a copy of the page first. You can skip it until then.`;
 }
 
+/** One refresh Look after planned and has not started, as the Pipeline's Coming up lists it (C7.3, review M8). */
+export interface PlannedRefreshItem {
+  id: string;
+  dueAt: string;
+  keyword: string;
+  url: string;
+  ladderId: string;
+}
+
+/** The refreshes Look after planned, soonest first; none unless rank protection is on for the website (off and the trial show nothing). */
+export function plannedRefreshesOf(d: Pick<RankStatesResponse, 'mode' | 'lookAfter'> | null | undefined): PlannedRefreshItem[] {
+  if (!d || d.mode !== 'on') return [];
+  return (d.lookAfter ?? [])
+    .filter((e) => e.planned && e.planned.id)
+    .map((e) => ({ id: e.planned!.id, dueAt: e.planned!.dueAt, keyword: e.planned!.keyword, url: e.planned!.url, ladderId: e.ladderId }))
+    .sort((a, b) => a.dueAt.localeCompare(b.dueAt) || a.keyword.localeCompare(b.keyword));
+}
+
+/** "Starts Mon 21 Dec, 10:00 unless you skip it." (`fmt` formats the moment in the website's time zone); "Starts shortly" once it is due. */
+export function plannedStartText(p: Pick<PlannedRefreshItem, 'dueAt'>, fmt: (iso: string) => string, now = Date.now()): string {
+  const t = Date.parse(p.dueAt);
+  if (!Number.isFinite(t)) return 'Starts soon unless you skip it. We keep a copy of the page first.';
+  return t <= now ? 'Starts shortly. We keep a copy of the page first.' : `Starts ${fmt(p.dueAt)} unless you skip it. We keep a copy of the page first.`;
+}
+
 export type LookAfterOffer =
   /** the switch is shown (on, or offered because the main keyword earned its place) */
   | { kind: 'switch'; on: boolean; cap: number; paused: boolean }
@@ -432,6 +461,28 @@ export function holdReasonText(reason: string): string {
       return 'A refresh waits until the page has settled.';
     case 'leave_reminder':
       return 'You chose to leave it 8 weeks ago and it is still down.';
+    // RP fix-app2 (REVIEW_SEO H5 / M1): the engine's three newer reasons
+    case 'organic_held':
+      return 'Google\'s own figures for this search went down, but our checks still find your page where it ranked. Its place in the results held, so this is not a fall. We keep watching.';
+    case 'ai_answer':
+      return 'Google\'s own figures for this search went down, but our checks still find your page where it ranked. Google also shows an AI Overview for this search now, which can change how often people see the results below it. Its place held, so this is not a fall. We keep watching.';
+    case 'drifting':
+      return 'It moved a few places lower than where it held, not far enough to call a fall. We keep watching.';
+    default:
+      return '';
+  }
+}
+
+/** Where "Where it ranked before" comes from, in words: the engine's baseline source ('' when it did not say). */
+export function baselineSourceText(src: string): string {
+  switch (String(src || '').toLowerCase()) {
+    case 'gsc':
+      return 'Google\'s own figures';
+    case 'tracker':
+    case 'readings':
+      return 'our checks';
+    case 'seeded':
+      return 'our earlier checks, which Google\'s own figures agree with';
     default:
       return '';
   }
@@ -443,7 +494,7 @@ export interface HowWeKnowLine {
 }
 
 /** The figures behind the chip: Google's own (position, impressions, days, the 2 weeks before), where it ranked before, our latest check. */
-export function howWeKnowLines(v: Pick<RankStateView, 'google' | 'baseline' | 'sitePosition' | 'stateSince'>, fmt: (iso: string) => string = (s) => s.slice(0, 10)): HowWeKnowLine[] {
+export function howWeKnowLines(v: Pick<RankStateView, 'google' | 'baseline' | 'sitePosition' | 'stateSince'> & Partial<Pick<RankStateView, 'baselineSrc'>>, fmt: (iso: string) => string = (s) => s.slice(0, 10)): HowWeKnowLine[] {
   const out: HowWeKnowLine[] = [];
   const g = v.google ?? { position: null, impressions: null, days: null, prevPosition: null, prevImpressions: null };
   const n = (x: number | null | undefined) => (x != null ? Math.round(x).toLocaleString('en-US') : null);
@@ -454,7 +505,9 @@ export function howWeKnowLines(v: Pick<RankStateView, 'google' | 'baseline' | 's
     });
   if (pos(g.prevPosition) || g.prevImpressions != null)
     out.push({ label: 'Google, the 2 weeks before', value: [pos(g.prevPosition) ? `about #${pos(g.prevPosition)}` : 'no position', g.prevImpressions != null ? `${n(g.prevImpressions)} ${g.prevImpressions === 1 ? 'impression' : 'impressions'}` : ''].filter(Boolean).join(', ') });
-  if (pos(v.baseline)) out.push({ label: 'Where it ranked before', value: `about #${pos(v.baseline)}` });
+  // RP fix-app2: and where that figure comes from (the engine's baseline_src)
+  const from = baselineSourceText(v.baselineSrc ?? '');
+  if (pos(v.baseline)) out.push({ label: 'Where it ranked before', value: `about #${pos(v.baseline)}${from ? `, from ${from}` : ''}` });
   if (v.sitePosition != null) out.push({ label: 'Our latest check', value: pos(v.sitePosition) ? `#${pos(v.sitePosition)}` : 'not found in the top 50' });
   if (v.stateSince && Number.isFinite(Date.parse(v.stateSince))) out.push({ label: 'In this state since', value: fmt(v.stateSince) });
   return out;
