@@ -7,6 +7,7 @@
 // [label](https://url) for links, and {{placeholders}} for the real values of the site (its domain, the record to add, the key
 // file). Rendering is in web/src/components/guide/rich.tsx; the plain-text form is `guideText` below.
 
+import { NEXTJS_SNIPPET, WORDPRESS_SNIPPET, WORKER_SNIPPET } from './crawler-snippets';
 import { CYCLE_SPACING_DAYS } from './cycle-clock';
 import { KI_VERDICTS } from './ki';
 import { AUTOPILOT_LEVELS, CHANCE_WORDS, CYCLE_LOCAL_TIME, NUDGE_AFTER_PAGES, PREVIEW_HOURS_BEFORE, PROPOSAL_WAIT_HOURS, QUEUED_RECHECK_DAYS, REJECT_LIMIT, REJECT_WINDOW } from './cycles';
@@ -2967,7 +2968,8 @@ export const GUIDES = [
       {
         title: 'Create a push key here',
         body: 'On the Crawlers page press **Create push key** and copy it. It is shown once; a new key replaces the old one at once.',
-        warn: 'Logpush of HTTP requests is a Cloudflare Enterprise feature. On other plans, upload your server\'s access log instead.',
+        note: 'Logpush is on every Cloudflare plan, Free included. The first 25 GB a month are included, then Cloudflare bills about $0.10 per GB sent to an outside address like this one. Most small sites stay far below that. If you would rather not set up a job, connect Cloudflare with a read-only token instead (the daily pull), or add the Worker.',
+        link: { label: 'Cloudflare: Logpush pricing', href: 'https://developers.cloudflare.com/logs/logpush/pricing/' },
       },
       {
         title: 'Start a Logpush job in Cloudflare',
@@ -2991,7 +2993,7 @@ export const GUIDES = [
       { q: 'Cloudflare says "error validating destination"', a: 'The key in the address is wrong or was replaced. Create a new key here and paste it again.' },
       { q: 'Requests stopped arriving', a: 'Check the job is enabled in Cloudflare and that nobody created a new key here since.' },
     ],
-    related: ['crawler-logs-upload', 'crawler-logs-drain'],
+    related: ['crawler-logs-cloudflare-token', 'crawler-logs-worker', 'crawler-logs-upload', 'crawler-logs-drain'],
     keywords: ['cloudflare', 'logpush', 'cdn logs', 'http requests', 'server log', 'bots'],
   },
   {
@@ -3013,7 +3015,7 @@ export const GUIDES = [
           { label: 'Header name', value: '{{logHeader}}' },
         ],
         choices: [
-          { label: 'Vercel', body: '**Team Settings > Drains > Add Drain**, data type **Logs**, sources static, lambda and edge, destination **Custom endpoint**. Format NDJSON or JSON, and under **Custom headers** add `{{logHeader}}: your key`.', link: { label: 'Vercel: drains', href: 'https://vercel.com/docs/drains/using-drains' } },
+          { label: 'Vercel', body: '**Team Settings > Drains > Add Drain**, data type **Logs**, sources static, lambda and edge, destination **Custom endpoint**. Format NDJSON or JSON, and under **Custom headers** add `{{logHeader}}: your key`.', link: { label: 'Vercel: drains', href: 'https://vercel.com/docs/drains/using-drains' }, note: 'Drains need a Vercel Pro or Enterprise team. On Hobby, add the Next.js middleware instead.' },
           { label: 'Fastly', body: 'Add an **HTTPS** logging endpoint with the URL above, a custom header named `{{logHeader}}` with your key, JSON log line format and content type `application/x-ndjson`. Use the log format below.', link: { label: 'Fastly: HTTPS logging', href: 'https://www.fastly.com/documentation/guides/integrations/logging-endpoints/log-streaming-https/' } },
           { label: 'Akamai DataStream 2', body: 'Create a stream with a **Custom HTTPS** destination, JSON format, and a custom header `{{logHeader}}` with your key. Include client IP, request time, host, method, path, query string, status code, total bytes, user agent and turnaround time.', link: { label: 'Akamai: custom HTTPS endpoint', href: 'https://techdocs.akamai.com/datastream2/docs/stream-custom-https' } },
           { label: 'Anything else', body: 'Any service that can POST JSON lines with a custom header works. Each line needs a time, the client address, the path, the status and the user agent; we recognise the usual names (`timestamp`, `client_ip`, `path`, `status`, `user_agent` and many others).' },
@@ -3028,8 +3030,141 @@ export const GUIDES = [
     ],
     done: 'The Crawlers page shows "Last push" a few minutes old.',
     trouble: [{ q: 'The test fails with 401', a: 'The header name or the key is wrong. The header must be exactly `{{logHeader}}`, the value the key and nothing else.' }],
-    related: ['crawler-logs-upload', 'crawler-logs-cloudflare'],
+    related: ['crawler-logs-upload', 'crawler-logs-cloudflare', 'crawler-logs-nextjs'],
     keywords: ['vercel', 'fastly', 'akamai', 'log drain', 'datastream', 'server log', 'bots'],
+  },
+  // ---------------------------------------------------------------- C1 (launch gaps 2026-12-16): crawler data without uploads
+  {
+    id: 'crawler-logs-cloudflare-token',
+    area: 'website',
+    title: 'Connect Cloudflare with a read-only token',
+    why: 'If {{domain}} runs through Cloudflare, one read-only token is enough: every day we read which crawlers fetched which pages from Cloudflare\'s own analytics. No log file, no code, and it works on the Free plan.',
+    where: 'Cloudflare dashboard, then the Crawlers page here',
+    who: 'Someone who can create API tokens in the Cloudflare account of {{domain}}',
+    minutes: 5,
+    vars: [V.domain],
+    steps: [
+      {
+        title: 'Open the API tokens page',
+        body: 'In Cloudflare, open **My Profile > API Tokens** (or **Manage Account > Account API Tokens**) and press **Create Token**, then **Create Custom Token**.',
+        link: { label: 'Cloudflare: create an API token', href: 'https://developers.cloudflare.com/fundamentals/api/get-started/create-token/' },
+      },
+      {
+        title: 'Give it two read permissions, nothing more',
+        body: 'Name it `Alaventra crawler analytics`. Under **Permissions** add two rows: **Zone**, **Analytics**, **Read**, and **Zone**, **Zone**, **Read**. Under **Zone Resources** choose **Include**, **Specific zone**, `{{domain}}`.',
+        note: 'Analytics Read lets us read request counts; Zone Read lets us find the zone of {{domain}}. Neither can change a setting, purge the cache or see anything outside this zone.',
+        link: { label: 'Cloudflare: token permissions', href: 'https://developers.cloudflare.com/fundamentals/api/reference/permissions/' },
+      },
+      { title: 'Create it and copy it', body: 'Press **Continue to summary**, then **Create Token**. Cloudflare shows the token once; copy it.' },
+      {
+        title: 'Paste it on the Crawlers page',
+        body: 'On the Crawlers page press **Connect Cloudflare**, paste the token and press **Connect**. We check it at once, find the zone and read the last 7 days. After that the pull runs once a day by itself.',
+        note: 'The token is stored encrypted and is only ever sent to Cloudflare. Disconnect here and delete the token in Cloudflare whenever you like.',
+      },
+    ],
+    done: 'The Cloudflare panel on the Crawlers page says Connected, with the time of the last pull, and the crawler figures fill in.',
+    trouble: [
+      { q: '"The token cannot see a zone for this website"', a: 'Zone Resources does not include {{domain}}, or the Zone Read permission is missing. Edit the token in Cloudflare and connect again.' },
+      { q: '"Cloudflare refused the analytics query"', a: 'The Analytics Read permission is missing. Edit the token in Cloudflare, add it, and press Pull now.' },
+      { q: 'Every crawler shows as "unchecked"', a: 'On the Free plan Cloudflare does not hand out the visitor\'s address in its analytics, so a crawler cannot be proved from its address. The counts are right; the proof needs Logpush, the Worker or your server log. The panel lists what your plan does not give us.' },
+      { q: 'The numbers are rounded', a: 'Cloudflare\'s analytics count a sample of very busy hours and scale it up. For exact counts use Logpush or the Worker.' },
+    ],
+    related: ['crawler-logs-cloudflare', 'crawler-logs-worker', 'crawler-logs-upload'],
+    keywords: ['cloudflare', 'api token', 'analytics', 'graphql', 'free plan', 'bots', 'ai crawlers', 'no upload'],
+  },
+  {
+    id: 'crawler-logs-worker',
+    area: 'website',
+    title: 'Send crawler visits with a Cloudflare Worker',
+    why: 'A few lines of code on Cloudflare\'s edge send every crawler request for {{domain}} to Alaventra as it happens, with the visitor\'s real address, so each crawler can be proved. Works on the Free plan.',
+    where: 'Cloudflare dashboard, Workers',
+    who: 'Someone who can create Workers and routes in the Cloudflare account of {{domain}}',
+    minutes: 10,
+    vars: [V.domain, { key: 'logEndpoint', label: 'Where the logs go', example: 'https://app.alaventra.com/api/ingest/logs/your-website-id' }, { key: 'logHeader', label: 'The header that carries the key', example: 'X-Alaventra-Log-Key' }, { key: 'logKey', label: 'Your push key', example: 'PASTE-YOUR-PUSH-KEY' }],
+    steps: [
+      { title: 'Create a push key here', body: 'On the Crawlers page press **Create push key** and copy it. It is shown once. Open this guide from the key window and the code below has it filled in.' },
+      {
+        title: 'Create the Worker',
+        body: 'In Cloudflare open **Workers & Pages > Create > Create Worker**, name it `alaventra-crawler-log` and press **Deploy**. Then press **Edit code**, replace everything with the code below and press **Deploy** again.',
+        copy: [{ label: 'Worker code', value: WORKER_SNIPPET, hint: 'If PASTE-YOUR-PUSH-KEY is still in it, put your key there' }],
+        note: 'Only requests whose user agent names a known search or AI crawler are sent; people are never sent. The page is answered first and the send happens afterwards, so it never slows a page down.',
+      },
+      {
+        title: 'Put it in front of your website',
+        body: 'Open the Worker\'s **Settings > Domains & Routes > Add > Route**, zone `{{domain}}`, route `{{domain}}/*`. Add a second route `www.{{domain}}/*` if the site answers on www.',
+        warn: 'Set the route to **Fail open**. The Workers Free plan runs 100,000 requests a day; past that, a fail-open route simply skips the Worker and your site keeps working. Fail closed would show an error page.',
+        link: { label: 'Cloudflare: Workers limits', href: 'https://developers.cloudflare.com/workers/platform/limits/#daily-requests' },
+      },
+      { title: 'Check it', body: 'Requests arrive as crawlers come by, so it can take a few hours on a quiet site. The Crawlers page shows the time of the last push.' },
+    ],
+    done: 'The Crawlers page shows "Last push" and the crawler counts grow, with most requests proved.',
+    trouble: [
+      { q: 'Nothing arrives', a: 'Check the route covers the address crawlers use (with and without www), and that the key in the code is the current one. A new key here replaces the old one at once.' },
+      { q: 'The site has more than 100,000 requests a day', a: 'Use the read-only token instead (no request limit), Logpush, or move the Worker to the Workers Paid plan.' },
+    ],
+    related: ['crawler-logs-cloudflare-token', 'crawler-logs-cloudflare', 'ai-crawler-access'],
+    keywords: ['cloudflare', 'worker', 'edge', 'free plan', 'bots', 'ai crawlers', 'gptbot', 'claudebot'],
+  },
+  {
+    id: 'crawler-logs-nextjs',
+    area: 'website',
+    title: 'Send crawler visits from a Next.js site',
+    why: 'A small middleware file sends every crawler request for {{domain}} to Alaventra from your own server, on any host including Vercel Hobby. AI crawlers do not run scripts in the page, so this has to happen on the server.',
+    where: 'Your Next.js project',
+    who: 'Your developer',
+    minutes: 15,
+    vars: [V.domain, { key: 'logEndpoint', label: 'Where the logs go', example: 'https://app.alaventra.com/api/ingest/logs/your-website-id' }, { key: 'logHeader', label: 'The header that carries the key', example: 'X-Alaventra-Log-Key' }, { key: 'logKey', label: 'Your push key', example: 'PASTE-YOUR-PUSH-KEY' }],
+    steps: [
+      { title: 'Create a push key here', body: 'On the Crawlers page press **Create push key** and copy it. It is shown once. Open this guide from the key window and the code below has it filled in.' },
+      {
+        title: 'Keep the key out of your code',
+        body: 'Add an environment variable `ALAVENTRA_LOG_KEY` with the key (on Vercel: **Project > Settings > Environment Variables**). The code reads it first.',
+      },
+      {
+        title: 'Add the middleware',
+        body: 'Save this as `middleware.ts` at the root of the project (next to `app` or `pages`). On Next.js 16 the file is `proxy.ts` and the function is called `proxy`. If you already have one, add the block inside the `if` to it.',
+        copy: [{ label: 'middleware.ts', value: NEXTJS_SNIPPET }],
+        note: 'Middleware runs before the page is built, so it cannot see the status code your page answers with. Requests from it are counted, but redirects and errors are not: for those, upload a log or use a log drain.',
+      },
+      { title: 'Deploy and check', body: 'Deploy as usual. The Crawlers page shows the time of the last push once a crawler has come by.' },
+    ],
+    done: 'The Crawlers page shows "Last push" and the crawler counts grow.',
+    trouble: [
+      { q: 'Every request shows as "unchecked"', a: 'Your host does not set `x-real-ip`. On Vercel it does; elsewhere, set it in the proxy in front of Next.js (for example Nginx `proxy_set_header X-Real-IP $remote_addr`).' },
+      { q: 'Nothing arrives', a: 'Check the variable is set for Production and that the key is the current one.' },
+    ],
+    related: ['crawler-logs-drain', 'crawler-logs-upload', 'ai-crawler-access'],
+    keywords: ['next.js', 'nextjs', 'vercel', 'middleware', 'proxy', 'react', 'bots', 'ai crawlers'],
+  },
+  {
+    id: 'crawler-logs-wordpress',
+    area: 'website',
+    title: 'Send crawler visits from WordPress',
+    why: 'One small file in WordPress sends every crawler request for {{domain}} to Alaventra after the page is sent, with no plugin to install from a store and nothing for visitors to wait for.',
+    where: 'Your WordPress files (hosting file manager, SFTP)',
+    who: 'Whoever can upload files to the WordPress installation',
+    minutes: 10,
+    vars: [V.domain, { key: 'logEndpoint', label: 'Where the logs go', example: 'https://app.alaventra.com/api/ingest/logs/your-website-id' }, { key: 'logHeader', label: 'The header that carries the key', example: 'X-Alaventra-Log-Key' }, { key: 'logKey', label: 'Your push key', example: 'PASTE-YOUR-PUSH-KEY' }],
+    steps: [
+      { title: 'Create a push key here', body: 'On the Crawlers page press **Create push key** and copy it. It is shown once. Open this guide from the key window and the code below has it filled in.' },
+      {
+        title: 'Create the file',
+        body: 'In the folder `wp-content/mu-plugins/` (create it if it is missing) add a file `alaventra-crawler-log.php` with the code below. Files in that folder run by themselves: there is nothing to activate.',
+        copy: [{ label: 'alaventra-crawler-log.php', value: WORDPRESS_SNIPPET, hint: 'If PASTE-YOUR-PUSH-KEY is still in it, put your key there' }],
+      },
+      {
+        title: 'Know what it cannot see',
+        body: 'A page served from a full-page cache (WP Rocket, LiteSpeed Cache, your host\'s cache, Cloudflare APO) never reaches WordPress, so those crawler visits are not sent. If most of your pages are cached, the Cloudflare token or Logpush gives the full picture.',
+      },
+      { title: 'Check it', body: 'The Crawlers page shows the time of the last push once a crawler has come by.' },
+    ],
+    done: 'The Crawlers page shows "Last push" and the crawler counts grow.',
+    trouble: [
+      { q: 'Nothing arrives', a: 'Check the file is in `wp-content/mu-plugins/` itself, not in a subfolder, and that the key is the current one. Some hosts block outgoing requests: ask them to allow the address above.' },
+      { q: 'Every request shows as "unchecked"', a: 'Your server sees a proxy\'s address that is not Cloudflare\'s. Ask your host to pass the visitor\'s address (the realip module) to PHP.' },
+    ],
+    related: ['crawler-logs-cloudflare-token', 'crawler-logs-upload', 'ai-crawler-access'],
+    keywords: ['wordpress', 'php', 'mu-plugin', 'plugin', 'bots', 'ai crawlers', 'gptbot'],
   },
   // ---------------------------------------------------------------- G5: the agency's client portal
   {

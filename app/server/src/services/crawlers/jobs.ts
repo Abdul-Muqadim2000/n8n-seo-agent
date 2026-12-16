@@ -12,6 +12,7 @@ import { config } from '../../config';
 import { sqlClient } from '../../db';
 import type { LogIngestRow } from '../../db/schema';
 import { HttpError } from '../../lib/errors';
+import { initCloudflareJobs, pullDue } from './cloudflare';
 import { processIngestFile } from './ingest';
 import { refreshRanges } from './ranges';
 import type { Dns } from './verify';
@@ -225,6 +226,7 @@ export async function cleanup(): Promise<{ hits: number; rollups: number; ingest
 /** Starts the worker, retention and the IP-list refresh; returns the timers to clear on shutdown. */
 export function startCrawlerJobs(logger: FastifyBaseLogger): NodeJS.Timeout[] {
   log = logger;
+  initCloudflareJobs(logger, config.crawlers.jobs);
   if (!config.crawlers.jobs) {
     logger.info('crawler log jobs off (CRAWLER_JOBS)');
     return [];
@@ -243,8 +245,16 @@ export function startCrawlerJobs(logger: FastifyBaseLogger): NodeJS.Timeout[] {
       .then((r) => (r.hits || r.rollups || r.ingests) && logger.info(r, 'crawler log retention applied'))
       .catch((err) => logger.warn({ err: String(err) }, 'crawler log retention failed'));
   const first = setTimeout(() => void refresh().then(tidy), 60_000);
+  // C1: the daily Cloudflare pull (each connected site once a day; the hourly sweep picks up the ones that are due)
+  const pull = () =>
+    pullDue()
+      .then((n) => n && logger.info({ sites: n }, 'cloudflare crawler pulls done'))
+      .catch((err) => logger.warn({ err: String(err) }, 'cloudflare crawler pulls failed'));
+  const firstPull = setTimeout(() => void pull(), 120_000);
   return [
     first,
+    firstPull,
+    setInterval(() => void pull(), 3600_000),
     // the queue is also kicked on every upload / push; this sweep picks up anything a kick missed
     setInterval(() => kick(), 30_000),
     setInterval(() => void refresh(), 24 * 3600_000),

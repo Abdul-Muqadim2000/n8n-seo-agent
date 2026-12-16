@@ -1189,6 +1189,24 @@ export const logSources = pgTable('log_sources', {
   pushKeyCreatedAt: ts('push_key_created_at'),
   pushKeyCreatedBy: uuid('push_key_created_by').references(() => users.id, { onDelete: 'set null' }),
   lastPushAt: ts('last_push_at'),
+  /**
+   * C1 (launch gaps 2026-12-16): the Cloudflare connection. A read-only API token (sealed with MAILBOX_KEY, lib/secretBox), the zone it
+   * reads, and the state of the daily pull from the GraphQL Analytics API (services/crawlers/cloudflare.ts). `cf_pulled_through` is
+   * the hour the data is complete up to; the next pull starts there.
+   */
+  cfToken: text('cf_token'),
+  cfZoneId: text('cf_zone_id'),
+  cfZoneName: text('cf_zone_name'),
+  cfPlan: text('cf_plan'),
+  cfConnectedAt: ts('cf_connected_at'),
+  cfConnectedBy: uuid('cf_connected_by').references(() => users.id, { onDelete: 'set null' }),
+  cfLastPullAt: ts('cf_last_pull_at'),
+  cfLastOkAt: ts('cf_last_ok_at'),
+  cfPulledThrough: ts('cf_pulled_through'),
+  cfLastRows: integer('cf_last_rows'),
+  cfError: text('cf_error').notNull().default(''),
+  /** what the zone's plan does not give us, in plain words (JSON array of strings) */
+  cfMissing: jsonb('cf_missing').$type<string[]>(),
   updatedAt: ts('updated_at').defaultNow().notNull(),
 });
 

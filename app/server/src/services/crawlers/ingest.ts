@@ -252,7 +252,10 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 const REFUSED = new Set([401, 403, 429]);
 
 async function writeBatch(input: IngestInput, batch: Pending[], verifier: Verifier, stats: IngestStats): Promise<void> {
-  const verdicts: Verification[] = await verifier.verifyAll(batch.map((b) => ({ bot: b.bot, ip: b.rec.ip, proxied: b.rec.proxied })));
+  const verdicts: Verification[] = (await verifier.verifyAll(batch.map((b) => ({ bot: b.bot, ip: b.rec.ip, proxied: b.rec.proxied })))).map((v, i) =>
+    // C1: Cloudflare said the request came from a verified bot; our own address check still wins when it proved the opposite
+    batch[i].rec.edgeVerified && v !== 'spoofed' ? 'verified' : v,
+  );
   const rows = batch.map((b, i) => {
     const v = verdicts[i];
     stats[v]++;

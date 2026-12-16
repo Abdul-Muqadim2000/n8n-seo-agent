@@ -649,6 +649,8 @@ export const AUDIT_ACTIONS = {
   'crawler.log_uploaded': { label: 'Uploaded a server log', category: 'integrations' },
   'crawler.retention_changed': { label: 'Changed how long crawler logs are kept', category: 'integrations' },
   'crawler.data_deleted': { label: 'Deleted a website\'s crawler log data', category: 'integrations' },
+  'crawler.cloudflare_connected': { label: 'Connected Cloudflare for crawler data', category: 'integrations' },
+  'crawler.cloudflare_disconnected': { label: 'Disconnected Cloudflare from crawler data', category: 'integrations' },
   'run.started_via_api': { label: 'Started an analysis through the API', category: 'integrations' },
 } as const satisfies Record<string, { label: string; category: AuditCategory }>;
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
