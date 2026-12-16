@@ -35,7 +35,7 @@ import { audit } from '../services/audit';
 import { acceptInvitation } from '../services/invitations';
 import { canDeleteClient, dropAssignments, orgView, toOrg } from '../services/agency';
 import { baseUrlFor, senderFor } from '../services/portalMail';
-import { deliveryOverview, listDeliveries, saveSettings, sendTest } from '../services/reportDelivery';
+import { deliveryOverview, listDeliveries, newCompanyDeliveryFields, saveSettings, sendTest } from '../services/reportDelivery';
 import { applyNewCompanyCredits } from '../services/admin/credits';
 import { settingsRow } from '../services/admin/settings';
 import { deleteCompany } from '../services/companyDelete';
@@ -80,6 +80,7 @@ export async function orgRoutes(app: FastifyInstance) {
           monthlyBudgetUsd: config.defaultBudgetUsd,
           onboardingStep: 'website',
           createdBy: user.id,
+          ...newCompanyDeliveryFields(user.email),   // launch gaps 2026-12-16 (A1): a weekly summary by e-mail to the owner
         })
         .returning();
       await tx.insert(schema.memberships).values({ orgId: o.id, userId: user.id, role: 'owner', provisionedBy: 'owner' });

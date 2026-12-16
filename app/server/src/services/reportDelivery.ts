@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 import {
   DEFAULT_DELIVERY_SETTINGS,
+  newCompanyDelivery,
   DELIVERY,
   deliveryDecision,
   deliveryDecisionFor,
@@ -68,6 +69,16 @@ export function settingsOf(org: Pick<OrgRow, 'deliverySettings' | 'deliveryWebho
     stages: v.stages,
     shareLinks: v.shareLinks,
   };
+}
+
+/**
+ * Launch gaps 2026-12-16 (A1, item 4): the delivery a NEW company starts with, a weekly summary by e-mail to its owner (shared
+ * newCompanyDelivery), on a server that can send mail; with no mail server it stays off rather than promising an e-mail that never comes.
+ * The last run is set to now, so the first summary covers the company's first week, not an empty one sent at once.
+ */
+export function newCompanyDeliveryFields(ownerEmail: string, now = new Date()): Partial<Pick<OrgRow, 'deliverySettings' | 'deliveryLastRunAt'>> {
+  if (!config.mail.enabled || !ownerEmail) return {};
+  return { deliverySettings: newCompanyDelivery(ownerEmail) as unknown as Record<string, unknown>, deliveryLastRunAt: now };
 }
 
 /**
