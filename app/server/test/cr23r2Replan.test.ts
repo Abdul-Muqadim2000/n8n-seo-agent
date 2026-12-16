@@ -185,6 +185,14 @@ describe('CR23-R2 (M2): an archived ladder stays archived; one re-plan at a time
     expect((await replan()).json()).toMatchObject({ code: 'ladder_won' });
     expect(st.calls).toEqual([]);
   });
+
+  it('rank protection A2 (C10.2): a won ladder whose main keyword fell shows `fell`, and that ladder can be planned again', async () => {
+    st.cards = [card({ status: 'fell' })];
+    const r = await replan();
+    expect(r.statusCode).toBe(200);
+    expect(st.calls).toHaveLength(1);
+    expect(st.calls[0].input).toMatchObject({ mode: 'ladder', keyword: 'crm service provider' });
+  });
 });
 
 describe('CR23-R2 (M3): a re-plan is no second ladder of the ladder it replaces', () => {

@@ -1,6 +1,7 @@
 import type { LadderLeftOutPage, LadderOverlap, LadderPageState, LadderStatus, PageSearchConsole, RankPoint } from './data';
 import { LRU } from './ladder-rules';
 import { readingsOf } from './rank-move';
+import { isRankFell } from './rank-decisions';
 
 // Keyword ladders on the Pipeline page (PIPELINE_FEATURE_SPEC.md): when two keywords are the same search (rule R1, one search one
 // page, §5.4) and which state a ladder is in (§6.2-6.4). Pure functions: the server builds the ladder cards with them, the tool
@@ -167,6 +168,10 @@ export interface LadderStatusInput {
   headLast?: HeadCheck | null;
   /** LT-TR-B1: the main keyword's checks, oldest first, each marked when taken before its page went live (noPositionReason reads them) */
   headChecks?: RankPoint[] | null;
+  /** rank protection (2026-12-15, CONTRACTS C10.2): the main keyword's state row (seo_keyword_state), passed only when rank protection is on */
+  headRank?: { state?: unknown; baseline?: unknown; site_position?: unknown } | null;
+  /** the client already answered this fall (seo_rank_decisions, current episode): the status stays `fell`, the line says so */
+  headRankDecided?: boolean;
 }
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -187,6 +192,16 @@ export function ladderStatus(i: LadderStatusInput): { status: LadderStatus; stat
 
   if (st === 'paused' || st === 'archived')
     return { status: 'paused', statusText: st === 'archived' ? 'Archived: no new pages are written and it cannot be resumed here; positions are still checked every week. Start a new keyword ladder for this search, or contact us if it should come back.' : 'Paused: no new pages are written; positions are still checked every week.' };
+  // RANK PROTECTION C10.2 (2026-12-15): the main keyword's confirmed fall (the engine's state slipping / lost) is shown as `fell`, before won:
+  // display only (never stored in seo_ladder_settings); a won ladder that fell can be planned again (routes/ladders.ts replan)
+  if (i.headRank && isRankFell(i.headRank.state)) {
+    const b = Number(i.headRank.baseline);
+    const p = Number(i.headRank.site_position);
+    const was = Number.isFinite(b) && b > 0 ? ` It was about #${Math.round(b)}` : '';
+    const now = String(i.headRank.state).toLowerCase() === 'lost' || !(p > 0) ? (was ? `${was} and is no longer found.` : ' It is no longer found.') : was ? `${was} and is now about #${Math.round(p)}.` : ` It is now about #${Math.round(p)}.`;
+    const tail = i.headRankDecided ? ' You have chosen what to do; positions are still checked every week.' : ' Nothing is rewritten until you choose what to do on this ladder\'s page.';
+    return { status: 'fell', statusText: `Fell: the main keyword dropped in Google.${now}${tail}` };
+  }
   // RANK PROTECTION C1.4 (2026-12-15): the engine checks a won ladder every 28 days (Tracker_Plan LIMITS.won_every_days), not every week; a
   // won ladder whose main keyword is out of the top 3 in its last two readings says so (display only: the status stays won)
   if (st === 'won' || isWon(i.headHistory)) {

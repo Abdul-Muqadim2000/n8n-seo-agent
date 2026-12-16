@@ -1725,6 +1725,8 @@ export interface LadderDetail extends LadderCard {
   market?: LadderMarketInfo | null;
   /** CR23-L: what the client can do when the ladder has no pages left (or is stuck); absent otherwise */
   waysForward?: LadderWaysForward | null;
+  /** rank protection (2026-12-15, CONTRACTS C10.1): the keyword states of this ladder's searches; only on a website where rank protection is on */
+  rank_states?: import('./rank-decisions').RankStateView[];
 }
 
 /** CR23-L (client report 2026-11-23): one page of a ladder that was left out, and why, in plain words */

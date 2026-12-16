@@ -16,7 +16,7 @@ Rules
 - Never ask for a redirect the site already makes (see facts.host_note).
 - highlights: 2-4 one-line facts worth remembering (biggest win, biggest loss, best opportunity, index status).
 - watch: 0-3 things to re-check next week (a page that dropped, a keyword slipping, a trend turning).
-- Keep the summary to 3-4 sentences.
+- Keep the summary to 3-4 sentences.{{ $json.rp_rule || '' }}
 
 Return JSON only: {"headline": "...", "summary": "...", "highlights": ["...", "..."], "actions": [{"priority": 1, "action": "...", "why": "...", "keyword": "", "url": ""}], "watch": ["..."]}
 

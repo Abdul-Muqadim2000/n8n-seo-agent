@@ -84,6 +84,7 @@ import { scheduleState } from './delivery';
 import { annotatePublishNeeds } from './cms/service';
 import { CADENCE, simulateCadence, type CadenceWeek } from './cadence';
 import { rankHoldRowsFor } from './rankHold';
+import { ladderRankStates, rankFallNeedsYou, rankProtectState } from './rankProtect';
 import { profileNeedsYou } from './readiness';
 import { aiPanelNeedsYou } from '@seo/shared';
 import { backlinkFigures, openProspectCount } from '@seo/shared';   // TR28-G M29
@@ -673,7 +674,10 @@ export async function ladderDetailData(org: OrgRow, site: SiteRow, ladderId: str
   const wf = d.status === 'no_pages_left' || d.status === 'stuck'
     ? await import('./ladderWays').then(async (m) => m.ladderWaysForward(org, site, d, (await ladderAppSources(org, site).catch(() => null))?.plans ?? [])).catch(() => null)
     : null;
-  return { ...d, reports: await ladderReports(org, site, ladderId, pageReports), annotations, changeTests, lineage: lineageList, ...(wf ? { waysForward: wf } : {}) };
+  // RANK PROTECTION A2 (C10.1): the keyword states of this ladder's searches, only on a website where rank protection is on
+  const rp = site.verifiedAt ? await rankProtectState(site).catch(() => null) : null;
+  const rankStates = rp ? ladderRankStates(rp, ladderId) : [];
+  return { ...d, reports: await ladderReports(org, site, ladderId, pageReports), annotations, changeTests, lineage: lineageList, ...(wf ? { waysForward: wf } : {}), ...(rankStates.length ? { rank_states: rankStates } : {}) };
 }
 
 /**
@@ -1102,7 +1106,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
       ? { at: lastAt, waiting: Number(cp.waiting_publish) || 0, max: Number(cp.max_waiting) || week0.config.maxWaiting }
       : null;
   const build = buildLadders(
-    { ladders, history, logs, queries, settings: settingsRows, ...app, siteCountry: String(site.country ?? ''), inventory: sitePages },   // LADDER PACKAGE: the market line; CR23: the page plan reads the inventory
+    { ladders, history, logs, queries, settings: settingsRows, ...app, siteCountry: String(site.country ?? ''), inventory: sitePages, rankStates: rankProtect?.states ?? null, rankDecisions: rankProtect?.decisions ?? null },   // RANK PROTECTION A2: `fell` (on only); LADDER PACKAGE: the market line; CR23: the page plan reads the inventory
     { ...cadenceSchedule(weeks, cadenceOn), cadenceRuns: cadenceCycles.map((c) => c.at), rankNextAt: on('rank_tracker')?.nextRunAt ?? null, lastRunPileup, held: readiness.ready ? null : READINESS_REASON },
     { pageCredits: measured?.pageCredits ?? null, timeZone: String(site.timezone ?? '') },   // TR28-C (M11); LT TR-H2: draft ages in the website's calendar days
   );
@@ -1129,7 +1133,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
   // AI-FOCUS (2026-10-27): the AI question panel's own decisions for the owner (most questions off the keywords they work on; a ladder the panel
   // has no room for, with the price of a bigger panel) - the same warnings as the website's banner, where Accept and "Keep these questions" are
   const aiPanelItems = await import('./consistency').then((m) => m.standingWarnings(org, site)).then((r) => aiPanelNeedsYou(r.warnings)).catch(() => [] as NeedsYouItem[]);
-  const needsYou = sortNeedsYou([...connectionNeeds(site, x, status), ...profileItems, ...autopilotItems, ...failedRuns(app.runs), ...refusedPlans(recentReports), ...heldPages(recentReports, app.runs), ...ladderNeedsYou(build, await settingsRow()), ...aiPanelItems, ...siteTaskNeedsYou(siteTasks ?? []), ...(verified ? kiNeedsYou(await kiForRecs(site).catch(() => null), closeToPageOneCount(x.search)) : [])]);
+  const needsYou = sortNeedsYou([...connectionNeeds(site, x, status), ...profileItems, ...autopilotItems, ...failedRuns(app.runs), ...refusedPlans(recentReports), ...heldPages(recentReports, app.runs), ...ladderNeedsYou(build, await settingsRow()), ...aiPanelItems, ...siteTaskNeedsYou(siteTasks ?? []), ...(verified ? kiNeedsYou(await kiForRecs(site).catch(() => null), closeToPageOneCount(x.search)) : []), ...(verified && rankProtect ? await rankFallNeedsYou(site).catch(() => [] as NeedsYouItem[]) : [])]);
   const thisWeek = thisWeekItems({ automations, calendar, running: runningHere, queue, plan: week0, x, build, tz, cycles });
   const autopilot: PipelineAutopilot = {
     level: week0.level,

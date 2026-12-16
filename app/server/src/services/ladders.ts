@@ -52,6 +52,8 @@ import {
   type RankPoint,
   type Report,
   type SiteAutomation,
+  rankAnswerOf,
+  rankHeadRowOf,
 } from '@seo/shared';
 import { and, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
@@ -186,6 +188,10 @@ export interface LadderSources {
   /** CR23 (PLAN.md D1): the page inventory (seo_pages), so a rung's page plan (improve which page, or a new page) is the server's guarantee's
    *  own (shared/src/page-plan.ts); absent = the plan reads the ladder rows and the content log only */
   inventory?: SitePageRow[];
+  /** RANK PROTECTION A2 (C10.2): the website's keyword states, only when rank protection is on (a fallen main keyword shows `fell`) */
+  rankStates?: Record<string, unknown>[] | null;
+  /** the client's decisions on those states (seo_rank_decisions): an answered fall no longer holds the ladder's pages */
+  rankDecisions?: Record<string, unknown>[] | null;
 }
 
 /** What the schedules do next (the Pipeline's automations and the Content Cadence mirror, cadence.ts). */
@@ -692,6 +698,14 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
 
   const cards: LadderCard[] = [];
   const details = new Map<string, LadderDetail>();
+  // RANK PROTECTION A2 (C10.2): a ladder whose main keyword fell shows `fell`; while the client has not answered that fall, nothing of it is
+  // written (the cadence mirror holds it too, rankHold.ts)
+  const headRankOf = (b: { id: string; head: string }) => (src.rankStates?.length ? rankHeadRowOf(src.rankStates, b.id, b.head) : null);
+  const rankDecided = (b: { id: string; head: string }) => {
+    const r = headRankOf(b);
+    return !!r && !!rankAnswerOf(r, src.rankDecisions ?? []);
+  };
+  const fellHeld = new Set<string>();
   built.forEach((b, i) => {
     const { pages } = b;
     const { status, statusText } = ladderStatus({
@@ -706,7 +720,10 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
       headLast: lastCheck((pages.find((p) => norm(p.keyword) === norm(b.head)) ?? pages.find((p) => p.rung === 4))?.history ?? b.headChart),
       // LT-TR-B1: the whole history decides why there is no position (noPositionReason), the same rule Rankings and the ladder page read
       headChecks: (pages.find((p) => norm(p.keyword) === norm(b.head)) ?? pages.find((p) => p.rung === 4))?.history ?? null,
+      headRank: headRankOf(b),
+      headRankDecided: rankDecided(b),
     });
+    if (status === 'fell' && !rankDecided(b)) fellHeld.add(b.id);
     const count = (st: LadderPageState) => pages.filter((p) => p.state === st).length;
     const counts = { total: pages.length, published: count('published'), waiting: count('waiting'), writing: count('writing'), planned: count('planned') + count('gated'), ...((k) => (k ? { leftOut: k } : {}))(count('stopped') + count('set_aside') + count('failed')) };
     const valid = b.headHistory;
@@ -729,7 +746,7 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
     if (!hasHeadPage && headPosition != null && headPosition > 0) ranked.push(headPosition);
 
     // the Mondays that write one of its pages (the cadence mirror: only Auto ladders that are active, not won, and not while pages pile up)
-    const writes = b.mode === 'auto' && !['paused', 'queued', 'won'].includes(status) && !pileup?.now;
+    const writes = b.mode === 'auto' && !['paused', 'queued', 'won'].includes(status) && !fellHeld.has(b.id) && !pileup?.now;
     const mine = writes
       ? sched.dated.filter((d) => d.item.ladder?.id === b.id && d.at && pages.some((p) => norm(p.keyword) === norm(d.item.keyword) && (p.state === 'planned' || p.state === 'gated')))
       : [];
@@ -738,7 +755,7 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
     // R111: a draft that failed its quality check waits too, but the next step for it is a fix, never "publish"
     const fixes = pages.filter((p) => p.state === 'waiting' && draftQa(logsBy.get(norm(p.keyword)) ?? []).needsFix).length;
     // TR28-H (L9): an archived ladder is shown as paused, but it can never be resumed: its next step says so, never "until you resume it"
-    const next = s(b.settings?.status).toLowerCase() === 'archived' ? ARCHIVED_NEXT : nextStep(status, b.mode, pages, mine, sched, counts.waiting, { approve, nextPage: plan?.nextOf.get(b.id), planned: !!plan, fixes });
+    const next = s(b.settings?.status).toLowerCase() === 'archived' ? ARCHIVED_NEXT : nextStep(status === 'fell' && !fellHeld.has(b.id) ? 'climbing' : status, b.mode, pages, mine, sched, counts.waiting, { approve, nextPage: plan?.nextOf.get(b.id), planned: !!plan, fixes });
     const kwCount = new Set([b.head, ...pages.map((p) => p.keyword)].map(norm)).size;
     const monthWrites = mine.filter((m) => Date.parse(m.at!) <= now + 28 * 864e5).length;
     // credits (app/docs/CREDITS.md): the month's rank checks and pages at the platform's credit rate
@@ -847,11 +864,11 @@ export function buildLadders(src: LadderSources, sched: LadderSchedule, opts: { 
   const awaiting: QueueItem[] = plan
     ? plan.awaitingApproval.filter((a) => {
         const c = cards.find((x) => x.id === a.ladder?.id);
-        return c && !['paused', 'queued', 'won'].includes(c.status);
+        return c && !['paused', 'queued', 'won'].includes(c.status) && !fellHeld.has(c.id);
       })
     : built.flatMap((b) => {
         const c = cards.find((x) => x.id === b.id)!;
-        if (b.mode !== 'manual' || ['paused', 'queued', 'won'].includes(c.status)) return [];
+        if (b.mode !== 'manual' || ['paused', 'queued', 'won'].includes(c.status) || fellHeld.has(c.id)) return [];
         const p = b.pages.find((x) => x.state === 'planned');
         const row = p && b.rows.find((r) => norm(r.keyword) === norm(p.keyword));
         if (!p || !row) return [];
@@ -893,6 +910,8 @@ function nextStep(
   if (status === 'paused') return { kind: 'wait', text: 'Paused: no new pages until you resume it', at: null };
   if (status === 'queued') return { kind: 'wait', text: 'Queued: it starts when a ladder ahead of it is won, fully written or paused', at: null };
   if (status === 'won') return { kind: 'check', text: 'Won: the rank check keeps an eye on it', at: sched.rankNextAt };
+  // RANK PROTECTION A2 (C10.2): the main keyword fell; nothing on this ladder is written until the client chooses on its page
+  if (status === 'fell') return { kind: 'wait', text: 'The main keyword fell: choose what to do on this ladder\'s page', at: null };
   if (status === 'needs_you') return { kind: 'publish', text: waiting ? waitingText : 'Waiting for you: publish the waiting pages', at: null };
   // CR23-L (client report 2026-11-23): nothing left to write while pages were left out is never "Every page is written"
   if (status === 'no_pages_left') return { kind: 'add_pages', text: 'Nothing left to write: choose a way forward on this ladder\'s page', at: null };

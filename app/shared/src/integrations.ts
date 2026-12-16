@@ -22,7 +22,7 @@ const num = (v: unknown): number | null => (v == null || v === '' || !Number.isF
 // 1. Events
 // ---------------------------------------------------------------------------------------------------------------------------
 
-export const WEBHOOK_EVENTS = ['run.completed', 'run.failed', 'report.ready', 'report.held', 'alert.raised', 'audit.finding.new', 'rank.changed'] as const;
+export const WEBHOOK_EVENTS = ['run.completed', 'run.failed', 'report.ready', 'report.held', 'alert.raised', 'audit.finding.new', 'rank.changed', 'rank.decision_needed'] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 
 export const WEBHOOK_EVENT_LABELS: Record<WebhookEvent, { label: string; description: string }> = {
@@ -33,6 +33,8 @@ export const WEBHOOK_EVENT_LABELS: Record<WebhookEvent, { label: string; descrip
   'alert.raised': { label: 'Alert', description: 'A Search Console alert, a real change in AI answers, a key page that changed, or an alert line in a weekly report.' },
   'audit.finding.new': { label: 'New audit findings', description: 'An audit found issues the previous audit of the same type did not have.' },
   'rank.changed': { label: 'Ranking moved', description: 'A tracked keyword moved up five places or more, or a drop was seen in two checks in a row.' },
+  // rank protection (2026-12-15, CONTRACTS C9.6): sent once per fall, when its decision card first opens
+  'rank.decision_needed': { label: 'A search that ranked fell', description: 'A search your website had earned a place for fell (confirmed), and you choose what we do about it.' },
 };
 
 export const WEBHOOK_FORMATS = ['json', 'slack', 'teams'] as const;
@@ -253,6 +255,10 @@ export function eventLines(e: EventEnvelope): { headline: string; lines: string[
     case 'audit.finding.new': {
       const list = arr(d.findings).map(obj);
       return { headline: `${list.length} new audit finding${list.length === 1 ? '' : 's'}${site}`, lines: list.slice(0, 10).map((x) => `${text(x.severity) || '-'} · ${text(x.title)}`), link };
+    }
+    case 'rank.decision_needed': {
+      const f = obj(d.fall);
+      return { headline: `${text(f.title) || 'A search that ranked fell'}${site}`, lines: [text(f.detail)].filter(Boolean), link: text(d.url) ? { label: 'Choose what to do', url: text(d.url) } : link };
     }
     case 'rank.changed': {
       const mv = (m: P) => `${text(m.keyword)}: ${num(m.previous) ?? '-'} to ${num(m.position) || 'not in the top 50'} (${num(m.delta)! > 0 ? '+' : ''}${num(m.delta)})`;
