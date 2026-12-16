@@ -236,6 +236,11 @@ module.exports = async (ctx) => {
   const sp1 = (await run('Parse Site SERP', [{ json: withOurs }]))[0].json;
   check('Site Tracker: settled only from the third week of unread readings, and kept -1 with the marker (never a 0)',
     sp.position === -1 && JSON.parse(sp.snapshot_json).st === 1 && sp1.position === -1 && !JSON.parse(sp1.snapshot_json).st, J([sp.position, sp1.position]));
+  check('RP C1.3: the Site Tracker\'s live check records its read method (pr1), the same as the Rank Tracker, so its readings compare with the tracker\'s',
+    sp.read_method === 'pr1' && sp1.read_method === 'pr1', J([sp.read_method, sp1.read_method]));
+  const ssSrc = fs.readFileSync(path.join(process.env.CODE_DIR || path.join(__dirname, 'code_v4'), 'Site_SERP_Requests.js'), 'utf8');
+  check('RP C1.3: the Site Tracker\'s live check sends resolve_poisoned_results from the one RM constant (DataForSEO turns it on by default on 2026-12-21)',
+    /resolve_poisoned_results: RM\.RESOLVE/.test(ssSrc) && /const RESOLVE = true;/.test(ssSrc), '');
   const tpSrc = fs.readFileSync(path.join(process.env.CODE_DIR || path.join(__dirname, 'code_v4'), 'Tracker_Plan.js'), 'utf8');
   check('Tracker Plan (generated) skips poisoned rows (review L4), defers an unpublished rung after an unreadable -1 like a 0, and counts the streak',
     /!RS\.poisonedRow\(h\)\)\.sort/.test(tpSrc) && /Number\(lastH\.position\) === 0 \|\| unreadOf\(lastH\)/.test(tpSrc) && /prev_unread: prevUnread/.test(tpSrc));

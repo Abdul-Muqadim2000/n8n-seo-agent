@@ -20,6 +20,7 @@ from ladder_common import site_time_src, CYCLES_TABLE, CYCLE_JOBS_TABLE   # 2026
 from ladder_common import KI_RUNS_TABLE, KI_COMP_TABLE, KI_COMP_COLS, KI_KW_TABLE, KI_GAPS_TABLE, KI_GAPS_COLS   # KI E2 (2026-11-08, CONTRACTS.md §5): Site Admin's KI actions
 from ladder_common import INDEX_PAGES_TABLE, dt_delete_where_params   # build section 194 (client report 2026-11-17, F5 / F10): moves Steps on your website asked for; rows that follow a move
 from ladder_common import RANK_PROTECT_TABLE, RANK_PROTECT_COLS, KEYWORD_STATE_TABLE, KEYWORD_STATE_COLS, RANK_DECISIONS_TABLE, READINGS_TABLE, GOOGLE_EVENTS_TABLE, dt_get_all_where_params   # rank protection (2026-12-15, CONTRACTS.md C2 / C8): Site Admin `rank_protect`, the Content Cadence's hold
+from ladder_common import HISTORY_RP_COLS   # RP C1.3 (2026-12-16): the Site Tracker's live checks record their read method too
 from ladder_common import SKIPS_TABLE, SKIPS_COLS   # keyword-first (2026-10-19, SCHEDULING_KEYWORDS_PLAN.md §5.7): the client's skips / approvals on the "Coming up" plan
 
 # R9 (2026-10-13, re-rating): the reserve / settle side branch, the same one build_monitors.py's WF.run_ledger builds. It hangs BESIDE the plan
@@ -289,11 +290,11 @@ N.append(iff('Any Trends?', '{{ !$json.skip }}', at(17, 3)))
 N.append(node('Google Trends', 'n8n-nodes-base.httpRequest', 4.5, DFS_HTTP, at(18, 3), credentials=DFS, **HTTP_X))
 N.append(code('Parse Trends', rd('code/Parse_Trends.js'), at(19, 3)))
 # ---- row 4: live SERP checks, metrics, storage ----
-N.append(code('Site SERP Requests', rd('code/Site_SERP_Requests.js'), at(12, 4)))
+N.append(code('Site SERP Requests', rd('code/_read_method.js').rstrip('\n') + '\n' + rd('code/Site_SERP_Requests.js'), at(12, 4)))   # RP C1.3: RM, one read method with the Rank Tracker
 N.append(iff('Any SERP?', '{{ !$json.skip }}', at(13, 4)))
 N.append(node('SERP Check (Site)', 'n8n-nodes-base.httpRequest', 4.5, DFS_HTTP, at(14, 4), credentials=DFS, **HTTP_X))
-N.append(code('Parse Site SERP', rd('code/Parse_Site_SERP.js'), at(15, 4)))
-N.append(node('Save Site Rank History', DT_TYPE, DT_VERSION, dt_insert_params(HISTORY_TABLE, HISTORY_COLS), at(16, 4), onError='continueRegularOutput'))
+N.append(code('Parse Site SERP', rd('code/_read_method.js').rstrip('\n') + '\n' + rd('code/Parse_Site_SERP.js'), at(15, 4)))   # RP C1.3
+N.append(node('Save Site Rank History', DT_TYPE, DT_VERSION, dt_insert_params(HISTORY_TABLE, HISTORY_RP_COLS), at(16, 4), onError='continueRegularOutput'))
 # D11: the week's page inventory (sitemap + Search Console pages and their queries + AI Growth's key pages + the pages found live) ->
 # the site model (SM.withPages) and seo_pages (only the rows that changed)
 # RV-1 (2026-10-21): the pages Google shows that the sitemap does not list are read (redirects followed) before the inventory is built, so a
