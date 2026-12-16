@@ -239,7 +239,7 @@
     "tell": "Tell Caller (KI)?"
    },
    "ledger_load": "Load Run Ledger (KI)",
-   "measured": "!Run Comp SERPs Answers|Run Comp Labs Answers|Run Comp Profiles Answers|Run Research Discover Answers|Run Research Enrich Answers|Run Research SERPs Answers|Run Research SERPs Live Answers|Run Research Traffic Answers",
+   "measured": "!Run Comp SERPs Answers|Run Comp Labs Answers|Run Comp Profiles Answers|Run Research Discover Answers|Run Research Enrich Answers|Run Research SERPs Answers|Run Research SERPs Live Answers|Run Research Traffic Answers|Comp Home Reader Plan",
    "mode": "keyword_research",
    "open_runs": "Load Open Runs (KI)",
    "plan": "KI Plan",
@@ -249,9 +249,12 @@
    "settle_from": [
     "KI Report",
     "Refuse KI Limit (KI)",
-    "Refuse Run Ledger (KI)"
+    "Refuse Run Ledger (KI)",
+    "Save Reader Alert Delivery"
    ],
-   "settle_from_ends": []
+   "settle_from_ends": [
+    "Save Reader Alert Delivery"
+   ]
   },
   "SEO Agent \u2014 AI Growth": {
    "ai_calls": [
