@@ -438,15 +438,20 @@ for (const p of plans) {
   if (p.due.listings) {
     const selfHtml = pagesRead.filter(o => o.r.site_id === sid && o.r.kind === 'self').map(o => htmlOf(o.x)).join(' ');
     const kind = siteKind(p.profile.business_type, p.topics.join(' '), airOn ? { air: true } : undefined);   // AIR P6: the service-firm directories on `on` websites only
-    for (const l of listingsFor(kind, p.country_iso, topicText, LK.text(selfHtml), { air: airOn, markets: p.markets_iso || [] })) {   // B45: + the curated directories of the site's country, markets and category
+    for (const l of listingsFor(kind, p.country_iso, topicText, LK.text(selfHtml), { air: airOn, markets: p.markets_iso || [], city: [p.profile.city, p.profile.region].filter(Boolean).join(' ') })) {   // B45: + the curated directories of the site's country, markets and category
       const old = listingRows.find(y => y.site_id === sid && y.listing_id === l.id) || {};
       let status = 'unknown', profile_url = '', rel = l.link, evidence = '', blocked_now = false;
-      const led = myLedger.find(y => y.status !== 'lost' && (y.ref_domain === l.host || LK.sameSite(y.ref_domain, l.host) || LK.sameSite(l.host, y.ref_domain)) && (l.list ? LK.normUrl(y.from_url) === LK.normUrl(l.list) : l.re ? l.re.test(y.from_url || '') : true));   // the list page itself, the profile pattern, else the host
+      // B45 review (B-7): a curated directory row is matched on its profile address pattern only (profile_re); a row without one is never
+      // "linked" by any link from that host (an app listing or a blog post on shopify.com is not the directory profile): a check by hand
+      const pre = l.re || l.profile_re || null; const onHost = (y) => y.status !== 'lost' && (y.ref_domain === l.host || LK.sameSite(y.ref_domain, l.host) || LK.sameSite(l.host, y.ref_domain));
+      const led = myLedger.find(y => onHost(y) && (l.list ? LK.normUrl(y.from_url) === LK.normUrl(l.list) : pre ? pre.test(y.from_url || '') : !l.directory));   // the list page itself, the profile pattern, else the host (fixed list only)
       if (led) { status = 'linked'; profile_url = led.from_url || ''; rel = led.rel || rel; evidence = 'their page links to you (link check)'; }
-      const selfLink = l.re ? [...selfHtml.matchAll(/href\s*=\s*["']([^"']+)["']/gi)].map(m => m[1]).find(u => l.re.test(u)) || (selfHtml.match(new RegExp('"(https?:[^"]*' + l.host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^"]*)"', 'i')) || [])[1] : '';
-      if (status === 'unknown' && selfLink && (!l.re || l.re.test(selfLink))) { status = 'listed'; profile_url = selfLink; evidence = 'your site links to the profile'; }
+      const hostOnly = !led && l.directory ? myLedger.find(y => onHost(y)) : null;
+      if (hostOnly) evidence = 'a page on ' + l.host + ' links to you (' + String(hostOnly.from_url || '').slice(0, 200) + '): check by hand whether it is your profile';
+      const selfLink = pre ? [...selfHtml.matchAll(/href\s*=\s*["']([^"']+)["']/gi)].map(m => m[1]).find(u => pre.test(u)) || (selfHtml.match(new RegExp('"(https?:[^"]*' + l.host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^"]*)"', 'i')) || [])[1] : '';
+      if (status === 'unknown' && selfLink && (!pre || pre.test(selfLink))) { status = 'listed'; profile_url = selfLink; evidence = 'your site links to the profile'; }
       const comps = [];
-      for (const o of pagesRead.filter(o => o.r.site_id === sid && o.r.kind === 'comp_home')) { const h = htmlOf(o.x); if (l.re && [...h.matchAll(/href\s*=\s*["']([^"']+)["']/gi)].some(m => l.re.test(m[1]))) comps.push(o.r.competitor); }
+      for (const o of pagesRead.filter(o => o.r.site_id === sid && o.r.kind === 'comp_home')) { const h = htmlOf(o.x); if (pre && [...h.matchAll(/href\s*=\s*["']([^"']+)["']/gi)].some(m => pre.test(m[1]))) comps.push(o.r.competitor); }
       for (const o of pagesRead.filter(o => o.r.site_id === sid && ((o.r.listing_id === l.id && (o.r.kind === 'listing_list' || o.r.kind === 'listing_profile')) || (l.list && o.r.kind === 'prospect' && LK.normUrl(o.r.url) === LK.normUrl(l.list))))) {   // a list page read as a prospect counts too
         const h = htmlOf(o.x); const st = statusOf(o.x); const asList = o.r.kind === 'listing_list' || o.r.kind === 'prospect';
         // P34-2 (live 2026-10-12): a page nobody could read claims nothing. A challenge, any 4xx that is not a 404 / 410 and any 5xx is

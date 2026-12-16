@@ -43,8 +43,16 @@ from ladder_common import COMP_LINKS_TABLE, COMP_LINKS_COLS   # B3 (launch gaps 
 from ladder_common import KI_COMP_TABLE   # CR17-F (section 196): every monitor reads the Competitors page's choices (CMP.oneList in _monitor_sites.js)
 # B45 (launch gaps 2026-12-16): v5/data/listings.json -> the directory data the listings picker (_listings.js) reads; only the fields the picker uses, compact
 _LD = json.load(open(os.path.join(V5, 'data', 'listings.json'), encoding='utf-8'))
-for _e in _LD['entries']: assert _e['countries'] and _e['categories'] and _e['url'].startswith('https://') and _e['free'] in ('free', 'freemium', 'membership') and 1 <= _e['quality'] <= 5 and _e['steps'] and _e['why'], _e['id']
-LISTINGS_DATA_SRC = json.dumps({'reviewed': _LD['reviewed'], 'entries': [{k: e[k] for k in ('id', 'name', 'host', 'url', 'countries', 'categories', 'free', 'link', 'quality', 'why', 'steps')} for e in _LD['entries']]}, ensure_ascii=False, separators=(',', ':'))
+for _e in _LD['entries']: assert _e['countries'] and _e['categories'] and _e['url'].startswith('https://') and _e['free'] in ('free', 'freemium', 'membership', 'fee', 'unconfirmed') and 1 <= _e['quality'] <= 5 and _e['steps'] and _e['why'], _e['id']
+for _e in _LD['entries']:   # B45 review (B-1, B-2, B-7): no row for every country AND every category; a city chamber names its cities; patterns compile
+    assert not ('*' in _e['countries'] and '*' in _e['categories']), _e['id'] + ': a row for every country and every category reaches every business (B-1)'
+    assert not (_e['free'] == 'membership' and _e.get('cities') is not None and not _e['cities']), _e['id']
+    assert all(isinstance(_e.get(k, ''), str) for k in ('needs', 'profile')), _e['id']
+    for _k in ('needs', 'profile'):
+        if _e.get(_k): re.compile(_e[_k], re.I)
+    assert _e['host'] in _e['url'], _e['id'] + ': host and url on one site (the ledger match uses host, the check link url)'
+_LD_KEYS = ('id', 'name', 'host', 'url', 'countries', 'categories', 'free', 'link', 'quality', 'why', 'steps')
+LISTINGS_DATA_SRC = json.dumps({'reviewed': _LD['reviewed'], 'entries': [{**{k: e[k] for k in _LD_KEYS}, **{k: e[k] for k in ('cities', 'needs', 'local', 'profile') if e.get(k)}} for e in _LD['entries']]}, ensure_ascii=False, separators=(',', ':'))
 def src(p):   # a Code node source with the shared snippets inlined
     s = seo_events.inline(rd('code/' + p))
     s = s.replace('/*__MONITOR_SITES__*/', rd('code/_monitor_sites.js')).replace('/*__REPORT_KIT__*/', rd('code/_report_kit.js')).replace('/*__AI_STATS__*/', rd('code/_ai_stats.js'))

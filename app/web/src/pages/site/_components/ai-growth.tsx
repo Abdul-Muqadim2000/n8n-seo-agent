@@ -80,7 +80,7 @@ export function AiGrowthSection({ growth, inputs }: { growth: AiGrowth | null; i
       </div>
       {g.submitted.indexnow.key && <IndexNowStep keyUrl={g.submitted.indexnow.keyUrl} k={g.submitted.indexnow.key} weeklyFound={g.submitted.indexnow.verified} />}
       <EarnedPanel earned={g.earned} />
-      {g.community.length > 0 && <CommunityPanel threads={g.community} />}
+      {(g.community?.length ?? 0) > 0 && <CommunityPanel threads={g.community ?? []} />}
       <TargetsPanel targets={g.targets} perMonth={g.pagesPerMonth} inputs={inputs ?? { targets: g.targets }} />
       <PagesPanel pages={g.pages} />
       {g.entity && (
