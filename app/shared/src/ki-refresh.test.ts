@@ -4,10 +4,17 @@ import { measuredForecast, type UsageEntry } from './credit-forecast';
 import { modeCostUsd } from './cost';
 import {
   KI_REFRESH,
+  kiCompetitorChanges,
+  kiCompetitorsChanged,
+  kiCompetitorsSnapOf,
+  kiLatestPair,
   kiRefreshApplies,
   kiRefreshDueAt,
   kiRefreshNextAt,
   kiRefreshStep,
+  kiResearchChanged,
+  kiResearchChanges,
+  kiResearchSnapOf,
   type KiRefreshInput,
   type KiRefreshRun,
 } from './ki-refresh';
@@ -103,3 +110,65 @@ describe('KI monthly refresh: the forecast row', () => {
   });
 });
 
+const research = (runId: string, clusters: unknown[], o: Record<string, unknown> = {}) => ({ status: 'ok', run_id: runId, market: 'AE', clusters, ...o });
+const cl = (head: string, verdict: string, demand: number | null) => ({ cluster_id: head, head, verdict, demand, members: 3 });
+
+describe('what changed since the last research', () => {
+  const older = kiResearchSnapOf(research('r1', [cl('erp software uae', 'months', 200), cl('crm dubai', 'go', 90), cl('odoo partner', 'hard', 40), cl('sap b1 uae', 'go', 30)]), '2026-11-13T09:00:00Z')!;
+  const newer = kiResearchSnapOf(research('r2', [cl('ERP software UAE', 'go', 320), cl('crm dubai', 'go', 95), cl('odoo partner', 'months', 45), cl('dynamics partner uae', 'go', 140), cl('peppol uae', 'months', null)]), '2026-12-13T09:00:00Z')!;
+
+  it('new and gone topics, verdict changes, volume moves above the threshold only', () => {
+    const c = kiResearchChanges(newer, older)!;
+    expect(c.since).toBe('2026-11-13T09:00:00Z');
+    expect(c.newTopics.map((t) => t.head)).toEqual(['dynamics partner uae', 'peppol uae']);
+    expect(c.goneTopics.map((t) => t.head)).toEqual(['sap b1 uae']);
+    expect(c.verdictChanges).toEqual([
+      { head: 'ERP software UAE', from: 'months', to: 'go', better: true },
+      { head: 'odoo partner', from: 'hard', to: 'months', better: true },
+    ]);
+    // 200 -> 320 moves; 90 -> 95 and 40 -> 45 do not (too small)
+    expect(c.volumeMoves).toEqual([{ head: 'ERP software UAE', from: 200, to: 320 }]);
+    expect(c.counts).toEqual({ newTopics: 2, goneTopics: 1, verdictChanges: 2, volumeMoves: 1 });
+    expect(kiResearchChanged(c)).toBe(true);
+  });
+
+  it('the same reading twice: nothing changed', () => {
+    const c = kiResearchChanges(older, { ...older, runId: 'r0' })!;
+    expect(kiResearchChanged(c)).toBe(false);
+  });
+
+  it('another market, or an empty reading: not compared', () => {
+    expect(kiResearchChanges(newer, { ...older, market: 'PK' })).toBeNull();
+    expect(kiResearchSnapOf(research('r3', []), 'x')).toBeNull();
+    expect(kiResearchSnapOf(research('r3', [cl('a', 'go', 1)], { status: 'failed' }), 'x')).toBeNull();
+  });
+
+  it('the latest pair: newest first, same market, a retried callback counted once; nothing with one reading', () => {
+    const a = kiResearchSnapOf(research('r2', [cl('a', 'go', 1)]), '3')!;
+    const dup = kiResearchSnapOf(research('r2', [cl('a', 'go', 1)]), '2')!;
+    const pk = kiResearchSnapOf(research('rp', [cl('a', 'go', 1)], { market: 'PK' }), '1.5')!;
+    const b = kiResearchSnapOf(research('r1', [cl('b', 'go', 1)]), '1')!;
+    expect(kiLatestPair([a, dup, null, pk, b])).toEqual([a, b]);
+    expect(kiLatestPair([a, dup])).toBeNull();
+    expect(kiLatestPair([])).toBeNull();
+  });
+
+  it('lists are cut, counts stay complete', () => {
+    const many = kiResearchSnapOf(research('r9', Array.from({ length: 12 }, (_, i) => cl(`topic ${i}`, 'go', 100 - i))), 'z')!;
+    const c = kiResearchChanges(many, older, 5)!;
+    expect(c.newTopics).toHaveLength(5);
+    expect(c.counts.newTopics).toBe(12);
+  });
+});
+
+describe('what changed since the last competitor check', () => {
+  const comp = (d: string, cls = 'direct', status = 'candidate') => ({ comp_domain: d, class: cls, status });
+  it('new and gone direct and close competitors; directories and "not a competitor" left out', () => {
+    const older = kiCompetitorsSnapOf({ status: 'ok', run_id: 'c1', market: 'AE', competitors: [comp('a.com'), comp('www.b.com', 'adjacent'), comp('dir.com', 'directory')] }, 't1')!;
+    const newer = kiCompetitorsSnapOf({ status: 'partial', run_id: 'c2', market: 'AE', competitors: [comp('a.com'), comp('c.com'), comp('b.com', 'adjacent', 'dismissed')] }, 't2')!;
+    const c = kiCompetitorChanges(newer, older)!;
+    expect(c).toMatchObject({ added: ['c.com'], gone: ['b.com'], counts: { added: 1, gone: 1 }, since: 't1' });
+    expect(kiCompetitorsChanged(c)).toBe(true);
+    expect(kiCompetitorsChanged(kiCompetitorChanges(older, older))).toBe(false);
+  });
+});

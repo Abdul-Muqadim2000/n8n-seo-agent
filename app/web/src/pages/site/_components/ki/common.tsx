@@ -3,7 +3,7 @@
 // its factors, the next-step links, the "show all" of a long list, and the page shown where the website's KI is not visible.
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, CalendarClock, ChevronDown, Coins, EyeOff, FlaskConical, Info, PauseCircle, Play } from 'lucide-react';
+import { ArrowRight, CalendarClock, ChevronDown, Coins, EyeOff, FlaskConical, History, Info, PauseCircle, Play } from 'lucide-react';
 import { MODES, type KiRunMode } from '@seo/shared';
 import { formatCredits, quoteLabel } from '@/lib/credits';
 import { runCost } from '@/lib/prices';
@@ -24,6 +24,7 @@ import {
   kiStopNote,
   kiUpdatedWords,
   kiRefreshLine,
+  kiResearchChangeGroups,
   type KiKw,
   type KiOverview,
 } from '@/lib/ki';
@@ -340,4 +341,52 @@ export function KiRefreshNote({ o, kind }: { o: KiOverview | undefined; kind: Ki
       {kiRefreshLine(o, kind, fmtDate)}
     </p>
   );
+}
+
+/** One "what changed" card: the title, the date compared with, and each group with its lines (or one calm line when nothing moved). */
+function ChangesCard({ title, since, groups, none }: { title: string; since: string; groups: { key: string; title: string; lines: string[]; more: number }[]; none: string }) {
+  return (
+    <section className="rounded-xl border border-line bg-surface px-5 py-4 shadow-card" aria-label={title} data-testid="ki-changes">
+      <h2 className="flex items-center gap-2 font-medium text-ink">
+        <History className="size-4 text-ink-3" aria-hidden />
+        {title}
+      </h2>
+      <p className="mt-0.5 text-xs text-ink-3">Compared with the reading of {fmtDate(since)}.</p>
+      {groups.length ? (
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          {groups.map((g) => (
+            <div key={g.key}>
+              <h3 className="text-sm font-medium text-ink">{g.title}</h3>
+              <ul className="mt-1 space-y-0.5 text-sm text-ink-2">
+                {g.lines.map((l) => (
+                  <li key={l} className="break-words">{l}</li>
+                ))}
+                {g.more > 0 && <li className="text-xs text-ink-3">and {g.more} more</li>}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-2 text-sm text-ink-2">{none}</p>
+      )}
+    </section>
+  );
+}
+
+/** A3: the Keyword research page's card (nothing before a second reading of the same market). */
+export function KiResearchChangesCard({ o }: { o: KiOverview | undefined }) {
+  const c = o?.changes.research;
+  if (!c) return null;
+  return <ChangesCard title="What changed since the last research" since={c.since} groups={kiResearchChangeGroups(c)} none="Nothing important changed: the same topics, verdicts and search volumes." />;
+}
+
+/** A3: the Competitors page's card: competitors found this time and not the time before, and the other way round. */
+export function KiCompetitorChangesCard({ o }: { o: KiOverview | undefined }) {
+  const c = o?.changes.competitors;
+  if (!c) return null;
+  const groups = [
+    ...(c.counts.added ? [{ key: 'added', title: `New competitors (${c.counts.added})`, lines: c.added, more: Math.max(0, c.counts.added - c.added.length) }] : []),
+    ...(c.counts.gone ? [{ key: 'gone', title: `No longer found (${c.counts.gone})`, lines: c.gone, more: Math.max(0, c.counts.gone - c.gone.length) }] : []),
+  ];
+  return <ChangesCard title="What changed since the last check" since={c.since} groups={groups} none="The same competitors as last time." />;
 }

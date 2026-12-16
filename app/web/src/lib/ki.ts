@@ -10,6 +10,7 @@ import {
   KI_SCORED_CLASSES,
   KI_STAGE_WEIGHT,
   KI_VERDICT_IDS,
+  KI_VERDICTS,
   compactNumber,
   kiBasisLabel,
   kiGateWords,
@@ -34,6 +35,8 @@ import {
   type KiStage,
   type KiVerdict,
   type ModeId,
+  type KiCompetitorChanges,
+  type KiResearchChanges,
 } from '@seo/shared';
 import { ApiRequestError } from './api';
 import { fmtDate } from './utils';
@@ -107,6 +110,8 @@ export interface KiOverview {
   plan: KiPlanAction[];
   /** A3 (launch gaps 2026-12-16): the monthly refresh (null: the server did not say, read as manual) */
   refresh: { auto: boolean; nextAt: string | null } | null;
+  /** A3: what changed between the latest two readings of each kind (null where there is only one) */
+  changes: { research: KiResearchChanges | null; competitors: KiCompetitorChanges | null };
 }
 /** A1_ROUTES `KiSummary`, read loosely */
 export interface KiSummaryCounts {
@@ -171,6 +176,10 @@ export function kiOverviewOf(raw: unknown): KiOverview {
     summary: summaryOf(o.summary),
     plan: planOf(o.plan),
     refresh: isObj(o.refresh) ? { auto: bool(o.refresh.auto), nextAt: str(pick(o.refresh, 'next_at')) || null } : null,
+    changes: {
+      research: isObj(o.changes) && isObj(o.changes.research) && isObj(o.changes.research.counts) ? (o.changes.research as unknown as KiResearchChanges) : null,
+      competitors: isObj(o.changes) && isObj(o.changes.competitors) && isObj(o.changes.competitors.counts) ? (o.changes.competitors as unknown as KiCompetitorChanges) : null,
+    },
   };
 }
 
@@ -821,7 +830,7 @@ export function kiGapsEmptyText(chosen: number, max: number, run: KiRunInfo | un
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------
-// A3 (launch gaps 2026-12-16): the monthly refresh line, in words
+// A3 (launch gaps 2026-12-16): the monthly refresh line and the "what changed" card, in words
 // ------------------------------------------------------------------------------------------------------------------------------
 
 /** "Next automatic refresh: 14 Jan 2027 (about 36 credits)." or "Refresh is manual: ..." for the page of one kind. */
@@ -833,4 +842,29 @@ export function kiRefreshLine(o: Pick<KiOverview, 'refresh' | 'credits' | 'mode'
   if (!r.nextAt) return `Refreshed by itself once a month${cost}.`;
   const due = Date.parse(r.nextAt) <= now + 3_600_000;
   return due ? `Refreshed by itself once a month: the next refresh starts within the hour${cost}.` : `Refreshed by itself once a month. Next refresh: ${fmt(r.nextAt)}${cost}.`;
+}
+
+const searchesWord = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'search' : 'searches'} a month`;
+
+/** One group of the research card: a title with its full count and the lines it shows. */
+export interface KiChangeGroup {
+  key: 'new' | 'gone' | 'verdict' | 'volume';
+  title: string;
+  lines: string[];
+  more: number;
+}
+
+/** The research card's groups, in reading order; [] when nothing changed. */
+export function kiResearchChangeGroups(c: KiResearchChanges): KiChangeGroup[] {
+  const g: KiChangeGroup[] = [];
+  const more = (n: number, shown: number) => Math.max(0, n - shown);
+  if (c.counts.newTopics)
+    g.push({ key: 'new', title: `New topics (${c.counts.newTopics})`, lines: c.newTopics.map((t) => `${t.head}: ${KI_VERDICTS[t.verdict]}${t.demand != null ? `, ${searchesWord(t.demand)}` : ''}`), more: more(c.counts.newTopics, c.newTopics.length) });
+  if (c.counts.verdictChanges)
+    g.push({ key: 'verdict', title: `Verdict changed (${c.counts.verdictChanges})`, lines: c.verdictChanges.map((v) => `${v.head}: now ${KI_VERDICTS[v.to]}, was ${KI_VERDICTS[v.from]}`), more: more(c.counts.verdictChanges, c.verdictChanges.length) });
+  if (c.counts.volumeMoves)
+    g.push({ key: 'volume', title: `Searches moved (${c.counts.volumeMoves})`, lines: c.volumeMoves.map((m) => `${m.head}: ${searchesWord(m.to)}, was ${m.from.toLocaleString('en-US')}`), more: more(c.counts.volumeMoves, c.volumeMoves.length) });
+  if (c.counts.goneTopics)
+    g.push({ key: 'gone', title: `No longer in your top topics (${c.counts.goneTopics})`, lines: c.goneTopics.map((t) => t.head), more: more(c.counts.goneTopics, c.goneTopics.length) });
+  return g;
 }

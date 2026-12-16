@@ -1,5 +1,5 @@
 // A3 (launch gaps 2026-12-16, PLAN.md A3; docs/keyword-intel-2026-11-08/DESIGN.md §5, decision K2): keyword intelligence's monthly refresh
-// (the job, and the pages' refresh line).
+// and the "what changed since the last research" reads.
 //
 // The job (every hour, KI_AUTO_REFRESH): for every verified, tracked, unpaused website of an enabled company whose engine row says On with
 // its monthly refresh on (services/ki.ts kiAutoRefreshOn), the pure step (shared/src/ki-refresh.ts kiRefreshStep) decides: start
@@ -9,15 +9,22 @@
 // failed within a day waits; at most two automatic tries of each kind a month; a start refused before any run existed (no credits, a
 // limit, a warning) holds that website for a day. Default off: the owner prices it first.
 
-import { and, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import {
   KI_RUN_MODES,
   KI_REFRESH,
   RUN_SCHEMAS,
+  kiCompetitorChanges,
+  kiCompetitorsSnapOf,
+  kiLatestPair,
   kiRefreshNextAt,
   kiRefreshStep,
+  kiResearchChanges,
+  kiResearchSnapOf,
+  type KiCompetitorChanges,
   type KiRefreshRun,
   type KiRefreshView,
+  type KiResearchChanges,
   type KiRunMode,
   type MonitorsRow,
   type RunInput,
@@ -160,4 +167,33 @@ export async function kiRefreshView(site: Pick<SiteRow, 'id'>, mon: MonitorsRow 
   if (!kiAutoRefreshOn(mon)) return { auto: false, nextAt: null };
   const list = await runs(site.id).catch(() => null);
   return { auto: true, nextAt: list ? kiRefreshNextAt(list, now) : null };
+}
+
+/**
+ * The latest two finished readings of each kind, compared (shared kiResearchChanges / kiCompetitorChanges). Read from the stored final
+ * reports, whatever their Trial mark, as kiPlanFor does: this is only called for a website whose research is visible to this person, and
+ * the topics and competitors of the latest run are on the page already. A read error leaves the card out.
+ */
+export async function kiChangesFor(siteId: string): Promise<{ research: KiResearchChanges | null; competitors: KiCompetitorChanges | null }> {
+  const read = async (stage: 'ki_research' | 'ki_competitors', field: 'clusters' | 'competitors') =>
+    db
+      .select({
+        status: sql<string>`${schema.reports.payload}->>'status'`,
+        runId: sql<string>`${schema.reports.payload}->>'run_id'`,
+        market: sql<string>`${schema.reports.payload}->>'market'`,
+        list: sql<unknown>`${schema.reports.payload}->${sql.raw(`'${field}'`)}`,
+        receivedAt: schema.reports.receivedAt,
+      })
+      .from(schema.reports)
+      .where(and(eq(schema.reports.siteId, siteId), eq(schema.reports.stage, stage)))
+      .orderBy(desc(schema.reports.receivedAt))
+      .limit(12);
+  try {
+    const [r, c] = await Promise.all([read('ki_research', 'clusters'), read('ki_competitors', 'competitors')]);
+    const rp = kiLatestPair(r.map((x) => kiResearchSnapOf({ status: x.status, run_id: x.runId, market: x.market, clusters: x.list }, x.receivedAt.toISOString())));
+    const cp = kiLatestPair(c.map((x) => kiCompetitorsSnapOf({ status: x.status, run_id: x.runId, market: x.market, competitors: x.list }, x.receivedAt.toISOString())));
+    return { research: rp ? kiResearchChanges(rp[0], rp[1]) : null, competitors: cp ? kiCompetitorChanges(cp[0], cp[1]) : null };
+  } catch {
+    return { research: null, competitors: null };
+  }
 }

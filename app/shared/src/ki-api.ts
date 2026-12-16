@@ -45,7 +45,7 @@ import {
   KI_SOURCES,
 } from './ki';
 import { csvCell } from './identity';
-import type { KiRefreshView } from './ki-refresh';
+import type { KiCompetitorChanges, KiRefreshView, KiResearchChanges } from './ki-refresh';
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // the guides the KI asks point to (A2 writes their content in guides.ts; the ids are agreed here)
@@ -144,6 +144,8 @@ export interface KiOverview {
   plan?: unknown[];
   /** A3 (launch gaps 2026-12-16): the monthly refresh, automatic (with its next date) or manual; absent when not visible */
   refresh?: KiRefreshView;
+  /** A3: what changed between the latest two readings of each kind (null where there is only one); absent when not visible */
+  changes?: { research: KiResearchChanges | null; competitors: KiCompetitorChanges | null };
 }
 
 export interface KiCompetitorView {
