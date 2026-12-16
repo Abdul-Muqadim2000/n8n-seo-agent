@@ -585,7 +585,8 @@
   "features_json",
   "competitors_json",
   "snapshot_json",
-  "share_of_voice"
+  "share_of_voice",
+  "read_method"
  ],
  "AUDIT_FINDINGS": [
   "site_id",

@@ -13,6 +13,10 @@
 // A single reading past the line is said as such ("Not found in this week's check (one reading)"), never as a drop. Gains are unchanged.
 // The engine's rank tracker callback carries its own `confirmed_drops` (package E2); the callback readers prefer it (callbackDropsOf).
 // The movement label with the rule applied is tracked-keywords.ts confirmedMoveOf (the board's).
+// RP C1.3 read method (2026-12-16): the engine now sends resolve_poisoned_results explicitly (DataForSEO changes its default on 2026-12-21)
+// and stamps every reading with read_method ('' before, 'pr1' after). A reading is compared only with earlier readings of the SAME method:
+// the newest reading against an earlier one of another kind is "not compared" (no climb, no drop), said with READ_METHOD_NOTE, the
+// engine's own words (v5/code/_read_method.js RM.NOTE).
 
 /** One stored reading. `top` / `overlapPrev` come from the stored results page (server rankSeries); absent on older readings. */
 export interface RankReading {
@@ -28,7 +32,19 @@ export interface RankReading {
   /** the share (0..1) of this reading's top 10 that was in the top 10 of the reading at `overlapPrevAt` (server-side, small to ship) */
   overlapPrev?: number;
   overlapPrevAt?: string;
+  /** how the results were read ('' / absent = before 2026-12-16, 'pr1' = after); different methods are never compared */
+  readMethod?: string;
 }
+
+// ---------- the read method (RP C1.3) ----------
+
+/** The plain note for a reading that is not compared with earlier ones (the engine's RM.NOTE, word for word). */
+export const READ_METHOD_NOTE = "We improved how we read Google's results this week, so this week's position is not compared with earlier ones.";
+/** The short form beside a position in a table. */
+export const READ_METHOD_LABEL = "not compared: we improved how we read Google's results";
+const methodOf = (h: { readMethod?: string } | null | undefined) => String(h?.readMethod ?? '').trim();
+/** Two readings taken the same way (the absent method is ''). */
+export const sameReadMethod = (a: { readMethod?: string } | null | undefined, b: { readMethod?: string } | null | undefined): boolean => methodOf(a) === methodOf(b);
 
 // ---------- the fall line ----------
 
@@ -153,6 +169,24 @@ function overlapBetween(older: RankReading, newer: RankReading): number | null {
   return newer.overlapPrev != null && newer.overlapPrevAt === older.checkedAt ? newer.overlapPrev : null;
 }
 
+/**
+ * RP C1.3: the readings that count, of the newest reading's method only (readingsOf on that method's readings), and whether an earlier
+ * reading of another method was left out. `changed` with a single reading left = the newest reading is "not compared".
+ */
+export function sameMethodReadings(history: readonly RankReading[] | null | undefined): { readings: RankReading[]; changed: boolean } {
+  const all = readingsOf(history);
+  const last = all[all.length - 1];
+  if (!last) return { readings: all, changed: false };
+  const readings = readingsOf((history ?? []).filter((h) => h && sameReadMethod(h, last)));
+  return { readings, changed: readings.length < all.length };
+}
+
+/** RP C1.3: the newest reading has no earlier reading of its own method but one of another: it is not compared (no move of any kind). */
+export function readMethodChanged(history: readonly RankReading[] | null | undefined): boolean {
+  const m = sameMethodReadings(history);
+  return m.changed && m.readings.length === 1;
+}
+
 // ---------- the confirmed drop ----------
 
 export type DropReason =
@@ -167,7 +201,9 @@ export type DropReason =
   /** the readings stay within the line */
   | 'within_line'
   /** fewer than two readings */
-  | 'too_few';
+  | 'too_few'
+  /** RP C1.3: the newest reading was taken another way than the readings before it: not compared */
+  | 'method_changed';
 
 export interface ConfirmedDrop {
   drop: boolean;
@@ -190,13 +226,16 @@ export const ONE_READING_NOT_FOUND = "Not found in this week's check (one readin
 
 /** The one rule (see the header). Pure. */
 export function confirmedDropOf(history: readonly RankReading[] | null | undefined): ConfirmedDrop {
-  const r = readingsOf(history);
+  // RP C1.3: only readings of the newest reading's method count; none earlier of its kind but one of another = not compared
+  const sm = sameMethodReadings(history);
+  const r = sm.readings;
   const n = r.length;
   const L1 = r[n - 1] ?? null;
   const L2 = r[n - 2] ?? null;
   const B = r[n - 3] ?? null;
   const base = { baseline: B ? B.position : null, latest: L1 ? L1.position : null, previous: L2 ? L2.position : null, latestAt: L1 ? L1.checkedAt : null };
   if (!L1) return { drop: false, reason: 'too_few', line: null, overlap: null, label: '', ...base };
+  if (sm.changed && n === 1) return { drop: false, reason: 'method_changed', line: null, overlap: null, label: READ_METHOD_NOTE, ...base };
   const line = B ? fallLineOf(B.position) : null;
   if (L2 && line != null && pastLine(L1.position, line) && pastLine(L2.position, line)) {
     const overlap = overlapBetween(L2, L1);

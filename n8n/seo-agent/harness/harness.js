@@ -175,8 +175,16 @@ const aivStamp = (node, items) => { const st = aivStamp0(node, items); if (!AIV_
   if (node === 'Load AI Visibility') return st.map(it => { const j = it && it.json; if (!j || !cur(j)) return it; return { ...it, json: { ...j, metrics_json: aivEnt(j.metrics_json == null ? '' : j.metrics_json, 'create'), ...(j.units_json ? { units_json: aivEnt(j.units_json) } : {}) } }; });
   if (node === 'Load AI Daily') return st.map(it => { const j = it && it.json; if (!j || !cur(j) || !j.detail_json) return it; return { ...it, json: { ...j, detail_json: aivEnt(j.detail_json) } }; });
   return st; };
+// RP C1.3 (2026-12-16): the Rank Tracker now stamps every reading with read_method 'pr1' (Parse Positions) and compares a reading only with
+// earlier readings of the same method. The scenarios written before that store rank history with no method, i.e. readings of the SAME
+// kind as the new one in their minds: a mocked `Load History` row with no read_method is read as 'pr1' (the steady state after the
+// switch), and so is a mocked current reading (`Parse Positions` / `Save History`, recorded live runs from before the column existed).
+// A row that names its method keeps it ('' = before the switch): scenarios_rp_tracker.js RPT-11 tests the switch itself.
+const RM_STEADY_NODES = new Set(['Load History', 'Parse Positions', 'Save History']);
+const rmSteady = (node, items) => !RM_STEADY_NODES.has(node) ? items
+  : items.map(it => (it && it.json && typeof it.json === 'object' && !('read_method' in it.json)) ? { ...it, json: { ...it.json, read_method: 'pr1' } } : it);
 function mock(node, items) {
-  store[node] = aivStamp(node, toItems(items));
+  store[node] = aivStamp(node, rmSteady(node, toItems(items)));
   // the alias follows EVERY mock of the call, never only the first: S25 mocks `Run Reach Requests` a dozen times in a row with
   // different answers, and a sticky alias would have fed the first one's reach to all twelve.
   if (GATED[node]) store[node + ' Answers'] = store[node];

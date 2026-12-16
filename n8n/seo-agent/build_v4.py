@@ -14923,6 +14923,9 @@ json.dump(dict(_ll150.harness_table(), seen=[list(x) for x in _seen150], self_te
 # cadence.ts / data.ts mirror the rule by hand; app/server/test/serpGoto.test.ts pins them).
 _STATUS_ONLY181 = {   # node -> why it may read a SERP answer without SU
     'Ladder Cluster Retry': 'reads only the status of each answer to decide what to send again',
+    # rank protection E2 (2026-12-15): the queue's bookkeeping reads a task id and a status code, never a result; RP Read Parse reads the results with SU
+    'RP Read Collect': 'reads only the task id and status code of each task_post answer',
+    **{'RP Check (%d)' % _n: 'reads only the status code of each task_get answer (ready / still queued / failed)' for _n in range(1, 21)},   # RP E2 follow-up (2026-12-16): twenty rounds
 }
 _STORED_OK181 = {   # node -> why it may read a stored snapshot without SU
     'Unread Alert Row (Tracker)': 'reads only the `mo` count Parse Positions wrote in this same run, never an address',

@@ -433,7 +433,6 @@
    },
    "settle": "Settle Run Ledger (Tracker)",
    "settle_from": [
-    "Nothing To Track",
     "Refuse Run Ledger (Tracker)",
     "Tracker Report"
    ],
