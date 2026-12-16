@@ -49,7 +49,7 @@ review and test (paid runs allowed), for launch.
 - Two fixers running: lg/fx-eng (worktree ../lg-fx-eng) and lg/fx-app (worktree ../lg-fx-app). Next: merge both, rebuild, harness, full app tests, README sections 3-5.
 - Full app test run on the merged branch still running (load ~50).
 
-## 11:50 PKT 2026-12-16 (check-in)
+## 16:00 PKT 2026-12-16 (check-in; the session was paused between 10:50 and about 15:50)
 - App review fixes merged (c074729c, lg/fx-app 8f0be44a). Includes H1, a delivery-log index bug the reviewer missed, and migration 0032 (sites.ki_refresh_hold).
 - Engine review fixes merged (52a6ae5e, lg/fx-eng a520de36): LK.linkDump + LK.jobPage pinned on the live competitor data, brand family, full-run watch ($0.45 a month ceiling), dead-link re-check limits, prune. Rebuild clean (no diff); main workflow 15,305,669 bytes (R3-P3 ratchet raised by 45 KB).
 - Final full harness + app tests running. Then README sections 4-5.
