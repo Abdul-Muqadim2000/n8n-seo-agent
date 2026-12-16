@@ -51,6 +51,7 @@ import { billingContacts, listInvoices } from './invoices';
 import { execRows, tsv } from './admin/sqlRows';
 import { monitorsFromRow } from './data';
 import { chosenLadderPagesLeft, chosenLadderWriting } from './cadence';
+import { kiAutoRefreshOn } from './ki';
 
 // Credits as the customer lives with them (app/docs/CREDITS.md): the balance and what can be spent now, the schedules' forecast and
 // the credits kept for them, the company's own limits, the check every analysis passes before it starts, the Credits page, and the
@@ -134,6 +135,7 @@ export function siteAutopilotRows(
     level,
     writing: chosenLadderWriting(ladders, settings, level),
     ranking: ladders.some((l) => String(l.ladder_id || '').trim() !== ''),
+    kiRefresh: kiAutoRefreshOn(mon),   // A3: keyword intelligence's monthly refresh, only while it runs
   });
 }
 
@@ -166,6 +168,7 @@ export async function creditRunway(
     level,
     writing: chosenLadderWriting(ladders, settings, level),
     ranking: ladders.some((l) => String(l.ladder_id || '').trim() !== ''),
+    kiRefresh: kiAutoRefreshOn(mon[0]),
   });
   const afterUsd = afterRows.reduce((t, r) => t + r.usd, 0);
   const sites = await siteForecasts(org.id, { fresh: true });

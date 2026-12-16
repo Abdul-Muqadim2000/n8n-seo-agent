@@ -446,7 +446,7 @@ export async function createRunWithMeta(a: OrgAccess, input: RunInput, opts: Cre
         siteId: site?.id ?? null,
         userId: user.id,
         mode: input.mode,
-        title: auto && input.mode === 'ladder' ? `Started automatically: ${input.keyword}` : auto && input.mode === 'discover' ? `Keyword research refresh${site ? ` · ${site.domain}` : ''}` : runTitle(input, site),
+        title: auto && input.mode === 'ladder' ? `Started automatically: ${input.keyword}` : auto && input.mode === 'discover' ? `Keyword research refresh${site ? ` · ${site.domain}` : ''}` : auto && isKiRunMode(input.mode) ? `Monthly refresh: ${MODES[input.mode].title}${site ? ` · ${site.domain}` : ''}` : runTitle(input, site),
         status: 'submitting',
         input: { ...input, emailCopy: config.engineEmails && input.emailCopy, ...(auto ? { autoStart: true } : {}), ...(opts.proposalId ? { proposalId: opts.proposalId } : {}), ...(opts.free ? { freeResearch: true } : {}), ...(kiRun.trial ? { kiTrial: true } : {}), ...(overridden.ids.length ? { acknowledged: overridden.ids } : {}) } as unknown as Record<string, unknown>,
         estimatedCostUsd: estimated,

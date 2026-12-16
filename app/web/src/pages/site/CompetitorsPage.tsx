@@ -39,7 +39,7 @@ import { cn, fmtDate } from '@/lib/utils';
 import { CompetitorsPanel } from './_components/ai-panels2';
 import { FilterChips, Panel, useSitePage } from './_components/kit';
 import { DashSkeleton, HeroEyebrow, RankedBars } from './_components/visuals';
-import { KI_TIP, KiActionButton, KiFigure, KiNotAvailable, KiRunButton, KiRunNotes, KiTrialBanner, KiUpdated, TAP, useShowAll } from './_components/ki/common';
+import { KI_TIP, KiActionButton, KiFigure, KiNotAvailable, KiRunButton, KiRunNotes, KiTrialBanner, KiUpdated, TAP, useShowAll, KiCompetitorChangesCard, KiRefreshNote } from './_components/ki/common';
 
 const CompetitorDrawer = lazy(() => import('./_components/ki/CompetitorDrawer'));
 // the searches behind the drawer's keyword profile and overlap (A1_ROUTES: page_size at most 200)
@@ -189,6 +189,8 @@ export function Competitors({ o, data, gaps, keywords, keywordsLoading, onDrawer
           ) : undefined
         }
       />
+      <KiRefreshNote o={o} kind="competitors" />
+      <KiCompetitorChangesCard o={o} />
 
       {error && (
         <Callout tone="warning" title="That change was not made">

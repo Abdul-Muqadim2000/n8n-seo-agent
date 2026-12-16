@@ -1091,7 +1091,7 @@ switch); filters, sort and paging run on the server. Shapes: `shared/src/ki-api.
 
 | Method | Path (under `/api/orgs/:orgId/sites/:siteId/ki`) | Who | Answer |
 |---|---|---|---|
-| GET | `` | viewer | `KiOverview` `{ mode, visible, killed? (platform admins, and everyone on an On website: the pages then say "paused"), canSwitch, canAct, maxCompetitors, credits: {competitors, research} (0 and 0 in Trial: our team's run is free for the company), lastRuns, summary }`: one request per page view, `summary` (null when not visible) holds the hero's counts (`keywords.headsByVerdict` = topics by verdict). A non-admin reads Trial as `off`. 240/min |
+| GET | `` | viewer | `KiOverview` `{ mode, visible, killed? (platform admins, and everyone on an On website: the pages then say "paused"), canSwitch, canAct, maxCompetitors, credits: {competitors, research} (0 and 0 in Trial: our team's run is free for the company), lastRuns, summary, refresh?, changes? }`: one request per page view, `summary` (null when not visible) holds the hero's counts (`keywords.headsByVerdict` = topics by verdict). A non-admin reads Trial as `off`. A3 (2026-12-16), when visible: `refresh` `{ auto, nextAt }` (the monthly refresh below; `auto: false` = "Refresh is manual") and `changes` `{ research: KiResearchChanges \| null, competitors: KiCompetitorChanges \| null }` (`shared/src/ki-refresh.ts`): the latest two finished reports of each kind in the same market compared (new / gone topics, verdict changes, search volume moves of at least 30% and 20 searches a month, new / gone direct and close competitors; lists cut at 8, `counts` complete); null with only one reading. 240/min |
 | GET | `/competitors?market&status&class` | viewer | `{ market, maxCompetitors, chosen, items: KiCompetitorView[] }` chosen first, then score; listings and platforms are rows with their `class`. 240/min |
 | GET | `/competitors.csv` | viewer | CSV (streamed), every cell through `csvCell` (a leading `= + - @` is neutralised), basis + `fetched_at` columns. Header row in plain words (`KI_COMPETITOR_CSV_HEADERS`) in the stable machine order of `KI_COMPETITOR_CSV_COLUMNS` (new columns are only ever added at the end); values in the page's words. 30 / 10 min |
 | PATCH | `/competitors/:compDomain` `{status: chosen\|watch\|dismissed\|not_competitor}` | member | `{ ok, compDomain, status, chosen, maxCompetitors }` through Site Admin `ki_competitor` (status_by user, never changed by a run; CR17-F: `not_competitor` is stored as `dismissed` in the KI set, and seo_monitors `competitors` / `not_competitors` follow); **409 `ki_max_competitors`** when THE one competitor list (below) would pass `ki_max_competitors` (default 5); 404 a domain not in the KI set. `chosen` = the one list's size after the change. Audited `site.ki_competitor`. 60 / 10 min |
@@ -1122,6 +1122,15 @@ switch); filters, sort and paging run on the server. Shapes: `shared/src/ki-api.
   `keyword_research` ~$0.90 of provider cost, in credits: `credits` above is the same quote), never charged above it; a repeat inside the
   engine's reuse window is quoted the same and charged what the run ledger settles (0 when everything was reused). A refused or failed
   answer ends the run failed and nothing is charged.
+- **Monthly refresh (A3, 2026-12-16; `server/src/services/kiRefresh.ts`, `shared/src/ki-refresh.ts`; DESIGN.md §5 decision K2)**: platform
+  switch **`KI_AUTO_REFRESH`** (default **off**: the owner prices it first; off = nothing starts and the pages say "Refresh is manual"). On:
+  every hour, for each verified, tracked, unpaused website of an enabled company whose engine row is On with `ki_refresh` on (empty = yes),
+  `competitors` then `keyword_research` start a month (30 days) after each one's last finished run, through `createRun` on the owner's behalf
+  with `startedBy: 'auto'` (title "Monthly refresh: ..."; the KI switch and kill switch, credits, budgets, warnings and the run watcher
+  apply; charged at the run's quote as automatic work). Never two KI runs at once for a website; a KI run that failed in the last 24 hours
+  holds the next start; at most 2 automatic tries of each kind in 30 days; a start refused before a run existed (no credits, a limit, a
+  warning, a missing country) holds that website for 24 hours (per server). While it runs the website's credit forecast has the row
+  `ki_refresh` "Monthly research refresh" (one run of each kind a month; `shared/src/autopilot.ts`, measured like the other rows).
 - **Callbacks** `ki_competitors_started` / `ki_research_started` (interim), then `ki_competitors` / `ki_research` (CONTRACTS.md §4): stored
   as reports; `summary` = `status`, `partial` + `missing` (the sections it could not read), `reason` (refused / failed), `trial`, `market` and
   the counts. `partial` counts as a finished report. **Trial (FX-A)**: every report of a Trial run (the KI answer, and any other callback

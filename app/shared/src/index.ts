@@ -89,6 +89,7 @@ export * from './run-watch';   // 2026-11-05: when a run with no result is overd
 export * from './plan-dropped';   // CR23-F (2026-11-23): a plan item the run did not write keeps a line with its reason
 export * from './ki-api';   // KI A1 (2026-11-08): the KI routes' response shapes and readers (fixes/A1_ROUTES.md)
 export * from './ki';   // KI (2026-11-08, docs/keyword-intel-2026-11-08/CONTRACTS.md): keyword intelligence rows, callbacks, words, the per-site switch
+export * from './ki-refresh';   // A3 (launch gaps 2026-12-16): the monthly KI refresh (who, when, which kind) and "what changed since the last research"
 export * from './alerts';   // CR17-D (2026-11-17, build section 194): alert states (open / seen / resolved), the open count, check-in numbers that were not recorded
 export * from './draft-fix';   // 2026-10-21: a not-ready draft is finished by hand (the engine's qa_next_step / qa_owner_edits), never re-run
 export * from './legal';   // CR17-B (2026-11-17): the Terms / Privacy version agreed at sign-up, their links, what deleting one's account does

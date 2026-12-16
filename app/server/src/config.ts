@@ -128,6 +128,10 @@ const Env = z.object({
    * client chose). Default: ON in production (proposals are how a new client gets its first keyword, and level 3 is the client's own
    * consent), OFF anywhere else (a development server must never start paid ladders on its own). Off = nothing is proposed or started. */
   AUTO_START_LADDERS: z.string().optional(),
+  /** A3 (launch gaps 2026-12-16): keyword intelligence's monthly refresh (services/kiRefresh.ts). On: every website switched On with its
+   * monthly refresh on gets one Competitors and one Keyword research run a month, charged as automatic work. Default OFF until the owner
+   * has priced it; off = nothing starts on its own and the pages say "Refresh is manual". */
+  KI_AUTO_REFRESH: bool(false),
   /** gap #6 (app/docs/LOG_ANALYTICS.md): the crawler-log worker, retention and IP-list refresh (off on a second server or in tests) */
   CRAWLER_JOBS: bool(true),
   /** where uploaded / pushed logs wait until the worker has read them (deleted right after); local disk of this server */
@@ -254,6 +258,7 @@ export const config = {
   ownerBudgetMaxUsd: e.OWNER_BUDGET_MAX_USD,
   platformDailySpendUsd: e.PLATFORM_DAILY_SPEND_USD,
   autoStartLadders: e.AUTO_START_LADDERS == null || e.AUTO_START_LADDERS === '' ? e.NODE_ENV === 'production' : /^(1|true|yes|on)$/i.test(e.AUTO_START_LADDERS),
+  kiAutoRefresh: e.KI_AUTO_REFRESH,
   platformAdmins: e.PLATFORM_ADMIN_EMAILS.split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean),
   defaultBudgetUsd: e.DEFAULT_MONTHLY_BUDGET_USD,
   allowSignup: e.ALLOW_SIGNUP,
