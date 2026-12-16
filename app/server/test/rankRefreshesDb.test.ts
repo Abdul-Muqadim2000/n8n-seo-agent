@@ -79,7 +79,7 @@ describe('rank_refreshes: the decision lock and cancelling on switch-off', () =>
     const timeout = new Promise((_, no) => setTimeout(() => no(new Error('the lock waited for a second connection')), 5000));
     const claim = await Promise.race([rp.underDecisionLock(s2.id, 'erp|2784|e1', (tx) => rp.liveClaimOf(s2.id, 'erp|2784', 'e1', tx)), timeout]);
     expect(claim).toMatchObject({ status: 'planned', ladderId: 'lad_a' });
-  });
+  }, 30_000);   // the first import of the service takes ~4 s on a loaded machine; the 5 s race above still catches a second connection
 
   it('cancels the planned refreshes of one ladder, or of the whole website; started ones stay', async () => {
     const rp = await import('../src/services/rankProtect');
