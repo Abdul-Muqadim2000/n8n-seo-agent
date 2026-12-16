@@ -39,3 +39,7 @@ review and test (paid runs allowed), for launch.
 - ~10:20 PKT merged: A3, B3 (scenario assertion combined with B45), B45 fixes, A1 (migration regenerated as 0031 after C1's 0030;
   billing.ts imports from A1 + A3 both kept), A2 (API.md + index.ts combined). Live checks in LIVE_CHECKS.md ($0.027).
   Reviews running: REVIEW_ENGINE.md (E1, B3, B1), REVIEW_APP.md (A1, A2, A3). Still building: R1; fixing: C1 review findings.
+- ~10:35 PKT R1 merged; C1 fixes merged (guide count 112 = A2 + C1 guides; cf_auth_failures folded into the 0031 snapshot, drizzle
+  reports no pending change). Harness on the merged branch: 22601 passed, 5 failed = the baseline's S12 x2 + R90 x3 (passed on
+  2026-12-12 at the same cadence code; R90's fixture is a results page stored 2026-10-14, 60 days = 2026-12-13: fixture ageing, not a
+  product defect). AD10 speed passed this time.

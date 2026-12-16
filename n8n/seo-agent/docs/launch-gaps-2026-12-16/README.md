@@ -1,0 +1,39 @@
+# Launch gaps overnight run (2026-12-16): report
+
+Written for: the owner, the morning after. Branch `launch/gaps-2026-12-16` (worktree `/Users/abdul.muqadim/alaventra-launch`),
+not pushed, not deployed. Files in this folder: PLAN.md (verdicts + packages), SURVEY_A_gap_doc.md, SURVEY_B_backlinks.md, RESEARCH.md
+(market facts with URLs), LIVE_CHECKS.md, REVIEW_*.md, PROGRESS.md (timeline). The production read is private:
+`~/seo-agent-secrets/launch-gaps-2026-12-16/SURVEY_C_production.md`.
+
+## 1. Do these first (owner, not code)
+1. **One live client runs out of credits this week** (details in the private production read). Its weekly schedule pauses at 0.
+   Grant or sell credits before its next cycle. Automatic top-up is "armed" for every company but no pack is chosen, so it never asks.
+2. **Microsoft 365 mailboxes**: register a multitenant Entra app (Mail.Send, Mail.Read, offline_access, User.Read; redirect
+   `${APP_URL}/api/mailbox-oauth/callback`), do publisher verification, set `MS_OAUTH_CLIENT_ID` / `_SECRET` / `_TENANT` on production.
+   The code is already built (since 2026-10-13); only the settings are missing. Microsoft turns SMTP AUTH Basic off by default for
+   existing tenants at the end of December 2026, so every M365 customer will need this.
+3. **No outreach e-mail has ever been sent**; 16 pitches wait for an edit; one client removed its mailbox on 2026-12-14.
+4. **Keyword research and competitors have not run since they were switched on (2026-11-13)**: there was no refresh job. Run them once
+   by hand per site, or price and switch on the new monthly refresh (`KI_AUTO_REFRESH`, about 100 credits a site a month at today's prices).
+5. devaicon's profile mixes PK with a Sharjah address and +971 phone: the new "Fix it" box offers the one consistent office.
+6. A critical alert has been open since 2026-11-30 on one client (redirect to a broken page).
+7. Production disk 87% (2.5 GB free).
+8. The uncommitted pre-launch audit of 2026-12-12 in the main checkout is now **commit 42f8bde5 on this branch** (as-is, minus its notes
+   files; AUDIT.md lists tokens to rotate and stays out of git). Rotating those tokens is still yours.
+
+## 2. What the two documents got right and wrong
+See PLAN.md section 1 and RESEARCH.md. In short: about a third of the "gaps" were already built (Microsoft sign-in, IndexNow on every
+new or changed page, the profile check, credit warnings, AI reply drafts, contact finder, disavow list, several mailboxes, directory
+statuses, competitor traffic counts). Wrong or risky as written: a toxicity score (Google has no notion of toxic links), automatic
+directory submission, a JavaScript snippet for AI crawlers (bots do not run JavaScript), a pasted Ahrefs API key (against Ahrefs'
+terms; CSV upload is fine), writing full guest articles before the editor says yes, link insertions with anything offered in return,
+refreshing every page after 4-8 weeks. Section 4 (rankings) belongs to the rank-protect branch another session is building.
+
+## 3. What was built (branch launch/gaps-2026-12-16)
+(filled in below at the end of the run)
+
+## 4. Tests and reviews
+(filled in at the end of the run)
+
+## 5. Deploy (not done)
+(filled in at the end of the run)
