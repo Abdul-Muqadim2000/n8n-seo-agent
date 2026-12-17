@@ -188,12 +188,26 @@ const LA = (() => {
 
   // ---------- the writer's text: tokens in, real numbers out; any other number holds the draft ----------
   const TOKEN = /\[\[\s*(F\d+)\s*\]\]/g;
-  function fill(text, figs) {
+  // LAG-1 (first live run, techand 2026-12-17): numbers that are not the writer's own: what the writer job itself hands it (the period's
+  // dates, our figures' wording "(264 answers)", the datasets' sample labels and methods "110 searches, 6988 impressions in the 28 days to
+  // 2026-12-14") and any number in the site's own name / facts ("Dynamics 365"). All of it is the site's data; an invented number is not.
+  const DIGITS = /\d+(?:[.,]\d+)*/g, ISO_DAY = /\b\d{4}-\d\d-\d\d\b/g;
+  function allowedOf(figs, ctx = {}) {
+    const p = ctx.period || {};
+    const given = [p.from, p.to, ...(figs || []).map(f => f && f.says), ...(ctx.datasets || []).flatMap(d => [d && d.n_label, d && d.method])].map(x => String(x || ''));
+    const strings = [...new Set(given.flatMap(t => t.match(ISO_DAY) || []))];
+    const nums = new Set(); const take = (t) => { for (const d of String(t || '').replace(ISO_DAY, ' ').match(DIGITS) || []) nums.add(d); };
+    [ctx.facts, ctx.brand, ctx.own_domain, ...given].forEach(take);
+    return { strings, nums }; }
+  function fill(text, figs, ok) {
     const byId = new Map((figs || []).map(f => [f.id, f])); const unknown = [], used = [];
     const out = String(text == null ? '' : text).replace(TOKEN, (m, id) => { const f = byId.get(id); if (!f) { unknown.push(id); return m; } used.push(id); return f.value; });
-    // a digit the writer typed itself: years (2020-2099) are allowed, nothing else
-    const bare = String(text == null ? '' : text).replace(TOKEN, ' ').replace(/^\s*\d{1,2}\.\s/gm, ' ').replace(/\b20\d\d\b/g, ' ').replace(/^#{1,6}\s/gm, ' ');
-    const stray = [...new Set((bare.match(/[^\s]*\d[^\s]*/g) || []).map(s => s.slice(0, 30)))];
+    // a digit the writer typed itself: years (2020-2099) are allowed, and what `ok` allows (LAG-1), nothing else
+    let bare = String(text == null ? '' : text).replace(TOKEN, ' ');
+    for (const d of (ok && ok.strings) || []) bare = bare.split(d).join(' ');
+    bare = bare.replace(/^\s*\d{1,2}\.\s/gm, ' ').replace(/\b20\d\d\b/g, ' ').replace(/^#{1,6}\s/gm, ' ');
+    const nums = (ok && ok.nums) || new Set();
+    const stray = [...new Set((bare.match(/[^\s]*\d[^\s]*/g) || []).filter(t => !(t.match(DIGITS) || []).every(d => nums.has(d))).map(s => s.slice(0, 30)))];
     return { text: out, unknown: [...new Set(unknown)], used: [...new Set(used)], stray };
   }
   // R3-7: the words that name a rival: the label of its registrable domain (rival-one.ae -> "rival one", also "rivalone") and the brand
@@ -201,7 +215,12 @@ const LA = (() => {
   const norm = (t) => ' ' + low(t).replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
   function rivalTerms(ctx = {}) {
     const own = norm([ctx.brand || '', reg(ctx.own_domain || '').split('.')[0] || ''].join(' '));
-    const out = new Map(); const add = (t, who) => { const k = norm(t).trim(); if (k.replace(/ /g, '').length < 4 || own.includes(' ' + k + ' ')) return; if (!out.has(k)) out.set(k, who); };
+    // LAG-1: a rival word the site's own facts carry ("dynamics" for dynamics.ae beside "Microsoft Dynamics 365 partner") names the rival
+    // only as its whole domain ("dynamics.ae"), never as the word the site uses for itself
+    const ownText = norm(ctx.facts || '');
+    const out = new Map(); const add = (t, who) => { let k = norm(t).trim(); if (k.replace(/ /g, '').length < 4 || own.includes(' ' + k + ' ')) return;
+      if (ownText.includes(' ' + k + ' ')) { const d = norm(who || '').trim(); if (!d || d === k || ownText.includes(' ' + d + ' ')) return; k = d; }
+      if (!out.has(k)) out.set(k, who); };
     for (const c of ctx.competitors || []) { const d = reg(c); if (d) add(d.split('.')[0], d); }
     for (const r of ctx.rivals || []) { const d = reg(r && r.domain); if (d) add(d.split('.')[0], d); for (const n of (r && r.names) || []) add(n, d || String(n).trim()); }
     return out; }
@@ -209,7 +228,7 @@ const LA = (() => {
     for (const [k, who] of terms) if (t.includes(' ' + k + ' ') || (k.includes(' ') && t.includes(' ' + k.replace(/ /g, '') + ' '))) return who; return ''; };
   // the whole draft: page, press summary, pitches; facts = what the business says about itself (profile, facts) for the claims gate
   function reportGate(o, figs, ctx = {}) {
-    const reasons = []; const page = fill(o.page_markdown, figs), press = fill(o.press_summary, figs), title = fill(o.title, figs);
+    const reasons = []; const ok = allowedOf(figs, ctx); const page = fill(o.page_markdown, figs, ok), press = fill(o.press_summary, figs, ok), title = fill(o.title, figs, ok);
     for (const [nm, r] of [['title', title], ['page', page], ['press summary', press]]) {
       if (r.unknown.length) reasons.push({ code: 'unknown_figure', text: 'The ' + nm + ' uses a number we do not have (' + r.unknown.join(', ') + ').' });
       if (r.stray.length) reasons.push({ code: 'stray_number', text: 'The ' + nm + ' has a number that is not from your data: ' + r.stray.slice(0, 3).join(', ') + '.' });
@@ -222,7 +241,7 @@ const LA = (() => {
     // by brand name, as whole words)
     const terms = rivalTerms(ctx);
     const shipped = [['title', title.text], ['page', page.text], ['press summary', press.text],
-      ...(Array.isArray(o.pitch_angles) ? o.pitch_angles : []).map((x, i) => ['pitch line ' + (i + 1), fill(x && x.hook, figs).text]),
+      ...(Array.isArray(o.pitch_angles) ? o.pitch_angles : []).map((x, i) => ['pitch line ' + (i + 1), fill(x && x.hook, figs, ok).text]),
       ...(figs || []).map(f => ['figure ' + f.id, f.says]),
       ...(ctx.datasets || []).flatMap(d => [['dataset "' + d.title + '"', d.title], ...(d.rows || []).map(r => ['dataset "' + d.title + '"', r.label])])];
     const named = new Map();
@@ -235,7 +254,7 @@ const LA = (() => {
     if (claims.length) reasons.push({ code: 'claim', text: 'A sentence about your business needs a fact on file: "' + String(claims[0].sentence || '').slice(0, 120) + '".' });
     // pitch angles: each quotes exactly one figure that exists
     const pitches = (Array.isArray(o.pitch_angles) ? o.pitch_angles : []).map(p => { const f = (figs || []).find(x => x.id === String(p.figure || '').trim()); if (!f) return null;
-      const h = fill(p.hook, figs); if (h.unknown.length || h.stray.length || h.used.length > 1) return null; return { figure: f.id, value: f.value, says: f.says, hook: h.text.slice(0, 300) }; }).filter(Boolean).slice(0, 5);
+      const h = fill(p.hook, figs, ok); if (h.unknown.length || h.stray.length || h.used.length > 1) return null; return { figure: f.id, value: f.value, says: f.says, hook: h.text.slice(0, 300) }; }).filter(Boolean).slice(0, 5);
     if (!pitches.length) reasons.push({ code: 'no_pitch', text: 'No pitch line quotes one of your numbers.' });
     return { status: reasons.length ? 'needs_edit' : 'draft', reasons, title: title.text.slice(0, 160), page_md: page.text, press_summary: press.text, pitches, used: [...new Set([...page.used, ...press.used])] };
   }
@@ -343,7 +362,7 @@ const LA = (() => {
     return pick ? { kind: 'data_report', url: String(r.published_url), title: String(r.title || '').slice(0, 160), figure: String(pick.value || ''), says: String(pick.says || ''), hook: String(pick.hook || '') } : null;
   }
 
-  return { MIN, CAPS, DFS_PER_REQ, month, monthLabel, wilson, namesYou, datasets, figures, fill, reportGate, methodText, writerJob, pitchProspects,
+  return { MIN, CAPS, DFS_PER_REQ, month, monthLabel, wilson, namesYou, datasets, figures, fill, allowedOf, reportGate, methodText, writerJob, pitchProspects,
     TOOL_RE, toolKeyword, toolPages, toolRequest, toolLinkers, toolGate, openTool, rowKey, assetFor, host, reg, rivalTerms, namesRival, OFF_TOPIC };
 })();
 // One writer job per site with this week's best ready prospects: what the e-mails may say (business profile facts, our page and its title,

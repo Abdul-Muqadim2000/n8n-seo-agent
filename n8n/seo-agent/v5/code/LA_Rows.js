@@ -26,7 +26,7 @@ for (const p of plans) {
       const o = reportOut.get(p.site_id);
       if (!o) Object.assign(row, { status: 'failed', reason_code: 'writer_failed', reason_text: 'The draft could not be written this time. It is tried again next month, or when you ask for it.', title: '', page_md: '', press_summary: '', pitches_json: '[]', gate_json: '{}' });
       else {
-        const g = LA.reportGate(o, r.figures, { CL: typeof CL === 'undefined' ? null : CL, facts: r.facts, brand: p.brand, own_domain: p.domain, competitors: r.competitors, rivals: r.rivals || [], datasets: r.datasets || [] });   // R3-7: every shipped text vs every rival
+        const g = LA.reportGate(o, r.figures, { CL: typeof CL === 'undefined' ? null : CL, facts: r.facts, brand: p.brand, own_domain: p.domain, competitors: r.competitors, rivals: r.rivals || [], datasets: r.datasets || [], period: r.period });   // R3-7 + LAG-1 (period dates): every shipped text vs every rival
         // each pitch line goes to some of the known sites (round robin), so a site gets one number, never the same mail as its neighbour
         const pitches = g.pitches.map((x, i) => ({ ...x, for: r.prospects.filter((_, j) => j % g.pitches.length === i).map(q => q.domain) }));
         Object.assign(row, { status: g.status, reason_code: g.reasons.length ? g.reasons[0].code : '', reason_text: g.reasons.map(x => x.text).join(' '), title: g.title, page_md: g.page_md, press_summary: g.press_summary,
