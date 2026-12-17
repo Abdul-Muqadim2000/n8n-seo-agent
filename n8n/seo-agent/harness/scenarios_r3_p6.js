@@ -121,6 +121,19 @@ module.exports = async (ctx) => {
     const CL = { check: (t) => ({ flags: /award-winning/.test(t) ? [{ sentence: 'We are an award-winning partner.' }] : [] }) };
     const cl = LA.reportGate(pj(writerOut({ page_markdown: PAGE + '\nWe are an award-winning partner.\n' }).output), F, { CL, facts: 'Tech&' });
     check('a claim about the business with no fact on file is held through the claims gate', cl.status === 'needs_edit' && cl.reasons.some(r => r.code === 'claim'), J(cl.reasons));
+    // LAG-1 (first live run, techand 2026-12-17): the period's own dates, a number in the site's own facts ("Dynamics 365") and a count in
+    // our figures' wording are not the writer's numbers; a rival whose domain label is a word the site uses for itself is named only as its domain
+    const ctxL = { facts: 'Tech& Software company (Microsoft Dynamics 365 partner) UAE', brand: 'Tech&', own_domain: 'techand.ai', competitors: ['dynamics.ae'], period: { from: '2026-11-17', to: '2026-12-17' } };
+    const n60 = String((F.find(x => /answers/.test(x.says) && /\d/.test(x.says)) || {}).says || '').match(/\d+/)[0];
+    const live = LA.reportGate(pj(writerOut({ page_markdown: PAGE + '\nWe read answers between 2026-11-17 and 2026-12-17. Tech& is a Microsoft Dynamics 365 partner (' + n60 + ' answers).\n' }).output), F, ctxL);
+    check('LAG-1: period dates, "Dynamics 365" (own facts) and a count from the figures pass; "Dynamics" is not the rival dynamics.ae', live.status === 'draft' && !live.reasons.length, J(live.reasons));
+    const dom = LA.reportGate(pj(writerOut({ page_markdown: PAGE + '\nDynamics.ae was named most often.\n' }).output), F, ctxL);
+    check('LAG-1: the same rival written as its domain is still held (competitor_named dynamics.ae)', dom.reasons.some(r => r.code === 'competitor_named' && /dynamics\.ae/.test(r.text)), J(dom.reasons));
+    const dsL = [{ id: 'search_trend', title: 'Search', n_label: '110 searches, 6988 impressions', method: 'Impressions in the 28 days to 2026-12-14.' }];
+    const given = LA.reportGate(pj(writerOut({ page_markdown: PAGE + '\nSearch Console reported 110 searches and 6988 impressions in the 28 days to 2026-12-14.\n' }).output), F, { ...ctxL, datasets: dsL });
+    check('LAG-1: a sample label and a method date the writer job gave (110 searches, 6988 impressions, 2026-12-14) are not stray', given.status === 'draft', J(given.reasons));
+    const odd = LA.reportGate(pj(writerOut({ page_markdown: PAGE + '\nWe read answers between 2026-10-01 and 2026-12-17; about 70% of buyers ask AI.\n' }).output), F, ctxL);
+    check('LAG-1: a date outside the period and an invented 70% are still stray numbers', odd.status === 'needs_edit' && odd.reasons.some(r => r.code === 'stray_number' && /-10-01/.test(r.text) && /70%/.test(r.text)), J(odd.reasons));
   });
 
   await guard('R3P6-3 plan', async () => {
