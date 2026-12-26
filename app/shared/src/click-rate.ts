@@ -386,7 +386,9 @@ const CLAIM = /\b(best|top|leading|no\.? ?1|number one|#1|award[- ]winning|award
 const BAIT = /\b(you won'?t believe|shocking|this one trick|secret(s)? (they|nobody)|what happens next|must[- ]see|act now|hurry|last chance)\b|!{2,}|\?{2,}/i;
 const squash = (s: string) => words(s).join(' ');
 const has = (text: string, phrase: string) => ` ${squash(text)} `.includes(` ${squash(phrase)} `);
-const numbers = (s: string) => (s.match(/\d[\d.,]*/g) ?? []).map((x) => x.replace(/[.,]+$/, '').replace(/,/g, '')).filter(Boolean);
+/** Arabic, Persian and Hindi digits are the same numbers */
+const digits = (s: string) => s.replace(/[\u0660-\u0669\u06F0-\u06F9\u0966-\u096F]/g, (c) => String((c.charCodeAt(0) - (c < '\u06F0' ? 0x660 : c < '\u0966' ? 0x6f0 : 0x966)) % 10));
+const numbers = (s: string) => (digits(s).match(/\d[\d.,]*/g) ?? []).map((x) => x.replace(/[.,]+$/, '').replace(/,/g, '')).filter(Boolean);
 const SCRIPTS = [/\p{Script=Latin}/gu, /\p{Script=Arabic}/gu, /\p{Script=Cyrillic}/gu, /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/gu, /\p{Script=Devanagari}/gu, /\p{Script=Hebrew}/gu, /\p{Script=Greek}/gu, /\p{Script=Hangul}/gu, /\p{Script=Thai}/gu];
 const scriptOf = (s: string) => {
   const c = SCRIPTS.map((re) => (s.match(re) ?? []).length);

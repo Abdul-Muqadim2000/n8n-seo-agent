@@ -104,6 +104,16 @@ describe('K3 / K4 pages', () => {
   });
 });
 
+describe('K8 numbers in other scripts', () => {
+  const arabic = (n: string) => `رفوف التخزين ${n} سنة`;
+  const at = (title: string, pageText: string) => checkSnippet({ title, description: 'نبيع رفوف التخزين للمستودعات', h1: '' }, { current: { title: 'رفوف', description: '', h1: '' }, pageText, facts: '', otherTitles: [], brandNames: [], mainSearch: '', clickedSearches: [] }).map((x) => x.code);
+  it('an invented number is found whatever its digits, and a true one matches across scripts', () => {
+    expect(at(arabic('٢٥'), 'رفوف التخزين للمستودعات')).toContain('number');
+    expect(at(arabic('٢٥'), 'رفوف التخزين منذ 25 سنة')).not.toContain('number');
+    expect(at(arabic('۱۲'), 'رفوف التخزين منذ १२ سنة')).not.toContain('number');
+  });
+});
+
 describe('statistics', () => {
   it('lower tail agrees with known values', () => {
     expect(lowerTail(0, 5, 1)).toBeCloseTo(Math.exp(-5), 8);
