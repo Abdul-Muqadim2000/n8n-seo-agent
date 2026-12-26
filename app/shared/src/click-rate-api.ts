@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import type { ClickChange, PageState, Snippet, SnippetIssue, TestResult } from './click-rate';
+import type { ClickChange, PageState, Snippet, SnippetContext, SnippetIssue, TestResult } from './click-rate';
 
 // CLICKS TO WIN (2026-12-27, app/docs/CLICK_RATE.md S and W): the answers of the server, as the web shows them.
 // Base: /api/orgs/:orgId/sites/:siteId
-//   GET    /data/clicks                      viewer   ClicksData ({ mode: 'off' } for a client while off or in shadow)
+//   GET    /data/clicks                      viewer   ClicksAnswer (exactly { mode: 'off' } for a client while off or in shadow)
 //   PATCH  /clicks/mode                      platform admin   { mode }
 //   POST   /clicks/pages/:pageId/options     admin    starts the priced options run -> ClickPage
 //   POST   /clicks/changes/:id/approve       admin    approveSnippetSchema -> SnippetChangeView
@@ -37,10 +37,17 @@ export interface SnippetChangeView {
   options: SnippetOption[];
   chosen: Snippet | null;
   approvedAt: string | null;
+  /** the person's name, or e-mail without one; null for an account that is gone */
   approvedBy: string | null;
   liveAt: string | null;
   /** the live page as last read; null = not read yet */
-  lastCheck: { at: string; found: 'new_text' | 'old_text' | 'other_text' | 'unread'; title: string } | null;
+  lastCheck: {
+    at: string;
+    found: 'new_text' | 'old_text' | 'other_text' | 'unread';
+    title: string;
+    /** the approved parts that are not on the page yet, when the title is ('description', 'h1') */
+    missing?: ('description' | 'h1')[];
+  } | null;
   crawledAt: string | null;
   /** the first day the result can be read; null until the test started */
   resultFrom: string | null;
@@ -48,6 +55,11 @@ export interface SnippetChangeView {
   restoresId: string | null;
   error: string | null;
   createdAt: string;
+  /**
+   * What the server checks an edited text against when it is approved (stored with the options, never read again), so the editor can run
+   * checkSnippet with `before` as `current` and say the same. Only for `proposed` and only for owners and admins; else null.
+   */
+  check?: Omit<SnippetContext, 'current'> | null;
 }
 export interface ClickPage {
   id: string;
@@ -73,7 +85,7 @@ export interface ClickPage {
   change: SnippetChangeView | null;
 }
 export interface ClicksData {
-  mode: ClickRateMode;
+  mode: Exclude<ClickRateMode, 'off'>;
   /** why there is no reading: '' when there is one */
   empty: '' | 'not_connected' | 'expired' | 'first_reading' | 'no_data';
   period: { start: string; end: string } | null;
@@ -86,7 +98,7 @@ export interface ClicksData {
   hiddenShare: number | null;
   /** impressions on page 3 and deeper, 0-1 */
   deepShare: number | null;
-  /** counted, never called lost clicks */
+  /** times shown (impressions) in the current period, counted and never called lost clicks; aiAnswers null = Google did not tell us */
   notWinnable: { prompts: number; otherBrand: number; aiAnswers: number | null };
   pages: ClickPage[];
   finished: SnippetChangeView[];
@@ -95,6 +107,21 @@ export interface ClicksData {
   optionsCredits: number;
   /** false for viewers and members */
   canApprove: boolean;
+}
+/** GET /data/clicks: nothing else is said while it is off, or in shadow to anyone but our team */
+export type ClicksAnswer = { mode: 'off' } | ClicksData;
+
+/**
+ * What a page asks of the person now, null = nothing. The ONE count behind the tab, Recommendations and Needs you: `options` = ask for a new
+ * title, `approve` = options wait for a decision, `publish` = the approved text is not on the page yet. Ranking rows link to work that has its
+ * own cards, a page on hold asks for nothing.
+ */
+export type ClickStage = 'options' | 'approve' | 'publish';
+export function clickStage(p: Pick<ClickPage, 'kind' | 'hold' | 'change'>): ClickStage | null {
+  if (p.change?.status === 'proposed') return p.hold && !p.change.restoresId ? null : 'approve';
+  if (p.change?.status === 'approved') return 'publish';
+  if (p.change && SNIPPET_OPEN.includes(p.change.status)) return null;
+  return p.kind === 'snippet' && !p.hold ? 'options' : null;
 }
 
 const line = (max: number) => z.string().trim().max(max).refine((s) => !/[<>]/.test(s), 'Plain text only');

@@ -104,6 +104,8 @@ import { settleConsolidation, settleInputsFor, settlePages } from './settleInput
 import { siteRows } from '../n8n/client';
 import { kiForRecs, kiRecommendations, type KiForRecs } from './kiData';
 import { rankHeldFor } from './rankProtect';
+import { clickRateModeOf, clickWork, type ClickWork } from './clickRate';
+import { clickRecommendations } from './clickCards';
 import { rankSuppressed, type RankHeldKeys } from '@seo/shared';
 
 // Next steps for a website, from everything stored about it: setup gaps, Search Console opportunities, open audit issues, AI
@@ -143,6 +145,8 @@ export interface SiteBundle {
   /** RANK PROTECTION A2 (C9.5): the searches, pages and ladders whose parallel advice is held (a decision card speaks for them); null unless
    *  the website is on, so off and shadow recommend exactly as before */
   rankHeld?: RankHeldKeys | null;
+  /** CLICKS TO WIN (S9): the pages of the "Clicks to win" tab and what they ask for; null unless the website is on, or when it could not be read */
+  clicks?: ClickWork | null;
 }
 
 export async function loadBundle(org: OrgRow, site: SiteRow): Promise<SiteBundle> {
@@ -173,11 +177,12 @@ export async function loadBundle(org: OrgRow, site: SiteRow): Promise<SiteBundle
   ]);
   // RANK PROTECTION A2: its own reads; null unless on, and a failure is "nothing held", never a broken page
   const rankHeld = site.verifiedAt ? await rankHeldFor(site).catch(() => null) : null;
+  const clicks = await clickWork(site).catch(() => null);
   const reportsElsewhere = settings.tracking.tracked && settings.tracking.status === 'active' && !settings.tracking.reportsToThisApp;
   const rankNexts = rankNextsOf(rank, stoppedLaddersOf(ladderSettings, rankings.ladders.map((l) => l.ladderId)));
   // CR26 final round (REVIEW_VERIFY N6): the consolidation the engine's paths pass to SP.settle (Rank Tracker, Site Tracker, Content Cadence)
   const settleCons = settleConsolidation({ domain: site.domain, market: String(site.country ?? ''), pages: sitePages, logs: settleIn.logs, ladders: settleIn.ladders, settings: ladderSettings, indexRows: settleIn.indexRows ?? indexing?.settle ?? [] });
-  return { search, rankings, content, technical, ai, backlinks, alerts, settings, rankNext: rankNexts[0] ?? null, rankNexts, reportsElsewhere, links, researchAt: research?.report.receivedAt ?? null, indexing, ki, settleSrc: settleIn, settleCons, rankHeld };
+  return { search, rankings, content, technical, ai, backlinks, alerts, settings, rankNext: rankNexts[0] ?? null, rankNexts, reportsElsewhere, links, researchAt: research?.report.receivedAt ?? null, indexing, ki, settleSrc: settleIn, settleCons, rankHeld, clicks };
 }
 
 /**
@@ -506,7 +511,11 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
       basis: `${q.impressions} impressions at ${formatPercent(q.ctr, 1, true)} from position ${fmtPos(q.position)} (Search Console, last period), against the ${onPage1 ? 'top-3' : 'page-one'} click-through benchmark`,
     });
   }
-  const lowCtr = queries.filter((q) => q.position > 0 && q.position <= 5 && q.impressions >= 100 && q.ctr < 0.02).slice(0, 3);
+  // CLICKS TO WIN (S9): a website that is on has one card per page, from the tab's own list; the two older click-rate cards ("below 2%") are
+  // left out there, also when that list could not be read
+  const clicksOn = clickRateModeOf(site) === 'on';
+  for (const { rec, score } of clicksOn ? clickRecommendations(x.clicks) : []) add(rec, score);
+  const lowCtr = clicksOn ? [] : queries.filter((q) => q.position > 0 && q.position <= 5 && q.impressions >= 100 && q.ctr < 0.02).slice(0, 3);
   // REVIEW_APP M4: a title and description rewrite is a change of the page too: a page settling waits (the engine's ctr action does the same)
   for (const q of lowCtr.filter((q) => settleGate(q.page, `rewrite the title and description for "${q.query}"`, Math.round(q.position)) === 'go'))
     add({
@@ -554,7 +563,7 @@ export function recommendQueue(site: SiteRow, x: SiteBundle, tasks?: readonly Si
   const rankSteps = (x.rankNexts ?? (x.rankNext ? [x.rankNext] : []))
     .filter((a) => !(a.type === 'refill' && ladderNowOpen(x.rankings.ladders, a.ladderId)))
     .filter((a) => !rankSuppressed(x.rankHeld, { keyword: a.keyword, url: a.url, ladderId: a.ladderId }));   // RANK PROTECTION A2 (C9.5)
-  const engine = [...(snap?.actions ?? []), ...(x.ai.report?.actions ?? []), ...rankSteps];
+  const engine = [...(snap?.actions ?? []), ...(x.ai.report?.actions ?? []), ...rankSteps].filter((a) => !(clicksOn && a.source === 'site_tracker' && a.type === 'ctr'));
   // client report 2026-11-16 (issue 1): an AI question's page goes through the shared resolver, as on the AI visibility page (the question's
   // own search, never the panel topic; the AI target; "Improve <page>" when a page owns the search; nothing when its page exists)
   // CR17-G (Q3, wired by the integrator): the same inputs the AI visibility page decides with (the server's page list with moves followed,

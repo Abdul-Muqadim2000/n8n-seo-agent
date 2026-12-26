@@ -474,7 +474,10 @@ async function sendDigest(org: OrgRow, s: DeliverySettings, since: Date, now: Da
     return false;
   }
   // RANK PROTECTION A2 (C9.6): the weekly digest carries the open decision cards ("Needs your decision"); websites where it is on only
-  const decisions = s.frequency === 'weekly' ? await import('./rankProtect').then((m) => m.decisionBlockFor(org.id)).catch(() => []) : [];
+  // CLICKS TO WIN (S9): and one line per website with title options waiting, for the websites where that is on
+  const decisions = s.frequency === 'weekly'
+    ? [...(await import('./rankProtect').then((m) => m.decisionBlockFor(org.id)).catch(() => [])), ...(await import('./clickCards').then((m) => m.clickDecisionBlock(org.id)).catch(() => []))]
+    : [];
   const payload: DeliveryPayload = { company: org.name, kind: s.frequency, generatedAt: now.toISOString(), reports: ready, held, ...(decisions.length ? { decisions } : {}) };
   const res = await send(org, s, payload, log, null);
   return res.delivered;

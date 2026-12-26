@@ -1,4 +1,4 @@
-import type { CreditPack, FactAnswers, PageAnswer, PageCheck, PageLiveGrade, RecommendationState, SiteTaskCheck, SiteTaskKind } from '@seo/shared';
+import type { CreditPack, FactAnswers, PageAnswer, PageCheck, PageLiveGrade, RecommendationState, SiteTaskCheck, SiteTaskKind, Snippet, SnippetChangeView, SnippetOption } from '@seo/shared';
 import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
@@ -522,6 +522,11 @@ export const sites = pgTable(
     /** REVIEW_APP M4 / L6 (0032, 2026-12-16): keyword intelligence's monthly refresh after a refused start: held until `until` (ISO),
      *  and the month (YYYY-MM) the owner was told it could not start, so a restart neither retries at once nor tells them twice. */
     kiRefreshHold: jsonb('ki_refresh_hold').$type<{ until?: string; noticeMonth?: string }>(),
+    /** CLICKS TO WIN (0034, app/docs/CLICK_RATE.md): off | shadow (platform admins see the readings) | on. Platform admins switch it. */
+    clickRateMode: text('click_rate_mode').notNull().default('off'),
+    /** the last try of the weekly reading (0034): when it started, and why it gave nothing ('' = it did). The claim of the job, so two servers
+     *  never read one website at once, and what the tab says while there is no fresh reading. */
+    clickRateTry: jsonb('click_rate_try').$type<{ at?: string; error?: '' | 'not_connected' | 'late' | 'failed' }>(),
     createdAt: created(),
     updatedAt: ts('updated_at').defaultNow().notNull(),
   },
@@ -1965,6 +1970,111 @@ export const rankRefreshes = pgTable(
   ],
 );
 
+/**
+ * CLICKS TO WIN (0034, 2026-12-27, app/docs/CLICK_RATE.md S1). One row per finished weekly reading of a website: the two 28-day periods, why the
+ * clicks moved and the website's own level. A reading that failed writes no row (the last good one stays the newest).
+ */
+export const clickReadings = pgTable(
+  'click_readings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id')
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    /** the last final day of the newest period, YYYY-MM-DD */
+    periodEnd: text('period_end').notNull(),
+    summary: jsonb('summary').$type<Record<string, unknown>>().notNull(),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex('click_readings_once_idx').on(t.siteId, t.periodEnd), index('click_readings_org_idx').on(t.orgId)],
+);
+
+/** The pages of the newest reading that ask for something (and the ones that no longer do: closed_at, never deleted). */
+export const clickPages = pgTable(
+  'click_pages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id')
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    urlKey: text('url_key').notNull(),
+    url: text('url').notNull(),
+    /** snippet | ranking (what the row asks for) */
+    kind: text('kind').notNull(),
+    /** shared PageState */
+    state: text('state').notNull(),
+    /** shared ClickCause */
+    cause: text('cause').notNull().default('not_checked'),
+    figures: jsonb('figures').$type<Record<string, unknown>>().notNull(),
+    evidence: jsonb('evidence').$type<string[]>().notNull().default([]),
+    firstSeenAt: ts('first_seen_at').defaultNow().notNull(),
+    lastSeenAt: ts('last_seen_at').defaultNow().notNull(),
+    closedAt: ts('closed_at'),
+  },
+  (t) => [uniqueIndex('click_pages_url_idx').on(t.siteId, t.urlKey), index('click_pages_org_idx').on(t.orgId)],
+);
+
+/**
+ * One title / description change of one page: the text before, the options, what a person approved, when we saw it live, and the before / after
+ * proof. `live_at` comes only from a read of the page. At most one OPEN change per page (the partial unique index).
+ */
+export const snippetChanges = pgTable(
+  'snippet_changes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id')
+      .notNull()
+      .references(() => sites.id, { onDelete: 'cascade' }),
+    urlKey: text('url_key').notNull(),
+    url: text('url').notNull(),
+    /** writing | proposed | approved | live | testing | done | dismissed | failed (shared SNIPPET_STATUSES) */
+    status: text('status').notNull(),
+    /** the text on the page when the change was proposed: what a restore brings back */
+    before: jsonb('before').$type<Snippet>().notNull(),
+    options: jsonb('options').$type<SnippetOption[]>().notNull().default([]),
+    chosen: jsonb('chosen').$type<Snippet>(),
+    /** what the approval is checked against again: page text, facts, searches, other titles (bounded) */
+    context: jsonb('context').$type<Record<string, unknown>>().notNull().default({}),
+    approvedBy: uuid('approved_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: ts('approved_at'),
+    liveAt: ts('live_at'),
+    /** when Google read the page after live_at; null = not known */
+    crawledAt: ts('crawled_at'),
+    /** the first day of the proof's "after" period */
+    testFrom: ts('test_from'),
+    /** the next daily check of the page, or of the proof */
+    checkAt: ts('check_at'),
+    lastCheck: jsonb('last_check').$type<SnippetChangeView['lastCheck']>(),
+    /** the proof's inputs and answer, written once */
+    test: jsonb('test').$type<Record<string, unknown>>(),
+    verdict: text('verdict').notNull().default(''),
+    clean: boolean('clean'),
+    runId: uuid('run_id').references(() => runs.id, { onDelete: 'set null' }),
+    restoresId: uuid('restores_id'),
+    error: text('error'),
+    createdAt: created(),
+    updatedAt: ts('updated_at').defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('snippet_changes_open_idx').on(t.siteId, t.urlKey).where(sql`status in ('writing', 'proposed', 'approved', 'live', 'testing')`),
+    index('snippet_changes_site_idx').on(t.siteId, t.createdAt),
+    index('snippet_changes_org_idx').on(t.orgId),
+    index('snippet_changes_due_idx').on(t.status, t.checkAt),
+  ],
+);
+
+export type ClickReadingRow = typeof clickReadings.$inferSelect;
+export type ClickPageRow = typeof clickPages.$inferSelect;
+export type SnippetChangeRow = typeof snippetChanges.$inferSelect;
 export type PageVersionRow = typeof pageVersions.$inferSelect;
 export type RankRefreshRow = typeof rankRefreshes.$inferSelect;
 export type RankFallNoticeRow = typeof rankFallNotices.$inferSelect;

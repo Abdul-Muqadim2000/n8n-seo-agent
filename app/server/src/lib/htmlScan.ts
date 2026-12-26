@@ -56,3 +56,90 @@ export function* linksOf(html: string, maxText = 200): Generator<{ href: string;
     yield { href, text: html.slice(end, end + rel) };
   }
 }
+
+// ---------- CLICKS TO WIN (2026-12-27): a page's title, description, headings and text, in the same linear way ----------
+
+const endOf = (lower: string, name: string, from: number) => lower.indexOf(`</${name}`, from);
+/** The page without these blocks (tag and content); an unclosed one ends the page. */
+function without(html: string, name: string): string {
+  const lower = html.toLowerCase();
+  const out: string[] = [];
+  let at = 0;
+  let i = 0;
+  while ((i = lower.indexOf('<' + name, i)) !== -1) {
+    if (!NAME_END.has(lower.charCodeAt(i + name.length + 1))) {
+      i += name.length + 1;
+      continue;
+    }
+    out.push(html.slice(at, i));
+    const close = endOf(lower, name, i);
+    const gt = close === -1 ? -1 : html.indexOf('>', close);
+    if (gt === -1) return out.join(' ');
+    i = at = gt + 1;
+  }
+  out.push(html.slice(at));
+  return out.join(' ');
+}
+/** The text between the tags (still with its HTML entities). */
+export function stripTags(html: string): string {
+  const out: string[] = [];
+  let at = 0;
+  for (;;) {
+    const lt = html.indexOf('<', at);
+    if (lt === -1) break;
+    out.push(html.slice(at, lt));
+    const gt = html.indexOf('>', lt);
+    if (gt === -1) return out.join(' ');
+    at = gt + 1;
+  }
+  out.push(html.slice(at));
+  return out.join(' ');
+}
+/** The inner HTML of the first `max` elements with this name, each at most `size` characters. */
+function inner(html: string, name: string, max: number, size: number): string[] {
+  const lower = html.toLowerCase();
+  const out: string[] = [];
+  let from = 0;
+  for (const { end } of tagsOf(html, name)) {
+    if (out.length >= max) break;
+    if (end < from) continue;
+    const close = endOf(lower, name, end);
+    if (close === -1) break;
+    out.push(html.slice(end, Math.min(close, end + size)));
+    from = close;
+  }
+  return out;
+}
+
+export interface PageRead {
+  title: string;
+  description: string;
+  h1: string;
+  headings: string[];
+  text: string;
+  language: string;
+  noindex: boolean;
+}
+/** What a page says about itself. `decode` turns HTML entities into characters. */
+export function readPage(html: string, decode: (s: string) => string, maxText = 12_000): PageRead {
+  let h = html;
+  for (const x of ['script', 'style', 'noscript', 'svg', 'template']) h = without(h, x);
+  const plain = (s: string, max: number) => decode(stripTags(s)).replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+  const first = (name: string) => plain(inner(h, name, 1, 2000)[0] ?? '', 300);
+  let body = inner(h, 'main', 1, h.length)[0] ?? inner(h, 'body', 1, h.length)[0] ?? h;
+  for (const x of ['nav', 'header', 'footer', 'aside', 'form']) body = without(body, x);
+  let language = '';
+  for (const { tag } of tagsOf(h, 'html')) {
+    language = (attrOf(tag, 'lang') ?? '').trim().slice(0, 12);
+    break;
+  }
+  return {
+    title: first('title'),
+    description: plain(metaContent(h, 'description') ?? '', 500),
+    h1: first('h1'),
+    headings: [...inner(h, 'h2', 14, 1000), ...inner(h, 'h3', 6, 1000)].map((x) => plain(x, 200)).filter(Boolean),
+    text: plain(body.slice(0, 400_000), maxText),
+    language,
+    noindex: /\bnoindex\b|\bnone\b/i.test(`${metaContent(h, 'robots') ?? ''} ${metaContent(h, 'googlebot') ?? ''}`),
+  };
+}

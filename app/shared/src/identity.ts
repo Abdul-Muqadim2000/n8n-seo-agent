@@ -539,6 +539,11 @@ export const AUDIT_ACTIONS = {
   'site.rank_mode': { label: 'Switched rank protection for a website', category: 'websites' },
   'site.rank_look_after': { label: 'Switched "Look after this ladder" on or off', category: 'websites' },
   'site.rank_look_after_skip': { label: 'Skipped a page refresh that "Look after this ladder" had planned', category: 'websites' },
+  'site.click_rate_mode': { label: 'Switched "Clicks to win" for a website', category: 'websites' },
+  'page.snippet_options': { label: 'Asked for title and description options', category: 'websites' },
+  'page.snippet_approved': { label: 'Approved a title and description', category: 'websites' },
+  'page.snippet_dismissed': { label: 'Closed a title and description change', category: 'websites' },
+  'page.snippet_restore': { label: 'Asked for an earlier title and description again', category: 'websites' },
   'site.rank_decision': { label: 'Chose what to do about a search that fell', category: 'websites' },
   // MKT (2026-10-27, AUDIT.md §2): a warning the person (or an API caller) went past with Continue anyway, and the market fixes
   'warning.overridden': { label: 'Continued past a warning', category: 'websites' },

@@ -55,6 +55,8 @@ export type CostKey =
   | 'assess'
   /** H3 (2026-10-28): the final version of a written page (only the sections the answers change; no research, no new page) */
   | 'finalize'
+  /** CLICKS TO WIN (2026-12-27): up to three title and description options for one page */
+  | 'snippet_options'
   /** KI (2026-11-08, docs/keyword-intel-2026-11-08/CONTRACTS.md §7): the two keyword-intelligence runs */
   | 'competitors'
   | 'keyword_research';
@@ -98,6 +100,7 @@ export const COST_TABLE: Record<CostKey, CostRow> = {
   competitors: { ai: 0, dfs: 0.35, measured: 0, basis: 'competitor research: up to 20 results pages for your services, the domain overlap and a profile of each competitor you choose, at the provider\'s prices (no run measured yet)' },
   keyword_research: { ai: 0.45, dfs: 0.9, measured: 0, basis: 'keyword research: keyword ideas, search volumes, autocomplete, the results page of every kept search, a reading of who is searching each one, and the gap against your competitors, at the provider\'s prices (no run measured yet)' },
   finalize: { ai: 0.1, dfs: 0, measured: 0.04, basis: 'the final version of a written page: the sections your answers change are rewritten (one model call on those sections), then the whole page is checked again; no search data' },
+  snippet_options: { ai: 0.04, dfs: 0, measured: 0, basis: 'title and description options for one page: one model call on the page text, its searches and a results page we already have; no search data is bought (what the engine reserves for one call; about 0.03 expected, no run measured yet)' },
 };
 
 const round = (n: number): number => Math.round(n * 10000) / 10000;

@@ -24,6 +24,7 @@ import { db, schema } from '../db';
 import type { OrgRow, SiteRow } from '../db/schema';
 import { badRequest } from '../lib/errors';
 import { siteRows } from '../n8n/client';
+import { clickTitlesForSummary } from './clickCards';
 import { toRef } from './data';
 import { indexPageRows } from './indexing';
 import { deliverReport } from './reportDelivery';
@@ -83,7 +84,7 @@ export async function monthlySummaryInputs(org: OrgRow, site: SiteRow, month: st
   const since = (days: number) => new Date(start.getTime() - days * DAY).toISOString();
   const unread: string[] = [];
 
-  const [content, audits, findings, ranks, backlinks, prospects, listings, ai, indexed, sequences, tracker, steps, tasks] = await Promise.all([
+  const [content, audits, findings, ranks, backlinks, prospects, listings, ai, indexed, sequences, tracker, steps, tasks, titles] = await Promise.all([
     read('The record of written pages', unread, () => siteRows<ContentLogRow>('contentLog', d, { sortBy: 'started_at:desc', max: 1000 }), log),
     read('The technical checks', unread, () => siteRows<AuditRow>('audits', d, { sortBy: 'audited_at:asc', max: 60 }), log),
     read('The technical findings', unread, () => siteRows<AuditFindingRow>('auditFindings', d, { extra: [{ columnName: 'audited_at', condition: 'gte', value: since(120) }], max: 4000 }), log),
@@ -119,6 +120,7 @@ export async function monthlySummaryInputs(org: OrgRow, site: SiteRow, month: st
         .limit(500),
     log),
     read('The steps on your website', unread, () => siteTasksOf(org, site), log),
+    read('The new titles of your pages', unread, () => clickTitlesForSummary(site), log),   // clicks to win (S9): nothing is read unless it is on
   ]);
 
   // search: the newest reading of each day wins (Google revises the last days of a period)
@@ -198,6 +200,7 @@ export async function monthlySummaryInputs(org: OrgRow, site: SiteRow, month: st
       return { refDomain: ref.refDomain, fromUrl: ref.fromUrl, firstSeen: ref.firstSeen, verified: ref.verify === 'found', live: ref.status !== 'lost', counts: linkCounts(ref) };
     }),
     indexed: (indexed ?? []).map((r) => ({ url: s(r.url), indexedSince: s(r.indexed_since), indexedNow: s(r.state) === 'indexed' })),
+    ...(titles ? { titles } : {}),
     unread: [...new Set(unread)],
   };
 }

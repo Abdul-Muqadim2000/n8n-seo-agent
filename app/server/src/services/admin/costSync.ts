@@ -151,8 +151,8 @@ export function attributeLedgerRow(row: LedgerRow, lk: Lookups, batch: Map<strin
   if (run) return fromRun(run);
   // S2-01: a KI run with no app run is a client's charge only when it reported to the app and was not our team's Trial
   if (isKiRunMode(str(row.mode)) && (lk.kiTrialExecs?.has(runId) || (lk.kiReportedExecs && !lk.kiReportedExecs.has(runId)))) return NONE;
-  // S2-02: a final version is charged through its app run only
-  if (str(row.mode) === FINALIZE_MODE) {
+  // S2-02: a final version (and a set of title options) is charged through its app run only
+  if (CALLED_MODES[str(row.mode)]) {
     const fin = runId ? lk.finalizeRuns?.get(runId) : undefined;
     return fin ? fromRun(fin) : NONE;
   }
@@ -193,6 +193,9 @@ export function attributeLedgerRow(row: LedgerRow, lk: Lookups, batch: Map<strin
 
 /** the engine's ledger mode of a Page Finalize call (build_monitors.py `FN.run_ledger('page_finalize', ...)`) */
 export const FINALIZE_MODE = 'page_finalize';
+/** engine calls the app waits for, whose ledger row carries only a domain: engine mode -> the mode of the app run that called it
+ *  (`snippet_write`: CLICKS TO WIN 2026-12-27, build_monitors.py `SN.run_ledger('snippet_write', ...)`) */
+const CALLED_MODES: Record<string, string> = { [FINALIZE_MODE]: 'finalize', snippet_write: 'snippet_options' };
 
 /** an app finalize run as the matching reads it */
 export interface FinalizeRunRef extends RunRef {
@@ -214,7 +217,8 @@ export function matchFinalizeRows(rows: LedgerRow[], runs: FinalizeRunRef[]): Ma
   const out = new Map<string, RunRef>();
   const pairs: { exec: string; run: FinalizeRunRef; gap: number }[] = [];
   for (const row of rows) {
-    if (str(row.mode) !== FINALIZE_MODE) continue;
+    const mode = CALLED_MODES[str(row.mode)];
+    if (!mode) continue;
     const exec = str(row.run_id);
     const start = date(row.created_at, row.createdAt);
     const host = bareHost(row.domain);
@@ -224,7 +228,7 @@ export function matchFinalizeRows(rows: LedgerRow[], runs: FinalizeRunRef[]): Ma
     const c = engineCost(row);
     if (c.claudeUsd + c.dataforseoUsd <= 0) continue;
     for (const run of runs) {
-      if (bareHost(run.domain) !== host) continue;
+      if (bareHost(run.domain) !== host || (run.mode ?? 'finalize') !== mode) continue;
       const from = run.createdAt.getTime() - FIN_BEFORE_MS;
       const to = (run.completedAt?.getTime() ?? run.createdAt.getTime() + FIN_OPEN_MS) + FIN_AFTER_MS;
       const t = start.getTime();
@@ -544,22 +548,22 @@ async function doSync(opts: SyncOptions): Promise<SyncResult> {
     }
     // S2-02: the app finalize runs the new page_finalize rows of this read belong to (a row stored before keeps what it had: its credits
     // were already written, and the owner corrects those by hand)
-    const finRows = ledger.filter((r) => str(r.mode) === FINALIZE_MODE && !stored.has(str(r.run_id)) && !runsByExec.has(str(r.run_id)));
+    const finRows = ledger.filter((r) => CALLED_MODES[str(r.mode)] && !stored.has(str(r.run_id)) && !runsByExec.has(str(r.run_id)));
     let finalizeRuns = new Map<string, RunRef>();
     if (finRows.length) {
       const starts = finRows.map((r) => date(r.created_at, r.createdAt)?.getTime()).filter((t): t is number => t != null);
       const lo = new Date(Math.min(...starts) - FIN_OPEN_MS - FIN_AFTER_MS - DAY_MS);
       const hi = new Date(Math.max(...starts) + FIN_BEFORE_MS);
-      const fr = await execRows<{ id: string; org_id: string; site_id: string | null; user_id: string | null; auto: boolean | null; created_at: string; completed_at: string | null; domain: string }>(
+      const fr = await execRows<{ id: string; org_id: string; site_id: string | null; user_id: string | null; auto: boolean | null; created_at: string; completed_at: string | null; domain: string; mode: string }>(
         tx,
-        sql`select r.id, r.org_id, r.site_id, r.user_id, (r.input->>'autoStart') = 'true' as auto, r.created_at, r.completed_at, s.domain
+        sql`select r.id, r.org_id, r.site_id, r.user_id, r.mode, (r.input->>'autoStart') = 'true' as auto, r.created_at, r.completed_at, s.domain
             from ${schema.runs} r join ${schema.sites} s on s.id = r.site_id
-            where r.mode = 'finalize' and r.created_at >= ${tsv(lo)} and r.created_at <= ${tsv(hi)}
+            where r.mode in (${sql.join(Object.values(CALLED_MODES).map((m) => sql`${m}`), sql`, `)}) and r.created_at >= ${tsv(lo)} and r.created_at <= ${tsv(hi)}
               and not exists (select 1 from ${schema.costEvents} e where e.run_id = r.id and e.source = 'engine')`,
       );
       finalizeRuns = matchFinalizeRows(
         finRows,
-        fr.map((r) => ({ id: r.id, orgId: r.org_id, siteId: r.site_id, userId: r.user_id, auto: r.auto === true, mode: 'finalize', domain: r.domain, createdAt: new Date(r.created_at), completedAt: r.completed_at ? new Date(r.completed_at) : null })),
+        fr.map((r) => ({ id: r.id, orgId: r.org_id, siteId: r.site_id, userId: r.user_id, auto: r.auto === true, mode: r.mode, domain: r.domain, createdAt: new Date(r.created_at), completedAt: r.completed_at ? new Date(r.completed_at) : null })),
       );
     }
     const lk: Lookups = { runsByExec, sitesByDomain, sitesByEngineId, orgs, stored, kiTrialExecs, kiReportedExecs, finalizeRuns };
