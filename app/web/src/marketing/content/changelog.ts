@@ -34,6 +34,26 @@ function grouped(sections: ChangelogSection[]): Pick<ChangelogEntry, 'sections' 
 
 export const changelog: ChangelogEntry[] = [
   {
+    date: '2026-12-26',
+    version: '4.32',
+    title: 'Clicks to win: which pages could get more clicks from Google',
+    summary:
+      'A new tab on Search & traffic says why your clicks moved, which pages get fewer clicks than their place in Google usually earns, and what happened after each new title you approved. It is being introduced website by website.',
+    highlights: [
+      'Why clicks moved, in one sentence: your pages were shown more or less often, higher or lower on the page, or clicked more or less often, with the two periods it compares.',
+      'A list of pages with what to do for each one: clicks now, the clicks it could win (always marked as an estimate), its position and its main search.',
+      'Each page is compared with what your own website usually earns at the same places in Google, not with one fixed percentage. A page Google shows too rarely to judge is not called a problem.',
+      'For a page whose title may be the reason: up to 3 titles and descriptions, checked against the text of your page and your business facts, for a price in credits shown before you start.',
+      'See each option the way Google may show it on a computer and on a phone, edit it, and approve it. Only an owner or admin can approve.',
+      'You put the approved text on your website: copy it, send it to your developer with the page address, or follow the guide for WordPress, Shopify, Wix, Squarespace or Webflow. We then check that it is live.',
+      'After Google has read the page, the clicks before and after are compared at the same places, and with your pages that did not change. The result is Up, Down, No clear change or Not enough data, and it never claims that the new title was the cause.',
+      'The earlier title and description are kept, so you can put them back.',
+      'A page that is shown too low is not given a new title: its line leads to the work that can move it up.',
+      'Requests typed to an AI assistant and searches for other companies are counted apart and never called lost clicks.',
+    ],
+    features: ['site-tracking'],
+  },
+  {
     date: '2026-12-16',
     version: '4.31',
     title: 'Rank protection: a fall is confirmed, explained and yours to decide',

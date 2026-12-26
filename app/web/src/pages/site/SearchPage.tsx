@@ -1,9 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { ArrowUpDown, BarChart3, CalendarRange, CheckCircle2, FileText, FlaskConical, Lightbulb, LineChart, Minus, MousePointerClick, PieChart, Search, Sparkles, Target, TrendingDown, TrendingUp, TriangleAlert, Users } from 'lucide-react';
 import { CHANGE_TEST_METHOD, CHANGE_VERDICT_TONES, changePct, compactNumber, ga4ConnectionState, gscConnectionState, titleCase, type Lineage, type MetricsPoint, type SearchData, type TrendPoint } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
-import { useSiteData } from '@/lib/queries';
+import { useClicks, useSiteData } from '@/lib/queries';
+import { visibleClicks } from '@/lib/click-rate';
+import { ApiRequestError } from '@/lib/api';
+import { useOrgCtx } from '@/lib/context';
 import { useCycleDay } from '@/lib/cycle-day';
 import { paths } from '@/lib/paths';
 import { fmtAgo, fmtDate } from '@/lib/utils';
@@ -11,13 +14,14 @@ import { AnnotationLegend, ChartCard, LineageNote, ShareBars, Sparkline, TimeSer
 import { Badge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Callout, EmptyState } from '@/components/ui/feedback';
+import { Callout, EmptyState, ErrorState } from '@/components/ui/feedback';
 import { Delta, Meter, PageHeader } from '@/components/ui/misc';
 import { ChangeVerdict, PositionChange } from '@/components/insight/verdict';
 import { CountUp, HeroLink, HeroStat, IconTile, MetricCard, ScoreRing, Stagger, SummaryHero } from '@/components/insight';
 import { Tab, TabList, TabPanel, Tabs } from '@/components/ui/tabs';
 import { DataTable, type Column } from '@/components/ui/table';
 import { EngineActionList } from './_components/actions';
+import { ClicksTab } from './_components/clicks';
 import { DataGate, MetricSwitch, Panel, RunAnalysisMenu, SectionHeading, ToolButton, useSitePage } from './_components/kit';
 import { diff, fmtRange, pct, ratioPct, sortByDate, urlPath } from './_components/format';
 import { AVG_POSITION_INFO, plotAvgPos } from './_components/positions';
@@ -27,12 +31,50 @@ import { ChartTitle, DashSkeleton, HeroChip, HeroEyebrow } from './_components/v
 export default function SearchPage() {
   const { org, site } = useSitePage();
   const q = useSiteData(org.id, site.id, 'search');
+  const { me } = useOrgCtx();
+  // CLICKS TO WIN (2026-12-27): a second tab, only where it is on (or in trial, for a platform admin). Otherwise this page is what it was.
+  const cq = useClicks(org.id, site.id);
+  const clicks = visibleClicks(cq.data, !!me.platformAdmin);
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get('tab') === 'clicks';
+  const main = (
+    <DataGate q={q} skeleton={<DashSkeleton />}>
+      {(d) => <SearchBody d={d} refetching={q.isFetching} />}
+    </DataGate>
+  );
   return (
     <div>
       <PageHeader icon={<TrendingUp />} title="Search & traffic" description={`Google Search Console and Analytics for ${site.domain}: clicks, queries, landing pages and demand trends.`} actions={<RunAnalysisMenu />} />
-      <DataGate q={q} skeleton={<DashSkeleton />}>
-        {(d) => <SearchBody d={d} refetching={q.isFetching} />}
-      </DataGate>
+      {clicks ? (
+        <Tabs
+          value={wanted ? 'clicks' : 'search'}
+          onValueChange={(v) => {
+            const next = new URLSearchParams(params);
+            if (v === 'clicks') next.set('tab', 'clicks');
+            else next.delete('tab');
+            setParams(next, { replace: true });
+          }}
+        >
+          <TabList>
+            <Tab value="search">Search & traffic</Tab>
+            <Tab value="clicks">
+              Clicks to win
+              {clicks.mode === 'shadow' && <Badge tone="accent">Trial</Badge>}
+            </Tab>
+          </TabList>
+          <TabPanel value="search">{main}</TabPanel>
+          <TabPanel value="clicks">
+            <ClicksTab d={clicks} q={cq} />
+          </TabPanel>
+        </Tabs>
+      ) : wanted && cq.isPending ? (
+        // a link straight to the tab: wait for its answer instead of showing the other tab first
+        <DashSkeleton />
+      ) : wanted && cq.isError && !(cq.error instanceof ApiRequestError && cq.error.status >= 400 && cq.error.status < 500) ? (
+        <ErrorState error={cq.error} onRetry={() => void cq.refetch()} title="Could not load Clicks to win" />
+      ) : (
+        main
+      )}
     </div>
   );
 }
