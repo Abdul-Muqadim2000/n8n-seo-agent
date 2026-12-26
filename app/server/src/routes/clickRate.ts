@@ -1,12 +1,12 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { and, eq } from 'drizzle-orm';
-import { clickRateModeSchema, roleAtLeast } from '@seo/shared';
-import { isPlatformAdmin, isUuid, requireUser, requireVerified, siteAccess } from '../auth/access';
+import { clickRateModeSchema, roleAtLeast, type ClicksAnswer, type SnippetChangeView } from '@seo/shared';
+import { isPlatformAdmin, isUuid, requireUser, requireVerified, siteAccess, type SiteAccess } from '../auth/access';
 import { db, schema } from '../db';
 import { HttpError, notFound, parse } from '../lib/errors';
 import { audit } from '../services/audit';
 import { clickRateModeOf, clicksData, setClickRateMode } from '../services/clickRate';
-import { startOptions } from '../services/snippetChanges';
+import { approveChange, checkChange, dismissChange, restoreChange, startOptions } from '../services/snippetChanges';
 
 // CLICKS TO WIN (2026-12-27, app/docs/CLICK_RATE.md S): the switch (platform admins), the reading (viewer), the title and description changes
 // (owner / admin decide, a member may ask us to look at the page). Nothing here changes a customer's page.
@@ -38,7 +38,7 @@ export async function clickRateRoutes(app: FastifyInstance) {
   });
 
   // on = every reader of the website; shadow = our team only (our own trial); off = the mode only
-  app.get(`${R}/data/clicks`, { config: { rateLimit: { max: 240, timeWindow: '1 minute' } } }, async (req) => {
+  app.get(`${R}/data/clicks`, { config: { rateLimit: { max: 240, timeWindow: '1 minute' } } }, async (req): Promise<ClicksAnswer> => {
     const p = req.params as P;
     const team = isPlatformAdmin(requireUser(req));
     const a = await siteAccess(req, p.orgId, p.siteId, 'viewer').catch((err) => {
@@ -49,7 +49,7 @@ export async function clickRateRoutes(app: FastifyInstance) {
     requireVerified(site);
     const mode = clickRateModeOf(site);
     // a client never learns that a trial exists
-    if (mode === 'off' || (mode === 'shadow' && !team)) return { mode: 'off' as const };
+    if (mode === 'off' || (mode === 'shadow' && !team)) return { mode: 'off' };
     return clicksData(site, { canApprove: mode === 'on' && !!a && roleAtLeast(a.role, 'admin') });
   });
 
@@ -60,4 +60,17 @@ export async function clickRateRoutes(app: FastifyInstance) {
     if (!isUuid(p.pageId)) throw notFound('Page not found');
     return startOptions(a, req, p.pageId);
   });
+
+  // the decisions about one change; `check` only reads the page
+  const step = (name: string, min: 'admin' | 'member', max: number, run: (a: SiteAccess, req: FastifyRequest, id: string) => Promise<SnippetChangeView>) =>
+    app.post(`${R}/clicks/changes/:id/${name}`, { config: { rateLimit: { max, timeWindow: '10 minutes' } } }, async (req) => {
+      const p = req.params as P;
+      const a = await siteAccess(req, p.orgId, p.siteId, min);
+      if (!isUuid(p.id)) throw notFound('This title change was not found.');
+      return run(a, req, p.id);
+    });
+  step('approve', 'admin', 60, (a, req, id) => approveChange(a, req, id, req.body));
+  step('check', 'member', 30, (a, _req, id) => checkChange(a, id, roleAtLeast(a.role, 'admin')));
+  step('dismiss', 'admin', 60, dismissChange);
+  step('restore', 'admin', 30, restoreChange);
 }

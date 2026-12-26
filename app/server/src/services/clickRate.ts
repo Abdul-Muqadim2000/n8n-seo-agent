@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import {
+  CLICK_RATE,
   cleanDomain,
   clickStage,
   judgeTogether,
@@ -14,6 +15,7 @@ import {
   type ClicksData,
   type ClickStage,
   type SnippetChangeView,
+  type SnippetContext,
   type SnippetStatus,
   type TestInput,
   type TestResult,
@@ -78,7 +80,12 @@ export const afterDays = (c: Pick<SnippetChangeRow, 'testFrom' | 'test'>) => {
 
 const isOpen = (c: Pick<SnippetChangeRow, 'status'>) => SNIPPET_OPEN.includes(c.status as SnippetStatus);
 const iso = (d: Date | null) => d?.toISOString() ?? null;
-export function changeView(c: SnippetChangeRow, names: ReadonlyMap<string, string> = new Map()): SnippetChangeView {
+/** what a text is checked against, stored with its options: the page and facts of that day */
+export const contextOf = (c: Pick<SnippetChangeRow, 'context'>): Omit<SnippetContext, 'current'> => {
+  const x = c.context as Partial<SnippetContext>;
+  return { pageText: x.pageText ?? '', facts: x.facts ?? '', brandNames: x.brandNames ?? [], otherTitles: x.otherTitles ?? [], mainSearch: x.mainSearch ?? '', clickedSearches: x.clickedSearches ?? [] };
+};
+export function changeView(c: SnippetChangeRow, names: ReadonlyMap<string, string> = new Map(), canApprove = false): SnippetChangeView {
   const t = testOf(c);
   return {
     id: c.id,
@@ -97,26 +104,37 @@ export function changeView(c: SnippetChangeRow, names: ReadonlyMap<string, strin
     restoresId: c.restoresId,
     error: c.error,
     createdAt: c.createdAt.toISOString(),
+    check: canApprove && c.status === 'proposed' ? contextOf(c) : null,
   };
 }
 export async function approverNames(rows: readonly Pick<SnippetChangeRow, 'approvedBy'>[]): Promise<Map<string, string>> {
   const ids = [...new Set(rows.map((r) => r.approvedBy).filter((x): x is string => !!x))];
   if (!ids.length) return new Map();
-  return new Map((await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, ids))).map((u) => [u.id, u.name]));
+  return new Map((await db.select({ id: schema.users.id, name: schema.users.name, email: schema.users.email }).from(schema.users).where(inArray(schema.users.id, ids))).map((u) => [u.id, u.name.trim() || u.email]));
 }
 
 /** The pages that ask for something, or have a change under way. The one list everything counts from. `changes`: newest first. */
-export function buildPages(pages: readonly ClickPageRow[], changes: readonly SnippetChangeRow[], hold: Hold, names?: ReadonlyMap<string, string>): ClickPage[] {
+export function buildPages(pages: readonly ClickPageRow[], changes: readonly SnippetChangeRow[], hold: Hold, o: { names?: ReadonlyMap<string, string>; canApprove?: boolean; now?: number } = {}): ClickPage[] {
   // the open change of a page, else its newest one when that failed (so the page says why)
   const of = new Map<string, SnippetChangeRow>();
   for (const c of changes) if (!of.has(c.urlKey) || isOpen(c)) of.set(c.urlKey, c);
+  // a page whose text changed lately is read by Google first, whoever ended the change
+  const now = o.now ?? Date.now();
+  const fresh = new Map<string, number>();
+  for (const c of changes) if (c.liveAt && !isOpen(c)) fresh.set(c.urlKey, Math.max(fresh.get(c.urlKey) ?? 0, c.liveAt.getTime() + CLICK_RATE.test.days * 864e5));
+  const settling = (key: string) => {
+    const until = fresh.get(key) ?? 0;
+    return until > now ? `The title of this page changed lately. Wait until ${readableDate(new Date(until).toISOString())} before you change it again.` : null;
+  };
   return pages
     .map((p): ClickPage => {
       const c = of.get(p.urlKey);
+      const open = !!c && isOpen(c);
       const f = p.figures as unknown as PageFigures;
       return {
-        id: p.id, url: p.url, state: p.state as ClickPage['state'], kind: p.kind as ClickPage['kind'], ...f, cause: p.cause as ClickPage['cause'], evidence: p.evidence,
-        hold: hold(p.url, f.mainSearch), change: c && (c.status === 'failed' || isOpen(c)) ? changeView(c, names) : null,
+        // a page with a title change under way is about that change, whatever the last reading made of it
+        id: p.id, url: p.url, state: p.state as ClickPage['state'], kind: open ? 'snippet' : (p.kind as ClickPage['kind']), ...f, cause: p.cause as ClickPage['cause'], evidence: p.evidence,
+        hold: hold(p.url, f.mainSearch) ?? (open ? null : settling(p.urlKey)), change: c && (open || c.status === 'failed') ? changeView(c, o.names, o.canApprove) : null,
       };
     })
     .sort((a, b) => b.clicksToWin - a.clicksToWin);
@@ -125,7 +143,7 @@ export function buildPages(pages: readonly ClickPageRow[], changes: readonly Sni
 export async function clickRows(site: Pick<SiteRow, 'id' | 'orgId'>): Promise<{ pages: ClickPageRow[]; changes: SnippetChangeRow[] }> {
   const C = schema.snippetChanges;
   const P = schema.clickPages;
-  const changes = await db.select().from(C).where(and(eq(C.orgId, site.orgId), eq(C.siteId, site.id))).orderBy(desc(C.createdAt)).limit(300);
+  const changes = await db.select().from(C).where(and(eq(C.orgId, site.orgId), eq(C.siteId, site.id))).orderBy(desc(C.createdAt)).limit(1000);
   const open = changes.filter(isOpen).map((c) => c.urlKey);
   const pages = await db.select().from(P).where(and(eq(P.orgId, site.orgId), eq(P.siteId, site.id), open.length ? or(isNull(P.closedAt), inArray(P.urlKey, open)) : isNull(P.closedAt)));
   return { pages, changes };
@@ -164,7 +182,7 @@ export async function clicksData(site: SiteRow, o: { canApprove: boolean }): Pro
   const [hold, names] = await Promise.all([pages.length ? holdsFor(site) : Promise.resolve<Hold>(() => null), approverNames(changes)]);
   const done = changes.filter((c) => c.status === 'done');
   return {
-    mode: clickRateModeOf(site),
+    mode: site.clickRateMode as ClicksData['mode'],
     // a website that had access and lost it is told so, not asked to connect for the first time
     empty: s ? (s.noData ? 'no_data' : '') : !config.serviceAccount.enabled || error === 'not_connected' ? (site.gscReadable ? 'expired' : 'not_connected') : 'first_reading',
     period: s ? { start: s.start, end: s.end } : null,
@@ -175,7 +193,7 @@ export async function clicksData(site: SiteRow, o: { canApprove: boolean }): Pro
     hiddenShare: s?.hiddenShare ?? null,
     deepShare: s?.deepShare ?? null,
     notWinnable: { prompts: s?.prompts ?? 0, otherBrand: s?.otherBrand ?? 0, aiAnswers: s?.aiAnswers ?? null },
-    pages: buildPages(pages, changes, hold, names),
+    pages: buildPages(pages, changes, hold, { names, canApprove: o.canApprove }),
     finished: done.slice(0, 30).map((c) => changeView(c, names)),
     together: judgeTogether(done.flatMap((c) => testOf(c)?.input ?? []), s?.dispersion),
     optionsCredits: quote.credits,
