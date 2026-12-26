@@ -66,6 +66,8 @@ export interface StoredTest {
   extended?: boolean;
   /** the live page stopped showing the approved title while the proof ran */
   textLeftAt?: string;
+  /** the days that were compared */
+  windows?: { before: { start: string; end: string }; after: { start: string; end: string } };
   input?: TestInput;
   result?: TestResult;
 }

@@ -28,6 +28,7 @@ import { assertCredits, siteForecasts } from './billing';
 import type { PageRead } from '../lib/htmlScan';
 import { approverNames, buildPages, changeView, clickRateModeOf, contextOf, holdsFor, optionsQuote, testOf, type StoredTest } from './clickRate';
 import { dayPlus, pacificDay, readingDeps, readLivePage, sameText, type PageFigures } from './clickReading';
+import { endOfTest, startOfTest, type ProofDeps } from './snippetProof';
 import { assertBudget, assertPlatformCapacity, lockCompany } from './spend';
 import { emitRunsFailed } from './webhooks';
 
@@ -416,7 +417,7 @@ const PER_TICK = 20;
 let ticking = false;
 /** Closes cut-off runs and looks once a day at every page with an approved, live or measured text, on websites that are on. One page that
  *  fails never stops the others; two servers never look twice (the next look is moved first). */
-export async function snippetTick(log: Log | null, now = Date.now()): Promise<number> {
+export async function snippetTick(log: Log | null, now = Date.now(), deps: ProofDeps = readingDeps): Promise<number> {
   if (ticking) return 0;
   ticking = true;
   try {
@@ -435,7 +436,9 @@ export async function snippetTick(log: Log | null, now = Date.now()): Promise<nu
         const [mine] = await db.update(C).set({ checkAt: new Date(now + DAY) }).where(and(eq(C.id, change.id), eq(C.status, change.status), eq(C.checkAt, change.checkAt!))).returning();
         if (!mine) continue;
         n++;
-        await recordCheck(mine, await readLivePage(mine.url, site.domain), site, new Date(now));
+        const seen = await recordCheck(mine, await readLivePage(mine.url, site.domain), site, new Date(now));
+        const next = seen.status === 'live' ? await startOfTest(seen, site, now) : seen.status === 'testing' ? await endOfTest(seen, site, now, deps) : null;
+        if (next) await update(seen, next);
       } catch (err) {
         log?.warn({ change: change.id, err: String((err as Error)?.message ?? err).slice(0, 200) }, 'title change not checked');
       }
