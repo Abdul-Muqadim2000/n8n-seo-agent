@@ -41,6 +41,7 @@ const Env = z.object({
   /** B3-7: the Publish Check (SEOagentPubCheck): the deterministic half of the content gate over a supplied page, synchronous, free */
   N8N_PUBLISH_CHECK_PATH: str('/webhook/seo-publish-check'),
   N8N_FINALIZE_PATH: str('/webhook/seo-page-finalize'),   // H3 (2026-10-28): the final version of a written page (SEOagentFinalize)
+  N8N_SNIPPET_PATH: str('/webhook/seo-snippet'),   // CLICKS TO WIN (2026-12-27): title and description options (SEOagentSnippet1)
   /** v4.13: 32 bytes (64 hex or base64) that encrypt mailbox passwords; without it no mailbox can be connected */
   MAILBOX_KEY: str(''),
   /** G1: 32 bytes (64 hex or base64) that seal authenticator-app secrets and OIDC client secrets; empty = MAILBOX_KEY is used */
@@ -57,6 +58,9 @@ const Env = z.object({
   MONTHLY_SUMMARY_JOBS: bool(true),
   /** client reports 2026-11-11: the engine grades live pages after each publish check (services/liveGrade.ts); free, no report, no e-mail */
   LIVE_GRADE_JOBS: bool(true),
+  /** CLICKS TO WIN (app/docs/CLICK_RATE.md): the weekly Search Console reading, the daily check of approved titles and their before / after proof.
+   *  Only websites a platform admin switched to shadow or on are read; false stops all of it */
+  CLICK_RATE_JOBS: bool(true),
   /** L1: check the recipient's domain for a mail server before the first e-mail; false only for a local mail test with made-up domains */
   OUTREACH_MX_CHECK: bool(true),
   /** G2: a CMS on localhost / a private address (a local WordPress in development). Ignored in production. */
@@ -207,6 +211,7 @@ export const config = {
     replyPath: e.N8N_REPLY_PATH,
     publishCheckPath: e.N8N_PUBLISH_CHECK_PATH,
     finalizePath: e.N8N_FINALIZE_PATH,
+    snippetPath: e.N8N_SNIPPET_PATH,
     projectId: e.N8N_PROJECT_ID,
   },
   callbackBaseUrl: e.CALLBACK_BASE_URL,
@@ -280,6 +285,7 @@ export const config = {
   monthlySummaryJobs: e.MONTHLY_SUMMARY_JOBS,
   // the test runner never grades in the background (a callback test would otherwise start the job against its own database)
   liveGradeJobs: e.LIVE_GRADE_JOBS && e.NODE_ENV !== 'test',
+  clickRateJobs: e.CLICK_RATE_JOBS && e.NODE_ENV !== 'test',
   crawlers: {
     jobs: e.CRAWLER_JOBS,
     spoolDir: e.LOG_SPOOL_DIR || join(tmpdir(), 'alaventra-logs'),
