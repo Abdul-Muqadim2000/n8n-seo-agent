@@ -1,0 +1,100 @@
+import { z } from 'zod';
+import type { ClickChange, PageState, Snippet, SnippetIssue, TestResult } from './click-rate';
+
+// CLICKS TO WIN (2026-12-27, app/docs/CLICK_RATE.md S and W): the answers of the server, as the web shows them.
+// Base: /api/orgs/:orgId/sites/:siteId
+//   GET    /data/clicks                      viewer   ClicksData ({ mode: 'off' } for a client while off or in shadow)
+//   PATCH  /clicks/mode                      platform admin   { mode }
+//   POST   /clicks/pages/:pageId/options     admin    starts the priced options run -> ClickPage
+//   POST   /clicks/changes/:id/approve       admin    approveSnippetSchema -> SnippetChangeView
+//   POST   /clicks/changes/:id/check         member   reads the live page now -> SnippetChangeView
+//   POST   /clicks/changes/:id/dismiss       admin    -> SnippetChangeView
+//   POST   /clicks/changes/:id/restore       admin    a new change with the earlier text -> SnippetChangeView
+
+export const CLICK_RATE_MODES = ['off', 'shadow', 'on'] as const;
+export type ClickRateMode = (typeof CLICK_RATE_MODES)[number];
+export const clickRateModeSchema = z.object({ mode: z.enum(CLICK_RATE_MODES) });
+
+export const CLICK_CAUSES = ['two_pages', 'other_brand', 'crowded', 'google_other_title', 'intent', 'weak_text', 'none', 'not_checked'] as const;
+export type ClickCause = (typeof CLICK_CAUSES)[number];
+
+export const SNIPPET_STATUSES = ['writing', 'proposed', 'approved', 'live', 'testing', 'done', 'dismissed', 'failed'] as const;
+export type SnippetStatus = (typeof SNIPPET_STATUSES)[number];
+/** a page has at most one change in one of these */
+export const SNIPPET_OPEN: readonly SnippetStatus[] = ['writing', 'proposed', 'approved', 'live', 'testing'];
+
+export interface SnippetOption extends Snippet {
+  reason: string;
+  recommended: boolean;
+  /** warnings only: an option with an error is never offered */
+  issues: SnippetIssue[];
+}
+export interface SnippetChangeView {
+  id: string;
+  url: string;
+  status: SnippetStatus;
+  before: Snippet;
+  options: SnippetOption[];
+  chosen: Snippet | null;
+  approvedAt: string | null;
+  approvedBy: string | null;
+  liveAt: string | null;
+  /** the live page as last read; null = not read yet */
+  lastCheck: { at: string; found: 'new_text' | 'old_text' | 'other_text' | 'unread'; title: string } | null;
+  crawledAt: string | null;
+  /** the first day the result can be read; null until the test started */
+  resultFrom: string | null;
+  result: (TestResult & { days: number; before: { clicks: number }; after: { clicks: number } }) | null;
+  restoresId: string | null;
+  error: string | null;
+  createdAt: string;
+}
+export interface ClickPage {
+  id: string;
+  url: string;
+  title: string;
+  state: PageState;
+  /** what this row asks for; a `ranking` row links to the work that exists for it */
+  kind: 'snippet' | 'ranking';
+  mainSearch: string;
+  position: number;
+  impressions: number;
+  clicks: number;
+  /** modelled */
+  usualClicks: number;
+  /** modelled, per 28 days */
+  clicksToWin: number;
+  cause: ClickCause;
+  /** plain sentences, each with its date when it comes from a stored reading */
+  evidence: string[];
+  searches: { query: string; clicks: number; impressions: number; position: number }[];
+  /** why nothing can be started now ("Google is still reading the last change"), null = free to act */
+  hold: string | null;
+  change: SnippetChangeView | null;
+}
+export interface ClicksData {
+  mode: ClickRateMode;
+  /** why there is no reading: '' when there is one */
+  empty: '' | 'not_connected' | 'expired' | 'first_reading' | 'no_data';
+  period: { start: string; end: string } | null;
+  previous: { start: string; end: string } | null;
+  fetchedAt: string | null;
+  /** the last reading failed and an older one is shown */
+  stale: boolean;
+  change: ClickChange | null;
+  /** clicks Google reports without naming the search, 0-1 */
+  hiddenShare: number | null;
+  /** impressions on page 3 and deeper, 0-1 */
+  deepShare: number | null;
+  /** counted, never called lost clicks */
+  notWinnable: { prompts: number; otherBrand: number; aiAnswers: number | null };
+  pages: ClickPage[];
+  finished: SnippetChangeView[];
+  optionsCredits: number;
+  /** false for viewers and members */
+  canApprove: boolean;
+}
+
+const line = (max: number) => z.string().trim().max(max).refine((s) => !/[<>]/.test(s), 'Plain text only');
+export const approveSnippetSchema = z.object({ title: line(200).min(1), description: line(400).min(1), h1: line(200).default('') });
+export type ApproveSnippet = z.infer<typeof approveSnippetSchema>;

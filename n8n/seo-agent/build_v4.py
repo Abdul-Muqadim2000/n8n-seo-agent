@@ -14302,6 +14302,8 @@ log('One search, one page (CR23, section 202): the engine decides which page a p
 #     Rank Tracker), so the main workflow must not carry it.
 import rank_state_app
 rank_state_app.write_app_files(_rd0('code/_rank_state.js'))
+import gsc_queries_app   # clicks to win (2026-12-27): the query rules (GQ) copied for the app's click-rate check; no workflow changes
+gsc_queries_app.write_app_files(_rd0('code/_gsc_queries.js'))
 assert not any('const RST = (' in (n.get('parameters', {}).get('jsCode') or '') for n in nodes.values()), 'RP E1: the main workflow carries the rank state kit (E1 changes no workflow)'
 log('Rank protection E1: the rank state kit (RST, _rank_state.js) is generated for the app (rank-state.generated.js); no workflow changed')
 # --- end RANK PROTECTION E1 ---
