@@ -29,6 +29,9 @@
   "SEO_Agent_Site_Tracker.json": {
    "Site Brief": "={{ ((o) => o == null ? '' : typeof o === 'string' ? o : JSON.stringify(o))($json.output) }}"
   },
+  "SEO_Agent_Snippet_Writer.json": {
+   "Snippet Writer": "={{ ((o) => o == null ? '' : typeof o === 'string' ? o : JSON.stringify(o))($json.output) }}"
+  },
   "SEO_Agent_v4.json": {
    "Competitor Analyzer": "={{ ((o) => o == null ? '' : typeof o === 'string' ? o : JSON.stringify(o))($json.output) }}",
    "Content Reviewer": "={{ ((o) => o == null ? '' : typeof o === 'string' ? o : JSON.stringify(o))($json.output) }}",
@@ -130,6 +133,12 @@
    {
     "model_node": "Claude \u2014 Site Brief",
     "node": "Site Brief"
+   }
+  ],
+  "SEO Agent \u2014 Snippet Writer": [
+   {
+    "model_node": "Claude \u2014 Snippet Writer",
+    "node": "Snippet Writer"
    }
   ]
  },
@@ -522,6 +531,9 @@
   "SEO_Agent_Site_Tracker.json": {
    "Site Brief": "tool"
   },
+  "SEO_Agent_Snippet_Writer.json": {
+   "Snippet Writer": "tool"
+  },
   "SEO_Agent_v4.json": {
    "Competitor Analyzer": "tool",
    "Content Reviewer": "tool",
@@ -774,6 +786,7 @@
   "SEO Agent \u2014 Page Watch": "",
   "SEO Agent \u2014 Rank Tracker": "Tracker Report",
   "SEO Agent \u2014 Reply Reader": "",
-  "SEO Agent \u2014 Site Tracker": "!SERP Check (Site) Answers|Google Trends Answers"
+  "SEO Agent \u2014 Site Tracker": "!SERP Check (Site) Answers|Google Trends Answers",
+  "SEO Agent \u2014 Snippet Writer": ""
  }
 }
