@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { CalendarClock, FlaskConical, History, ListChecks, MousePointerClick, SearchX, TrendingUp, TriangleAlert, Unplug } from 'lucide-react';
-import { changePct, compactNumber, type ClickPage, type ClicksData, type SnippetChangeView } from '@seo/shared';
+import { changePct, compactNumber, type ClickPage, type ClicksData, type SnippetChangeView, type ClicksAnswer } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { CollapsePanel, Collapsible, CountUp, DisclosureButton, HeroStat, IconTile, Stagger, SummaryHero } from '@/components/insight';
 import { ChangeVerdict } from '@/components/insight/verdict';
@@ -28,7 +28,6 @@ import {
   STATUS_CHIP,
   togetherText,
   VERDICT,
-  type ClicksAnswer,
 } from '@/lib/click-rate';
 import { paths } from '@/lib/paths';
 import { useSnippetStep } from '@/lib/queries';

@@ -5,6 +5,7 @@ import {
   compactNumber,
   titleWidth,
   type ClickCause,
+  type ClicksAnswer,
   type ClickPage,
   type ClickRateMode,
   type ClicksData,
@@ -18,9 +19,6 @@ import {
 // CLICKS TO WIN (2026-12-27, app/docs/CLICK_RATE.md W): the words and the small rules of the "Clicks to win" tab. Pure, so every sentence a
 // client reads is tested without a browser. Two rules hold everywhere: an estimate always says it is one, and a result says what happened
 // after a change, never that the change caused it.
-
-/** the server answers only the mode while the website is off (or in trial, for a client) */
-export type ClicksAnswer = ClicksData | { mode: 'off' };
 
 /** The tab exists only when the website is on, or in trial for a platform admin. Everyone else keeps the page as it was. */
 export function visibleClicks(d: ClicksAnswer | null | undefined, platformAdmin: boolean): ClicksData | null {
@@ -206,12 +204,14 @@ export interface DraftCheck {
 }
 
 /**
- * The kit's checks while a person edits. The browser has the earlier text and the options (which passed every check), not the page's whole
- * text, the business facts or the titles of the other pages, so a number or a claim it does not know is not called wrong here.
+ * The kit's checks while a person edits, against what the server stored with the options and uses again at the approval (`change.check`): both
+ * say the same. Without it, the browser has only the earlier text and the options (which passed every check), so a number or a claim it does
+ * not know is not called wrong here. The client's own earlier text, word for word, is only checked for being complete, as on the server.
  */
-export function checkDraft(draft: Snippet, change: Pick<SnippetChangeView, 'before' | 'options'>, page: Pick<ClickPage, 'mainSearch' | 'searches'>): DraftCheck {
+export function checkDraft(draft: Snippet, change: Pick<SnippetChangeView, 'before' | 'options'> & Partial<Pick<SnippetChangeView, 'check' | 'restoresId'>>, page: Pick<ClickPage, 'mainSearch' | 'searches'>): DraftCheck {
   const b = change.before;
-  const issues: SnippetIssue[] = checkSnippet(draft, {
+  const known = change.check;
+  const all: SnippetIssue[] = checkSnippet(draft, known ? { ...known, current: b } : {
     pageText: `${b.title} ${b.description} ${b.h1}`,
     facts: change.options.map((o) => `${o.title} ${o.description} ${o.h1}`).join(' '),
     current: b,
@@ -220,12 +220,14 @@ export function checkDraft(draft: Snippet, change: Pick<SnippetChangeView, 'befo
     mainSearch: page.mainSearch,
     otherTitles: [],
   });
+  const earlier = !!change.restoresId && change.options.some((o) => o.title === draft.title && o.description === draft.description && o.h1 === draft.h1);
+  const issues = earlier ? all.filter((i) => i.level === 'warning' || i.code === 'empty' || i.code === 'markup') : all;
   const out: DraftCheck = { errors: [], warnings: [], onApprove: [] };
   // an empty field is the one thing to say about it
   const empty = issues.filter((i) => i.code === 'empty');
   if (empty.length) return { ...out, errors: empty.map((i) => i.detail) };
   for (const i of issues) {
-    if (i.code === 'number' || i.code === 'claim') out.onApprove.push(`${/^".*?"/.exec(i.detail)?.[0] ?? 'This'} is new. When you approve, we look it up on the page and in your business facts, and refuse it if it is in neither.`);
+    if (!known && (i.code === 'number' || i.code === 'claim')) out.onApprove.push(`${/^".*?"/.exec(i.detail)?.[0] ?? 'This'} is new. When you approve, we look it up on the page and in your business facts, and refuse it if it is in neither.`);
     else if (i.code === 'long_title' || i.code === 'long_description') continue;   // cutNotes says where
     else (i.level === 'error' ? out.errors : out.warnings).push(i.detail);
   }
@@ -260,6 +262,8 @@ export function developerMail(url: string, before: Snippet, s: Snippet): string 
 export function lastCheckText(c: NonNullable<SnippetChangeView['lastCheck']>, when: string): { tone: 'good' | 'warning' | 'info'; text: string } {
   switch (c.found) {
     case 'new_text':
+      if (c.missing?.length)
+        return { tone: 'warning', text: `We read the page on ${when} and found the new title, but not the approved ${c.missing.map((m) => (m === 'h1' ? 'main heading' : 'description')).join(' and ')}. Add it too, then check again.` };
       return { tone: 'good', text: `We read the page on ${when} and found the new text.` };
     case 'old_text':
       return { tone: 'warning', text: `We read the page on ${when} and it still had the earlier title. If you changed it, publish the page and empty your website's cache, then check again.` };

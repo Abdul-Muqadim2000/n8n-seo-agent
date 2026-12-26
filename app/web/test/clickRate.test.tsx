@@ -365,6 +365,23 @@ describe('the live checks of an edited text', () => {
     // 14 is in an option the server already checked
     expect(check({ description: 'Ready in 14 days.' }).onApprove).toEqual([]);
   });
+  it('with what the server checks against, the answer is final: known numbers pass, others and taken titles stop', () => {
+    const c = { ...change(), check: { pageText: 'CRM setup in 30 days for small teams', facts: '', brandNames: ['Acme'], otherTitles: ['CRM prices'], mainSearch: 'crm setup', clickedSearches: ['crm setup'] } };
+    expect(checkDraft({ ...chosen, description: 'Ready in 30 days.' }, c, page())).toMatchObject({ errors: [], onApprove: [] });
+    expect(checkDraft({ ...chosen, description: 'Ready in 45 days.' }, c, page()).errors.join()).toContain('"45" is not on the page');
+    expect(checkDraft({ title: 'CRM prices', description: 'What it costs.', h1: '' }, { ...c, before: { title: 'Prices', description: '', h1: '' } }, page()).errors.join()).toContain('already has this title');
+  });
+  it('the earlier text goes back word for word whatever it says; edited, it is checked', () => {
+    const old = { title: 'Best CRM 2019', description: 'The best.', h1: '' };
+    const c = { ...change(), restoresId: 'x', options: [{ ...old, reason: '', recommended: true, issues: [] }], check: { pageText: 'CRM', facts: '', brandNames: [], otherTitles: [], mainSearch: 'crm setup', clickedSearches: [] } };
+    expect(checkDraft(old, c, page()).errors).toEqual([]);
+    expect(checkDraft({ ...old, description: 'The best in 2020.' }, c, page()).errors.length).toBeGreaterThan(0);
+  });
+  it('a new title without its description is not called finished', () => {
+    const r = lastCheckText({ at: '2026-12-20T00:00:00Z', found: 'new_text', title: 'x', missing: ['description', 'h1'] }, '20 Dec');
+    expect(r.tone).toBe('warning');
+    expect(r.text).toContain('not the approved description and main heading');
+  });
   it('refuses more than the server takes', () => {
     expect(check({ description: 'word '.repeat(90) }).errors.join()).toContain('too long');
   });

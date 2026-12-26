@@ -1,6 +1,5 @@
 import type { RankChoice, RankProtectMode } from '@seo/shared';
-import type { ApproveSnippet, ClickPage, ClickRateMode, ClicksData, SnippetChangeView } from '@seo/shared';
-import type { ClicksAnswer } from './click-rate';
+import type { ApproveSnippet, ClickPage, ClickRateMode, ClicksAnswer, ClicksData, SnippetChangeView } from '@seo/shared';
 import type { RankDecisionAnswer, RankStatesResponse } from './rank-protect';
 import type { KiCompStatus, KiGapStatus, KiMode, PitchRequestBody } from '@seo/shared';
 import { kiCompetitorsOf, kiGapsOf, kiKeywordsOf, kiOverviewOf, kiWithStatus, type KiCompetitors } from './ki';
