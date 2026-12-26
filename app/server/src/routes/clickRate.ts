@@ -1,11 +1,11 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { and, eq } from 'drizzle-orm';
-import { clickRateModeSchema } from '@seo/shared';
-import { isPlatformAdmin, isUuid, requireUser, requireVerified } from '../auth/access';
+import { clickRateModeSchema, roleAtLeast } from '@seo/shared';
+import { isPlatformAdmin, isUuid, requireUser, requireVerified, siteAccess } from '../auth/access';
 import { db, schema } from '../db';
 import { HttpError, notFound, parse } from '../lib/errors';
 import { audit } from '../services/audit';
-import { setClickRateMode } from '../services/clickRate';
+import { clickRateModeOf, clicksData, setClickRateMode } from '../services/clickRate';
 
 // CLICKS TO WIN (2026-12-27, app/docs/CLICK_RATE.md S): the switch (platform admins), the reading (viewer), the title and description changes
 // (owner / admin decide, a member may ask us to look at the page). Nothing here changes a customer's page.
@@ -34,5 +34,21 @@ export async function clickRateRoutes(app: FastifyInstance) {
     const r = await setClickRateMode(site, mode);
     await audit(req, site.orgId, { action: 'site.click_rate_mode', target: { type: 'site', id: site.id, label: site.domain }, details: { mode } });
     return r;
+  });
+
+  // on = every reader of the website; shadow = our team only (our own trial); off = the mode only
+  app.get(`${R}/data/clicks`, { config: { rateLimit: { max: 240, timeWindow: '1 minute' } } }, async (req) => {
+    const p = req.params as P;
+    const team = isPlatformAdmin(requireUser(req));
+    const a = await siteAccess(req, p.orgId, p.siteId, 'viewer').catch((err) => {
+      if (team && err instanceof HttpError && err.statusCode === 404) return null;
+      throw err;
+    });
+    const site = a?.site ?? (await anySite(req));
+    requireVerified(site);
+    const mode = clickRateModeOf(site);
+    // a client never learns that a trial exists
+    if (mode === 'off' || (mode === 'shadow' && !team)) return { mode: 'off' as const };
+    return clicksData(site, { canApprove: mode === 'on' && !!a && roleAtLeast(a.role, 'admin') });
   });
 }

@@ -142,6 +142,25 @@ export async function finalizeCall(body: Record<string, unknown>, orgId: string,
   return { kind: 'answered', status: res.status, json: json && typeof json === 'object' && !Array.isArray(json) ? json : {}, error: null };
 }
 
+/** CLICKS TO WIN (2026-12-27, app/docs/CLICK_RATE.md E1): title and description options for one page (SEOagentSnippet1, synchronous). */
+export async function snippetCall(body: Record<string, unknown>, orgId: string, timeoutMs: number): Promise<AssessCallResult> {
+  if (!config.n8n.webhookKey) return { kind: 'unreachable', status: 0, json: {}, error: 'The SEO engine is not configured (SEO_API_KEY missing)' };
+  let res: Response;
+  try {
+    res = await fetch(config.n8n.baseUrl + config.n8n.snippetPath, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': config.n8n.webhookKey, 'x-forwarded-for': `app:${orgId}` },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    const e = err as Error;
+    return { kind: e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'timeout' : 'unreachable', status: 0, json: {}, error: String(e?.message || err) };
+  }
+  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  return { kind: 'answered', status: res.status, json: json && typeof json === 'object' && !Array.isArray(json) ? json : {}, error: null };
+}
+
 export interface AdminCallResult {
   ok: boolean;
   action: string;

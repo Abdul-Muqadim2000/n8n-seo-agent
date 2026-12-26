@@ -40,7 +40,13 @@ export interface SnippetChangeView {
   approvedBy: string | null;
   liveAt: string | null;
   /** the live page as last read; null = not read yet */
-  lastCheck: { at: string; found: 'new_text' | 'old_text' | 'other_text' | 'unread'; title: string } | null;
+  lastCheck: {
+    at: string;
+    found: 'new_text' | 'old_text' | 'other_text' | 'unread';
+    title: string;
+    /** the approved parts that are not on the page yet, when the title is ('description', 'h1') */
+    missing?: ('description' | 'h1')[];
+  } | null;
   crawledAt: string | null;
   /** the first day the result can be read; null until the test started */
   resultFrom: string | null;
@@ -95,6 +101,19 @@ export interface ClicksData {
   optionsCredits: number;
   /** false for viewers and members */
   canApprove: boolean;
+}
+
+/**
+ * What a page asks of the person now, null = nothing. The ONE count behind the tab, Recommendations and Needs you: `options` = ask for a new
+ * title, `approve` = options wait for a decision, `publish` = the approved text is not on the page yet. Ranking rows link to work that has its
+ * own cards, a page on hold asks for nothing.
+ */
+export type ClickStage = 'options' | 'approve' | 'publish';
+export function clickStage(p: Pick<ClickPage, 'kind' | 'hold' | 'change'>): ClickStage | null {
+  if (p.change?.status === 'proposed') return p.hold && !p.change.restoresId ? null : 'approve';
+  if (p.change?.status === 'approved') return 'publish';
+  if (p.change && SNIPPET_OPEN.includes(p.change.status)) return null;
+  return p.kind === 'snippet' && !p.hold ? 'options' : null;
 }
 
 const line = (max: number) => z.string().trim().max(max).refine((s) => !/[<>]/.test(s), 'Plain text only');
