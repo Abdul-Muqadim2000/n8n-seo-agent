@@ -344,8 +344,8 @@ const LOGIN = /\/(log-?in|sign-?in|sign-?up|register|my-?account|account|cart|ch
 const NO = new Set(['', 'no', 'false', '0', 'unread']);
 
 export const readingDeps: ReadingDeps = {
-  google: gscReader,
-  fetchPage: fetchPublicText,
+  google: (domain) => gscReader(domain),
+  fetchPage: (...a) => fetchPublicText(...a),
   results: (site, search, now) => storedResults(site, search, now),
   unusable: async (site) => {
     const out = new Set<string>();
