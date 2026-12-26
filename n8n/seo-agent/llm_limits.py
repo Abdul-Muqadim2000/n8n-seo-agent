@@ -83,6 +83,8 @@ LIMITS = {
     ('SEO_Agent_Link_Assets.json', 'Claude — Tool Plan Writer'): dict(_SONNET, effort='low', kind='free tool outline + one single-file HTML calculator (JSON)', old=dict(max=0, stream=False, think=None)),
     # H3 (2026-10-28): the page finalize's section editor (only the sections an answer touches, as JSON)
     ('SEO_Agent_Page_Finalize.json', 'Claude — Finalize Editor'): dict(_SONNET, effort='low', kind='rewritten sections (JSON: a few page sections in Markdown)', old=dict(max=0, stream=False, think=None)),
+    # clicks to win (2026-12-27): the snippet writer, up to three titles / descriptions / headlines of one page
+    ('SEO_Agent_Snippet_Writer.json', 'Claude — Snippet Writer'): dict(_SONNET, effort='low', kind='up to 3 titles + descriptions + headlines (JSON)', old=dict(max=0, stream=False, think=None)),
     ('SEO_Agent_Keyword_Check.json', 'Claude — Keyword Fit'): dict(model='claude-haiku-4-5-20251001', effort='', think=0, head=600, max=1200, stream=False,
                                                                   cost_think=0, kind='topic fit (short JSON / text; the check answers within 45 s)',
                                                                   old=dict(max=1200, stream=False, think=0)),

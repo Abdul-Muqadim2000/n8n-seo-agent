@@ -1683,6 +1683,103 @@
     "Nothing To Track (Site)",
     "Settle AI Targets (Publish)"
    ]
+  },
+  "SEO Agent \u2014 Snippet Writer": {
+   "ai_calls": [
+    {
+     "after": [
+      "Snippet Result"
+     ],
+     "branch": 0,
+     "count_answer": "Count Answer (Snippet Writer)",
+     "count_per_item": true,
+     "count_prompt": "Count Prompt (Snippet Writer)",
+     "count_resume": "After Count (Snippet Writer)",
+     "count_rounds": 0,
+     "count_set": "Prompt For Count (Snippet Writer)",
+     "effort": "low",
+     "fields": [
+      "brands_block",
+      "cause",
+      "domain",
+      "facts_block",
+      "headings_block",
+      "language",
+      "max_options",
+      "now_description",
+      "now_h1",
+      "now_title",
+      "page_url",
+      "results_block",
+      "searches_block",
+      "text_block",
+      "titles_block"
+     ],
+     "from": [],
+     "input": "Snippet Context",
+     "max_tokens": 128000,
+     "model": "claude-sonnet-5-5",
+     "model_node": "Claude \u2014 Snippet Writer",
+     "node": "Snippet Writer",
+     "ref": "$('Snippet Context').item.json",
+     "streaming": true,
+     "template_chars": 4727,
+     "think_model": "seen"
+    }
+   ],
+   "ai_nodes": [
+    "Snippet Writer"
+   ],
+   "alert_retry": {
+    "from": "Settle Run Ledger (Snippet)",
+    "gate": "Any Alert Retry (Snippet)?",
+    "load": "Load Open Alerts (Snippet)",
+    "plan": "Alert Retry Plan (Snippet)",
+    "post": "Post Alert Retry (Snippet)",
+    "result": "Alert Retry Result (Snippet)",
+    "save": "Save Alert Retry (Snippet)",
+    "table": "seo_ops_alerts"
+   },
+   "balance": "DFS Balance (Snippet)",
+   "balance_end": "DFS Balance End (Snippet)",
+   "catchup_records": "",
+   "cost_cal": "Load Cost Factors (Snippet)",
+   "est": {
+    "ai": 0.04,
+    "dfs": 0.0
+   },
+   "guard": {
+    "gate": "After Run Ledger (Snippet)",
+    "if": "Run Allowed? (Snippet)",
+    "kit": "RG",
+    "load": "Load Open Runs (Snippet)",
+    "notice": "Refusal Notice (Snippet)",
+    "post": "Post Refusal (Snippet)",
+    "post_max_tries": 3,
+    "refusal_path": [
+     "Post Refusal (Snippet)",
+     "Refusal Notice (Snippet)",
+     "Refuse Run Ledger (Snippet)",
+     "Tell Caller (Snippet)?"
+    ],
+    "refuse": "Refuse Run Ledger (Snippet)",
+    "tell": "Tell Caller (Snippet)?"
+   },
+   "ledger_load": "Load Run Ledger (Snippet)",
+   "measured": "",
+   "mode": "snippet_write",
+   "no_dfs": true,
+   "no_gate": true,
+   "open_runs": "Load Open Runs (Snippet)",
+   "plan": "Snippet Plan",
+   "reserve": "Run Ledger Row (Snippet)",
+   "resume": "After Run Ledger (Snippet)",
+   "settle": "Settle Run Ledger (Snippet)",
+   "settle_from": [
+    "Refuse Run Ledger (Snippet)",
+    "Snippet Result"
+   ],
+   "settle_from_ends": []
   }
  },
  "page_slot": {

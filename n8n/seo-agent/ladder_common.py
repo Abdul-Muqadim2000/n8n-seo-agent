@@ -865,6 +865,10 @@ LEDGER_EST = {
     # H3 (2026-10-28): "Make the final version" of a written page - at most one Claude Sonnet call over the sections an answer touches
     # (about 6k characters in, 3k out); $0 when every answer is a sentence swap. The app quotes and charges it from the answer's own cost
     'page_finalize':   {'ai': 0.05, 'dfs': 0.0},
+    # Clicks to win (2026-12-27, app/docs/CLICK_RATE.md E1): one Claude Sonnet call at $2 / $10 a million tokens. A full request is about 9,000
+    # tokens in (prompt 1.5k, page text 12,000 characters = 3.3k, 60 titles 2k, results page 0.8k, facts 1.1k, answer format 0.4k) = $0.018, and about
+    # 1,000 out with its thinking = $0.010; a page in Arabic or another wide script takes about twice the page tokens (+$0.007)
+    'snippet_write':   {'ai': 0.04, 'dfs': 0.0},
     # W2-E2 (2026-10-23): the one-off AI repeat pilot - its plan prices itself (est_dfs_usd: 10 questions x 10 asks x its engines, at most $4)
     'ai_pilot':        {'ai': 0.0, 'dfs': 1.5},
     # KI (E2 2026-11-08, docs/keyword-intel-2026-11-08/CONTRACTS.md §7): the two keyword-intelligence runs (SEOagentKIntel1, build_ki.py). The worker
