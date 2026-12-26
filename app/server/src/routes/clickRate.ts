@@ -6,6 +6,7 @@ import { db, schema } from '../db';
 import { HttpError, notFound, parse } from '../lib/errors';
 import { audit } from '../services/audit';
 import { clickRateModeOf, clicksData, setClickRateMode } from '../services/clickRate';
+import { startOptions } from '../services/snippetChanges';
 
 // CLICKS TO WIN (2026-12-27, app/docs/CLICK_RATE.md S): the switch (platform admins), the reading (viewer), the title and description changes
 // (owner / admin decide, a member may ask us to look at the page). Nothing here changes a customer's page.
@@ -50,5 +51,13 @@ export async function clickRateRoutes(app: FastifyInstance) {
     // a client never learns that a trial exists
     if (mode === 'off' || (mode === 'shadow' && !team)) return { mode: 'off' as const };
     return clicksData(site, { canApprove: mode === 'on' && !!a && roleAtLeast(a.role, 'admin') });
+  });
+
+  // a priced run: the page, its searches and what we know about the business become up to three options
+  app.post(`${R}/clicks/pages/:pageId/options`, { config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } }, async (req) => {
+    const p = req.params as P;
+    const a = await siteAccess(req, p.orgId, p.siteId, 'admin');
+    if (!isUuid(p.pageId)) throw notFound('Page not found');
+    return startOptions(a, req, p.pageId);
   });
 }

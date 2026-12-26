@@ -1,6 +1,8 @@
 import type { GscQuery, GscReader, GscRow } from '../../src/services/google';
 import type { ReadingDeps } from '../../src/services/clickReading';
-import { dayPlus } from '../../src/services/clickReading';
+
+// no app code is loaded here: the mocks of the app's own modules use this file
+const dayPlus = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 864e5).toISOString().slice(0, 10);
 
 /** CLICKS TO WIN tests: a made-up Search Console for acme.example. Figures are per 28 days; `at` lets them differ between periods. */
 export interface FakeRow {

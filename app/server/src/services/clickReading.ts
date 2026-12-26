@@ -363,11 +363,11 @@ const MAX_RANKING = 15;
 export const MAX_HTML = 1024 * 1024;
 
 /** Reads the live page of a website: null when it did not open, is another page now, or is on another host. */
-export async function readLivePage(url: string, domain: string, fetchPage: typeof fetchPublicText = fetchPublicText): Promise<(PageRead & { url: string }) | null> {
+export async function readLivePage(url: string, domain: string, fetchPage: typeof fetchPublicText = fetchPublicText, maxText?: number): Promise<(PageRead & { url: string }) | null> {
   if (!urlOnHost(url, domain)) return null;
   const r = await fetchPage(url.replace(/^http:/i, 'https:'), MAX_HTML).catch(() => null);
   if (!r || r.status < 200 || r.status >= 300 || !r.text || pageKey(r.finalUrl) !== pageKey(url)) return null;
-  const page = readPage(r.text, decodeEntities);
+  const page = readPage(r.text, decodeEntities, maxText);
   return page.title || page.h1 || page.text ? { ...page, url: r.finalUrl } : null;
 }
 
