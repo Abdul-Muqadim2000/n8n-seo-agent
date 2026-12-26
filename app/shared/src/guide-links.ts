@@ -26,6 +26,8 @@ export const GUIDE_FOR_NEEDS_YOU_KIND: Record<NeedsYouItem['kind'], GuideId> = {
   hold: 'page-held',   // W0-D (2026-10-29): a page that waits for your OK before it is written
   ki: 'ki-choose-competitors',   // KI (2026-11-08): 'ki:quick-wins' is refined to 'ki-read-keyword-research' in guideForNeedsYou
   ladder_pages: 'ladder-ways-forward',   // CR23-L (2026-11-23): a ladder with no pages left: its ways forward
+  click_approve: 'change-title-description',   // clicks to win (2026-12-27): the title options of a page, and the approved one to put on it
+  click_publish: 'change-title-description',
   rank_fall: 'ranking-fell',   // rank protection (2026-12-15, A3 2026-12-16): a search that ranked fell; what each choice does, what Look after does
 };
 

@@ -209,6 +209,7 @@ import { liveTechnical } from './technicalLive';
 import { aiChargeEntries, bucketAiCharges } from './runCredits';
 import { callbackUrl, latestReport, reportsList } from './runs';
 import { healGa4 } from './engineSite';
+import { expectedTitles } from './clickCards';   // Clicks to win (S9): Page Watch's alert about a title this company approved
 import { linkStatusOf } from './linkBuilder';   // CR17-E (F9): the one link-building status model
 import { aiScheduleNextCheck, trackingStateOf } from './aiSchedule';   // CR17 review R5 L7: the one next AI check
 import { cycleIntentOf, loadCycleRows } from './cycles';
@@ -2250,12 +2251,13 @@ export async function alertsData(site: SiteRow): Promise<AlertsData> {
     siteRows<BacklinkSnapshotRow>('backlinkSnapshots', d, { sortBy: 'checked_at:desc', max: 6 }).catch(() => [] as BacklinkSnapshotRow[]),
   ]);
   const month = new Date().toISOString().slice(0, 7);
+  const rows = alerts.map((a) => ({
+    id: s(a.message_id), kind: s(a.kind), severity: s(a.severity), subject: s(a.subject), summary: s(a.summary), receivedAt: s(a.received_at), status: s(a.status), source: s(a.source),
+    lastSeenAt: s(a.last_seen_at) || s(a.received_at), count: Math.max(1, n(a.count)), resolvedAt: s(a.resolved_at), resolution: s(a.resolution), ackAt: s(a.ack_at), ackBy: s(a.ack_by),
+  }));
   return {
     // CR17-D (build section 194): the lifecycle fields; the -1 "not recorded" marker of a check-in is null (checkinNotIndexed), never a count
-    alerts: alerts.map((a) => ({
-      id: s(a.message_id), kind: s(a.kind), severity: s(a.severity), subject: s(a.subject), summary: s(a.summary), receivedAt: s(a.received_at), status: s(a.status), source: s(a.source),
-      lastSeenAt: s(a.last_seen_at) || s(a.received_at), count: Math.max(1, n(a.count)), resolvedAt: s(a.resolved_at), resolution: s(a.resolution), ackAt: s(a.ack_at), ackBy: s(a.ack_by),
-    })),
+    alerts: await expectedTitles(site, rows).catch(() => rows),
     checkins: checkins.map((c) => {
       const cov = safeJson<P>(c.coverage_json, {});
       return {

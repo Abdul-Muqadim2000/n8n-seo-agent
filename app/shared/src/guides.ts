@@ -128,6 +128,10 @@ const V = {
   redirectTo: { key: 'redirectTo', label: 'Where it should go', example: 'https://your-domain.com/new-page' },
   // Index coverage (2026-10-29): the first page a step lists (every page is on the Indexing page)
   pageUrl: { key: 'pageUrl', label: 'A page in this step', example: 'https://your-domain.com/a-page' },
+  // clicks to win (2026-12-27): the page and the approved texts to put on it
+  snippetPage: { key: 'pageUrl', label: 'The page to change', example: 'https://your-domain.com/a-page' },
+  newTitle: { key: 'newTitle', label: 'The new title', example: 'The title you approved' },
+  newDescription: { key: 'newDescription', label: 'The new description', example: 'The description you approved' },
   // CR26 (client report 2026-11-26): the live page a written page is a new version of
   updateUrl: { key: 'updateUrl', label: 'The page this version replaces', example: 'https://your-domain.com/services/your-page' },
   // wave 2 (2026-10-30): the page of the website to add a link on
@@ -3966,6 +3970,60 @@ export const GUIDES = [
     trouble: [{ q: 'Google shows another title than the one I wrote', a: 'Google sometimes rewrites titles that do not match the page. Make the title match the main heading of the page.' }],
     related: ['improve-ranking-page'],
     keywords: ['title', 'meta description', 'ctr', 'click-through', 'snippet'],
+  },
+  {
+    id: 'change-title-description',
+    area: 'website',
+    title: "Change a page's title and description on your website",
+    why: 'The title and the description are what people read in Google before they choose a result. You approved a new text for one page; it does nothing until it is on that page of your website.',
+    where: 'Your website editor',
+    who: 'Someone who can edit the website',
+    minutes: 10,
+    vars: [V.snippetPage, V.newTitle, V.newDescription],
+    steps: [
+      {
+        title: 'Open the page in your website editor',
+        body: 'Sign in to the tool your website is built with and open this page for editing. Check the address first, because two pages can have almost the same name.',
+        copy: [{ label: 'Page', value: '{{pageUrl}}' }],
+      },
+      {
+        title: 'Find the two fields Google reads',
+        body: 'They are separate from the text people see on the page. Choose what your website is built with:',
+        choices: [
+          { label: 'WordPress', body: 'You need an SEO plugin. Yoast SEO: open the page and find **Search appearance** in the Yoast box, then **SEO title** and **Meta description**. Rank Math: press **Edit Snippet**, then **Title** and **Description**. All in One SEO: scroll to **AIOSEO Settings**, then **Post Title** and **Meta Description**.', note: 'These boxes can hold small labels such as Site title. Remove them before you paste, or your company name may appear twice.' },
+          { label: 'Shopify', body: 'Open the product, collection, page or blog post, scroll to **Search engine listing** and press the pencil. Fill in **Page title** and **Meta description**. For the home page, open **Online Store > Preferences**.' },
+          { label: 'Wix', body: 'In the editor, open **Pages & Menu**, press the three dots beside the page and choose **SEO basics**. Fill in the title tag and the meta description. Blog posts and products have their own SEO settings.' },
+          { label: 'Squarespace', body: 'In **Pages**, press the gear beside the page and open the **SEO** tab. Fill in **SEO title** and **SEO description**.' },
+          { label: 'Webflow', body: 'Open the **Pages** panel, press the gear beside the page and go to **SEO settings**. Fill in **Title tag** and **Meta description**. For a collection page, change the fields these settings take their text from.' },
+          { label: 'A developer', body: 'Send them this guide with **Send to a colleague**. They change the `<title>` tag and the `<meta name="description">` tag of this page. Both must be in the HTML the server sends, not added later by JavaScript, or our check cannot see them.' },
+        ],
+      },
+      {
+        title: 'Paste both texts exactly',
+        body: 'Replace everything in the two fields. If you also approved a new main heading, change that heading in the text of the page. Leave the address of the page as it is.',
+        copy: [
+          { label: 'Title', value: '{{newTitle}}', hint: 'the title field' },
+          { label: 'Description', value: '{{newDescription}}', hint: 'the description field' },
+        ],
+        warn: 'Do not change the address of the page. A new address needs a redirect, and Google has to find the page again.',
+      },
+      {
+        title: 'Publish and look at the live page',
+        body: 'Save and publish. Then open the page in a private window: the browser tab shows the new title. If it shows the old one, empty the cache of your website (often a **Clear cache** button in the caching plugin or at your host).',
+      },
+      {
+        title: 'Tell Alaventra it is live',
+        body: 'On **Search & traffic**, open the **Clicks to win** tab, open the page and press **It is live, check now**. We read the page and say what we found. We also look by ourselves once a day.',
+      },
+    ],
+    done: 'The page says the new text is live, with the date. Google shows it after it has read the page again, which can take from a few days to a few weeks, and the result of the change comes later still.',
+    trouble: [
+      { q: 'The check still finds the earlier title', a: 'The page is not published yet, or a cache still serves the old copy. Publish it, empty the cache and check again.' },
+      { q: 'The check finds another title', a: 'A theme or a plugin adds something, often the company name. Remove the extra part in its title settings, so the title is exactly the one you approved.' },
+      { q: 'Google shows another title than the new one', a: 'Google sometimes writes its own title. It is more likely to use yours when the title and the main heading of the page say the same thing.' },
+    ],
+    related: ['index-request-indexing', 'rewrite-title-description'],
+    keywords: ['title tag', 'meta description', 'seo title', 'wordpress', 'yoast', 'rank math', 'shopify', 'wix', 'squarespace', 'webflow', 'snippet', 'clicks to win'],
   },
   {
     id: 'win-back-link',

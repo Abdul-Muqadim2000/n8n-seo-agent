@@ -155,15 +155,18 @@ export interface ClickAction {
   stage: ClickStage;
   page: ClickPage;
 }
-/** What the website asks of the person now: null unless the website is on. The tab, Recommendations and Needs you all count these. */
-export async function clickActions(site: SiteRow): Promise<ClickAction[] | null> {
-  if (clickRateModeOf(site) !== 'on') return null;
-  const { pages, changes } = await clickRows(site);
-  if (!pages.length) return [];
-  return buildPages(pages, changes, await holdsFor(site)).flatMap((page) => {
-    const stage = clickStage(page);
-    return stage ? [{ stage, page }] : [];
-  });
+export interface ClickWork {
+  pages: ClickPage[];
+  /** what the website asks of the person now: the tab, Recommendations, Needs you and the weekly digest all count these */
+  actions: ClickAction[];
+}
+/** Null unless the website is on: nothing is read then. */
+export async function clickWork(site: SiteRow): Promise<ClickWork | null> {
+  if (clickRateModeOf(site) !== 'on' || !site.verifiedAt) return null;
+  const { pages: rows, changes } = await clickRows(site);
+  if (!rows.length) return { pages: [], actions: [] };
+  const pages = buildPages(rows, changes, await holdsFor(site));
+  return { pages, actions: pages.flatMap((page) => { const stage = clickStage(page); return stage ? [{ stage, page }] : []; }) };
 }
 
 export const optionsQuote = async () => {

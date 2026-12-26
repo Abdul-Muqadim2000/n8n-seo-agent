@@ -333,3 +333,18 @@ describe('monthly summary: scheduled delivery', () => {
     expect(d.code).toBe('month_so_far');
   });
 });
+
+// CLICKS TO WIN (2026-12-27): only what our check saw live, only clean results, and no change for a website that has none
+describe('new titles', () => {
+  const t = (over: object) => ({ url: 'https://acme.example/pricing', title: 'Invoice software price', liveAt: '2026-11-05T10:00:00Z', doneAt: '', verdict: '', clean: false, ...over });
+  const ids = (list: { id: string }[]) => list.map((i) => i.id).filter((id) => id.startsWith('titles_'));
+  it('says what went live and what came after, never an unclean or unclear result', () => {
+    const s = composeMonthlySummary({ ...FIXTURE, titles: [t({}), t({ liveAt: '2026-10-01T10:00:00Z', doneAt: '2026-11-07T10:00:00Z', verdict: 'up', clean: true }), t({ liveAt: '2026-10-01T10:00:00Z', doneAt: '2026-11-07T10:00:00Z', verdict: 'up' }), t({ liveAt: '2026-10-01T10:00:00Z', doneAt: '2026-11-08T10:00:00Z', verdict: 'down', clean: true })] });
+    expect([ids(s.did), ids(s.won), ids(s.watch)]).toEqual([['titles_live'], ['titles_up'], ['titles_down']]);
+    expect(s.did.find((i) => i.id === 'titles_live')!.value).toBe(1);
+    expect(s.won.find((i) => i.id === 'titles_up')!.value).toBe(1);
+  });
+  it('is the same summary without any', () => {
+    expect(composeMonthlySummary({ ...FIXTURE, titles: [] })).toEqual(composeMonthlySummary(FIXTURE));
+  });
+});
