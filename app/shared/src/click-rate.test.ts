@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { checkSnippet, classifyRows, clicksNeeded, explainChange, isPromptLike, judgePages, judgeTest, lowerTail, nextClicks, priorRate, queryClassifier, siteLevel, snippetOk, testSide, type ClickRow, type SnippetContext } from './click-rate';
+import { checkSnippet, classifyRows, clicksNeeded, explainChange, isPromptLike, judgePages, judgeTest, judgeTogether, lowerTail, nextClicks, priorRate, queryClassifier, siteLevel, snippetOk, testSide, type ClickRow, type SnippetContext } from './click-rate';
 import { GQ } from './gsc-queries';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -11,7 +11,7 @@ const KIT = new Function(`${KIT_SRC}\nreturn GQ;`)() as typeof GQ;
 const ctx = { domain: 'northwind.ae', brandNames: ['Northwind Trading'] };
 const row = (page: string, query: string, position: number, impressions: number, clicks: number, device: ClickRow['device'] = 'DESKTOP'): ClickRow => ({ page, query, position, impressions, clicks, device });
 /** a website whose pages earn `level` times the default at #4 */
-const steady = (level: number, pages = 12, impressions = 2000) =>
+const steady = (level: number, pages = 12, impressions = 9000) =>
   Array.from({ length: pages }, (_, i) => row(`/p${i}`, `service number ${i} dubai`, 4, impressions, Math.round(impressions * priorRate(4) * level)));
 
 describe('the engine copy', () => {
@@ -57,11 +57,11 @@ describe('K2 default rate', () => {
 
 describe('K3 / K4 pages', () => {
   it('a small website stays near the default, a large one is read from its own clicks', () => {
-    expect(siteLevel([{ page: '/a', clicks: 0, expected: 5 }]).level).toBeCloseTo(0.8, 5);
-    expect(siteLevel([{ page: '/a', clicks: 500, expected: 1000 }]).level).toBeCloseTo(0.51, 2);
+    expect(siteLevel([{ page: '/a', clicks: 0, expected: 1 }]).level).toBeCloseTo(5 / 6, 5);
+    expect(siteLevel([{ page: '/a', clicks: 500, expected: 1000 }]).level).toBeCloseTo(0.5, 1);
   });
   it('finds the one page under its places, and only that one', () => {
-    const rows = [...steady(1), row('/low', 'warehouse racking dubai', 4, 4000, Math.round(4000 * priorRate(4) * 0.3))];
+    const rows = [...steady(1), row('/low', 'warehouse racking dubai', 4, 18000, Math.round(18000 * priorRate(4) * 0.3))];
     const j = judgePages(classifyRows(rows, ctx), []);
     expect(j.pages.filter((p) => p.state === 'low').map((p) => p.page)).toEqual(['/low']);
     expect(j.pages[0]!.clicksToWin).toBeGreaterThan(0);
@@ -85,22 +85,22 @@ describe('K3 / K4 pages', () => {
     expect(x.left).toMatchObject({ other_brand: 9000, prompt: 5000 });
   });
   it('a page shown mostly inside AI answers is not blamed on its title', () => {
-    const rows = [...steady(1), row('/ai', 'what is racking', 3, 5000, 20)];
+    const rows = [...steady(1), row('/ai', 'what is racking', 3, 9000, 30)];
     const at = (impressions: number) => judgePages(classifyRows(rows, ctx), [{ page: '/ai', clicks: 0, impressions }]).pages.find((p) => p.page === '/ai')!.state;
     expect(at(0)).toBe('low');
-    expect(at(4000)).toBe('ai_answers');
+    expect(at(6000)).toBe('ai_answers');
   });
-  it('random noise alone: false alarms stay rare over 300 simulated websites', () => {
+  it('random noise alone: false alarms stay rare over 1,500 simulated websites', () => {
     // mulberry32: a plain linear generator is correlated from draw to draw and made up alarms of its own
     let s = 42;
     const rnd = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     const poisson = (m: number) => { const L = Math.exp(-m); let k = 0; let p = 1; do { k++; p *= rnd(); } while (p > L); return k - 1; };
     let sitesWithAlarm = 0;
-    for (let i = 0; i < 300; i++) {
-      const rows = Array.from({ length: 25 }, (_, k) => { const m = 5 + 25 * rnd(); return row(`/p${k}`, `search ${k} dubai`, 4, m / priorRate(4), poisson(m * (0.75 + 0.5 * rnd()))); });
+    for (let i = 0; i < 1500; i++) {
+      const rows = Array.from({ length: 25 }, (_, k) => { const m = 10 + 40 * rnd(); return row(`/p${k}`, `search ${k} dubai`, 4, m / priorRate(4), poisson(m * (0.75 + 0.5 * rnd()))); });
       if (judgePages(classifyRows(rows, ctx), []).pages.some((p) => p.state === 'low')) sitesWithAlarm++;
     }
-    expect(sitesWithAlarm / 300).toBeLessThan(0.05);
+    expect(sitesWithAlarm / 1500).toBeLessThan(0.05);
   });
 });
 
@@ -192,12 +192,41 @@ describe('K9 did it help', () => {
   });
   it('sees a real gain and a real loss', () => {
     expect(judgeTest({ before: { clicks: 200, expected: 300 }, after: { clicks: 340, expected: 300 }, ...control }).verdict).toBe('up');
+    expect(judgeTest({ before: { clicks: 200, expected: 300 }, after: { clicks: 340, expected: 300 }, ...control, shown: false }).verdict).toBe('not_tested');
     expect(judgeTest({ before: { clicks: 340, expected: 300 }, after: { clicks: 180, expected: 300 }, ...control }).verdict).toBe('down');
   });
   it('few clicks or no control group: not enough data, never "no change"', () => {
     expect(judgeTest({ before: { clicks: 2, expected: 5 }, after: { clicks: 5, expected: 5 }, ...control }).verdict).toBe('not_enough_data');
     expect(judgeTest({ before: { clicks: 200, expected: 300 }, after: { clicks: 340, expected: 300 }, controlBefore: { clicks: 0, expected: 0 }, controlAfter: { clicks: 0, expected: 0 } }).verdict).toBe('not_enough_data');
     expect(judgeTest({ before: { clicks: 20, expected: 20 }, after: { clicks: 22, expected: 20 }, ...control }).verdict).toBe('not_enough_data');
+  });
+  it('pages picked for being low and then left alone are not called wins', () => {
+    let s = 9;
+    const rnd = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const poisson = (m: number) => { const L = Math.exp(-m); let k = 0; let p = 1; do { k++; p *= rnd(); } while (p > L); return k - 1; };
+    let picked = 0;
+    let up = 0;
+    let raw = 0;
+    while (picked < 2000) {
+      const m = 30 * (0.7 + 0.6 * rnd());
+      const before = poisson(m);
+      if (before > 0.6 * 30) continue; // the pages we would pick
+      picked++;
+      const after = poisson(m);
+      raw += after / Math.max(1, before) - 1;
+      if (judgeTest({ before: { clicks: before, expected: 30 }, after: { clicks: after, expected: 30 }, controlBefore: { clicks: 600, expected: 600, pages: 20 }, controlAfter: { clicks: 600, expected: 600, pages: 20 } }).verdict === 'up') up++;
+    }
+    expect(raw / picked).toBeGreaterThan(0.2); // the trap: they "gain" without any change
+    expect(up / picked).toBeLessThan(0.03);
+  });
+  it('several small changes are judged together, with the shared control group counted once', () => {
+    const big = { controlBefore: { clicks: 3000, expected: 3000, pages: 30 }, controlAfter: { clicks: 3000, expected: 3000, pages: 30 } };
+    const one = { before: { clicks: 15, expected: 20 }, after: { clicks: 30, expected: 20 }, ...big };
+    expect(judgeTest(one).verdict).toBe('not_enough_data');
+    const all = judgeTogether(Array.from({ length: 10 }, () => one))!;
+    expect(all).toMatchObject({ verdict: 'up', pages: 10 });
+    expect(judgeTogether([one])).toBeNull();
+    expect(judgeTogether([one, { ...one, unclean: ['the page was rewritten'] }])).toBeNull();
   });
   it('says how many clicks a proof takes', () => {
     expect(clicksNeeded(0.5)).toBeLessThan(clicksNeeded(0.2));

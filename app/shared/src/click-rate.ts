@@ -6,7 +6,7 @@ import { GQ } from './gsc-queries';
 // Three ideas carry it:
 // 1. A page's clicks are compared with what the same places earn (indirect standardisation: observed / expected), never with a fixed "2% is bad".
 // 2. The website's own level is learned from its other pages and pulled towards the default while it has few clicks. The pull is measured in
-//    EXPECTED CLICKS, not impressions: 500 impressions are about a hundred expected clicks at #1 and a handful at #10, so a pull in impressions
+//    EXPECTED CLICKS, not impressions: 500 impressions are about 25 expected clicks at #1 and fewer than 2 at #10, so a pull in impressions
 //    would trust a small site at the top and ignore it at the bottom.
 // 3. Searches that no title can win (the client's own name, another company's name, rank tools, prompts read by an AI) are taken out first.
 
@@ -15,19 +15,19 @@ export const CLICK_RATE = {
   cleanFrom: '2026-04-28',
   /** organic clicks per impression by position, no brand searches; modelled defaults, sources in app/docs/CLICK_RATE.md section 4 */
   prior: {
-    DESKTOP: [0.2, 0.11, 0.075, 0.05, 0.035, 0.026, 0.02, 0.016, 0.013, 0.011],
-    MOBILE: [0.18, 0.1, 0.065, 0.045, 0.032, 0.023, 0.018, 0.014, 0.011, 0.009],
+    DESKTOP: [0.05, 0.03, 0.019, 0.0115, 0.0085, 0.0065, 0.005, 0.0042, 0.0036, 0.0032],
+    MOBILE: [0.09, 0.036, 0.025, 0.0115, 0.0085, 0.0067, 0.0052, 0.0044, 0.0038, 0.0034],
   } as Record<'DESKTOP' | 'MOBILE', readonly number[]>,
   /** below the first page: position -> rate, joined by straight lines in logs */
-  priorDeep: [[10, 0.011], [15, 0.004], [20, 0.002], [30, 0.0008], [50, 0.0003], [100, 0.0001]] as readonly (readonly [number, number])[],
-  /** how strongly a website's own level is pulled to the default, in expected clicks */
-  priorClicks: 20,
+  priorDeep: [[10, 0.0032], [15, 0.002], [20, 0.0013], [30, 0.0005], [50, 0.0002], [100, 0.0001]] as readonly (readonly [number, number])[],
+  /** how strongly a website's own level is pulled to the default, in expected clicks: weak, because published rates differ by 4 times at #1 */
+  priorClicks: 5,
   levelMin: 0.1,
   levelMax: 3,
   /** the last position a title can be judged at */
   topPosition: 10.5,
-  /** a page needs this many expected clicks before anything is said about its title */
-  minExpected: 5,
+  /** a page needs this many expected clicks before anything is said about its title: with 5, even no click at all proves nothing */
+  minExpected: 10,
   /** and must earn at most this share of them */
   lowShare: 0.7,
   /** false alarms allowed among the pages flagged in one reading (Benjamini-Hochberg); 0.1 raised one on 1 in 10 websites with no problem, each week */
@@ -39,7 +39,8 @@ export const CLICK_RATE = {
   /** the "ranking" lever: from, to, and the place it is valued at */
   ranking: { from: 7.5, to: 30, goal: 5, minImpressions: 50 },
   prompt: { minWords: 9, longWords: 14 },
-  test: { days: 28, longDays: 56, minClicks: 10, minControlClicks: 20, minControlPages: 3, noChangeWithin: 0.2 },
+  /** ownWeight: a page's earlier clicks count against this many clicks of the website's usual rate (it was picked for being low) */
+  test: { days: 28, longDays: 56, minClicks: 10, minControlClicks: 20, minControlPages: 3, noChangeWithin: 0.2, ownWeight: 15 },
   title: { desktopPx: 580, mobilePx: 600, descriptionChars: 158 },
 } as const;
 
@@ -447,7 +448,7 @@ export interface TestSide {
   expected: number;
   pages?: number;
 }
-export type TestVerdict = 'up' | 'down' | 'no_clear_change' | 'not_enough_data';
+export type TestVerdict = 'up' | 'down' | 'no_clear_change' | 'not_enough_data' | 'not_tested';
 export interface TestResult {
   verdict: TestVerdict;
   /** change of the click rate at the same places, against the website's unchanged pages; 0.2 = +20% */
@@ -462,24 +463,66 @@ export function testSide(rows: readonly UsedRow[]): TestSide {
   return { clicks: sumBy(top, (r) => r.clicks), expected: sumBy(top, expectedOf), pages: new Set(top.map((r) => r.page)).size };
 }
 
-export function judgeTest(t: { before: TestSide; after: TestSide; controlBefore: TestSide; controlAfter: TestSide; dispersion?: number; unclean?: readonly string[] }): TestResult {
+export interface TestInput {
+  before: TestSide;
+  after: TestSide;
+  /** the website's unchanged pages over the same days */
+  controlBefore: TestSide;
+  controlAfter: TestSide;
+  unclean?: readonly string[];
+  /** false: Google was read and never showed the new title, so nothing was tried */
+  shown?: boolean | null;
+}
+const H = 0.5;
+
+/** the clicks the page would have had without the change, and how unsure that is (variance of its logarithm, before the spread) */
+function forecast(t: TestInput): { clicks: number; own: number; control: number } | null {
   const T = CLICK_RATE.test;
-  const reasons = [...(t.unclean ?? [])];
-  const clean = reasons.length === 0;
-  const none = (): TestResult => ({ verdict: 'not_enough_data', change: null, range: null, clean, reasons });
   const { before: b, after: a, controlBefore: cb, controlAfter: ca } = t;
-  if (!(b.expected > 0) || !(a.expected > 0) || b.clicks + a.clicks < T.minClicks) return none();
-  const control = Math.min(cb.clicks, ca.clicks) >= T.minControlClicks && Math.min(cb.pages ?? 0, ca.pages ?? 0) >= T.minControlPages && cb.expected > 0 && ca.expected > 0;
-  // no control group, no verdict: the whole website may have moved
-  if (!control) return none();
-  const h = 0.5;
-  const d = Math.log((a.clicks + h) / a.expected / ((b.clicks + h) / b.expected)) - Math.log(ca.clicks / ca.expected / (cb.clicks / cb.expected));
-  const spread = Math.max(CLICK_RATE.dispersion.min, t.dispersion ?? CLICK_RATE.dispersion.start);
-  const se = Math.sqrt(spread * (1 / (a.clicks + h) + 1 / (b.clicks + h) + 1 / ca.clicks + 1 / cb.clicks));
+  if (!(b.expected > 0) || !(a.expected > 0)) return null;
+  // no control group, no forecast: the whole website may have moved
+  if (Math.min(cb.clicks, ca.clicks) < T.minControlClicks || Math.min(cb.pages ?? 0, ca.pages ?? 0) < T.minControlPages || !(cb.expected > 0) || !(ca.expected > 0)) return null;
+  // A page picked because it was low rises by itself. Its earlier rate, relative to the website, is pulled to "earns the usual rate" first.
+  const usual = (cb.clicks / cb.expected) * b.expected;
+  const own = (b.clicks + T.ownWeight) / (usual + T.ownWeight);
+  return { clicks: own * (ca.clicks / ca.expected) * a.expected, own: 1 / (b.clicks + T.ownWeight), control: 1 / ca.clicks + 1 / cb.clicks };
+}
+
+function verdictOf(clicks: number, expected: number, variance: number): Pick<TestResult, 'verdict' | 'change' | 'range'> {
+  const d = Math.log((clicks + H) / (expected + H));
+  const half = 1.96 * Math.sqrt(variance);
   const pct = (x: number) => round(Math.exp(x) - 1, 3);
-  const range: [number, number] = [pct(d - 1.96 * se), pct(d + 1.96 * se)];
-  const verdict: TestVerdict = range[0] > 0 ? 'up' : range[1] < 0 ? 'down' : range[0] >= -T.noChangeWithin && range[1] <= T.noChangeWithin ? 'no_clear_change' : 'not_enough_data';
-  return { verdict, change: pct(d), range, clean, reasons };
+  const range: [number, number] = [pct(d - half), pct(d + half)];
+  const w = CLICK_RATE.test.noChangeWithin;
+  // "no clear change" is a finding of its own: the whole range is small. A wide range says nothing either way.
+  return { verdict: range[0] > 0 ? 'up' : range[1] < 0 ? 'down' : range[0] >= -w && range[1] <= w ? 'no_clear_change' : 'not_enough_data', change: pct(d), range };
+}
+
+/** One changed page: its clicks after, against what it would have had at the same places without the change. Never says the title caused it. */
+export function judgeTest(t: TestInput & { dispersion?: number }): TestResult {
+  const reasons = [...(t.unclean ?? [])];
+  const base = { clean: reasons.length === 0, reasons };
+  if (t.shown === false) return { ...base, verdict: 'not_tested', change: null, range: null };
+  const f = forecast(t);
+  if (!f || t.before.clicks + t.after.clicks < CLICK_RATE.test.minClicks) return { ...base, verdict: 'not_enough_data', change: null, range: null };
+  const spread = Math.max(CLICK_RATE.dispersion.min, t.dispersion ?? CLICK_RATE.dispersion.start);
+  return { ...base, ...verdictOf(t.after.clicks, f.clicks, spread * (1 / (t.after.clicks + H) + f.own + f.control)) };
+}
+
+/**
+ * Every clean change of a website judged as one: a small website rarely has the clicks to judge one page, and the sum is a fair question of its own
+ * ("did our title changes help, together?"). The pages share one control group, so its uncertainty is counted once, not averaged away.
+ */
+export function judgeTogether(tests: readonly TestInput[], dispersion: number = CLICK_RATE.dispersion.start): (TestResult & { pages: number }) | null {
+  const used = tests.filter((t) => t.shown !== false && !t.unclean?.length).flatMap((t) => { const f = forecast(t); return f ? [{ t, f }] : []; });
+  if (used.length < 2) return null;
+  const clicks = sumBy(used, (x) => x.t.after.clicks);
+  const expected = sumBy(used, (x) => x.f.clicks);
+  const base = { clean: true, reasons: [], pages: used.length };
+  if (clicks + sumBy(used, (x) => x.t.before.clicks) < CLICK_RATE.test.minClicks) return { ...base, verdict: 'not_enough_data', change: null, range: null };
+  const own = sumBy(used, (x) => (x.f.clicks / expected) ** 2 * x.f.own);
+  const control = Math.max(...used.map((x) => x.f.control));
+  return { ...base, ...verdictOf(clicks, expected, Math.max(CLICK_RATE.dispersion.min, dispersion) * (1 / (clicks + H) + own + control)) };
 }
 
 /** clicks needed in the 28 days before to see a lift of this size 8 times in 10 (large control group) */

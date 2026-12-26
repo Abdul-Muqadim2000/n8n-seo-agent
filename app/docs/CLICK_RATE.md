@@ -23,9 +23,9 @@ Branch `feature/ctr-loop`. Off for every website until a platform admin switches
   assistant; only searches with ZERO clicks can be called prompt (a clicked search was a person).
 - K2 `priorRate(position, device)`: section 4 table, interpolated in log space between positions, never a rounded slot. Brand has its own handling: excluded.
 - K3 Site level = indirect standardisation. For a set of rows: O = clicks, E = sum(impressions x priorRate). `siteLevel = (O + a) / (E + a)` with
-  `a = CLICK_RATE.priorClicks` EXPECTED CLICKS (not impressions: 500 impressions mean 140 expected clicks at #1 and 12 at #10). The page under test is left out.
-- K4 `judgePage(rows, level)`: expected = level x E over the page's `use` rows at position <= 10.5. States: `low`, `ok`, `too_little` (expected < 5), `ranking`
-  (the page's impressions are mostly below position 10). `low` needs: expected >= 5 AND one-sided test with over-dispersion significant after
+  `a = CLICK_RATE.priorClicks` EXPECTED CLICKS (not impressions: 500 impressions mean 25 expected clicks at #1 and fewer than 2 at #10). The page under test is left out.
+- K4 `judgePage(rows, level)`: expected = level x E over the page's `use` rows at position <= 10.5. States: `low`, `ok`, `too_little` (expected < 10), `ranking`
+  (the page's impressions are mostly below position 10), `ai_answers` (over half of the judged impressions are inside Google's AI answers, so the title cannot be judged). `low` needs: expected >= 10 AND one-sided test with over-dispersion significant after
   Benjamini-Hochberg across the site's tested pages AND observed <= 0.7 x expected. Zero clicks alone is never proof.
 - K5 `clicksToWin = expected - shrunk observed`, floored at 0, per 28 days, always labelled `modelled`.
 - K6 `explainChange(prev, cur)`: clicks = I x R x T exactly, with I impressions, R = E / I (how high we are shown), T = O / E (how often we are clicked).
@@ -37,6 +37,8 @@ Branch `feature/ctr-loop`. Off for every website until a platform admin switches
 - K9 `judgeTest({before, after, controlBefore, controlAfter})`: ratio of T after / before, divided by the same ratio of the unchanged pages; over-dispersed
   standard error; verdicts `up | down | no_clear_change | not_enough_data`, plus `clean: false` with reasons. "No real change" is said only when the range is
   narrow enough to exclude +-20%; otherwise `not_enough_data`. Never says the title CAUSED it.
+  The earlier clicks are pulled towards the website's usual rate first (a page picked for being low rises by itself). `not_tested`: Google never showed the new title.
+  `judgeTogether`: all clean changes of a website as one question, for websites too small to judge one page.
 
 ### S. Server
 - S1 Migration 0034, additive: `sites.click_rate_mode` (`off` default | `shadow` | `on`), `click_readings` (site, period_end unique, summary jsonb),
@@ -47,7 +49,7 @@ Branch `feature/ctr-loop`. Off for every website until a platform admin switches
 - S2 `services/google.ts` gains `searchAnalytics(property, body)` (POST, retry on 429 / 5xx, paging, cap). The property is ALWAYS resolved from the website's own
   verified domain (the account sees every customer).
 - S3 Weekly reading per website: job switch `CLICK_RATE_JOBS`, advisory lock, final data only, both 28-day periods, dimensions query + page + device + country, plus page
-  totals. A failed or late read keeps the last good reading, shows its date, opens nothing. Never on page load. Excluded: redirects, noindex, 4xx / 5xx,
+  totals, plus `scope: "generativeAi"` by page (AI answers, both periods; a refusal = null, never 0). Never a day before 2026-04-28. A failed or late read keeps the last good reading, shows its date, opens nothing. Never on page load. Excluded: redirects, noindex, 4xx / 5xx,
   login pages (from `seo_index_pages` / `seo_pages`), pages rank protection holds, pages settling (`SP.settle`).
 - S4 Causes in order, evidence stored: two of our pages for the search; other brand; crowded results page (stored reading only, with its date); Google shows another
   title; missing / duplicate / vague title or description; no clear cause. Unread = "not read", never "no".
@@ -56,7 +58,8 @@ Branch `feature/ctr-loop`. Off for every website until a platform admin switches
 - S6 Approve: owner / admin only; edited text passes K8 again; the page is read first and a page that changed since the proposal is refused with the difference.
   Live detection: "check now" and daily; restore = a new change carrying the earlier text.
 - S7 Test starts when Google crawled the page after `live_at` (`seo_index_pages.last_crawl`), else 7 days after live and `crawl_unknown`. 28 final days against the 28 before; extended
-  once to 56. Not clean: content-log change on the page, address change, noindex, Google update in the window.
+  once to 56 (decided in advance, never because the result looks close). Controls = the website's other pages with no change in either window. When a stored results
+  page read after `crawled_at` still shows another title for our page, `shown: false`; never read = null, not false. Not clean: content-log change on the page, address change, noindex, Google update in the window.
 - S8 Off = no request, no row, no card; every existing response byte-identical. Shadow = readings only, visible to platform admins.
 - S9 Recommendations (mode on): one card per page `click:<urlKey>`; `search:ctr:*` and `engine:site_tracker:ctr:*` are left out for that website. Needs you: `click_approve`,
   `click_publish`. Page Watch's "title changed" alert for our approved text is shown as expected.
@@ -76,12 +79,33 @@ Deterministic checks in the result node: drop an option with a number, price, ye
 `site_titles` entry of another address; report every drop in `notes`. No option left = `ok: false, error: "no_safe_option"` with status 200 and the real cost.
 
 ### W. Web
-- "Clicks to win" tab on Search & traffic (hidden unless on, or shadow for platform admins). No new sidebar page, no Overview tile.
+- "Clicks to win" tab on Search & traffic (hidden unless on, or shadow for platform admins). No new sidebar page, no Overview tile. `together` is one sentence above the finished changes.
 
 ## 4. Default click rates
-See `CLICK_RATE.prior` and the table filled from the research below.
+Clicks per impression, no brand searches, ordinary mixed results pages. Modelled, a starting value with five clicks of weight.
+
+| Position | 1 | 2 | 3 | 4-5 | 6-10 | 11-20 |
+|---|---|---|---|---|---|---|
+| Desktop | 5.0% | 3.0% | 1.9% | 1.0% | 0.45% | about 0.2% |
+| Mobile | 9.0% | 3.6% | 2.5% | 1.0% | 0.47% | about 0.2% |
+
+Our own synthesis (geometric mean) of SE Ranking (30 Nov 2026, 33,553 sites), First Page Sage (22 Sep 2026, 1,184 domains), seoClarity (2021) and Anicca
+(Nov-Dec 2026, 6 UK sites). Published rates at #1 run from 2% to 36%, so the website's own clicks take over quickly. The engine's old curve (28% at #1, `Parse_GSC.js`)
+makes almost every small site look broken; it is left as it is for websites without this feature.
+
+Traps the design answers: Google misreported impressions, click rate and position from 2025-05-13 to 2026-04-27 (nothing before 2026-04-28 is read); AI Overview links
+all count at the block's one position; long AI prompts count as searches; a page picked for being low rises by itself (simulated in the tests: more than 20%
+with no change at all).
+
+False alarms, simulated (6,000 websites a case, 25 judged pages each, limit 5%): 1.4% of websites a reading when every page earns the usual rate, 4.0% when pages
+differ by up to 25%, 26% when they differ by up to 50% (there a page at half the usual rate really is lower, but its title need not be the reason). A page earning
+35% of 40 expected clicks is found 95 / 88 / 70% of the time. Real small websites have 0-3 judged pages, not 25, so alarms are rarer.
 
 ## 5. Not built, and why
 - Changing a live page's title through the CMS: connectors push whole pages; a partial write cannot be proven without a customer's CMS. By hand first.
 - Section 3.9 (pages for uncovered searches), 3.11 (index gaps), 3.12 (link targets): exist already (Keyword research, Indexing, Link building). A second version would
-  compete with them. The `ranking` lever sends the client there.
+  compete with them. The `ranking` lever sends the client there. One new page per uncovered search, in bulk, is what Google calls scaled content abuse.
+- "Ask Google to read the page now": no API does this for an ordinary page (the Indexing API is for jobs and livestreams, IndexNow is not read by Google). The
+  approved card explains the manual request in Search Console instead.
+- FAQ markup, review stars about ourselves, a new date for a title edit: against Google's rules or without effect. Never suggested.
+- Google's own brand split (`brandedClassification`): only for larger top-level properties, cannot be combined with the search itself. Our rule is used for everyone.

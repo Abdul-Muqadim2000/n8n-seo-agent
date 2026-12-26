@@ -90,6 +90,8 @@ export interface ClicksData {
   notWinnable: { prompts: number; otherBrand: number; aiAnswers: number | null };
   pages: ClickPage[];
   finished: SnippetChangeView[];
+  /** all clean finished changes judged as one; null with fewer than two */
+  together: (TestResult & { pages: number }) | null;
   optionsCredits: number;
   /** false for viewers and members */
   canApprove: boolean;
