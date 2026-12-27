@@ -1218,25 +1218,31 @@ const w = (x) => new RegExp(B0 + '(?:' + x + ')' + B1, 'u');
 const RANKS = [w('best(?!\\s+(?:practi[cs]es?|before|regards)\\b)'), /(?:#|(?<![\p{L}])(?:no\.?|nr\.?|n\u00B0|number|numero|n\u00FAmero|num\u00E9ro|nummer|\u0631\u0642\u0645)\s?)(?:1|one|uno|un|eins|\u0648\u0627\u062D\u062F)(?![\p{L}\p{N}])/u, w('top(?!\\s+(?:up|of|to|down|left|right|menu)\\b)'),
   w('leading(?!\\s+to\\b)|leaders?|market[- ]leading|industry[- ]leading'), w('(?:the )?most (?:trusted|popular|reliable|advanced|experienced|affordable|powerful|complete|comprehensive|innovative|recommended|efficient|effective|secure|reputable)'),
   ...['largest', 'biggest', 'fastest', 'cheapest', 'lowest', 'highest', 'greatest', 'finest', 'strongest', 'smartest', 'easiest', 'quickest', 'simplest', 'safest', 'ultimate', 'premier(?= (?:partner|provider|choice|agency|company|consultancy|firm))', 'foremost', 'unrivall?ed', 'unmatched', 'unbeatable', 'world[- ]class', 'cutting[- ]edge', 'state[- ]of[- ]the[- ]art', 'the only', 'exclusive(?:ly)?', 'guarantee[sd]?',
-    'award[- ]winning|awards?|awarded', 'prize[- ]winning|prizes?', 'hundreds of', 'thousands of', 'millions of', 'dozens of', 'decades of',
+    'award[- ]winning|awards?|awarded', 'prize[- ]winning|prizes?', 'hundreds of', 'thousands of', 'millions of', 'dozens of', 'decades of', '(?:most )?trusted by', 'same[- ]day', 'instant(?:ly)?', 'no hidden (?:fees|costs)', 'money[- ]back', 'refund(?:able)?', 'risk[- ]free',
     'mejor(?:es)?', 'l\u00EDder(?:es)?', 'premiad[oa]s?|galardonad[oa]s?', 'meilleure?s?', 'prim\u00E9e?s?', 'beste[nrsm]?', 'f\u00FChrende?[nrsm]?', 'gr\u00F6\u00DFte[nrsm]?', 'g\u00FCnstigste[nrsm]?', 'schnellste[nrsm]?', 'preisgekr\u00F6nte?[nrsm]?', 'melhor(?:es)?', 'miglior[ei]?', 'premiat[oaie]', 'toonaangevende?', 'grootste', 'en iyi',
     '[\u0648\u0641\u0628\u0644\u0643]?(?:\u0627\u0644|\u0644)?\u0627\u0641\u0636\u0644', '[\u0648\u0641\u0628\u0644\u0643]?(?:\u0627\u0644|\u0644)?\u0627\u0643\u0628\u0631', '[\u0648\u0641\u0628\u0644\u0643]?(?:\u0627\u0644|\u0644)?\u0627\u0633\u0631\u0639', '[\u0648\u0641\u0628\u0644\u0643]?(?:\u0627\u0644|\u0644)?\u0627\u0631\u062E\u0635', '[\u0648\u0641\u0628\u0644\u0643]?(?:\u0627\u0644|\u0644)?\u0631\u0627\u0626\u062F\u0629?', '[\u0648\u0641\u0628\u0644\u0643]?(?:\u0627\u0644|\u0644)?\u062C\u0627\u0626\u0632\u0629|\u062C\u0648\u0627\u0626\u0632', '\u0628\u06C1\u062A\u0631\u06CC\u0646', '\u0938\u0930\u094D\u0935\u0936\u094D\u0930\u0947\u0937\u094D\u0920'].map(w)];
 const FREE = [w('(?<!feel )(?<!-)free(?!-)'), w('gratis'), w('gratuite?s?|gratuitement'), w('kostenlose?[nrsm]?'), w('gratuit[oaie]s?'), w('\u0645\u062C\u0627\u0646\u064A?\u0629?|\u0645\u062C\u0627\u0646\u0627')];
 const LINKISH = /https?:|www\.|<\/?[a-z][^>]*>|[^\s@]+@[^\s@]+\.[a-z]{2,}/i;
 const SITEISH = /(?<![\p{L}\p{N}@.-])[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|ai|co|ae|sa|uk|de|fr|es|info|biz|shop|xyz|app|dev|ru|cn|in|pk)(?![\p{L}\p{N}])/gu;
 
+// the same words as something else are no promise and no proof: a free zone is a place, a certified copy a document, "not guaranteed" the opposite (as the app's check, K8)
+const IDIOM = /\bfree[- ]?zones?\b|\btoll[- ]free\b|\bfeel free\b|\bfree (?:trade|movement|time)\b|\btop[- ]?ups?\b|\bcertified (?:true )?cop(?:y|ies)\b/giu;
+const DENIED = /\b(?:not|never|nor|cannot|without|[a-z]+n't|no(?!\.? ?1(?!\d)| hidden\b))\b(?:[ ,]+[\p{L}\p{N}'-]+){0,4}/giu;
+const BRANDS = (c.brand_names || []).map(x => N(x).trim()).filter(x => x.length > 1).sort((a, b) => b.length - a.length);
+const unbrand = (t) => BRANDS.reduce((s, b) => s.split(b).join(' ; '), t);
+const RAW_PROOF = S(c.evidence).replace(/[\u2018\u2019]/g, "'").replace(IDIOM, ' ; ').replace(DENIED, ' ; '); const PROOF = N(RAW_PROOF);
 const EV = N(c.evidence); const evNum = new Set(numbers(EV).map(x => x.key)), evPrice = new Set(prices(EV).map(x => x.key)), evCount = new Set(counts(EV).map(x => x.key));
 const own = N([c.evidence, c.domain, ...(c.brand_names || [])].join('\n'));
 // a number that is part of a name the page itself writes ("Microsoft 365 users") counts nothing
 const inName = (t, x) => { const m = t.slice(0, x.at).match(/([\p{L}]{2,})\s$/u); return !!m && !/^(?:over|than|with|from|our|and|for|the|in|of|to|by|about|nearly|within|under)$/.test(m[1]) && new RegExp(B0 + m[1] + '\\s' + x.said.match(/^\d+/)[0] + '(?!\\d)', 'u').test(EV); };
-const unsupported = (text) => { const t = N(text); let x;
-  if ((x = text.match(LINKISH)) || (x = [...t.matchAll(SITEISH)].find(m => !own.includes(m[0])))) return { what: 'a web address or code', said: x[0] };
+const unsupported = (text0) => { const text = S(text0).replace(IDIOM, ' ; '), t = unbrand(N(text)); let x;
+  if ((x = S(text0).match(LINKISH)) || (x = [...N(text0).matchAll(SITEISH)].find(m => !own.includes(m[0])))) return { what: 'a web address or code', said: x[0] };
   if ((x = prices(t).find(m => !evPrice.has(m.key)))) return { what: 'a price', said: x.said };
   if ((x = counts(t).find(m => !evCount.has(m.key) && !inName(t, m)))) return { what: 'a number', said: x.said };
   if ((x = numbers(t).find(m => !evNum.has(m.key)))) return { what: /^(?:19|20)\d\d$/.test(x.said) ? 'a year' : 'a number', said: x.said };
-  for (const re of FREE) if ((x = t.match(re)) && !re.test(EV)) return { what: 'a price', said: x[0] };
-  for (const re of RANKS) if ((x = t.match(re)) && !re.test(EV)) return { what: 'a claim', said: x[0] };
-  const k = CL.check(text, c.evidence).flags[0]; return k ? { what: 'a claim', said: k.claim } : null; };   // accreditation, certification, partnership, licence, membership, founding year, fees, discount (the shared claims kit)
+  for (const re of FREE) if ((x = t.match(re)) && !re.test(PROOF)) return { what: 'a price', said: x[0] };
+  for (const re of RANKS) if ((x = t.match(re)) && !re.test(PROOF)) return { what: 'a claim', said: x[0] };
+  const k = CL.check(text, RAW_PROOF).flags[0]; return k ? { what: 'a claim', said: k.claim } : null; };   // accreditation, certification, partnership, licence, membership, founding year, fees, discount (the shared claims kit)
 
 // ---- the same title on another page, with or without the brand part ----
 const flat = (t) => N(t).replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
