@@ -32,6 +32,21 @@ export interface OnceAnswer {
 /** Options of one request. `headers: true` adds the response headers to the answer (opt-in; nothing else changes). */
 export interface FetchOpts {
   headers?: boolean;
+  /** a limit on the WHOLE read of one address (the usual 10 s is the idle limit, which every byte starts again) */
+  totalMs?: number;
+  /** read the text in the character set the page names, not always as UTF-8 */
+  charset?: boolean;
+}
+
+/** The page's own character set: the header first, then its `<meta charset>`. An unknown name is read as UTF-8. */
+function decodeBody(body: Buffer, type: string | undefined): string {
+  const name = /charset\s*=\s*["']?([\w-]{2,40})/i;
+  const said = (name.exec(type ?? '') ?? name.exec(body.subarray(0, 2048).toString('latin1')))?.[1] ?? 'utf-8';
+  try {
+    return new TextDecoder(said).decode(body);
+  } catch {
+    return body.toString('utf8');
+  }
 }
 
 /** One HTTPS GET (no redirect followed). Module-private (A22): every caller goes through fetchPublicText / fetchPublicOnce, which apply the
@@ -56,12 +71,21 @@ function getOnce(url: string, maxBytes: number, opts: FetchOpts = {}): Promise<O
           res.destroy();
         }
       });
-      res.on('end', () => resolve(withHeaders({ status: res.statusCode ?? 0, location: null, text: Buffer.concat(chunks).toString('utf8') })));
-      res.on('close', () => resolve(withHeaders({ status: res.statusCode ?? 0, location: null, text: Buffer.concat(chunks).toString('utf8') })));
+      const text = () => (opts.charset ? decodeBody(Buffer.concat(chunks), res.headers['content-type']) : Buffer.concat(chunks).toString('utf8'));
+      res.on('end', () => resolve(withHeaders({ status: res.statusCode ?? 0, location: null, text: text() })));
+      res.on('close', () => resolve(withHeaders({ status: res.statusCode ?? 0, location: null, text: text() })));
       res.on('error', reject);
     });
     req.on('timeout', () => req.destroy(new Error('timeout')));
     req.on('error', reject);
+    if (opts.totalMs) {
+      // rejected before the connection is closed: `close` would answer with the half that came
+      const stop = setTimeout(() => {
+        reject(new Error('timeout'));
+        req.destroy();
+      }, opts.totalMs);
+      req.on('close', () => clearTimeout(stop));
+    }
     req.end();
   });
 }
@@ -92,7 +116,7 @@ export async function fetchPublicText(
   let firstStatus = 0;
   for (let i = 0; i <= hops; i++) {
     if (!publicHttpsHost(current)) return null;
-    const r = await getOnce(current, maxBytes, opts.headers ? { headers: true } : {});
+    const r = await getOnce(current, maxBytes, { ...(opts.headers ? { headers: true } : {}), ...(opts.totalMs ? { totalMs: opts.totalMs } : {}), ...(opts.charset ? { charset: true } : {}) });
     if (i === 0 && r.location) firstStatus = r.status;
     if (r.location) {
       current = new URL(r.location, current).toString();

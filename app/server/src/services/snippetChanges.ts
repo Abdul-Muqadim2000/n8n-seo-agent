@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, inArray, isNotNull, lt, lte, ne } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNotNull, lt, lte, ne, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger, FastifyRequest } from 'fastify';
 import {
   approveSnippetSchema,
@@ -26,7 +26,7 @@ import { snippetCall, type AssessCallResult } from '../n8n/client';
 import { audit } from './audit';
 import { assertCredits, siteForecasts } from './billing';
 import type { PageRead } from '../lib/htmlScan';
-import { approverNames, buildPages, changeView, clickRateModeOf, contextOf, holdsFor, optionsQuote, testOf, type StoredTest } from './clickRate';
+import { approverNames, buildPages, changeView, clickRateModeOf, contextOf, holdsFor, holdsToAct, optionsQuote, testOf, type Holds, type StoredTest } from './clickRate';
 import { dayPlus, pacificDay, readingDeps, readLivePage, sameText, type PageFigures } from './clickReading';
 import { endOfTest, startOfTest, type ProofDeps } from './snippetProof';
 import { assertBudget, assertPlatformCapacity, lockCompany } from './spend';
@@ -48,6 +48,8 @@ const WRITING_STALE_MS = 6 * 60_000;
 /** what an approval is checked against again, and what the editor gets to check while a person types: the part of the page that was read */
 const CONTEXT_TEXT = 12_000;
 const CONTEXT_TITLES = 60;
+/** a run without a safe option is free for the customer and costs us: this many a page and day */
+const FAILED_A_DAY = 3;
 const FREE = 'Nothing was charged; try again in a few minutes.';
 
 /** The website answers these only while it is on: in shadow and off nobody outside our team knows about it. */
@@ -63,9 +65,9 @@ const ofSite = (site: Pick<SiteRow, 'id' | 'orgId'>) => and(eq(C.orgId, site.org
 const taken = (err: unknown) => [err, (err as { cause?: unknown })?.cause].some((e) => (e as { code?: string } | undefined)?.code === '23505');
 
 /** One page as the tab shows it now. */
-async function pageNow(site: SiteRow, page: ClickPageRow): Promise<ClickPage> {
+async function pageNow(site: SiteRow, page: ClickPageRow, holds?: Holds): Promise<ClickPage> {
   const changes = await db.query.snippetChanges.findMany({ where: and(ofSite(site), eq(C.urlKey, page.urlKey)), orderBy: (t, { desc }) => [desc(t.createdAt)], limit: 20 });
-  return buildPages([page], changes, await holdsFor(site), { names: await approverNames(changes), canApprove: true })[0]!;
+  return buildPages([page], changes, holds ?? (await holdsFor(site)), { names: await approverNames(changes), canApprove: true })[0]!;
 }
 
 /** Ends a run that gave no options: the change says why, the run is failed, so it is free. The provider's real cost is still written down. */
@@ -102,8 +104,15 @@ export async function startOptions(a: SiteAccess, req: FastifyRequest | null, pa
   if (open) throw conflict('This page already has a title change under way.', 'change_open');
   if (page.closedAt || page.kind !== 'snippet') throw conflict('A new title is not what this page needs now.', 'not_a_title_problem');
   const figures = page.figures as unknown as PageFigures;
-  const { hold } = await pageNow(site, page);
+  const { hold } = await pageNow(site, page, await holdsToAct(site));
   if (hold) throw conflict(hold, 'page_on_hold');
+
+  const [tries] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(C)
+    .innerJoin(schema.runs, eq(schema.runs.id, C.runId))
+    .where(and(ofSite(site), eq(C.urlKey, page.urlKey), eq(C.status, 'failed'), gte(C.createdAt, new Date(Date.now() - DAY)), gt(schema.runs.actualCostUsd, 0)));
+  if (Number(tries?.n) >= FAILED_A_DAY) throw conflict('We tried this page three times today and no option passed our checks. Add what is missing to the page or to your business facts, then try again tomorrow.', 'tried_today');
 
   const quote = await optionsQuote();
   const requestId = `app-snip-${randomUUID()}`;
@@ -210,6 +219,8 @@ async function runOptions(o: { site: SiteRow; page: ClickPageRow; change: Snippe
       clickedSearches: figures.searches.filter((s) => s.clicks > 0).sort((a, b) => b.clicks - a.clicks).map((s) => s.query).slice(0, 12),
       otherTitles: titles.slice(0, CONTEXT_TITLES).map((t) => t.title.slice(0, 200)),
     };
+    // the page read takes time: a run closed meanwhile is not paid for
+    if (!(await db.query.snippetChanges.findFirst({ where: and(eq(C.id, change.id), eq(C.status, 'writing')), columns: { id: true } }))) return;
     const res = await snippetCall(
       {
         request_id: o.requestId,
@@ -240,10 +251,12 @@ async function runOptions(o: { site: SiteRow; page: ClickPageRow; change: Snippe
       // a run closed as interrupted, or a change dismissed meanwhile, is not brought back by a late answer
       const [c] = await tx.update(C).set({ status: 'proposed', before, options, context: { ...context, intent }, error: null, updatedAt: now }).where(and(eq(C.id, change.id), eq(C.status, 'writing'))).returning({ id: C.id });
       if (!c) return;
-      await tx
+      const [open] = await tx
         .update(schema.runs)
         .set({ status: 'completed', completedAt: now, error: null, ...(cost ? { actualCostUsd: cost.usd, actualCostEstimated: cost.estimated } : {}) })
-        .where(eq(schema.runs.id, runId));
+        .where(and(eq(schema.runs.id, runId), inArray(schema.runs.status, ['submitting', 'accepted', 'running'])))
+        .returning({ id: schema.runs.id });
+      if (!open) throw new Error('the run was closed before its answer came');
       if (intent.match === 'mismatch') await tx.update(schema.clickPages).set({ cause: 'intent', evidence: [`People who search "${figures.mainSearch}" may want something else than this page gives. ${intent.note}`.trim().slice(0, 500), ...page.evidence].slice(0, 8) }).where(ownPage(site, page.id));
     });
   } catch (err) {
@@ -290,7 +303,7 @@ export async function approveChange(a: SiteAccess, req: FastifyRequest | null, i
   if (errors.length) throw new HttpError(400, errors[0]!.detail, 'snippet_refused', Object.fromEntries(errors.map((i) => [part(chosen, i), i.detail]).reverse()), { issues: errors });
   if (!c.restoresId) {
     const main = contextOf(c).mainSearch;
-    const hold = (await holdsFor(site))(c.url, main);
+    const hold = (await holdsToAct(site))(c.url, main);
     if (hold) throw conflict(hold, 'page_on_hold');
   }
   const live = await readLivePage(c.url, site.domain);
@@ -383,8 +396,7 @@ export async function restoreChange(a: SiteAccess, req: FastifyRequest | null, i
   const other = await db.query.snippetChanges.findFirst({ where: and(ofSite(site), eq(C.urlKey, c.urlKey), inArray(C.status, [...SNIPPET_OPEN])), columns: { id: true } });
   const busy = () => conflict('This page has another title change under way. Finish or set that one aside first.', 'change_open');
   if (other && other.id !== c.id) throw busy();
-  const hold = (await holdsFor(site))(c.url, contextOf(c).mainSearch);
-  if (hold) throw conflict(hold, 'page_on_hold');
+  // no hold stops the way back: a page we look after because its search fell is the one that may need its earlier title
   const live = await readLivePage(c.url, site.domain);
   if (!live) throw UNREAD();
   const before = snippetOf(live);

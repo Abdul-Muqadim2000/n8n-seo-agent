@@ -50,6 +50,11 @@ describe('the switch', () => {
     expect((await boss.patch(`/api/orgs/${org}/sites/${site}/clicks/mode`, { mode: 'yes' })).status).toBe(400);
     expect((await boss.patch(`/api/orgs/${org}/sites/${site}/clicks/mode`, { mode: 'shadow' })).body).toEqual({ mode: 'shadow' });
     expect((await db.query.sites.findFirst({ where: eq(schema.sites.id, site) }))!.clickRateMode).toBe('shadow');
+    // the company reads its audit log: a trial is not in it, on is, and back to a trial reads as off
+    const log = async () => (await db.query.auditEvents.findMany({ where: eq(schema.auditEvents.action, 'site.click_rate_mode') })).map((x) => (x.details as any).mode);
+    expect(await log()).toEqual([]);
+    for (const mode of ['on', 'shadow', 'off']) await boss.patch(`/api/orgs/${org}/sites/${site}/clicks/mode`, { mode });
+    expect((await log()).sort()).toEqual(['off', 'on']);
   });
 });
 

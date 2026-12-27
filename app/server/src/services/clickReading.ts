@@ -10,6 +10,7 @@ import {
   isRedirectUrl,
   isUtilityPage,
   judgePages,
+  n8nSiteId,
   nextClicks,
   pageKey,
   poisonedSnapshot,
@@ -132,7 +133,10 @@ export interface GscPeriod extends Period {
   named: ClickRow[];
   all: ClickRow[];
   urls: Map<string, string>;
+  /** null: not known (nothing clicked, or the list was cut) */
   hiddenShare: number | null;
+  /** the website has more searches than one reading takes: the rarest are only in the page totals */
+  capped: boolean;
   /** null: Google did not report it */
   ai: AiPage[] | null;
 }
@@ -140,7 +144,8 @@ export interface GscPeriod extends Period {
 /** One period of Google's final figures. The AI part may be refused (null); anything else that fails fails the reading. */
 export async function readPeriod(google: GscReader, domain: string, p: Period, withAi = true): Promise<GscPeriod> {
   const q = { start: p.start, end: p.end };
-  const named = mergeGscRows((await google.read({ ...q, dimensions: ['query', 'page', 'device', 'country'] })).rows, domain, { query: 0, page: 1, device: 2 });
+  const list = await google.read({ ...q, dimensions: ['query', 'page', 'device', 'country'] });
+  const named = mergeGscRows(list.rows, domain, { query: 0, page: 1, device: 2 });
   const totals = mergeGscRows((await google.read({ ...q, dimensions: ['page', 'device'] })).rows, domain, { query: -1, page: 0, device: 1 });
   const ai =
     withAi && p.start >= AI_FROM
@@ -151,23 +156,24 @@ export async function readPeriod(google: GscReader, domain: string, p: Period, w
         }, () => null)
       : null;
   const all = withUnnamed(named.rows, totals.rows);
-  return { ...p, named: named.rows, all: all.rows, hiddenShare: all.hiddenShare, urls: new Map([...totals.urls, ...named.urls]), ai };
+  return { ...p, named: named.rows, all: all.rows, hiddenShare: list.capped ? null : all.hiddenShare, capped: list.capped, urls: new Map([...totals.urls, ...named.urls]), ai };
 }
 
-/** The newest whole period of final days, or 'none' when Google has shown the website nothing. Google that is late is an error, never zeros. */
-export async function finalPeriod(google: GscReader, now: number): Promise<{ end: string; empty: boolean }> {
+/** The newest whole period of final days (`first` = the first day Google has anything), or 'none' when Google has shown the website nothing. Google that is late is an error, never zeros. */
+export async function finalPeriod(google: GscReader, now: number): Promise<{ end: string; empty: boolean; first: string }> {
   const today = pacificDay(now);
-  const from = dayPlus(today, -2 * DAYS);
+  const from = dayPlus(today, -2 * DAYS - 10);
   const days = (await google.read({ start: from < CLICK_RATE.cleanFrom ? CLICK_RATE.cleanFrom : from, end: dayPlus(today, -1), dimensions: ['date'] })).rows.map((r) => r.keys[0] ?? '').filter(Boolean).sort();
   const last = days.at(-1);
   const usual = dayPlus(today, -4);
-  if (!last) return { end: usual, empty: true };
+  if (!last) return { end: usual, empty: true, first: '' };
+  const first = days[0]!;
   // days without a showing have no row: on a website shown on few days a gap is normal, on any other it means Google is late
   if (last < dayPlus(today, -10)) {
-    if (days.length < DAYS) return { end: usual, empty: false };
+    if (days.length < DAYS) return { end: usual, empty: false, first };
     throw new ReadingFailed('late', `The newest final day is ${last}`);
   }
-  return { end: last > usual || days.length >= DAYS ? last : usual, empty: false };
+  return { end: last > usual || days.length >= DAYS ? last : usual, empty: false, first };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -236,11 +242,23 @@ export async function storedResults(site: Pick<SiteRow, 'domain' | 'country'>, s
 
 const wordsOf = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 export const sameText = (a: string, b: string) => wordsOf(a).join(' ') === wordsOf(b).join(' ');
-/** Google cuts long titles and adds or drops the site name: those are still the page's own title. */
-export function sameTitle(shown: string, own: string): boolean {
-  const a = wordsOf(shown.replace(/(\.\.\.|\u2026)\s*$/, '')).join(' ');
-  const b = wordsOf(own).join(' ');
-  return !!a && !!b && (a.startsWith(b) || b.startsWith(a));
+/**
+ * Google cuts long titles and adds or drops the site name, before or after: those are still the page's own title. A shorter title without a
+ * sign that it was cut ("Pricing" for "Pricing plans for teams") is another title, often the earlier one.
+ */
+export function sameTitle(shown: string, own: string, brands: readonly string[] = []): boolean {
+  const flat = (s: string) => wordsOf(s.replace(/&/g, ' and ')).join(' ');
+  const names = new Set(brands.map(flat).filter(Boolean));
+  const partsOf = (s: string) => s.split(/\s+[|:\u00B7\u00BB\u2010-\u2015-]\s+|\s*\|\s*|:\s+/).filter((x) => flat(x));
+  const bare = (s: string) => flat(partsOf(s).filter((x) => !names.has(flat(x))).join(' '));
+  const forms = (s: string) => {
+    const parts = partsOf(s);
+    return new Set([flat(s), bare(s), ...(parts.length > 1 ? [parts.slice(1).join(' '), parts.slice(0, -1).join(' ')].map(flat) : [])].filter(Boolean));
+  };
+  const full = forms(own);
+  const [head = '', tail] = shown.split(/\.{3,}|\u2026/);
+  if (tail !== undefined) return flat(head).length > 0 && [...forms(head)].some((h) => [...full].some((f) => f.startsWith(h) && (h.split(' ').length > 1 || f === h)));
+  return full.has(flat(shown)) || forms(shown).has(flat(own)) || (!!bare(own) && bare(shown) === bare(own));
 }
 /** the title Google showed for this page in a stored results page; null when the page is not in it */
 export const shownTitle = (r: StoredResults | null, key: string): string | null => r?.results.find((x) => x.url && pageKey(x.url) === key)?.title || null;
@@ -260,6 +278,7 @@ export interface CauseInput {
   sameTitleAs: string[];
   results: StoredResults | null;
   aiRead: boolean;
+  brandNames?: readonly string[];
 }
 export function causeOf(o: CauseInput): { cause: ClickCause; evidence: string[] } {
   const causes: ClickCause[] = [];
@@ -280,9 +299,9 @@ export function causeOf(o: CauseInput): { cause: ClickCause; evidence: string[] 
   if (o.results) {
     const on = readableDate(new Date(Date.parse(o.results.at)).toISOString());
     const crowd = [o.results.aiOverview ? 'an AI answer' : '', o.results.ads ? 'ads' : ''].filter(Boolean);
-    if (crowd.length) add('crowded', `Google's results for "${o.mainSearch}" showed ${crowd.join(' and ')} above the normal results (read ${on}).`);
+    if (crowd.length) add('crowded', `Google's results for "${o.mainSearch}" also showed ${crowd.join(' and ')} (read ${on}).`);
     const shown = shownTitle(o.results, o.key);
-    if (shown && o.page?.title && !sameTitle(shown, o.page.title)) add('google_other_title', `Google showed "${shown}" instead of your title "${o.page.title}" (read ${on}).`);
+    if (shown && o.page?.title && !sameTitle(shown, o.page.title, o.brandNames)) add('google_other_title', `Google showed "${shown}" instead of your title "${o.page.title}" (read ${on}).`);
     else if (!shown) evidence.push(`This page was not among the results we read on ${on}, so we do not know which title Google shows.`);
   } else evidence.push(`Google's results page for "${o.mainSearch}" was not read in the last ${RESULTS_DAYS} days, so we do not know what is above you or which title Google shows.`);
   if (o.page) {
@@ -309,6 +328,8 @@ export interface ReadingSummary extends Period {
   fetchedAt: string;
   change: ClickChange | null;
   hiddenShare: number | null;
+  /** the list of searches was cut at its limit */
+  capped?: boolean;
   deepShare: number | null;
   prompts: number;
   otherBrand: number;
@@ -319,7 +340,7 @@ export interface ReadingSummary extends Period {
   level: number;
   dispersion: number;
 }
-export type PageFigures = Pick<ClickPage, 'title' | 'mainSearch' | 'position' | 'impressions' | 'clicks' | 'usualClicks' | 'clicksToWin' | 'searches'>;
+export type PageFigures = Pick<ClickPage, 'title' | 'mainSearch' | 'position' | 'impressions' | 'clicks' | 'allClicks' | 'usualClicks' | 'clicksToWin' | 'searches'>;
 export interface FoundPage {
   urlKey: string;
   url: string;
@@ -334,11 +355,11 @@ export interface ReadingDeps {
   google: (domain: string) => Promise<GscReader | null>;
   fetchPage: typeof fetchPublicText;
   results: (site: SiteRow, search: string, now: number) => Promise<StoredResults | null>;
-  /** page key -> why it is not judged (gone, moved, kept out of Google) */
-  unusable: (site: SiteRow) => Promise<Set<string>>;
+  /** the pages that are not judged (gone, moved, kept out of Google); `strict`: throws when a list cannot be read */
+  unusable: (site: SiteRow, strict?: boolean) => Promise<Set<string>>;
   titles: (site: SiteRow) => Promise<{ url: string; title: string }[]>;
   /** page and search -> why nothing may be started now; null = free */
-  holds: (site: SiteRow) => Promise<(url: string, search: string) => string | null>;
+  holds: (site: SiteRow) => Promise<((url: string, search: string) => string | null) & { unread?: boolean }>;
 }
 const LOGIN = /\/(log-?in|sign-?in|sign-?up|register|my-?account|account|cart|checkout|wp-login\.php|wp-admin|reset-password|forgot-password)(\/|$)/i;
 const NO = new Set(['', 'no', 'false', '0', 'unread']);
@@ -347,9 +368,11 @@ export const readingDeps: ReadingDeps = {
   google: (domain) => gscReader(domain),
   fetchPage: (...a) => fetchPublicText(...a),
   results: (site, search, now) => storedResults(site, search, now),
-  unusable: async (site) => {
+  unusable: async (site, strict = false) => {
     const out = new Set<string>();
-    const [index, pages] = await Promise.all([indexPageRows(site.domain).catch(() => []), settlePages(site.domain)]);
+    const [index, pages] = strict
+      ? await Promise.all([indexPageRows(site.domain), n8nRows<SitePageRow>('pages', { filters: [{ columnName: 'site_id', condition: 'eq', value: n8nSiteId(site.domain) }], max: 3000 })])
+      : await Promise.all([indexPageRows(site.domain).catch(() => []), settlePages(site.domain)]);
     for (const r of index) if (Number(r.http_status) >= 400 || !NO.has(S(r.noindex).toLowerCase()) || (S(r.final_url) && pageKey(S(r.final_url)) !== pageKey(r.url))) out.add(pageKey(r.url));
     for (const r of pages) if (Number(r.http_status) >= 300) out.add(pageKey(r.url));
     return out;
@@ -361,31 +384,36 @@ export const readingDeps: ReadingDeps = {
 const MAX_SNIPPET = 10;
 const MAX_RANKING = 15;
 export const MAX_HTML = 1024 * 1024;
+/** a page that trickles must not hold the weekly job, or a person, for longer than this */
+const PAGE_READ = { totalMs: 20_000, charset: true };
 
 /** Reads the live page of a website: null when it did not open, is another page now, or is on another host. */
 export async function readLivePage(url: string, domain: string, fetchPage: typeof fetchPublicText = fetchPublicText, maxText?: number): Promise<(PageRead & { url: string }) | null> {
   if (!urlOnHost(url, domain)) return null;
-  const r = await fetchPage(url.replace(/^http:/i, 'https:'), MAX_HTML).catch(() => null);
+  const r = await fetchPage(url.replace(/^http:/i, 'https:'), MAX_HTML, 4, PAGE_READ).catch(() => null);
   if (!r || r.status < 200 || r.status >= 300 || !r.text || pageKey(r.finalUrl) !== pageKey(url)) return null;
   const page = readPage(r.text, decodeEntities, maxText);
   return page.title || page.h1 || page.text ? { ...page, url: r.finalUrl } : null;
 }
 
-export async function makeReading(site: SiteRow, now: number, deps: ReadingDeps = readingDeps): Promise<{ summary: ReadingSummary; pages: FoundPage[] }> {
+export async function makeReading(site: SiteRow, now: number, deps: ReadingDeps = readingDeps): Promise<{ summary: ReadingSummary; pages: FoundPage[]; held: string[] }> {
   const domain = cleanDomain(site.domain);
   const google = await deps.google(domain);
   if (!google) throw new ReadingFailed('not_connected', 'No Search Console property of this website can be read');
-  const { end, empty } = await finalPeriod(google, now);
+  const { end, empty, first } = await finalPeriod(google, now);
   const cur: Period = { start: dayPlus(end, 1 - DAYS), end };
   const before: Period = { start: dayPlus(end, 1 - 2 * DAYS), end: dayPlus(end, -DAYS) };
   if (cur.start < CLICK_RATE.cleanFrom) throw new ReadingFailed('late', 'Not enough reliable days yet');
-  const previous = before.start >= CLICK_RATE.cleanFrom ? before : null;
+  // a website Google knows for less than two periods has nothing to be compared with: half a period would read as a rise
+  const previous = before.start >= CLICK_RATE.cleanFrom && (empty || first <= dayPlus(before.start, 3)) ? before : null;
   const blank: ReadingSummary = { ...cur, previous, noData: true, fetchedAt: new Date(now).toISOString(), change: null, hiddenShare: null, deepShare: null, prompts: 0, otherBrand: 0, aiAnswers: null, aiAnswersPrev: null, level: 1, dispersion: CLICK_RATE.dispersion.start };
-  if (empty) return { summary: blank, pages: [] };
+  if (empty) return { summary: blank, pages: [], held: [] };
 
   const a = await readPeriod(google, domain, cur);
   const b = previous ? await readPeriod(google, domain, previous) : null;
   const [unusable, titles, hold] = await Promise.all([deps.unusable(site), deps.titles(site), deps.holds(site)]);
+  // nothing new is opened while we cannot tell which pages are held; the earlier reading stays and this one is tried again
+  if (hold.unread) throw new ReadingFailed('failed', 'What holds the pages could not be read');
   const skip = (key: string) => unusable.has(key) || isUtilityPage(`https://${key}`) || LOGIN.test(`${key}/`);
   const used = classifyRows(a.named, { domain, brandNames: site.brandNames });
   const judgeRows = used.filter((r) => !skip(r.page));
@@ -397,6 +425,7 @@ export async function makeReading(site: SiteRow, now: number, deps: ReadingDeps 
     noData: !a.all.length,
     change: b ? explainChange(b.all, a.all) : null,
     hiddenShare: a.hiddenShare,
+    ...(a.capped ? { capped: true } : {}),
     deepShare: next.deepShare,
     prompts: next.promptImpressions,
     otherBrand: next.otherBrandImpressions,
@@ -407,6 +436,7 @@ export async function makeReading(site: SiteRow, now: number, deps: ReadingDeps 
   };
 
   const pages: FoundPage[] = [];
+  const held: string[] = [];
   const seen = new Set<string>();
   const left = { snippet: MAX_SNIPPET, ranking: MAX_RANKING };
   // a page whose title is the problem is one row about its title, also when it has searches further down
@@ -417,17 +447,20 @@ export async function makeReading(site: SiteRow, now: number, deps: ReadingDeps 
     const url = a.urls.get(x.page) ?? `https://${x.page}`;
     const mainSearch = x.searches[0] ?? '';
     // S3: nothing new is opened on a page rank protection looks after, or while Google still reads its last change
-    if (hold(url, mainSearch)) continue;
-    const live = x.kind === 'snippet' ? await deps.fetchPage(url.replace(/^http:/i, 'https:'), MAX_HTML).catch(() => null) : null;
-    // the page answered, and is gone or moved: it is not a title problem
-    if (live && (live.status >= 300 || pageKey(live.finalUrl) !== x.page)) continue;
-    const read = live && live.text ? readPage(live.text, decodeEntities) : null;
+    if (hold(url, mainSearch)) {
+      held.push(x.page);
+      continue;
+    }
+    const live = x.kind === 'snippet' ? await deps.fetchPage(url.replace(/^http:/i, 'https:'), MAX_HTML, 4, PAGE_READ).catch(() => null) : null;
+    // gone or moved: not a title problem. Any other error (a wall against robots, a busy server) only means that we did not read it
+    if (live && (live.status === 404 || live.status === 410 || pageKey(live.finalUrl) !== x.page)) continue;
+    const read = live && live.status >= 200 && live.status < 300 && live.text ? readPage(live.text, decodeEntities) : null;
     if (read?.noindex) continue;
     left[x.kind]--;
     const why =
       x.kind === 'snippet'
         ? causeOf({
-            key: x.page, mainSearch, rows: judgeRows, urls: a.urls, period: cur, page: read, aiRead: !!a.ai,
+            key: x.page, mainSearch, rows: judgeRows, urls: a.urls, period: cur, page: read, aiRead: !!a.ai, brandNames: site.brandNames,
             sameTitleAs: read?.title ? titles.filter((t) => pageKey(t.url) !== x.page && sameText(t.title, read.title)).map((t) => t.url).slice(0, 3) : [],
             results: await deps.results(site, mainSearch, now).catch(() => null),
           })
@@ -445,13 +478,14 @@ export async function makeReading(site: SiteRow, now: number, deps: ReadingDeps 
         position: x.position,
         impressions: x.impressions,
         clicks: x.kind === 'snippet' ? j.clicks : lines.reduce((s, l) => s + l.clicks, 0),
+        allClicks: a.all.reduce((s, r) => s + (r.page === x.page ? r.clicks : 0), 0),
         usualClicks: x.kind === 'snippet' ? j.expected : usualAt(judgeRows, x.page, judged.site.level),
         clicksToWin: x.clicks,
         searches: lines.slice(0, 12).map(({ query, clicks, impressions, position }) => ({ query: query.slice(0, 200), clicks, impressions, position })),
       },
     });
   }
-  return { summary, pages };
+  return { summary, pages, held };
 }
 
 /** the rows a better place could win for a page (positions 8 to 30) */
@@ -470,7 +504,7 @@ function searchLines(rows: readonly UsedRow[], page: string) {
 }
 
 /** Stores a finished reading: the row of its period, the pages it found, and the ones that no longer ask for anything closed (never deleted). */
-export async function storeReading(site: Pick<SiteRow, 'id' | 'orgId'>, r: { summary: ReadingSummary; pages: FoundPage[] }, now: Date): Promise<void> {
+export async function storeReading(site: Pick<SiteRow, 'id' | 'orgId'>, r: { summary: ReadingSummary; pages: FoundPage[]; held?: string[] }, now: Date): Promise<void> {
   const own = { orgId: site.orgId, siteId: site.id };
   const P = schema.clickPages;
   await db.transaction(async (tx) => {
@@ -481,8 +515,8 @@ export async function storeReading(site: Pick<SiteRow, 'id' | 'orgId'>, r: { sum
       const set = { url: p.url, kind: p.kind, state: p.state, cause: p.cause, evidence: p.evidence, figures: p.figures as unknown as Record<string, unknown>, lastSeenAt: now, closedAt: null };
       await tx.insert(P).values({ ...own, urlKey: p.urlKey, firstSeenAt: now, ...set }).onConflictDoUpdate({ target: [P.siteId, P.urlKey], set });
     }
-    // a page with a change under way stays until the change is finished
-    const keep = [...new Set([...r.pages.map((p) => p.urlKey), ...open.map((o) => o.urlKey)])];
+    // a page with a change under way stays until the change is finished, and a page on hold was not judged: it is not "solved"
+    const keep = [...new Set([...r.pages.map((p) => p.urlKey), ...(r.held ?? []), ...open.map((o) => o.urlKey)])];
     const stale = await tx.select({ id: P.id, urlKey: P.urlKey }).from(P).where(and(eq(P.orgId, site.orgId), eq(P.siteId, site.id), isNull(P.closedAt)));
     const close = stale.filter((x) => !keep.includes(x.urlKey)).map((x) => x.id);
     if (close.length) await tx.update(P).set({ closedAt: now }).where(inArray(P.id, close));

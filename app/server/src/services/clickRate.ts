@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
   CLICK_RATE,
   cleanDomain,
@@ -22,6 +22,7 @@ import {
 } from '@seo/shared';
 import { config } from '../config';
 import { db, schema } from '../db';
+import { HttpError } from '../lib/errors';
 import type { ClickPageRow, SiteRow, SnippetChangeRow } from '../db/schema';
 import { settingsRow } from './admin/settings';
 import { dayPlus, pacificDay, type PageFigures, type ReadingSummary } from './clickReading';
@@ -41,12 +42,20 @@ export async function setClickRateMode(site: SiteRow, mode: ClickRateMode): Prom
 }
 
 type Hold = (url: string, search: string) => string | null;
+/** `unread`: what holds a page could not be read, so "no hold" is not known. Whoever acts or pays must stop then */
+export type Holds = Hold & { unread: boolean };
 /** Why nothing may be started on a page now, one answer for the reading, the tab, Recommendations and Needs you; null = free. */
-export async function holdsFor(site: SiteRow, now = Date.now()): Promise<Hold> {
+export async function holdsFor(site: SiteRow, now = Date.now()): Promise<Holds> {
   const domain = cleanDomain(site.domain);
-  const [held, src, pages] = await Promise.all([rankHeldFor(site).catch(() => null), settleInputsFor(domain), settlePages(domain)]);
+  let unread = false;
+  const rank = rankHeldFor(site, { strict: true }).catch(() => {
+    unread = true;
+    return null;
+  });
+  const [held, src, pages] = await Promise.all([rank, settleInputsFor(domain), settlePages(domain)]);
+  if (!src.logs) unread = true;
   const consolidation = settleConsolidation({ domain, market: site.country, pages, logs: src.logs, ladders: src.ladders, indexRows: src.indexRows });
-  return (url, search) => {
+  const hold: Hold = (url, search) => {
     if (rankSuppressed(held, { url, keyword: search })) return 'We are looking after this page because its place in Google fell. Its title stays as it is until that is settled.';
     if (!src.logs) return null;
     const st = SP.settle(url, { logs: src.logs, ladders: src.ladders, index_rows: src.indexRows ?? [], now, consolidation });
@@ -55,6 +64,13 @@ export async function holdsFor(site: SiteRow, now = Date.now()): Promise<Hold> {
     if (st.waiting) return 'A new version of this page is written and waits to be published. Publish it first.';
     return `Google is still reading the last change to this page. Wait until ${readableDate(st.until)}.`;
   };
+  return Object.assign(hold, { unread });
+}
+/** For a step that changes a page or costs credits: 503 while we cannot tell whether the page is held. */
+export async function holdsToAct(site: SiteRow): Promise<Holds> {
+  const h = await holdsFor(site);
+  if (h.unread) throw new HttpError(503, 'We could not check this page just now. Nothing was changed or charged. Please try again in a minute.', 'holds_unread');
+  return h;
 }
 
 /** what the proof of a change stores (snippet_changes.test): its days, its inputs and its answer, written once */
@@ -145,7 +161,10 @@ export function buildPages(pages: readonly ClickPageRow[], changes: readonly Sni
 export async function clickRows(site: Pick<SiteRow, 'id' | 'orgId'>): Promise<{ pages: ClickPageRow[]; changes: SnippetChangeRow[] }> {
   const C = schema.snippetChanges;
   const P = schema.clickPages;
-  const changes = await db.select().from(C).where(and(eq(C.orgId, site.orgId), eq(C.siteId, site.id))).orderBy(desc(C.createdAt)).limit(1000);
+  // the stored page text is needed for options that wait for a decision only, and it is long
+  const { context: _long, ...light } = getTableColumns(C);
+  const context = sql<SnippetChangeRow['context']>`case when ${C.status} = 'proposed' then ${C.context} else '{}'::jsonb end`;
+  const changes = await db.select({ ...light, context }).from(C).where(and(eq(C.orgId, site.orgId), eq(C.siteId, site.id))).orderBy(desc(C.createdAt)).limit(1000);
   const open = changes.filter(isOpen).map((c) => c.urlKey);
   const pages = await db.select().from(P).where(and(eq(P.orgId, site.orgId), eq(P.siteId, site.id), open.length ? or(isNull(P.closedAt), inArray(P.urlKey, open)) : isNull(P.closedAt)));
   return { pages, changes };
@@ -174,6 +193,12 @@ export const optionsQuote = async () => {
   return { usd, credits: quoteOf(usd, await settingsRow()) };
 };
 
+/** The joint answer counts a page once (its newest new title), and never the return to an earlier text. `done`: newest first. */
+const newTitles = (done: readonly SnippetChangeRow[]) => {
+  const seen = new Set<string>();
+  return done.filter((c) => !c.restoresId && !seen.has(c.urlKey) && !!seen.add(c.urlKey));
+};
+
 /** GET /data/clicks. The caller decided that this reader may see it (on, or shadow for our team). */
 export async function clicksData(site: SiteRow, o: { canApprove: boolean }): Promise<ClicksData> {
   const R = schema.clickReadings;
@@ -200,7 +225,7 @@ export async function clicksData(site: SiteRow, o: { canApprove: boolean }): Pro
     notWinnable: { prompts: s?.prompts ?? 0, otherBrand: s?.otherBrand ?? 0, aiAnswers: s?.aiAnswers ?? null },
     pages: buildPages(pages, changes, hold, { names, canApprove: o.canApprove }),
     finished: done.slice(0, 30).map((c) => changeView(c, names)),
-    together: judgeTogether(done.flatMap((c) => testOf(c)?.input ?? []), s?.dispersion),
+    together: judgeTogether(newTitles(done).flatMap((c) => testOf(c)?.input ?? []), s?.dispersion),
     optionsCredits: quote.credits,
     canApprove: o.canApprove,
   };

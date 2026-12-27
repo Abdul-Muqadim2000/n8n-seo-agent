@@ -137,7 +137,7 @@ const VERIFIERS: Record<RecCheckKind, RecVerifier> = {
     if (present) return { outcome: 'open' };
     if (!ctx.x.clicks) return UNKNOWN;
     const p = ctx.x.clicks.pages.find((q) => pageKey(q.url) === rec.id.slice('click:'.length));
-    if (!p) return { outcome: 'resolved', evidence: 'The page no longer needs a new title: see Clicks to win.' };
+    if (!p) return { outcome: 'resolved', evidence: 'The last reading of Google no longer asks for a new title on this page: see Clicks to win.' };
     const c = p.change;
     if (c?.status === 'writing') return { outcome: 'in_progress', evidence: 'The options are being written.' };
     if (c && (c.status === 'live' || c.status === 'testing')) return { outcome: 'waiting', evidence: `The new text is on the page since ${day(c.liveAt!)}.${c.resultFrom ? ` The result can be read from ${day(c.resultFrom)}.` : ' Google has to read the page first.'}`, at: c.liveAt! };

@@ -46,6 +46,13 @@ describe('Search Analytics', () => {
     expect(await gscReader('acme.example', pause)).toBeNull();
     expect(asked).toHaveLength(0);
   });
+  it('one folder of the website is not the website, and https comes before an old http property', async () => {
+    const own = (siteUrl: string) => ({ siteUrl, permissionLevel: 'siteFullUser' });
+    entries = [own('https://acme.example/blog/')];
+    expect(await gscReader('acme.example', pause)).toBeNull();
+    entries = [own('https://acme.example/blog/'), own('http://acme.example/'), own('https://www.acme.example/')];
+    expect((await gscReader('acme.example', pause))!.property).toBe('https://www.acme.example/');
+  });
   it('reads page after page until a short one, and stops at the cap', async () => {
     const full = { status: 200, body: { rows: Array.from({ length: 25_000 }, (_, i) => row(i)) } };
     answers = [full, { status: 200, body: { rows: [row(1)] } }];

@@ -79,6 +79,11 @@ describe('the start', () => {
     const p = await w.owner.get(`${w.base}/data/clicks`);
     expect(p.body.pages).toEqual([]);   // no page row was made in this test, and nothing is invented for it
   });
+  it('the day Google read it could not be read: not "unknown", asked again tomorrow', async () => {
+    id = await change();
+    engine.fail = 'indexPages';
+    expect((await tick('2026-10-20')).status).toBe('live');
+  });
   it('nobody told us when Google read it: a week later, and "not known" stays "not known"', async () => {
     id = await change();
     expect((await tick('2026-10-08')).status).toBe('live');
@@ -128,7 +133,7 @@ describe('the answer', () => {
   });
   it.each([
     ['its text was rewritten', () => (engine.rows.contentLog = [{ published_url: PAGE, published_at: at('2026-10-20').toISOString(), status: 'published' }]), /text of the page was changed/],
-    ['Google updated its ranking', () => (engine.rows.googleEvents = [{ kind: 'core', title: 'October 2026 core update', started_at: '2026-10-10', ended_at: '2026-10-24', status: 'complete' }]), /October 2026 core update/],
+    ['its address in Google changed', () => (engine.rows.pageWatch = [{ url: PAGE, changes: 'title_changed,canonical_moved', last_change_at: at('2026-10-20').toISOString() }]), /Something else than the title/],
     ['it was closed to Google', () => (engine.rows.indexPages = [{ url: PAGE, domain: 'acme.example', noindex: 'yes' }]), /closed to Google/],
   ])('not clean when %s: said, and left out of the joint answer', async (_n, set, text) => {
     set();
@@ -136,6 +141,23 @@ describe('the answer', () => {
     const c = await tick('2026-11-06');
     expect(c).toMatchObject({ status: 'done', clean: false });
     expect((await finished()).result.reasons.join(' ')).toMatch(text);
+  });
+  it('a second new title in the same weeks: not clean', async () => {
+    await change({ status: 'done', liveAt: at('2026-09-10'), checkAt: null });
+    id = await testing();
+    expect(await tick('2026-11-06')).toMatchObject({ status: 'done', clean: false });
+    expect((await finished()).result.reasons.join(' ')).toMatch(/changed more than once/);
+  });
+  it('a Google update hit the compared pages too: a note, still clean; one only announced is not mentioned', async () => {
+    engine.rows.googleEvents = [
+      { kind: 'core', title: 'October 2026 core update', started_at: '2026-10-10', ended_at: '2026-10-24', status: 'complete' },
+      { kind: 'spam', title: 'November 2026 spam update', started_at: '2026-11-20', status: 'announced' },
+    ];
+    engine.rows.pageWatch = [{ url: PAGE, changes: 'title_changed', last_change_at: at('2026-10-02').toISOString() }];
+    id = await testing();
+    expect(await tick('2026-11-06')).toMatchObject({ status: 'done', verdict: 'up', clean: true });
+    const r = (await finished()).result;
+    expect([r.reasons, r.notes.length, r.notes[0]]).toEqual([[], 1, expect.stringMatching(/October 2026 core update.*went through it too/)]);
   });
   it('the title was gone from the page for a while: not clean', async () => {
     id = await testing();
@@ -147,11 +169,12 @@ describe('the answer', () => {
   });
   it('Google kept showing another title: nothing was tried. Never read, or read before Google saw the page: not known', async () => {
     const seen = (title: string, day: string) => ({ results: async () => ({ at: at(day).toISOString(), results: [{ position: 1, host: 'acme.example', url: PAGE, title, description: '' }], aiOverview: null, ads: null }) });
-    for (const [title, day, shown] of [['Pricing', '2026-10-30', false], [`${NEW.title} | Acme`, '2026-10-30', true], ['Pricing', '2026-10-03', null]] as const) {
+    for (const [title, day, shown] of [['Pricing', '2026-10-30', false], [`${NEW.title} | Acme`, '2026-10-30', true], ['Pricing', '2026-10-03', null], ['Pricing', '2026-10-12', null], ['Acme: Invoice software price: plans\u2026', '2026-10-12', true]] as const) {
       await db.delete(schema.snippetChanges);
       id = await testing();
       const c = await tick('2026-11-06', seen(title, day));
       expect([(c.test as any).input.shown, c.verdict]).toEqual([shown, shown === false ? 'not_tested' : 'up']);
+      if (shown === false) expect((await finished()).result.notes[0]).toMatch(/^On 30 Oct(ober)? 2026 Google showed "Pricing"/);
     }
   });
   it('anything that cannot be read: no answer today, tomorrow again', async () => {
@@ -176,6 +199,23 @@ describe('the answer', () => {
       expect((await tick('2026-11-06')).status).toBe('done');
     }
     expect((await w.owner.get(`${w.base}/data/clicks`)).body.together).toMatchObject({ pages: 2, verdict: 'up' });
+  });
+  it('a page counts once in the joint answer, and putting the earlier text back never', async () => {
+    id = await testing();
+    await tick('2026-11-06');
+    const { test } = await w.change(id);
+    await change({ status: 'done', checkAt: null, test, createdAt: at('2026-01-01') });
+    await change({ urlKey: 'acme.example/api', url: u('api'), status: 'done', checkAt: null, test, restoresId: id });
+    expect((await w.owner.get(`${w.base}/data/clicks`)).body.together).toBeNull();
+  });
+  it('a list of pages we must not compare with that cannot be read: tomorrow again', async () => {
+    id = await testing();
+    const unusable = vi.fn(async (_s: unknown, strict?: boolean) => {
+      if (strict) throw new Error('not reachable');
+      return new Set<string>();
+    });
+    expect((await tick('2026-11-06', { unusable })).status).toBe('testing');
+    expect(unusable).toHaveBeenCalledWith(expect.anything(), true);
   });
   it('two servers at once: one looks', async () => {
     id = await testing();

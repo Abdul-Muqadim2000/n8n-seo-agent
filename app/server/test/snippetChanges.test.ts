@@ -14,9 +14,12 @@ vi.hoisted(() => {
   process.env.N8N_BASE_URL = 'http://127.0.0.1:9';
   process.env.PLATFORM_ADMIN_EMAILS = 'boss@admin.example';
 });
-const engine = vi.hoisted(() => ({ logs: [] as Record<string, unknown>[] }));
+const engine = vi.hoisted(() => ({ logs: [] as Record<string, unknown>[], down: false }));
 vi.mock('../src/db', async () => (await import('./helpers/pg')).pgDbModule());
-vi.mock('../src/n8n/client', async (orig) => ({ ...(await orig<typeof import('../src/n8n/client')>()), rows: vi.fn(async () => []), siteRows: vi.fn(async (t: string) => (t === 'contentLog' ? engine.logs : [])), snippetCall: (await import('./helpers/snippets')).snippetCall }));
+vi.mock('../src/n8n/client', async (orig) => ({ ...(await orig<typeof import('../src/n8n/client')>()), rows: vi.fn(async () => []), siteRows: vi.fn(async (t: string) => {
+  if (engine.down) throw new Error('not reachable');
+  return t === 'contentLog' ? engine.logs : [];
+}), snippetCall: (await import('./helpers/snippets')).snippetCall }));
 vi.mock('../src/services/verify', async (orig) => ({ ...(await orig<typeof import('../src/services/verify')>()), fetchPublicText: (await import('./helpers/snippets')).fetchPublicText }));
 const { buildApp } = await import('../src/app');
 const { db, schema } = await import('../src/db');
@@ -52,6 +55,7 @@ beforeEach(async () => {
   await w.mode('on');
   await w.page();
   engine.logs = [];
+  engine.down = false;
   live.pages.clear();
   show({});
 });
@@ -94,7 +98,7 @@ describe('approve', () => {
     const id = await propose();
     const bad = async (o: object) => (await act(id, 'approve', { ...NEW, ...o }));
     const n = await bad({ description: 'See what each plan costs. Over 900 customers.' });
-    expect([n.status, n.body.fields]).toEqual([400, { description: expect.stringMatching(/"900" is not on the page/) }]);
+    expect([n.status, n.body.fields]).toEqual([400, { description: expect.stringMatching(/"900 customers" is not on the page/) }]);
     expect((await bad({ title: 'The best invoice software price' })).body.fields.title).toMatch(/claim/);
     expect((await bad({ title: 'Contact Acme' })).status).toBe(400);
     expect((await bad({ title: '<b>Price</b>' })).status).toBe(400);
@@ -199,6 +203,18 @@ describe('set aside and bring back', () => {
     const b = await goLive();
     expect((await act(b, 'dismiss')).body).toMatchObject({ error: expect.anything() });
     expect((await w.change(b)).status).toBe('live');
+  });
+  it('we cannot tell whether the page is held: nothing is approved', async () => {
+    const id = await propose();
+    engine.down = true;
+    const r = await act(id, 'approve', NEW);
+    expect([r.status, r.body.code ?? r.body.error?.code]).toEqual([503, 'holds_unread']);
+    expect((await w.change(id)).status).toBe('proposed');
+  });
+  it('the way back is open on a page we look after', async () => {
+    const id = await goLive();
+    engine.logs = [{ published_url: PAGE, published_at: new Date(Date.now() - DAY).toISOString(), status: 'published' }];
+    expect((await act(id, 'restore')).body).toMatchObject({ status: 'proposed', restoresId: id });
   });
   it('a hold stops new work, not a look at the page or a setting aside', async () => {
     const [a, b] = [await propose(), await propose({ urlKey: 'acme.example/b', url: 'https://acme.example/b', status: 'approved', chosen: NEW, test: { days: 28, beforeTo: '2026-12-01' } })];

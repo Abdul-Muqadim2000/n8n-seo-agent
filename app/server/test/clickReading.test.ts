@@ -122,6 +122,41 @@ describe('the reading', () => {
     expect(await found(at({ fetchPage: async () => ({ status: 200, text: html({ title: 'New' }), finalUrl: u('plans') }) }))).not.toContain(u('pricing'));
     expect(await found(at({ fetchPage: async (url: string) => ({ status: 200, text: html({ title: 'P', head: '<meta name="robots" content="noindex">' }), finalUrl: url }) }))).not.toContain(u('pricing'));
   });
+  it('a wall against robots or a server error is "not read", never "solved"', async () => {
+    for (const status of [403, 429, 503]) {
+      const r = await R.makeReading(await row(), NOW, readingDepsOf(g, { fetchPage: async (url: string) => ({ status, text: '<title>Just a moment</title>', finalUrl: url }) }));
+      expect(r.pages.find((x) => x.url === u('pricing')), String(status)).toMatchObject({ cause: 'not_checked' });
+    }
+  });
+  it('a page on hold keeps its row; when the holds cannot be read nothing is stored and we try again', async () => {
+    await R.clickReadingTick(null, NOW, readingDepsOf(g));
+    await R.clickReadingTick(null, NOW + WEEK, readingDepsOf(g, { holds: async () => (url: string) => (url === u('pricing') ? 'held' : null) }));
+    expect((await db.select().from(schema.clickPages)).find((x) => x.url === u('pricing'))!.closedAt).toBeNull();
+    const n = (await db.select().from(schema.clickReadings)).length;
+    await R.clickReadingTick(null, NOW + 2 * WEEK, readingDepsOf(g, { holds: async () => Object.assign(() => null, { unread: true }) }));
+    expect((await db.select().from(schema.clickReadings)).length).toBe(n);
+    expect((await row()).clickRateTry?.error).toBe('failed');
+  });
+  it('a website Google knows for five weeks has no earlier period: no "clicks rose"', async () => {
+    g.days = (q) => { const from = '2026-11-20'; const out: string[] = []; for (let d = q.start; d <= '2026-12-24'; d = R.dayPlus(d, 1)) if (d >= from) out.push(d); return out; };
+    const { summary } = await R.makeReading(await row(), NOW, readingDepsOf(g));
+    expect([summary.previous, summary.change, summary.start]).toEqual([null, null, '2026-11-27']);
+  });
+  it('the page row keeps every click of the page beside the ones a title can win; a cut list hides nothing it does not know', async () => {
+    g.rows = () => [...SITE, { query: 'acme', page: u('pricing'), clicks: 210, impressions: 400, position: 1 }];
+    const f = async (d = readingDepsOf(g)) => R.makeReading(await row(), NOW, d);
+    expect((await f()).pages.find((x) => x.url === u('pricing'))!.figures).toMatchObject({ clicks: 5, allClicks: 215 });
+    const cut = fakeGoogle(g);
+    const r = await f(readingDepsOf(g, { google: async () => ({ ...cut, read: async (q) => ({ ...(await cut.read(q)), capped: q.dimensions.length === 4 }) }) }));
+    expect(r.summary).toMatchObject({ capped: true, hiddenShare: null });
+  });
+  it('the same title, as Google shows titles', () => {
+    const own = 'Invoice software price: plans from 20 a month | Acme';
+    for (const s of [own, 'Invoice software price: plans from 20 a month', 'Acme: Invoice software price: plans from 20 a month', 'Invoice software price: plans...', 'Invoice software price: plans from 20 ... - Acme']) expect(R.sameTitle(s, own, ['Acme']), s).toBe(true);
+    expect(R.sameTitle('Tax and customs help', 'Tax & customs help')).toBe(true);
+    for (const s of ['Pricing', 'Invoice software', 'Acme', 'Acme...']) expect(R.sameTitle(s, own, ['Acme']), s).toBe(false);
+    expect(R.sameTitle('Pricing', 'Pricing plans for small teams', ['Acme'])).toBe(false);
+  });
   it('a page we could not open is "not checked", never "no problem"', async () => {
     const r = await R.makeReading(await row(), NOW, readingDepsOf(g, { fetchPage: async () => null }));
     const p = r.pages.find((x) => x.url === u('pricing'))!;

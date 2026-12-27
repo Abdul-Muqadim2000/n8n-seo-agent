@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { answer, ledger, live, NEW, OLD, PAGE, show, world } from './helpers/snippets';
+import { answer, ledger, live, NEW, OLD, PAGE, show, world, fetchPublicText } from './helpers/snippets';
 
 // CLICKS TO WIN S5: the priced run that writes title options. Real Postgres (PGlite), a made-up page and engine, no network.
 
@@ -20,6 +20,7 @@ vi.mock('../src/services/verify', async (orig) => ({ ...(await orig<typeof impor
 const { buildApp } = await import('../src/app');
 const { db, schema } = await import('../src/db');
 const S = await import('../src/services/snippetChanges');
+const { platformSpendSince } = await import('../src/services/spend');
 const { syncCosts } = await import('../src/services/admin/costSync');
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -137,6 +138,25 @@ describe('the run', () => {
     expect((await changes()).map((c) => c.status)).toEqual(['failed']);
     expect((await runs())[0]!.status).toBe('failed');
   });
+  it('interrupted while the page was read: the engine is not called and not paid', async () => {
+    let page!: (v: any) => void;
+    fetchPublicText.mockImplementationOnce(() => new Promise((r) => (page = r)));
+    await ask();
+    await vi.waitFor(() => expect(page).toBeTypeOf('function'));
+    await S.closeInterrupted(Date.now() + 7 * 60_000);
+    page({ status: 200, text: '<html><head><title>T</title></head><body>Invoice software</body></html>', finalUrl: PAGE });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(live.calls).toHaveLength(0);
+  });
+  it('a run closed by another path is not revived by a late answer', async () => {
+    live.engine = async () => {
+      await db.update(schema.runs).set({ status: 'failed', error: 'closed' });
+      return answer();
+    };
+    await ask();
+    await settled();
+    expect([(await runs())[0]!.status, (await changes())[0]!.status]).toEqual(['failed', 'failed']);
+  });
   it('the search wants something else: the page says so', async () => {
     live.engine = () => answer({ intent_match: 'mismatch', intent_note: 'They compare tools.' });
     await ask();
@@ -161,6 +181,16 @@ describe('what it costs the customer', () => {
     expect(await used(run!.id)).toBe(-3);
     await syncCosts({ readLedger: async () => [engineRow('snip-1', 0.4)], full: true, appGraceMinutes: 0 });
     expect(await used(run!.id)).toBe(-3);
+  });
+  it('three runs a day without a safe option, then tomorrow; what they cost us counts for the platform', async () => {
+    live.engine = () => ({ ok: false, error: 'no_safe_option', options: [], run_ledger: ledger });
+    for (let i = 0; i < 3; i++) {
+      expect((await ask()).status).toBe(200);
+      await settled();
+    }
+    const r = await ask();
+    expect([r.status, live.calls.length]).toEqual([409, 3]);
+    expect(await platformSpendSince(db, new Date(Date.now() - 3600_000))).toBeCloseTo(0.09, 5);
   });
   it('a failed run is free, its cost is still ours', async () => {
     live.engine = () => ({ ok: false, error: 'no_safe_option', options: [], run_ledger: ledger });

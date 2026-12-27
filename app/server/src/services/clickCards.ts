@@ -10,6 +10,7 @@ import { clickRateModeOf, clickWork, type ClickAction, type ClickWork } from './
 
 const TAB = 'search?tab=clicks';
 const count = (n: number) => Math.round(n).toLocaleString('en-US');
+const clicks = (n: number) => `${count(n)} ${Math.round(n) === 1 ? 'click' : 'clicks'}`;
 const short = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
 /** the card id of a page: one card, whatever it asks for now */
 export const clickCardId = (url: string) => `click:${pageKey(url)}`;
@@ -22,7 +23,7 @@ const wordsOf = ({ stage, page: p }: ClickAction): { title: string; detail: stri
     return c!.restoresId
       ? { title: `Approve the earlier title of ${short(p.url)}`, label: 'Read it', detail: 'You asked for the earlier text of this page. Approve it, then put it back on your website.' }
       : { title: `Choose a new title for ${short(p.url)}`, label: 'Read the options', detail: `${c!.options.length === 1 ? 'One option is' : `${c!.options.length} options are`} ready. Choose one, or change the words first. Nothing changes on your website until you put it there.` };
-  return { title: `Get a new title for ${short(p.url)}`, label: 'See the page', detail: `It earned ${count(p.clicks)} clicks from Google in 28 days. Pages at the same places usually earn about ${count(p.usualClicks)}. A clearer title and description can win some of them.` };
+  return { title: `Get a new title for ${short(p.url)}`, label: 'See the page', detail: `The searches a title can win brought it ${clicks(p.clicks)} in 28 days${p.allClicks > p.clicks ? ` (${clicks(p.allClicks)} from Google in all)` : ''}. Pages at the same places usually earn about ${count(p.usualClicks)}. A clearer title and description can win some of them.` };
 };
 
 export function clickRecommendations(work: ClickWork | null | undefined): { rec: Recommendation; score: ScoreInput }[] {
@@ -32,7 +33,7 @@ export function clickRecommendations(work: ClickWork | null | undefined): { rec:
     return {
       rec: {
         id: clickCardId(p.url), category: 'search', priority: 'medium', title, detail,
-        evidence: `place ${p.position} · shown ${count(p.impressions)} times · ${count(p.clicks)} clicks in 28 days`,
+        evidence: `searches a title can win: place ${p.position} · shown ${count(p.impressions)} times · ${clicks(p.clicks)} in 28 days`,
         action: { label, page: TAB },
       },
       score: {

@@ -61,7 +61,12 @@ export async function platformSpendSince(q: Q, since: Date): Promise<number> {
     .select({ total: sql<number>`coalesce(sum(${schema.keywordChecks.costUsd}), 0)` })
     .from(schema.keywordChecks)
     .where(and(gte(schema.keywordChecks.createdAt, since), ne(schema.keywordChecks.status, 'failed')));
-  return Number(r?.total ?? 0) + Number(c?.total ?? 0);
+  // title options that gave no safe option are free for the company, and were paid for by us
+  const [f] = await q
+    .select({ total: sql<number>`coalesce(sum(${schema.runs.actualCostUsd}), 0)` })
+    .from(schema.runs)
+    .where(and(gte(schema.runs.createdAt, since), eq(schema.runs.status, 'failed'), eq(schema.runs.mode, 'snippet_options')));
+  return Number(r?.total ?? 0) + Number(c?.total ?? 0) + Number(f?.total ?? 0);
 }
 
 /** This month's estimated spend of the company (runs + keyword checks). */

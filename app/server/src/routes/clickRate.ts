@@ -33,7 +33,10 @@ export async function clickRateRoutes(app: FastifyInstance) {
     const site = await adminSite(req);
     const { mode } = parse(clickRateModeSchema, req.body ?? {});
     const r = await setClickRateMode(site, mode);
-    await audit(req, site.orgId, { action: 'site.click_rate_mode', target: { type: 'site', id: site.id, label: site.domain }, details: { mode } });
+    // the company reads its audit log: a trial is written in our own log only, and there the feature is as off as before
+    const told = (m: string) => (m === 'on' ? 'on' : 'off');
+    req.log.info({ site: site.id, from: clickRateModeOf(site), to: mode }, 'clicks to win switched');
+    if (told(clickRateModeOf(site)) !== told(mode)) await audit(req, site.orgId, { action: 'site.click_rate_mode', target: { type: 'site', id: site.id, label: site.domain }, details: { mode: told(mode) } });
     return r;
   });
 

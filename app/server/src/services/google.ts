@@ -125,7 +125,10 @@ async function searchAnalyticsPage(property: string, body: object, pause: typeof
  * can ask about: the service account sees every customer's property. Null: we have no access to a property of this domain.
  */
 export async function gscReader(domain: string, pause: typeof wait = wait): Promise<GscReader | null> {
-  const property = (await findGscProperty(domain))?.property;
+  const body = await gget<{ siteEntry?: SiteEntry[] }>('https://www.googleapis.com/webmasters/v3/sites');
+  // a property of one folder (https://site.com/blog/) is not the website; of two whole ones, https is the one in use
+  const whole = (body.siteEntry ?? []).filter((e) => e.siteUrl.startsWith('sc-domain:') || /^https?:\/\/[^/]+\/?$/i.test(e.siteUrl)).sort((x, y) => Number(y.siteUrl.startsWith('https:')) - Number(x.siteUrl.startsWith('https:')));
+  const property = matchProperty(whole, domain)?.siteUrl;
   if (!property) return null;
   return {
     property,

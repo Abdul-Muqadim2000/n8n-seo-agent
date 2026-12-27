@@ -33,12 +33,16 @@ const DAY = 864e5;
 const T = CLICK_RATE.test;
 /** without a sign that Google read the page, the proof starts this long after the text was seen on it */
 const CRAWL_WAIT = 7 * DAY;
+/** Google may take this long to show a new title: an older one seen sooner says nothing */
+const SHOW_WAIT = 14 * DAY;
 const S = (v: unknown) => (v == null ? '' : String(v)).trim();
 
 /** live -> testing: from the day Google read the page with the new text, else a week after we saw it there. Null: not yet. */
 export async function startOfTest(c: SnippetChangeRow, site: SiteRow, now: number): Promise<Step> {
   const key = pageKey(c.url);
-  const row = (await settleIndexRowsOf(site.domain, [c.url]).catch(() => [])).find((r) => pageKey(r.url) === key);
+  const read = await settleIndexRowsOf(site.domain, [c.url]).catch(() => null);
+  if (!read) return null;
+  const row = read.find((r) => pageKey(r.url) === key);
   const crawl = Date.parse(S(row?.last_crawl));
   if (crawl > c.liveAt!.getTime() && crawl <= now) return { status: 'testing', crawledAt: new Date(crawl), testFrom: new Date(crawl) };
   if (now - c.liveAt!.getTime() < CRAWL_WAIT) return null;
@@ -77,8 +81,8 @@ export async function endOfTest(c: SnippetChangeRow, site: SiteRow, now: number,
     siteRows<PageWatchRow>('pageWatch', site.domain, { max: 500, fresh: true }),
     rows<GoogleEventRow>('googleEvents', { sortBy: 'started_at:desc', max: 50 }),
     settleIndexRowsOf(site.domain, [c.url]),
-    deps.unusable(site),
-    db.select({ urlKey: schema.snippetChanges.urlKey, liveAt: schema.snippetChanges.liveAt }).from(schema.snippetChanges)
+    deps.unusable(site, true),
+    db.select({ id: schema.snippetChanges.id, urlKey: schema.snippetChanges.urlKey, liveAt: schema.snippetChanges.liveAt }).from(schema.snippetChanges)
       .where(and(eq(schema.snippetChanges.orgId, site.orgId), eq(schema.snippetChanges.siteId, site.id), isNotNull(schema.snippetChanges.liveAt), gte(schema.snippetChanges.liveAt, new Date(`${before.start}T00:00:00Z`)))),
   ]);
   const within = (at: unknown) => {
@@ -94,19 +98,28 @@ export async function endOfTest(c: SnippetChangeRow, site: SiteRow, now: number,
   const controls = new Set([...pagesOf(b)].filter((p) => p !== c.urlKey && shownAfter.has(p) && !written.has(p) && !changed.has(p) && !unusable.has(p)));
 
   const unclean: string[] = [];
+  if (titles.some((t) => t.id !== c.id && t.urlKey === c.urlKey && within(t.liveAt!.toISOString()))) unclean.push('The title of this page was changed more than once in these weeks.');
+  // a new title is what we are testing; anything else that Page Watch saw on this page is not
+  if (watch.some((w) => pageKey(S(w.url)) === c.urlKey && within(w.last_change_at) && S(w.changes).split(',').some((x) => S(x) && !/^(title|description|h1)/.test(S(x))))) unclean.push('Something else than the title changed on this page in these weeks.');
   if (written.has(c.urlKey)) unclean.push('The text of the page was changed in the same weeks.');
   if (test.textLeftAt && within(test.textLeftAt)) unclean.push(`The approved title was not on the page on ${readableDate(pacificDay(Date.parse(test.textLeftAt)))}.`);
+  const notes: string[] = [];
   const facts = index.find((r) => pageKey(r.url) === c.urlKey);
   if (unusable.has(c.urlKey) || Number(facts?.http_status) >= 400 || !NOT.has(S(facts?.noindex).toLowerCase())) unclean.push('The page was closed to Google, moved or gone in these weeks.');
   for (const w of RST.updateWindows(events as unknown as Parameters<typeof RST.updateWindows>[0])) {
     const end = w.end || (w.status === 'rolling_out' ? pacificDay(now) : w.start);
-    if (w.start <= after.end && end >= before.start) unclean.push(`Google changed how it ranks pages in these weeks (${w.title}, from ${readableDate(w.start)}).`);
+    // the pages we compare with went through the same update, so it is worth knowing and does not spoil the result
+    if (w.start <= pacificDay(now) && w.start <= after.end && end >= before.start) notes.push(`Google changed how it ranks pages in these weeks (${w.title}, from ${readableDate(w.start)}). The pages we compare with went through it too.`);
   }
 
   const results = c.crawledAt && !sameText(c.chosen!.title, c.before.title) ? await deps.results(site, contextOf(c).mainSearch, now).catch(() => null) : null;
   const title = results && Date.parse(results.at) > c.crawledAt!.getTime() ? shownTitle(results, c.urlKey) : null;
+  const same = title ? sameTitle(title, c.chosen!.title, site.brandNames) : null;
+  // seen = it was tried; another title counts against it only once Google had the time
+  const shown = same === false && Date.parse(results!.at) < c.crawledAt!.getTime() + SHOW_WAIT ? null : same;
+  if (shown === false) notes.push(`On ${readableDate(pacificDay(Date.parse(results!.at)))} Google showed "${title}" for "${contextOf(c).mainSearch}", not the new title.`);
   const group = (xs: readonly UsedRow[]) => testSide(xs.filter((r) => controls.has(r.page)));
-  const input: TestInput = { before: own(b), after: own(a), controlBefore: group(b), controlAfter: group(a), unclean, shown: title ? sameTitle(title, c.chosen!.title) : null };
+  const input: TestInput = { before: own(b), after: own(a), controlBefore: group(b), controlAfter: group(a), unclean, notes, shown };
   const result = judgeTest({ ...input, dispersion });
   return {
     status: 'done',
