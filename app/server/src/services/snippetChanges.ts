@@ -6,6 +6,7 @@ import {
   checkSnippet,
   CLICK_RATE,
   cleanDomain,
+  issueField,
   n8nSiteId,
   pageKey,
   SNIPPET_OPEN,
@@ -15,7 +16,6 @@ import {
   type Snippet,
   type SnippetChangeView,
   type SnippetContext,
-  type SnippetIssue,
   type SnippetOption,
 } from '@seo/shared';
 import { requireVerified, type SiteAccess } from '../auth/access';
@@ -283,12 +283,6 @@ const MOVED_ON = () => conflict('Somebody else just decided about this change. R
 const UNREAD = () => conflict('We could not open the page just now, so we do not know which text is on it. Check that it opens without a login, then try again.', 'page_unread');
 const snippetOf = (p: PageRead): Snippet => ({ title: p.title, description: p.description, h1: p.h1 });
 
-const part = (o: Snippet, i: SnippetIssue): keyof Snippet => {
-  const said = i.detail.match(/^"([^"]+)"/)?.[1]?.toLowerCase();
-  if (i.code === 'empty') return o.title ? 'description' : 'title';
-  return (said && (['title', 'description', 'h1'] as const).find((k) => o[k].toLowerCase().includes(said))) || 'title';
-};
-
 /** Owner / admin: this text, for this page. Nothing on the customer's website changes: they put it there, and we look. */
 export async function approveChange(a: SiteAccess, req: FastifyRequest | null, id: string, body: unknown): Promise<SnippetChangeView> {
   const { site } = a;
@@ -300,7 +294,7 @@ export async function approveChange(a: SiteAccess, req: FastifyRequest | null, i
   // the earlier text is the customer's own: put back word for word it only has to be there, and plain text (the schema)
   const earlier = !!c.restoresId && c.options.some((o) => o.title === chosen.title && o.description === chosen.description && o.h1 === chosen.h1);
   const errors = earlier ? [] : checkSnippet(chosen, { ...contextOf(c), current: c.before }).filter((i) => i.level === 'error');
-  if (errors.length) throw new HttpError(400, errors[0]!.detail, 'snippet_refused', Object.fromEntries(errors.map((i) => [part(chosen, i), i.detail]).reverse()), { issues: errors });
+  if (errors.length) throw new HttpError(400, errors[0]!.detail, 'snippet_refused', Object.fromEntries(errors.map((i) => [issueField(chosen, i), i.detail]).reverse()), { issues: errors });
   if (!c.restoresId) {
     const main = contextOf(c).mainSearch;
     const hold = (await holdsToAct(site))(c.url, main);
@@ -311,7 +305,9 @@ export async function approveChange(a: SiteAccess, req: FastifyRequest | null, i
   const now = snippetOf(live);
   const there = foundOn(now, { ...c, chosen }, site).found === 'new_text';
   if (!there && !(sameText(now.title, c.before.title) && sameText(now.description, c.before.description)))
-    throw new HttpError(409, 'The title or description of this page changed after these options were written. Set them aside and ask for new ones.', 'page_changed', undefined, { before: c.before, now });
+    throw new HttpError(409, c.restoresId
+      ? 'The title or description of this page changed since you asked for the earlier text. Choose "Keep the text of today", then put the earlier text back again if you still want it. That is free.'
+      : 'The title or description of this page changed after these options were written, so they may not fit it any more. Choose "Keep my current text" to set them aside. New options cost credits.', 'page_changed', undefined, { before: c.before, now });
   const at = new Date();
   const test: StoredTest = { days: CLICK_RATE.test.days, beforeTo: dayPlus(pacificDay(there ? c.createdAt.getTime() : at.getTime()), -1) };
   const row = await update(c, { status: 'approved', chosen, approvedBy: a.user.id, approvedAt: at, checkAt: new Date(at.getTime() + DAY), test: test as unknown as Record<string, unknown> });

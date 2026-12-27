@@ -86,6 +86,8 @@ export interface ClickPage {
   /** why nothing can be started now ("Google is still reading the last change"), null = free to act */
   hold: string | null;
   change: SnippetChangeView | null;
+  /** the finished change after which people clicked this page less (a clean test), when nothing came after it: its earlier text can go back */
+  wentDown?: string | null;
 }
 export interface ClicksData {
   mode: Exclude<ClickRateMode, 'off'>;
@@ -96,6 +98,8 @@ export interface ClicksData {
   fetchedAt: string | null;
   /** the last reading failed and an older one is shown */
   stale: boolean;
+  /** the last reading failed because Google no longer lets us read the website: a person has to connect it again */
+  accessLost?: boolean;
   change: ClickChange | null;
   /** clicks Google reports without naming the search, 0-1 */
   hiddenShare: number | null;
@@ -116,15 +120,17 @@ export type ClicksAnswer = { mode: 'off' } | ClicksData;
 
 /**
  * What a page asks of the person now, null = nothing. The ONE count behind the tab, Recommendations and Needs you: `options` = ask for a new
- * title, `approve` = options wait for a decision, `publish` = the approved text is not on the page yet. Ranking rows link to work that has its
- * own cards, a page on hold asks for nothing.
+ * title, `undo` = its last new title went down, `approve` = options wait for a decision, `publish` = the approved text, or a part of it, is not
+ * on the page yet. Ranking rows link to work that has its own cards, a page on hold asks for nothing.
  */
-export type ClickStage = 'options' | 'approve' | 'publish';
-export function clickStage(p: Pick<ClickPage, 'kind' | 'hold' | 'change'>): ClickStage | null {
+export type ClickStage = 'options' | 'undo' | 'approve' | 'publish';
+/** The new title is live, Google has not read it yet, and other approved parts are missing: they can still be added before the test starts. */
+export const partsMissing = (c: Pick<SnippetChangeView, 'status' | 'lastCheck'> | null | undefined): ('description' | 'h1')[] => (c?.status === 'live' && c.lastCheck?.found === 'new_text' ? (c.lastCheck.missing ?? []) : []);
+export function clickStage(p: Pick<ClickPage, 'kind' | 'hold' | 'change' | 'wentDown'>): ClickStage | null {
   if (p.change?.status === 'proposed') return p.hold && !p.change.restoresId ? null : 'approve';
-  if (p.change?.status === 'approved') return 'publish';
+  if (p.change?.status === 'approved' || partsMissing(p.change).length) return 'publish';
   if (p.change && SNIPPET_OPEN.includes(p.change.status)) return null;
-  return p.kind === 'snippet' && !p.hold ? 'options' : null;
+  return p.kind === 'snippet' && !p.hold ? (p.wentDown ? 'undo' : 'options') : null;
 }
 
 const line = (max: number) => z.string().trim().max(max).refine((s) => !/[<>]/.test(s), 'Plain text only');

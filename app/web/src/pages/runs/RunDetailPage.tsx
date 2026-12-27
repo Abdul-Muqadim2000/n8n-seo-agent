@@ -1,6 +1,6 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { ArrowLeft, Check, CheckCircle2, CircleDot, ClipboardList, Clock, Coins, ExternalLink as ExternalIcon, FileText, Flag, GitCommitVertical, Inbox, Loader2, Play, RotateCcw, Send, XCircle } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, CircleDot, ClipboardList, Clock, Coins, ExternalLink as ExternalIcon, FileText, Flag, GitCommitVertical, Inbox, Loader2, MousePointerClick, Play, RotateCcw, Send, XCircle } from 'lucide-react';
 import { AI_ALREADY_MEASURED, AI_ALREADY_MEASURED_TITLE, formatCredits, MODES, PAGE_WAITING, PAGE_WAITING_NOTE, runIsJoined, type Report, type Run, type RunCredits } from '@seo/shared';
 import { useOrgCtx } from '@/lib/context';
 import { paths } from '@/lib/paths';
@@ -14,7 +14,7 @@ import { Callout, ErrorState, Skeleton } from '@/components/ui/feedback';
 import { KeyValue, PageHeader } from '@/components/ui/misc';
 import { ReportView } from '@/components/reports/ReportView';
 import { ReportSummaryLine } from '@/components/reports/ReportSummaryLine';
-import { ModeIcon, modeTitle, StageGlyph, stageLabel } from '@/components/reports/meta';
+import { isModeId, ModeIcon, modeTitle, StageGlyph, stageLabel } from '@/components/reports/meta';
 import { fmtMinutes, inputRows, isActive, minutesBetween, retryPrefill, RUN_CREDIT_STATE_LABEL, RUN_CREDITS_TIP, runCreditsFigure, RunChip, RunProgress, useNow } from '@/components/reports/run';
 
 /** "Quoted 12 credits · charged 9 credits", "Not charged: it failed", "Quoted 12 credits · held while it runs", "Free" */
@@ -94,6 +94,9 @@ export default function RunDetailPage() {
   const info = MODES[run.mode];
   const active = isActive(run.status);
   const prefill = retryPrefill(run.input as Record<string, unknown>);
+  // work that starts on a page of the website has no form to open again
+  const again = isModeId(run.mode) ? paths.tool(org.id, run.mode, { siteId: run.siteId, prefill }) : null;
+  const clicksTab = String(run.mode) === 'snippet_options' && run.siteId ? paths.site(org.id, run.siteId, 'search?tab=clicks') : null;
   const select = (id: string) =>
     setParams(
       (prev) => {
@@ -136,8 +139,13 @@ export default function RunDetailPage() {
         }
         actions={
           can('member') &&
-          !active && (
-            <ButtonLink to={paths.tool(org.id, run.mode, { siteId: run.siteId, prefill })} variant={run.status === 'failed' ? 'primary' : 'secondary'} icon={run.status === 'failed' ? <RotateCcw className="size-4" /> : <Play className="size-4" />}>
+          !active &&
+          clicksTab ? (
+            <ButtonLink to={clicksTab} variant="secondary" icon={<MousePointerClick className="size-4" />}>
+              Open Clicks to win
+            </ButtonLink>
+          ) : can('member') && !active && again && (
+            <ButtonLink to={again} variant={run.status === 'failed' ? 'primary' : 'secondary'} icon={run.status === 'failed' ? <RotateCcw className="size-4" /> : <Play className="size-4" />}>
               {run.status === 'failed' ? 'Try again' : 'Run again'}
             </ButtonLink>
           )
@@ -176,8 +184,8 @@ export default function RunDetailPage() {
             tone="critical"
             title="The run did not complete"
             action={
-              can('member') && (
-                <ButtonLink to={paths.tool(org.id, run.mode, { siteId: run.siteId, prefill })} variant="secondary" size="sm" icon={<RotateCcw className="size-4" />}>
+              can('member') && again && (
+                <ButtonLink to={again} variant="secondary" size="sm" icon={<RotateCcw className="size-4" />}>
                   Try again
                 </ButtonLink>
               )

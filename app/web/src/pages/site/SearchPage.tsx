@@ -52,6 +52,7 @@ export default function SearchPage() {
             const next = new URLSearchParams(params);
             if (v === 'clicks') next.set('tab', 'clicks');
             else next.delete('tab');
+            next.delete('page');
             setParams(next, { replace: true });
           }}
         >

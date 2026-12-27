@@ -1244,6 +1244,8 @@ export interface ConsoleAlert {
   /** "Mark as seen" (the alert stays listed, it leaves the open count) */
   ackAt: string;
   ackBy: string;
+  /** Clicks to win (2026-12-27): the change is one this company approved, so there is nothing to put right */
+  expected?: boolean;
 }
 
 export interface Checkin {

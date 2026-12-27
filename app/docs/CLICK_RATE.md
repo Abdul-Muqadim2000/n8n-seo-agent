@@ -90,6 +90,12 @@ Deterministic checks in the result node: drop an option with a number, price, ye
 
 ### W. Web
 - "Clicks to win" tab on Search & traffic (hidden unless on, or shadow for platform admins). No new sidebar page, no Overview tile. `together` is one sentence above the finished changes.
+- Order: rows that wait for a person first (`undo`, `approve`, `publish`), then by clicks to win. A card in Recommendations / Needs you links to its own row
+  (`&page=<id>`): the list opens, the row opens, scrolls into view and takes the focus.
+- `clickStage` is the one rule for what a page asks: `undo` after a clean Down (put the earlier text back, free, offered before new options), `publish` also
+  when the title is live but another approved part is missing and Google has not read the page yet. A hold stops new texts, never the way back.
+- After a step the row's heading takes the focus when nothing else has it, and one permanent region per row says the news.
+- Lost access to Search Console (`accessLost`) is said with the way to connect it again, also while an older reading is shown.
 
 ## 4. Default click rates
 Clicks per impression, no brand searches, ordinary mixed results pages. Modelled, a starting value with five clicks of weight.

@@ -455,6 +455,13 @@ export function titleWidth(title: string): number {
   return Math.round(w);
 }
 
+/** The field an issue is about, so an editor can mark it. */
+export function issueField(o: Snippet, i: SnippetIssue): keyof Snippet {
+  const said = i.detail.match(/^"([^"]+)"/)?.[1]?.toLowerCase();
+  if (i.code === 'empty') return o.title.trim() ? 'description' : 'title';
+  return (said && (['title', 'description', 'h1'] as const).find((k) => o[k].toLowerCase().includes(said))) || 'title';
+}
+
 export function checkSnippet(o: Snippet, ctx: SnippetContext): SnippetIssue[] {
   const out: SnippetIssue[] = [];
   const add = (code: SnippetIssueCode, level: SnippetIssue['level'], detail: string) => out.push({ code, level, detail });

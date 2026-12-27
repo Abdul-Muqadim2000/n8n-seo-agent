@@ -1,4 +1,4 @@
-import { and, eq, gte, ne, notInArray, sql } from 'drizzle-orm';
+import { and, eq, gte, ne, notInArray, or, sql } from 'drizzle-orm';
 import { config } from '../config';
 import { db, schema } from '../db';
 import type { OrgRow } from '../db/schema';
@@ -54,19 +54,15 @@ export async function orgSpendSince(q: Q, orgId: string, since = monthStart()): 
 /** Every company together since `since` (the platform's daily ceiling). */
 export async function platformSpendSince(q: Q, since: Date): Promise<number> {
   const [r] = await q
-    .select({ total: sql<number>`coalesce(sum(${runCost}), 0)` })
+    .select({ total: sql<number>`coalesce(sum(case when ${schema.runs.status} = 'failed' then ${schema.runs.actualCostUsd} else ${runCost} end), 0)` })
     .from(schema.runs)
-    .where(and(gte(schema.runs.createdAt, since), notInArray(schema.runs.status, ['failed', 'joined'])));
+    // title options that gave no safe option are free for the company, and were paid for by us
+    .where(and(gte(schema.runs.createdAt, since), or(notInArray(schema.runs.status, ['failed', 'joined']), and(eq(schema.runs.status, 'failed'), eq(schema.runs.mode, 'snippet_options')))));
   const [c] = await q
     .select({ total: sql<number>`coalesce(sum(${schema.keywordChecks.costUsd}), 0)` })
     .from(schema.keywordChecks)
     .where(and(gte(schema.keywordChecks.createdAt, since), ne(schema.keywordChecks.status, 'failed')));
-  // title options that gave no safe option are free for the company, and were paid for by us
-  const [f] = await q
-    .select({ total: sql<number>`coalesce(sum(${schema.runs.actualCostUsd}), 0)` })
-    .from(schema.runs)
-    .where(and(gte(schema.runs.createdAt, since), eq(schema.runs.status, 'failed'), eq(schema.runs.mode, 'snippet_options')));
-  return Number(r?.total ?? 0) + Number(c?.total ?? 0) + Number(f?.total ?? 0);
+  return Number(r?.total ?? 0) + Number(c?.total ?? 0);
 }
 
 /** This month's estimated spend of the company (runs + keyword checks). */

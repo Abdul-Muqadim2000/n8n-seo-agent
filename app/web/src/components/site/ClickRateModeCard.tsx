@@ -82,10 +82,11 @@ export function ClickRateModeEditor({ start, orgId, siteId, domain }: { start: C
           disabled={!changed || (needsSure && !sure)}
           loading={save.isPending}
           onClick={() =>
-            save.mutate(mode, {
-              onSuccess: () => toast.success(`Clicks to win: ${CLICK_MODE_LABELS[mode]}`),
-              onError: (e) => toastError(e),
-            })
+            // the card starts again with the new mode, so the message hangs on the request, not on the card
+            void save.mutateAsync(mode).then(
+              () => toast.success(`Clicks to win: ${CLICK_MODE_LABELS[mode]}`),
+              (e) => toastError(e),
+            )
           }
         >
           Save

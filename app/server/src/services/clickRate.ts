@@ -131,6 +131,9 @@ export async function approverNames(rows: readonly Pick<SnippetChangeRow, 'appro
   return new Map((await db.select({ id: schema.users.id, name: schema.users.name, email: schema.users.email }).from(schema.users).where(inArray(schema.users.id, ids))).map((u) => [u.id, u.name.trim() || u.email]));
 }
 
+/** Waiting for the person first: a decision, a text to publish or an earlier text to put back is never below a page that only could be better. */
+const waitsForPerson = (p: ClickPage) => (['undo', 'approve', 'publish'] as (ClickStage | null)[]).includes(clickStage(p));
+
 /** The pages that ask for something, or have a change under way. The one list everything counts from. `changes`: newest first. */
 export function buildPages(pages: readonly ClickPageRow[], changes: readonly SnippetChangeRow[], hold: Hold, o: { names?: ReadonlyMap<string, string>; canApprove?: boolean; now?: number } = {}): ClickPage[] {
   // the open change of a page, else its newest one when that failed (so the page says why)
@@ -138,6 +141,14 @@ export function buildPages(pages: readonly ClickPageRow[], changes: readonly Sni
   for (const c of changes) if (!of.has(c.urlKey) || isOpen(c)) of.set(c.urlKey, c);
   // a page whose text changed lately is read by Google first, whoever ended the change
   const now = o.now ?? Date.now();
+  // the newest change that reached the page, when people clicked less after it (a clean test) and it was not itself the way back
+  const reached = new Map<string, SnippetChangeRow>();
+  for (const c of changes) if (c.status === 'done' && c.liveAt && !reached.has(c.urlKey)) reached.set(c.urlKey, c);
+  const wentDown = (key: string) => {
+    const c = reached.get(key);
+    const r = c && !c.restoresId ? testOf(c)?.result : null;
+    return r?.verdict === 'down' && r.clean ? c!.id : null;
+  };
   const fresh = new Map<string, number>();
   for (const c of changes) if (c.liveAt && !isOpen(c)) fresh.set(c.urlKey, Math.max(fresh.get(c.urlKey) ?? 0, c.liveAt.getTime() + CLICK_RATE.test.days * 864e5));
   const settling = (key: string) => {
@@ -153,9 +164,10 @@ export function buildPages(pages: readonly ClickPageRow[], changes: readonly Sni
         // a page with a title change under way is about that change, whatever the last reading made of it
         id: p.id, url: p.url, state: p.state as ClickPage['state'], kind: open ? 'snippet' : (p.kind as ClickPage['kind']), ...f, cause: p.cause as ClickPage['cause'], evidence: p.evidence,
         hold: hold(p.url, f.mainSearch) ?? (open ? null : settling(p.urlKey)), change: c && (open || c.status === 'failed') ? changeView(c, o.names, o.canApprove) : null,
+        wentDown: open ? null : wentDown(p.urlKey),
       };
     })
-    .sort((a, b) => b.clicksToWin - a.clicksToWin);
+    .sort((a, b) => Number(waitsForPerson(b)) - Number(waitsForPerson(a)) || b.clicksToWin - a.clicksToWin);
 }
 /** The website's rows: pages still open (or with a change under way) and its changes, newest first. */
 export async function clickRows(site: Pick<SiteRow, 'id' | 'orgId'>): Promise<{ pages: ClickPageRow[]; changes: SnippetChangeRow[] }> {
@@ -219,6 +231,7 @@ export async function clicksData(site: SiteRow, o: { canApprove: boolean }): Pro
     previous: s?.previous ?? null,
     fetchedAt: s?.fetchedAt ?? null,
     stale: !!s && !!error,
+    accessLost: !!s && error === 'not_connected',
     change: s?.change ?? null,
     hiddenShare: s?.hiddenShare ?? null,
     deepShare: s?.deepShare ?? null,

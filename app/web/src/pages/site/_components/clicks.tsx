@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLocation, useSearchParams } from 'react-router';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { CalendarClock, FlaskConical, History, ListChecks, MousePointerClick, SearchX, TrendingUp, TriangleAlert, Unplug } from 'lucide-react';
-import { changePct, compactNumber, type ClickPage, type ClicksData, type SnippetChangeView, type ClicksAnswer } from '@seo/shared';
+import { changePct, compactNumber, SNIPPET_OPEN, type ClickPage, type ClicksData, type SnippetChangeView, type ClicksAnswer } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { CollapsePanel, Collapsible, CountUp, DisclosureButton, HeroStat, IconTile, Stagger, SummaryHero } from '@/components/insight';
 import { ChangeVerdict } from '@/components/insight/verdict';
@@ -10,7 +11,6 @@ import { Button, ButtonLink } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Callout, EmptyState } from '@/components/ui/feedback';
 import { ExternalLink } from '@/components/ui/misc';
-import { Dialog } from '@/components/ui/overlay';
 import { ShowAllList } from '@/components/ui/show-all';
 import { errorMessage } from '@/lib/api';
 import {
@@ -19,6 +19,8 @@ import {
   clicksAnswer,
   clicksNotes,
   estimated,
+  inOrder,
+  lastCheckText,
   NOT_PROOF,
   notWinnableRows,
   openLabel,
@@ -30,11 +32,10 @@ import {
   VERDICT,
 } from '@/lib/click-rate';
 import { paths } from '@/lib/paths';
-import { useSnippetStep } from '@/lib/queries';
-import { cn, fmtDate, fmtDateTime } from '@/lib/utils';
+import { fmtDate, fmtDateTime } from '@/lib/utils';
 import { fmtRange, urlPath } from './format';
 import { Panel, useSitePage } from './kit';
-import { SnippetWork, useOneAtATime } from './snippet-change';
+import { PutBack, SnippetWork } from './snippet-change';
 import { HeroEyebrow } from './visuals';
 
 // CLICKS TO WIN (2026-12-27, app/docs/CLICK_RATE.md W): the second tab of Search & traffic. Top to bottom: why clicks moved, the pages that
@@ -61,7 +62,12 @@ export function ClicksTab({ d, q }: { d: ClicksData; q?: Pick<UseQueryResult<Cli
           {errorMessage(q.error)} You see the last ones we loaded.
         </Callout>
       )}
-      {d.stale && (
+      {d.stale && d.accessLost && (
+        <Callout tone="warning" title="We can no longer read Search Console" action={<Connect label="Connect it again" />}>
+          {d.fetchedAt ? `You see the reading of ${fmtDateTime(d.fetchedAt)}.` : 'You see an older reading.'} Give access again and the readings go on.
+        </Callout>
+      )}
+      {d.stale && !d.accessLost && (
         <Callout tone="warning" title="The last reading of Google's figures did not work">
           {d.fetchedAt ? `You see the reading of ${fmtDateTime(d.fetchedAt)}.` : 'You see an older reading.'} We try again by ourselves.
         </Callout>
@@ -80,18 +86,23 @@ export function ClicksTab({ d, q }: { d: ClicksData; q?: Pick<UseQueryResult<Cli
   );
 }
 
-function NoReading({ why }: { why: Exclude<ClicksData['empty'], ''> }) {
+function Connect({ label }: { label: string }) {
   const { site, can, page } = useSitePage();
-  const connect = (
-    <>
+  return (
+    <span className="flex flex-wrap items-center gap-2">
       {can('admin') && (
         <ButtonLink to={page('settings/verification')} size="sm">
-          {why === 'expired' ? 'Connect it again' : 'Connect Search Console'}
+          {label}
         </ButtonLink>
       )}
       <GuideButton id="search-console-access" vars={{ domain: site.domain }} />
-    </>
+    </span>
   );
+}
+
+function NoReading({ why }: { why: Exclude<ClicksData['empty'], ''> }) {
+  const { site } = useSitePage();
+  const connect = <Connect label={why === 'expired' ? 'Connect it again' : 'Connect Search Console'} />;
   const T: Record<typeof why, { icon: ReactNode; title: string; text: string; action?: ReactNode }> = {
     not_connected: { icon: <Unplug className="size-5" />, title: 'Search Console is not connected', text: 'We read your clicks and showings from Google Search Console. Once it is connected, this page shows where your next clicks can come from.', action: connect },
     expired: { icon: <Unplug className="size-5" />, title: 'We can no longer read Search Console', text: `Google does not let us read the figures of ${site.domain} any more. Give access again and the readings go on.`, action: connect },
@@ -167,16 +178,21 @@ function Answer({ d }: { d: ClicksData }) {
 // ---------- where the next clicks are ----------
 
 function PageList({ d }: { d: ClicksData }) {
+  // a card in Recommendations or Needs you leads to one page of this list
+  const [params] = useSearchParams();
+  const { key } = useLocation();
+  const target = params.get('page') ?? '';
+  const past = d.pages.findIndex((p) => p.id === target) >= 5;
   return (
     <Panel
       title="Where your next clicks can come from"
       icon={<ListChecks />}
-      description="One line per page, the most promising first. Clicks now are Google's figures for the searches a title or a better place can win; clicks it could win are our estimate for 28 days."
+      description="One line per page: first those that wait for you, then the most promising. Clicks now are Google's figures for the searches a title or a better place can win; clicks it could win are our estimate for 28 days."
       info="We compare each page with what this website usually earns at the same places in Google. Searches for your own name, for other companies and requests typed to an AI assistant are left out first."
       flush
     >
       {d.pages.length ? (
-        <ShowAllList as="ul" className="divide-y divide-line border-t border-line" toggleClassName="m-4 mt-3" noun="pages" items={d.pages} render={(p) => <PageRow key={p.id} p={p} d={d} />} />
+        <ShowAllList as="ul" className="divide-y divide-line border-t border-line" toggleClassName="m-4 mt-3" noun="pages" items={d.pages} reveal={past ? `${target} ${key}` : ''} render={(p) => <PageRow key={p.id} p={p} d={d} linked={p.id === target ? key : ''} />} />
       ) : (
         <EmptyState icon={<MousePointerClick className="size-5" />} title="No page stands out" description="Your pages get about the clicks their places usually earn, or Google shows them too rarely to tell. We look again every week." />
       )}
@@ -194,8 +210,46 @@ const Figure = ({ label, value, hint }: { label: string; value: ReactNode; hint?
   </div>
 );
 
-export function PageRow({ p, d }: { p: ClickPage; d: Pick<ClicksData, 'optionsCredits' | 'canApprove'> }) {
-  const [open, setOpen] = useState(startsOpen(p));
+/**
+ * After a step the button that was pressed is often gone, and the row says something else. The row's heading then takes the focus (only when
+ * nothing else has it) and the new state is said once, in a region that is always there. A change nobody asked for here is said, never focused.
+ */
+function useRowNews(p: ClickPage) {
+  const heading = useRef<HTMLParagraphElement>(null);
+  const acted = useRef(false);
+  const [tick, setTick] = useState(0);
+  const c = p.change;
+  const state = `${c?.id ?? ''} ${c?.status ?? ''} ${c?.lastCheck?.at ?? ''}`;
+  const seen = useRef(state);
+  const [said, setSaid] = useState('');
+  const news = c?.lastCheck && c.lastCheck.at !== c.approvedAt ? `${lastCheckText(c.lastCheck, fmtDateTime(c.lastCheck.at), { measuring: c.status === 'testing' }).text} ${rowSentence(p)}` : rowSentence(p);
+  useEffect(() => {
+    if (seen.current !== state) {
+      seen.current = state;
+      setSaid(news);
+    }
+    if (!acted.current) return;
+    // a dialog gives the focus back when it is gone from the page: look after that
+    const t = setTimeout(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      acted.current = false;
+      heading.current?.focus({ preventScroll: true });
+    }, 300);
+    return () => clearTimeout(t);
+  }, [state, tick, news]);
+  return { heading, said, onActed: () => { acted.current = true; setTick((n) => n + 1); } };
+}
+
+/** `linked`: a link on another page led to this row (a new value for every visit) */
+export function PageRow({ p, d, linked = '' }: { p: ClickPage; d: Pick<ClicksData, 'optionsCredits' | 'canApprove' | 'mode'>; linked?: string }) {
+  const [open, setOpen] = useState(startsOpen(p) || !!linked);
+  const { heading, said, onActed } = useRowNews(p);
+  useEffect(() => {
+    if (!linked) return;
+    setOpen(true);
+    heading.current?.scrollIntoView({ block: 'center' });
+    heading.current?.focus({ preventScroll: true });
+  }, [linked, heading]);
   const chip = p.change ? STATUS_CHIP[p.change.status] : null;
   const panel = `click-page-${p.id}`;
   return (
@@ -210,7 +264,12 @@ export function PageRow({ p, d }: { p: ClickPage; d: Pick<ClicksData, 'optionsCr
               <StatusBadge tone={chip.tone}>{chip.label}</StatusBadge>
             </div>
           )}
-          <p className="text-sm font-semibold leading-snug text-ink [overflow-wrap:anywhere]">{rowSentence(p)}</p>
+          <p ref={heading} tabIndex={-1} className="rounded-sm text-sm font-semibold leading-snug text-ink [overflow-wrap:anywhere]">
+            {rowSentence(p)}
+          </p>
+          <p role="status" className="sr-only">
+            {said}
+          </p>
           <p className="mt-0.5 text-[13px] leading-snug text-ink-2 [overflow-wrap:anywhere]">
             {p.title && <span>{p.title} · </span>}
             <ExternalLink href={p.url}>{urlPath(p.url) || p.url}</ExternalLink>
@@ -228,7 +287,7 @@ export function PageRow({ p, d }: { p: ClickPage; d: Pick<ClicksData, 'optionsCr
         {/* a little room, so focus rings are not clipped by the sliding panel */}
         <div className="space-y-5 p-1 pt-3">
           <Why p={p} />
-          {p.kind === 'ranking' ? <MoveUp p={p} /> : <SnippetWork page={p} optionsCredits={d.optionsCredits} canApprove={d.canApprove} />}
+          {p.kind === 'ranking' ? <MoveUp p={p} /> : <SnippetWork page={p} optionsCredits={d.optionsCredits} canApprove={d.canApprove} trial={d.mode === 'shadow'} onActed={onActed} />}
         </div>
       </CollapsePanel>
     </li>
@@ -349,19 +408,25 @@ function Finished({ d }: { d: ClicksData }) {
           <span className="min-w-0">{togetherText(d.together)}</span>
         </p>
       )}
-      <ShowAllList as="ul" className="divide-y divide-line border-t border-line" toggleClassName="m-4 mt-3" noun="changes" items={d.finished} render={(c) => <FinishedRow key={c.id} c={c} d={d} />} />
+      <ShowAllList as="ul" className="divide-y divide-line border-t border-line" toggleClassName="m-4 mt-3" noun="changes" items={inOrder(d.finished)} render={(c) => <FinishedRow key={c.id} c={c} d={d} />} />
     </Panel>
   );
 }
-
-const OPEN = ['writing', 'proposed', 'approved', 'live', 'testing'];
 
 function FinishedRow({ c, d }: { c: SnippetChangeView; d: ClicksData }) {
   const r = c.result;
   const v = r ? VERDICT[r.verdict] : null;
   const page = d.pages.find((p) => p.url === c.url);
-  // one change at a time: a page with an open change, or a hold, takes nothing new
-  const wait = page?.change && page.change.id !== c.id && OPEN.includes(page.change.status) ? 'Another change of this page is still open. Finish it first.' : (page?.hold ?? null);
+  const change = page?.change;
+  const [params, setParams] = useSearchParams();
+  const goTo = () => {
+    const next = new URLSearchParams(params);
+    next.set('page', page!.id);
+    setParams(next, { replace: true });
+  };
+  // one change at a time. A hold stops new texts, never the way back
+  const made = change?.restoresId === c.id && (change.status === 'proposed' || change.status === 'approved');
+  const wait = change && change.id !== c.id && SNIPPET_OPEN.includes(change.status) ? 'Another change of this page is still open. Finish it first.' : null;
   const judged = !!r && (r.verdict === 'up' || r.verdict === 'down');
   return (
     <li className="space-y-2 px-5 py-4">
@@ -401,59 +466,16 @@ function FinishedRow({ c, d }: { c: SnippetChangeView; d: ClicksData }) {
           {x}
         </p>
       ))}
-      {d.canApprove && <PutBack c={c} wait={wait} />}
+      {d.canApprove && made && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-ink-2">
+          <span>{change.status === 'proposed' ? 'The earlier text is ready. Approve it in the list above, then put it on your website.' : 'The earlier text is approved. Copy it from the list above and put it on your website.'}</span>
+          <Button size="sm" variant="secondary" onClick={goTo}>
+            Go to the page
+          </Button>
+        </div>
+      )}
+      {d.canApprove && !made && <PutBack id={c.id} before={c.before} wait={wait} variant={r?.verdict === 'down' && r.clean && !c.restoresId ? 'primary' : 'secondary'} onActed={() => page && goTo()} />}
     </li>
   );
 }
 
-function PutBack({ c, wait }: { c: SnippetChangeView; wait: string | null }) {
-  const { org, site } = useSitePage();
-  const step = useSnippetStep(org.id, site.id);
-  const [open, setOpen] = useState(false);
-  const [err, setErr] = useState('');
-  const [made, setMade] = useState(false);
-  const go = useOneAtATime(async () => {
-    setErr('');
-    try {
-      await step.mutateAsync({ id: c.id, step: 'restore' });
-      setOpen(false);
-      setMade(true);
-    } catch (e) {
-      setErr(errorMessage(e));
-    }
-  });
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-      <Button size="sm" variant="secondary" disabled={!!wait || made} onClick={() => setOpen(true)}>
-        Put the earlier text back
-      </Button>
-      <span aria-live="polite" className={cn('text-[13px] text-ink-2', !made && !wait && 'hidden')}>
-        {made ? 'The earlier text is ready. Copy it from the page\'s line in the list above and put it on your website.' : wait}
-      </span>
-      <Dialog
-        open={open}
-        onOpenChange={setOpen}
-        title="Put the earlier text back?"
-        description="We prepare the earlier title and description for you to copy. Your website changes only when you or your developer put them there."
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            <Button loading={step.isPending} onClick={() => void go()}>
-              Prepare the earlier text
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <div className="rounded-lg bg-surface-2 px-3.5 py-3 text-[13px] leading-snug text-ink-2 [overflow-wrap:anywhere]">
-            <p className="font-medium text-ink">{c.before.title || 'No title'}</p>
-            <p className="mt-0.5">{c.before.description || 'No description'}</p>
-          </div>
-          {err && <Callout tone="critical">{err}</Callout>}
-        </div>
-      </Dialog>
-    </div>
-  );
-}

@@ -1,5 +1,5 @@
 import { and, desc, eq, isNotNull, ne } from 'drizzle-orm';
-import { cleanDomain, impactFromClicks, pageKey, readableDate, type NeedsYouItem, type Recommendation, type ScoreInput } from '@seo/shared';
+import { cleanDomain, impactFromClicks, pageKey, partsMissing, readableDate, type NeedsYouItem, type Recommendation, type ScoreInput } from '@seo/shared';
 import { config } from '../config';
 import { db, schema } from '../db';
 import type { SiteRow } from '../db/schema';
@@ -9,6 +9,8 @@ import { clickRateModeOf, clickWork, type ClickAction, type ClickWork } from './
 // weekly digest. All of them are made from the same list as the tab (clickRate.ts clickWork), so their numbers are the tab's numbers.
 
 const TAB = 'search?tab=clicks';
+/** the tab, open at this page */
+const tabAt = (p: { id: string }) => `${TAB}&page=${encodeURIComponent(p.id)}`;
 const count = (n: number) => Math.round(n).toLocaleString('en-US');
 const clicks = (n: number) => `${count(n)} ${Math.round(n) === 1 ? 'click' : 'clicks'}`;
 const short = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
@@ -17,8 +19,14 @@ export const clickCardId = (url: string) => `click:${pageKey(url)}`;
 
 const wordsOf = ({ stage, page: p }: ClickAction): { title: string; detail: string; label: string } => {
   const c = p.change;
+  const missing = partsMissing(c).map((m) => (m === 'h1' ? 'main heading' : 'description')).join(' and ');
+  if (missing) return { title: `Add the new ${missing} to ${short(p.url)}`, label: 'See the text to use', detail: `The new title is on the page, the approved ${missing} not yet. Add it before Google reads the page again, then let us check.` };
+  if (stage === 'undo')
+    return { title: `Put the earlier title of ${short(p.url)} back`, label: 'See the page', detail: 'People clicked this page less often after its last new title, compared with your pages that did not change. The earlier text is kept here and costs nothing to put back.' };
+  // the look at the moment of the approval finds the earlier title: that is not news
+  const seen = c?.lastCheck && c.lastCheck.found !== 'unread' && c.lastCheck.at !== c.approvedAt ? c.lastCheck : null;
   if (stage === 'publish')
-    return { title: `Put the new title on ${short(p.url)}`, label: 'See the text to use', detail: `You approved "${c!.chosen!.title}". ${c!.lastCheck && c!.lastCheck.found !== 'unread' ? `On ${readableDate(c!.lastCheck.at)} the page still had another title. ` : ''}Change it on your website, then let us check the page.` };
+    return { title: `Put the ${c!.restoresId ? 'earlier title back' : 'new title'} on ${short(p.url)}`, label: 'See the text to use', detail: `You approved "${c!.chosen!.title}". ${seen ? `On ${readableDate(seen.at)} the page still had another title. ` : ''}Change it on your website, then let us check the page.` };
   if (stage === 'approve')
     return c!.restoresId
       ? { title: `Approve the earlier title of ${short(p.url)}`, label: 'Read it', detail: 'You asked for the earlier text of this page. Approve it, then put it back on your website.' }
@@ -34,7 +42,7 @@ export function clickRecommendations(work: ClickWork | null | undefined): { rec:
       rec: {
         id: clickCardId(p.url), category: 'search', priority: 'medium', title, detail,
         evidence: `searches a title can win: place ${p.position} · shown ${count(p.impressions)} times · ${clicks(p.clicks)} in 28 days`,
-        action: { label, page: TAB },
+        action: { label, page: tabAt(p) },
       },
       score: {
         impact: impactFromClicks((p.clicksToWin * 30) / 28), confidence: 'modelled', effort: a.stage === 'options' ? 'hour' : 'minutes',
@@ -47,11 +55,11 @@ export function clickRecommendations(work: ClickWork | null | undefined): { rec:
 /** Only what waits for the person: options to choose from, and an approved text that is not on the page. */
 export function clickNeedsYou(work: ClickWork | null | undefined): NeedsYouItem[] {
   return (work?.actions ?? []).flatMap((a): NeedsYouItem[] => {
-    if (a.stage === 'options') return [];
+    if (a.stage === 'options' || a.stage === 'undo') return [];
     const { title, detail, label } = wordsOf(a);
     const c = a.page.change!.chosen;
     return [{
-      id: clickCardId(a.page.url), kind: a.stage === 'approve' ? 'click_approve' : 'click_publish', severity: 'info', title, detail, action: { label, page: TAB },
+      id: clickCardId(a.page.url), kind: a.stage === 'approve' ? 'click_approve' : 'click_publish', severity: 'info', title, detail, action: { label, page: tabAt(a.page) },
       ...(a.stage === 'publish' ? { guideVars: { pageUrl: a.page.url, newTitle: c!.title, newDescription: c!.description } } : {}),
     }];
   });
@@ -94,6 +102,6 @@ export async function expectedTitles<T extends { id: string; subject: string; su
   const rows = await db.select({ url: C.url, chosen: C.chosen, approvedAt: C.approvedAt }).from(C).where(and(eq(C.orgId, site.orgId), eq(C.siteId, site.id), isNotNull(C.approvedAt))).orderBy(desc(C.approvedAt)).limit(300);
   return alerts.map((a) => {
     const hit = about(a) && rows.find((r) => r.chosen?.title && a.summary.includes(`changed to "${r.chosen.title}"`) && `${a.subject} ${a.summary}`.toLowerCase().includes(short(r.url).toLowerCase()));
-    return hit ? { ...a, summary: `Expected: you approved this title on ${readableDate(hit.approvedAt!.toISOString())}. ${a.summary}` } : a;
+    return hit ? { ...a, expected: true, summary: `Expected: you approved this title on ${readableDate(hit.approvedAt!.toISOString())}. ${a.summary}` } : a;
   });
 }

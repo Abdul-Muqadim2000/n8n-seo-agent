@@ -87,7 +87,9 @@ describe('on', () => {
     const list = await queue();
     expect(clicks(list).map((r) => r.id)).toEqual(['click:acme.example/pricing']);
     expect(ctr(list)).toEqual([]);
-    expect(clicks(list)[0]!.action?.page).toBe('search?tab=clicks');
+    // the card leads to its own page in the list
+    const row = (await w.owner.get(`${w.base}/data/clicks`)).body.pages[0];
+    expect(clicks(list)[0]!.action?.page).toBe(`search?tab=clicks&page=${row.id}`);
     const { site, x } = await bundle();
     const unread = recommendQueue(site, { ...x, clicks: null });
     expect([...clicks(unread), ...ctr(unread)]).toEqual([]);
@@ -118,6 +120,33 @@ describe('on', () => {
     await change('pricing', 'done', { liveAt: new Date(Date.now() - 10 * DAY), verdict: 'not_tested', clean: false });
     expect(clicks(await queue())).toEqual([]);
     expect((await bundle()).x.clicks!.pages[0]!.hold).toBeTruthy();
+  });
+
+  it('what waits for the person stands first in the list, whatever it could win', async () => {
+    for (const p of ['a', 'b', 'c']) await w.page(u(p));
+    await change('c', 'approved');
+    await change('b', 'testing', { liveAt: new Date(Date.now() - 5 * DAY) });
+    expect((await w.owner.get(`${w.base}/data/clicks`)).body.pages[0].url).toBe(u('c'));
+  });
+
+  it('a new title that is live without its new description still asks for it', async () => {
+    await change('pricing', 'live', { liveAt: new Date(), lastCheck: { at: new Date().toISOString(), found: 'new_text', title: NEW.title, missing: ['description'] } });
+    const needs: NeedsYouItem[] = (await w.owner.get(`${w.base}/data/pipeline`)).body.needsYou;
+    expect(needs.find((n) => n.kind === 'click_publish')!.title).toBe('Add the new description to acme.example/pricing');
+  });
+
+  it('after a title that went down the card offers the earlier one; not when the test was unclean, or it is back already', async () => {
+    const test = (clean: boolean) => ({ days: 28, beforeTo: '2026-10-01', input: { before: { clicks: 60 }, after: { clicks: 30 } }, result: { verdict: 'down', change: -0.4, range: [-0.6, -0.1], clean, reasons: [] } });
+    const old = { liveAt: new Date(Date.now() - 60 * DAY), createdAt: new Date(Date.now() - 62 * DAY) };
+    const id = await change('pricing', 'done', { ...old, test: test(true) });
+    const title = async () => clicks(await queue()).map((r) => r.title);
+    expect(await title()).toEqual(['Put the earlier title of acme.example/pricing back']);
+    expect((await w.owner.get(`${w.base}/data/clicks`)).body.pages[0].wentDown).toBe(id);
+    await db.update(schema.snippetChanges).set({ test: test(false) as never }).where(eq(schema.snippetChanges.id, id));
+    expect(await title()).toEqual(['Get a new title for acme.example/pricing']);
+    await db.update(schema.snippetChanges).set({ test: test(true) as never }).where(eq(schema.snippetChanges.id, id));
+    await change('pricing', 'done', { restoresId: id, liveAt: new Date(Date.now() - 40 * DAY) });
+    expect(await title()).toEqual(['Get a new title for acme.example/pricing']);
   });
 
   it('the card follows the page: to do, then waiting while Google and the proof need time, never "resolved" because someone clicked', async () => {
@@ -156,6 +185,7 @@ describe('on', () => {
     const on = await texts();
     expect(on[0]).toMatch(/^Expected: you approved this title on .*2026\. The title changed to/);
     expect(on.slice(1)).toEqual(plain.slice(1));
+    expect(((await w.owner.get(`${w.base}/data/alerts`)).body.alerts as { expected?: boolean }[]).map((a) => !!a.expected)).toEqual([true, false, false, false]);
     await w.mode('off');
     expect(await texts()).toEqual(plain);
   });

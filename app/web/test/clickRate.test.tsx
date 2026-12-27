@@ -18,7 +18,10 @@ import {
   cutTitle,
   developerMail,
   estimated,
+  inOrder,
   lastCheckText,
+  openLabel,
+  startsOpen,
   notWinnableRows,
   oneAtATime,
   resultText,
@@ -258,7 +261,7 @@ describe('write 3 options', () => {
     for (const role of ['viewer', 'member'] as const) {
       const h = html(<ClicksTab d={data({ canApprove: false })} />, { role });
       expect(buttons(h, 'Write 3 options')).toEqual([]);
-      expect(text(h).replace(/\s+/g, ' ')).toContain('An owner or admin of Acme can have 3 options written for this page ( 12 credits ).');
+      expect(text(h).replace(/\s+/g, ' ')).toContain('An owner or admin of Acme can have 3 options written for this page (12 credits).');
     }
   });
   it('a hold disables the button and says why', () => {
@@ -270,7 +273,8 @@ describe('write 3 options', () => {
   it('running: said to screen readers too, and nothing to click', () => {
     const h = html(<ClicksTab d={data({ pages: [page({ change: change({ status: 'writing', options: [] }) })] })} />);
     expect(text(h)).toContain('We are writing the options');
-    expect(h).toMatch(/aria-live="polite"[^>]*><p[^>]*>.*?We are writing the options/s);
+    // said by the row's own region, which is there before the news (a region that arrives with its text is not read out)
+    expect(h).toMatch(/<p role="status"/);
     expect(buttons(h, 'Write 3 options')).toEqual([]);
   });
   it('failed: the reason and another try, with the price', () => {
@@ -353,7 +357,7 @@ describe('choose, edit and approve', () => {
 describe('the live checks of an edited text', () => {
   const check = (t: Partial<typeof chosen>) => checkDraft({ ...chosen, ...t }, change(), page());
   it('an option as offered passes', () => {
-    expect(check({})).toEqual({ errors: [], warnings: [], onApprove: [] });
+    expect(check({})).toEqual({ errors: [], warnings: [], onApprove: [], fields: {} });
   });
   it('stops an empty title, bait, the same text and a lost search word', () => {
     expect(check({ title: '' }).errors).toEqual(['The title is empty.']);
@@ -384,6 +388,14 @@ describe('the live checks of an edited text', () => {
     const r = lastCheckText({ at: '2026-12-20T00:00:00Z', found: 'new_text', title: 'x', missing: ['description', 'h1'] }, '20 Dec');
     expect(r.tone).toBe('warning');
     expect(r.text).toContain('not the approved description and main heading');
+  });
+  it('each error names its field', () => {
+    const c = change();
+    const p = page();
+    expect(checkDraft({ ...chosen, description: '' }, c, p).fields).toEqual({ description: expect.any(String) });
+    expect(Object.keys(checkDraft({ ...chosen, title: "You won't believe this CRM setup" }, c, p).fields)).toEqual(['title']);
+    expect(Object.keys(checkDraft({ ...chosen, description: 'x '.repeat(300) }, c, p).fields)).toContain('description');
+    expect(checkDraft(chosen, c, p).fields).toEqual({});
   });
   it('refuses more than the server takes', () => {
     expect(check({ description: 'word '.repeat(90) }).errors.join()).toContain('too long');
@@ -422,6 +434,15 @@ describe('approved: put it on the website', () => {
   });
   it('an earlier text being put back says so', () => {
     expect(withChange(approved({ restoresId: 'c0' }))).toContain('The earlier text is ready to go back on the page.');
+    expect(withChange(approved({ restoresId: 'c0' }))).toContain('Put the earlier title and description back on your website');
+    const t = withChange(change({ restoresId: 'c0', options: [{ ...change().options[0]!, recommended: true }] }));
+    for (const s of ['Approve the earlier title and description, then put them back on your website', 'The earlier text, as Google may show it', 'Approve the earlier text', 'Keep the text of today']) expect(t).toContain(s);
+    expect(t).not.toMatch(/Recommended|Option 1|One option passed/);
+  });
+  it('the look at the moment of the approval is no news, a later one is', () => {
+    const at = '2026-12-21T10:00:00Z';
+    expect(withChange(approved({ lastCheck: { at, found: 'old_text', title: 'x' } }))).toContain('Your website still has the earlier text, as it should');
+    expect(withChange(approved({ lastCheck: { at: '2026-12-22T09:30:00Z', found: 'old_text', title: 'x' } }))).toContain('it still had the earlier title');
   });
 });
 
@@ -435,6 +456,24 @@ describe('live and being measured', () => {
     expect(testing).toContain('Google read the page on 24 Dec 2026.');
     expect(testing).toContain('The result can be read from 24 Jan 2027.');
     for (const t of [live, testing]) expect(t).not.toMatch(/check now|Copy both|Do not use/);
+  });
+  it('the title is live and the description is not: still to do, with the text and the check, until Google has read the page', () => {
+    const lastCheck = { at: '2026-12-22T10:00:00Z', found: 'new_text' as const, title: chosen.title, missing: ['description' as const] };
+    const c = approved({ status: 'live', liveAt: '2026-12-22T10:00:00Z', lastCheck });
+    const t = withChange(c);
+    for (const s of ['The new title is on the page. Add the approved description too', 'Copy description', 'Send to my developer', 'I added it, check now']) expect(t).toContain(s);
+    expect(t).not.toMatch(/Nothing to do now|Do not use this text/);
+    expect(startsOpen(page({ change: c }))).toBe(true);
+    const testing = withChange({ ...c, status: 'testing', crawledAt: '2026-12-24T10:00:00Z', resultFrom: '2027-01-24' });
+    expect(testing).toContain('leave it as it is until the result is here');
+    expect(testing).not.toMatch(/check now|Add it too/);
+  });
+  it('the earlier text can go back while the new one is live or measured, for who may approve', () => {
+    for (const status of ['live', 'testing'] as const) {
+      expect(withChange(approved({ status }))).toContain('Put the earlier text back');
+      expect(withChange(approved({ status }), { canApprove: false }, { role: 'member' })).not.toContain('Put the earlier text back');
+      expect(withChange(approved({ status, restoresId: 'c0' }))).not.toContain('Put the earlier text back');
+    }
   });
 });
 
@@ -465,12 +504,53 @@ describe('finished changes', () => {
     expect(t.indexOf('Taken together')).toBeLessThan(t.indexOf('Put the earlier text back'));
     expect(tab({ finished: [done(result())] })).not.toContain('Taken together');
     expect(togetherText({ verdict: 'not_enough_data', change: null, range: null, pages: 2 })).toContain('do not have enough clicks yet');
+    expect(togetherText({ verdict: 'not_enough_data', change: 0.01, range: [-0.3, 0.45], pages: 2 })).toContain('do not tell us yet whether the changes helped: the real change could be anywhere between -30% and +45%');
   });
   it('putting the earlier text back: owner and admin, and not while another change of the page is open', () => {
     expect(tab({ finished: [done(result())], canApprove: false }, { role: 'viewer' })).not.toContain('Put the earlier text back');
     const h = html(<ClicksTab d={data({ pages: [page({ change: approved() })], finished: [done(result(), { url: URL1 })] })} />);
     expect(buttons(h, 'Put the earlier text back')[0]).toMatch(/ disabled=""/);
     expect(text(h)).toContain('Another change of this page is still open.');
+  });
+});
+
+describe('a title after which people clicked less', () => {
+  const down = approved({ id: 'c7', status: 'done', liveAt: '2026-11-01T00:00:00Z', result: result({ verdict: 'down', change: -0.3, range: [-0.5, -0.1] }) });
+  it('the way back is the page\'s first action, before three more options for credits', () => {
+    const t = tab({ pages: [page({ wentDown: 'c7' })] });
+    expect(t).toContain('Put the earlier title and description back: people clicked this page less after its last new title');
+    expect(t.indexOf('Put the earlier text back')).toBeGreaterThan(-1);
+    expect(t.indexOf('Put the earlier text back')).toBeLessThan(t.indexOf('Write 3 options'));
+    expect(openLabel(page({ wentDown: 'c7' }))).toBe('See why, and put it back');
+    expect(tab({ pages: [page({ wentDown: 'c7' })], canApprove: false }, { role: 'viewer' })).not.toContain('Put the earlier text back');
+  });
+  it('stands first among the finished ones', () => {
+    const up = approved({ id: 'c8', status: 'done', result: result() });
+    expect(inOrder([up, down]).map((c) => c.id)).toEqual(['c7', 'c8']);
+    expect(inOrder([up, { ...down, restoresId: 'c1' }]).map((c) => c.id)).toEqual(['c8', 'c7']);
+  });
+  it('a hold does not stop the way back; once asked for, it says where to go on', () => {
+    const h = html(<ClicksTab d={data({ pages: [page({ hold: 'Wait until 3 Jan 2027.' })], finished: [down] })} />);
+    expect(buttons(h, 'Put the earlier text back')[0]).not.toMatch(/ disabled=""/);
+    const made = tab({ pages: [page({ change: change({ id: 'c9', restoresId: 'c7' }) })], finished: [down] });
+    expect(made).toContain('Approve it in the list above, then put it on your website. Go to the page');
+    expect(made).not.toContain('Put the earlier text back');
+  });
+});
+
+describe('a link to one page', () => {
+  const pages = Array.from({ length: 8 }, (_, i) => page({ id: `p${i}`, url: `https://acme.example/p${i}` }));
+  const at = (id: string) => html(<ClicksTab d={data({ pages })} />, { at: `/o/org-1/sites/site-1/search?tab=clicks&page=${id}` });
+  it('opens the list and the row it names, and only that', () => {
+    expect(at('p7')).toContain('id="page-p7"');
+    expect(buttons(at('p7'), 'Close').filter((b) => /aria-controls="click-page-/.test(b)).map((b) => /click-page-(\w+)/.exec(b)![1])).toEqual(['p7']);
+    expect(at('p1')).not.toContain('id="page-p7"');
+    expect(at('gone')).toBe(html(<ClicksTab d={data({ pages })} />));
+  });
+  it('every row has one heading that can take the focus and one place that says what is new', () => {
+    const h = html(<ClicksTab d={data()} />);
+    expect(h.match(/tabindex="-1"/gi)).toHaveLength(1);
+    expect(h.match(/role="status"/g)).toHaveLength(1);
   });
 });
 
@@ -496,6 +576,12 @@ describe('no reading, an old one, an error', () => {
   });
   it('a stale reading shows its date', () => {
     expect(tab({ stale: true })).toMatch(/The last reading of Google's figures did not work You see the reading of 26 Dec 2026/);
+  });
+  it('access that was lost asks for it, also while an older reading is shown', () => {
+    const t = tab({ stale: true, accessLost: true });
+    for (const s of ['We can no longer read Search Console', 'You see the reading of 26 Dec 2026', 'Connect it again']) expect(t).toContain(s);
+    expect(t).not.toContain('We try again by ourselves');
+    expect(tab({ stale: true, accessLost: true }, { role: 'viewer' })).not.toContain('Connect it again');
   });
   it('a refresh that failed keeps the figures and offers another try', () => {
     const t = text(html(<ClicksTab d={data()} q={{ isError: true, error: new Error('Cannot reach the server.'), refetch: (async () => ({})) as never }} />));

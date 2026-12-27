@@ -313,7 +313,8 @@ function AlertList({ alerts }: { alerts: ConsoleAlert[] }) {
                       </div>
                       <p className="mt-1 text-sm font-medium text-ink [overflow-wrap:anywhere]">{a.subject}</p>
                       {a.summary && <p className="mt-1 text-[13px] leading-relaxed text-ink-2 [overflow-wrap:anywhere]">{a.summary}</p>}
-                      {st !== 'resolved' && fix.closes !== 'none' && (
+                      {st !== 'resolved' && a.expected && <p className="mt-1 text-[13px] leading-relaxed text-ink-2">You approved this title here, so there is nothing to put right.</p>}
+                      {st !== 'resolved' && !a.expected && fix.closes !== 'none' && (
                         <div className="mt-2 flex flex-col gap-1 rounded-lg bg-surface-2 px-3 py-2 text-[13px] leading-relaxed text-ink-2">
                           <p className="flex items-start gap-1.5 [overflow-wrap:anywhere]">
                             <Wrench className="mt-0.5 size-3.5 shrink-0 text-ink-3" aria-hidden />

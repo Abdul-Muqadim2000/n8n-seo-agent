@@ -3,6 +3,8 @@ import {
   checkSnippet,
   CLICK_RATE,
   compactNumber,
+  issueField,
+  partsMissing,
   titleWidth,
   type ClickCause,
   type ClicksAnswer,
@@ -107,20 +109,26 @@ export function changeParts(d: Pick<ClicksData, 'change'>): { label: string; cli
 /** "about 12": a modelled figure, never shown without the word estimate beside it */
 export const estimated = (n: number): string => (n <= 0 ? 'none' : n < 1 ? 'fewer than 1' : `about ${compactNumber(Math.round(n))}`);
 
+const partNames = (parts: readonly ('description' | 'h1')[]) => parts.map((m) => (m === 'h1' ? 'main heading' : 'description')).join(' and ');
+
 /** What to do about this page, in one sentence. */
-export function rowSentence(p: Pick<ClickPage, 'kind' | 'mainSearch' | 'position' | 'change'>): string {
+export function rowSentence(p: Pick<ClickPage, 'kind' | 'mainSearch' | 'position' | 'change'> & Partial<Pick<ClickPage, 'wentDown'>>): string {
+  const back = !!p.change?.restoresId;
+  const missing = partsMissing(p.change);
   if (p.kind === 'ranking') return `Move this page higher${p.mainSearch ? ` for "${p.mainSearch}"` : ''}: people rarely get as far as place ${Math.round(p.position)}`;
   switch (p.change?.status) {
     case 'writing':
       return 'We are writing title and description options for this page';
     case 'proposed':
-      return 'Choose a new title and description for this page';
+      return back ? 'Approve the earlier title and description, then put them back on your website' : 'Choose a new title and description for this page';
     case 'approved':
-      return 'Put the approved title and description on your website';
+      return back ? 'Put the earlier title and description back on your website' : 'Put the approved title and description on your website';
     case 'live':
     case 'testing':
-      return 'Nothing to do now: the new text is on the page and we are measuring what happens';
+      if (missing.length) return `The new title is on the page. Add the approved ${partNames(missing)} too`;
+      return `Nothing to do now: the ${back ? 'earlier text is back' : 'new text is'} on the page and we are measuring what happens`;
     default:
+      if (p.wentDown) return 'Put the earlier title and description back: people clicked this page less after its last new title';
       return 'Give this page a title and description that more people click';
   }
 }
@@ -137,24 +145,24 @@ export const STATUS_CHIP: Record<SnippetStatus, { label: string; tone: 'neutral'
 };
 
 /** what opens the row, in the words of what is behind it */
-export function openLabel(p: Pick<ClickPage, 'kind' | 'change'>): string {
+export function openLabel(p: Pick<ClickPage, 'kind' | 'change'> & Partial<Pick<ClickPage, 'wentDown'>>): string {
   if (p.kind === 'ranking') return 'See why, and what moves it up';
   switch (p.change?.status) {
     case 'writing':
       return 'See the progress';
     case 'proposed':
-      return 'See the options';
+      return p.change.restoresId ? 'See the earlier text' : 'See the options';
     case 'approved':
       return 'See the text and the steps';
     case 'live':
     case 'testing':
       return 'See the text and when the result comes';
     default:
-      return 'See why, and get options';
+      return p.wentDown ? 'See why, and put it back' : 'See why, and get options';
   }
 }
 /** a row that waits for the person, or is working, starts open */
-export const startsOpen = (p: Pick<ClickPage, 'change'>): boolean => ['writing', 'proposed', 'approved', 'failed'].includes(p.change?.status ?? '');
+export const startsOpen = (p: Pick<ClickPage, 'change'>): boolean => ['writing', 'proposed', 'approved', 'failed'].includes(p.change?.status ?? '') || partsMissing(p.change).length > 0;
 
 export const CAUSE_TEXT: Record<ClickCause, string> = {
   two_pages: 'Two of your pages show for this search, so they share its clicks. Decide which one should be found before you change the title.',
@@ -204,6 +212,8 @@ export interface DraftCheck {
   warnings: string[];
   /** numbers and claims this screen cannot look up: the server reads the page and the business facts when the text is approved */
   onApprove: string[];
+  /** the errors by field, so the field itself says it */
+  fields: Partial<Record<keyof Snippet, string>>;
 }
 
 /**
@@ -225,18 +235,29 @@ export function checkDraft(draft: Snippet, change: Pick<SnippetChangeView, 'befo
   });
   const earlier = !!change.restoresId && change.options.some((o) => o.title === draft.title && o.description === draft.description && o.h1 === draft.h1);
   const issues = earlier ? all.filter((i) => i.level === 'warning' || i.code === 'empty' || i.code === 'markup') : all;
-  const out: DraftCheck = { errors: [], warnings: [], onApprove: [] };
+  const out: DraftCheck = { errors: [], warnings: [], onApprove: [], fields: {} };
+  const mark = (i: SnippetIssue) => (out.fields[issueField(draft, i)] ??= i.detail);
   // an empty field is the one thing to say about it
   const empty = issues.filter((i) => i.code === 'empty');
-  if (empty.length) return { ...out, errors: empty.map((i) => i.detail) };
+  if (empty.length) {
+    empty.forEach(mark);
+    return { ...out, errors: empty.map((i) => i.detail) };
+  }
   for (const i of issues) {
     if (!known && (i.code === 'number' || i.code === 'claim')) out.onApprove.push(`${/^".*?"/.exec(i.detail)?.[0] ?? 'This'} is new. When you approve, we look it up on the page and in your business facts, and refuse it if it is in neither.`);
     else if (i.code === 'long_title' || i.code === 'long_description') continue;   // cutNotes says where
-    else (i.level === 'error' ? out.errors : out.warnings).push(i.detail);
+    else {
+      (i.level === 'error' ? out.errors : out.warnings).push(i.detail);
+      if (i.level === 'error') mark(i);
+    }
   }
   if (!issues.some((i) => i.code === 'markup')) {
     const parsed = approveSnippetSchema.safeParse(draft);
-    if (!parsed.success) out.errors.push('The text is too long: at most 200 characters for the title and the heading, 400 for the description.');
+    if (!parsed.success) {
+      const long = 'The text is too long: at most 200 characters for the title and the heading, 400 for the description.';
+      out.errors.push(long);
+      for (const i of parsed.error.issues) out.fields[i.path[0] as keyof Snippet] ??= long;
+    }
   }
   return out;
 }
@@ -261,23 +282,35 @@ export function developerMail(url: string, before: Snippet, s: Snippet): string 
   return `mailto:?subject=${encodeURIComponent(`New title and description for ${url}`)}&body=${encodeURIComponent(body)}`;
 }
 
-/** What the last read of the live page found; `when` is already written out. */
-export function lastCheckText(c: NonNullable<SnippetChangeView['lastCheck']>, when: string): { tone: 'good' | 'warning' | 'info'; text: string } {
+/**
+ * What the last read of the live page found; `when` is already written out. `atApproval`: the look that is part of approving, when the page
+ * naturally still has its old text. `measuring`: the test runs, so nothing on the page should change any more.
+ */
+export function lastCheckText(c: NonNullable<SnippetChangeView['lastCheck']>, when: string, o: { atApproval?: boolean; measuring?: boolean } = {}): { tone: 'good' | 'warning' | 'info'; text: string } {
+  if (o.atApproval && c.found === 'old_text') return { tone: 'info', text: 'Your website still has the earlier text, as it should: nothing changes there until you put the new one on it.' };
   switch (c.found) {
     case 'new_text':
+      if (c.missing?.length && o.measuring)
+        return { tone: 'info', text: `We read the page on ${when} and found the new title, but not the approved ${partNames(c.missing)}. Google has read the page like this, so leave it as it is until the result is here.` };
       if (c.missing?.length)
-        return { tone: 'warning', text: `We read the page on ${when} and found the new title, but not the approved ${c.missing.map((m) => (m === 'h1' ? 'main heading' : 'description')).join(' and ')}. Add it too, then check again.` };
+        return { tone: 'warning', text: `We read the page on ${when} and found the new title, but not the approved ${partNames(c.missing)}. Add ${c.missing.length > 1 ? 'them' : 'it'} too, then check again.` };
       return { tone: 'good', text: `We read the page on ${when} and found the new text.` };
     case 'old_text':
       return { tone: 'warning', text: `We read the page on ${when} and it still had the earlier title. If you changed it, publish the page and empty your website's cache, then check again.` };
     case 'other_text':
       return { tone: 'warning', text: `We read the page on ${when} and found another title: "${c.title}". Copy the approved title exactly, then check again.` };
     default:
-      return { tone: 'info', text: `We could not read the page on ${when}, so we cannot say which text is on it. Try again in a few minutes.` };
+      return { tone: 'info', text: `We could not read the page on ${when}, so we cannot say which text is on it. Open the address in a private browser window: it must show the page without a login and must not lead to another address. We look again by ourselves tomorrow.` };
   }
 }
 
 // ---------- results ----------
+
+/** Results that ask for something first (people clicked less, and the test was clean), then the newest. */
+export const inOrder = (list: readonly SnippetChangeView[]): SnippetChangeView[] => {
+  const down = (c: SnippetChangeView) => Number(c.result?.verdict === 'down' && !c.restoresId);
+  return [...list].sort((a, b) => down(b) - down(a));
+};
 
 export const VERDICT: Record<TestVerdict, { label: string; tone: 'good' | 'serious' | 'neutral' }> = {
   up: { label: 'Up', tone: 'good' },
@@ -308,6 +341,8 @@ export function togetherText(t: Measured & { pages: number }): string {
   if (t.verdict === 'up' || t.verdict === 'down')
     return `Taken together, ${n} were clicked ${t.change == null ? '' : `${Math.abs(Math.round(t.change * 100))}% `}${t.verdict === 'up' ? 'more' : 'less'} often after their changes${t.range ? ` (range: ${between(t.range)})` : ''}. This does not prove that the new texts caused it.`;
   if (t.verdict === 'no_clear_change') return `Taken together, ${n} show no clear change${t.range ? ` (range: ${between(t.range)})` : ''}.`;
+  // enough clicks and still no answer: the pages did not go the same way, or the range is too wide
+  if (t.range) return `Taken together, ${n} do not tell us yet whether the changes helped: the real change could be anywhere ${between(t.range)}.`;
   return `Taken together, ${n} do not have enough clicks yet to say whether the changes helped.`;
 }
 
