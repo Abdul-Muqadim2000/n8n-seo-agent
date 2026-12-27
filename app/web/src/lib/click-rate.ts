@@ -52,10 +52,11 @@ const share = (x: number) => `${Math.round(x * 100)}%`;
 
 // ---------- why clicks moved ----------
 
-const HOW: Record<'shown' | 'place' | 'clicked', { up: string; down: string }> = {
+const HOW: Record<'shown' | 'place' | 'clicked' | 'unnamed', { up: string; down: string }> = {
   shown: { up: 'Google showed your pages more often', down: 'Google showed your pages less often' },
   place: { up: 'your pages were shown higher on the results page', down: 'your pages were shown lower on the results page' },
   clicked: { up: 'people clicked your pages more often at the same places', down: 'people clicked your pages less often at the same places' },
+  unnamed: { up: 'searches that Google does not name brought more', down: 'searches that Google does not name brought fewer' },
 };
 
 /** The one plain answer at the top: did clicks move, and mainly why. */
@@ -68,7 +69,8 @@ export function clicksAnswer(d: Pick<ClicksData, 'change'>): { title: string; de
   if (!cur) return { title: `No clicks from Google, after ${compactNumber(prev)} in the period before`, detail: 'With no clicks in the last period we cannot say which part of the change came from where.' };
   const rate = c.mixOnly ? ' The click rate fell only because showings grew faster than clicks: no clicks were lost.' : '';
   const main = c.main;
-  if (main !== 'shown' && main !== 'place' && main !== 'clicked')
+  if (main === 'unclear') return { title: `Clicks ${cur > prev ? 'rose' : 'fell'} from ${compactNumber(prev)} to ${compactNumber(cur)}`, detail: 'Google names too few of the searches behind them to say why.' };
+  if (main === 'steady' || main === 'no_clicks')
     return { title: `Clicks held steady: ${compactNumber(prev)}, then ${compactNumber(cur)}`, detail: `A difference this small can be chance.${rate}` };
   const up = cur > prev;
   return {
@@ -96,6 +98,7 @@ export function changeParts(d: Pick<ClicksData, 'change'>): { label: string; cli
     { label: 'How often your pages were shown', clicks: s(p.shown) },
     { label: 'How high they were shown', clicks: s(p.place) },
     { label: 'How often people clicked at the same places', clicks: s(p.clicked) },
+    ...(Math.round(p.unnamed) ? [{ label: 'Searches that Google does not name', clicks: s(p.unnamed) }] : []),
   ];
 }
 
@@ -156,7 +159,7 @@ export const startsOpen = (p: Pick<ClickPage, 'change'>): boolean => ['writing',
 export const CAUSE_TEXT: Record<ClickCause, string> = {
   two_pages: 'Two of your pages show for this search, so they share its clicks. Decide which one should be found before you change the title.',
   other_brand: 'Many of the people searching this want another company, so a new title can win only some of them.',
-  crowded: 'The results page is crowded: other boxes above the normal results take part of the clicks.',
+  crowded: 'The results page is crowded: other boxes on it can take part of the clicks.',
   google_other_title: 'Google shows another title than the one on your page. That often happens when the title and the page do not say the same thing.',
   intent: 'The page may not give what people want from this search. If so, the page needs work, not only its title.',
   weak_text: 'The title or the description is missing, vague, or the same as on another page.',
@@ -283,7 +286,7 @@ export const VERDICT: Record<TestVerdict, { label: string; tone: 'good' | 'serio
   not_enough_data: { label: 'Not enough data', tone: 'neutral' },
   not_tested: { label: 'Not tested', tone: 'neutral' },
 };
-type Measured = { verdict: TestVerdict; change: number | null; range: [number, number] | null };
+type Measured = { verdict: TestVerdict; change: number | null; range: [number, number] | null; lacking?: 'clicks' | 'pages' };
 const between = (r: [number, number]) => `between ${signedPct(r[0])} and ${signedPct(r[1])}`;
 
 export const NOT_PROOF = 'This is what happened after the change. It does not prove that the new text caused it.';
@@ -291,7 +294,8 @@ export const NOT_PROOF = 'This is what happened after the change. It does not pr
 /** What happened after one change, with its range. */
 export function resultText(r: Measured): string {
   const { verdict, change, range } = r;
-  if (verdict === 'not_tested') return 'Google never showed the new title while we watched, so there is nothing to compare.';
+  if (verdict === 'not_tested') return 'When we last read the results page, Google did not show the new title, so there is nothing to compare.';
+  if (verdict === 'not_enough_data' && r.lacking === 'pages') return 'Too few of your other pages stayed unchanged in these weeks, so there is nothing to compare this page with.';
   if (verdict === 'not_enough_data') return `There were too few clicks to say.${range ? ` The real change could be anywhere ${between(range)}.` : ''}`;
   if (verdict === 'no_clear_change') return `Any change is small${range ? `: somewhere ${between(range)}` : ''}.`;
   const size = change == null ? '' : `${Math.abs(Math.round(change * 100))}% `;
@@ -310,7 +314,7 @@ export function togetherText(t: Measured & { pages: number }): string {
 /** Showings no title can win: counted and explained, never called lost clicks. */
 export function notWinnableRows(n: ClicksData['notWinnable']): { label: string; count: string; why: string }[] {
   return [
-    { label: 'Requests typed to an AI assistant', count: compactNumber(n.prompts), why: 'Long questions that read like a request to an AI assistant, with no clicks at all. Usually no person is looking at a results page, so there is no title to click.' },
+    { label: 'Requests that read like a brief to an AI assistant', count: compactNumber(n.prompts), why: 'Long searches that ask for a recommendation the way people ask an AI assistant. Some may still be people, so we count them here and do not judge a page by them.' },
     { label: 'Searches for another company', count: compactNumber(n.otherBrand), why: 'People typed the name of another company or website. They want that one.' },
     {
       label: "Inside Google's AI answers",

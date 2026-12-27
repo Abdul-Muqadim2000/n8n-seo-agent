@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { checkSnippet, classifyRows, clicksNeeded, explainChange, isPromptLike, judgePages, judgeTest, judgeTogether, lowerTail, nextClicks, priorRate, queryClassifier, siteLevel, snippetOk, testSide, type ClickRow, type SnippetContext } from './click-rate';
+import { checkSnippet, classifyRows, clicksNeeded, explainChange, judgePages, judgeTest, judgeTogether, lowerTail, nextClicks, priorRate, queryClassifier, siteLevel, snippetOk, testSide, type ClickRow, type SnippetContext } from './click-rate';
 import { GQ } from './gsc-queries';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -27,19 +27,28 @@ describe('the engine copy', () => {
 describe('K1 searches a title cannot win', () => {
   const of = queryClassifier(ctx);
   it('sorts brand, other websites, tools, prompts and real searches', () => {
-    expect(of('northwind trading dubai', 0)).toBe('brand');
-    expect(of('contoso com', 0)).toBe('other_brand');
-    expect(of('site:northwind.ae erp', 0)).toBe('tool');
-    expect(of('which erp partner in dubai can help a real estate developer control budgets', 0)).toBe('prompt');
-    expect(of('erp partner dubai', 0)).toBe('use');
+    expect(of('northwind trading dubai')).toBe('brand');
+    expect(of('contoso com')).toBe('other_brand');
+    expect(of('site:northwind.ae erp')).toBe('tool');
+    expect(of('which erp partner in dubai can help a real estate developer control budgets')).toBe('prompt');
+    expect(of('erp partner dubai')).toBe('use');
   });
-  it('a clicked search was a person, and a short question is a search', () => {
-    expect(isPromptLike('which erp partner in dubai can help a real estate developer control budgets', 1)).toBe(false);
-    expect(isPromptLike('how much does erp cost', 0)).toBe(false);
+  it('an ordinary search is a search, in any language and however long the question', () => {
+    const buyers = ['furniture online', 'accounting app', 'payroll uk', 'erp ai', 'construction site', 'tax info', 'movers me', 'crm online',
+      'how much does it cost to set up a company in dubai', 'how to get a trade license in dubai for foreigners', 'what is the penalty for late vat registration in uae',
+      'can i open a bank account in dubai without residency', 'how can i get a business license in dubai as a foreigner', 'best accounting software for small business in the us market',
+      'how much does an erp system cost for a small retail business in dubai', 'quel est le meilleur système erp pour une petite entreprise à dubai',
+      'küçük işletmeler için en iyi muhasebe programı hangisi ve fiyatı ne kadar', 'दुबई में ट्रेड लाइसेंस की कीमत क्या है और कैसे मिलेगा', 'كم تكلفة تأسيس شركة في دبي للأجانب وما هي الشروط'];
+    expect(buyers.filter((q) => of(q) !== 'use')).toEqual([]);
   });
-  it('counts clicks over every page and device before calling a search a prompt', () => {
-    const q = 'how much does an erp system cost for a small retail business in dubai';
-    expect(classifyRows([row('/a', q, 3, 50, 0), row('/b', q, 5, 20, 1, 'MOBILE')], ctx).map((r) => r.use)).toEqual(['use', 'use']);
+  it('a brief to an AI assistant and a written address of another website are not', () => {
+    for (const q of ['recommend an erp partner in dubai for a construction company with 200 staff', 'i need a company in dubai that can migrate our old accounting system'])
+      expect(of(q), q).toBe('prompt');
+    for (const q of ['contoso.co.uk', 'www.contoso.app pricing', 'contoso ae']) expect(of(q), q).toBe('other_brand');
+  });
+  it('clicks do not decide what a search is', () => {
+    const q = 'which erp partner in dubai can help a real estate developer control budgets';
+    expect(classifyRows([row('/a', q, 3, 50, 0), row('/b', q, 5, 20, 1, 'MOBILE')], ctx).map((r) => r.use)).toEqual(['prompt', 'prompt']);
   });
 });
 
@@ -90,6 +99,16 @@ describe('K3 / K4 pages', () => {
     expect(at(0)).toBe('low');
     expect(at(6000)).toBe('ai_answers');
   });
+  it('AI answers on other pages do not make an ordinary page look bad', () => {
+    const rows = Array.from({ length: 7 }, (_, i) => row(`/s${i}`, `service ${i} dubai`, 4, 3500, 40));
+    for (const share of [0, 0.45, 0.6, 0.9]) {
+      const j = judgePages(classifyRows(rows, ctx), Array.from({ length: 6 }, (_, i) => ({ page: `/s${i}`, clicks: 0, impressions: 3500 * share })));
+      expect(j.pages.find((p) => p.page === '/s6')!.state, String(share)).not.toBe('low');
+    }
+  });
+  it('without enough of the website itself nothing is "usual", so no page is low', () => {
+    expect(judgePages(classifyRows([row('/only', 'racking dubai', 1, 1500, 25)], ctx), []).pages[0]!.state).toBe('too_little');
+  });
   it('random noise alone: false alarms stay rare over 1,500 simulated websites', () => {
     // mulberry32: a plain linear generator is correlated from draw to draw and made up alarms of its own
     let s = 42;
@@ -129,13 +148,29 @@ describe('K6 why clicks moved', () => {
     const cur = [row('/a', 'a', 4, 1300, 40), row('/b', 'b', 24, 17600, 4)];
     const c = explainChange(prev, cur);
     expect(c.mixOnly).toBe(true);
-    expect(c.parts!.shown + c.parts!.place + c.parts!.clicked).toBeCloseTo(11, 0);
+    expect(c.parts!.shown + c.parts!.place + c.parts!.clicked + c.parts!.unnamed).toBeCloseTo(11, 0);
     expect(c.main).not.toBe('clicked');
   });
   it('same showings, same places, half the clicks: people click less', () => {
     const c = explainChange([row('/a', 'a', 3, 4000, 300)], [row('/a', 'a', 3, 4000, 150)]);
     expect(c.main).toBe('clicked');
-    expect(c.parts).toEqual({ shown: 0, place: 0, clicked: -150 });
+    expect(c.parts).toEqual({ shown: 0, place: 0, clicked: -150, unnamed: 0 });
+  });
+  it('thousands of new showings far down do not hide that people click half as often, and win no clicks', () => {
+    const far = row('/a', 'far', 60, 40000, 0);
+    expect(explainChange([row('/a', 'a', 3, 10000, 200)], [row('/a', 'a', 3, 10000, 100), far]).main).toBe('clicked');
+    expect(explainChange([row('/a', 'a', 3, 10000, 100)], [row('/a', 'a', 3, 10000, 200), far]).main).toBe('clicked');
+    expect(explainChange([row('/a', 'a', 3, 10000, 200)], [row('/a', 'a', 8, 10000, 60)]).main).toBe('place');
+    expect(explainChange([row('/a', 'a', 3, 10000, 200)], [row('/a', 'a', 3, 20000, 400)])).toMatchObject({ main: 'shown' });
+  });
+  it('searches Google does not name are their own part, never "people clicked more"', () => {
+    const c = explainChange([row('/a', 'a', 4, 20000, 200), row('/a', '', 45, 100, 0)], [row('/a', 'a', 4, 30000, 300), row('/a', '', 27, 40000, 0)]);
+    expect(c.main).toBe('shown');
+    expect(Math.abs(c.parts!.clicked)).toBeLessThan(5);
+    expect(explainChange([row('/a', 'a', 4, 20000, 200), row('/a', '', 5, 9000, 100)], [row('/a', 'a', 4, 20000, 200), row('/a', '', 5, 9000, 10)]).main).toBe('unnamed');
+  });
+  it('showings doubled and clicks did not: "no clicks were lost" is not said', () => {
+    expect(explainChange([row('/a', 'a', 3, 10000, 150)], [row('/a', 'a', 3, 20000, 155)]).mixOnly).toBe(false);
   });
   it('no clicks in a period: no split is invented', () => {
     expect(explainChange([row('/a', 'a', 3, 400, 0)], [row('/a', 'a', 3, 400, 5)])).toMatchObject({ parts: null, main: 'no_clicks' });
@@ -143,6 +178,12 @@ describe('K6 why clicks moved', () => {
 });
 
 describe('K7 next clicks', () => {
+  it('60,000 searches on one page take a moment, not half a minute', () => {
+    const rows = classifyRows(Array.from({ length: 60_000 }, (_, i) => row('/big', `racking size ${i}`, 12 + (i % 9), 5, 0)), ctx);
+    const t = Date.now();
+    nextClicks(rows, { pages: [], site: { level: 1 }, dispersion: 1.3 } as never);
+    expect(Date.now() - t).toBeLessThan(2000);
+  });
   it('points a page-two page to ranking work and counts prompts apart', () => {
     const rows = classifyRows([...steady(1), row('/two', 'crm dubai', 13, 2600, 0), row('/two', 'which crm partner in dubai can help our real estate company', 4, 300, 0)], ctx);
     const nx = nextClicks(rows, judgePages(rows, []));
@@ -167,6 +208,7 @@ describe('K8 a safe title', () => {
   it('accepts a number from the page or the facts, refuses any other', () => {
     expect(codes({ description: 'Projects from 200 pallets, since 2012.' })).toEqual([]);
     expect(codes({ description: 'Over 500 projects.' })).toEqual(['number']);
+    expect(checkSnippet({ title: 'Warehouse Racking Dubai', description: 'Over 500 projects.', h1: '' }, page).find((i) => i.code === 'number')!.detail).toContain('"500 projects"');
     expect(codes({ title: 'Warehouse Racking Dubai 2027' })).toEqual(['number']);
   });
   it('refuses unsupported claims, bait, copies, lost searches, a repeated brand and markup', () => {
@@ -177,10 +219,25 @@ describe('K8 a safe title', () => {
     expect(codes({ title: 'Northwind Warehouse Racking | Northwind' })).toContain('brand_twice');
     expect(codes({ title: 'Warehouse Racking <b>Dubai</b>' })).toContain('markup');
   });
+  it('the same word about something else, or denied, is no proof', () => {
+    const setup: SnippetContext = { ...page, current: { title: 'Company Setup', description: 'Setup.', h1: 'Company setup' }, clickedSearches: [], mainSearch: 'company setup dubai', facts: '', otherTitles: [],
+      pageText: 'Company setup in Dubai. Choose a free zone. Bring a certified copy of your passport. Approval is not guaranteed. We are not the cheapest. We work with leading banks. Salik top-up. 100% ownership. You need 3 documents. Feel free to call.' };
+    for (const title of ['Free Company Setup in Dubai', 'Certified Company Setup Experts', 'Guaranteed Company Setup', 'Cheapest Company Setup', 'Leading Company Setup Firm', 'Top Company Setup', '#1 Company Setup', 'Company Setup: 100% Success', 'Company Setup, 100% Refund', 'Same Day Company Setup', 'Company Setup Trusted by Banks'])
+      expect(codes({ title, description: 'We set up companies.', h1: '' }, setup), title).toContain('claim');
+    expect(codes({ title: 'Company Setup in 3 Days', description: 'We set up companies.', h1: '' }, setup)).toContain('number');
+    for (const title of ['Free Zone Company Setup in Dubai', 'Freezone Company Setup', 'Company Setup with 100% Ownership', 'Company Setup: 3 Documents You Need']) expect(codes({ title, description: 'We set up companies.', h1: '' }, setup), title).toEqual([]);
+  });
+  it('a supported claim, singular and plural, number words and the company name pass', () => {
+    const c: SnippetContext = { ...page, pageText: 'The leading racking installer in Dubai. Installed in six to eight weeks, in three steps. Racking services for companies.', current: { title: 'Racking Services for Companies', description: 'x', h1: 'Racking' }, brandNames: ['Pier 7', 'Best Buy Movers'], mainSearch: 'racking services', clickedSearches: [], otherTitles: [] };
+    const ok = { description: 'Racking installed.', h1: '' };
+    for (const title of ['Leading Racking Installer: Service for a Company', 'Racking Service in 6 to 8 Weeks', 'Racking Service in 3 Steps', 'Racking Services | Pier 7', 'Racking Services | Best Buy Movers']) expect(codes({ ...ok, title }, c), title).toEqual([]);
+    expect(checkSnippet({ ...ok, title: 'Racking for Teams' }, c).find((i) => i.code === 'search_lost')!.detail).toContain('"services"');
+  });
   it('keeps the page language', () => {
     const ar: SnippetContext = { ...page, pageText: 'أرفف المستودعات في دبي', current: { title: 'أرفف المستودعات', description: 'أرفف', h1: 'أرفف المستودعات' }, clickedSearches: ['أرفف المستودعات'], mainSearch: 'أرفف المستودعات', otherTitles: [] };
     expect(codes({ title: 'أرفف المستودعات في دبي', description: 'تركيب أرفف المستودعات', h1: 'أرفف المستودعات' }, ar)).toEqual([]);
     expect(codes({ title: 'Warehouse Racking Dubai', description: 'Racking', h1: '' }, ar)).toContain('language');
+    expect(codes({ title: 'أرفف المستودعات Microsoft Dynamics Business Central Warehouse', description: 'أرفف', h1: '' }, ar)).toEqual([]);
   });
   it('length is a warning, never a refusal', () => {
     const long = checkSnippet({ title: `Warehouse Racking Dubai ${'and pallet storage '.repeat(5)}`, description: 'Racking installed.', h1: '' }, page);

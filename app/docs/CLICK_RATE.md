@@ -19,26 +19,31 @@ Branch `feature/ctr-loop`. Off for every website until a platform admin switches
 ## 3. Contracts
 ### K. Pure kit `app/shared/src/click-rate.ts` (no I/O, no Date.now(): `now` is passed in). All thresholds in one exported `CLICK_RATE` object.
 - K1 `classifyQuery(q, ctx)` -> `use | brand | other_brand | tool | prompt`. Brand / other-site / tool rules = the engine's GQ kit
-  (`n8n/seo-agent/v5/code/_gsc_queries.js`), copied by a generator with a parity test, never re-written. `prompt` = reads like a request to an AI
-  assistant; only searches with ZERO clicks can be called prompt (a clicked search was a person).
+  (`n8n/seo-agent/v5/code/_gsc_queries.js`), copied by a generator with a parity test, never re-written; a website's name counts only when it is written as an address or ends in a plain
+  web ending ("furniture online" is a search). `prompt` = at least 10 words that ask for a recommendation or speak for a company. Read from its words only, never from its
+  clicks: a rule that keeps the clicked ones and drops the rest would make every website look better than it is. An ordinary long question is a search.
 - K2 `priorRate(position, device)`: section 4 table, interpolated in log space between positions, never a rounded slot. Brand has its own handling: excluded.
 - K3 Site level = indirect standardisation. For a set of rows: O = clicks, E = sum(impressions x priorRate). `siteLevel = (O + a) / (E + a)` with
   `a = CLICK_RATE.priorClicks` EXPECTED CLICKS (not impressions: 500 impressions mean 25 expected clicks at #1 and fewer than 2 at #10). The page under test is left out.
 - K4 `judgePage(rows, level)`: expected = level x E over the page's `use` rows at position <= 10.5. States: `low`, `ok`, `too_little` (expected < 10), `ranking`
-  (the page's impressions are mostly below position 10), `ai_answers` (over half of the judged impressions are inside Google's AI answers, so the title cannot be judged). `low` needs: expected >= 10 AND one-sided test with over-dispersion significant after
+  (the page's impressions are mostly below position 10), `ai_answers` (over half of the judged impressions are inside Google's AI answers, so the title cannot be judged; such a page also teaches the site level nothing, and
+  no expectation is discounted for AI answers: the default rates already hold them). `low` needs: at least 20 expected clicks on the website's OTHER pages (else "usual" is a published average, not this website) AND expected >= 10 AND one-sided test with over-dispersion significant after
   Benjamini-Hochberg across the site's tested pages AND observed <= 0.7 x expected. Zero clicks alone is never proof.
 - K5 `clicksToWin = expected - shrunk observed`, floored at 0, per 28 days, always labelled `modelled`.
 - K6 `explainChange(prev, cur)`: clicks = I x R x T exactly, with I impressions, R = E / I (how high we are shown), T = O / E (how often we are clicked).
-  Log-mean (LMDI) split, parts add up to the change. Zero clicks in a period: say so, do not split. Report the share of clicks Google hides.
+  Log-mean (LMDI) split over the searches Google names, parts add up to the change; the searches it does not name are a part of their own. I and R are first weighed
+  together against T (deep showings make both huge and opposite), then the larger of the two is named. Zero clicks in a period: say so, do not split.
+  Report the share of clicks Google hides.
 - K7 `nextClicks(pages)`: levers `snippet` (K5), `ranking` (impressions at 8-30: modelled clicks at position 5 minus now), `ai_prompts` (count only, never as lost
   clicks), `other_brand` (count only). Sorted by modelled clicks.
-- K8 `checkSnippet(option, ctx)`: errors: a number, price, year, award or superlative not in the page text or confirmed facts; duplicate title on the site; the
+- K8 `checkSnippet(option, ctx)`: errors: a number (with what it counts: 3 documents do not prove 3 days), price, year, award or superlative that the page text or the
+  confirmed facts do not say about the same thing ("free zone", "certified copy", "not guaranteed", "leading banks" prove nothing); the company's own name claims nothing; duplicate title on the site; the
   main search's words lost; brand twice; bait words; empty; other language / script than the page. Warnings: likely cut off on phone / desktop. Never fails on length.
 - K9 `judgeTest({before, after, controlBefore, controlAfter})`: ratio of T after / before, divided by the same ratio of the unchanged pages; over-dispersed
   standard error; verdicts `up | down | no_clear_change | not_enough_data`, plus `clean: false` with reasons. "No real change" is said only when the range is
   narrow enough to exclude +-20%; otherwise `not_enough_data`. Never says the title CAUSED it.
-  The earlier clicks are pulled towards the website's usual rate first (a page picked for being low rises by itself). `not_tested`: Google never showed the new title.
-  `judgeTogether`: all clean changes of a website as one question, for websites too small to judge one page.
+  The earlier clicks are pulled towards the website's usual rate first (a page picked for being low rises by itself), with the weight of 6 expected clicks. `not_tested`: Google never showed the new title.
+  `judgeTogether`: all clean changes of a website as one question, for websites too small to judge one page; each page once, never a return to the earlier text.
 
 ### S. Server
 - S1 Migration 0034, additive: `sites.click_rate_mode` (`off` default | `shadow` | `on`), `click_readings` (site, period_end unique, summary jsonb),
@@ -49,18 +54,23 @@ Branch `feature/ctr-loop`. Off for every website until a platform admin switches
 - S2 `services/google.ts` gains `searchAnalytics(property, body)` (POST, retry on 429 / 5xx, paging, cap). The property is ALWAYS resolved from the website's own
   verified domain (the account sees every customer).
 - S3 Weekly reading per website: job switch `CLICK_RATE_JOBS`, advisory lock, final data only, both 28-day periods, dimensions query + page + device + country, plus page
-  totals, plus `scope: "generativeAi"` by page (AI answers, both periods; a refusal = null, never 0). Never a day before 2026-04-28. A failed or late read keeps the last good reading, shows its date, opens nothing. Never on page load. Excluded: redirects, noindex, 4xx / 5xx,
+  totals, plus `scope: "generativeAi"` by page (AI answers, both periods; a refusal = null, never 0). Never a day before 2026-04-28. A failed or late read keeps the last good reading, shows its date, opens nothing. Never on page load. A website Google knows for less than
+  both periods has no comparison. When what holds a page cannot be read, nothing is stored and it is tried again. 403 / 429 / 5xx on a page = not read, never "solved". Excluded: redirects, noindex, 4xx / 5xx,
   login pages (from `seo_index_pages` / `seo_pages`), pages rank protection holds, pages settling (`SP.settle`).
 - S4 Causes in order, evidence stored: two of our pages for the search; other brand; crowded results page (stored reading only, with its date); Google shows another
   title; missing / duplicate / vague title or description; no clear cause. Unread = "not read", never "no".
 - S5 Options: a priced run (the final-version pattern: quote under the company lock, charge capped at the quote, failure free), engine webhook
-  `POST /webhook/seo-snippet`. The server runs K8 on every option again; fewer than one passing option = failed, not charged.
+  `POST /webhook/seo-snippet`. The server runs K8 on every option again; fewer than one passing option = failed, not charged, at most three such
+  (paid by us) runs a page and day, and they count in the platform's daily ceiling. Options and approval answer 503 while we cannot tell whether the page is held; restoring is never held.
 - S6 Approve: owner / admin only; edited text passes K8 again; the page is read first and a page that changed since the proposal is refused with the difference.
   Live detection: "check now" and daily; restore = a new change carrying the earlier text.
 - S7 Test starts when Google crawled the page after `live_at` (`seo_index_pages.last_crawl`), else 7 days after live and `crawl_unknown`. 28 final days against the 28 before; extended
   once to 56 (decided in advance, never because the result looks close). Controls = the website's other pages with no change in either window. When a stored results
-  page read after `crawled_at` still shows another title for our page, `shown: false`; never read = null, not false. Not clean: content-log change on the page, address change, noindex, Google update in the window.
-- S8 Off = no request, no row, no card; every existing response byte-identical. Shadow = readings only, visible to platform admins.
+  page read after `crawled_at` at least 14 days later still shows another title for our page, `shown: false`; never read, or read sooner = null, not false. Not clean: content-log change on the page, another title change or any other Page Watch change
+  on it, address change, noindex. A Google update in the window is a NOTE, not a reason: the compared pages went through it too, and in 2026 there was no 57-day window without one,
+  so the document's rule would have left no clean test at all.
+- S8 Off = nothing is read, stored or shown, and every existing response is byte-identical; the Search page asks for the mode once (`{ mode: 'off' }`). Shadow = readings only, visible to
+  platform admins, and not in the company's audit log.
 - S9 Recommendations (mode on): one card per page `click:<urlKey>`; `search:ctr:*` and `engine:site_tracker:ctr:*` are left out for that website. Needs you: `click_approve`,
   `click_publish`. Page Watch's "title changed" alert for our approved text is shown as expected.
 

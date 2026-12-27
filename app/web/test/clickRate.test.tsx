@@ -52,6 +52,7 @@ const page = (over: Partial<ClickPage> = {}): ClickPage => ({
   position: 3.2,
   impressions: 2400,
   clicks: 9,
+  allClicks: 215,
   usualClicks: 31,
   clicksToWin: 17.4,
   cause: 'weak_text',
@@ -97,7 +98,7 @@ const data = (over: Partial<ClicksData> = {}): ClicksData => ({
   previous: { start: '2026-10-29', end: '2026-11-25' },
   fetchedAt: '2026-12-26T06:00:00Z',
   stale: false,
-  change: { clicks: { prev: 31, cur: 64 }, impressions: { prev: 5000, cur: 15000 }, parts: { shown: 36.2, place: -4.1, clicked: 0.9 }, main: 'shown', mixOnly: true },
+  change: { clicks: { prev: 31, cur: 64 }, impressions: { prev: 5000, cur: 15000 }, parts: { shown: 36.2, place: -4.1, clicked: 0.9, unnamed: 0 }, main: 'shown', mixOnly: true },
   hiddenShare: 0.43,
   deepShare: 0.62,
   notWinnable: { prompts: 320, otherBrand: 85, aiAnswers: null },
@@ -190,6 +191,8 @@ describe('why clicks moved', () => {
   });
   it('small moves, no clicks and no earlier period claim no reason', () => {
     expect(clicksAnswer(c({ clicks: { prev: 31, cur: 34 }, main: 'steady', mixOnly: false }))).toEqual({ title: 'Clicks held steady: 31, then 34', detail: 'A difference this small can be chance.' });
+    expect(clicksAnswer(c({ clicks: { prev: 300, cur: 200 }, main: 'unnamed', mixOnly: false })).title).toContain('searches that Google does not name brought fewer');
+    expect(clicksAnswer(c({ clicks: { prev: 300, cur: 200 }, main: 'unclear', mixOnly: false, parts: null }))).toEqual({ title: 'Clicks fell from 300 to 200', detail: 'Google names too few of the searches behind them to say why.' });
     expect(clicksAnswer(c({ clicks: { prev: 0, cur: 0 }, main: 'no_clicks', parts: null })).title).toBe('Google sent no clicks in either period');
     expect(clicksAnswer(c({ clicks: { prev: 0, cur: 5 }, main: 'no_clicks', parts: null })).title).toBe('Your first clicks from Google: 5');
     expect(clicksAnswer(c({ clicks: { prev: 5, cur: 0 }, main: 'no_clicks', parts: null })).title).toContain('No clicks from Google');
@@ -214,7 +217,7 @@ describe('why clicks moved', () => {
 describe('the list', () => {
   it('a row: what to do, clicks now, the estimate marked as one, position, main search, evidence, searches and cause', () => {
     const t = tab({});
-    for (const s of ['Give this page a title and description that more people click', 'CRM services', '/services/crm', 'Clicks now 9', 'Could win about 17 more (estimate)', 'Average position 3.2', 'Main search crm setup', 'The page has no description (read on 20 Dec 2026).', CAUSE_TEXT.weak_text, 'crm consultants', 'usually earns about 31 clicks in 28 days (estimate); this page got 9'])
+    for (const s of ['Give this page a title and description that more people click', 'CRM services', '/services/crm', 'Clicks now 9', 'Could win about 17 more (estimate)', 'Average position 3.2', 'Main search crm setup', 'The page has no description (read on 20 Dec 2026).', CAUSE_TEXT.weak_text, 'crm consultants', 'usually earns about 31 clicks in 28 days (estimate); for the same searches this page got 9. Counting every search, also those for your own name, it got 215.'])
       expect(t).toContain(s);
   });
   it('5 rows, then "Show all"', () => {
@@ -361,14 +364,14 @@ describe('the live checks of an edited text', () => {
   it('a number it cannot look up is left to the server, not called wrong', () => {
     const r = check({ description: 'Ready in 30 days.' });
     expect(r.errors).toEqual([]);
-    expect(r.onApprove[0]).toContain('"30" is new. When you approve, we look it up');
+    expect(r.onApprove[0]).toContain('"30 days" is new. When you approve, we look it up');
     // 14 is in an option the server already checked
     expect(check({ description: 'Ready in 14 days.' }).onApprove).toEqual([]);
   });
   it('with what the server checks against, the answer is final: known numbers pass, others and taken titles stop', () => {
     const c = { ...change(), check: { pageText: 'CRM setup in 30 days for small teams', facts: '', brandNames: ['Acme'], otherTitles: ['CRM prices'], mainSearch: 'crm setup', clickedSearches: ['crm setup'] } };
     expect(checkDraft({ ...chosen, description: 'Ready in 30 days.' }, c, page())).toMatchObject({ errors: [], onApprove: [] });
-    expect(checkDraft({ ...chosen, description: 'Ready in 45 days.' }, c, page()).errors.join()).toContain('"45" is not on the page');
+    expect(checkDraft({ ...chosen, description: 'Ready in 45 days.' }, c, page()).errors.join()).toContain('"45 days" is not on the page');
     expect(checkDraft({ title: 'CRM prices', description: 'What it costs.', h1: '' }, { ...c, before: { title: 'Prices', description: '', h1: '' } }, page()).errors.join()).toContain('already has this title');
   });
   it('the earlier text goes back word for word whatever it says; edited, it is checked', () => {
@@ -445,9 +448,11 @@ describe('finished changes', () => {
     expect(t({ verdict: 'no_clear_change', change: 0.02, range: [-0.12, 0.15] })).toContain('No clear change');
     expect(t({ verdict: 'not_enough_data', change: 0.1, range: [-0.3, 0.6] })).toContain('The real change could be anywhere between -30% and +60%.');
     const not = t({ verdict: 'not_tested', change: null, range: null });
-    expect(not).toContain('Google never showed the new title while we watched');
+    expect(not).toContain('When we last read the results page, Google did not show the new title');
     expect(not).not.toContain('in the 28 days before');
     expect(resultText({ verdict: 'not_enough_data', change: null, range: null })).toBe('There were too few clicks to say.');
+    expect(resultText({ verdict: 'not_enough_data', change: null, range: null, lacking: 'pages' })).toMatch(/Too few of your other pages stayed unchanged/);
+    expect(t({ notes: ['On 1 Dec 2026 Google showed "Pricing".'] })).toContain('On 1 Dec 2026 Google showed "Pricing".');
   });
   it('not a clean test, with the reasons', () => {
     const t = tab({ finished: [done(result({ clean: false, reasons: ['The page was rewritten on 9 Dec 2026.'] }))] });
@@ -472,7 +477,7 @@ describe('finished changes', () => {
 describe('what no title can win', () => {
   it('counts and explains, without calling it a loss', () => {
     const t = tab({});
-    for (const s of ['Times shown that no title can win', 'Requests typed to an AI assistant 320', 'Searches for another company 85', 'Not reported', 'They are not clicks you lost.']) expect(t).toContain(s);
+    for (const s of ['Times shown that no title can win', 'Requests that read like a brief to an AI assistant 320', 'Searches for another company 85', 'Not reported', 'They are not clicks you lost.']) expect(t).toContain(s);
     expect(notWinnableRows({ prompts: 1, otherBrand: 1, aiAnswers: 0 })[2]!.count).toBe('0');
     expect(tab({ notWinnable: { prompts: 0, otherBrand: 0, aiAnswers: null } })).not.toContain('no title can win');
   });

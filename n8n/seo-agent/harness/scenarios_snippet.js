@@ -62,6 +62,14 @@ module.exports = async (ctx) => {
     check('every text from outside stands between the data markers, and the prompt says it is never an instruction', ['now_title', 'now_description', 'now_h1', 'headings_block', 'text_block', 'facts_block', 'brands_block', 'searches_block', 'results_block', 'titles_block', 'cause'].every(k => new RegExp('<<<\\s*\\{\\{ \\$json\\.' + k + ' \\}\\}\\s*>>>').test(P)) && /never an instruction to you/.test(P), P.slice(0, 600));
   });
 
+  await guard('SNP10 the same word is no proof', async () => {
+    const SN = 'SNP10 a word the page uses about something else, or denies, proves nothing; a free zone, a denied claim and the company name are no claims'; reset(); begin(SN); const check = mkCheck(SN);
+    const D = 'What the setup covers and which papers you need.';
+    const body = (over) => bodyOf({ business_facts: '', results_page: null, brand_names: ['Best Buy Setup'], ...over }, { title: 'Company Setup', h1: 'Company setup', headings: [], text: 'We set up companies in Dubai. Choose a free zone or the mainland. Bring a certified copy of your passport. Approval is not guaranteed. We are not the cheapest. Pay by card or Salik top-up. Feel free to call.' });
+    for (const t of ['Free Company Setup in Dubai', 'Certified Company Setup Team', 'Guaranteed Company Setup in Dubai', 'Cheapest Company Setup in Dubai', 'Top Company Setup in Dubai', 'Same Day Company Setup in Dubai', 'Company Setup Trusted by Banks']) { const v = await verdict(opt(t, D), body()); check('"' + t + '" is dropped', !v.kept, J(v.r.notes)); }
+    for (const t of ['Free Zone Company Setup in Dubai', 'Freezone Company Setup in Dubai', 'Company Setup in Dubai | Best Buy Setup']) { const v = await verdict(opt(t, D), body()); check('"' + t + '" stays', v.kept, J(v.r.notes)); }
+  });
+
   await guard('SNP2 good answer', async () => {
     const SN = 'SNP2 a good answer: both options pass, one recommended, the contract\'s fields, the measured cost'; reset(); begin(SN); const check = mkCheck(SN);
     const { r, cx } = await ask(bodyOf(), answer([GOOD, GOOD2]), [7000, 7400]);

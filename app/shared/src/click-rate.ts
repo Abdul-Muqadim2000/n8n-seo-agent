@@ -28,6 +28,8 @@ export const CLICK_RATE = {
   topPosition: 10.5,
   /** a page needs this many expected clicks before anything is said about its title: with 5, even no click at all proves nothing */
   minExpected: 10,
+  /** and the website's other pages this many, or "usual" would be a published average and not this website */
+  minOthers: 20,
   /** and must earn at most this share of them */
   lowShare: 0.7,
   /** false alarms allowed among the pages flagged in one reading (Benjamini-Hochberg); 0.1 raised one on 1 in 10 websites with no problem, each week */
@@ -38,9 +40,10 @@ export const CLICK_RATE = {
   aiHeavy: 0.5,
   /** the "ranking" lever: from, to, and the place it is valued at */
   ranking: { from: 7.5, to: 30, goal: 5, minImpressions: 50 },
-  prompt: { minWords: 9, longWords: 14 },
-  /** ownWeight: a page's earlier clicks count against this many clicks of the website's usual rate (it was picked for being low) */
-  test: { days: 28, longDays: 56, minClicks: 10, minControlClicks: 20, minControlPages: 3, noChangeWithin: 0.2, ownWeight: 15 },
+  prompt: { minWords: 10, longWords: 16 },
+  /** ownWeight: a page's earlier clicks count against this many clicks of the website's usual rate (it was picked for being low). More hides real gains
+   *  and turns pages that are truly lower into losses; less calls their natural return a win (simulated: CLICK_RATE.md section 4) */
+  test: { days: 28, longDays: 56, minClicks: 10, minControlClicks: 20, minControlPages: 3, noChangeWithin: 0.2, ownWeight: 6 },
   title: { desktopPx: 580, mobilePx: 600, descriptionChars: 158 },
 } as const;
 
@@ -60,45 +63,51 @@ export interface QueryContext {
 }
 
 const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? ([] as string[]);
 const sumBy = <T>(xs: readonly T[], f: (x: T) => number) => xs.reduce((a, x) => a + f(x), 0);
 const round = (x: number, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
 
 // ---------- K1: which searches a title can win ----------
 
-const REQUEST = /^(which|what|who|how|where|when|why|can|could|should|is|are|does|do|i|i'm|we|we're|our|my|please|find|recommend|suggest|compare|list|give|tell|help|looking)\b/i;
-const FIRST_PERSON = /\b(i|we|our|us|my|me)\b/i;
+const BRIEF = /^(please|recommend|suggest|find me|give me|tell me|help me|list (the |some )?(top|best|\d)|i need|i want|i have|i run|i am|i'm|we )/;
+const WHICH = /^(which|what)( \S+)+ (can|could|should|would|will|to) (help|support|handle|provide|offer|deliver|integrate|build|choose|hire|use)( |$)/;
 
 /**
- * A search that reads like a request to an AI assistant: long, and phrased as a question or a brief. Only a search with no clicks can be one
- * (somebody clicked: a person was there), so the test is applied to its total clicks, over every page and device.
+ * A search that reads like a brief to an AI assistant: long, and it asks for a recommendation or speaks for a company ("our team"). An ordinary
+ * long question ("how to get a trade license in dubai for foreigners") is a search. Read from its words only: were clicks to decide, the same
+ * question would count when it is clicked and vanish when it is not, and every website would look better than it is.
  */
-export function isPromptLike(query: string, clicks: number): boolean {
-  if (clicks > 0) return false;
-  const w = words(query).length;
-  if (w < CLICK_RATE.prompt.minWords) return false;
-  return w >= CLICK_RATE.prompt.longWords || REQUEST.test(query.trim()) || FIRST_PERSON.test(query);
+export function isPromptLike(query: string): boolean {
+  const w = words(query);
+  if (w.length < CLICK_RATE.prompt.minWords) return false;
+  const q = query.toLowerCase().replace(/\u2019/g, "'").replace(/\s+/g, ' ').trim();
+  return w.length >= CLICK_RATE.prompt.longWords || w.includes('we') || w.includes('our') || BRIEF.test(q) || WHICH.test(q);
 }
 
-export function queryClassifier(ctx: QueryContext): (query: string, totalClicks: number) => QueryUse {
+/** The engine's rule reads "furniture online" or "payroll uk" as a website's name. Here only a written address or a plain web ending is one. */
+const WEB_ENDING = new Set(['com', 'net', 'org', 'io', 'ae']);
+const otherSite = (query: string, domain: string, keys: Parameters<typeof GQ.otherSite>[2]) => {
+  const site = GQ.otherSite(query, domain, keys);
+  return !!site && (/[a-z0-9-]\.[a-z]{2,}/i.test(query) || WEB_ENDING.has(site.split('.').pop()!));
+};
+
+export function queryClassifier(ctx: QueryContext): (query: string) => QueryUse {
   const brand = GQ.brandTest(ctx.domain, [...ctx.brandNames]);
-  const memo = new Map<string, Exclude<QueryUse, 'prompt'>>();
-  return (query, totalClicks) => {
+  const memo = new Map<string, QueryUse>();
+  return (query) => {
     let k = memo.get(query);
     if (!k) {
-      k = GQ.isScraper(query) ? 'tool' : brand.is(query) ? 'brand' : GQ.otherSite(query, ctx.domain, brand.keys) ? 'other_brand' : 'use';
+      k = GQ.isScraper(query) ? 'tool' : brand.is(query) ? 'brand' : otherSite(query, ctx.domain, brand.keys) ? 'other_brand' : isPromptLike(query) ? 'prompt' : 'use';
       memo.set(query, k);
     }
-    return k === 'use' && isPromptLike(query, totalClicks) ? 'prompt' : k;
+    return k;
   };
 }
 
 export type UsedRow = ClickRow & { use: QueryUse };
 export function classifyRows(rows: readonly ClickRow[], ctx: QueryContext): UsedRow[] {
-  const total = new Map<string, number>();
-  for (const r of rows) total.set(r.query, (total.get(r.query) ?? 0) + n(r.clicks));
   const of = queryClassifier(ctx);
-  return rows.map((r) => ({ ...r, use: of(r.query, total.get(r.query) ?? 0) }));
+  return rows.map((r) => ({ ...r, use: of(r.query) }));
 }
 
 // ---------- K2: the default click rate at a position ----------
@@ -212,9 +221,10 @@ export function judgePages(rows: readonly UsedRow[], ai: readonly AiPage[] | nul
     const aiHere = ai ? Math.min(impressions, Math.max(0, n(a?.impressions) - promptImp)) : 0;
     const share = impressions ? aiHere / impressions : 0;
     const clicks = sumBy(top, (r) => r.clicks);
-    return { page, list, top, impressions, share, clicks, expected: sumBy(top, expectedOf) * (1 - share), aiImpressions: ai ? n(a?.impressions) : null };
+    // the default rates already hold pages with AI answers: nothing is taken off the expectation, a page with many of them is only not judged
+    return { page, list, top, impressions, share, clicks, expected: sumBy(top, expectedOf), aiImpressions: ai ? n(a?.impressions) : null };
   });
-  const learn = base.filter((b) => b.expected > 0);
+  const learn = base.filter((b) => b.expected > 0 && b.share <= CLICK_RATE.aiHeavy);
   const site = siteLevel(learn);
   const spread = dispersionOf(learn);
 
@@ -225,7 +235,7 @@ export function judgePages(rows: readonly UsedRow[], ai: readonly AiPage[] | nul
     const left = { brand: 0, other_brand: 0, tool: 0, prompt: 0 };
     for (const r of b.list) if (r.use !== 'use') left[r.use] += n(r.impressions);
     const deep = sumBy(b.list.filter((r) => r.use === 'use' && !isTop(r)), (r) => r.impressions);
-    const state: PageState = b.share > CLICK_RATE.aiHeavy ? 'ai_answers' : expected >= CLICK_RATE.minExpected ? 'ok' : deep > b.impressions ? 'ranking' : 'too_little';
+    const state: PageState = b.share > CLICK_RATE.aiHeavy ? 'ai_answers' : expected >= CLICK_RATE.minExpected && own.expected >= CLICK_RATE.minOthers ? 'ok' : expected < CLICK_RATE.minExpected && deep > b.impressions ? 'ranking' : 'too_little';
     // the website's level is itself an estimate: with few clicks behind it, the test asks for more
     const p = state === 'ok' ? lowerTail(b.clicks, expected, spread + expected / (own.clicks + CLICK_RATE.priorClicks)) : null;
     const share = (b.clicks + CLICK_RATE.minExpected) / (expected + CLICK_RATE.minExpected);
@@ -242,7 +252,7 @@ export function judgePages(rows: readonly UsedRow[], ai: readonly AiPage[] | nul
       aiImpressions: b.aiImpressions,
       allImpressions: all,
       left,
-      searches: merged(b.top).map((r) => ({ ...r, expected: round(r.expected * (1 - b.share) * own.level, 2) })).slice(0, 12),
+      searches: merged(b.top).map((r) => ({ ...r, expected: round(r.expected * own.level, 2) })).slice(0, 12),
     };
     return j;
   });
@@ -290,34 +300,45 @@ function dispersionOf(pages: readonly { page: string; clicks: number; expected: 
 export interface ClickChange {
   clicks: { prev: number; cur: number };
   impressions: { prev: number; cur: number };
-  /** the three parts add up to the change; null when a period has no clicks */
-  parts: { shown: number; place: number; clicked: number } | null;
-  main: 'shown' | 'place' | 'clicked' | 'steady' | 'no_clicks';
+  /** the parts add up to the change; `unnamed` = clicks from searches Google does not name. Null when a period has no clicks we can split */
+  parts: { shown: number; place: number; clicked: number; unnamed: number } | null;
+  /** `unclear`: the clicks moved, and Google names too few searches to say why */
+  main: 'shown' | 'place' | 'clicked' | 'unnamed' | 'unclear' | 'steady' | 'no_clicks';
   /** the click rate fell while clicks did not: more showings in low places, not a title problem */
   mixOnly: boolean;
 }
 
-/** clicks = impressions x (expected / impressions) x (clicks / expected), exactly; split by the log mean, so the parts add up with nothing left over */
+/**
+ * Named searches: clicks = impressions x (expected / impressions) x (clicks / expected), exactly; split by the log mean, so the parts add up with
+ * nothing left over. The searches Google does not name (`query` '') are a part of their own: one average place for a hidden mix of #4 and #45
+ * would invent a change in how often people click.
+ */
 export function explainChange(prev: readonly ClickRow[], cur: readonly ClickRow[]): ClickChange {
   const f = (rows: readonly ClickRow[]) => ({ c: sumBy(rows, (r) => r.clicks), i: sumBy(rows, (r) => r.impressions), e: sumBy(rows, expectedOf) });
-  const a = f(prev);
-  const b = f(cur);
-  const out: ClickChange = { clicks: { prev: a.c, cur: b.c }, impressions: { prev: a.i, cur: b.i }, parts: null, main: 'no_clicks', mixOnly: false };
-  const rate = (x: { c: number; i: number }) => (x.i ? x.c / x.i : 0);
-  out.mixOnly = b.c >= a.c && rate(b) < rate(a);
+  const [allA, allB] = [f(prev), f(cur)];
+  const [a, b] = [f(prev.filter((r) => r.query)), f(cur.filter((r) => r.query))];
+  const out: ClickChange = { clicks: { prev: allA.c, cur: allB.c }, impressions: { prev: allA.i, cur: allB.i }, parts: null, main: 'no_clicks', mixOnly: false };
+  if (!allA.c || !allB.c) return out;
+  const diff = allB.c - allA.c;
+  const chance = 1.96 * Math.sqrt(CLICK_RATE.dispersion.start * (allA.c + allB.c));
+  const steady = Math.abs(diff) < chance;
+  out.main = steady ? 'steady' : 'unclear';
   if (!a.c || !b.c || !a.e || !b.e) return out;
   const L = a.c === b.c ? a.c : (b.c - a.c) / Math.log(b.c / a.c);
   const shown = L * Math.log(b.i / a.i);
   const place = L * Math.log(b.e / b.i / (a.e / a.i));
   const clicked = L * Math.log(b.c / b.e / (a.c / a.e));
-  out.parts = { shown: round(shown), place: round(place), clicked: round(clicked) };
-  const diff = b.c - a.c;
-  const noise = Math.abs(diff) < 1.96 * Math.sqrt(CLICK_RATE.dispersion.start * (a.c + b.c));
-  if (noise) out.main = 'steady';
-  else {
-    const same = ([['shown', shown], ['place', place], ['clicked', clicked]] as const).filter(([, v]) => Math.sign(v) === Math.sign(diff));
-    out.main = same.sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]))[0]?.[0] ?? 'steady';
-  }
+  const unnamed = allB.c - b.c - (allA.c - a.c);
+  out.parts = { shown: round(shown), place: round(place), clicked: round(clicked), unnamed: round(unnamed) };
+  const rate = (x: { c: number; i: number }) => (x.i ? x.c / x.i : 0);
+  out.mixOnly = diff >= 0 && rate(allB) < rate(allA) && clicked > -chance;
+  if (steady) return out;
+  // Showings far down are many and win nothing: "shown" and "place" are then two huge parts that cancel out. Together they say how much the
+  // showings could win; only when that is the larger cause is one of the two named.
+  const same = (v: number) => Math.sign(v) === Math.sign(diff);
+  const causes = ([['seen', shown + place], ['clicked', clicked], ['unnamed', unnamed]] as const).filter(([, v]) => same(v)).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]));
+  const main = causes[0]?.[0] ?? 'unclear';
+  out.main = main !== 'seen' ? main : same(shown) && (!same(place) || Math.abs(shown) >= Math.abs(place)) ? 'shown' : 'place';
   return out;
 }
 
@@ -338,7 +359,12 @@ export function nextClicks(rows: readonly UsedRow[], judged: PagesJudged): { lis
     .filter((p) => p.state === 'low')
     .map((p) => ({ kind: 'snippet' as const, page: p.page, clicks: p.clicksToWin, impressions: p.impressions, position: p.position, searches: p.searches.slice(0, 3).map((s) => s.query) }));
   const byPage = new Map<string, UsedRow[]>();
-  for (const r of rows) if (r.use === 'use' && r.position > R.from && r.position <= R.to) byPage.set(r.page, [...(byPage.get(r.page) ?? []), r]);
+  for (const r of rows) {
+    if (r.use !== 'use' || r.position <= R.from || r.position > R.to) continue;
+    const list = byPage.get(r.page);
+    if (list) list.push(r);
+    else byPage.set(r.page, [r]);
+  }
   for (const [page, rs] of byPage) {
     const impressions = sumBy(rs, (r) => r.impressions);
     if (impressions < R.minImpressions) continue;
@@ -382,13 +408,35 @@ export interface SnippetIssue {
   detail: string;
 }
 
-const CLAIM = /\b(best|top|leading|no\.? ?1|number one|#1|award[- ]winning|awarded|certified|accredited|guaranteed?|cheapest|lowest|fastest|largest|biggest|most trusted|world[- ]class|official|free|risk[- ]free|100%)\b/gi;
+const CLAIM = /(?<![\p{L}\p{N}])(best|top|leading|number one|award[- ]winning|awarded|certified|accredited|guaranteed?|cheapest|lowest|fastest|largest|biggest|(most )?trusted|world[- ]class|official|free|risk[- ]free|same[- ]day|instant(ly)?|no hidden (fees|costs)|money[- ]back|refund(able)?|no\.? ?1|#1|100\s?%)(?![\p{L}\p{N}])/gu;
+/** the same words as something else: a free zone is a place, a certified copy a document, "not guaranteed" the opposite. No promise, and no proof of one. */
+const IDIOM = /\bfree[- ]?zones?\b|\btoll[- ]free\b|\bfeel free\b|\bfree (?:trade|movement|time)\b|\btop[- ]?ups?\b|\bcertified (?:true )?cop(?:y|ies)\b/gu;
+const DENIED = /\b(?:not|never|nor|cannot|without|[a-z]+n't|no(?!\.? ?1(?!\d)| hidden\b))\b(?:[ ,]+[\p{L}\p{N}'-]+){0,4}/gu;
 const BAIT = /\b(you won'?t believe|shocking|this one trick|secret(s)? (they|nobody)|what happens next|must[- ]see|act now|hurry|last chance)\b|!{2,}|\?{2,}/i;
 const squash = (s: string) => words(s).join(' ');
-const has = (text: string, phrase: string) => ` ${squash(text)} `.includes(` ${squash(phrase)} `);
 /** Arabic, Persian and Hindi digits are the same numbers */
 const digits = (s: string) => s.replace(/[\u0660-\u0669\u06F0-\u06F9\u0966-\u096F]/g, (c) => String((c.charCodeAt(0) - (c < '\u06F0' ? 0x660 : c < '\u0966' ? 0x6f0 : 0x966)) % 10));
-const numbers = (s: string) => (digits(s).match(/\d[\d.,]*/g) ?? []).map((x) => x.replace(/[.,]+$/, '').replace(/,/g, '')).filter(Boolean);
+const NUMBER_WORDS: Record<string, string> = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12', fifteen: '15', twenty: '20', thirty: '30', forty: '40', fifty: '50', sixty: '60', ninety: '90', hundred: '100' };
+const UNIT = '(?:years?|months?|weeks?|days?|hours?|minutes?|clients?|customers?|projects?|users?|countries|country|employees?|experts?|offices?|locations?|steps?|stars?|reviews?|percent|%)';
+const NUMBER_WORD = new RegExp(`\\b(${Object.keys(NUMBER_WORDS).join('|')})\\b(?=(?: (?:to|or|and) \\w+|-\\w+)?[ -](?:\\w+ )?${UNIT}(?![a-z]))`, 'g');
+const plainText = (s: string) => digits(s).toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[\u2010-\u2015]/g, '-').replace(/\s+/g, ' ');
+/** "six to eight weeks" and "6 to 8 weeks" say the same */
+const withDigits = (s: string) => plainText(s).replace(NUMBER_WORD, (w) => NUMBER_WORDS[w]!).replace(NUMBER_WORD, (w) => NUMBER_WORDS[w]!);
+const numbers = (s: string) => (s.match(/\d[\d.,]*/g) ?? []).map((x) => x.replace(/[.,]+$/, '').replace(/,/g, '')).filter(Boolean);
+/** "3 days", "3 working days", "2 to 3 days": the number with what it counts, so 3 documents are no proof of 3 days */
+const counted = (s: string) => [...s.matchAll(new RegExp(`(\\d[\\d.,]*)\\+?[ -]?(?:(?:to|or|and|-) ?(\\d[\\d.,]*) ?)?(?:(?!${UNIT})[\\p{L}]+ )?(${UNIT})(?![\\p{L}])`, 'gu'))].flatMap((m) => [m[1], m[2]].filter(Boolean).map((x) => ({ said: m[0], key: `${numbers(x!)[0]} ${m[3] === '%' ? 'percent' : stem(m[3]!)}` })));
+/**
+ * A claim is supported when the page or the facts make the same claim about the same thing: "leading banks" is no proof of a "Leading company".
+ * The thing = the words right after it (or before, at the end of a line).
+ */
+const claims = (s: string) =>
+  plainText(s).replace(IDIOM, ' ; ').split(/[.;:!?|]+(?!\d)/).flatMap((part) =>
+    [...part.matchAll(CLAIM)].map((m) => ({
+      said: m[0],
+      word: squash(m[0]).replace(/^(no|number) (1|one)$/, '1'),
+      after: [...keep(part.slice(m.index + m[0].length))].slice(0, 3),
+      before: [...keep(part.slice(0, m.index))].slice(-3),
+    })));
 const SCRIPTS = [/\p{Script=Latin}/gu, /\p{Script=Arabic}/gu, /\p{Script=Cyrillic}/gu, /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/gu, /\p{Script=Devanagari}/gu, /\p{Script=Hebrew}/gu, /\p{Script=Greek}/gu, /\p{Script=Hangul}/gu, /\p{Script=Thai}/gu];
 const scriptOf = (s: string) => {
   const c = SCRIPTS.map((re) => (s.match(re) ?? []).length);
@@ -396,7 +444,8 @@ const scriptOf = (s: string) => {
   return m ? c.indexOf(m) : -1;
 };
 const SMALL = new Set(['a', 'an', 'and', 'the', 'of', 'for', 'to', 'in', 'on', 'at', 'or', 'by', 'with', 'vs', 'near', 'me', 'from', 'is', 'are', 'your', 'our']);
-const stem = (w: string) => (w.length > 4 ? w.replace(/(ies|es|s)$/, '') : w);
+/** one word for singular and plural, nothing cleverer */
+const stem = (w: string) => (w.length < 4 || /(ss|us|is)$/.test(w) ? w : w.endsWith('ies') ? `${w.slice(0, -3)}y` : /(x|ch|sh|ss|zz)es$/.test(w) ? w.slice(0, -2) : w.replace(/s$/, ''));
 const keep = (s: string) => new Set(words(s).filter((w) => !SMALL.has(w)).map(stem));
 
 /** A rough width of a Google title (Arial 20px), for a "may be cut off" warning only: Google sets no title length. */
@@ -412,27 +461,44 @@ export function checkSnippet(o: Snippet, ctx: SnippetContext): SnippetIssue[] {
   const title = o.title.trim();
   const description = o.description.trim();
   if (!title || !description) add('empty', 'error', !title ? 'The title is empty.' : 'The description is empty.');
-  const text = `${title} ${description} ${o.h1}`;
+  const text = `${title} . ${description} . ${o.h1}`;
   if (/[<>]/.test(text)) add('markup', 'error', 'Plain text only, without < or >.');
-  const source = `${ctx.pageText} ${ctx.facts} ${ctx.current.title} ${ctx.current.h1}`;
-  const known = new Set(numbers(source));
-  for (const x of new Set(numbers(text))) if (!known.has(x)) add('number', 'error', `"${x}" is not on the page or in your business facts.`);
-  for (const c of new Set((text.match(CLAIM) ?? []).map((x) => x.toLowerCase()))) if (!(c === '#1' || c === '100%' ? source.includes(c) : has(source, c))) add('claim', 'error', `"${c}" is a claim the page and your business facts do not support.`);
+  // the company's own name claims nothing ("Best Buy Movers", "Pier 7")
+  const brands = [...ctx.brandNames].map((b) => b.trim()).filter((b) => b.length > 1).sort((a, b) => b.length - a.length);
+  const said = brands.reduce((t, b) => t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu'), ' ; '), text);
+  const source = `${ctx.pageText} . ${ctx.facts} . ${ctx.current.title} . ${ctx.current.h1}`;
+  const claimText = withDigits(said);
+  const sourceText = withDigits(source);
+  const known = new Set([...numbers(sourceText), ...words(source).flatMap((w) => NUMBER_WORDS[w] ?? [])]);
+  const knownCounts = new Set(counted(sourceText).map((c) => c.key));
+  const missing = new Set<string>();
+  for (const c of counted(claimText)) if (!knownCounts.has(c.key)) missing.add(c.said);
+  for (const x of numbers(claimText)) if (!known.has(x) && ![...missing].some((m) => numbers(m).includes(x))) missing.add(x);
+  for (const x of missing) add('number', 'error', `"${x}" is not on the page or in your business facts.`);
+  const proofs = claims(plainText(source).replace(DENIED, ' ; '));
+  const told = new Set<string>();
+  for (const c of claims(said)) {
+    const about = c.after.length ? c.after : c.before;
+    const ok = proofs.some((p) => p.word === c.word && (!about.length || about.some((w) => p.after.includes(w) || p.before.includes(w))));
+    if (!ok && !told.has(c.said)) add('claim', 'error', `"${c.said}" is a claim the page and your business facts do not make about this.`);
+    told.add(c.said);
+  }
   if (ctx.otherTitles.some((t) => t && squash(t) === squash(title))) add('duplicate', 'error', 'Another page of your website already has this title.');
   // the words that already bring clicks stay: the title gives them up only if the current title did not have them either
   const now = keep(title);
   const before = keep(ctx.current.title);
   for (const q of [...new Set([ctx.mainSearch, ...ctx.clickedSearches.slice(0, 3)])].filter(Boolean)) {
-    const lost = [...keep(q)].filter((w) => before.has(w) && !now.has(w));
+    const lost = words(q).filter((w) => !SMALL.has(w) && before.has(stem(w)) && !now.has(stem(w)));
     if (lost.length) {
-      add('search_lost', 'error', `The title no longer says "${lost.join(' ')}", which people search for ("${q}").`);
+      add('search_lost', 'error', `The title no longer says "${[...new Set(lost)].join(' ')}", which people search for ("${q}").`);
       break;
     }
   }
   for (const b of ctx.brandNames) if (b.trim() && ` ${squash(title)} `.split(` ${squash(b)} `).length > 2) add('brand_twice', 'error', `The title repeats "${b}".`);
   if (BAIT.test(text)) add('bait', 'error', 'It reads like clickbait. Say what the page gives instead.');
+  // product names stay in Latin letters on pages in every script, so some words in the page's script are enough there
   const page = scriptOf(ctx.pageText || ctx.current.title);
-  if (page >= 0 && title && scriptOf(title) !== page) add('language', 'error', 'It is not in the language of the page.');
+  if (page >= 0 && title && (page === 0 ? scriptOf(title) !== 0 : !title.match(SCRIPTS[page]!))) add('language', 'error', 'It is not in the language of the page.');
   if (squash(title) === squash(ctx.current.title) && squash(description) === squash(ctx.current.description)) add('same', 'error', 'It is the same as the text on the page now.');
   if (titleWidth(title) > CLICK_RATE.title.desktopPx) add('long_title', 'warning', 'Google may cut the end of this title. Keep the important words first.');
   if (description.length > CLICK_RATE.title.descriptionChars) add('long_description', 'warning', 'Google may cut the end of this description.');
@@ -458,6 +524,10 @@ export interface TestResult {
   range: [number, number] | null;
   clean: boolean;
   reasons: string[];
+  /** worth knowing beside the result; it does not spoil it (a Google update moves the compared pages too) */
+  notes?: string[];
+  /** with not_enough_data: what there was too little of */
+  lacking?: 'clicks' | 'pages';
 }
 /** the clicks and default-expected clicks of a set of rows (one side of a test) */
 export function testSide(rows: readonly UsedRow[]): TestSide {
@@ -472,6 +542,7 @@ export interface TestInput {
   controlBefore: TestSide;
   controlAfter: TestSide;
   unclean?: readonly string[];
+  notes?: readonly string[];
   /** false: Google was read and never showed the new title, so nothing was tried */
   shown?: boolean | null;
 }
@@ -503,10 +574,11 @@ function verdictOf(clicks: number, expected: number, variance: number): Pick<Tes
 /** One changed page: its clicks after, against what it would have had at the same places without the change. Never says the title caused it. */
 export function judgeTest(t: TestInput & { dispersion?: number }): TestResult {
   const reasons = [...(t.unclean ?? [])];
-  const base = { clean: reasons.length === 0, reasons };
+  const base = { clean: reasons.length === 0, reasons, ...(t.notes?.length ? { notes: [...t.notes] } : {}) };
   if (t.shown === false) return { ...base, verdict: 'not_tested', change: null, range: null };
   const f = forecast(t);
-  if (!f || t.before.clicks + t.after.clicks < CLICK_RATE.test.minClicks) return { ...base, verdict: 'not_enough_data', change: null, range: null };
+  const few = t.before.clicks + t.after.clicks < CLICK_RATE.test.minClicks;
+  if (!f || few) return { ...base, verdict: 'not_enough_data', change: null, range: null, lacking: few ? 'clicks' : 'pages' };
   const spread = Math.max(CLICK_RATE.dispersion.min, t.dispersion ?? CLICK_RATE.dispersion.start);
   return { ...base, ...verdictOf(t.after.clicks, f.clicks, spread * (1 / (t.after.clicks + H) + f.own + f.control)) };
 }

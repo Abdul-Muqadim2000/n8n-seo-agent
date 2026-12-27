@@ -171,7 +171,7 @@ function PageList({ d }: { d: ClicksData }) {
     <Panel
       title="Where your next clicks can come from"
       icon={<ListChecks />}
-      description="One line per page, the most promising first. Clicks now are Google's figures; clicks it could win are our estimate for 28 days."
+      description="One line per page, the most promising first. Clicks now are Google's figures for the searches a title or a better place can win; clicks it could win are our estimate for 28 days."
       info="We compare each page with what this website usually earns at the same places in Google. Searches for your own name, for other companies and requests typed to an AI assistant are left out first."
       flush
     >
@@ -243,7 +243,7 @@ function Why({ p }: { p: ClickPage }) {
         {p.evidence.map((e, i) => (
           <p key={i}>{e}</p>
         ))}
-        {p.kind === 'snippet' && p.usualClicks > 0 && <p>{`At these places this website usually earns ${estimated(p.usualClicks)} clicks in 28 days (estimate); this page got ${compactNumber(p.clicks)}.`}</p>}
+        {p.kind === 'snippet' && p.usualClicks > 0 && <p>{`At these places this website usually earns ${estimated(p.usualClicks)} clicks in 28 days (estimate); for the same searches this page got ${compactNumber(p.clicks)}.${p.allClicks > p.clicks ? ` Counting every search, also those for your own name, it got ${compactNumber(p.allClicks)}.` : ''}`}</p>}
       </div>
       {p.searches.length > 0 && (
         <Collapsible label={`See the searches (${p.searches.length})`}>
@@ -396,6 +396,11 @@ function FinishedRow({ c, d }: { c: SnippetChangeView; d: ClicksData }) {
           </ul>
         </div>
       )}
+      {(r?.notes ?? []).map((x) => (
+        <p key={x} className="text-[13px] leading-snug text-ink-3">
+          {x}
+        </p>
+      ))}
       {d.canApprove && <PutBack c={c} wait={wait} />}
     </li>
   );

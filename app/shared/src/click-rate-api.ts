@@ -70,8 +70,11 @@ export interface ClickPage {
   kind: 'snippet' | 'ranking';
   mainSearch: string;
   position: number;
+  /** the times shown and the clicks of the searches a title can win: not the company's own name, not other companies, places 1 to 20 */
   impressions: number;
   clicks: number;
+  /** every click Google counted for the page in the period */
+  allClicks: number;
   /** modelled */
   usualClicks: number;
   /** modelled, per 28 days */
