@@ -16,6 +16,7 @@ import { aiMeasuredFrom } from '@/components/site/AiPrecision';
 import { AiRankingCard } from '@/components/site/AiRankingCard';
 import { KiModeCard } from '@/components/site/KiModeCard';
 import { RankProtectModeCard } from '@/components/site/RankProtectModeCard';
+import { ClickRateModeCard } from '@/components/site/ClickRateModeCard';
 import { ProfileForm, profileSavedToast, useSaveProfile } from '@/components/site/ProfileForm';
 import { businessOnly, SiteBusinessForm } from '@/components/site/SiteBusinessFields';
 import { BLOG_OPTIONS, blogMonthlyCost, trackDefaults, TrackingForm, type TrackFormOutput } from '@/components/site/TrackingForm';
@@ -281,6 +282,8 @@ function TrackingSettings({ data, admin }: { data: SiteSettingsData; admin: bool
         <KiModeCard />
         {/* RANK PROTECTION A3 (2026-12-16): Off / Trial / On, platform admins only (renders nothing for anyone else) */}
         <RankProtectModeCard />
+        {/* CLICKS TO WIN (2026-12-27): Off / Trial / On, platform admins only (renders nothing for anyone else) */}
+        <ClickRateModeCard />
       </div>
     );
 
@@ -323,6 +326,7 @@ function TrackingSettings({ data, admin }: { data: SiteSettingsData; admin: bool
       <AiRankingCard initial={data.aiRank} admin={admin} />
       <KiModeCard />
       <RankProtectModeCard />
+      <ClickRateModeCard />
 
       <ContentGroupsCard initial={data.contentGroups ?? []} admin={admin} />
 

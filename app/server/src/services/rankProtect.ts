@@ -86,6 +86,8 @@ export interface RankProtectState {
   unread: boolean;
   /** the decisions could not be read (review M6): nothing is spent, no card opens, no decision is taken on a guess */
   decisionsUnread: boolean;
+  /** the switch itself could not be read, so `mode` 'off' is not known to be true */
+  switchUnread?: boolean;
   /** the refreshes of this website (rank_refreshes), by decision key: the live one (planned / starting / started) */
   live: Map<string, RankRefreshRow>;
   /** the refreshes whose run failed, by decision key (the newest), for the "did not finish" line */
@@ -107,7 +109,7 @@ export async function rankProtectState(site: Pick<SiteRow, 'domain'> & { id?: st
   const sid = n8nSiteId(site.domain);
   const sw = await switchRowsOf(site, o.fresh);
   const mode = rankHoldMode(sw, sid);
-  if (mode === 'off' || (mode === 'shadow' && !o.withShadow)) return { ...OFF, mode, switchRows: sw ?? [], live: new Map(), failed: new Map() };
+  if (mode === 'off' || (mode === 'shadow' && !o.withShadow)) return { ...OFF, mode, switchRows: sw ?? [], live: new Map(), failed: new Map(), ...(sw === null ? { switchUnread: true } : {}) };
   const [states, decisions, kill, events] = await Promise.all([
     siteRows<Row>('keywordState', site.domain, { max: 2000, fresh: o.fresh }).catch(() => null),
     siteRows<Row>('rankDecisions', site.domain, { max: 2000, fresh: o.fresh }).catch(() => null),
@@ -368,9 +370,11 @@ export async function ladderRankStates(site: Pick<SiteRow, 'id'>, st: RankProtec
   return rankViewsOf(st, st.states.filter((r) => S(r.ladder_id) === ladderId), notices.keys, { internal: !!o.internal, copies });
 }
 
-/** the searches and pages whose parallel advice is held (recommendations.ts); null unless the website is on. Each search in its own market (L9). */
-export async function rankHeldFor(site: Pick<SiteRow, 'domain' | 'country'> & { id?: string }): Promise<RankHeldKeys | null> {
+/** the searches and pages whose parallel advice is held (recommendations.ts); null unless the website is on. Each search in its own market (L9).
+ *  `strict`: throws when that could not be read, for a caller that acts on "nothing is held". */
+export async function rankHeldFor(site: Pick<SiteRow, 'domain' | 'country'> & { id?: string }, o: { strict?: boolean } = {}): Promise<RankHeldKeys | null> {
   const st = await rankProtectState(site);
+  if (o.strict && (st.switchUnread || st.unread || st.decisionsUnread)) throw new Error('rank protection could not be read');
   if (st.mode !== 'on') return null;
   return rankHeldKeysOf(st.states, (r) => countryOfCode(r.location_code as number)?.name ?? S(site.country), st.decisions);
 }

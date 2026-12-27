@@ -571,6 +571,39 @@
     "Site Report"
    ],
    "tag": "Site"
+  },
+  "SEO Agent \u2014 Snippet Writer": {
+   "always_output": [
+    "Ensure Run Ledger (Snippet)",
+    "Reserve Run Ledger (Snippet)"
+   ],
+   "ensure_out": [
+    "DFS Balance (Snippet)"
+   ],
+   "est": {
+    "ai": 0.04,
+    "dfs": 0.0
+   },
+   "plan": "Snippet Plan",
+   "plan_out": [
+    "Ensure Run Ledger (Snippet)"
+   ],
+   "reserve_out": [
+    "After Run Ledger (Snippet)"
+   ],
+   "resume": "After Run Ledger (Snippet)",
+   "resume_out": [
+    "Run Allowed? (Snippet)"
+   ],
+   "row_out": [
+    "Reserve Run Ledger (Snippet)"
+   ],
+   "settle": "Settle Run Ledger (Snippet)",
+   "settle_from": [
+    "Refuse Run Ledger (Snippet)",
+    "Snippet Result"
+   ],
+   "tag": "Snippet"
   }
  },
  "secrets": {

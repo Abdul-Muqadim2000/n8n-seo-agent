@@ -513,6 +513,36 @@
     "status"
    ],
    "tag": "Site"
+  },
+  "SEO Agent \u2014 Snippet Writer": {
+   "ai_nodes": [
+    "Snippet Writer"
+   ],
+   "balance": "DFS Balance (Snippet)",
+   "dead_ends": [],
+   "est": {
+    "ai": 0.04,
+    "dfs": 0.0
+   },
+   "settle": "Settle Run Ledger (Snippet)",
+   "settle_from": [
+    "Refuse Run Ledger (Snippet)",
+    "Snippet Result"
+   ],
+   "settle_writes": [
+    "ai_usd",
+    "cost_basis",
+    "cost_mode",
+    "dfs_balance_end",
+    "dfs_source",
+    "dfs_usd",
+    "estimated_usd",
+    "measured_usd",
+    "settled_at",
+    "settled_usd",
+    "status"
+   ],
+   "tag": "Snippet"
   }
  },
  "open_ends": [],

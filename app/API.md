@@ -1236,6 +1236,44 @@ waits for an update says "rolling out" only while it runs, and after its end dat
 client can see; the app does not read it (its cards, notices, webhook and delivery read the keyword states themselves, on only), so a shadow
 week, which changes nothing visible, changes nothing here either.
 
+## Clicks to win: titles that earn too few clicks (2026-12-27; `shared/src/click-rate.ts`, `shared/src/click-rate-api.ts`, `server/src/routes/clickRate.ts`, `docs/CLICK_RATE.md`)
+
+Verified sites. Per website `sites.click_rate_mode`: `off` (default: nothing is read, stored or shown), `shadow` (the weekly reading runs, only
+our team sees it) or `on`. Base `/api/orgs/:orgId/sites/:siteId`. A page or change of another website, and every POST while the website is not
+`on`, is 404.
+
+| Route | Role | Body | Answer |
+|---|---|---|---|
+| `PATCH /clicks/mode` | platform admin (others 404) | `{mode}` | `{mode}`; audit `site.click_rate_mode` |
+| `GET /data/clicks` | viewer | | `ClicksAnswer`: exactly `{mode: 'off'}` while off, or in shadow for anyone but a platform admin; else `ClicksData` |
+| `POST /clicks/pages/:pageId/options` | admin | | `ClickPage` with `change.status: 'writing'`; costs `optionsCredits` |
+| `POST /clicks/changes/:id/approve` | admin | `{title, description, h1}` | `SnippetChangeView`, `approved` |
+| `POST /clicks/changes/:id/check` | member | | reads the live page now; `live` when the text is there |
+| `POST /clicks/changes/:id/dismiss` | admin | | `dismissed` |
+| `POST /clicks/changes/:id/restore` | admin | | a NEW change, `proposed`, whose one option is the earlier text; it needs an approval like any other |
+
+- **`ClicksData`**: `empty` says why there is no reading (`not_connected`, `expired`, `first_reading`, `no_data`); `stale` = the last reading
+  failed and an older one is shown. `null` always means "not known", never 0. `usualClicks` and `clicksToWin` are modelled. `notWinnable` counts
+  times shown, never lost clicks. A page with an open change is always in `pages`. `together` appears from two clean finished changes.
+- **`clickStage(page)`** (shared) is the one count: `options`, `approve`, `publish` or null. The tab, Recommendations (`click:<urlKey>`, one card
+  per page; `search:ctr:*` and the site report's `ctr` action are left out while on), Needs you (`click_approve`, `click_publish`; the second
+  carries `guideVars {pageUrl, newTitle, newDescription}`) and the weekly digest all use it. Links open `search?tab=clicks`.
+- **`change.check`** (status `proposed`, owner and admin only): the stored page text, facts, brand names and other titles that the approval is
+  checked against, so an editor can say the same as the server. Else null.
+- **Live means seen.** An approval changes nothing on the website. Only a read of the page sets `live`; the page is read once a day and on
+  `check`. `lastCheck.missing` names approved parts not there yet. The result compares 28 days after Google read the page with the same days
+  before, once extended to 56 for a page with few clicks, against the website's unchanged pages; it is stored once.
+- **Credits**: only the options run costs (quote under the company lock, never above the quote; a failure, a timeout, an interrupted run and
+  "no safe option" are free).
+
+Errors: options `409 options_running`, `change_open`, `not_a_title_problem`, `page_on_hold`, `402` with `creditsNeeded`; approve
+`400 snippet_refused` (`fields`, `issues`), `409 page_changed` (`before`, `now`: the page no longer has the text the options were written for),
+`page_unread`, `already_decided`, `page_on_hold`; check `nothing_to_check`; dismiss `already_live`, `options_running`, `already_decided`; restore
+`nothing_to_restore`, `change_open`, `page_on_hold`, `page_unread`, `already_decided`. Check and dismiss are never refused because of a hold.
+
+Settings: `CLICK_RATE_JOBS` (default on; the weekly reading, the daily page checks and the results, for websites that are not off),
+`N8N_SNIPPET_PATH` (default `/webhook/seo-snippet`).
+
 ## Page review: questions, business details, the editor, the final version, approval (H3, 2026-10-28; `shared/src/page-review.ts`, `server/src/services/pageReview.ts`)
 For a written page (a `content` report that carries the page; anything else is 404, as is another company's report). Every write answers the
 whole `PageReviewView` (`delivery` with the plain-words headline and the grade of the delivered page, the ranked `questions` with `stored` = the

@@ -1244,6 +1244,8 @@ export interface ConsoleAlert {
   /** "Mark as seen" (the alert stays listed, it leaves the open count) */
   ackAt: string;
   ackBy: string;
+  /** Clicks to win (2026-12-27): the change is one this company approved, so there is nothing to put right */
+  expected?: boolean;
 }
 
 export interface Checkin {
@@ -1843,7 +1845,9 @@ export interface NeedsYouItem {
     /** CR23-L (2026-11-23): a keyword ladder has no pages left to write while pages were left out: its ways forward */
     | 'ladder_pages'
     /** rank protection (2026-12-15, CONTRACTS C9.4): a search that had ranked fell (confirmed); the client chooses what we do */
-    | 'rank_fall';
+    | 'rank_fall'
+    /** Clicks to win (2026-12-27, app/docs/CLICK_RATE.md S9): title options wait for a choice; an approved title is not on the page yet */
+    | 'click_approve' | 'click_publish';
   severity: 'warning' | 'info';
   title: string;
   detail: string;
@@ -1852,7 +1856,8 @@ export interface NeedsYouItem {
   ladderId?: string;
   /** approve items: the page the "Write it" dialog starts (with its ladder fields) */
   writeNow?: QueueItem;
-  /** site_task items: this website's own values for the item's guide (the IndexNow key, the old address and its redirect) */
+  /** site_task and click_publish items: this website's own values for the item's guide (the IndexNow key, the old address and its redirect, the
+   *  approved title and description) */
   guideVars?: Record<string, string>;
 }
 

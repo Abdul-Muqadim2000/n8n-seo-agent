@@ -18,6 +18,8 @@ import { startPortalJobs } from './services/portalHosts';
 import { webhookTick } from './services/webhooks';
 import { siteTaskTick } from './services/siteTasks';
 import { monthlySummaryTick } from './services/monthlySummary';
+import { clickReadingTick, READING_EVERY_MS } from './services/clickReading';
+import { SNIPPET_EVERY_MS, snippetTick } from './services/snippetChanges';
 import { exportTick } from './services/exports';
 import { startCostSync } from './services/admin/costSync';
 import { alignExistingCompanies, startCreditGuard } from './services/billing';
@@ -115,6 +117,15 @@ async function main() {
   const monthlySummaryTimer = config.monthlySummaryJobs
     ? setInterval(() => void jobs.track(monthlySummaryTick(app.log).catch((err) => app.log.warn({ err: String(err) }, 'monthly summaries failed'))), 60 * 60 * 1000)
     : null;
+  // CLICKS TO WIN (app/docs/CLICK_RATE.md): the weekly Search Console reading, for the websites a platform admin switched on; CLICK_RATE_JOBS=false
+  // stops it
+  const clickTimers = config.clickRateJobs
+    ? [
+        setInterval(() => void jobs.track(clickReadingTick(app.log).then((n) => n && app.log.info({ websites: n }, 'click readings made')).catch((err) => app.log.warn({ err: String(err) }, 'click readings failed'))), READING_EVERY_MS),
+        // the pages with an approved title: once a day, does the page carry it, and did it help
+        setInterval(() => void jobs.track(snippetTick(app.log).catch((err) => app.log.warn({ err: String(err) }, 'title changes not checked'))), SNIPPET_EVERY_MS),
+      ]
+    : [];
   // admin panel: what every run cost (engine ledger -> cost_events) and the credits it used, every 10 minutes; ADMIN_COST_SYNC=false stops it
   const stopCostSync = config.admin.costSync ? startCostSync(app.log) : () => undefined;
   // credits (app/docs/CREDITS.md): plan credits, expiry, pausing / resuming schedules, low-balance notices
@@ -134,6 +145,7 @@ async function main() {
     stopPortalJobs();
     if (siteTaskTimer) clearInterval(siteTaskTimer);
     if (monthlySummaryTimer) clearInterval(monthlySummaryTimer);
+    for (const t of clickTimers) clearInterval(t);
     for (const t of lbTimers) clearInterval(t);
     stopProposals();
     stopKiRefresh();

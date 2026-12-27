@@ -5281,7 +5281,7 @@ def _r17_r29_checks():
         _check_ledger_order55(files55[wname55], wiring55); checked55 += 1
     # R32's companion (section 59): Page Watch joined the chain, so it is ten — the nine that spend plus the daily watch, which keeps a
     # $0 row so the guard and the day's reconciliation can see that it ran at all.
-    assert checked55 == 16, 'R17: ' + str(checked55) + ' workflows checked, expected 16 (the nine of R17, Page Watch, the Reply Reader since W3-F, the AI Repeat Pilot since W2-E2, the Page Finalize since H3, Index Coverage since 2026-10-29, and Keyword Intelligence since KI E2 2026-11-08, and Link Assets since R3-P6 2026-12-11)'
+    assert checked55 == 17, 'R17: ' + str(checked55) + ' workflows checked, expected 17 (the Snippet Writer since 2026-12-27, the nine of R17, Page Watch, the Reply Reader since W3-F, the AI Repeat Pilot since W2-E2, the Page Finalize since H3, Index Coverage since 2026-10-29, and Keyword Intelligence since KI E2 2026-11-08, and Link Assets since R3-P6 2026-12-11)'
     hits55 = _secret_scan55([os.path.join(HERE0, 'workflows'), os.path.join(HERE0, 'harness', 'code_v4')])
     assert not hits55, 'R29: a secret reached the generated files:\n  ' + '\n  '.join(hits55)
     # R30 (2026-10-14): a shape scan only catches the secrets we thought of. The alert channel is checked positively as well — what is
@@ -6541,7 +6541,7 @@ def _b64_checks():
             'B-A7: ' + wname64 + ' does not write the retry state back: ' + str(wr64)
         out64[wname64] = {'guard': g64, 'retry': r64, 'writes': wr64, 'if_outputs': if64,
                           'refuse_values': sorted(ref64['columns']['value'].keys())}
-    assert len(out64) == 16, 'B-A7 / B-A9: ' + str(len(out64)) + ' workflows carry the gate and the sweep, expected 16 (Link Assets since R3-P6 2026-12-11, the ten schedules, the Reply Reader since W3-F, the AI Repeat Pilot since W2-E2, the Page Finalize since H3, Index Coverage since 2026-10-29 and Keyword Intelligence since KI E2 2026-11-08)'
+    assert len(out64) == 17, 'B-A7 / B-A9: ' + str(len(out64)) + ' workflows carry the gate and the sweep, expected 17 (the Snippet Writer since 2026-12-27, Link Assets since R3-P6 2026-12-11, the ten schedules, the Reply Reader since W3-F, the AI Repeat Pilot since W2-E2, the Page Finalize since H3, Index Coverage since 2026-10-29 and Keyword Intelligence since KI E2 2026-11-08)'
     json.dump({'monitors': out64, 'n_minutes': 30, 'k_attempts': 3, 'max_attempts': 10, 'per_sweep': 5,
                'error_handler': _ops64['retry'], 'columns': [c for c, _t in _OAC64],
                'page_watch_delivery': {'code': 'Watch Ops Delivery', 'save': 'Save Watch Ops Delivery'}},
@@ -14302,6 +14302,8 @@ log('One search, one page (CR23, section 202): the engine decides which page a p
 #     Rank Tracker), so the main workflow must not carry it.
 import rank_state_app
 rank_state_app.write_app_files(_rd0('code/_rank_state.js'))
+import gsc_queries_app   # clicks to win (2026-12-27): the query rules (GQ) copied for the app's click-rate check; no workflow changes
+gsc_queries_app.write_app_files(_rd0('code/_gsc_queries.js'))
 assert not any('const RST = (' in (n.get('parameters', {}).get('jsCode') or '') for n in nodes.values()), 'RP E1: the main workflow carries the rank state kit (E1 changes no workflow)'
 log('Rank protection E1: the rank state kit (RST, _rank_state.js) is generated for the app (rank-state.generated.js); no workflow changed')
 # --- end RANK PROTECTION E1 ---

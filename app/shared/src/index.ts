@@ -113,3 +113,5 @@ export * from './rank-protect';
 export * from './rank-state';   // rank protection (2026-12-15): the engine's states of a protected search (v5/code/_rank_state.js), generated
 export * from './rank-decisions';   // RANK PROTECTION A2 (2026-12-15): decisions, cards, suppression, Look after, page snapshots (CONTRACTS C7, C9-C11)
 export * from './monthly-summary';   // R1 (launch gaps 2026-12-16): the monthly client summary, what we did and what it won (composer, pure)
+export * from './click-rate';   // CLICKS TO WIN (2026-12-27, app/docs/CLICK_RATE.md): clicks against what the place earns, why clicks moved, title checks, before / after proof
+export * from './click-rate-api';   // CLICKS TO WIN: what the server answers and the web shows

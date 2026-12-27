@@ -957,6 +957,62 @@
     "notes",
     "severity"
    ]
+  },
+  "SEO Agent \u2014 Snippet Writer": {
+   "guard": {
+    "gate": "After Run Ledger (Snippet)",
+    "if": "Run Allowed? (Snippet)",
+    "kit": "RG",
+    "load": "Load Open Runs (Snippet)",
+    "notice": "Refusal Notice (Snippet)",
+    "post": "Post Refusal (Snippet)",
+    "post_max_tries": 3,
+    "refusal_path": [
+     "Post Refusal (Snippet)",
+     "Refusal Notice (Snippet)",
+     "Refuse Run Ledger (Snippet)",
+     "Tell Caller (Snippet)?"
+    ],
+    "refuse": "Refuse Run Ledger (Snippet)",
+    "tell": "Tell Caller (Snippet)?"
+   },
+   "if_outputs": [
+    [
+     "Snippet Context"
+    ],
+    [
+     "Refuse Run Ledger (Snippet)"
+    ]
+   ],
+   "refuse_values": [
+    "cost_basis",
+    "dfs_usd",
+    "estimated_usd",
+    "measured_usd",
+    "settled_at",
+    "settled_usd",
+    "status"
+   ],
+   "retry": {
+    "from": "Settle Run Ledger (Snippet)",
+    "gate": "Any Alert Retry (Snippet)?",
+    "load": "Load Open Alerts (Snippet)",
+    "plan": "Alert Retry Plan (Snippet)",
+    "post": "Post Alert Retry (Snippet)",
+    "result": "Alert Retry Result (Snippet)",
+    "save": "Save Alert Retry (Snippet)",
+    "table": "seo_ops_alerts"
+   },
+   "writes": [
+    "attempt_log",
+    "attempts",
+    "channels",
+    "delivered",
+    "last_attempt_at",
+    "next_attempt_at",
+    "notes",
+    "severity"
+   ]
   }
  },
  "n_minutes": 30,

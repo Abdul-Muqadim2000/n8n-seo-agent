@@ -38,7 +38,7 @@ export interface MonthlySummaryLink {
 
 export interface MonthlySummaryItem {
   /** stable id: pages_written, pages_published, pages_improved, technical, links_pursued, ai_tracked, client_steps, search, rank_top3,
-   *  rank_top10, new_links, ai_named, indexed, rank_fell, search_down, issues_fixed */
+   *  rank_top10, new_links, ai_named, indexed, rank_fell, search_down, issues_fixed, titles_live, titles_up, titles_down */
   id: string;
   title: string;
   /** the main figure (a count, or the clicks for Search Console) */
@@ -108,6 +108,8 @@ export interface MonthlySummaryInput {
   links?: { refDomain: string; fromUrl: string; firstSeen: string; verified: boolean; live: boolean; counts: boolean }[];
   /** Google's index readings */
   indexed?: { url: string; indexedSince: string; indexedNow: boolean }[];
+  /** Clicks to win (websites where it is on): titles our check saw live on their page, and the finished comparison of their clicks */
+  titles?: { url: string; title: string; liveAt: string; doneAt: string; verdict: string; clean: boolean }[];
   /** sources that could not be read when the summary was made (said on the page, never silently empty) */
   unread?: string[];
 }
@@ -315,6 +317,28 @@ function linksPursuedItem(input: MonthlySummaryInput, b: { start: string; end: s
     source: 'Your outreach e-mails and listings checklist',
     period,
     ...take([...sites.map((p) => ({ label: p.site, note: `pitched ${shortDay(day(p.at))}` })), ...listings.map((l) => ({ label: l.name, url: l.url || undefined, note: 'listing done' }))]),
+  };
+}
+
+/** Clicks to win: the titles that went live, and the clean results of the month (an unclean or unclear one is not a result, so it is not listed) */
+function titleItems(input: MonthlySummaryInput, b: { start: string; end: string }, period: string): { did: MonthlySummaryItem[]; won: MonthlySummaryItem[]; watch: MonthlySummaryItem[] } {
+  const rows = input.titles ?? [];
+  const live = rows.filter((r) => inRange(r.liveAt, b));
+  const link = (r: (typeof rows)[number], note: string): MonthlySummaryLink => ({ label: r.title || pathLabel(r.url), url: r.url, note });
+  const result = (verdict: 'up' | 'down', words: string, tone: 'good' | 'down'): MonthlySummaryItem[] => {
+    const xs = rows.filter((r) => r.clean && r.verdict === verdict && inRange(r.doneAt, b));
+    return xs.length
+      ? [{ id: `titles_${verdict}`, title: `${words} clicks after a new title`, value: xs.length, tone,
+          text: `${plural(xs.length, 'page')} earned ${words.toLowerCase()} clicks at the same places in Google after the new title, compared with your pages that did not change.`,
+          source: 'Google Search Console, the same number of days before and after', period, ...take(xs.map((r) => link(r, `new title live since ${shortDay(day(r.liveAt))}`))) }]
+      : [];
+  };
+  return {
+    did: live.length
+      ? [{ id: 'titles_live', title: 'New titles live', value: live.length, text: `${plural(live.length, 'page')} of your website got a new title for Google. Our check read ${live.length === 1 ? 'it' : 'each one'} on the page.`, source: 'Our read of the live page', period, ...take(live.map((r) => link(r, `live since ${shortDay(day(r.liveAt))}`))) }]
+      : [],
+    won: result('up', 'More', 'good'),
+    watch: result('down', 'Fewer', 'down'),
   };
 }
 
@@ -641,8 +665,10 @@ export function composeMonthlySummary(input: MonthlySummaryInput): MonthlySummar
   const period = summaryDayRange(b.start, b.end);
   const notes: string[] = [];
 
+  const titles = titleItems(input, b, period);
   const did: MonthlySummaryItem[] = [
     ...contentItems(input, b, period),
+    ...titles.did,
     technicalItem(input, b, period),
     linksPursuedItem(input, b, period),
     aiTrackedItem(input, b, period),
@@ -651,10 +677,10 @@ export function composeMonthlySummary(input: MonthlySummaryInput): MonthlySummar
 
   const search = searchItems(input, b, input.final, notes);
   const ranks = rankItems(input, b, period);
-  const won: MonthlySummaryItem[] = [...search.won, ...ranks.won, newLinksItem(input, b, period), aiNamedItem(input, b, period), indexedItem(input, b, period)].filter(
+  const won: MonthlySummaryItem[] = [...search.won, ...ranks.won, ...titles.won, newLinksItem(input, b, period), aiNamedItem(input, b, period), indexedItem(input, b, period)].filter(
     (x): x is MonthlySummaryItem => !!x,
   );
-  const watch = [...search.watch, ...ranks.watch];
+  const watch = [...search.watch, ...ranks.watch, ...titles.watch];
 
   if (input.search && !input.search.connected && !input.search.daily.length) notes.push('Google Search Console is not connected for this website, so there are no search figures.');
   for (const u of [...new Set(input.unread ?? [])]) notes.push(`${u} could not be read when this summary was made, so that part is not shown.`);

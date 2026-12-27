@@ -59,6 +59,95 @@ export async function findGscProperty(domain: string): Promise<GscMatch | null> 
   return m ? { property: m.siteUrl, permissionLevel: m.permissionLevel } : null;
 }
 
+// ---------- CLICKS TO WIN (2026-12-27, app/docs/CLICK_RATE.md S2): Search Analytics ----------
+
+export type GscDimension = 'date' | 'query' | 'page' | 'device' | 'country';
+export interface GscQuery {
+  start: string;
+  end: string;
+  dimensions: readonly GscDimension[];
+  /** showings inside Google's AI answers only */
+  ai?: boolean;
+  maxRows?: number;
+}
+export interface GscRow {
+  keys: string[];
+  clicks: number;
+  impressions: number;
+  position: number;
+}
+/** Google answered with an error: `status` 4xx = it refuses this question, else it could not answer now */
+export class GoogleRefused extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+export interface GscReader {
+  property: string;
+  /** final web figures only; `capped`: there were more rows than `maxRows` */
+  read: (q: GscQuery) => Promise<{ rows: GscRow[]; capped: boolean }>;
+}
+
+const PAGE_ROWS = 25_000;
+export const GSC_MAX_ROWS = 100_000;
+const RETRY_MS = [1_000, 4_000];
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+async function searchAnalyticsPage(property: string, body: object, pause: typeof wait): Promise<GscRow[]> {
+  for (let i = 0; ; i++) {
+    let status = 0;
+    let message = '';
+    try {
+      const res = await fetch(`https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(property)}/searchAnalytics/query`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${await accessToken()}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(60_000),
+      });
+      const json = (await res.json().catch(() => null)) as { rows?: GscRow[]; error?: { message?: string } } | null;
+      // an answer that cannot be read is no answer (never "no rows")
+      if (res.ok && json) return json.rows ?? [];
+      status = res.ok ? 0 : res.status;
+      message = json?.error?.message ?? `Google API answered ${res.status}`;
+    } catch (err) {
+      message = String((err as Error)?.message ?? err);
+    }
+    if ((status && status !== 429 && status < 500) || i >= RETRY_MS.length) throw new GoogleRefused(status, message);
+    await pause(RETRY_MS[i]!);
+  }
+}
+
+/**
+ * Search Console's search figures for one website. The property is found here, from the website's own domain, and is the only one the reader
+ * can ask about: the service account sees every customer's property. Null: we have no access to a property of this domain.
+ */
+export async function gscReader(domain: string, pause: typeof wait = wait): Promise<GscReader | null> {
+  const body = await gget<{ siteEntry?: SiteEntry[] }>('https://www.googleapis.com/webmasters/v3/sites');
+  // a property of one folder (https://site.com/blog/) is not the website; of two whole ones, https is the one in use
+  const whole = (body.siteEntry ?? []).filter((e) => e.siteUrl.startsWith('sc-domain:') || /^https?:\/\/[^/]+\/?$/i.test(e.siteUrl)).sort((x, y) => Number(y.siteUrl.startsWith('https:')) - Number(x.siteUrl.startsWith('https:')));
+  const property = matchProperty(whole, domain)?.siteUrl;
+  if (!property) return null;
+  return {
+    property,
+    read: async ({ start, end, dimensions, ai, maxRows = GSC_MAX_ROWS }) => {
+      const rows: GscRow[] = [];
+      while (rows.length < maxRows) {
+        const got = await searchAnalyticsPage(
+          property,
+          { startDate: start, endDate: end, dimensions, type: 'web', dataState: 'final', rowLimit: PAGE_ROWS, startRow: rows.length, ...(ai ? { scope: 'generativeAi' } : {}) },
+          pause,
+        );
+        rows.push(...got.map((r) => ({ keys: (r.keys ?? []).map(String), clicks: Number(r.clicks) || 0, impressions: Number(r.impressions) || 0, position: Number(r.position) || 0 })));
+        if (got.length < PAGE_ROWS) return { rows, capped: false };
+      }
+      return { rows, capped: true };
+    },
+  };
+}
+
 /**
  * Ownership: the signed-in person's OWN Google account (OAuth, webmasters.readonly) must be a verified owner of the domain's
  * Search Console property. Google only makes someone an owner after they verified the site, so this proves control of the domain.

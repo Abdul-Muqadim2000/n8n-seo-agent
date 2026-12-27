@@ -1,4 +1,5 @@
 import type { RankChoice, RankProtectMode } from '@seo/shared';
+import type { ApproveSnippet, ClickPage, ClickRateMode, ClicksAnswer, ClicksData, SnippetChangeView } from '@seo/shared';
 import type { RankDecisionAnswer, RankStatesResponse } from './rank-protect';
 import type { KiCompStatus, KiGapStatus, KiMode, PitchRequestBody } from '@seo/shared';
 import { kiCompetitorsOf, kiGapsOf, kiKeywordsOf, kiOverviewOf, kiWithStatus, type KiCompetitors } from './ki';
@@ -2045,3 +2046,66 @@ export const useRunByRequest = (orgId: string, requestId: string) =>
     retry: noRetryOn4xx,
     staleTime: 5 * 60_000,
   });
+
+// ---------- clicks to win (2026-12-27; contract: @seo/shared click-rate-api.ts) ----------
+const clicksKey = (siteId: string) => qk.siteData(siteId, 'clicks');
+
+/**
+ * Which pages could get more Google clicks and what became of each change. Off (and a trial, for anyone who is not a platform admin) answers
+ * `{ mode: 'off' }`: the Search page then looks exactly as before. Never shows another website's answer while loading. Polls while options
+ * are being written.
+ */
+export const useClicks = (orgId: string, siteId: string, enabled = true) =>
+  useQuery({
+    queryKey: clicksKey(siteId),
+    queryFn: () => api<ClicksAnswer>(`/api/orgs/${orgId}/sites/${siteId}/data/clicks`),
+    enabled,
+    retry: noRetryOn4xx,
+    staleTime: 60_000,
+    refetchInterval: (q) => (q.state.data && 'pages' in q.state.data && q.state.data.pages.some((p) => p.change?.status === 'writing') ? 5_000 : false),
+  });
+
+/** the answer shows at once; everything of the website that counts it is read again (also after a refusal: the page may have moved on) */
+function useClicksMutation<TBody, TOut>(siteId: string, call: (b: TBody) => Promise<TOut>, patch: (d: ClicksData, out: TOut) => ClicksData, after?: (qc: ReturnType<typeof useQueryClient>) => void) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: call,
+    onSuccess: (out) => {
+      qc.setQueryData<ClicksAnswer>(clicksKey(siteId), (d) => (d && 'pages' in d ? patch(d, out) : d));
+      after?.(qc);
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: [...qk.site(siteId), 'data'] }),
+  });
+}
+
+/** "Write 3 options" (admin; credits): the page comes back with its change being written. */
+export const useSnippetOptions = (orgId: string, siteId: string) =>
+  useClicksMutation<string, ClickPage>(
+    siteId,
+    (pageId) => api<ClickPage>(`/api/orgs/${orgId}/sites/${siteId}/clicks/pages/${encodeURIComponent(pageId)}/options`, { method: 'POST', body: {} }),
+    (d, page) => ({ ...d, pages: d.pages.map((p) => (p.id === page.id ? page : p)) }),
+    (qc) => {
+      void qc.invalidateQueries({ queryKey: ['org', orgId, 'runs'] });
+      void qc.invalidateQueries({ queryKey: [...qk.org(orgId), 'usage'] });
+    },
+  );
+
+/** Approve (with the edited text) / check the live page / dismiss / put the earlier text back (a new change for the same page). */
+export const useSnippetStep = (orgId: string, siteId: string) =>
+  useClicksMutation<{ id: string; step: 'check' | 'dismiss' | 'restore' } | { id: string; step: 'approve'; text: ApproveSnippet }, SnippetChangeView>(
+    siteId,
+    (b) => api<SnippetChangeView>(`/api/orgs/${orgId}/sites/${siteId}/clicks/changes/${encodeURIComponent(b.id)}/${b.step}`, { method: 'POST', body: b.step === 'approve' ? b.text : {} }),
+    (d, change) => ({
+      ...d,
+      pages: d.pages.map((p) => (p.change?.id === change.id || p.url === change.url ? { ...p, change } : p)),
+    }),
+  );
+
+/** Off / Trial / On for a website (platform admins only). */
+export function useClickRateMode(orgId: string, siteId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (mode: ClickRateMode) => api<unknown>(`/api/orgs/${orgId}/sites/${siteId}/clicks/mode`, { method: 'PATCH', body: { mode } }),
+    onSettled: () => qc.invalidateQueries({ queryKey: [...qk.site(siteId), 'data'] }),
+  });
+}

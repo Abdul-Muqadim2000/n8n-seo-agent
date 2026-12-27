@@ -9,8 +9,8 @@
    "subject": 3
   },
   "delivery": {
-   "pass": 37,
-   "subject": 37
+   "pass": 38,
+   "subject": 38
   },
   "promise": {
    "pass": 6,
@@ -599,6 +599,19 @@
     ],
     "why": "B-F3: Page Watch posted its digest and wrote nothing back, so every row it opened sat at `delivered: \"pending\"` for ever and the delivery rate could never be measured",
     "workflow": "SEO Agent \u2014 Site Tracker"
+   },
+   {
+    "blind_sources": [],
+    "fail": "",
+    "how": "judge the POST on its status code (AR.posted reads `statusCode`), and give the HTTP node `fullResponse: true` whenever it is `neverError`",
+    "judges": [
+     "AR.settle("
+    ],
+    "node": "Alert Retry Result (Snippet)",
+    "ok": true,
+    "opener": false,
+    "why": "B-F2: *Post Alert Webhook* was neverError with no fullResponse, so a 404 from a revoked Slack hook arrived as an item with no error and was written down as a delivery. R6 / R30: an alert recorded as sent that was never sent.",
+    "workflow": "SEO Agent \u2014 Snippet Writer"
    },
    {
     "blind_sources": [],

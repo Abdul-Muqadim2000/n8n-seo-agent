@@ -3,6 +3,7 @@
 Enterprise SEO automation built as n8n workflows: keyword research, keyword verdicts, long-form content with QA, technical site audits, full SEO reports, AI-visibility checks. Everything lives in `n8n/seo-agent/`; the stack runs locally with Docker Compose from `n8n/`.
 
 ## Read first
+- **`app/docs/CLICK_RATE_REPORT.md` - Clicks to win (2026-12-27, branch `feature/ctr-loop`): why clicks moved, pages that get fewer clicks than their place earns, new titles to approve, proof. Built, off for every website, NOT merged or deployed; design and contracts `app/docs/CLICK_RATE.md`.**
 - **`n8n/seo-agent/docs/client-reports-2026-11-23/README.md` - techand "CRM ladder stuck" 2026-11-23: one search, one page, on every path (page action, ownership, kept page, publish recording, ladders with no pages left, dead runs); engine + API DEPLOYED 2026-11-24, web PR #75.**
 - **`n8n/seo-agent/docs/client-reports-2026-11-17/README.md` - devaicon "Platform Diagnosis" report 2026-11-17: 21 claims verified (14 right, 7 partly), 9 packages + 5 reviews + fixes, ALL DEPLOYED 2026-11-18 (web PR #71 merged, KI size fix PR #72); team verification page in the README.**
 - **`n8n/seo-agent/docs/client-reports-2026-11-16/README.md` - devaicon reports 2026-11-16: AI answer pages for the question's own search, live page grades that explain themselves (PR #68 merged); second report: Coming up follows each page after the weekly run (PR #69 merged); APPROVALS FIRST (owner decision: approvals before the autopilot's picks, carry-over; API + engine DEPLOYED, web PR pending).**
@@ -75,7 +76,16 @@ Enterprise SEO automation built as n8n workflows: keyword research, keyword verd
 - `.env` values contain spaces: do not `source` it in a shell; read it with `env_settings.load_env()` (Python). `build_docs.py --pdf` renders the guide through Gotenberg from inside the n8n container (without `--pdf` it writes only the HTML).
 - Spend: `ai_budget_usd` / `ai_budget_period` in *Normalize Input* CONFIG is an estimate-based guard ($6 per day since 2026-10-02, set in `build_v4.py`); the Anthropic Console workspace limit is the real cap. Run reports for people outside the build: `python3 run_report.py --exec <ladder id> --exec <page id>` → styled HTML in `docs/run-reports/` (stages, outputs, page preview, delivered documents, cost; reads n8n through the API). DataForSEO balance was $32.6 on 2026-10-01.
 
-## Status (2026-12-02, launch test fixes (team prod test of 28 Nov) - API + web DEPLOYED - latest)
+## Status (2026-12-27, Clicks to win (click-rate loop) - BUILT, NOT merged, NOT deployed - latest)
+Read **`app/docs/CLICK_RATE_REPORT.md`** (what was built, where it differs from the team's build spec, limits, switch-on order) and `app/docs/CLICK_RATE.md`
+(contracts). Clicks were not falling on the two production websites; the click rate fell because new showings are on page 3 and deeper, so the tab "Clicks to
+win" (Search & traffic) first says why and where, and offers titles only where a page earns clearly less than this website usually does. Pure kit
+`app/shared/src/click-rate.ts` (all thresholds in `CLICK_RATE`); server `clickRate / clickReading / snippetChanges / snippetProof / clickCards`; one new engine workflow
+"Snippet Writer" (`POST /webhook/seo-snippet`; first deploy needs `--create-missing`), no existing workflow changed. Per website `sites.click_rate_mode` off (default) / shadow
+(Trial, platform admins only) / on; `CLICK_RATE_JOBS=false` stops all jobs; migration 0034 only adds. 3 credits per options run, the rest free. No live Google reading, model
+call or n8n import has been made: Trial on one website first. Expected old failures: web `rankProtect.test.tsx` (1), harness S24 x2, S111 x3 (PR #93), S138 x2.
+
+## Status (2026-12-02, launch test fixes (team prod test of 28 Nov) - API + web DEPLOYED - previous)
 Read **`LAUNCH_TEST_FIXES.md`** (repo root). The team's 55-check production test (UX review #78/#79 + tester report #77) found 15 fails:
 each verified on prod (read-only), fixed app-only (one figure everywhere: tracked keywords, close to page 1, AI questions, backlinks,
 pitches waiting; settings forecast = Pipeline / Credits; dated report alerts via `app/shared/src/report-since.ts`; one no-position

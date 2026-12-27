@@ -172,6 +172,26 @@ describe('D-9: only the ways this installation offers', () => {
   });
 });
 
+describe('clicks to win: changing a title and description (2026-12-27)', () => {
+  const g = guideById('change-title-description')!;
+  const vars = { pageUrl: 'https://acme.example/crm', newTitle: 'CRM setup for small teams | Acme', newDescription: 'What a CRM setup includes and how long it takes.' };
+  it('covers the website tools people use, and a developer', () => {
+    expect(g.steps.flatMap((s) => s.choices ?? []).map((c) => c.label)).toEqual(['WordPress', 'Shopify', 'Wix', 'Squarespace', 'Webflow', 'A developer']);
+  });
+  it("puts the person's own page and texts in the copy boxes, word for word", () => {
+    const copy = fillGuide(g, vars).steps.flatMap((s) => s.copy ?? []);
+    expect(copy.map((c) => c.value)).toEqual([vars.pageUrl, vars.newTitle, vars.newDescription]);
+    expect(copy.some((c) => c.example)).toBe(false);
+    expect(fillGuide(g, {}).missing).toEqual(['pageUrl', 'newTitle', 'newDescription']);
+  });
+  it('reads whole as an e-mail to a colleague, and is found by the words people type', () => {
+    const t = guideText(g, vars);
+    expect(t).toContain(vars.newTitle);
+    expect(t).not.toMatch(/\{\{|\*\*/);
+    for (const q of ['shopify', 'title tag', 'yoast']) expect(searchGuides(q).map((x) => x.id), q).toContain('change-title-description');
+  });
+});
+
 describe('copy rules (no AI tells in customer text)', () => {
   // the owner's rule of 2026-10-19: no em or en dashes, no curly quotes, no ellipsis character, no stock phrases, no internal names
   const STOCK = /\b(delve|seamless(ly)?|leverage|unlock the power|game[- ]changer|in today's|elevate|supercharge|cutting[- ]edge|robust solution|it's important to note|whether you're)\b/i;
@@ -246,7 +266,7 @@ describe('the weekly autopilot guides', () => {
 
 describe('every keyword-first ask has a guide', () => {
   // every kind the server builds (services/pipeline.ts, ladders.ts, autopilot.ts)
-  const KINDS: NeedsYouItem['kind'][] = ['publish', 'approve', 'overlap', 'duplicate', 'failed', 'connection', 'pileup', 'keyword', 'proposal', 'recheck', 'level', 'profile', 'ai_panel', 'questions', 'site_task', 'hold', 'ki', 'ladder_pages', 'rank_fall'];   // rank_fall: rank protection (2026-12-15)
+  const KINDS: NeedsYouItem['kind'][] = ['publish', 'approve', 'overlap', 'duplicate', 'failed', 'connection', 'pileup', 'keyword', 'proposal', 'recheck', 'level', 'profile', 'ai_panel', 'questions', 'site_task', 'hold', 'ki', 'ladder_pages', 'rank_fall', 'click_approve', 'click_publish'];   // rank_fall: rank protection (2026-12-15); click_*: clicks to win (2026-12-27)
   it('each Needs-you kind maps to a guide that exists', () => {
     expect(Object.keys(GUIDE_FOR_NEEDS_YOU_KIND).sort()).toEqual([...KINDS].sort());
     for (const k of KINDS) expect(guideById(GUIDE_FOR_NEEDS_YOU_KIND[k]), k).toBeDefined();

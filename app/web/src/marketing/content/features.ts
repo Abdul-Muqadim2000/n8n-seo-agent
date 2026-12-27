@@ -707,6 +707,8 @@ export const features: Feature[] = [
       'Every alert says what to do and links to a step-by-step guide, in the app and in Slack and Teams; Mark as fixed, and each alert shows how long it has been open',
       'Tracked keywords counted the same way everywhere: your keyword ladders\' searches plus your own list, each once',
       'With rank protection switched on for your website, Google\'s own position and impressions in your market back up a fall before it is called, and a search Google shows too rarely is said to be too thin to confirm',
+      'Clicks to win, being introduced website by website: why your clicks moved, and which pages get fewer clicks than their place in Google usually earns on your website, with every estimate marked as one',
+      'With Clicks to win: titles and descriptions to choose from, checked against your page and your business facts, approved by you, put on your website by you or your developer, and compared before and after at the same places in Google',
     ],
     steps: [
       { title: 'Connect', body: 'Add Alaventra\'s service account to Search Console and choose your GA4 property.' },
@@ -737,6 +739,10 @@ export const features: Feature[] = [
       {
         q: 'How does Alaventra know I published a planned page?',
         a: 'Each week it looks for the page in your sitemap by its slug and title. Once found, the page is checked live and its ranking is tracked from then on.',
+      },
+      {
+        q: 'My page is on page one but few people click it. What can I do?',
+        a: 'With Clicks to win switched on for your website (it is being introduced website by website), each page is compared with what your website usually earns at the same places in Google. If the page is clearly lower, you can have up to three titles and descriptions written for a price in credits you see first, choose one, and put it on your website. Later you see what happened to the clicks. A new title is not certain to bring more, and we say so when the figures are too small to tell.',
       },
       {
         q: 'Why is my chart marked in mid-September 2025?',
@@ -1227,7 +1233,7 @@ export const features: Feature[] = [
       { title: 'Alaventra checks the result', body: 'The button at the end runs the check (verified, connected, file found), so nobody is left guessing whether it worked.' },
     ],
     facts: [
-      { value: 113, label: 'guides, one for each thing we ask of you' },
+      { value: 114, label: 'guides, one for each thing we ask of you' },
       { value: 'Your values', label: 'in every copy box, not an example' },
       { value: 'One e-mail', label: 'hands a guide to the person who can do it' },
     ],

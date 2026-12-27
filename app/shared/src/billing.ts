@@ -308,6 +308,9 @@ const FEATURE_LABEL: Record<string, string> = {
   // KI (2026-11-08, review CONSISTENCY L4): named, not left to the fallback
   competitors: 'Competitors',
   keyword_research: 'Keyword research',
+  // Clicks to win (2026-12-27): the paid step and its engine call
+  snippet_options: 'Title options',
+  snippet_write: 'Title options',
 };
 export function featureLabel(mode: string | null | undefined): string {
   const m = String(mode ?? '').trim();

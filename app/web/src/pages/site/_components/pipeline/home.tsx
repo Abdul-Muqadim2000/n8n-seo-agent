@@ -2,36 +2,7 @@
 // the person, and how a ladder works.
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import {
-  Activity,
-  AlertTriangle,
-  ArrowRight,
-  CalendarClock,
-  CircleHelp,
-  CheckCircle2,
-  Copy,
-  Gauge,
-  UserRound,
-  Users,
-  Hand,
-  KeyRound,
-  Megaphone,
-  MessageSquareText,
-  RotateCcw,
-  Inbox,
-  Info,
-  Layers,
-  ListChecks,
-  ListOrdered,
-  PenSquare,
-  PlugZap,
-  TrendingDown,
-  TrendingUp,
-  Trophy,
-  Workflow,
-  XCircle,
-  Signpost,
-} from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, CircleHelp, Copy, Gauge, Hand, Inbox, Info, KeyRound, Layers, ListChecks, ListOrdered, Megaphone, MessageSquareText, MousePointerClick, PenSquare, PlugZap, RotateCcw, Signpost, TrendingDown, TrendingUp, Trophy, UserRound, Users, Workflow, XCircle } from 'lucide-react';
 import { AUTOMATIONS, compactNumber, formatCredits, MODES, type LadderCard, type NeedsYouItem, type PipelineData, type PipelineStage, type ThisWeekItem } from '@seo/shared';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { Button, ButtonLink } from '@/components/ui/button';
@@ -182,6 +153,8 @@ const KIND_ICON: Record<NeedsYouItem['kind'], ReactNode> = {
   profile: <UserRound className="size-4" />,
   ai_panel: <MessageSquareText className="size-4" />,   // AI-FOCUS (2026-10-27): the AI questions and the keywords you work on
   questions: <CircleHelp className="size-4" />,   // H3 (2026-10-28): questions only you can answer on a written page
+  click_approve: <MousePointerClick className="size-4" />,   // clicks to win (2026-12-27): options for a page's title wait for a decision
+  click_publish: <MousePointerClick className="size-4" />,   // and the approved text is not on the page yet
   site_task: <ListChecks className="size-4" />,   // site tasks (2026-10-28): a step on your own website, checked by us
   hold: <Hand className="size-4" />,   // W0-D (2026-10-29): a page that waits for your OK before it is written
   ki: <Users className="size-4" />,   // KI (2026-11-08, A1): choose your competitors, quick wins found

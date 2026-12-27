@@ -240,6 +240,23 @@
   },
   {
    "cost_think": "seen",
+   "effort": "low",
+   "head": 24000,
+   "kind": "up to 3 titles + descriptions + headlines (JSON)",
+   "max": 128000,
+   "model": "claude-sonnet-5-5",
+   "node": "Claude \u2014 Snippet Writer",
+   "old": {
+    "max": 0,
+    "stream": false,
+    "think": null
+   },
+   "stream": true,
+   "think": 48000,
+   "workflow": "SEO_Agent_Snippet_Writer.json"
+  },
+  {
+   "cost_think": "seen",
    "effort": "medium",
    "head": 24000,
    "kind": "keyword seeds (JSON)",
@@ -505,6 +522,10 @@
   [
    "SEO_Agent_Site_Tracker.json",
    "Claude \u2014 Site Brief"
+  ],
+  [
+   "SEO_Agent_Snippet_Writer.json",
+   "Claude \u2014 Snippet Writer"
   ],
   [
    "SEO_Agent_v4.json",

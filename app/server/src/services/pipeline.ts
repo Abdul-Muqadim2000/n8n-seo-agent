@@ -85,6 +85,7 @@ import { annotatePublishNeeds } from './cms/service';
 import { CADENCE, simulateCadence, type CadenceWeek } from './cadence';
 import { rankHoldRowsFor } from './rankHold';
 import { ladderRankStates, lookAfterLadders, rankFallNeedsYou, rankProtectState } from './rankProtect';
+import { clickNeedsYou } from './clickCards';
 import { profileNeedsYou } from './readiness';
 import { aiPanelNeedsYou } from '@seo/shared';
 import { backlinkFigures, openProspectCount } from '@seo/shared';   // TR28-G M29
@@ -1143,7 +1144,7 @@ async function pipelineState(org: OrgRow, site: SiteRow): Promise<{ data: Pipeli
   // AI-FOCUS (2026-10-27): the AI question panel's own decisions for the owner (most questions off the keywords they work on; a ladder the panel
   // has no room for, with the price of a bigger panel) - the same warnings as the website's banner, where Accept and "Keep these questions" are
   const aiPanelItems = await import('./consistency').then((m) => m.standingWarnings(org, site)).then((r) => aiPanelNeedsYou(r.warnings)).catch(() => [] as NeedsYouItem[]);
-  const needsYou = sortNeedsYou([...connectionNeeds(site, x, status), ...profileItems, ...autopilotItems, ...failedRuns(app.runs), ...refusedPlans(recentReports), ...heldPages(recentReports, app.runs), ...ladderNeedsYou(build, await settingsRow()), ...aiPanelItems, ...siteTaskNeedsYou(siteTasks ?? []), ...(verified ? kiNeedsYou(await kiForRecs(site).catch(() => null), closeToPageOneCount(x.search)) : []), ...(verified && rankProtect ? await rankFallNeedsYou(site).catch(() => [] as NeedsYouItem[]) : [])]);
+  const needsYou = sortNeedsYou([...connectionNeeds(site, x, status), ...profileItems, ...autopilotItems, ...failedRuns(app.runs), ...refusedPlans(recentReports), ...heldPages(recentReports, app.runs), ...ladderNeedsYou(build, await settingsRow()), ...aiPanelItems, ...siteTaskNeedsYou(siteTasks ?? []), ...(verified ? kiNeedsYou(await kiForRecs(site).catch(() => null), closeToPageOneCount(x.search)) : []), ...(verified && rankProtect ? await rankFallNeedsYou(site).catch(() => [] as NeedsYouItem[]) : []), ...clickNeedsYou(x.clicks)]);
   const thisWeek = thisWeekItems({ automations, calendar, running: runningHere, queue, plan: week0, x, build, tz, cycles });
   const autopilot: PipelineAutopilot = {
     level: week0.level,

@@ -14,6 +14,7 @@ export function ShowAllList<T>({
   className,
   toggleClassName,
   as: Wrap = 'div',
+  reveal = '',
 }: {
   items: readonly T[];
   render: (item: T, index: number) => ReactNode;
@@ -24,8 +25,16 @@ export function ShowAllList<T>({
   toggleClassName?: string;
   /** the wrapper element: `ul` when every item renders an `li` */
   as?: 'div' | 'ul';
+  /** not empty: a link leads to an item past the limit, so the list opens (again, when the value changes) */
+  reveal?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!reveal);
+  // set while rendering, not after: an item past the limit must not leave the page for a moment
+  const [seen, setSeen] = useState(reveal);
+  if (seen !== reveal) {
+    setSeen(reveal);
+    if (reveal) setOpen(true);
+  }
   const id = useId();
   const simple = simplifyOn();
   const long = simple && items.length > limit;

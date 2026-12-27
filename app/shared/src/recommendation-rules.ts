@@ -45,6 +45,8 @@ export type RecCheckKind =
   | 'rank'
   /** the pitches and replies on the Link building / AI pages (sent, answered) */
   | 'pitches'
+  /** the "Clicks to win" list: our read of the page, and the clicks after it */
+  | 'clicks'
   /** the first scheduled result arrived */
   | 'schedule';
 
@@ -117,6 +119,9 @@ export const REC_RULES: readonly RecRule[] = [
   { prefix: 'search:striking', why: 'The search already shows your website; a better page moves it up faster than a new one would.', how: { text: 'Improve the page for this search and publish it at the same address.', guide: 'improve-ranking-page' }, check: C.search, issue: 'search', source: 'Search Console' },
   { prefix: 'search:ctr', why: 'The page shows near the top but few people click it.', how: { text: 'Rewrite its title and description.', guide: 'rewrite-title-description' }, check: C.search, issue: 'self', source: 'Search Console' },
   { prefix: 'search:drop', why: 'This search brought clicks and now brings half or fewer.', how: { text: 'Check the page and what moved above it, then refresh it.', guide: 'improve-ranking-page' }, check: C.search, issue: 'search', source: 'Search Console' },
+  // CLICKS TO WIN (2026-12-27): one card per page, whatever it asks for now (new options, a choice, the text on the page); issue `self`, so no
+  // other card about the page takes its place and the number of cards is the tab's
+  { prefix: 'click:', why: 'Google shows this page, and fewer people choose it than other pages at the same places.', how: { text: 'Choose a clearer title and description, then put them on the page.', guide: 'change-title-description' }, check: { kind: 'clicks', text: 'We read the live page for the new text, then compare its clicks before and after.', when: 'every day for the page; the result about five weeks after Google read it' }, issue: 'self', source: 'Clicks to win' },
   // ---- the engine's weekly actions ----
   { prefix: 'engine:site_tracker:index', why: 'Google has not put this page in search yet.', how: { text: 'Link to it from a page that is in Google; ask Google to read it only after a real change.', guide: 'index-coverage' }, check: C.index, issue: 'page', source: 'the weekly site report' },
   { prefix: 'engine:site_tracker', why: 'The weekly site report found this in your Search Console and rank data.', how: { text: 'Use the button on the card.', guide: 'improve-ranking-page' }, check: C.search, issue: 'search', source: 'the weekly site report' },

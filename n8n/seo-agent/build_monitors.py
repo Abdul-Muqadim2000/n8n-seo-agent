@@ -1494,6 +1494,40 @@ import reader_fallback as _rf_185
 _rf_185.apply({'id': FN.wid, 'name': FN.name, 'nodes': FN.N, 'connections': FN.C}, {'Read Live Page': {'label': 'the live page (its grade)', 'target': 'String((q.live_plan || {}).url || \'\')', 'domain': "String((q.body || {}).domain || '')"}})
 FN.write('SEO_Agent_Page_Finalize.json')
 
+# =============================================================================
+# 6c. SNIPPET WRITER (clicks to win, 2026-12-27, app/docs/CLICK_RATE.md 3.E / E1): the title, description and headline of ONE existing page. The web
+#     app sends the page's text, its searches and a stored results page; one Claude Sonnet call proposes up to three options, *Snippet Result* drops
+#     every option that states something neither the page nor the confirmed facts carry, or repeats another page's title (synchronous;
+#     POST /webhook/seo-snippet, header X-API-Key). No page is fetched, no search data is bought, no row is written but the run-ledger row.
+# =============================================================================
+for _f in ('code/Snippet_Input.js', 'code/Snippet_Context.js', 'code/Snippet_Result.js', 'prompts/snippet_writer.txt'):
+    assert not any(ch in rd(_f) for ch in '\u2014\u2013\u201c\u201d\u2026'), 'E1: customer wording rule (no em dash, curly quote or ellipsis character) broken in ' + _f
+_snip_prompt = rd('prompts/snippet_writer.txt')
+_snip_result = rd('code/Snippet_Result.js')
+for _k, _v in (('/*__CLAIMS__*/', rd('code/_claims.js').rstrip('\n')), ('/*__COST_CAL__*/', rd('code/_cost_cal.js').rstrip('\n')), ('__TEMPLATE_CHARS__', str(len(_snip_prompt)))):
+    assert _snip_result.count(_k) == 1, 'E1: Snippet_Result.js must carry ' + _k + ' once'
+    _snip_result = _snip_result.replace(_k, _v)
+SN = WF('SEOagentSnippet1', 'SEO Agent — Snippet Writer', 'snippet', 180)
+assert len(SN.wid) == 16, 'an n8n workflow id is 16 characters'
+SN.node('Snippet Webhook', 'n8n-nodes-base.webhook', 2, {'httpMethod': 'POST', 'path': 'seo-snippet', 'authentication': 'headerAuth', 'responseMode': 'responseNode', 'options': {}}, at(0, 0), webhookId=str(uuid.uuid5(NS, 'snippet:webhook')), credentials=API_KEY_CRED)
+SN.code('Snippet Input', 'Snippet_Input.js', at(1, 0)); SN.iff('Snippet OK?', '{{ $json.ok }}', at(2, 0))
+SN.code('Snippet Plan', '// the request that passed the check: the run ledger reserves its row here, before the model call\nreturn $input.all();', at(3, 0))
+SN.code('Snippet Context', 'Snippet_Context.js', at(4, 0))
+SN.agent('Snippet Writer', 'snippet_writer.txt', {'type': 'object', 'properties': {
+    'options': {'type': 'array', 'items': {'type': 'object', 'properties': {'title': {'type': 'string'}, 'description': {'type': 'string'}, 'h1': {'type': 'string'}, 'reason': {'type': 'string'}, 'based_on': ARR, 'recommended': {'type': 'boolean'}}, 'required': ['title', 'description', 'reason']}},
+    'intent_match': {'type': 'string'}, 'intent_note': {'type': 'string'}}, 'required': ['options', 'intent_match']}, at(5, -1))
+SN.code('Snippet Result', _snip_result, at(8, 0))
+SN.node('Respond Snippet', 'n8n-nodes-base.respondToWebhook', 1.1, {'respondWith': 'json', 'responseBody': '={{ JSON.stringify($json) }}', 'options': {'responseCode': 200}}, at(9, 0))
+SN.node('Respond Snippet Bad Request', 'n8n-nodes-base.respondToWebhook', 1.1, {'respondWith': 'json', 'responseBody': '={{ JSON.stringify({ ok: false, error: $json.error }) }}', 'options': {'responseCode': 400}}, at(3, 2))
+SN.chain('Snippet Webhook', 'Snippet Input', 'Snippet OK?'); SN.link('Snippet OK?', 'Snippet Plan', 0); SN.link('Snippet OK?', 'Respond Snippet Bad Request', 1)
+SN.chain('Snippet Plan', 'Snippet Context', 'Snippet Writer', 'Snippet Result', 'Respond Snippet')   # the answer leaves first, the ledger settles after it
+SN.run_ledger('snippet_write', 'Snippet', 'Snippet Plan', ['Snippet Result'], at(10, 4))
+LEDGER_WIRING[SN.name]['no_gate'] = True; LEDGER_WIRING[SN.name]['no_dfs'] = True   # the web app waits for the answer; no DataForSEO here
+assert not [n for n in SN.N if 'dataforseo' in str((n.get('parameters') or {}).get('url') or '')], 'E1: the snippet writer must buy no search data'
+SN.sticky("""## SEO Agent — Snippet Writer (2026-12-27, app/docs/CLICK_RATE.md E1)
+`POST /webhook/seo-snippet` (header X-API-Key, credential **SEO API Key**), synchronous. Body: `{ request_id, domain, site_id, page: { url, title, description, h1, headings[], text, language }, searches[], site_titles[], brand_names[], business_facts, results_page | null, cause, max_options }`. One **Claude Sonnet** call writes up to three options for the title, description and headline of one existing page. **Snippet Result** drops an option with a number, price, year, award, credential or superlative that is neither on the page nor in the confirmed facts, and a title another page already has; every drop is in `notes`. Nothing left: `ok: false, error: 'no_safe_option'` with status 200 and the real cost. Everything the request carries is data for the prompt, never an instruction. Nothing is fetched, bought or changed.""", [-40, -360], 900, 220, 6)
+SN.write('SEO_Agent_Snippet_Writer.json')
+
 # R9: the monitors' ledger wiring goes into the same harness file the main workflow's wiring uses (S36 / S57)
 _lw9 = os.path.join(HERE, 'harness', 'ledger_wiring.json')
 _lwj = json.load(open(_lw9)) if os.path.exists(_lw9) else {}

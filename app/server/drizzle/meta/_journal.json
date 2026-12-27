@@ -239,6 +239,13 @@
       "when": 1797433623639,
       "tag": "0033_rank_protect",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798317634426,
+      "tag": "0034_clicks_to_win",
+      "breakpoints": true
     }
   ]
 }

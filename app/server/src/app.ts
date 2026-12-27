@@ -29,6 +29,7 @@ import { authRoutes } from './routes/auth';
 import { dataRoutes } from './routes/data';
 import { kiRoutes } from './routes/ki';
 import { rankProtectRoutes } from './routes/rankProtect';
+import { clickRateRoutes } from './routes/clickRate';
 import { hookRoutes } from './routes/hooks';
 import { keywordRoutes } from './routes/keywords';
 import { ladderRoutes } from './routes/ladders';
@@ -200,6 +201,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(dataRoutes);
   await app.register(kiRoutes);
   await app.register(rankProtectRoutes);   // rank protection A2: switch, Look after, decisions, keyword states
+  await app.register(clickRateRoutes);   // CLICKS TO WIN: switch, the weekly reading, title and description changes
   await app.register(ladderRoutes);
   await app.register(autopilotRoutes);
   await app.register(keywordRoutes);
