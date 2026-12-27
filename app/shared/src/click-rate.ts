@@ -424,13 +424,14 @@ const plainText = (s: string) => digits(s).toLowerCase().replace(/[\u2018\u2019]
 const withDigits = (s: string) => plainText(s).replace(NUMBER_WORD, (w) => NUMBER_WORDS[w]!).replace(NUMBER_WORD, (w) => NUMBER_WORDS[w]!);
 const numbers = (s: string) => (s.match(/\d[\d.,]*/g) ?? []).map((x) => x.replace(/[.,]+$/, '').replace(/,/g, '')).filter(Boolean);
 /** "3 days", "3 working days", "2 to 3 days": the number with what it counts, so 3 documents are no proof of 3 days */
-const counted = (s: string) => [...s.matchAll(new RegExp(`(\\d[\\d.,]*)\\+?[ -]?(?:(?:to|or|and|-) ?(\\d[\\d.,]*) ?)?(?:(?!${UNIT})[\\p{L}]+ )?(${UNIT})(?![\\p{L}])`, 'gu'))].flatMap((m) => [m[1], m[2]].filter(Boolean).map((x) => ({ said: m[0], key: `${numbers(x!)[0]} ${m[3] === '%' ? 'percent' : stem(m[3]!)}` })));
+const counted = (s: string) => [...s.matchAll(new RegExp(`(?<!\\d[.,]?)(\\d[\\d.,]*)\\+?[ -]?(?:(?:to|or|and|-) ?(\\d[\\d.,]*) ?)?(?:(?!${UNIT})[\\p{L}]+ )?(${UNIT})(?![\\p{L}])`, 'gu'))].flatMap((m) => [m[1], m[2]].filter(Boolean).map((x) => ({ said: m[0], key: `${numbers(x!)[0]} ${m[3] === '%' ? 'percent' : stem(m[3]!)}` })));
 /**
  * A claim is supported when the page or the facts make the same claim about the same thing: "leading banks" is no proof of a "Leading company".
  * The thing = the words right after it (or before, at the end of a line).
  */
 const claims = (s: string) =>
-  plainText(s).replace(IDIOM, ' ; ').split(/[.;:!?|]+(?!\d)/).flatMap((part) =>
+  // "No. 1" loses its full stop before the text is cut into sentences
+  plainText(s).replace(IDIOM, ' ; ').replace(/(?<![\p{L}\p{N}])(?:no\.? ?|number )1(?![\p{L}\p{N}]|[.,]\d)/gu, '#1').split(/[.;:!?|]+(?!\d)/).flatMap((part) =>
     [...part.matchAll(CLAIM)].map((m) => ({
       said: m[0],
       word: squash(m[0]).replace(/^(no|number) (1|one)$/, '1'),
@@ -534,7 +535,7 @@ export interface TestResult {
   /** worth knowing beside the result; it does not spoil it (a Google update moves the compared pages too) */
   notes?: string[];
   /** with not_enough_data: what there was too little of */
-  lacking?: 'clicks' | 'pages';
+  lacking?: 'clicks' | 'pages' | 'shown';
 }
 /** the clicks and default-expected clicks of a set of rows (one side of a test) */
 export function testSide(rows: readonly UsedRow[]): TestSide {
@@ -585,7 +586,7 @@ export function judgeTest(t: TestInput & { dispersion?: number }): TestResult {
   if (t.shown === false) return { ...base, verdict: 'not_tested', change: null, range: null };
   const f = forecast(t);
   const few = t.before.clicks + t.after.clicks < CLICK_RATE.test.minClicks;
-  if (!f || few) return { ...base, verdict: 'not_enough_data', change: null, range: null, lacking: few ? 'clicks' : 'pages' };
+  if (!f || few) return { ...base, verdict: 'not_enough_data', change: null, range: null, lacking: few ? 'clicks' : t.before.expected > 0 && t.after.expected > 0 ? 'pages' : 'shown' };
   const spread = Math.max(CLICK_RATE.dispersion.min, t.dispersion ?? CLICK_RATE.dispersion.start);
   return { ...base, ...verdictOf(t.after.clicks, f.clicks, spread * (1 / (t.after.clicks + H) + f.own + f.control)) };
 }

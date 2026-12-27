@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, gt, gte, inArray, isNotNull, lt, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger, FastifyRequest } from 'fastify';
 import {
   approveSnippetSchema,
@@ -81,6 +81,8 @@ async function failOptions(changeId: string, runId: string | null, error: string
     .where(and(eq(schema.runs.id, runId), inArray(schema.runs.status, ['submitting', 'accepted', 'running'])))
     .returning({ id: schema.runs.id });
   if (done.length) void emitRunsFailed(done.map((r) => r.id)).catch(() => undefined);
+  // closed before its answer came: what it cost us is still written down
+  else if (cost) await db.update(schema.runs).set({ actualCostUsd: cost.usd, actualCostEstimated: cost.estimated }).where(and(eq(schema.runs.id, runId), eq(schema.runs.status, 'failed'), isNull(schema.runs.actualCostUsd)));
 }
 
 /** Runs cut off by a restart end as failed and free; their pages can be asked again. */
@@ -112,7 +114,7 @@ export async function startOptions(a: SiteAccess, req: FastifyRequest | null, pa
     .from(C)
     .innerJoin(schema.runs, eq(schema.runs.id, C.runId))
     .where(and(ofSite(site), eq(C.urlKey, page.urlKey), eq(C.status, 'failed'), gte(C.createdAt, new Date(Date.now() - DAY)), gt(schema.runs.actualCostUsd, 0)));
-  if (Number(tries?.n) >= FAILED_A_DAY) throw conflict('We tried this page three times today and no option passed our checks. Add what is missing to the page or to your business facts, then try again tomorrow.', 'tried_today');
+  if (Number(tries?.n) >= FAILED_A_DAY) throw conflict('We tried this page three times today and got no option we can offer. Add what is missing to the page or to your business facts, and try again tomorrow.', 'tried_today');
 
   const quote = await optionsQuote();
   const requestId = `app-snip-${randomUUID()}`;
@@ -241,6 +243,8 @@ async function runOptions(o: { site: SiteRow; page: ClickPageRow; change: Snippe
     const ledger = obj(res.json.run_ledger);
     const usd = Number(ledger.ai_usd) + Number(ledger.dataforseo_usd || 0);
     if (Number.isFinite(usd) && usd >= 0) cost = { usd: Math.round(usd * 10_000) / 10_000, estimated: ledger.ai_cost_estimated === true };
+    // no answer in time says nothing about its price: the engine may have paid for it, so it counts as the quote
+    if (res.kind === 'timeout') cost = { usd: (await optionsQuote()).usd, estimated: true };
     const out = interpretOptions(res);
     if (!out.ok) return await fail(out.error, cost);
     const options = safeOptions(out.json.options, { ...context, current: before });
@@ -250,7 +254,7 @@ async function runOptions(o: { site: SiteRow; page: ClickPageRow; change: Snippe
     await db.transaction(async (tx) => {
       // a run closed as interrupted, or a change dismissed meanwhile, is not brought back by a late answer
       const [c] = await tx.update(C).set({ status: 'proposed', before, options, context: { ...context, intent }, error: null, updatedAt: now }).where(and(eq(C.id, change.id), eq(C.status, 'writing'))).returning({ id: C.id });
-      if (!c) return;
+      if (!c) throw new Error('the change was closed before its answer came');
       const [open] = await tx
         .update(schema.runs)
         .set({ status: 'completed', completedAt: now, error: null, ...(cost ? { actualCostUsd: cost.usd, actualCostEstimated: cost.estimated } : {}) })

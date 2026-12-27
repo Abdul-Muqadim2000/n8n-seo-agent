@@ -203,6 +203,22 @@ const page: SnippetContext = {
 };
 const codes = (o: Partial<{ title: string; description: string; h1: string }>, c = page) => checkSnippet({ title: 'Warehouse Racking in Dubai: Installed and Inspected | Northwind', description: 'Pallet racking installed and inspected once a year.', h1: 'Warehouse racking', ...o }, c).filter((i) => i.level === 'error').map((i) => i.code);
 
+describe('K8 number one, however it is written', () => {
+  const ctx = (pageText: string) => ({ pageText, facts: '', current: { title: 'Old', description: 'Old.', h1: '' }, brandNames: [], clickedSearches: [], mainSearch: '', otherTitles: [] });
+  const claims = (title: string, page: string) => checkSnippet({ title, description: 'What we do for you.', h1: '' }, ctx(page)).filter((i) => i.code === 'claim').length;
+  it('is a claim, and the same claim on the page supports it', () => {
+    for (const t of ['No. 1 Accounting Firm in Dubai', 'No 1 Accounting Firm in Dubai', '#1 Accounting Firm in Dubai', 'Number 1 Accounting Firm in Dubai']) {
+      expect(claims(t, 'Step 1: call us. Accounting for firms.'), t).toBe(1);
+      expect(claims(t, 'The No. 1 accounting firm for shops.'), t).toBe(0);
+    }
+    expect(claims('No. 10 Downing Street tours', 'Tours of No. 10 Downing Street.')).toBe(0);
+  });
+  it('a page of digits is checked in no time', () => {
+    const t0 = Date.now();
+    claims('Ten accounting services', '7'.repeat(12_000));
+    expect(Date.now() - t0).toBeLessThan(200);
+  });
+});
 describe('K8 a safe title', () => {
   it('accepts a truthful one', () => expect(codes({})).toEqual([]));
   it('accepts a number from the page or the facts, refuses any other', () => {

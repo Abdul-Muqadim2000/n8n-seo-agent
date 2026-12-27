@@ -163,14 +163,17 @@ export async function readPeriod(google: GscReader, domain: string, p: Period, w
 export async function finalPeriod(google: GscReader, now: number): Promise<{ end: string; empty: boolean; first: string }> {
   const today = pacificDay(now);
   const from = dayPlus(today, -2 * DAYS - 10);
-  const days = (await google.read({ start: from < CLICK_RATE.cleanFrom ? CLICK_RATE.cleanFrom : from, end: dayPlus(today, -1), dimensions: ['date'] })).rows.map((r) => r.keys[0] ?? '').filter(Boolean).sort();
+  // one period more than is compared: a website that is rarely shown may have nothing in the first days of the earlier period and still be old
+  const since = dayPlus(from, -DAYS);
+  const all = (await google.read({ start: since < CLICK_RATE.cleanFrom ? CLICK_RATE.cleanFrom : since, end: dayPlus(today, -1), dimensions: ['date'] })).rows.map((r) => r.keys[0] ?? '').filter(Boolean).sort();
+  const days = all.filter((d) => d >= from);
   const last = days.at(-1);
   const usual = dayPlus(today, -4);
   if (!last) return { end: usual, empty: true, first: '' };
-  const first = days[0]!;
+  const first = all[0]!;
   // days without a showing have no row: on a website shown on few days a gap is normal, on any other it means Google is late
   if (last < dayPlus(today, -10)) {
-    if (days.length < DAYS) return { end: usual, empty: false, first };
+    if (days.length < DAYS && all.length < Math.round(DAYS * 1.4)) return { end: usual, empty: false, first };
     throw new ReadingFailed('late', `The newest final day is ${last}`);
   }
   return { end: last > usual || days.length >= DAYS ? last : usual, empty: false, first };
@@ -247,6 +250,10 @@ export const sameText = (a: string, b: string) => wordsOf(a).join(' ') === words
  * sign that it was cut ("Pricing" for "Pricing plans for teams") is another title, often the earlier one.
  */
 export function sameTitle(shown: string, own: string, brands: readonly string[] = []): boolean {
+  return titleMatch(shown, own, brands) !== 'other';
+}
+/** 'exact' = the whole title, but for the site's name; 'part' = cut, or without its first or last part */
+function titleMatch(shown: string, own: string, brands: readonly string[]): 'exact' | 'part' | 'other' {
   const flat = (s: string) => wordsOf(s.replace(/&/g, ' and ')).join(' ');
   const names = new Set(brands.map(flat).filter(Boolean));
   const partsOf = (s: string) => s.split(/\s+[|:\u00B7\u00BB\u2010-\u2015-]\s+|\s*\|\s*|:\s+/).filter((x) => flat(x));
@@ -257,8 +264,16 @@ export function sameTitle(shown: string, own: string, brands: readonly string[] 
   };
   const full = forms(own);
   const [head = '', tail] = shown.split(/\.{3,}|\u2026/);
-  if (tail !== undefined) return flat(head).length > 0 && [...forms(head)].some((h) => [...full].some((f) => f.startsWith(h) && (h.split(' ').length > 1 || f === h)));
-  return full.has(flat(shown)) || forms(shown).has(flat(own)) || (!!bare(own) && bare(shown) === bare(own));
+  if (tail !== undefined) return flat(head).length > 0 && [...forms(head)].some((h) => [...full].some((f) => f.startsWith(h) && (h.split(' ').length > 1 || f === h))) ? 'part' : 'other';
+  if (flat(shown) === flat(own) || (!!bare(own) && bare(shown) === bare(own))) return 'exact';
+  return full.has(flat(shown)) || forms(shown).has(flat(own)) ? 'part' : 'other';
+}
+/** Does Google show the new title and not the earlier one? Null: what it shows fits both ("CRM soft..."). */
+export function showsNew(shown: string, before: string, chosen: string, brands: readonly string[] = []): boolean | null {
+  const now = titleMatch(shown, chosen, brands);
+  const old = titleMatch(shown, before, brands);
+  if (now === 'other' || old === 'other') return now !== 'other';
+  return now === old ? null : now === 'exact';
 }
 /** the title Google showed for this page in a stored results page; null when the page is not in it */
 export const shownTitle = (r: StoredResults | null, key: string): string | null => r?.results.find((x) => x.url && pageKey(x.url) === key)?.title || null;

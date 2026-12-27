@@ -132,11 +132,13 @@ describe('on', () => {
   it('a new title that is live without its new description still asks for it', async () => {
     await change('pricing', 'live', { liveAt: new Date(), lastCheck: { at: new Date().toISOString(), found: 'new_text', title: NEW.title, missing: ['description'] } });
     const needs: NeedsYouItem[] = (await w.owner.get(`${w.base}/data/pipeline`)).body.needsYou;
-    expect(needs.find((n) => n.kind === 'click_publish')!.title).toBe('Add the new description to acme.example/pricing');
+    expect(needs.find((n) => n.kind === 'click_publish')!.title).toBe('Add the approved description to acme.example/pricing');
   });
 
   it('after a title that went down the card offers the earlier one; not when the test was unclean, or it is back already', async () => {
     const test = (clean: boolean) => ({ days: 28, beforeTo: '2026-10-01', input: { before: { clicks: 60 }, after: { clicks: 30 } }, result: { verdict: 'down', change: -0.4, range: [-0.6, -0.1], clean, reasons: [] } });
+    const titled = async (title: string) => { const [p] = await db.select().from(schema.clickPages); await db.update(schema.clickPages).set({ figures: { ...(p!.figures as object), title } as never }); };
+    await titled(NEW.title);
     const old = { liveAt: new Date(Date.now() - 60 * DAY), createdAt: new Date(Date.now() - 62 * DAY) };
     const id = await change('pricing', 'done', { ...old, test: test(true) });
     const title = async () => clicks(await queue()).map((r) => r.title);
@@ -145,7 +147,15 @@ describe('on', () => {
     await db.update(schema.snippetChanges).set({ test: test(false) as never }).where(eq(schema.snippetChanges.id, id));
     expect(await title()).toEqual(['Get a new title for acme.example/pricing']);
     await db.update(schema.snippetChanges).set({ test: test(true) as never }).where(eq(schema.snippetChanges.id, id));
-    await change('pricing', 'done', { restoresId: id, liveAt: new Date(Date.now() - 40 * DAY) });
+    const back = await change('pricing', 'done', { restoresId: id, liveAt: new Date(Date.now() - 40 * DAY) });
+    expect(await title()).toEqual(['Get a new title for acme.example/pricing']);
+    // the person looked at the earlier text and kept the text of today
+    await db.update(schema.snippetChanges).set({ status: 'dismissed', liveAt: null }).where(eq(schema.snippetChanges.id, back));
+    expect(await title()).toEqual(['Get a new title for acme.example/pricing']);
+    await db.delete(schema.snippetChanges).where(eq(schema.snippetChanges.id, back));
+    expect(await title()).toEqual(['Put the earlier title of acme.example/pricing back']);
+    // or put it back by hand: the page has it again
+    await titled(OLD.title);
     expect(await title()).toEqual(['Get a new title for acme.example/pricing']);
   });
 

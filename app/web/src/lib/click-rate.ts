@@ -6,6 +6,7 @@ import {
   issueField,
   partsMissing,
   titleWidth,
+  titleWord,
   type ClickCause,
   type ClicksAnswer,
   type ClickPage,
@@ -112,7 +113,7 @@ export const estimated = (n: number): string => (n <= 0 ? 'none' : n < 1 ? 'fewe
 const partNames = (parts: readonly ('description' | 'h1')[]) => parts.map((m) => (m === 'h1' ? 'main heading' : 'description')).join(' and ');
 
 /** What to do about this page, in one sentence. */
-export function rowSentence(p: Pick<ClickPage, 'kind' | 'mainSearch' | 'position' | 'change'> & Partial<Pick<ClickPage, 'wentDown'>>): string {
+export function rowSentence(p: Pick<ClickPage, 'kind' | 'mainSearch' | 'position' | 'change'> & Partial<Pick<ClickPage, 'wentDown' | 'hold'>>): string {
   const back = !!p.change?.restoresId;
   const missing = partsMissing(p.change);
   if (p.kind === 'ranking') return `Move this page higher${p.mainSearch ? ` for "${p.mainSearch}"` : ''}: people rarely get as far as place ${Math.round(p.position)}`;
@@ -125,10 +126,10 @@ export function rowSentence(p: Pick<ClickPage, 'kind' | 'mainSearch' | 'position
       return back ? 'Put the earlier title and description back on your website' : 'Put the approved title and description on your website';
     case 'live':
     case 'testing':
-      if (missing.length) return `The new title is on the page. Add the approved ${partNames(missing)} too`;
+      if (missing.length) return `The ${titleWord(p.change)} is on the page. Add the approved ${partNames(missing)} too`;
       return `Nothing to do now: the ${back ? 'earlier text is back' : 'new text is'} on the page and we are measuring what happens`;
     default:
-      if (p.wentDown) return 'Put the earlier title and description back: people clicked this page less after its last new title';
+      if (p.wentDown && !p.hold) return 'Put the earlier title and description back: people clicked this page less after its last new title';
       return 'Give this page a title and description that more people click';
   }
 }
@@ -145,7 +146,7 @@ export const STATUS_CHIP: Record<SnippetStatus, { label: string; tone: 'neutral'
 };
 
 /** what opens the row, in the words of what is behind it */
-export function openLabel(p: Pick<ClickPage, 'kind' | 'change'> & Partial<Pick<ClickPage, 'wentDown'>>): string {
+export function openLabel(p: Pick<ClickPage, 'kind' | 'change'> & Partial<Pick<ClickPage, 'wentDown' | 'hold'>>): string {
   if (p.kind === 'ranking') return 'See why, and what moves it up';
   switch (p.change?.status) {
     case 'writing':
@@ -158,7 +159,7 @@ export function openLabel(p: Pick<ClickPage, 'kind' | 'change'> & Partial<Pick<C
     case 'testing':
       return 'See the text and when the result comes';
     default:
-      return p.wentDown ? 'See why, and put it back' : 'See why, and get options';
+      return p.wentDown && !p.hold ? 'See why, and put it back' : 'See why, and get options';
   }
 }
 /** a row that waits for the person, or is working, starts open */
@@ -286,17 +287,17 @@ export function developerMail(url: string, before: Snippet, s: Snippet): string 
  * What the last read of the live page found; `when` is already written out. `atApproval`: the look that is part of approving, when the page
  * naturally still has its old text. `measuring`: the test runs, so nothing on the page should change any more.
  */
-export function lastCheckText(c: NonNullable<SnippetChangeView['lastCheck']>, when: string, o: { atApproval?: boolean; measuring?: boolean } = {}): { tone: 'good' | 'warning' | 'info'; text: string } {
+export function lastCheckText(c: NonNullable<SnippetChangeView['lastCheck']>, when: string, o: { atApproval?: boolean; measuring?: boolean; title?: string } = {}): { tone: 'good' | 'warning' | 'info'; text: string } {
   if (o.atApproval && c.found === 'old_text') return { tone: 'info', text: 'Your website still has the earlier text, as it should: nothing changes there until you put the new one on it.' };
   switch (c.found) {
     case 'new_text':
       if (c.missing?.length && o.measuring)
-        return { tone: 'info', text: `We read the page on ${when} and found the new title, but not the approved ${partNames(c.missing)}. Google has read the page like this, so leave it as it is until the result is here.` };
+        return { tone: 'info', text: `We read the page on ${when} and found the ${o.title ?? 'new title'}, but not the approved ${partNames(c.missing)}. Google has read the page like this, so leave it as it is until the result is here.` };
       if (c.missing?.length)
-        return { tone: 'warning', text: `We read the page on ${when} and found the new title, but not the approved ${partNames(c.missing)}. Add ${c.missing.length > 1 ? 'them' : 'it'} too, then check again.` };
-      return { tone: 'good', text: `We read the page on ${when} and found the new text.` };
+        return { tone: 'warning', text: `We read the page on ${when} and found the ${o.title ?? 'new title'}, but not the approved ${partNames(c.missing)}. Add ${c.missing.length > 1 ? 'them' : 'it'} too, then check again.` };
+      return { tone: 'good', text: `We read the page on ${when} and found the approved text.` };
     case 'old_text':
-      return { tone: 'warning', text: `We read the page on ${when} and it still had the earlier title. If you changed it, publish the page and empty your website's cache, then check again.` };
+      return { tone: 'warning', text: `We read the page on ${when} and it still had the text from before. If you changed it, publish the page and empty your website's cache, then check again.` };
     case 'other_text':
       return { tone: 'warning', text: `We read the page on ${when} and found another title: "${c.title}". Copy the approved title exactly, then check again.` };
     default:
@@ -319,7 +320,7 @@ export const VERDICT: Record<TestVerdict, { label: string; tone: 'good' | 'serio
   not_enough_data: { label: 'Not enough data', tone: 'neutral' },
   not_tested: { label: 'Not tested', tone: 'neutral' },
 };
-type Measured = { verdict: TestVerdict; change: number | null; range: [number, number] | null; lacking?: 'clicks' | 'pages' };
+type Measured = { verdict: TestVerdict; change: number | null; range: [number, number] | null; lacking?: 'clicks' | 'pages' | 'shown' };
 const between = (r: [number, number]) => `between ${signedPct(r[0])} and ${signedPct(r[1])}`;
 
 export const NOT_PROOF = 'This is what happened after the change. It does not prove that the new text caused it.';
@@ -328,6 +329,7 @@ export const NOT_PROOF = 'This is what happened after the change. It does not pr
 export function resultText(r: Measured): string {
   const { verdict, change, range } = r;
   if (verdict === 'not_tested') return 'When we last read the results page, Google did not show the new title, so there is nothing to compare.';
+  if (verdict === 'not_enough_data' && r.lacking === 'shown') return 'Before or after the change, Google did not show this page at a place where a title can win clicks, so there is nothing to compare.';
   if (verdict === 'not_enough_data' && r.lacking === 'pages') return 'Too few of your other pages stayed unchanged in these weeks, so there is nothing to compare this page with.';
   if (verdict === 'not_enough_data') return `There were too few clicks to say.${range ? ` The real change could be anywhere ${between(range)}.` : ''}`;
   if (verdict === 'no_clear_change') return `Any change is small${range ? `: somewhere ${between(range)}` : ''}.`;

@@ -121,8 +121,10 @@ function withoutComments(html: string): string {
   let at = 0;
   let i = 0;
   let script = lower.indexOf('<script');
+  let open = lower.indexOf('<!--');
   for (;;) {
-    const open = lower.indexOf('<!--', i);
+    // searched again only once it is passed: a far comment must not be looked for after every script
+    while (open !== -1 && open < i) open = lower.indexOf('<!--', i);
     if (open === -1) break;
     while (script !== -1 && script < i) script = lower.indexOf('<script', i);
     if (script !== -1 && script < open) {

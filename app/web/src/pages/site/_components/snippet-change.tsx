@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { AlertTriangle, BadgeCheck, CheckCircle2, CircleX, Info, Loader2, Mail, PenLine, SearchCheck, Undo2 } from 'lucide-react';
-import { formatCredits, partsMissing, type ClickPage, type Snippet, type SnippetChangeView } from '@seo/shared';
+import { formatCredits, partsMissing, titleWord, type ClickPage, type Snippet, type SnippetChangeView } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { Collapsible, InfoTip } from '@/components/insight';
 import { Badge } from '@/components/ui/badge';
@@ -102,9 +102,9 @@ export function SnippetWork({ page, optionsCredits, canApprove, trial = false, o
   return <ApprovedText key={c.id} page={page} change={c} canApprove={canApprove} onActed={onActed} />;
 }
 
-function Hold({ text }: { text: string | null }) {
+function Hold({ text, title = 'Nothing can be started for this page now' }: { text: string | null; title?: string }) {
   return text ? (
-    <Callout tone="info" title="Nothing can be started for this page now">
+    <Callout tone="info" title={title}>
       {text}
     </Callout>
   ) : null;
@@ -130,12 +130,12 @@ function StartOptions({ page, credits, canApprove, trial, onActed }: { page: Cli
     setConfirm(false);
   });
   // after a title that went down, the free way back comes before three more options for credits
-  const undo = !page.hold && page.wentDown ? page.wentDown : null;
+  const undo = page.wentDown || null;
   return (
     <div className="space-y-3">
       {undo && canApprove && (
         <div className="space-y-2.5">
-          <p className="text-sm text-ink-2">The result is under "Finished changes". The earlier text costs nothing to put back.</p>
+          <p className="text-sm text-ink-2">People clicked this page less after its last new title. The result is under "Finished changes", and the earlier text costs nothing to put back.</p>
           <PutBack id={undo} variant="primary" onActed={onActed} />
         </div>
       )}
@@ -145,7 +145,7 @@ function StartOptions({ page, credits, canApprove, trial, onActed }: { page: Cli
           {failed.error || 'Nothing was charged for it. You can try again.'}
         </Callout>
       )}
-      <Hold text={page.hold} />
+      <Hold text={page.hold} title={undo ? 'No new text can be written for this page now' : undefined} />
       {err && <Callout tone="critical">{err}</Callout>}
       {canApprove ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -219,7 +219,8 @@ function ChooseOption({ page, change: c, canApprove, onActed }: { page: ClickPag
       if (now) setFound(now);
     }
   });
-  const blocked = check.errors.length > 0 || !!page.hold;
+  // a hold stops new texts, never the way back to the earlier one
+  const blocked = check.errors.length > 0 || (!!page.hold && !back);
   return (
     <div className="space-y-4">
       <TextNow before={found ?? c.before} />
@@ -303,7 +304,7 @@ function ChooseOption({ page, change: c, canApprove, onActed }: { page: ClickPag
             <Notes items={check.errors} icon={<CircleX className="mt-px size-3.5 shrink-0" aria-hidden />} className="text-critical-text" />
             {edited && <Notes items={[...check.warnings, ...check.onApprove]} icon={<AlertTriangle className="mt-px size-3.5 shrink-0 text-warning-text" aria-hidden />} className="text-ink-2" />}
           </div>
-          <Hold text={page.hold} />
+          {!back && <Hold text={page.hold} />}
           {err && <Callout tone="critical">{err}</Callout>}
           <div className="flex flex-wrap items-center gap-2">
             <Button icon={<BadgeCheck className="size-4" />} disabled={blocked} loading={step.isPending && step.variables?.step === 'approve'} onClick={() => void approve()}>
@@ -393,7 +394,7 @@ function ApprovedText({ page, change: c, canApprove, onActed }: { page: ClickPag
   const missing = partsMissing(c);
   const toDo = waiting || missing.length > 0;
   const heading = text ? newHeading(c.before, text) : '';
-  const last = c.lastCheck ? lastCheckText(c.lastCheck, fmtDateTime(c.lastCheck.at), { atApproval: waiting && c.lastCheck.at === c.approvedAt, measuring: c.status === 'testing' }) : null;
+  const last = c.lastCheck ? lastCheckText(c.lastCheck, fmtDateTime(c.lastCheck.at), { atApproval: waiting && c.lastCheck.at === c.approvedAt, measuring: c.status === 'testing', title: titleWord(c) }) : null;
   return (
     <div className="space-y-4">
       {!waiting && <MeasuringNote change={c} />}
@@ -524,7 +525,7 @@ function MeasuringNote({ change: c }: { change: SnippetChangeView }) {
   return (
     <div className="space-y-2" aria-live="polite">
       <p className="text-sm text-ink">
-        {`The ${partsMissing(c).length ? 'new title' : c.restoresId ? 'earlier text' : 'new text'} is on the page${c.liveAt ? ` since ${fmtDate(c.liveAt)}` : ''}.`}{' '}
+        {`The ${partsMissing(c).length ? titleWord(c) : c.restoresId ? 'earlier text' : 'new text'} is on the page${c.liveAt ? ` since ${fmtDate(c.liveAt)}` : ''}.`}{' '}
         {c.crawledAt ? `Google read the page on ${fmtDate(c.crawledAt)}.` : 'We are waiting for Google to read the page again.'}
       </p>
       <p className="flex items-center gap-1 text-sm text-ink-2">

@@ -126,6 +126,9 @@ export type ClicksAnswer = { mode: 'off' } | ClicksData;
 export type ClickStage = 'options' | 'undo' | 'approve' | 'publish';
 /** The new title is live, Google has not read it yet, and other approved parts are missing: they can still be added before the test starts. */
 export const partsMissing = (c: Pick<SnippetChangeView, 'status' | 'lastCheck'> | null | undefined): ('description' | 'h1')[] => (c?.status === 'live' && c.lastCheck?.found === 'new_text' ? (c.lastCheck.missing ?? []) : []);
+/** What the title of this change is to the reader: the earlier one comes back, or only the other parts are new. */
+export const titleWord = (c: Pick<SnippetChangeView, 'restoresId' | 'chosen' | 'before'>): 'new title' | 'earlier title' | 'title' =>
+  c.restoresId ? 'earlier title' : c.chosen && c.chosen.title.trim() === c.before.title.trim() ? 'title' : 'new title';
 export function clickStage(p: Pick<ClickPage, 'kind' | 'hold' | 'change' | 'wentDown'>): ClickStage | null {
   if (p.change?.status === 'proposed') return p.hold && !p.change.restoresId ? null : 'approve';
   if (p.change?.status === 'approved' || partsMissing(p.change).length) return 'publish';

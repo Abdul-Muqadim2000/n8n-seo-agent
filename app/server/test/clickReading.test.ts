@@ -157,6 +157,20 @@ describe('the reading', () => {
     for (const s of ['Pricing', 'Invoice software', 'Acme', 'Acme...']) expect(R.sameTitle(s, own, ['Acme']), s).toBe(false);
     expect(R.sameTitle('Pricing', 'Pricing plans for small teams', ['Acme'])).toBe(false);
   });
+  it('new title or earlier title: a title that fits both is told by the whole of it, else it is not known', () => {
+    const now = 'CRM Software | Free Demo for UAE Firms';
+    expect(R.showsNew('CRM Software', 'CRM Software', now, ['Acme'])).toBe(false);
+    expect(R.showsNew('CRM Software | Acme', 'CRM Software', 'CRM Software: Prices, Setup and Support', ['Acme'])).toBe(false);
+    expect(R.showsNew(`${now} - Acme`, 'CRM Software', now, ['Acme'])).toBe(true);
+    expect(R.showsNew('Free Demo for UAE Firms', 'CRM Software', now, ['Acme'])).toBe(true);
+    expect(R.showsNew('CRM Soft\u2026', 'CRM Software', now, ['Acme'])).toBeNull();
+    expect(R.showsNew('Something else', 'CRM Software', now, ['Acme'])).toBe(false);
+  });
+  it('a rarely shown website with older figures keeps its earlier period', async () => {
+    const shown = ['2026-10-10', '2026-11-08', '2026-11-20', '2026-12-05', '2026-12-20'];
+    g.days = (q) => shown.filter((d) => d >= q.start && d <= q.end);
+    expect((await R.makeReading(await row(), NOW, readingDepsOf(g))).summary.previous).not.toBeNull();
+  });
   it('a page we could not open is "not checked", never "no problem"', async () => {
     const r = await R.makeReading(await row(), NOW, readingDepsOf(g, { fetchPage: async () => null }));
     const p = r.pages.find((x) => x.url === u('pricing'))!;
@@ -269,6 +283,7 @@ describe('the evidence', () => {
     readPage('<script'.repeat(140_000), (s) => s);
     readPage('<h1><nav>'.repeat(110_000), (s) => s);
     readPage('<meta name="description" '.repeat(40_000), (s) => s);
+    readPage(`${'<script></script>'.repeat(58_000)}<!-- the only comment -->`, (s) => s);
     expect(Date.now() - t0).toBeLessThan(3000);
     const p = readPage('<html lang="en"><head><title>A &lt;b&gt; C</title></head><body><script>alert(1)</script><nav>Menu</nav><h2>Plans</h2>Text<footer>f</footer></body></html>', (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
     expect(p).toMatchObject({ title: 'A b C', headings: ['Plans'], text: 'Plans Text', language: 'en', noindex: false });

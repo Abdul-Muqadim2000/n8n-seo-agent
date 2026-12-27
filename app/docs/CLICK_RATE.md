@@ -117,6 +117,12 @@ False alarms, simulated (6,000 websites a case, 25 judged pages each, limit 5%):
 differ by up to 25%, 26% when they differ by up to 50% (there a page at half the usual rate really is lower, but its title need not be the reason). A page earning
 35% of 40 expected clicks is found 95 / 88 / 70% of the time. Real small websites have 0-3 judged pages, not 25, so alarms are rarer.
 
+The proof, simulated (pages picked because they were low, 30 judged pages, about 40 expected clicks, `ownWeight: 6`): with no real change one page reads Up in at most
+1.9% and Down in at most 0.1% of tests, all pages together 2.5% / 1.0%. A real lift of 30% is found on one page in 21% / 2% of tests (pages differing by up to 25% /
+50%) and on all pages together in 43-48% / 12-13%; with 150 expected clicks a page it is 16% / 72%. When the unchanged pages themselves drift by 20% between the periods,
+the joint answer is wrong in about 4 of 10 cases, which is why every result says that it does not prove a cause. A page that was picked by chance and never was low reads
+Up more often (27-32%): the known price of a weight that can still find real gains.
+
 ## 5. Not built, and why
 - Changing a live page's title through the CMS: connectors push whole pages; a partial write cannot be proven without a customer's CMS. By hand first.
 - Section 3.9 (pages for uncovered searches), 3.11 (index gaps), 3.12 (link targets): exist already (Keyword research, Indexing, Link building). A second version would

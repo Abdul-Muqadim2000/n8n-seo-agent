@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { CalendarClock, FlaskConical, History, ListChecks, MousePointerClick, SearchX, TrendingUp, TriangleAlert, Unplug } from 'lucide-react';
-import { changePct, compactNumber, SNIPPET_OPEN, type ClickPage, type ClicksData, type SnippetChangeView, type ClicksAnswer } from '@seo/shared';
+import { changePct, compactNumber, SNIPPET_OPEN, titleWord, type ClickPage, type ClicksData, type SnippetChangeView, type ClicksAnswer } from '@seo/shared';
 import { GuideButton } from '@/components/guide';
 import { CollapsePanel, Collapsible, CountUp, DisclosureButton, HeroStat, IconTile, Stagger, SummaryHero } from '@/components/insight';
 import { ChangeVerdict } from '@/components/insight/verdict';
@@ -63,8 +63,8 @@ export function ClicksTab({ d, q }: { d: ClicksData; q?: Pick<UseQueryResult<Cli
         </Callout>
       )}
       {d.stale && d.accessLost && (
-        <Callout tone="warning" title="We can no longer read Search Console" action={<Connect label="Connect it again" />}>
-          {d.fetchedAt ? `You see the reading of ${fmtDateTime(d.fetchedAt)}.` : 'You see an older reading.'} Give access again and the readings go on.
+        <Callout tone="warning" title="We cannot read Search Console for the whole website" action={<Connect label="Connect it again" />}>
+          {d.fetchedAt ? `You see the reading of ${fmtDateTime(d.fetchedAt)}.` : 'You see an older reading.'} Either our access ended, or it covers only one folder of the website. Give us access to the property of the whole website and the readings go on.
         </Callout>
       )}
       {d.stale && !d.accessLost && (
@@ -105,7 +105,7 @@ function NoReading({ why }: { why: Exclude<ClicksData['empty'], ''> }) {
   const connect = <Connect label={why === 'expired' ? 'Connect it again' : 'Connect Search Console'} />;
   const T: Record<typeof why, { icon: ReactNode; title: string; text: string; action?: ReactNode }> = {
     not_connected: { icon: <Unplug className="size-5" />, title: 'Search Console is not connected', text: 'We read your clicks and showings from Google Search Console. Once it is connected, this page shows where your next clicks can come from.', action: connect },
-    expired: { icon: <Unplug className="size-5" />, title: 'We can no longer read Search Console', text: `Google does not let us read the figures of ${site.domain} any more. Give access again and the readings go on.`, action: connect },
+    expired: { icon: <Unplug className="size-5" />, title: 'We cannot read Search Console for the whole website', text: `Google does not let us read the figures of ${site.domain}. Either our access ended, or it covers only one folder of the website. Give us access to the property of the whole website and the readings go on.`, action: connect },
     first_reading: { icon: <CalendarClock className="size-5" />, title: 'The first reading is on its way', text: "We read Google's figures once a week. The first answer shows here after the next reading; there is nothing you need to do." },
     no_data: { icon: <SearchX className="size-5" />, title: 'Google has no search figures for this website yet', text: 'Google showed your pages too rarely in the last weeks to report anything. The figures appear here as soon as it does.' },
   };
@@ -182,7 +182,10 @@ function PageList({ d }: { d: ClicksData }) {
   const [params] = useSearchParams();
   const { key } = useLocation();
   const target = params.get('page') ?? '';
-  const past = d.pages.findIndex((p) => p.id === target) >= 5;
+  const past = (id: string) => d.pages.findIndex((p) => p.id === id) >= 5;
+  // the row a person works on stays on the screen when a step moves it down the list
+  const [working, setWorking] = useState('');
+  const reveal = [past(target) ? `${target} ${key}` : '', past(working) ? working : ''].join('|').replace(/^\|$/, '');
   return (
     <Panel
       title="Where your next clicks can come from"
@@ -192,7 +195,7 @@ function PageList({ d }: { d: ClicksData }) {
       flush
     >
       {d.pages.length ? (
-        <ShowAllList as="ul" className="divide-y divide-line border-t border-line" toggleClassName="m-4 mt-3" noun="pages" items={d.pages} reveal={past ? `${target} ${key}` : ''} render={(p) => <PageRow key={p.id} p={p} d={d} linked={p.id === target ? key : ''} />} />
+        <ShowAllList as="ul" className="divide-y divide-line border-t border-line" toggleClassName="m-4 mt-3" noun="pages" items={d.pages} reveal={reveal} render={(p) => <PageRow key={p.id} p={p} d={d} linked={p.id === target ? key : ''} onWork={setWorking} />} />
       ) : (
         <EmptyState icon={<MousePointerClick className="size-5" />} title="No page stands out" description="Your pages get about the clicks their places usually earn, or Google shows them too rarely to tell. We look again every week." />
       )}
@@ -222,7 +225,7 @@ function useRowNews(p: ClickPage) {
   const state = `${c?.id ?? ''} ${c?.status ?? ''} ${c?.lastCheck?.at ?? ''}`;
   const seen = useRef(state);
   const [said, setSaid] = useState('');
-  const news = c?.lastCheck && c.lastCheck.at !== c.approvedAt ? `${lastCheckText(c.lastCheck, fmtDateTime(c.lastCheck.at), { measuring: c.status === 'testing' }).text} ${rowSentence(p)}` : rowSentence(p);
+  const news = c?.lastCheck && c.lastCheck.at !== c.approvedAt ? `${lastCheckText(c.lastCheck, fmtDateTime(c.lastCheck.at), { measuring: c.status === 'testing', title: titleWord(c) }).text} ${rowSentence(p)}` : rowSentence(p);
   useEffect(() => {
     if (seen.current !== state) {
       seen.current = state;
@@ -231,9 +234,8 @@ function useRowNews(p: ClickPage) {
     if (!acted.current) return;
     // a dialog gives the focus back when it is gone from the page: look after that
     const t = setTimeout(() => {
-      if (document.activeElement && document.activeElement !== document.body) return;
       acted.current = false;
-      heading.current?.focus({ preventScroll: true });
+      if (!document.activeElement || document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
     }, 300);
     return () => clearTimeout(t);
   }, [state, tick, news]);
@@ -241,7 +243,7 @@ function useRowNews(p: ClickPage) {
 }
 
 /** `linked`: a link on another page led to this row (a new value for every visit) */
-export function PageRow({ p, d, linked = '' }: { p: ClickPage; d: Pick<ClicksData, 'optionsCredits' | 'canApprove' | 'mode'>; linked?: string }) {
+export function PageRow({ p, d, linked = '', onWork }: { p: ClickPage; d: Pick<ClicksData, 'optionsCredits' | 'canApprove' | 'mode'>; linked?: string; onWork?: (id: string) => void }) {
   const [open, setOpen] = useState(startsOpen(p) || !!linked);
   const { heading, said, onActed } = useRowNews(p);
   useEffect(() => {
@@ -253,7 +255,7 @@ export function PageRow({ p, d, linked = '' }: { p: ClickPage; d: Pick<ClicksDat
   const chip = p.change ? STATUS_CHIP[p.change.status] : null;
   const panel = `click-page-${p.id}`;
   return (
-    <li id={`page-${p.id}`} className="scroll-mt-20 px-5 py-4">
+    <li id={`page-${p.id}`} className="scroll-mt-20 px-5 py-4" onClickCapture={() => onWork?.(p.id)}>
       <div className="flex items-start gap-3">
         <IconTile tone="blue" size="sm" className="mt-0.5 max-sm:hidden">
           {p.kind === 'ranking' ? <TrendingUp /> : <MousePointerClick />}

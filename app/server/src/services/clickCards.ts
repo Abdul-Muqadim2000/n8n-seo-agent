@@ -1,5 +1,5 @@
 import { and, desc, eq, isNotNull, ne } from 'drizzle-orm';
-import { cleanDomain, impactFromClicks, pageKey, partsMissing, readableDate, type NeedsYouItem, type Recommendation, type ScoreInput } from '@seo/shared';
+import { cleanDomain, impactFromClicks, pageKey, partsMissing, readableDate, titleWord, type NeedsYouItem, type Recommendation, type ScoreInput } from '@seo/shared';
 import { config } from '../config';
 import { db, schema } from '../db';
 import type { SiteRow } from '../db/schema';
@@ -20,7 +20,7 @@ export const clickCardId = (url: string) => `click:${pageKey(url)}`;
 const wordsOf = ({ stage, page: p }: ClickAction): { title: string; detail: string; label: string } => {
   const c = p.change;
   const missing = partsMissing(c).map((m) => (m === 'h1' ? 'main heading' : 'description')).join(' and ');
-  if (missing) return { title: `Add the new ${missing} to ${short(p.url)}`, label: 'See the text to use', detail: `The new title is on the page, the approved ${missing} not yet. Add it before Google reads the page again, then let us check.` };
+  if (missing) return { title: `Add the approved ${missing} to ${short(p.url)}`, label: 'See the text to use', detail: `The ${titleWord(c!)} is on the page, the approved ${missing} not yet. Add it before Google reads the page again, then let us check.` };
   if (stage === 'undo')
     return { title: `Put the earlier title of ${short(p.url)} back`, label: 'See the page', detail: 'People clicked this page less often after its last new title, compared with your pages that did not change. The earlier text is kept here and costs nothing to put back.' };
   // the look at the moment of the approval finds the earlier title: that is not news

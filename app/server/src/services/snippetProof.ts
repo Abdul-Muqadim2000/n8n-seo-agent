@@ -20,7 +20,7 @@ import { db, schema } from '../db';
 import type { SiteRow, SnippetChangeRow } from '../db/schema';
 import { rows, siteRows } from '../n8n/client';
 import { afterDays, contextOf, FINAL_AFTER, testOf, type StoredTest } from './clickRate';
-import { dayPlus, finalPeriod, pacificDay, readingDeps, readPeriod, sameText, sameTitle, shownTitle, type Period, type ReadingDeps, type ReadingSummary } from './clickReading';
+import { dayPlus, finalPeriod, pacificDay, readingDeps, readPeriod, sameText, shownTitle, showsNew, type Period, type ReadingDeps, type ReadingSummary } from './clickReading';
 import { settleIndexRowsOf } from './settleInputs';
 
 // CLICKS TO WIN (2026-12-27, app/docs/CLICK_RATE.md S7): did a new title help? The page's clicks after Google read it, against the clicks before
@@ -114,7 +114,7 @@ export async function endOfTest(c: SnippetChangeRow, site: SiteRow, now: number,
 
   const results = c.crawledAt && !sameText(c.chosen!.title, c.before.title) ? await deps.results(site, contextOf(c).mainSearch, now).catch(() => null) : null;
   const title = results && Date.parse(results.at) > c.crawledAt!.getTime() ? shownTitle(results, c.urlKey) : null;
-  const same = title ? sameTitle(title, c.chosen!.title, site.brandNames) : null;
+  const same = title ? showsNew(title, c.before.title, c.chosen!.title, site.brandNames) : null;
   // seen = it was tried; another title counts against it only once Google had the time
   const shown = same === false && Date.parse(results!.at) < c.crawledAt!.getTime() + SHOW_WAIT ? null : same;
   if (shown === false) notes.push(`On ${readableDate(pacificDay(Date.parse(results!.at)))} Google showed "${title}" for "${contextOf(c).mainSearch}", not the new title.`);

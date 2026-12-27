@@ -25,7 +25,7 @@ import { db, schema } from '../db';
 import { HttpError } from '../lib/errors';
 import type { ClickPageRow, SiteRow, SnippetChangeRow } from '../db/schema';
 import { settingsRow } from './admin/settings';
-import { dayPlus, pacificDay, type PageFigures, type ReadingSummary } from './clickReading';
+import { dayPlus, pacificDay, sameText, type PageFigures, type ReadingSummary } from './clickReading';
 import { rankHeldFor } from './rankProtect';
 import { quoteOf } from './runCredits';
 import { settleConsolidation, settleInputsFor, settlePages } from './settleInputs';
@@ -141,13 +141,17 @@ export function buildPages(pages: readonly ClickPageRow[], changes: readonly Sni
   for (const c of changes) if (!of.has(c.urlKey) || isOpen(c)) of.set(c.urlKey, c);
   // a page whose text changed lately is read by Google first, whoever ended the change
   const now = o.now ?? Date.now();
-  // the newest change that reached the page, when people clicked less after it (a clean test) and it was not itself the way back
+  // the newest change that reached the page, when people clicked less after it (a clean test), it was not itself the way back, nobody decided
+  // about the earlier text since, and the page does not have it again already
   const reached = new Map<string, SnippetChangeRow>();
-  for (const c of changes) if (c.status === 'done' && c.liveAt && !reached.has(c.urlKey)) reached.set(c.urlKey, c);
-  const wentDown = (key: string) => {
+  for (const c of changes) if (c.liveAt && !reached.has(c.urlKey)) reached.set(c.urlKey, c);
+  const decided = new Set(changes.map((c) => c.restoresId));
+  const wentDown = (key: string, title: string) => {
     const c = reached.get(key);
-    const r = c && !c.restoresId ? testOf(c)?.result : null;
-    return r?.verdict === 'down' && r.clean ? c!.id : null;
+    const r = c?.status === 'done' && !c.restoresId && !decided.has(c.id) ? testOf(c)?.result : null;
+    if (r?.verdict !== 'down' || !r.clean) return null;
+    const back = !sameText(c!.before.title, c!.chosen?.title ?? '') && sameText(title, c!.before.title);
+    return back ? null : c!.id;
   };
   const fresh = new Map<string, number>();
   for (const c of changes) if (c.liveAt && !isOpen(c)) fresh.set(c.urlKey, Math.max(fresh.get(c.urlKey) ?? 0, c.liveAt.getTime() + CLICK_RATE.test.days * 864e5));
@@ -164,7 +168,7 @@ export function buildPages(pages: readonly ClickPageRow[], changes: readonly Sni
         // a page with a title change under way is about that change, whatever the last reading made of it
         id: p.id, url: p.url, state: p.state as ClickPage['state'], kind: open ? 'snippet' : (p.kind as ClickPage['kind']), ...f, cause: p.cause as ClickPage['cause'], evidence: p.evidence,
         hold: hold(p.url, f.mainSearch) ?? (open ? null : settling(p.urlKey)), change: c && (open || c.status === 'failed') ? changeView(c, o.names, o.canApprove) : null,
-        wentDown: open ? null : wentDown(p.urlKey),
+        wentDown: open ? null : wentDown(p.urlKey, f.title),
       };
     })
     .sort((a, b) => Number(waitsForPerson(b)) - Number(waitsForPerson(a)) || b.clicksToWin - a.clicksToWin);

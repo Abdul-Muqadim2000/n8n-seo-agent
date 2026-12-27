@@ -99,7 +99,7 @@ describe('the run', () => {
     ['no option is safe', () => ({ ok: false, error: 'no_safe_option', options: [], run_ledger: ledger }), /No option passed/, 0.03],
     ['the writer gave nothing', () => ({ ok: false, error: 'writer_failed', options: [], run_ledger: ledger }), /could not be read/, 0.03],
     ['only options our check refuses', () => answer({ options: [{ ...NEW, title: 'The best price, 50% off', recommended: true }] }), /No option passed/, 0.03],
-    ['too late', () => ({ kind: 'timeout', status: 0, json: {}, error: 't' }), /took too long/, null],
+    ['too late', () => ({ kind: 'timeout', status: 0, json: {}, error: 't' }), /took too long/, 0.04],
     ['not switched on', () => ({ kind: 'answered', status: 404, json: {}, error: null }), /not switched on/, null],
   ])('%s: failed, said plainly, free, and what it cost us written down', async (_n, engine, text, cost) => {
     live.engine = engine;
@@ -136,7 +136,8 @@ describe('the run', () => {
     end(answer());
     await new Promise((r) => setTimeout(r, 200));
     expect((await changes()).map((c) => c.status)).toEqual(['failed']);
-    expect((await runs())[0]!.status).toBe('failed');
+    // free for the customer; the answer that came too late still cost us something
+    expect((await runs())[0]).toMatchObject({ status: 'failed', actualCostUsd: 0.03 });
   });
   it('interrupted while the page was read: the engine is not called and not paid', async () => {
     let page!: (v: any) => void;

@@ -426,8 +426,8 @@ describe('approved: put it on the website', () => {
   it('what the last check found, with its time', () => {
     const at = '2026-12-22T09:30:00Z';
     const say = (found: 'new_text' | 'old_text' | 'other_text' | 'unread') => lastCheckText({ at, found, title: 'CRM | Acme Ltd' }, '22 Dec 2026, 09:30');
-    expect(say('new_text')).toEqual({ tone: 'good', text: 'We read the page on 22 Dec 2026, 09:30 and found the new text.' });
-    expect(say('old_text').text).toContain('still had the earlier title');
+    expect(say('new_text')).toEqual({ tone: 'good', text: 'We read the page on 22 Dec 2026, 09:30 and found the approved text.' });
+    expect(say('old_text').text).toContain('still had the text from before');
     expect(say('other_text').text).toContain('"CRM | Acme Ltd"');
     expect(say('unread').text).toContain('we cannot say which text is on it');
     expect(withChange(approved({ lastCheck: { at, found: 'old_text', title: 'x' } }))).toContain('We read the page on 22 Dec 2026');
@@ -442,7 +442,7 @@ describe('approved: put it on the website', () => {
   it('the look at the moment of the approval is no news, a later one is', () => {
     const at = '2026-12-21T10:00:00Z';
     expect(withChange(approved({ lastCheck: { at, found: 'old_text', title: 'x' } }))).toContain('Your website still has the earlier text, as it should');
-    expect(withChange(approved({ lastCheck: { at: '2026-12-22T09:30:00Z', found: 'old_text', title: 'x' } }))).toContain('it still had the earlier title');
+    expect(withChange(approved({ lastCheck: { at: '2026-12-22T09:30:00Z', found: 'old_text', title: 'x' } }))).toContain('it still had the text from before');
   });
 });
 
@@ -491,6 +491,7 @@ describe('finished changes', () => {
     expect(not).not.toContain('in the 28 days before');
     expect(resultText({ verdict: 'not_enough_data', change: null, range: null })).toBe('There were too few clicks to say.');
     expect(resultText({ verdict: 'not_enough_data', change: null, range: null, lacking: 'pages' })).toMatch(/Too few of your other pages stayed unchanged/);
+    expect(resultText({ verdict: 'not_enough_data', change: null, range: null, lacking: 'shown' })).toMatch(/Google did not show this page at a place where a title can win clicks/);
     expect(t({ notes: ['On 1 Dec 2026 Google showed "Pricing".'] })).toContain('On 1 Dec 2026 Google showed "Pricing".');
   });
   it('not a clean test, with the reasons', () => {
@@ -523,6 +524,16 @@ describe('a title after which people clicked less', () => {
     expect(t.indexOf('Put the earlier text back')).toBeLessThan(t.indexOf('Write 3 options'));
     expect(openLabel(page({ wentDown: 'c7' }))).toBe('See why, and put it back');
     expect(tab({ pages: [page({ wentDown: 'c7' })], canApprove: false }, { role: 'viewer' })).not.toContain('Put the earlier text back');
+  });
+  it('a hold stops new texts, not the way back', () => {
+    const hold = 'We are looking after this page because its place in Google fell.';
+    const h = html(<ClicksTab d={data({ pages: [page({ wentDown: 'c7', hold })] })} />);
+    expect(buttons(h, 'Put the earlier text back')[0]).not.toMatch(/ disabled=""/);
+    expect(buttons(h, 'Write 3 options')[0]).toMatch(/ disabled=""/);
+    expect(text(h)).toContain('No new text can be written for this page now');
+    const back = html(<ClicksTab d={data({ pages: [page({ hold, change: change({ restoresId: 'c7', options: [{ ...change().options[0]!, recommended: true }] }) })] })} />);
+    expect(buttons(back, 'Approve the earlier text')[0]).not.toMatch(/ disabled=""/);
+    expect(text(back)).not.toContain('Nothing can be started for this page now');
   });
   it('stands first among the finished ones', () => {
     const up = approved({ id: 'c8', status: 'done', result: result() });
@@ -569,7 +580,7 @@ describe('no reading, an old one, an error', () => {
     const nc = tab({ ...none, pages: [], empty: 'not_connected' });
     for (const s of ['Search Console is not connected', 'Connect Search Console', 'Show me how']) expect(nc).toContain(s);
     expect(tab({ ...none, pages: [], empty: 'not_connected' }, { role: 'viewer' })).not.toContain('Connect Search Console');
-    expect(tab({ ...none, pages: [], empty: 'expired' })).toContain('We can no longer read Search Console');
+    expect(tab({ ...none, pages: [], empty: 'expired' })).toContain('We cannot read Search Console for the whole website');
     expect(tab({ ...none, pages: [], empty: 'first_reading' })).toContain('The first reading is on its way');
     expect(tab({ ...none, pages: [], empty: 'no_data' })).toContain('Google has no search figures for this website yet');
     expect(nc).not.toContain('Where your next clicks can come from');
@@ -579,7 +590,7 @@ describe('no reading, an old one, an error', () => {
   });
   it('access that was lost asks for it, also while an older reading is shown', () => {
     const t = tab({ stale: true, accessLost: true });
-    for (const s of ['We can no longer read Search Console', 'You see the reading of 26 Dec 2026', 'Connect it again']) expect(t).toContain(s);
+    for (const s of ['We cannot read Search Console for the whole website', 'You see the reading of 26 Dec 2026', 'Connect it again']) expect(t).toContain(s);
     expect(t).not.toContain('We try again by ourselves');
     expect(tab({ stale: true, accessLost: true }, { role: 'viewer' })).not.toContain('Connect it again');
   });

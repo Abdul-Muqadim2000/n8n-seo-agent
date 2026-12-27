@@ -177,6 +177,13 @@ describe('the answer', () => {
       if (shown === false) expect((await finished()).result.notes[0]).toMatch(/^On 30 Oct(ober)? 2026 Google showed "Pricing"/);
     }
   });
+  it('Google shows the earlier title, which is the start of the new one: not tried', async () => {
+    id = await testing();
+    await db.update(schema.snippetChanges).set({ chosen: { ...NEW, title: 'Pricing | Plans for small teams' } }).where(eq(schema.snippetChanges.id, id));
+    show({ ...NEW, title: 'Pricing | Plans for small teams' });
+    const c = await tick('2026-11-06', { results: async () => ({ at: at('2026-10-30').toISOString(), results: [{ position: 1, host: 'acme.example', url: PAGE, title: 'Pricing', description: '' }], aiOverview: null, ads: null }) });
+    expect([(c.test as any).input.shown, c.verdict]).toEqual([false, 'not_tested']);
+  });
   it('anything that cannot be read: no answer today, tomorrow again', async () => {
     id = await testing();
     for (const t of ['contentLog', 'googleEvents', 'indexPages']) {
