@@ -1523,7 +1523,7 @@ SN.chain('Snippet Webhook', 'Snippet Input', 'Snippet OK?'); SN.link('Snippet OK
 SN.chain('Snippet Plan', 'Snippet Context', 'Snippet Writer', 'Snippet Result', 'Respond Snippet')   # the answer leaves first, the ledger settles after it
 SN.run_ledger('snippet_write', 'Snippet', 'Snippet Plan', ['Snippet Result'], at(10, 4))
 LEDGER_WIRING[SN.name]['no_gate'] = True; LEDGER_WIRING[SN.name]['no_dfs'] = True   # the web app waits for the answer; no DataForSEO here
-assert not [n for n in SN.N if 'dataforseo.com' in str((n.get('parameters') or {}).get('url') or '')], 'E1: the snippet writer must buy no search data'
+assert not [n for n in SN.N if 'dataforseo' in str((n.get('parameters') or {}).get('url') or '')], 'E1: the snippet writer must buy no search data'
 SN.sticky("""## SEO Agent — Snippet Writer (2026-12-27, app/docs/CLICK_RATE.md E1)
 `POST /webhook/seo-snippet` (header X-API-Key, credential **SEO API Key**), synchronous. Body: `{ request_id, domain, site_id, page: { url, title, description, h1, headings[], text, language }, searches[], site_titles[], brand_names[], business_facts, results_page | null, cause, max_options }`. One **Claude Sonnet** call writes up to three options for the title, description and headline of one existing page. **Snippet Result** drops an option with a number, price, year, award, credential or superlative that is neither on the page nor in the confirmed facts, and a title another page already has; every drop is in `notes`. Nothing left: `ok: false, error: 'no_safe_option'` with status 200 and the real cost. Everything the request carries is data for the prompt, never an instruction. Nothing is fetched, bought or changed.""", [-40, -360], 900, 220, 6)
 SN.write('SEO_Agent_Snippet_Writer.json')

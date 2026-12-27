@@ -61,6 +61,9 @@ Commit tested: `f008053b`. Logs: private folder `~/seo-agent-secrets/ctr-2026-12
 | Engine harness | 23,744 | 7, the same 7 as on main: S24 (2), S111 (3), S138 (2) |
 | Type check, web build | clean | 0 |
 
+- GitHub's checks on the pull request: the harness shows 20 failures there, 18 of them also on main's last run (that runner lacks parts of the n8n image) and the 2 of
+  S138, which also fail on main when run today. The dependency audit fails on advisories published since; this branch changes no dependency. Four code-scanning alerts were false alarms: three are
+  reworded, the fourth is a pattern copied unchanged from the engine (7 ms on a 2,000-character search).
 - Real Postgres: 50 passed on a throwaway database; migration 0034 applied on top of 0033 (run on an earlier commit of this branch, the migration has not changed since).
 - Off: 204 answers of the API compared with main by the browser reviewer, 202 identical, the other 2 are not product differences; the pages read the same (on the commit before the review fixes).
 - Browser: options, editing, approval, check, result, way back, links to a row, focus and announcements, 1440 and 375 px, light and dark, no console errors. Invented data; the last check ran against a mocked API.
